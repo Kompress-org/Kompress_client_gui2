@@ -6,6 +6,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { displayRecordCell } from "../lib/displayRecordCell";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
+import { memoEvents } from "@/shared/utils/memoParts";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { LedgerMovements, loadPosition, type LedgerPosition } from "./LedgerMovements";
 import { ChildGroups, fetchSavedRecord } from "./SavedChildren";
@@ -228,7 +229,7 @@ function Navigator({ profile, table, recordId, initialVersion, canRestore, disab
   );
 }
 
-export function RowTimeline(props: Props) {
+export const RowTimeline = memoEvents(function RowTimeline(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -244,4 +245,4 @@ export function RowTimeline(props: Props) {
       </Dialog>
     </>
   );
-}
+});

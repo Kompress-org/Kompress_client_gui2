@@ -85,7 +85,7 @@ import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey,
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { recordMutationGuard } from "@/records/lib/recordArchivePolicy";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, type HydratedLinkResult, type NewerLinkedValues } from "@/records/lib/linkVersions";
-import { RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
+import { RecordBarDetails, RecordBarNavigation, RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
 import type { CommandLineAction } from "@/shared/keybindings/commandLine";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
 import { fxHelpKey } from "@/modules/exchange_rates/revaluation";
@@ -121,7 +121,7 @@ import {
   type RecordViewMode,
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, markChildCounts, navigationBounds } from "@/records/lib/hydrateRecord";
-import { buildRecordCommands } from "@/records/lib/recordCommands";
+import { buildRecordCommands, sameCommands } from "@/records/lib/recordCommands";
 import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
@@ -132,7 +132,7 @@ import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { useRecordCursor } from "@/records/useRecordCursor";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
-import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
+import { RecordFieldMenuContext, RecordNavigation, RecordTitle, RecordTopBar, RecordTopBarTools, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
@@ -240,6 +240,8 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
     </details>}
   </div>;
 }
+
+const newIcon = <Plus className="size-4" />;
 
 /** The editor writes its row, label and save state to its tab. Reading them back would draw the record a second time. */
 function sameTab(before: RecordBuffer, now: RecordBuffer) {
@@ -3168,6 +3170,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     })();
   }
 
+  const refreshIcon = useMemo(() => <RefreshIcon busy={busy} />, [busy]);
   const commands = buildRecordCommands({
     viewMode,
     gridDirty,
@@ -3189,8 +3192,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
-    refreshIcon: <RefreshIcon busy={busy} />,
-    newIcon: <Plus className="size-4" />,
+    refreshIcon,
+    newIcon,
     actions: {
       onFind,
       onFindTables,
@@ -3222,6 +3225,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       onDelete: () => void reviewDelete(),
     },
   });
+  const shownCommandsRef = useRef(commands);
+  if (!sameCommands(shownCommandsRef.current, commands)) shownCommandsRef.current = commands;
+  const shownCommands = shownCommandsRef.current;
   function runCommand(id: string) {
     const command = commands.find((candidate) => candidate.id === id);
     if (!command) { setStatusHint(tr("msg-command-not-available-here")); return; }
@@ -3310,6 +3316,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     () => dataMenuLayout(rawUiHelper, menuPreference, setTableDataMenu),
     [rawUiHelper, menuPreference, setTableDataMenu],
   );
+  const hasCompanyFields = useMemo(() => !!form?.fields.some((field) => isCompanyTable(field.linkTargetTable)), [form?.fields]);
   barConfirmRef.current = null;
 
   if (!table) {
@@ -3429,7 +3436,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           </Suspense>
         </div>
         <RecordCommandBar isPhone={isPhone} phoneNav={isPhone ? { kind: "grid", editing: false, dirty: gridDirty } : undefined} mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
-          commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
+          commands={shownCommands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
       </div>
     );
   }
@@ -3604,6 +3611,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
 
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
+    <RecordFieldMenuContext.Provider value={{
+      busy, form, fieldViews, activeField, fieldValuesByKey, fieldLinkDisplayByKey, modifiedFieldKeys, newerLinksByColumn,
+      canResetOverride, onResetOverride: resetFieldOverride,
+    }}>
+    <RecordTopBarTools.Fill value={<>{lifecycleMenu}{timeline}{documentsButton}</>}>
     <RecordTopBar
       onReviewCompanies={onReviewCompanies}
       profile={profile}
@@ -3612,7 +3624,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       recordLabel={currentRecordLabel}
       savedVersion={savedVersion}
       desktopTools={isActive ? tabSwitcher?.desktopTools ?? null : null}
-      commands={commands}
+      commands={shownCommands}
       onOpenCommands={() => setCommandsOpen(true)}
       onOpenDataMenu={() => setDataMenuOpen(true)}
       onOpenDocuments={() => openInspector("documents")}
@@ -3621,7 +3633,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       viewMode={viewMode}
       tabSwitcher={tabSwitcher}
       carrySettings={carrySettings}
-      documentsButton={<>{lifecycleMenu}{timeline}{documentsButton}</>}
       reportReturn={reportReturn}
       accountingContext={accountingContext}
       accountingPeriodId={accountingPeriod?.id}
@@ -3635,15 +3646,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       panelOpen={panelOpen}
       filterDirty={filterDirty}
       recordFilter={viewingSavedVersion ? null : recordFilter}
-      form={form}
-      fieldViews={fieldViews}
-      activeField={activeField}
-      fieldValuesByKey={fieldValuesByKey}
-      fieldLinkDisplayByKey={fieldLinkDisplayByKey}
-      modifiedFieldKeys={modifiedFieldKeys}
-      newerLinksByColumn={newerLinksByColumn}
-      canResetOverride={canResetOverride}
-      onResetOverride={resetFieldOverride}
+      recordId={form.id}
+      tableFiltered={Boolean(form.activeFilter)}
+      unsavedChanges={form.hasUnsavedChanges}
+      hasCompanyFields={hasCompanyFields}
       onSelectField={selectFieldAt}
       onLeaveRecord={(path) => { void leaveRecord(path); }}
       onRunCommand={runCommand}
@@ -3656,6 +3662,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       onCancelFilterEntry={cancelFilterEntry}
       onClearRecordFilter={clearRecordFilter}
     />
+    </RecordTopBarTools.Fill>
+    </RecordFieldMenuContext.Provider>
   );
   const fieldDetails = (
     <RecordFieldDetails
@@ -3891,32 +3899,33 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           onSelectField={selectFieldByKey}
         />
       )}
+      <RecordBarDetails.Fill value={desktopForm ? fieldDetails : null}>
+      <RecordBarNavigation.Fill value={desktopForm && (
+        <RecordNavigation
+          fieldPosition={fieldPosition && !editing && !dirty
+            ? tr("record-field-position", { position: fieldPosition, count: displayedFields.length })
+            : undefined}
+          viewMode={viewMode}
+          busy={busy}
+          editing={editing}
+          viewingSavedVersion={viewingSavedVersion}
+          recordId={form.id}
+          matchPosition={form.currentPosition}
+          recordFilter={viewingSavedVersion ? null : recordFilter}
+          tablePosition={tablePosition}
+          positionText={positionText}
+          filterPositionText={filterPositionText}
+          previousRecordDisabled={previousRecordDisabled}
+          nextRecordDisabled={nextRecordDisabled}
+          onRunCommand={runCommand}
+          onSelectView={(next) => { void setRecordView(next); }}
+          onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
+        />
+      )}>
       <RecordCommandBar
         busy={busy}
         isPhone={isPhone}
         compactDesktop={desktopForm}
-        fieldDetails={desktopForm ? fieldDetails : undefined}
-        navigation={desktopForm ? (
-          <RecordNavigation
-            fieldPosition={fieldPosition && !editing && !dirty
-              ? tr("record-field-position", { position: fieldPosition, count: displayedFields.length })
-              : undefined}
-            viewMode={viewMode}
-            busy={busy}
-            editing={editing}
-            viewingSavedVersion={viewingSavedVersion}
-            form={form}
-            recordFilter={viewingSavedVersion ? null : recordFilter}
-            tablePosition={tablePosition}
-            positionText={positionText}
-            filterPositionText={filterPositionText}
-            previousRecordDisabled={previousRecordDisabled}
-            nextRecordDisabled={nextRecordDisabled}
-            onRunCommand={runCommand}
-            onSelectView={(next) => { void setRecordView(next); }}
-            onJumpToRow={(target) => runCommandLine({ kind: "jump_to_row", id: target })}
-          />
-        ) : undefined}
         phoneNav={phoneNav}
         mode={barMode}
         badge={barBadge}
@@ -3924,13 +3933,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         tone={barTone}
         noticeCount={noticeCount}
         confirm={barConfirm}
-        commands={commands}
+        commands={shownCommands}
         commandsOpen={isActive && commandsOpen}
         onCommandsOpenChange={setCommandsOpen}
         onNotices={() => setNoticesOpen(true)}
         onRun={runCommand}
         onRunCommandLine={runCommandLine}
       />
+      </RecordBarNavigation.Fill>
+      </RecordBarDetails.Fill>
 
       {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
         key={copiedKey} profile={profile} table={table} id={actionId} revision={lifecycle.row.revision}

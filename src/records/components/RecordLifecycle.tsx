@@ -10,6 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { memoEvents } from "@/shared/utils/memoParts";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
 import { availableActions, deliveryInfo, RecordDelivery, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
@@ -64,7 +65,7 @@ export function statusLabel(row: RecordStatus) {
   return tr("row-editable");
 }
 
-export function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onOpen }: {
+export const RecordLifecycle = memoEvents(function RecordLifecycle({ profile, table, id, status, statusError, disabled, canUpdate, canCorrect, onCopiedFields, onBusy, onChange, onOpen }: {
   profile: string; table: string; id: string; status?: RecordStatus; statusError?: string;
   disabled: boolean; canUpdate: boolean; canCorrect: boolean; onBusy: (busy: boolean) => void;
   onCopiedFields?: () => void;
@@ -201,4 +202,4 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
       </DialogContent>
     </Dialog>
   </>;
-}
+});

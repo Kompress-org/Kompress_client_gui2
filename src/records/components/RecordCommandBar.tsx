@@ -1,4 +1,5 @@
 import { keysFor } from "@/shared/keybindings/keybindings";
+import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { commandLineLabel, typedCommandValue, useCommandLine, type CommandLineAction } from "@/shared/keybindings/commandLine";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, FileText, MoreHorizontal, Pencil, Plus, Search, Table2, Trash2 } from "lucide-react";
@@ -8,6 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/shared/ui/command";
 import { Input } from "@/shared/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
+import { createSlot, memoEvents } from "@/shared/utils/memoParts";
 import { usePageMark } from "@/shared/utils/pageMarks";
 
 export type RecordCommandGroup = "record" | "navigate" | "view" | "tabs" | "danger";
@@ -70,12 +72,14 @@ function blockedProps(command: RecordCommand | undefined) {
   return { "aria-disabled": !!command?.blocked || undefined, "data-blocked": command?.blocked ? "" : undefined, title: command?.blocked };
 }
 
-export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop = false, fieldDetails, navigation, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
+/** What the desktop bar shows about the active field, and its record navigation. */
+export const RecordBarDetails = createSlot();
+export const RecordBarNavigation = createSlot();
+
+export const RecordCommandBar = memoEvents(function RecordCommandBar({ busy = false, isPhone = false, compactDesktop = false, phoneNav, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun, onRunCommandLine }: {
   busy?: boolean;
   isPhone?: boolean;
   compactDesktop?: boolean;
-  fieldDetails?: ReactNode;
-  navigation?: ReactNode;
   phoneNav?: RecordPhoneNav;
   mode: RecordBarMode;
   badge: string;
@@ -90,6 +94,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
   onRun: (id: string) => void;
   onRunCommandLine: (action: CommandLineAction) => void;
 }) {
+  useKeybindingSettings();
   const commandLine = useCommandLine(commandsOpen);
   const barCommands = commands.filter((command) => command.inBar);
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -241,7 +246,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
         ) : (
           <>
             <span className="record-bar-badge">{badge}</span>
-            {fieldDetails}
+            {compactDesktop && <RecordBarDetails.Slot />}
             {tone === "error" ? (
               <button type="button" className="record-bar-status" data-tone={tone} title={status} onClick={onNotices}>{status}</button>
             ) : (
@@ -262,7 +267,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
               ))}
               </div>
             )}
-            {navigation ?? moreButton}
+            {compactDesktop ? <RecordBarNavigation.Slot /> : moreButton}
             </div>
           </>
         )}
@@ -308,7 +313,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
       )}
     </>
   );
-}
+});
 
 /** Phones: First, Last, New and a jump box, opened from the position pill. */
 function RecordJumpSheet({ open, onOpenChange, nav, byId, onRun, onRunCommandLine }: {

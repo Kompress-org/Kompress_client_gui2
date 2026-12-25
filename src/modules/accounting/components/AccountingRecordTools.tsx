@@ -12,13 +12,14 @@ import { useAuth } from "@/auth/store";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
+import { memoEvents } from "@/shared/utils/memoParts";
 import { uiText } from "@/shared/utils/uiText";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 type Action = { kind: "close-journal" } | { kind: "reopen-journal" };
 
-export function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, refreshKey, disabled, onBusyChange, onReload, onProfilePeriod, onReturn }: {
+export const AccountingRecordTools = memoEvents(function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, refreshKey, disabled, onBusyChange, onReload, onProfilePeriod, onReturn }: {
   profile: string;
   table: string;
   role?: AccountingTable;
@@ -155,4 +156,4 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
     </ConfirmDialog>
   </section>;
-}
+});

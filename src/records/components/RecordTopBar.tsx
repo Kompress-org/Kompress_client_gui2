@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -20,7 +20,6 @@ import {
   Table2,
   X,
 } from "lucide-react";
-import { isCompanyTable } from "@/records/lib/companies";
 import { translate as tr } from "@/i18n";
 import { accountingLocation, type AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { RecordActions } from "@/records/components/RecordActions";
@@ -35,6 +34,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
+import { createSlot, memoEvents } from "@/shared/utils/memoParts";
 
 export function RecordTitle({ text, isPhone, tabSwitcher }: { text: string; isPhone: boolean; tabSwitcher?: RecordTabSwitcher }) {
   // On phones the title doubles as the tab switcher, since the tab strip is hidden there.
@@ -115,7 +115,6 @@ export type RecordTopBarProps = {
   viewMode: RecordViewMode;
   tabSwitcher?: RecordTabSwitcher;
   carrySettings: ReactNode;
-  documentsButton: ReactNode;
   reportReturn?: { profile?: unknown; path?: unknown; title?: unknown } | null;
   accountingContext?: AccountingRecordContext;
   accountingPeriodId?: string;
@@ -130,15 +129,10 @@ export type RecordTopBarProps = {
   inspectorBadgeCount?: number;
   filterDirty: boolean;
   recordFilter: ActiveRecordFilter | null;
-  form: FormStateShape;
-  fieldViews: FieldView[];
-  activeField?: FieldView;
-  fieldValuesByKey: Record<string, string>;
-  fieldLinkDisplayByKey: Record<string, string>;
-  modifiedFieldKeys: Set<string>;
-  newerLinksByColumn: Record<string, NewerLinkedValues>;
-  canResetOverride: (field: FieldView) => boolean;
-  onResetOverride: (index: number) => void;
+  recordId: string;
+  tableFiltered: boolean;
+  unsavedChanges: boolean;
+  hasCompanyFields: boolean;
   onSelectField: (index: number) => void;
   onLeaveRecord: (path: string | number) => void;
   onRunCommand: (id: string) => void;
@@ -153,7 +147,58 @@ export type RecordTopBarProps = {
   onClearRecordFilter: () => void;
 };
 
-export function RecordTopBar({
+/** What the field list shows. It changes on every keystroke, so it reaches the list without drawing the bar. */
+export type RecordFieldMenu = {
+  busy: boolean;
+  form: FormStateShape;
+  fieldViews: FieldView[];
+  activeField?: FieldView;
+  fieldValuesByKey: Record<string, string>;
+  fieldLinkDisplayByKey: Record<string, string>;
+  modifiedFieldKeys: Set<string>;
+  newerLinksByColumn: Record<string, NewerLinkedValues>;
+  canResetOverride: (field: FieldView) => boolean;
+  onResetOverride: (index: number) => void;
+};
+
+export const RecordFieldMenuContext = createContext<RecordFieldMenu | null>(null);
+/** The status, history and documents buttons of the bar. */
+export const RecordTopBarTools = createSlot();
+
+function RecordFieldList({ isPhone, triggerClassName, onSelectField }: {
+  isPhone?: boolean;
+  triggerClassName: string;
+  onSelectField: (index: number) => void;
+}) {
+  const menu = useContext(RecordFieldMenuContext);
+  const fieldViews = menu?.fieldViews;
+  const factsByKey = useMemo(() => Object.fromEntries((fieldViews ?? []).map((f) => [f.def.dataKey, f.facts])), [fieldViews]);
+  if (!menu) return null;
+  const { form } = menu;
+  return (
+    <RecordColumnsMenu
+      fields={form.fields}
+      isPhone={isPhone}
+      triggerClassName={triggerClassName}
+      activeDataKey={menu.activeField?.def.dataKey}
+      onSelectField={onSelectField}
+      valuesByKey={menu.fieldValuesByKey}
+      linkDisplayByKey={menu.fieldLinkDisplayByKey}
+      modifiedKeys={menu.modifiedFieldKeys}
+      resolvedLinks={form.resolvedLinks}
+      newerLinksByColumn={menu.newerLinksByColumn}
+      valueOverrides={form.valueOverrides}
+      carry={form.carry}
+      factsByKey={factsByKey}
+      onResetOverride={(dataKey) => {
+        const f = menu.fieldViews.find((view) => view.def.dataKey === dataKey);
+        if (f && menu.canResetOverride(f) && !menu.busy) menu.onResetOverride(f.index);
+      }}
+    />
+  );
+}
+
+export const RecordTopBar = memoEvents(function RecordTopBar({
   profile,
   table,
   titleText,
@@ -169,7 +214,6 @@ export function RecordTopBar({
   viewMode,
   tabSwitcher,
   carrySettings,
-  documentsButton,
   reportReturn,
   accountingContext,
   accountingPeriodId,
@@ -184,15 +228,10 @@ export function RecordTopBar({
   inspectorBadgeCount = 0,
   filterDirty,
   recordFilter,
-  form,
-  fieldViews,
-  activeField,
-  fieldValuesByKey,
-  fieldLinkDisplayByKey,
-  modifiedFieldKeys,
-  newerLinksByColumn,
-  canResetOverride,
-  onResetOverride,
+  recordId,
+  tableFiltered,
+  unsavedChanges,
+  hasCompanyFields,
   onSelectField,
   onLeaveRecord,
   onRunCommand,
@@ -206,16 +245,10 @@ export function RecordTopBar({
   onCancelFilterEntry,
   onClearRecordFilter,
 }: RecordTopBarProps) {
-  const factsByKey = useMemo(() => Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts])), [fieldViews]);
-  const handleResetByKey = (dataKey: string) => {
-    const f = fieldViews.find((view) => view.def.dataKey === dataKey);
-    if (f && canResetOverride(f) && !busy) onResetOverride(f.index);
-  };
-
-  const canEditCurrent = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
-  const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
-  const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !form.id);
-  const canDuplicate = Boolean(form.id) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
+  const canEditCurrent = !viewingSavedVersion && (recordId ? recordAccess.canUpdate : recordAccess.canInsert);
+  const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!recordId && unsavedChanges);
+  const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !recordId);
+  const canDuplicate = Boolean(recordId) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
 
   if (isPhone) {
     return (
@@ -260,7 +293,7 @@ export function RecordTopBar({
             <RecordTitle text={titleText} isPhone tabSwitcher={tabSwitcher} />
             {carrySettings}
             <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-              {documentsButton}
+              <RecordTopBarTools.Slot />
               {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
                 <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canScanQr} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
                   <QrCode className="size-4" />
@@ -271,12 +304,12 @@ export function RecordTopBar({
               </Button>
               <Button
                 type="button"
-                variant={recordFilter || form.activeFilter ? "secondary" : "ghost"}
+                variant={recordFilter || tableFiltered ? "secondary" : "ghost"}
                 size="icon"
                 className="size-10 shrink-0"
-                aria-pressed={Boolean(recordFilter || form.activeFilter)}
-                aria-label={recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on")}
-                title={recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on")}
+                aria-pressed={Boolean(recordFilter || tableFiltered)}
+                aria-label={recordFilter || tableFiltered ? tr("record-filter-off") : tr("record-filter-on")}
+                title={recordFilter || tableFiltered ? tr("record-filter-off") : tr("record-filter-on")}
                 onClick={() => onRunCommand("filter")}
               >
                 <Filter className="size-4" />
@@ -284,22 +317,7 @@ export function RecordTopBar({
               <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={tr("record-grid-mode-cards")} title={tr("record-view-grid")} onClick={() => onRunCommand("view")}>
                 <LayoutList className="size-4" />
               </Button>
-              <RecordColumnsMenu
-                fields={form.fields}
-                isPhone
-                triggerClassName="size-10 px-0"
-                activeDataKey={activeField?.def.dataKey}
-                onSelectField={onSelectField}
-                valuesByKey={fieldValuesByKey}
-                linkDisplayByKey={fieldLinkDisplayByKey}
-                modifiedKeys={modifiedFieldKeys}
-                resolvedLinks={form.resolvedLinks}
-                newerLinksByColumn={newerLinksByColumn}
-                valueOverrides={form.valueOverrides}
-                carry={form.carry}
-                factsByKey={factsByKey}
-                onResetOverride={handleResetByKey}
-              />
+              <RecordFieldList isPhone triggerClassName="size-10 px-0" onSelectField={onSelectField} />
             </div>
             {recordFilter && (
               <span className="record-filter-chip">
@@ -313,8 +331,8 @@ export function RecordTopBar({
     );
   }
 
-  const heading = recordLabel || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
-  const filterActive = !viewingSavedVersion && Boolean(recordFilter || form.activeFilter);
+  const heading = recordLabel || (recordId ? `#${recordId}` : tr("record-grid-new-row"));
+  const filterActive = !viewingSavedVersion && Boolean(recordFilter || tableFiltered);
   const tools = (
     <>
       <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRunCommand("find")}>
@@ -335,10 +353,10 @@ export function RecordTopBar({
             if (id === "save" || id === "saveNext" || id === "discard" || id === "discardPrevious") return editing || dirty;
             return true;
           }).map((command) => ({ ...command, run: () => onRunCommand(command.id) })),
-          ...(form.id && recordAccess.canInsert && !viewingSavedVersion ? [
+          ...(recordId && recordAccess.canInsert && !viewingSavedVersion ? [
             { id: "duplicate", label: tr("record-command-duplicate"), disabled: !canDuplicate, run: onDuplicate },
           ] : []),
-          ...(recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) ? [
+          ...(recordAccess.canUpdate && hasCompanyFields ? [
             { id: "review", label: tr("registry-review-open"), disabled: busy || viewingSavedVersion, run: onReviewCompanies },
           ] : []),
           { id: "documents", label: tr("record-inspector-tab-documents"), group: "inspector", run: onOpenDocuments },
@@ -357,21 +375,7 @@ export function RecordTopBar({
           { id: "commands", label: tr("record-all-commands"), group: "view", run: onOpenCommands },
         ]}
         columns={(close) => (
-          <RecordColumnsMenu
-            fields={form.fields}
-            triggerClassName="h-8 border-0 bg-transparent px-2 shadow-none"
-            activeDataKey={activeField?.def.dataKey}
-            onSelectField={(index) => { close(); onSelectField(index); }}
-            valuesByKey={fieldValuesByKey}
-            linkDisplayByKey={fieldLinkDisplayByKey}
-            modifiedKeys={modifiedFieldKeys}
-            resolvedLinks={form.resolvedLinks}
-            newerLinksByColumn={newerLinksByColumn}
-            valueOverrides={form.valueOverrides}
-            carry={form.carry}
-            factsByKey={factsByKey}
-            onResetOverride={handleResetByKey}
-          />
+          <RecordFieldList triggerClassName="h-8 border-0 bg-transparent px-2 shadow-none" onSelectField={(index) => { close(); onSelectField(index); }} />
         )}
       />
     </>
@@ -407,7 +411,7 @@ export function RecordTopBar({
           {desktopTools && createPortal(tools, desktopTools)}
           <div className="flex min-w-0 flex-1 basis-36 items-center gap-2">
             <h1 className="min-w-0 truncate text-xl font-semibold" title={heading}>{heading}</h1>
-            {recordLabel && form.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{form.id}</span>}
+            {recordLabel && recordId && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{recordId}</span>}
           </div>
           {dirty && <span className="text-xs text-warning-text">{tr("record-buffer-unsaved")}</span>}
           {viewingSavedVersion && (
@@ -440,7 +444,7 @@ export function RecordTopBar({
                 <BookOpen />{tr("record-ledger-preview")}
               </Button>
             )}
-            {documentsButton}
+            <RecordTopBarTools.Slot />
             {editing || dirty ? (
               <>
                 {dirty ? (
@@ -470,11 +474,12 @@ export function RecordTopBar({
       )}
     </div>
   );
-}
+});
 
 type RecordNavigationProps = Pick<RecordTopBarProps,
-  "viewMode" | "busy" | "editing" | "viewingSavedVersion" | "form" | "recordFilter" | "onRunCommand" | "onSelectView"
+  "viewMode" | "busy" | "editing" | "viewingSavedVersion" | "recordId" | "recordFilter" | "onRunCommand" | "onSelectView"
 > & {
+  matchPosition: number;
   fieldPosition?: string;
   tablePosition: { current: number; total: number } | null;
   positionText: string;
@@ -484,8 +489,8 @@ type RecordNavigationProps = Pick<RecordTopBarProps,
   onJumpToRow: (target: string) => void;
 };
 
-export function RecordNavigation({
-  viewMode, busy, editing, viewingSavedVersion, form, recordFilter, onRunCommand, onSelectView, tablePosition,
+export const RecordNavigation = memoEvents(function RecordNavigation({
+  viewMode, busy, editing, viewingSavedVersion, recordId, matchPosition, recordFilter, onRunCommand, onSelectView, tablePosition,
   fieldPosition, positionText, filterPositionText, previousRecordDisabled, nextRecordDisabled, onJumpToRow,
 }: RecordNavigationProps) {
   const [jumpEditing, setJumpEditing] = useState(false);
@@ -550,7 +555,7 @@ export function RecordNavigation({
             }}
             autoFocus
             aria-label={tr("record-jump-input-label")}
-            placeholder={form.id || "1"}
+            placeholder={recordId || "1"}
             className="h-6 w-16 px-1.5 text-center font-mono text-xs"
           />
         </form>
@@ -561,13 +566,13 @@ export function RecordNavigation({
           title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
           aria-label={tr("record-command-go-to")}
           onClick={() => {
-            setJumpValue(recordFilter && form.currentPosition > 0 ? String(form.currentPosition) : form.id || "");
+            setJumpValue(recordFilter && matchPosition > 0 ? String(matchPosition) : recordId || "");
             setJumpEditing(true);
           }}
           className="h-7 cursor-pointer rounded px-1.5 font-mono text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent"
         >
           {recordFilter ? filterPositionText : positionText}
-          {recordFilter && form.id && tablePosition ? ` (${tablePosition.current > 0 ? tablePosition.current : "—"}/${tablePosition.total})` : ""}
+          {recordFilter && recordId && tablePosition ? ` (${tablePosition.current > 0 ? tablePosition.current : "—"}/${tablePosition.total})` : ""}
         </button>
       )}
       <Button
@@ -585,4 +590,4 @@ export function RecordNavigation({
       </Button>
     </div>
   );
-}
+});

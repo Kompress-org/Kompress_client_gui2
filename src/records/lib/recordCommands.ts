@@ -60,6 +60,12 @@ export type BuildRecordCommandsArgs = {
   };
 };
 
+/** Whether both lists show the same. Commands run by ID, so what `run` does is not compared. */
+export function sameCommands(before: RecordCommand[], now: RecordCommand[]): boolean {
+  const shown = ["id", "label", "keys", "icon", "inBar", "primary", "blocked", "group"] as const;
+  return before.length === now.length && now.every((command, index) => shown.every((name) => command[name] === before[index][name]));
+}
+
 export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordCommand[] {
   const {
     viewMode, gridDirty, dirty, userDirty, filterDirty, editing, busy, isPhone,
