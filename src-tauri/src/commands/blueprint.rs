@@ -50,6 +50,7 @@ pub struct TableCreationDraft {
     columns: Vec<DraftColumn>,
     generated_aliases: BTreeMap<String, String>,
     generated_indexes: Vec<String>,
+    unique_groups: Vec<common::proto::kompress::table_definition::UniqueGroup>,
     row_display_columns: Vec<String>,
     owner_link_column: Option<String>,
 }
@@ -185,6 +186,7 @@ fn table_draft(
         global: table.global,
         columns,
         generated_aliases: table.generated_aliases.clone(),
+        unique_groups: table.unique_groups.clone(),
         generated_indexes: table
             .indexes
             .iter()

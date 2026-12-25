@@ -645,6 +645,29 @@ pub async fn set_table_indexes(
 }
 
 #[tauri::command]
+pub async fn set_table_unique_groups(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let req: common::proto::kompress::table_definition::SetTableUniqueGroupsRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
+        .map_err(crate::commands::command_error)?;
+    let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let resp = client
+        .set_table_unique_groups(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
+    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn set_column_required(
     state: State<'_, AppState>,
     payload: serde_json::Value,

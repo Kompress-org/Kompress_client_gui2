@@ -6031,3 +6031,9 @@ owner-move-overlap = Tieto zmeny ovplyvňujú rovnaký záznam. Skontrolujte a u
 owner-move-underlying = Uložené kópie pod ručnými hodnotami
 ledger-preview-title = Zmeny zostatkov a prepočty
 ledger-preview-blocked = Zostatok by klesol pod nulu. Pred uložením vyriešte nedostatok.
+
+unique-groups = Jedinečné kombinácie stĺpcov
+unique-groups-hint = V každej skupine vyberte aspoň dva stĺpce. Riadky s prázdnou hodnotou v skupine sa neporovnávajú.
+unique-group-add = Pridať skupinu
+unique-group-with = Jedinečná kombinácia so stĺpcami „{ $columns }“
+unique-groups-saved = Skupiny boli uložené.
