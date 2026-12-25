@@ -20,10 +20,10 @@ import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanyS
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
-import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
@@ -130,7 +130,7 @@ import { RecordDataMenu } from "@/records/components/RecordDataMenu";
 import { useRecordCursor } from "@/records/useRecordCursor";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
-import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
+import { RecordNavigation, RecordTitle, RecordTopBar, type RecordTopBarProps, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
@@ -166,6 +166,8 @@ const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridVi
 export type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
+  reportReturn: RecordTopBarProps["reportReturn"];
+  viewParam: string | null;
   searchOpen: boolean;
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; filter: ActiveRecordFilter; sequence: number } | null;
@@ -215,7 +217,7 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
-function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
+const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportReturn, viewParam, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace(useShallow((state) => ({
@@ -237,9 +239,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const session = useWorkspaceSession();
   const auth = useAuth();
   const nav = useNavigate();
-  const location = useLocation();
-  const reportReturn = location.state?.reportReturn;
-  const [searchParams] = useSearchParams();
 
   const table = buffer.table;
   const profile = buffer.profile;
@@ -267,7 +266,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
   const setPreferredView = useRecordLayout((state) => state.setPreferredView);
   const initialView = resolveInitialRecordView({
-    searchParam: searchParams.get("view"),
+    searchParam: viewParam,
     stored: sharedView,
     isPhone: initialPhone,
   });
@@ -3750,4 +3749,4 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       )}
     </div>
   );
-}
+});

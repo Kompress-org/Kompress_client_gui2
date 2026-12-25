@@ -1,5 +1,5 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
@@ -81,13 +81,12 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     const kept = buffer.kept.find((candidate) => sameRow(candidate.row, tab.row));
     return kept ? [{ kind: "kept", buffer, kept, label: keptLabel(buffer, kept) }] : [];
   });
-  const tabSwitcher: RecordTabSwitcher = {
-    desktopTools,
-    count: tabEntries.length,
-    hasDirty: tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty"),
-    hasError: tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error"),
-    open: openTabsSheet,
-  };
+  const count = tabEntries.length;
+  const hasDirty = tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty");
+  const hasError = tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error");
+  const tabSwitcher = useMemo<RecordTabSwitcher>(() => ({
+    desktopTools, count, hasDirty, hasError, open: openTabsSheet,
+  }), [desktopTools, count, hasDirty, hasError, openTabsSheet]);
 
   const markReady = useCallback((key: string) => {
     setReadyKeys((current) => current.has(key) ? current : new Set(current).add(key));
