@@ -1,7 +1,7 @@
 import { invoke } from "@/shared/api/transport";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
-import type { Severity } from "./validation";
+import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
@@ -25,9 +25,8 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 /** One page of kept documents; `next_before_id` 0 means there are no older ones. */
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
-export { Severity } from "./validation";
+export { RowFreezeState, Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
-export const RowFreezeState = { Open: 1, Frozen: 2, Sealed: 3 } as const;
 export type Check = {
   freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
   xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;

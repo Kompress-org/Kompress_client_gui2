@@ -24,7 +24,7 @@ export function OfficialReport({ report, context }: {
     <h3 className="font-semibold">{tr(titles[context], { version: report.version })}</h3>
     {!report.issues.length ? <p className="text-muted-foreground">{tr("einvoicing-official-clear")}</p> :
       <div className="grid max-h-[32dvh] gap-2 overflow-y-auto" tabIndex={0}>
-        <p className="text-muted-foreground">{tr("einvoicing-official-advice")}</p>
+        {context !== "current" && <p className="text-muted-foreground">{tr("einvoicing-official-advice")}</p>}
         {report.issues.map((issue, index) => {
           const error = issue.severity === Severity.Error;
           return <FeedbackAlert key={index} tone={error ? "error" : "warning"}>

@@ -23,7 +23,7 @@ import { DeliveryStatus, Protocol, RowFreezeState, type Channel, type Check, typ
 import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
-import { hasFindings, permitsXml } from "./validation";
+import { checkActions, hasFindings } from "./validation";
 import { recordsApi } from "@/records/api";
 import { attachDocument, attachmentLimitMiB, attachmentTarget, exportsAttachments } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
@@ -130,10 +130,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
     const latest = deliveries.find(item => item.record_id === recordId.trim() && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId]);
-  const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Sealed);
+  const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Frozen);
   const handedOver = deliveries.find(item => item.id === submitted);
-  const receives = !!selected;
-  const canSend = (result: Check) => selected?.disabled === false && (result.freeze_state === RowFreezeState.Frozen || result.freeze_state === RowFreezeState.Sealed) && result.can_send && permitsXml(result);
+  const { canSend, showProviderCheck, editableDraft } = checkActions(check, selected?.disabled === false);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -168,7 +167,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     setCheck(result);
   }
   async function sendDocument() {
-    if (!check || !canSend(check)) return;
+    if (!check || !canSend) return;
     const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
     setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
@@ -237,25 +236,26 @@ function EinvoicingScope({ profile }: { profile: string }) {
               onClick={() => picker.current?.click()}>{tr("postman-attach")}</Button>
           </>}
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
-          <Button disabled={busy || !channel || !check || !canSend(check)}
+          <Button disabled={busy || !canSend}
             onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
-        {!selected?.disabled && (check ? check.requires_provider_validation : receives) && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
+        {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
           {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
             {tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
             {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
           </FeedbackAlert>}
           {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
-            : canSend(check) && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}
+            : canSend && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}
+          {editableDraft && <FeedbackAlert>{tr("einvoicing-check-editable")}</FeedbackAlert>}
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           <CheckFindings check={check} />
           {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />
-            : !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+            : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}
         {mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
@@ -283,7 +283,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         </div>)}
       </section>}
 
-      {selected && receives && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} />}
+      {selected && <ReceivedInbox key={channel} profile={profile} channel={channel} disabled={selected.disabled} />}
     </div>}
   </PageLayout>;
 }

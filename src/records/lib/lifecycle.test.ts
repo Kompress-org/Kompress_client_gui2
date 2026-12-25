@@ -40,8 +40,8 @@ test("delivery badges distinguish issued failures from attempts that can be corr
     [RecordDelivery.Refused, "einvoicing-rejected", "einvoicing-fix-refused"],
     [RecordDelivery.Unknown, "einvoicing-unknown", "einvoicing-verify-outcome"],
   ] as const) {
-    assert.deepEqual(deliveryInfo(state, false), { label, tone: "warning", notice });
+    assert.deepEqual(deliveryInfo(state, true), { label, tone: "warning", notice });
   }
-  assert.equal(deliveryInfo(RecordDelivery.Refused, true)?.notice, undefined);
-  assert.equal(deliveryInfo(RecordDelivery.Undelivered, true)?.notice, "einvoicing-give-xml");
+  assert.equal(deliveryInfo(RecordDelivery.Refused, false)?.notice, undefined);
+  assert.equal(deliveryInfo(RecordDelivery.Undelivered, false)?.notice, "einvoicing-give-xml");
 });
