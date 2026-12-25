@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Search, X } from "lucide-react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { recordsApi, type SearchHit } from "@/records/api";
 import type { KeptEdits } from "@/records/buffers";
 import { exactRecordTarget, normalizeRecordId } from "@/records/lib/openExactRecord";
@@ -46,6 +46,7 @@ export const RecordRowRail = memo(function RecordRowRail({
   disabled = false,
   onSelectRow,
 }: RecordRowRailProps) {
+  useTranslation();
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<RailRow[]>([]);
   const [totalHits, setTotalHits] = useState<number | null>(null);

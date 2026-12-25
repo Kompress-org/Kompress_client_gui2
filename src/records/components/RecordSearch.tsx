@@ -3,7 +3,7 @@ import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { peekPrefetchedTableOpen, prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
@@ -93,6 +93,7 @@ type RecordSearchProps = {
 };
 
 export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter, pick }: RecordSearchProps) {
+  useTranslation();
   const session = useWorkspaceSession();
   const picking = !!pick;
   const modeRequest = open ? picking ? "data" : requestedMode : null;
