@@ -37,7 +37,7 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   const showLatest = !reviewing || choice !== "reset_override";
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
-    <button type="button" disabled={!onOpen} className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:text-muted-foreground" onClick={onOpen}>
+    <button type="button" disabled={!onOpen} className="inline-flex items-center gap-1 text-sm text-primary-text hover:underline disabled:text-muted-foreground" onClick={onOpen}>
       {field.source_table} #{field.source_id} · {sourcePosition(field.source_version, field.source_entry_id)}
       {onOpen ? <ChevronRight className="size-4" /> : tr("ui-unavailable")}
     </button>

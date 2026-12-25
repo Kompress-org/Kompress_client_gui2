@@ -215,7 +215,7 @@ export function RecordColumnsMenu({
           }}
           onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
           {onToggleColumn && savedFilter && (
-            <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/50 px-2 py-1.5 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded-md border bg-muted px-2 py-1.5 text-xs text-foreground">
               <label className="flex min-w-0 cursor-pointer items-center gap-2">
                 <Switch size="sm" checked={savedFilter.enabled} onCheckedChange={savedFilter.onEnabledChange}
                   aria-label={tr("record-columns-toggle-saved")} />
@@ -361,7 +361,7 @@ export function RecordColumnsMenu({
                   className="rounded"
                   data-active={key === activeDataKey || undefined}
                 >
-                  <div className={`flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted ${key === activeDataKey || isHighlighted ? "bg-muted" : ""} ${isHighlighted ? "ring-1 ring-ring/50" : ""}`}>
+                  <div className={`flex items-center gap-2 rounded px-1.5 py-1 ${key === activeDataKey || isHighlighted ? "bg-selection text-selection-foreground" : "hover:bg-cursorline hover:text-cursorline-foreground"} ${isHighlighted ? "ring-2 ring-ring" : ""}`}>
                     {onToggleColumn && (
                       <Checkbox checked={visible} onCheckedChange={(checked) => onToggleColumn(key, checked === true)}
                         aria-label={tr("record-columns-show", { column: name })} />

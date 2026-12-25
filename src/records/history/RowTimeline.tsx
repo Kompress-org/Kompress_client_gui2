@@ -94,7 +94,7 @@ function FieldValue({ page, field, onVisit }: {
   const link = page.row.links.find((item) => item.column === field.name && item.id === linkId);
   if (!link) return displayRecordCell(field.value, field.fieldType);
   return (
-    <button type="button" className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
+    <button type="button" className="inline-flex max-w-full items-center gap-1 text-left text-primary-text hover:underline"
       onClick={() => onVisit({
         point: { table: link.table, id: link.id, version: link.version },
         origin: { ...page.origin, path: [...page.origin.path, field.currentName ?? link.column] },
@@ -123,7 +123,7 @@ function Fields({ primary, compare, onVisit }: {
         {pairs.map(({ key, first, second, changed }) => {
           const field = first ?? second!;
           return (
-            <tr key={key} className={compare && changed ? "border-b bg-accent/50 align-top" : "border-b align-top"}>
+            <tr key={key} className={compare && changed ? "border-b bg-selection align-top text-selection-foreground" : "border-b align-top"}>
               <th scope="row" className="p-2 font-medium">
                 {field.name}
                 {!field.currentName && <span className="block text-xs text-muted-foreground">{tr("row-history-removed")}</span>}

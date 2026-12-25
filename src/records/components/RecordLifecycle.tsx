@@ -139,7 +139,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {statusError && <p className="max-w-64 p-2 text-sm text-destructive">{statusError}</p>}
+        {statusError && <p className="max-w-64 p-2 text-sm text-destructive-text">{statusError}</p>}
         {status && actions.map(action => <DropdownMenuItem key={action} onSelect={() => review({ id, revision: status.revision, action })}>
           {actionName(action)}
         </DropdownMenuItem>)}

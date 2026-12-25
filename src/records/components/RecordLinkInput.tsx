@@ -263,7 +263,7 @@ export function RecordLinkInput({
           <CommandItem
             value={String(pickerIndex)}
             onSelect={openPicker}
-            className="flex min-h-9 w-full items-center gap-2 border-t px-3 py-2 text-primary max-md:min-h-11"
+            className="flex min-h-9 w-full items-center gap-2 border-t px-3 py-2 text-primary-text max-md:min-h-11"
             onPointerDown={keepInputFocusOnTouch}
             onPointerMove={() => setHighlighted(pickerIndex)}
             tabIndex={-1}

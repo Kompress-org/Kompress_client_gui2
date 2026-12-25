@@ -522,7 +522,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
     <div className="space-y-4 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col" data-record-search>
       {pick ? (
         // Says what is being chosen, where Space P shows its Tables and Data toggle.
-        <div className="flex min-w-0 items-center gap-2 rounded-md border bg-accent/40 px-2 py-1.5 text-sm">
+        <div className="flex min-w-0 items-center gap-2 rounded-md border bg-accent px-2 py-1.5 text-sm text-accent-foreground">
           <Badge>{tr("record-pick-choose")}</Badge>
           <span className="min-w-0 truncate font-medium" title={`${pick.field} → ${pick.table}`}>{pick.field} → {pick.table}</span>
         </div>

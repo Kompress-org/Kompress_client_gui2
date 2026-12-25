@@ -53,7 +53,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function ColumnRef({ name, dataKey, onJump }: { name: string; dataKey: string; onJump?: (dataKey: string) => void }) {
   if (!onJump) return <span className="font-mono">{name}</span>;
   return (
-    <button type="button" className="font-mono text-primary underline-offset-2 hover:underline focus-visible:underline" onClick={() => onJump(dataKey)}>
+    <button type="button" className="font-mono text-primary-text underline-offset-2 hover:underline focus-visible:underline" onClick={() => onJump(dataKey)}>
       {name}
     </button>
   );
@@ -172,7 +172,7 @@ function LedgerSourcesList({ sources, resetKey }: { sources: LedgerSourceEntry[]
                 {source.dateColumn ? ` · ${source.dateColumn}` : ""}
               </span>
               {source.sourceScript && (
-                <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary-text"
                   aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : index)}>
                   {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                   {isOpen ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
@@ -226,7 +226,7 @@ function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField 
   return (
     <button
       type="button"
-      className={`inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted ${pinned ? "text-primary" : "text-muted-foreground"}`}
+      className={`inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted ${pinned ? "text-primary-text" : "text-muted-foreground"}`}
       aria-pressed={pinned}
       aria-label={label}
       title={label}
@@ -317,14 +317,14 @@ export function FieldInspectorCard({
                               </span>
                             )}
                             {input.sourceScript && (
-                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary-text"
                                 aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
                                 {isExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                                 {isExpanded ? tr("field-inspector-hide-source-formula") : tr("field-inspector-show-source-formula")}
                               </Button>
                             )}
                             {!input.sourceScript && input.sourceLedger && (input.sourceLedger.length > 1 || input.sourceLedger.some((s) => !!s.sourceScript)) && (
-                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary"
+                              <Button type="button" variant="ghost" size="xs" className="h-auto shrink-0 gap-1 px-1.5 py-0.5 text-sm text-primary-text"
                                 aria-expanded={isExpanded} onClick={() => setExpandedInput(isExpanded ? null : index)}>
                                 {isExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                                 {isExpanded ? tr("field-inspector-hide-ledger-sources") : tr("field-inspector-show-ledger-sources")}
@@ -367,7 +367,7 @@ export function FieldInspectorCard({
   }
   if (override?.expected !== undefined && (script || isExchangeRateField(field))) {
     origin.push(
-      <div key="override" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 px-2 py-1">
+      <div key="override" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning-text px-2 py-1">
         <span>{tr("field-inspector-calculated")} <span className="font-mono">{formatFieldValue(override.expected, field.dataType)}</span></span>
         <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{formatFieldValue(override.actual ?? valuesByKey?.[field.dataKey] ?? "", field.dataType)}</span></span>
         {onResetOverride && (
@@ -408,7 +408,7 @@ export function FieldInspectorCard({
           : tr("field-inspector-from-explain")}</p>
         {linked.sourceScript && <SourceFormulaBlock source={linked.sourceScript} resetKey={field.dataKey} />}
         {overridden && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning/40 px-2 py-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-warning-text px-2 py-1">
             <span>{tr("field-inspector-copied")} <span className="font-mono">{override!.expected}</span></span>
             <span className="text-warning-text">{tr("field-inspector-current")} <span className="font-mono">{override!.actual ?? valuesByKey?.[field.dataKey] ?? ""}</span></span>
             {onResetOverride && (

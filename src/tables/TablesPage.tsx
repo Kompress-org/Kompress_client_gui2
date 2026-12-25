@@ -379,7 +379,7 @@ export default function TablesPage() {
                       <li
                         key={row.key}
                         onMouseEnter={warmOpen}
-                        className={`min-w-0 rounded-lg border p-3 ${isSelected ? "border-ring bg-muted" : "bg-card"}`}
+                        className={`min-w-0 rounded-lg border p-3 ${isSelected ? "border-ring bg-selection text-selection-foreground" : "bg-card text-card-foreground"}`}
                       >
                         <div className="flex min-w-0 items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
@@ -476,7 +476,7 @@ export default function TablesPage() {
                       {rows.map((row) => {
                         if (row.kind === "group") {
                           return (
-                            <TableRow key={row.key} className="bg-muted/50 hover:bg-muted/50">
+                            <TableRow key={row.key} className="bg-muted text-foreground">
                               <TableCell colSpan={4} className="p-0">
                                 <GroupHeading row={row} disabled={searching} onToggle={() => toggleGroup(row)} />
                               </TableCell>
@@ -503,7 +503,8 @@ export default function TablesPage() {
                               if (event.target instanceof Element && event.target.closest("button, a, [role='menu'], [role='menuitem']")) return;
                               void openRecord(t);
                             }}
-                            className={`cursor-pointer ${isSelected ? "bg-muted" : ""}`}
+                            data-state={isSelected ? "selected" : undefined}
+                            className="cursor-pointer"
                           >
                             <TableCell className={`break-words font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
                               <span className="flex flex-wrap items-center gap-2">

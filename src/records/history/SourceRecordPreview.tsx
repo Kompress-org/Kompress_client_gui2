@@ -78,7 +78,7 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
   function linkButton(next: SourceRecordTarget, label?: string) {
     return (
       <button key={JSON.stringify(next)} type="button" onClick={() => onOpen(next)}
-        className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-1 text-left text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-1 text-left text-primary-text hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <span className="min-w-0">
           {label && <span className="block text-xs text-muted-foreground">{label}</span>}
           {next.profile !== target.profile && next.profile + " / "}{next.table} #{next.id} · {tr("dynamic-v-version", { version: next.version })}

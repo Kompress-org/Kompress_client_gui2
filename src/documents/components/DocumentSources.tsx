@@ -77,7 +77,7 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
                   </p>
                 </div>
               )}
-              <pre className="max-h-[45dvh] select-text overflow-auto border-t bg-muted/40 p-3 text-xs">{saved.source_code}</pre>
+              <pre className="max-h-[45dvh] select-text overflow-auto border-t bg-muted p-3 text-xs text-foreground">{saved.source_code}</pre>
             </details>
           ) : (
             <p role="status" className="text-muted-foreground">{templatePending ? tr("common-loading") : tr("documents-template-version-missing")}</p>
@@ -111,7 +111,7 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
         )}
         <details className="border-t pt-3">
           <summary className="cursor-pointer font-medium">{tr("documents-saved-input")}</summary>
-          <pre className="mt-2 max-h-[45dvh] select-text overflow-auto rounded-md bg-muted/50 p-3 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{document.data_json}</pre>
+          <pre className="mt-2 max-h-[45dvh] select-text overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{document.data_json}</pre>
         </details>
       </div>
       {target && <SourceRecordPreview key={JSON.stringify(target)} target={target} sources={document.source_records} onBack={() => setTarget(undefined)} />}

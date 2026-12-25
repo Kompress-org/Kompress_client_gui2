@@ -3448,7 +3448,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
           onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
       {form.id && form.lookupsSuspended && !viewingSavedVersion && !filterEntry && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-warning-surface px-4 py-1 text-sm text-warning-surface-foreground">
           <span>{tr("record-lookup-paused")}</span>
         </div>
       )}

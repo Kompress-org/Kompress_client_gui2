@@ -46,7 +46,7 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}
     {opening && <dl className={`sticky top-0 z-20 flex flex-wrap items-center gap-x-8 gap-y-1 rounded-lg border p-3 text-sm max-sm:static max-sm:gap-x-5 ${balanced ? "bg-muted" : "border-destructive-text bg-destructive-surface text-destructive-surface-foreground"}`}>
       <div><dt className={uiText.help}>{t("accounting-opening")}</dt><dd className={`${uiTable.numericCell} font-mono font-semibold`}>{amountOf(opening.opening_total)} {opening.currency}</dd></div>
-      {hasPrevious && <div><dt className={uiText.help}>{t("accounting-status")}</dt><dd><Badge variant="outline" className="text-inherit">{t(previous?.status === PERIOD_OPEN ? "accounting-provisional" : "accounting-final")}</Badge></dd></div>}
+      {hasPrevious && <div><dt className={uiText.help}>{t("accounting-status")}</dt><dd><Badge variant="outline">{t(previous?.status === PERIOD_OPEN ? "accounting-provisional" : "accounting-final")}</Badge></dd></div>}
       {opening.issues.length > 0 && <div><dt className={uiText.help}>{t("accounting-opening-issues")}</dt><dd className="font-semibold">{opening.issues.length}</dd></div>}
       {balanced ? <CheckCircle2 aria-label={t("accounting-opening-balanced")} className="size-4 text-success-text" />
         : <div className="flex items-center gap-1.5 font-semibold"><TriangleAlert aria-hidden className="size-4 text-(--destructive-marker)" />{t("financial-unbalanced-short")}</div>}

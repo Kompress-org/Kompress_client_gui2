@@ -44,8 +44,8 @@ export function JournalRow({ journal, selected, onSelect }: {
         {!balanced && <Badge variant="destructive"><TriangleAlert aria-hidden />
           {t(currency && journalShortfall(balance) ? "accounting-unbalanced" : "financial-unbalanced-short")}
         </Badge>}
-        {journal.closed && <Badge variant="outline" className="text-inherit"><LockKeyhole aria-hidden />{t("accounting-closed")}</Badge>}
-        {balanced && !journal.closed && <Badge variant="outline" className="text-inherit"><LockOpen aria-hidden />{t("accounting-balanced-open")}</Badge>}
+        {journal.closed && <Badge variant="outline"><LockKeyhole aria-hidden />{t("accounting-closed")}</Badge>}
+        {balanced && !journal.closed && <Badge variant="outline"><LockOpen aria-hidden />{t("accounting-balanced-open")}</Badge>}
       </div>
     </TableCell>
   </TableRow>;

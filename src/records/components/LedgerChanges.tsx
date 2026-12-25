@@ -21,7 +21,7 @@ export function modeLabel(mode: RecordValueMode) {
 
 export function ModeChanges({ changes }: { changes: (ModeChange & { id?: string })[] }) {
   if (!changes.length) return null;
-  return <ul aria-live="polite" className="max-h-24 shrink-0 space-y-1 overflow-y-auto border-b bg-muted/40 px-4 py-2 text-sm">
+  return <ul aria-live="polite" className="max-h-24 shrink-0 space-y-1 overflow-y-auto border-b bg-muted px-4 py-2 text-sm text-foreground">
     {changes.map(({ id, column, before, after }, index) => (
       <li key={index} className="flex flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
         <span className="font-medium">{id && `#${id} · `}{column}</span>
@@ -41,11 +41,11 @@ export function ValueChanges({ changes, blocked = [] }: { changes: ValueChange[]
         <dt>{column}</dt>
         <dd className="whitespace-pre-wrap tabular-nums">
           <span className="text-muted-foreground">{display(before, field_type)}{mode_before && ` · ${modeLabel(mode_before)}`} → </span>
-          <strong className={negative ? "text-destructive" : "font-medium"}>
+          <strong className={negative ? "text-destructive-text" : "font-medium"}>
             {display(after, field_type)}{mode_after && ` · ${modeLabel(mode_after)}`}
           </strong>
           {retained_manual && <div className="font-medium">{tr("copied-fields-manual")} · {display(retained_manual, field_type)}</div>}
-          {negative && <span className="ml-2 text-destructive">{tr("correction-negative")}</span>}
+          {negative && <span className="ml-2 text-destructive-text">{tr("correction-negative")}</span>}
         </dd>
       </div>;
     })}
@@ -64,7 +64,7 @@ export function RecordChanges({ records, title }: { records: RecordChange[]; tit
   if (!records.length) return null;
   return <div className="space-y-2 border-t pt-2">
     <h4 className="text-sm font-medium">{title}</h4>
-    {records.map(row => <section key={JSON.stringify([row.table_name, row.id])} className="rounded-md bg-muted/40 p-2">
+    {records.map(row => <section key={JSON.stringify([row.table_name, row.id])} className="rounded-md bg-muted p-2 text-foreground">
       <h5 className="text-sm font-medium">{row.table_name} #{row.id}</h5>
       <ValueChanges changes={row.changes} blocked={row.blocked_columns} />
     </section>)}

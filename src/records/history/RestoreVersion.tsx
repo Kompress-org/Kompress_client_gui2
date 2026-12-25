@@ -48,7 +48,7 @@ function Conflicts({ conflicts, selected, busy, onSelect }: {
   if (!conflicts.length) return null;
   return <div className="space-y-2">
     {conflicts.map(({ keep, saved, current, kind, resolved }) => (
-      <div key={keep.columnId} className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
+      <div key={keep.columnId} className="space-y-2 rounded-md border bg-muted p-3 text-sm text-foreground [overflow-wrap:anywhere]">
         <p className="font-medium">
           {saved.name}
           {current && saved.name !== current.name && <> · {tr("row-history-now")} {current.name}</>}
@@ -89,7 +89,7 @@ function ItemChoice({ item, branch, choice, busy, onSelect }: {
       });
     }
   };
-  if (item.selected) return <p className={item.selected === "delete_extra" ? "font-semibold text-destructive" : "font-medium"}>
+  if (item.selected) return <p className={item.selected === "delete_extra" ? "font-semibold text-destructive-text" : "font-medium"}>
     {label(item.selected)}
   </p>;
   if (!item.issue || item.issue === "incompatible") return null;
@@ -99,7 +99,7 @@ function ItemChoice({ item, branch, choice, busy, onSelect }: {
       <label key={action} className="flex items-start gap-2">
         <input type="radio" name={item.decisionKey} className="mt-1 shrink-0" checked={choice === action}
           onChange={() => onSelect(action)} />
-        <span className={action === "delete_extra" ? "text-destructive" : ""}>{label(action)}</span>
+        <span className={action === "delete_extra" ? "text-destructive-text" : ""}>{label(action)}</span>
       </label>
     ))}
   </fieldset>;
