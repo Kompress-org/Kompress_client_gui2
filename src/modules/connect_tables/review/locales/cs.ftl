@@ -30,6 +30,7 @@ connect-review-remove = Odebrat z výběru řádek { $row }
 connect-review-suggestions = Návrhy
 connect-review-pick = Vyberte řádek.
 connect-review-new = Nové
+connect-review-shared = { $part } z { $total }
 connect-review-replace = Nahradit hodnotu ve sloupci { $column }
 connect-review-blank = Prázdné
 connect-review-linked-record = Propojený záznam

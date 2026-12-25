@@ -67,6 +67,7 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
 }
 
 function ColumnValue({ cell, onAccept }: { cell: ReviewCell; onAccept: (checked: boolean) => void }) {
+  const before = cellText(cell.before, cell.before_display) || tr("connect-review-blank");
   const after = cellText(cell.after, cell.after_display) || tr("connect-review-blank");
   return <div className="grid min-w-0 items-baseline gap-x-3 py-0.5 @sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
     <span className="text-muted-foreground">{cell.column.name}</span>
@@ -74,10 +75,12 @@ function ColumnValue({ cell, onAccept }: { cell: ReviewCell; onAccept: (checked:
       <Checkbox className="mt-0.5" checked={cell.accepted} onCheckedChange={value => onAccept(value === true)}
         aria-label={tr("connect-review-replace", { column: cell.column.name })} />
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 tabular-nums">
-        <bdi className="text-muted-foreground">{cellText(cell.before, cell.before_display) || tr("connect-review-blank")}</bdi>
+        <bdi className="text-muted-foreground">{before}</bdi>
         <ArrowRight className="size-4 shrink-0" aria-hidden /><bdi className="font-medium">{after}</bdi>
       </span>
-    </label> : <span className={cell.state === CellState.Same ? "text-muted-foreground" : "font-medium"}>
+    </label> : cell.state === CellState.Shared ? <span className="text-muted-foreground tabular-nums">
+      {tr("connect-review-shared", { part: before, total: after })}
+    </span> : <span className={cell.state === CellState.Same ? "text-muted-foreground" : "font-medium"}>
       <bdi className="tabular-nums">{after}</bdi>
       {cell.state === CellState.Filled && <Badge variant="secondary" className="ml-2">{tr("connect-review-new")}</Badge>}
     </span>}

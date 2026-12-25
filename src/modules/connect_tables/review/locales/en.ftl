@@ -30,6 +30,7 @@ connect-review-remove = Remove { $row } from the selection
 connect-review-suggestions = Suggestions
 connect-review-pick = Choose a row.
 connect-review-new = New
+connect-review-shared = { $part } of { $total }
 connect-review-replace = Replace the value in { $column }
 connect-review-blank = Empty
 connect-review-linked-record = Linked record
