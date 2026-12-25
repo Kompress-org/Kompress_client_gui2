@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachDocument, attachmentTarget, attachmentLimitMiB } from "./attachments.ts";
+import { attachDocument, attachmentTarget, attachmentLimitMiB, exportsAttachments, XmlDirection, type XmlMapping } from "./attachments.ts";
 
 test("attachments link to the selected saved mapping's source record and preserve bytes", async () => {
   const data = Uint8Array.from({ length: 65537 }, (_, i) => i % 256);
@@ -41,4 +41,28 @@ test("changing the workspace or source while reading discards the attachment", a
     name: "one.csv", size: 1, arrayBuffer: async () => { current = false; return new ArrayBuffer(1); },
   }, () => current, async () => assert.fail("stale attachment write"));
   assert.equal(result, undefined);
+});
+
+test("the selected mapping must export the attachment repeat, link, content and metadata", () => {
+  const group = "cac:AdditionalDocumentReference";
+  const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
+  const mapping: XmlMapping = {
+    name: "Peppol self-billing invoice", profile_name: "company", table_name: "einvoices", root_element: "Invoice",
+    nodes: [
+      { path: group, repeat_table: "einvoice_attachments", column: "Invoice", via_column: "", direction: XmlDirection.Export },
+      ...[[group + "/cbc:ID", "Document ID"], [file, "Content"], [file + "/@mimeCode", "MIME type"],
+        [file + "/@filename", "File name"]].map(([path, column]) =>
+        ({ path, column, via_column: "", repeat_table: "", direction: XmlDirection.Both })),
+    ],
+  };
+  assert.ok(exportsAttachments(mapping));
+  assert.equal(exportsAttachments({ ...mapping, nodes: [] }), false);
+  assert.equal(exportsAttachments({ ...mapping, table_name: "einvoice_credit_notes" }), false);
+  for (const node of mapping.nodes) {
+    const changed = (fields: object) => ({ ...mapping, nodes: mapping.nodes.map(item => item === node ? { ...item, ...fields } : item) });
+    assert.equal(exportsAttachments(changed({ direction: XmlDirection.Import })), false);
+    assert.equal(exportsAttachments(changed({ via_column: "Original invoice" })), false);
+    assert.equal(exportsAttachments(changed({ column: "Other" })), false);
+    assert.equal(exportsAttachments(changed({ repeat_table: "Other" })), false);
+  }
 });

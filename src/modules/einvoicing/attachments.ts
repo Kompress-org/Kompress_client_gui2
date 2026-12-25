@@ -1,3 +1,12 @@
+import type { XmlMappingSummary } from "./api.ts";
+
+export const XmlDirection = { Both: 1, Export: 2, Import: 3 } as const;
+export type XmlMappingNode = {
+  path: string; column: string; via_column: string; repeat_table: string;
+  direction: typeof XmlDirection[keyof typeof XmlDirection];
+};
+export type XmlMapping = XmlMappingSummary & { profile_name: string; nodes: XmlMappingNode[] };
+
 const media = new Map([
   ["pdf", "application/pdf"],
   ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
@@ -9,7 +18,8 @@ const media = new Map([
 ]);
 
 export const attachmentAccept = Array.from(media.keys(), extension => "." + extension).join(",");
-// Leave space for base64 expansion and record metadata in the 4 MiB record RPC.
+// Keep an encoded row and metadata below the desktop TablesDataClient's
+// default 4 MiB response limit when a saved attachment is opened again.
 export const attachmentLimitMiB = 2;
 
 export function attachmentTarget(sourceTable?: string) {
@@ -18,6 +28,21 @@ export function attachmentTarget(sourceTable?: string) {
     case "einvoice_credit_notes": return { table: "einvoice_credit_note_attachments", parent: "Credit note" };
     case "einvoice_corrections": return { table: "einvoice_correction_attachments", parent: "Correction" };
   }
+}
+
+export function exportsAttachments(mapping: XmlMapping) {
+  const target = attachmentTarget(mapping.table_name);
+  if (!target || mapping.root_element !== (mapping.table_name === "einvoice_credit_notes" ? "CreditNote" : "Invoice")) return false;
+  const group = "cac:AdditionalDocumentReference";
+  const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
+  const exports = (path: string, column: string, table = "") => mapping.nodes.some(node =>
+    node.path === path && node.column === column && node.repeat_table === table && !node.via_column
+    && (node.direction === XmlDirection.Both || node.direction === XmlDirection.Export));
+  return exports(group, target.parent, target.table)
+    && exports(group + "/cbc:ID", "Document ID")
+    && exports(file, "Content")
+    && exports(file + "/@mimeCode", "MIME type")
+    && exports(file + "/@filename", "File name");
 }
 
 function base64(data: Uint8Array) {

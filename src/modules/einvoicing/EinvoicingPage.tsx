@@ -25,7 +25,7 @@ import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { hasFindings, permitsXml } from "./validation";
 import { recordsApi } from "@/records/api";
-import { attachDocument, attachmentAccept, attachmentLimitMiB, attachmentTarget } from "./attachments";
+import { attachDocument, attachmentAccept, attachmentLimitMiB, attachmentTarget, exportsAttachments } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
@@ -86,7 +86,18 @@ function EinvoicingScope({ profile }: { profile: string }) {
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
   const selected = channels.find(item => item.name === channel);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
-  const attachment = attachmentTarget(sourceTable);
+  const [supportsFiles, setSupportsFiles] = useState<Channel>();
+  useEffect(() => {
+    setSupportsFiles(undefined);
+    if (!selected || !attachmentTarget(sourceTable) || blocked) return;
+    let active = true;
+    void einvoicingApi.xmlMapping(profile, selected.mapping).then(mapping => {
+      if (active && mapping.profile_name === profile && mapping.name === selected.mapping
+        && mapping.table_name === sourceTable && exportsAttachments(mapping)) setSupportsFiles(selected);
+    }).catch(() => { /* Mapping details are optional for users who can only check or send. */ });
+    return () => { active = false; };
+  }, [profile, selected, sourceTable, blocked]);
+  const attachment = selected && selected === supportsFiles ? attachmentTarget(sourceTable) : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
   const reloadDeliveries = useCallback(async () => {
