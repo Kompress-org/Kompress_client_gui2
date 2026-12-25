@@ -8,14 +8,15 @@ import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
+import { isExchangeRateField } from "./computedScripts";
 import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "./moneyLayout";
 import { moneyCurrenciesOf, type MoneyCurrency } from "./interactionColumns";
 import { buildRecordFieldDefinitions } from "./recordFields";
 import { formScriptsFromResponse, type FormTableScript } from "./scripts";
-import { createEmptyFormState, pendingLinkHydrations, type FormStateShape } from "./state";
+import { createEmptyFormState, pendingLinkHydrations, type FieldDefinition, type FormStateShape } from "./state";
 import { TablePrefetchCache } from "../../tables/lib/tablePrefetch";
-import type { FieldValidation } from "./validation";
+import { buildFormValidationSet, type FieldValidation } from "./validation";
 
 export type RecordMetadata = {
   key: string;
@@ -33,7 +34,13 @@ export type RecordMetadata = {
   /** The table's interactive dialog rules; empty when they could not be loaded. */
   interactions: TableInteractionRule[];
   moneyCurrencies: Record<string, MoneyCurrency>;
+  isGlobal: boolean;
   ownerProfile: string;
+  fieldDefs: FieldDefinition[];
+  fieldValidations: Array<FieldValidation | null>;
+  childReferenceFields: number[];
+  quantityLedgerFields: number[];
+  serverOwnedFields: number[];
 };
 
 type NavigationMode = "id" | "position";
@@ -126,18 +133,54 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase() === "ACCOUNTING")
     || Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
       String(behavior.generated_from ?? "").toLowerCase() === "accounting");
+  const parsedScripts = formScriptsFromResponse(scripts);
+  const rawValidations: FieldValidation[] = validation.fields ?? validation.validations ?? [];
+  const parsedColumnInfo = columnInfo ?? [];
+  const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
+  // The link field already shows all its display columns, so they get no rows of their own here.
+  const fieldDefs = layOutMoneyFields(
+    buildRecordFieldDefinitions(cols, details, table, parsedScripts, parsedColumnInfo)
+      .filter((def) => !def.dataKey.startsWith("__link_display_")),
+    structure,
+  );
+  const fieldValidations = buildFormValidationSet(fieldDefs, rawValidations).perField;
+  const childReferenceFields: number[] = [];
+  fieldDefs.forEach((def, idx) => {
+    if (def.childReference) childReferenceFields.push(idx);
+  });
+  const quantityLedgerFields: number[] = [];
+  const serverOwnedFields: number[] = [];
+  try {
+    const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
+    const quantityNames = new Set<string>(
+      (tableDetail?.columns ?? structure.columns ?? [])
+        .filter((c: any) => c.quantity_ledger ?? c.quantityLedger)
+        .map((c: any) => c.name),
+    );
+    fieldDefs.forEach((def, idx) => {
+      if (quantityNames.has(def.dataKey)) quantityLedgerFields.push(idx);
+      const beh: any = behaviors[def.dataKey];
+      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency || (beh?.generated_from?.includes(".") && !isExchangeRateField(def))) serverOwnedFields.push(idx);
+    });
+  } catch {}
   const metadata: RecordMetadata = {
     key: metadataKey(profile, metadataProfile, table), complete, structure, details,
-    scripts: formScriptsFromResponse(scripts),
-    rawValidations: validation.fields ?? validation.validations ?? [],
-    columnInfo: columnInfo ?? [],
+    scripts: parsedScripts,
+    rawValidations,
+    columnInfo: parsedColumnInfo,
     carry: { effective: carryRules.effective, defaults_changed: carryRules.defaults_changed },
     accountingTable: accountingTables(details, profile).find((candidate) => candidate.name === table),
     hasLedger,
     currencySources: currencySourcesOf(structure),
     interactions,
     moneyCurrencies: moneyCurrenciesOf(structure),
+    isGlobal: Boolean(tableDetail?.global),
     ownerProfile: tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile,
+    fieldDefs,
+    fieldValidations,
+    childReferenceFields,
+    quantityLedgerFields,
+    serverOwnedFields,
   };
   if (!complete) throw new Incomplete(metadata);
   return metadata;
@@ -178,15 +221,14 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
   const record = (navigationMode: NavigationMode) => loadSelectedRecord(session, profile, table, navigationMode, exact);
   const [navigationMode, loaded, metadata] = await Promise.all([
     mode,
-    typeof mode === "string" ? record(mode) : mode.then(record),
+    exact?.version
+      ? recordsApi.getRecordVersion(profile, table, exact.id, exact.version)
+      : typeof mode === "string" ? record(mode) : mode.then(record),
     fetchTableMetadata(session, schemaRevision, profile, metadataProfile, table, options),
   ]);
   requireCurrent(session);
   const linkRecords: Record<string, any> = {};
-  const { structure, details, scripts, columnInfo } = metadata;
-  const columns = structure.columns ?? structure.table_structure?.columns ?? [];
-  const fields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts, columnInfo)
-    .filter((field) => !field.dataKey.startsWith("__link_display_")), structure);
+  const fields = metadata.fieldDefs;
   const form = createEmptyFormState(profile, table, fields);
   const row = loaded.row ?? loaded.data ?? loaded;
   const data = row?.data ?? row ?? {};

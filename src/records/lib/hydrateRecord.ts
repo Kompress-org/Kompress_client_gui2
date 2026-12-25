@@ -2,15 +2,12 @@ import { readRowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
 import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
-import { initializeValueOverrides, isExchangeRateField } from "@/records/lib/computedScripts";
+import { initializeValueOverrides } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
 import { applyHydratedLinkResponse, hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "@/records/lib/linkVersions";
-import { layOutMoneyFields } from "@/records/lib/moneyLayout";
 import { exactRecordNavigation, navigationBoundsFromResponse, normalizeRecordId } from "@/records/lib/openExactRecord";
-import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import type { PrefetchedTableOpen, RecordMetadata } from "@/records/lib/recordPrefetch";
 import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, syncBaseline, type FormStateShape } from "@/records/lib/state";
-import { buildFormValidationSet } from "@/records/lib/validation";
 import { conflictClassificationKey, rowCurrencySources, type NavigationMode } from "@/records/lib/recordEditorHelpers";
 
 export function conflictClassificationLabel(classification: StaleSaveReview["fields"][number]["classification"]): string {
@@ -35,39 +32,18 @@ export function hydrateLoadedRecord(
   requestedVersion: string | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
-  const { structure, details, scripts, rawValidations, columnInfo } = metadata;
+  const { scripts, fieldDefs: defs, fieldValidations } = metadata;
   const row = loaded.row ?? loaded.data ?? loaded;
   const data: Record<string, string> = row?.data ?? row ?? {};
-  const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-  // The link field already shows all its display columns, so they get no rows of their own here.
-  const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts, columnInfo).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
-  // Build per-field validation map and store for pre-save checks
-  const validationSet = buildFormValidationSet(defs, rawValidations);
 
   const next = createEmptyFormState(profile, table, defs);
-  defs.forEach((def, idx) => {
-    if (def.childReference) next.childReferenceFields.add(idx);
-  });
-  // Wire field bookkeeping like UiService::load_table_view — quantity-ledger, child refs, link projections
-  try {
-    const detailForBookkeeping = (details?.tables ?? []).find((t: any) => t.name === table);
-    const behaviors: Record<string, any> = detailForBookkeeping?.column_behaviors ?? detailForBookkeeping?.columnBehaviors ?? {};
-    const quantityNames = new Set<string>(
-      (detailForBookkeeping?.columns ?? structure.columns ?? [])
-        .filter((c: any) => c.quantity_ledger ?? c.quantityLedger)
-        .map((c: any) => c.name),
-    );
-    defs.forEach((def, idx) => {
-      if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
-      const beh: any = behaviors[def.dataKey];
-      if (def.isComputed || (def.linkedValue && !def.linkedValue.overridable) || def.fixedCurrency || (beh?.generated_from?.includes(".") && !isExchangeRateField(def))) next.serverOwnedFields.add(idx);
-    });
-  } catch {}
-  const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
+  for (const idx of metadata.childReferenceFields) next.childReferenceFields.add(idx);
+  for (const idx of metadata.quantityLedgerFields) next.quantityLedgerFields.add(idx);
+  for (const idx of metadata.serverOwnedFields) next.serverOwnedFields.add(idx);
   const journalId = journalIdFromRecordResponse(loaded);
-  if (tableDetail?.global) {
+  if (metadata.isGlobal) {
     next.isGlobal = true;
-    next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
+    next.ownerProfile = metadata.ownerProfile;
   }
   next.carry = metadata.carry;
 
@@ -125,7 +101,7 @@ export function hydrateLoadedRecord(
   const committedLedger: RecordLedgerIdentity | null = next.id && !requestedVersion
     ? { profile, table, recordId: next.id, rowRevision: next.rowRevision, journalId } : null;
   return {
-    form: next, fieldValidations: validationSet.perField, exactPositionKnown, ownedChildren,
+    form: next, fieldValidations, exactPositionKnown, ownedChildren,
     tableHasLedger: metadata.hasLedger || journalId !== null, committedLedger,
     seenCurrencySources: rowCurrencySources(next, metadata.currencySources),
   };
