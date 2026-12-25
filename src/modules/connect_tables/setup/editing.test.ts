@@ -64,6 +64,22 @@ test("editing a reused question updates nested occurrences without dropping filt
   assert.deepEqual(child.Child.find[0].only_when, only_when);
 });
 
+test("editing a question keeps its conditional starting value and the conditions around it", () => {
+  const only_when = [{ column: named(lines, "Category"), values: ["S"] }];
+  const initial: Value = { kind: { Source: named(lines, "Rate") }, only_when };
+  const target = row("card");
+  target.pairs = [pair({ kind: { First: { values: [
+    { kind: { Ask: { key: "rate", label: "Rate", suggest_next: false, initial } }, only_when },
+  ] } }, only_when })];
+  const next = mapQuestions(group("line", [target]), item => ({ ...item, label: "Selling rate" }));
+  const value = next.targets[0].pairs[0].value;
+  assert.deepEqual(value.only_when, only_when);
+  assert.ok(value.kind && "First" in value.kind);
+  assert.deepEqual(value.kind.First.values[0], {
+    kind: { Ask: { key: "rate", label: "Selling rate", suggest_next: false, initial } }, only_when,
+  });
+});
+
 test("renaming a table to be created updates every remembered column together", () => {
   const target = row("item");
   target.remember = { table: own, row: named(own, "Item"), keys: [pair({ kind: { Row: "company" } }, "Company")],

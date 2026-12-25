@@ -85,12 +85,12 @@ export function mapQuestions(group: Group, update: (ask: Ask) => Ask): Group {
   function value(v: Value): Value {
     const k = v.kind;
     if (!k) return v;
-    if ("Ask" in k) return { kind: { Ask: update(k.Ask) } };
-    if ("First" in k) return { kind: { First: { values: k.First.values.map(value) } } };
-    if ("Child" in k) return { kind: { Child: { ...k.Child, find: k.Child.find.map(match) } } };
-    if ("Lookup" in k) return { kind: { Lookup: { ...k.Lookup, find: k.Lookup.find.map(match) } } };
-    if ("Multiply" in k) return { kind: { Multiply: { left: value(k.Multiply.left), right: value(k.Multiply.right) } } };
-    if ("Divide" in k) return { kind: { Divide: { left: value(k.Divide.left), right: value(k.Divide.right) } } };
+    if ("Ask" in k) return { ...v, kind: { Ask: update(k.Ask) } };
+    if ("First" in k) return { ...v, kind: { First: { values: k.First.values.map(value) } } };
+    if ("Child" in k) return { ...v, kind: { Child: { ...k.Child, find: k.Child.find.map(match) } } };
+    if ("Lookup" in k) return { ...v, kind: { Lookup: { ...k.Lookup, find: k.Lookup.find.map(match) } } };
+    if ("Multiply" in k) return { ...v, kind: { Multiply: { left: value(k.Multiply.left), right: value(k.Multiply.right) } } };
+    if ("Divide" in k) return { ...v, kind: { Divide: { left: value(k.Divide.left), right: value(k.Divide.right) } } };
     return v;
   }
   function match(m: Match) {

@@ -44,6 +44,7 @@ connect-setup-match = Choose what must match
 connect-setup-and = And this must match
 connect-setup-alternative = Or match another way
 connect-setup-only-when = Use this match only when…
+connect-setup-value-only-when = Use this value only when…
 connect-setup-create = Allow a new row
 connect-setup-related = Add a row this one links to
 connect-setup-before = Add a row before this one

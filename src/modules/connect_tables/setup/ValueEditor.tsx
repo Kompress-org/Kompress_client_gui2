@@ -6,21 +6,27 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/shared/ui/input";
 import type { Ask, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
-import { Add, Choose, Labeled, Remove, Tick } from "./controls";
-import { asSource, blankTable, nextKey, pickSource, replace } from "./editing";
+import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
+import { asSource, blankTable, named, nextKey, pickSource, replace } from "./editing";
 import { Matches } from "./Mapping";
 import { SourceChoice, type SourceSection } from "./Sources";
 import { TablePicker, type Field } from "./tables";
 
 type Scope = {
-  source: Table; conditions: Field[]; sections: SourceSection[]; earlier: Target[];
+  source: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
 export const Values = createContext<Scope | null>(null);
 export const useValues = () => useContext(Values)!;
 
-function ValueMenu({ value, field, onChange }: { value: Value; field?: Field; onChange: (value: Value) => void }) {
-  const { asks, earlier } = useValues();
+type Props = {
+  value: Value; field?: Field; number?: boolean; untyped?: boolean;
+  // A question cannot start from another question.
+  starting?: boolean; onChange: (value: Value) => void;
+};
+
+function ValueMenu({ value, field, starting, onChange }: Props) {
+  const { asks, earlier, source: record } = useValues();
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
@@ -36,29 +42,46 @@ function ValueMenu({ value, field, onChange }: { value: Value; field?: Field; on
     <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
       {!source && <DropdownMenuItem onSelect={() => onChange({ kind: null })}>{tr("connect-setup-source-column")}</DropdownMenuItem>}
       <DropdownMenuItem onSelect={() => onChange({ kind: { Fixed: { kind: { Empty: {} } } } })}>{tr("connect-setup-fixed")}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
+      {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
-      } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>
-      {asks.map(ask => <DropdownMenuItem key={ask.key} onSelect={() => onChange({ kind: { Ask: ask } })}>
+      } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
+      {!starting && asks.map(ask => <DropdownMenuItem key={ask.key} onSelect={() => onChange({ kind: { Ask: ask } })}>
         {tr("connect-setup-reuse", { label: ask.label })}
       </DropdownMenuItem>)}
       <DropdownMenuItem disabled={!earlier.length} onSelect={() => onChange({ kind: { Row: "" } })}>{tr("connect-setup-row")}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onChange({ kind: { First: { values: [left, { kind: null }] } } })}>{tr("connect-setup-first")}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onChange({ kind: { Multiply: { left, right: { kind: null } } } })}>{tr("connect-setup-multiply")}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onChange({ kind: { Divide: { left, right: { kind: null } } } })}>{tr("connect-setup-divide")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { First: { values: [left, { kind: null }] } }, only_when: [] })}>{tr("connect-setup-first")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Multiply: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-multiply")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Divide: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-divide")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Lookup: { table: blankTable(), find: [] } } })}>{tr("connect-setup-lookup")}</DropdownMenuItem>
+      {k && !value.only_when?.length && <DropdownMenuItem
+        onSelect={() => onChange({ ...value, only_when: [{ column: named(record), values: [""] }] })}>
+        {tr("connect-setup-value-only-when")}
+      </DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
-export function ValueEditor({ value, field, number, untyped, onChange }: {
-  value: Value; field?: Field; number?: boolean; untyped?: boolean; onChange: (value: Value) => void;
-}) {
+export function ValueEditor(props: Props) {
+  const { source, valueConditions } = useValues();
+  const { value, onChange } = props;
+  const only_when = value.only_when ?? [];
+  // Conditions stay with the place until they are removed or move into a calculation.
+  return <>
+    <ValueKind {...props} onChange={next => onChange(only_when.length && !next.only_when ? { ...next, only_when } : next)} />
+    {only_when.length > 0 && <div className="mt-1 space-y-1 text-xs">
+      <p className="text-muted-foreground">{tr("connect-setup-value-only-when")}</p>
+      <Conditions source={source} columns={valueConditions} conditions={only_when}
+        onChange={only_when => onChange({ ...value, only_when })} />
+    </div>}
+  </>;
+}
+
+function ValueKind({ value, field, number, untyped, starting, onChange }: Props) {
   const { sections, earlier, editQuestion } = useValues();
   const kind = value.kind;
   const selected = asSource(value);
   const needsColumn = !number && !untyped && !field;
-  const menu = <ValueMenu value={value} field={field} onChange={onChange} />;
+  const menu = <ValueMenu value={value} field={field} starting={starting} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
@@ -76,9 +99,9 @@ export function ValueEditor({ value, field, number, untyped, onChange }: {
     const set = (next: typeof operands) => onChange({ kind: "Multiply" in kind ? { Multiply: next } : { Divide: next } });
     return <div className="min-w-0 space-y-1">
       {menu}
-      <ValueEditor value={operands.left} number onChange={left => set({ ...operands, left })} />
+      <ValueEditor value={operands.left} number starting={starting} onChange={left => set({ ...operands, left })} />
       <span className="block text-center">{"Multiply" in kind ? "×" : "÷"}</span>
-      <ValueEditor value={operands.right} number onChange={right => set({ ...operands, right })} />
+      <ValueEditor value={operands.right} number starting={starting} onChange={right => set({ ...operands, right })} />
     </div>;
   }
 
@@ -95,7 +118,7 @@ export function ValueEditor({ value, field, number, untyped, onChange }: {
       {!kind.Ask.suggest_next && !needsColumn && <Labeled label={tr("connect-setup-initial")}>
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
-            <CellEditor field={field} number={number} value={kind.Ask.initial} label={tr("connect-setup-initial")}
+            <ValueEditor value={kind.Ask.initial ?? { kind: null }} field={field} number={number} starting
               onChange={initial => editQuestion({ ...kind.Ask, initial })} />
           </div>
           {kind.Ask.initial && <Remove onClick={() => editQuestion({ ...kind.Ask, initial: null })} />}
@@ -108,7 +131,7 @@ export function ValueEditor({ value, field, number, untyped, onChange }: {
     {"First" in kind && <>
       {kind.First.values.map((item, i) => <div key={i} className="flex items-start">
         <div className="min-w-0 flex-1">
-          <ValueEditor value={item} field={field} number={number} untyped={untyped}
+          <ValueEditor value={item} field={field} number={number} untyped={untyped} starting={starting}
             onChange={next => onChange({ kind: { First: { values: replace(kind.First.values, i, next) } } })} />
         </div>
         <Remove onClick={() => onChange({ kind: { First: { values: kind.First.values.filter((_, n) => n !== i) } } })} />

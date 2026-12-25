@@ -44,6 +44,7 @@ connect-setup-match = Egyező érték kiválasztása
 connect-setup-and = Ennek is egyeznie kell
 connect-setup-alternative = Másik egyezési lehetőség
 connect-setup-only-when = Csak akkor keressen így, ha…
+connect-setup-value-only-when = Csak akkor használja ezt az értéket, ha…
 connect-setup-create = Új sor engedélyezése
 connect-setup-related = Hivatkozott sor hozzáadása
 connect-setup-before = Sor beszúrása ez elé

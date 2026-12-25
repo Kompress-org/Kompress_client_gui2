@@ -44,6 +44,7 @@ connect-setup-match = Vybrat, co se musí shodovat
 connect-setup-and = A zároveň se musí shodovat
 connect-setup-alternative = Nebo najít podle jiné shody
 connect-setup-only-when = Použít tuto shodu jen tehdy, když…
+connect-setup-value-only-when = Použít tuto hodnotu jen tehdy, když…
 connect-setup-create = Povolit nový řádek
 connect-setup-related = Přidat řádek, na který tento řádek odkazuje
 connect-setup-before = Přidat řádek před tento

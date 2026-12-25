@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Column, Condition, Table } from "../api";
 import type { Field } from "./tables";
-import { named, replace, sameColumn } from "./editing";
+import { named, replace, sameColumn, sameTable } from "./editing";
 
 export function Labeled({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid min-w-0 content-start gap-1">
@@ -58,13 +58,14 @@ export function ColumnChoice({ label, columns, selected, onChange, qualified }: 
 export function Conditions({ source, columns, conditions, onChange }: {
   source: Table; columns: Field[]; conditions: Condition[]; onChange: (conditions: Condition[]) => void;
 }) {
+  const qualified = columns.some(f => !sameTable(f.column.table, source));
   return <div className="space-y-2">
     {conditions.map((condition, i) => {
       const field = columns.find(f => sameColumn(f.column, condition.column));
       const update = (patch: Partial<Condition>) => onChange(replace(conditions, i, { ...condition, ...patch }));
       return <div key={i} className="flex flex-wrap items-start gap-2 rounded-md border p-2">
         <div className="min-w-0 flex-[1_1_10rem]">
-          <ColumnChoice label={tr("connect-setup-column")} columns={columns.map(f => f.column)} selected={condition.column}
+          <ColumnChoice label={tr("connect-setup-column")} columns={columns.map(f => f.column)} selected={condition.column} qualified={qualified}
             onChange={column => update({ column })} />
         </div>
         <div className="min-w-0 flex-[2_1_12rem] space-y-1">

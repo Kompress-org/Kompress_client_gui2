@@ -22,6 +22,7 @@ export function RowEditor({ connection, group, target, onChange }: {
   const sources = [connection.source, ...connection.groups.flatMap(part => part.each ? [part.each.table] : [])];
   const sections = useSources(connection.source, group.each);
   const source = useColumns(connection.source);
+  const line = useColumns(group.each?.table);
   const paths = group.targets.slice(index + 1).flatMap(later => entries.find(entry => entry.ref.id === later.table.id)
     ?.fields.filter(field => field.link === table.name).map(field => field.column) ?? []);
   const update = (patch: Partial<Target>) => onChange({ ...group,
@@ -29,7 +30,7 @@ export function RowEditor({ connection, group, target, onChange }: {
   });
 
   return <Values.Provider value={{
-    source: connection.source, conditions: source, sections, earlier: earlierRows(connection, group, target),
+    source: connection.source, conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
     asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
   }}>
     <div className="@container min-w-0 space-y-3">

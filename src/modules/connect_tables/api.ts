@@ -9,11 +9,11 @@ export type Column = { table: Table; id: number; name: string };
 export type Pair = { column: Column; value: Value };
 export type Condition = { column: Column; values: string[] };
 export type Match = { pairs: Pair[]; only_when: Condition[] };
-export type Ask = { key: string; label: string; initial?: CellValue | null; suggest_next: boolean };
+export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean };
 export type Operands = { left: Value; right: Value };
 export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Row: string } | { Ask: Ask }
   | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
-  | { Child: { via: Column; column: Column; find: Match[] } } | null };
+  | { Child: { via: Column; column: Column; find: Match[] } } | null; only_when?: Condition[] };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
   reached_by?: Column | null; can_create: boolean; pairs: Pair[] };
