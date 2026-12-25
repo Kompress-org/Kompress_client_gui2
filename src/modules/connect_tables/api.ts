@@ -7,18 +7,20 @@ export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean
 export type Table = { id: number; name: string; global: boolean };
 export type Column = { table: Table; id: number; name: string };
 export type Pair = { column: Column; value: Value };
-export type Match = { pairs: Pair[] };
+export type Condition = { column: Column; values: string[] };
+export type Match = { pairs: Pair[]; only_when: Condition[] };
 export type Ask = { key: string; label: string; initial?: CellValue | null; suggest_next: boolean };
 export type Operands = { left: Value; right: Value };
 export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Row: string } | { Ask: Ask }
-  | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } } | null };
+  | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
+  | { Child: { via: Column; column: Column; find: Match[] } } | null };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
   reached_by?: Column | null; can_create: boolean; pairs: Pair[] };
 export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: { column: Column; values: string[] }[]; groups: Group[] };
+  conditions: Condition[]; groups: Group[] };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
