@@ -31,7 +31,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
 
   function choose(choice: Choice) {
     if (choice === (answer.choice || row.choice)) return;
-    change({ ...answer, choice, main_rows: [], accepted: [], typed: [] });
+    change({ ...answer, choice, main_rows: [], create: [], accepted: [], typed: [] });
   }
 
   return <section className={cn("grid min-w-0 @2xl:grid-cols-[32%_minmax(0,1fr)]",

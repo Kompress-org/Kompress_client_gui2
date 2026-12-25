@@ -40,7 +40,8 @@ export function selectedRows(answer: Answer, main: boolean, targets: { row: numb
 
 export function linkRows(answer: Answer, target: string, rows: number[]): Answer {
   const accepted = answer.accepted.filter(item => item.target !== target || rows.includes(item.row));
-  return { ...answer, main_rows: rows, accepted, typed: [] };
+  // The linked row brings its own related rows, so a new one asked for earlier must not be left behind.
+  return { ...answer, main_rows: rows, create: [], accepted, typed: [] };
 }
 
 export function typeValue(answer: Answer, target: string, column: number, value?: CellValue): Answer {

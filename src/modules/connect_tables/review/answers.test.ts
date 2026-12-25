@@ -65,6 +65,7 @@ test("replacing or clearing one suggested value preserves other columns, questio
   assert.deepEqual(typeValue(b, "delivery", 7).typed, [{ target: "card", column: 7, value: quantity }]);
   assert.deepEqual(chooseTarget(a, "card", 21).typed, [{ target: "delivery", column: 7, value: price }]);
   assert.deepEqual(linkRows(a, "delivery", [3]).typed, []);
+  assert.deepEqual(linkRows(chooseTarget(a, "item", "create"), "delivery", [3]).create, []);
   assert.equal(a.inputs, line.inputs);
 });
 
