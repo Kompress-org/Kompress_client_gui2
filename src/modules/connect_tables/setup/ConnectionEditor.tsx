@@ -1,11 +1,11 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronRight, Plus, Table2, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { cn } from "@/shared/utils/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import type { Column, Connection, Group } from "../api";
+import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
 import { named, newTarget, nextKey, replace, sameColumn } from "./editing";
 import { RowEditor } from "./RowEditor";
@@ -38,34 +38,35 @@ function LinkBack({ connection, group, onChange }: {
   </Labeled>;
 }
 
-function Part({ connection, group, onChange, onRemove }: {
+function Part({ connection, group, onChange, onRemove, onFocusTarget }: {
   connection: Connection; group: Group; onChange: (group: Group) => void; onRemove: () => void;
+  onFocusTarget: (key: string) => void;
 }) {
   const { targets } = group;
   const multiple = targets.length > 1;
-  const title = group.each ? tr("connect-setup-each", { table: group.each.table.name }) : tr("connect-setup-once");
   function addRow(index: number) {
     const rows = targets.slice();
-    rows.splice(index, 0, newTarget(connection));
+    const row = newTarget(connection);
+    rows.splice(index, 0, row);
     onChange({ ...group, targets: rows });
+    onFocusTarget(row.key);
   }
-  return <details className="min-w-0 rounded-xl border bg-card text-card-foreground shadow-sm" open>
-    <summary className="cursor-pointer break-words p-3 font-semibold">
-      {group.label || title}{group.label && <span className="ml-2 text-sm font-normal text-muted-foreground">{title}</span>}
-    </summary>
-    <div className="space-y-4 px-3 pb-3">
+
+  return <details className="min-w-0">
+    <summary className="cursor-pointer px-4 py-2 text-muted-foreground">{tr("connect-setup-additional")}</summary>
+    <div className="space-y-3 px-4 pb-4">
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-[1_1_12rem]">
           <Labeled label={tr("connect-setup-part-name")}>
-            <Input aria-label={tr("connect-setup-part-name")} value={group.label} placeholder={title}
+            <Input aria-label={tr("connect-setup-part-name")} value={group.label}
               onChange={e => onChange({ ...group, label: e.target.value })} />
           </Labeled>
         </div>
         <Button size="sm" variant="ghost" onClick={onRemove}><Trash2 />{tr("connect-setup-remove-part")}</Button>
       </div>
-      {targets.map((target, i) => <section key={target.key} className="space-y-2 border-t pt-3">
-        {multiple && <div className="flex flex-wrap items-center gap-2">
-          <h3 className="mr-auto min-w-0 break-words font-medium">{target.label || target.table.name || tr("connect-setup-one-row")}</h3>
+      {!multiple ? <Add label={tr("connect-setup-related")} onClick={() => addRow(0)} /> : <>
+        {targets.map((target, i) => <div key={target.key} className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto font-medium">{target.label || target.table.name || tr("connect-setup-new-row")}</span>
           <Add label={tr("connect-setup-before")} onClick={() => addRow(i)} />
           <Remove onClick={() => {
             const rows = targets.filter(row => row !== target);
@@ -74,67 +75,95 @@ function Part({ connection, group, onChange, onRemove }: {
               onChange({ ...group, targets: replace(rows, rows.length - 1, { ...main, reached_by: null }), main: main.key, link_back: null });
             } else onChange({ ...group, targets: rows });
           }} />
-        </div>}
-        <RowEditor connection={connection} group={group} target={target} onChange={onChange} />
-      </section>)}
-      <div className="space-y-3 border-t pt-3">
-        {!multiple && <Add label={tr("connect-setup-related")} onClick={() => addRow(0)} />}
-        {multiple && <Labeled label={tr("connect-setup-main")}>
+        </div>)}
+        <Labeled label={tr("connect-setup-main")}>
           <Choose label={tr("connect-setup-main")} options={targets} text={row => row.label || row.table.name}
             selected={targets.find(row => row.key === group.main)} onChange={row => {
               if (row.key !== group.main) onChange({ ...group, main: row.key, link_back: null,
                 targets: replace(targets, targets.indexOf(row), { ...row, reached_by: null }) });
             }} />
-        </Labeled>}
-        <Tick label={tr("connect-setup-leave-out")} checked={group.can_leave_out}
-          onChange={can_leave_out => onChange({ ...group, can_leave_out })} />
-        <LinkBack connection={connection} group={group} onChange={onChange} />
-      </div>
+        </Labeled>
+      </>}
+      <Tick label={tr("connect-setup-leave-out")} checked={group.can_leave_out}
+        onChange={can_leave_out => onChange({ ...group, can_leave_out })} />
+      <LinkBack connection={connection} group={group} onChange={onChange} />
     </div>
   </details>;
 }
 
-export function ConnectionEditor({ connection, onChange }: { connection: Connection; onChange: (connection: Connection) => void }) {
+export function ConnectionEditor({ connection, onChange, editable, focused, onFocusTarget }: {
+  connection: Connection; onChange: (connection: Connection) => void; editable: boolean;
+  focused?: Target; onFocusTarget: (key: string) => void;
+}) {
   const { source, groups } = connection;
   const columns = useColumns(source);
   const links = useLineLinks(source);
+  const active = focused && groups.find(group => group.targets.includes(focused));
+  function update(group: Group) {
+    onChange({ ...connection, groups: replace(groups, groups.findIndex(g => g.key === group.key), group) });
+  }
   function addPart(each?: Column) {
     const target = newTarget(connection);
     const part: Group = { key: nextKey("part", groups), label: "", each, targets: [target], main: target.key, can_leave_out: false };
     onChange({ ...connection, groups: [...groups, part] });
+    onFocusTarget(target.key);
   }
-  return <div className="@container space-y-4">
-    <Card className="gap-3">
-      <CardHeader><CardTitle>{tr("connect-setup-step-source")}</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
-        <div className="grid gap-3 @lg:grid-cols-2">
-          <Labeled label={tr("connect-setup-name")}>
-            <Input aria-label={tr("connect-setup-name")} value={connection.name} onChange={e => onChange({ ...connection, name: e.target.value })} />
-          </Labeled>
-          <Labeled label={tr("connect-setup-source")}>
-            <TablePicker label={tr("connect-setup-source")} table={source} onPick={async source => {
-              if ((connection.conditions.length || groups.length) && !await requestConfirm({ title: tr("connect-setup-change-table"),
-                description: tr("connect-setup-reset-source"), destructive: true })) return;
-              onChange({ ...connection, source, conditions: [], groups: [] });
-            }} />
-          </Labeled>
-        </div>
-        {source.name && <Labeled label={tr("connect-setup-types")}>
+
+  return <div className={cn("grid min-w-0 gap-4", focused && "@5xl:grid-cols-[minmax(12rem,22%)_minmax(0,1fr)]")}>
+    {!focused && <fieldset disabled={!editable} className="grid min-w-0 gap-3 @xl:grid-cols-2 @5xl:grid-cols-[1fr_1fr_1.5fr]">
+      <Labeled label={tr("connect-setup-name")}>
+        <Input aria-label={tr("connect-setup-name")} value={connection.name} onChange={e => onChange({ ...connection, name: e.target.value })} />
+      </Labeled>
+      <Labeled label={tr("connect-setup-source")}>
+        <TablePicker label={tr("connect-setup-source")} table={source} onPick={async source => {
+          if ((connection.conditions.length || groups.length) && !await requestConfirm({ title: tr("connect-setup-change-table"),
+            description: tr("connect-setup-reset-source"), destructive: true })) return;
+          onChange({ ...connection, source, conditions: [], groups: [] });
+        }} />
+      </Labeled>
+      {source.name && <div className="min-w-0 @xl:col-span-2 @5xl:col-span-1">
+        <Labeled label={tr("connect-setup-types")}>
           <Conditions source={source} columns={columns} conditions={connection.conditions}
             onChange={conditions => onChange({ ...connection, conditions })} />
-        </Labeled>}
-      </CardContent>
-    </Card>
-    {source.name && <>
-      <h2 className="text-lg font-semibold">{tr("connect-setup-step-parts")}</h2>
-      {groups.map((group, i) => <Part key={group.key} group={group} connection={connection}
-        onChange={next => onChange({ ...connection, groups: replace(groups, i, next) })}
-        onRemove={() => onChange({ ...connection, groups: groups.filter(item => item !== group) })} />)}
-      <div className="flex flex-wrap gap-2">
+        </Labeled>
+      </div>}
+    </fieldset>}
+    {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>
+      {!focused && <h2 className="text-base font-semibold">{tr("connect-setup-step-parts")}</h2>}
+      {groups.map(group => <section key={group.key} className="min-w-0 divide-y rounded-lg border">
+        <h3 className="flex items-center gap-2 rounded-t-lg bg-muted px-4 py-2 font-medium text-foreground">
+          <Table2 className="size-4 shrink-0" />
+          {group.each ? tr("connect-setup-each", { table: group.each.table.name }) : tr("connect-setup-once")}
+          {!focused && group.label && <> · {group.label}</>}
+        </h3>
+        {group.targets.map(target => {
+          const match = target.find.map(rule => rule.pairs.map(p => p.column.name).join(" + ")).join(` ${tr("connect-setup-or")} `);
+          const summary = target.remember?.table.name || match || target.pairs.map(p => p.column.name).filter(Boolean).join(", ");
+          return <Button key={target.key} variant="ghost" aria-current={target === focused}
+            className={cn("grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 rounded-none py-3 text-left whitespace-normal last:rounded-b-lg",
+              target === focused && "bg-cursorline text-cursorline-foreground shadow-[inset_3px_0_0_var(--linenr-selected)]",
+              !focused && "@3xl:grid-cols-[1fr_1fr_2fr_auto]")}
+            onClick={() => onFocusTarget(target.key)}>
+            <span className="font-semibold">{target.label || target.table.name || tr("connect-setup-new-row")}</span>
+            <span className={cn("col-start-1 flex min-w-0 items-center gap-2 font-normal", !focused && "@3xl:col-auto")}>
+              {!focused && <ArrowRight />}{target.table.name}
+            </span>
+            {!focused && <span className="col-start-1 font-normal text-muted-foreground @3xl:col-auto">{summary}</span>}
+            <span className={cn("col-start-2 row-span-2 row-start-1 flex items-center gap-1", !focused && "@3xl:col-auto @3xl:row-auto")}>
+              {!focused && <span className="hidden @3xl:inline">{tr("connect-setup-mapping")}</span>}<ChevronRight />
+            </span>
+          </Button>;
+        })}
+        {!focused && <fieldset className="min-w-0" disabled={!editable}>
+          <Part group={group} connection={connection} onChange={update} onFocusTarget={onFocusTarget}
+            onRemove={() => onChange({ ...connection, groups: groups.filter(item => item !== group) })} />
+        </fieldset>}
+      </section>)}
+      {!focused && editable && <div className="flex flex-wrap gap-2">
         <Add label={tr("connect-setup-add-record")} onClick={() => addPart()} />
         {links.length > 0 && <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline"><Plus />{tr("connect-setup-add-lines")}</Button>
+            <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal"><Plus />{tr("connect-setup-add-lines")}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
             {links.map((link, i) => <DropdownMenuItem key={i} onSelect={() => addPart(link)}>
@@ -142,7 +171,10 @@ export function ConnectionEditor({ connection, onChange }: { connection: Connect
             </DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>}
-      </div>
-    </>}
+      </div>}
+    </div>}
+    {active && focused && <fieldset disabled={!editable} className="min-w-0">
+      <RowEditor key={focused.key} connection={connection} group={active} target={focused} onChange={update} />
+    </fieldset>}
   </div>;
 }

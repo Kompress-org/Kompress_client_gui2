@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { cn } from "@/shared/utils/utils";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Column, Pair, Table } from "../api";
 import { asSource, matchByName, named, pickSource, sameColumn, sameSource, words, type SourceOption } from "./editing";
@@ -92,21 +93,24 @@ export function MarkColumns({ sections, table, columns, pairs, onChange }: {
         placeholder={tr("connect-setup-search-columns")} value={query} onChange={event => setQuery(event.target.value)} />
       <span className="text-xs text-muted-foreground">{tr("connect-setup-marked", { count: pairs.filter(p => asSource(p.value)).length })}</span>
     </div>
-    <div className="max-h-64 space-y-2 overflow-y-auto">
+    <div className="max-h-64 space-y-2 overflow-y-auto @3xl:max-h-[60vh]">
       {!visible.length && <p className="p-2 text-sm text-muted-foreground">{tr("connect-setup-no-columns")}</p>}
       {visible.map(({ label, options }) => <section key={label}>
-        <div className="flex items-center justify-between gap-1">
-          <h4 className="min-w-0 truncate text-sm font-medium">{label}</h4>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h4 className="min-w-0 text-sm font-medium">{label}</h4>
           <Button size="xs" variant="ghost" onClick={() => mark(options)}>{tr("connect-setup-mark-all")}</Button>
         </div>
-        <div className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-1">
+        <div className="mt-1 grid gap-1">
           {options.map(option => {
             const pair = selected(option);
             return <button key={option.column.name} type="button" aria-pressed={!!pair}
-              className={`${mappingStyles.sourceRow} text-xs ${pair ? "border-ring bg-primary-surface text-primary-surface-foreground" : "hover:bg-muted"}`}
+              className={cn(mappingStyles.sourceRow, "h-auto min-h-9 py-1",
+                pair ? "bg-cursorline text-cursorline-foreground shadow-[inset_3px_0_0_var(--linenr-selected)]" : "hover:bg-muted")}
               onClick={() => pair ? onChange(pairs.filter(item => pair !== item)) : mark([option])}>
-              {pair && <Check className="size-4 shrink-0" />}
-              <span className="min-w-0 truncate" title={option.column.name}>{option.column.name}</span>
+              <span className="flex size-4 shrink-0 items-center justify-center rounded border border-input">
+                {pair && <Check className="size-4" />}
+              </span>
+              <span className="min-w-0">{option.column.name}</span>
             </button>;
           })}
         </div>

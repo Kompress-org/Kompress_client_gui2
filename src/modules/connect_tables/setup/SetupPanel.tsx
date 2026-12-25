@@ -4,6 +4,7 @@ import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { requestConfirm } from "@/shared/utils/confirmService";
@@ -22,6 +23,8 @@ export function SetupPanel({ profile }: { profile: string }) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [presets, setPresets] = useState<Connection[]>([]);
   const [draft, setDraft] = useState<Connection>();
+  const [focused, setFocused] = useState<string>();
+  const row = draft?.groups.flatMap(group => group.targets).find(target => target.key === focused);
   const [original, setOriginal] = useState({ name: "", fingerprint: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +66,7 @@ export function SetupPanel({ profile }: { profile: string }) {
 
   function close() {
     setDraft(undefined);
+    setFocused(undefined);
     setError("");
   }
   useEffect(() => dirty ? registerUnsavedDiscardHandler(close) : undefined, [dirty]);
@@ -99,15 +103,19 @@ export function SetupPanel({ profile }: { profile: string }) {
     });
   }
 
-  return <section className="mx-auto max-w-5xl space-y-4" data-dirty={dirty} aria-busy={busy}>
+  return <section className="@container min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]" data-dirty={dirty} aria-busy={busy}>
     {!editable && <FeedbackAlert>{tr("connect-setup-read-only")}</FeedbackAlert>}
     {draft ? <>
       <div className="sticky top-0 z-10 space-y-2 border-b bg-background py-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(dirty)) close(); }}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+            if (row) setFocused(undefined);
+            else if (await confirmUnsavedChanges(dirty)) close();
+          }}>
             <ArrowLeft />{tr("common-back")}
           </Button>
-          <h2 className="min-w-0 flex-1 truncate font-semibold">{draft.name || tr("connect-setup-new")}</h2>
+          <h2 className="min-w-0 flex-[1_1_10rem] text-base font-semibold">
+            {row ? <>{row.label || row.table.name || tr("connect-setup-new-row")} · {tr("connect-setup-mapping")}</> : draft.name || tr("connect-setup-new")}</h2>
           {dirty && <span className="text-xs text-muted-foreground">{tr("connect-setup-unsaved")}</span>}
           {editable && <Button size="sm" disabled={busy || !draft.name.trim() || !draft.source.name || !draft.groups.length}
             onClick={save}>{tr(busy ? "msg-working" : "common-save")}</Button>}
@@ -115,8 +123,8 @@ export function SetupPanel({ profile }: { profile: string }) {
         {error && <ErrorAlert>{error}</ErrorAlert>}
       </div>
       <EditorTables profile={profile}>
-        <fieldset className="min-w-0" disabled={busy || !editable}>
-          <ConnectionEditor connection={draft} onChange={next => {
+        <fieldset className="min-w-0" disabled={busy}>
+          <ConnectionEditor connection={draft} editable={editable} focused={row} onFocusTarget={setFocused} onChange={next => {
             if (editable && !busy) { setDraft(next); setError(""); }
           }} />
         </fieldset>
@@ -127,12 +135,13 @@ export function SetupPanel({ profile }: { profile: string }) {
       {editable && presets.length > 0 && <section className="space-y-2">
         <h2 className="text-lg font-semibold">{tr("connect-setup-ready")}</h2>
         <p className="text-sm text-muted-foreground">{tr("connect-setup-ready-help")}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 @3xl:grid-cols-2">
           {presets.map(preset => <Button key={preset.name} disabled={busy} variant="outline"
-            className="h-auto min-w-0 justify-between whitespace-normal py-3 text-left"
+            className="h-auto min-w-0 justify-between whitespace-normal p-4 text-left"
             onClick={() => open({ ...preset, profile, revision: 0 })}>
             <span className="min-w-0 break-words">{preset.name}
-              <span className="block text-xs font-normal text-muted-foreground">{preset.source.name}</span>
+              <span className="mt-1 block font-normal text-muted-foreground">
+                {preset.source.name} → {preset.groups.flatMap(group => group.targets.map(t => t.label || t.table.name)).join(", ")}</span>
             </span>
             <ChevronRight />
           </Button>)}
@@ -144,7 +153,7 @@ export function SetupPanel({ profile }: { profile: string }) {
         {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: 0,
           source: blankTable(), conditions: [], groups: [] })}><Plus />{tr("connect-setup-new")}</Button>}
       </div>
-      {busy && <p role="status">{tr("msg-loading")}</p>}
+      {busy && <LoadingStatus label={tr("common-loading")} />}
       {!busy && !error && !connections.length && <p className="text-sm text-muted-foreground">{tr("connect-setup-empty")}</p>}
       {connections.map(item => <div key={item.name} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
         <div className="mr-auto min-w-0 flex-[1_1_10rem] break-words">

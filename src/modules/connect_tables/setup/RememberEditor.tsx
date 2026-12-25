@@ -8,8 +8,8 @@ import { Pairs } from "./Mapping";
 import { TablePicker, useColumns } from "./tables";
 import { useValues } from "./ValueEditor";
 
-export function RememberEditor({ target, memory, onChange }: {
-  target: Target; memory: Remember; onChange: (memory: Remember) => void;
+export function RememberEditor({ target, memory, canLeaveOut, onChange }: {
+  target: Target; memory: Remember; canLeaveOut: boolean; onChange: (memory: Remember) => void;
 }) {
   const { table, keys, row, inputs } = memory;
   const { asks } = useValues();
@@ -22,16 +22,16 @@ export function RememberEditor({ target, memory, onChange }: {
         value={value.name} onChange={e => change(named(table, e.target.value))} />;
   }
 
-  return <section className="space-y-3 rounded-lg bg-muted/40 p-3">
-    <p className="text-sm text-muted-foreground">{tr("connect-setup-memory-help")}</p>
-    <div className="grid gap-3 @lg:grid-cols-2">
+  return <section className="space-y-3">
+    <p className="text-sm text-muted-foreground">{tr("connect-setup-memory-help")} {canLeaveOut && tr("connect-setup-empty-omits")}</p>
+    <div className="grid gap-3 @4xl:grid-cols-2">
       {table.id ? <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-[1_1_10rem]">
           <Labeled label={tr("connect-setup-memory-table")}>
             <TablePicker own label={tr("connect-setup-memory-table")} table={table} onPick={next => onChange(memoryTable(target, next, false))} />
           </Labeled>
         </div>
-        <Button size="sm" variant="outline" onClick={() => onChange(memoryTable(target, blankTable(), true))}>
+        <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => onChange(memoryTable(target, blankTable(), true))}>
           {tr("connect-setup-new-table")}
         </Button>
       </div> : <>

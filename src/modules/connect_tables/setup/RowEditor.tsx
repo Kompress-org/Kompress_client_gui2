@@ -33,57 +33,74 @@ export function RowEditor({ connection, group, target, onChange }: {
     source: connection.source, conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
     asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
   }}>
-    <div className="@container min-w-0 space-y-3">
-      <details open={!table.name || undefined}>
-        <summary className="cursor-pointer pb-2 text-sm font-medium">{tr("connect-setup-mark")}</summary>
-        <MarkColumns table={table} sections={sections} columns={fields.map(f => f.column)} pairs={pairs}
-          onChange={pairs => update({ pairs })} />
-      </details>
-      <div className="grid gap-3 @lg:grid-cols-2">
-        <Labeled label={tr("connect-setup-one-row")}>
-          <TablePicker sources={sources} label={tr("connect-setup-one-row")} table={table} onPick={async (next, columns) => {
-            if (table.name && !await requestConfirm({ title: tr("connect-setup-change-table"),
-              description: tr("connect-setup-reset-row"), destructive: true })) return;
-            const label = !target.label || target.label === table.name ? next.name : target.label;
-            const row = { ...target, table: next, label, find: [], reached_by: null, remember: null,
-              pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })),
-                columns.filter(c => !c.readOnly).map(c => c.column)) };
-            onChange({ ...group, label: group.label || label, link_back: group.main === target.key ? null : group.link_back,
-              targets: replace(group.targets, index, row) });
-          }} />
-        </Labeled>
-        {table.name && <Labeled label={tr("connect-setup-row-name")}>
-          <Input aria-label={tr("connect-setup-row-name")} value={target.label} onChange={e => update({ label: e.target.value })} />
-        </Labeled>}
+    <div className="@container min-w-0">
+      <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section className="min-w-0 space-y-2 @3xl:sticky @3xl:top-16">
+          <h3 className="font-medium">{tr("connect-setup-mark")}</h3>
+          <MarkColumns table={table} sections={sections} columns={fields.map(f => f.column)} pairs={pairs}
+            onChange={pairs => update({ pairs })} />
+        </section>
+        <div className="min-w-0 space-y-3">
+          <Labeled label={tr("connect-setup-one-row")}>
+            <TablePicker sources={sources} label={tr("connect-setup-one-row")} table={table} onPick={async (next, columns) => {
+              if (table.name && !await requestConfirm({ title: tr("connect-setup-change-table"),
+                description: tr("connect-setup-reset-row"), destructive: true })) return;
+              const label = !target.label || target.label === table.name ? next.name : target.label;
+              const row = { ...target, table: next, label, find: [], reached_by: null, remember: null,
+                pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })),
+                  columns.filter(c => !c.readOnly).map(c => c.column)) };
+              onChange({ ...group, label: group.label || label, link_back: group.main === target.key ? null : group.link_back,
+                targets: replace(group.targets, index, row) });
+            }} />
+          </Labeled>
+          {table.name && <>
+            <section className={mappingStyles.panel}>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="min-w-0 break-words text-sm font-semibold">{tr("connect-setup-map", { table: table.name })}</h4>
+                <Add label={tr("connect-setup-add-column")} onClick={() => update({ pairs: [...pairs, emptyPair(table)] })} />
+              </div>
+              <Pairs table={table} fields={fields} pairs={pairs} onChange={pairs => update({ pairs })}
+                findOnly={pair => update({
+                  pairs: pairs.filter(item => item !== pair),
+                  find: [...target.find, { pairs: matchByName([pair], allFields.map(f => f.column)), only_when: [] }],
+                })} />
+            </section>
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer px-3 py-2 font-medium">{tr("connect-setup-find")}</summary>
+              <div className="space-y-3 px-3 pb-3">
+                <Matches table={table} mapped={pairs} find={target.find} onChange={find => update({ find })} />
+                <Tick label={tr("connect-setup-create")} checked={target.can_create} onChange={can_create => update({ can_create })} />
+              </div>
+            </details>
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer px-3 py-2 font-medium">
+                {tr("connect-setup-remember")}{target.remember?.table.name && <> · {target.remember.table.name}</>}
+              </summary>
+              <div className="space-y-3 px-3 pb-3">
+                <Tick label={tr("connect-setup-remember")} checked={!!target.remember}
+                  onChange={yes => update({ remember: yes ? memoryTable(target, blankTable(), false) : null })} />
+                {target.remember && <RememberEditor target={target} memory={target.remember}
+                  canLeaveOut={group.can_leave_out} onChange={remember => update({ remember })} />}
+              </div>
+            </details>
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer px-3 py-2 font-medium">{tr("connect-setup-additional")}</summary>
+              <div className="space-y-3 px-3 pb-3">
+                <Labeled label={tr("connect-setup-row-name")}>
+                  <Input aria-label={tr("connect-setup-row-name")} value={target.label} onChange={e => update({ label: e.target.value })} />
+                </Labeled>
+                {group.main !== target.key && <Labeled label={tr("connect-setup-reached")}>
+                  <div className="flex items-center gap-1">
+                    <ColumnChoice label={tr("connect-setup-column")} columns={paths} qualified selected={target.reached_by}
+                      onChange={reached_by => update({ reached_by })} />
+                    {target.reached_by && <Remove onClick={() => update({ reached_by: null })} />}
+                  </div>
+                </Labeled>}
+              </div>
+            </details>
+          </>}
+        </div>
       </div>
-      {table.name && <>
-        <section className={mappingStyles.panel}>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="min-w-0 break-words text-sm font-semibold">{tr("connect-setup-map", { table: table.name })}</h4>
-            <Add label={tr("connect-setup-add-column")} onClick={() => update({ pairs: [...pairs, emptyPair(table)] })} />
-          </div>
-          <Pairs table={table} fields={fields} pairs={pairs} onChange={pairs => update({ pairs })}
-            findOnly={pair => update({
-              pairs: pairs.filter(item => item !== pair),
-              find: [...target.find, { pairs: matchByName([pair], allFields.map(f => f.column)), only_when: [] }],
-            })} />
-        </section>
-        <section className="space-y-2">
-          <h4 className="text-sm font-semibold">{tr("connect-setup-find")}</h4>
-          <Matches table={table} mapped={pairs} find={target.find} onChange={find => update({ find })} />
-          <Tick label={tr("connect-setup-create")} checked={target.can_create} onChange={can_create => update({ can_create })} />
-        </section>
-        {group.main !== target.key && <Labeled label={tr("connect-setup-reached")}>
-          <div className="flex items-center gap-1">
-            <ColumnChoice label={tr("connect-setup-column")} columns={paths} qualified selected={target.reached_by}
-              onChange={reached_by => update({ reached_by })} />
-            {target.reached_by && <Remove onClick={() => update({ reached_by: null })} />}
-          </div>
-        </Labeled>}
-        <Tick label={tr("connect-setup-remember")} checked={!!target.remember}
-          onChange={yes => update({ remember: yes ? memoryTable(target, blankTable(), false) : null })} />
-        {target.remember && <RememberEditor target={target} memory={target.remember} onChange={remember => update({ remember })} />}
-      </>}
     </div>
   </Values.Provider>;
 }
