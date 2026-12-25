@@ -193,7 +193,7 @@ export function RecordRowRail({
                     disabled={disabled}
                     aria-current={active ? "true" : undefined}
                     onClick={() => onSelectRow(row.id)}
-                    className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "bg-selection text-selection-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
+                    className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "bg-selection text-selection-foreground" : "hover:bg-cursorline hover:text-cursorline-foreground"}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium">{display}</div>

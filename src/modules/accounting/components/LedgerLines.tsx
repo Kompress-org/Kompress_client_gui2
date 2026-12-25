@@ -26,7 +26,7 @@ export function LedgerLineTable({ lines, emptyLabel }: { lines: LedgerLine[]; em
       <div data-slot="ledger-rows" className="divide-y">
         {lines.map((line) => {
           const amount = (
-            <div className={`whitespace-nowrap ${uiTable.numericCell}`}>
+            <div className={uiTable.numericCell}>
               <div className="font-medium">{line.amount}</div>
               {line.original && (
                 <div className="text-xs text-muted-foreground">

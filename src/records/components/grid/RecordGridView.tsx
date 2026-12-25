@@ -689,6 +689,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
+        ...(Object.hasOwn(moneyCurrenciesRef.current, field.dataKey) ? { type: "rightAligned" } : {}),
         ...(tag ? { headerTooltip: tag.title, headerComponentParams: { innerHeaderComponent: RecordGridHeaderLabel, innerHeaderComponentParams: { tag } } } : {}),
         ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
         hide: hiddenColumns.has(field.dataKey),

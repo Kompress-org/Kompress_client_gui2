@@ -11,8 +11,8 @@ export function DocumentStatus({ state, archiveEntryId, expanded }: {
   const Icon = draft ? FilePenLine : CheckCircle2;
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      <Badge variant="outline">
-        <Icon className={draft ? "text-warning-text" : "text-success-text"} />
+      <Badge variant="outline" className={draft ? "bg-warning-surface text-warning-surface-foreground" : "bg-success-surface text-success-surface-foreground"}>
+        <Icon aria-hidden className={draft ? "text-(--warning-marker)" : "text-(--success-marker)"} />
         {draft ? tr("documents-state-draft") : tr("record-documents-state-finalized")}
       </Badge>
       {!draft && archiveEntryId && (

@@ -8,7 +8,7 @@ import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { cn } from "@/shared/utils/utils";
+import { TableRow } from "@/shared/ui/table";
 
 const statuses = ["all", "draft", "finalized"] as const;
 type Status = typeof statuses[number];
@@ -40,7 +40,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
   const filtered = status === "all" ? matches : matches.filter((row) => row.states.matches(status));
 
   return (
-    <section aria-label={tr("nav-documents")} className="@container/list min-w-0 overflow-hidden rounded-xl border bg-card">
+    <section aria-label={tr("nav-documents")} className="@container/list min-w-0 overflow-hidden rounded-xl border bg-card text-card-foreground">
       <div className="flex flex-wrap items-center gap-3 border-b p-3">
         <div className="relative min-w-0 flex-1 basis-60">
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -73,7 +73,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                 const current = id === selected;
                 const source = name(doc);
                 return (
-                  <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>
+                  <TableRow key={id} data-state={current ? "selected" : undefined} className="relative grid gap-1 border-0 py-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring [&>td]:px-3 @2xl/list:table-row @2xl/list:[&>td]:py-3">
                     <td className="min-w-0">
                       <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id)}>
                         {title}
@@ -85,7 +85,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                       {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}
                     </td>
                     <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>
-                  </tr>
+                  </TableRow>
                 );
               })}
             </tbody>

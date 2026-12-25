@@ -72,7 +72,7 @@ export function RecordCardList({ items, openedId, loading, emptyLabel, countLabe
                       </span>
                     )}
                     {item.error && (
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-destructive/10 px-2 leading-5 text-destructive-text">
+                      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-destructive-surface px-2 leading-5 text-destructive-surface-foreground">
                         <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
                         <span className="min-w-0 truncate">{item.error}</span>
                       </span>

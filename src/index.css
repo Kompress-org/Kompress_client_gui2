@@ -329,6 +329,10 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
+.record-grid-pane .ag-right-aligned-cell {
+  font-variant-numeric: tabular-nums;
+}
+
 .record-grid-id {
   color: var(--muted-foreground);
   font-family: var(--font-mono);
@@ -1195,6 +1199,7 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
 }
 
 .record-row-rail [aria-current="true"],
+[data-slot="table-row"][data-state="selected"] > td:first-child,
 .ag-row-selected .ag-cell:first-child {
   box-shadow: inset 3px 0 0 var(--selection-marker);
 }
@@ -1262,7 +1267,8 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   --destructive-text: var(--destructive-surface-foreground);
 }
 
-:where(.bg-cursorline, [data-slot="table-row"]:hover, [data-slot="table-row"]:has([aria-expanded="true"])) {
+:where(.bg-cursorline, .hover\:bg-cursorline:hover, [data-slot="table-row"]:has([aria-expanded="true"])) {
+  --ring: var(--cursorline-foreground);
   --muted-foreground: var(--cursorline-foreground);
   --primary-text: var(--cursorline-foreground);
   --success-text: var(--cursorline-foreground);
@@ -1271,6 +1277,7 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
 }
 
 :where(.bg-selection, [data-slot="table-row"][data-state="selected"]) {
+  --ring: var(--selection-marker);
   --muted-foreground: var(--selection-foreground);
   --primary-text: var(--selection-foreground);
   --success-text: var(--selection-foreground);

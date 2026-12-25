@@ -7,11 +7,10 @@ import { useTranslation, translateError, translateAccountingDescription } from "
 import { journalDifference, journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/modules/accounting/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
-import { amountOf } from "@/shared/utils/money";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { Badge } from "@/shared/ui/badge";
+import { JournalRow } from "./JournalRow";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -103,7 +102,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
           <p>{t("accounting-review-lines")}</p>
         </ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
-          {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
+          {detail.lines.map((line) => <TableRow key={line.id} data-state={account && accountContains(account, line.account) ? "selected" : undefined}>
             <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell><AccountNumber value={line.account} /></TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}
               {line.originalAmount && line.originalCurrency && line.originalCurrency !== detail.currency &&
                 <div className="text-xs text-muted-foreground">{line.originalAmount} {line.originalCurrency}</div>}
@@ -136,16 +135,11 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
         : <>
           <div className={selected ? "grid items-start gap-4 max-md:grid-cols-1 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
           <div className="min-w-0 rounded-lg border [&_[data-slot=table-container]]:max-h-[calc(100dvh-13rem)] [&_[data-slot=table-container]]:overflow-y-auto"><Table><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
-            <TableHead className="w-48">{t("accounting-date")}</TableHead><TableHead className="w-56">{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
-            <TableHead className="w-44 text-right">{t("accounting-amount")}</TableHead><TableHead className="w-36">{t("accounting-status")}</TableHead>
+            <TableHead className="w-40">{t("accounting-date")}</TableHead><TableHead className="w-44">{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
+            <TableHead className="w-48 text-right">{t("accounting-amount")}</TableHead><TableHead className="w-52">{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
-            {items.map((journal) => { const balanced = isBalanced(amountOf(journal.balance)); return <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
-              <TableCell className="whitespace-nowrap">{journal.first_posting_date ? <>{formatTemporal(journal.first_posting_date)}{journal.last_posting_date !== journal.first_posting_date && <> – {formatTemporal(journal.last_posting_date)}</>}</> : "—"}</TableCell>
-              <TableCell><Button variant="link" className="h-auto px-0" aria-pressed={selected === journal.journal_id} onClick={() => setSelected(selected === journal.journal_id ? "" : journal.journal_id)}>{journal.journal_name}</Button></TableCell>
-              <TableCell>{translateAccountingDescription(journal.description)}</TableCell>
-              <TableCell className={uiTable.numericCell}>{balanced ? <>{amountOf(journal.total_debit)} {journal.currency}</> : <>{t("accounting-debit")} {amountOf(journal.total_debit)}<br />{t("accounting-credit")} {amountOf(journal.total_credit)} {journal.currency}</>}</TableCell>
-              <TableCell><Badge variant={!balanced ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : balanced ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
-            </TableRow>; })}
+            {items.map((journal) => <JournalRow key={journal.journal_id} journal={journal}
+              selected={selected === journal.journal_id} onSelect={setSelected} />)}
             {items.length === 0 && <TableRow><TableCell colSpan={5} className="p-8 text-center text-muted-foreground">{filtered ? t("accounting-no-journals") : <span className="inline-flex flex-wrap items-center justify-center gap-3">{t("accounting-no-journals-yet")}{onOpenPostings && <Button variant="outline" size="sm" onClick={onOpenPostings}>{t("accounting-open-postings-records")}</Button>}</span>}</TableCell></TableRow>}
           </TableBody></Table></div>
           {selected && detailPanel}

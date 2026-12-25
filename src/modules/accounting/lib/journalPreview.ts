@@ -57,7 +57,7 @@ export function journalSideLabel(side: JournalSide): string {
   return side === "debit" ? tr("gui-debit") : side === "credit" ? tr("gui-credit") : tr("ui-unknown");
 }
 
-export function journalDifference(journal: JournalPreview) {
+export function journalDifference(journal: Pick<JournalPreview, "balance" | "currency">) {
   const missing = journalShortfall(journal.balance);
   if (!missing || !journal.currency) return tr("accounting-journal-balance-unknown");
   return tr(missing.side === "debit" ? "accounting-short-debit" : "accounting-short-credit",
