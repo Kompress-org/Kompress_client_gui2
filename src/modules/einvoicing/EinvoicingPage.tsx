@@ -25,7 +25,7 @@ import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
 import { recordsApi } from "@/records/api";
-import { attachDocument, attachmentLimitMiB, attachmentTarget, exportsAttachments } from "./attachments";
+import { attachDocument, attachmentLimitMiB, sharedAttachmentTarget } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
@@ -92,18 +92,21 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }, [profile, blocked, modules.revision]);
   const selected = channels.find(item => item.name === channel);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
-  const [supportsFiles, setSupportsFiles] = useState<Channel>();
+  const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
   useEffect(() => {
-    setSupportsFiles(undefined);
-    if (!selected || !attachmentTarget(sourceTable) || blocked) return;
+    setFiles(undefined);
+    if (!selected || !sourceTable || blocked) return;
     let active = true;
-    void einvoicingApi.xmlMapping(profile, selected.mapping).then(mapping => {
-      if (active && mapping.profile_name === profile && mapping.name === selected.mapping
-        && mapping.table_name === sourceTable && exportsAttachments(mapping)) setSupportsFiles(selected);
+    const names = [selected.mapping, ...selected.layouts.map(layout => layout.mapping)];
+    void Promise.all(names.map(name => einvoicingApi.xmlMapping(profile, name))).then(details => {
+      if (active && details.every((mapping, index) => mapping.profile_name === profile
+        && mapping.name === names[index] && mapping.table_name === sourceTable)) {
+        setFiles({ channel: selected, target: sharedAttachmentTarget(details) });
+      }
     }).catch(() => { /* Mapping details are optional for users who can only check or send. */ });
     return () => { active = false; };
   }, [profile, selected, sourceTable, blocked]);
-  const attachment = selected && selected === supportsFiles ? attachmentTarget(sourceTable) : undefined;
+  const attachment = files && files.channel === selected ? files.target : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
   const reloadDeliveries = useCallback(async () => {
@@ -122,8 +125,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }, [profile, blocked, channel, reloadDeliveries]);
   useEffect(() => {
     if (!profile || blocked || !channel) return;
-    return onRecordChanges((activeProfile, rows) => {
-      if (activeProfile !== profile) return false;
+    return onRecordChanges((_activeProfile, rows) => {
       if (!rows || (sourceTable && rows.has(sourceTable) && (!deliveries.length ||
         deliveries.some(item => affectsRecord(rows, sourceTable, item.record_id))))) {
         void reloadDeliveries();
@@ -193,8 +195,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
         { status: String(delivery.http_status), response: delivery.response && translateError(delivery.response) }));
     }
   }
-  async function exportXml(mapping: string) {
-    const xml = await einvoicingApi.xmlExport(profile, mapping, record());
+  async function exportXml(mapping: string, checkedXml?: string) {
+    const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record());
     const path = await save({ defaultPath: `${mapping}-${recordId.trim()}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
     if (path) { await writeTextFile(path, xml); toast.success(tr("einvoicing-xml-saved")); }
   }
@@ -266,7 +268,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
             : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
           <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </div>}
-        {mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
+        {selected?.layouts.length ? check?.xml && <Button size="sm" variant="outline" disabled={busy}
+          onClick={() => run(() => exportXml(selected.name, check.xml))}>{tr("einvoicing-export-xml")}</Button>
+          : mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
           {mappings.map(mapping => <Button key={mapping.name} size="sm" variant="outline" disabled={busy} onClick={() => run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}
       </section>
 

@@ -5,7 +5,7 @@ export type XmlMappingNode = {
   path: string; column: string; via_column: string; repeat_table: string;
   direction: typeof XmlDirection[keyof typeof XmlDirection];
 };
-export type XmlMapping = XmlMappingSummary & { profile_name: string; nodes: XmlMappingNode[] };
+export type XmlMapping = XmlMappingSummary & { profile_name: string; namespaces: { prefix: string; uri: string }[]; nodes: XmlMappingNode[] };
 
 // Some webviews report a generic type or an archive type for spreadsheets.
 const fallbackTypes = new Map([
@@ -34,27 +34,40 @@ function mediaType(file: Pick<File, "name" | "type">) {
 // default 4 MiB response limit when a saved attachment is opened again.
 export const attachmentLimitMiB = 2;
 
-export function attachmentTarget(sourceTable?: string) {
-  switch (sourceTable) {
-    case "einvoices": return { table: "einvoice_attachments", parent: "Invoice" };
-    case "einvoice_credit_notes": return { table: "einvoice_credit_note_attachments", parent: "Credit note" };
-    case "einvoice_corrections": return { table: "einvoice_correction_attachments", parent: "Correction" };
-  }
-}
-
-export function exportsAttachments(mapping: XmlMapping) {
-  const target = attachmentTarget(mapping.table_name);
-  if (!target || mapping.root_element !== (mapping.table_name === "einvoice_credit_notes" ? "CreditNote" : "Invoice")) return false;
+export function attachmentTarget(mapping: XmlMapping) {
+  if (!["Invoice", "CreditNote"].includes(mapping.root_element)) return;
+  const namespaces = new Map(mapping.namespaces.map(({ prefix, uri }) => [prefix, uri]));
+  const aggregate = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+  const basic = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+  const path = (node: XmlMappingNode) => node.path.split("/").map(part => {
+    if (part.startsWith("@")) return part;
+    const colon = part.indexOf(":");
+    const uri = namespaces.get(colon < 0 ? "" : part.slice(0, colon));
+    return (uri === aggregate ? "cac:" : uri === basic ? "cbc:" : "?:") + part.slice(colon + 1);
+  }).join("/");
+  const field = (name: string, repeat = false) => {
+    const matches = mapping.nodes.filter(node =>
+      (node.direction === XmlDirection.Both || node.direction === XmlDirection.Export) && path(node) === name);
+    const node = matches[0];
+    if (matches.length === 1 && node.column && !node.via_column && !!node.repeat_table === repeat) return node;
+  };
   const group = "cac:AdditionalDocumentReference";
   const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
-  const exports = (path: string, column: string, table = "") => mapping.nodes.some(node =>
-    node.path === path && node.column === column && node.repeat_table === table && !node.via_column
-    && (node.direction === XmlDirection.Both || node.direction === XmlDirection.Export));
-  return exports(group, target.parent, target.table)
-    && exports(group + "/cbc:ID", "Document ID")
-    && exports(file, "Content")
-    && exports(file + "/@mimeCode", "MIME type")
-    && exports(file + "/@filename", "File name");
+  const parent = field(group, true);
+  const document = field(group + "/cbc:ID")?.column;
+  const content = field(file)?.column;
+  const mime = field(file + "/@mimeCode")?.column;
+  const filename = field(file + "/@filename")?.column;
+  if (!parent || !document || !content || !mime || !filename) return;
+  if (new Set([parent.column, document, content, mime, filename]).size !== 5) return;
+  return { table: parent.repeat_table, parent: parent.column, document, content, mime, filename };
+}
+
+// A file can be added before Check determines the layout. All layouts
+// must therefore write the same record.
+export function sharedAttachmentTarget(mappings: XmlMapping[]) {
+  const targets = mappings.map(attachmentTarget);
+  return targets.every(target => JSON.stringify(target) === JSON.stringify(targets[0])) ? targets[0] : undefined;
 }
 
 function base64(data: Uint8Array) {
@@ -84,10 +97,10 @@ export async function attachDocument(
   if (bytes.length !== file.size) return "postman-attachment-size";
   await insert(target.table, {
     [target.parent]: String(record),
-    "Document ID": file.name,
-    "File name": file.name,
-    "MIME type": mediaType(file),
-    Content: base64(bytes),
+    [target.document]: file.name,
+    [target.filename]: file.name,
+    [target.mime]: mediaType(file),
+    [target.content]: base64(bytes),
   });
   return current() ? "postman-attachment-added" : undefined;
 }

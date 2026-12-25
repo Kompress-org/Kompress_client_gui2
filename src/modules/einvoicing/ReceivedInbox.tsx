@@ -72,7 +72,7 @@ export function ReceivedInbox({ profile, channel, disabled }: {
   }
 
   function openRecord(id: string) {
-    if (useWorkspace.getState().openExactRecord(profile, "inbox_invoices", id)) navigate("/record?view=form");
+    if (useWorkspace.getState().openExactRecord(profile, "received_invoices", id)) navigate("/record?view=form");
     else setError(tr("msg-cannot-open-the-selected-record"));
   }
 
