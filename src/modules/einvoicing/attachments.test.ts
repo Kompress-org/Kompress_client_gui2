@@ -75,6 +75,15 @@ test("changing the workspace or source while reading discards the attachment", a
   assert.equal(result, undefined);
 });
 
+test("a credit note project and attachments share the reference element", () => {
+  const credit = { ...mapping, root_element: "CreditNote", nodes: [
+    { ...mapping.nodes[1], column: "Project reference" },
+    ...mapping.nodes.map(node => ({ ...node, path: node.path.replace(group, group + "[2]") })),
+  ] };
+  assert.deepEqual(sharedAttachmentTarget([mapping, credit]), attachmentTarget(mapping));
+  assert.equal(attachmentTarget({ ...credit, nodes: [...credit.nodes, ...mapping.nodes] }), undefined);
+});
+
 test("attachment fields follow mapping aliases and namespace URIs", () => {
   const renamed = { ...mapping, namespaces: mapping.namespaces.map(ns => ({ ...ns, prefix: "x" + ns.prefix })),
     nodes: mapping.nodes.map(node => ({ ...node, path: node.path.replaceAll("cac:", "xcac:").replaceAll("cbc:", "xcbc:"),
