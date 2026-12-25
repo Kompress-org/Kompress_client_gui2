@@ -6,24 +6,36 @@ import { Action, money, show, type Job, type Result } from "./api";
 import { select } from "./Setup";
 
 const labels: Record<string, string> = {
-  "Number": "number", "Issue date": "issue", "Delivery date": "delivery", "Due date": "due", "Tax point date": "tax-date",
+  "Type code": "kind", "Payment means": "payment-method", "Purpose": "purpose",
+  "Original invoice": "deduct", "Invoice": "invoice", "VAT row": "rate", "Line ID": "line-number",
+  "Exemption reason code": "reason", "Tax amount": "tax", "Number": "number", "Issue date": "issue", "Delivery date": "delivery", "Due date": "due", "Tax point date": "tax-date",
   "Order reference": "order-reference", "Sales order reference": "sales-reference", "Delivery note": "delivery-note",
   "Item": "item", "Quantity": "quantity", "Unit price": "price", "Seller item ID": "item-id", "VAT rate": "rate",
   "VAT category": "tax", "Exemption reason": "reason", "Payment ID": "symbol", "Buyer": "buyer", "Seller": "seller",
-  "Original invoice": "deduct", "IBAN": "bank-account", "Unit": "unit", "Currency code": "currency",
+  "IBAN": "bank-account", "Unit": "unit", "Currency code": "currency",
 };
 const units: Record<string, string> = { C62: "piece", KGM: "kg", MTR: "metre", LTR: "litre", HUR: "hour" };
 export function Fields({ result, data }: { result: Result; data: Result }) {
   const format = (field: string, value: string) => {
     if (!value) return "";
+    if (field === "Type code") return tr(value === "388" ? "wf-advance" : "wf-invoice");
+    if (field === "Payment means") return tr("wf-transfer");
+    if (field === "Purpose") return tr(value === "advance" ? "wf-deduct" : "wf-correction");
+    if (field === "Exemption reason code") return tr("wf-zero-" + value.split("-").pop()?.toLowerCase().replace("ic", "k"));
     if (field === "Unit") return units[value] ? tr("wf-" + units[value]) : tr("wf-unit");
     if (field === "VAT category") return value === "S" ? tr("wf-standard") : tr("wf-zero-" + value.toLowerCase());
     return value;
   };
   return <div className="divide-y">{result.preview?.rows.map((r, i) => <div key={i}>
     {r.changes.filter(c => labels[c.field]).map(c => {
-      const before = format(c.field, show(c.before, data.directory));
-      const after = format(c.field, show(c.after, data.directory));
+      const display = (cell: typeof c.before) => {
+        if (cell?.kind?.Link && c.field === "Original invoice") return result.documents.find(d => d.id === cell.kind.Link?.id)?.number || tr("wf-advance");
+        if (cell?.kind?.Link && c.field === "Invoice") return result.draft?.number || tr("wf-invoice");
+        if (cell?.kind?.Link && c.field === "VAT row") return tr("wf-tax");
+        return format(c.field, show(cell, [...data.directory, ...result.directory]));
+      };
+      const before = display(c.before);
+      const after = c.linked_row != null && c.field === "Invoice" ? result.draft?.number : display(c.after);
       return <div key={c.field} className="grid grid-cols-2 gap-3 py-1">
         <span className="text-muted-foreground">{tr("wf-" + labels[c.field])}</span>
         <span>{before && <>{before} → </>}{after || tr(before ? "wf-clear" : "wf-linked")}</span>
