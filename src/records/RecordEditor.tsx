@@ -1097,8 +1097,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion, loadedLabel);
       else if (next.id) ws.rememberRecord(profile, table, next.id, undefined, loadedLabel);
       if (!keepCursor) {
-        setActive(0);
         forgetVisitedFields();
+        setActive(0);
       }
     } catch (e: any) {
       // A failed silent reload leaves the shown row as it was.
