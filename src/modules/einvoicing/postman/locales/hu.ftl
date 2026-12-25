@@ -48,3 +48,7 @@ postman-more = További változások várnak. A folytatáshoz indítsa el újra 
 postman-discovery = Csak a fiókot ellenőriztük. A beérkezett üzenetekhez való hozzáférés ellenőrzéséhez mentse és tesztelje a csatornát a Peppol-azonosítóval.
 postman-use-id = Peppol-azonosító használata ({ $id })
 postman-verify = Az átvétel igazolásához a Kompress letölti a szolgáltatónál lévő másolatot, és összeveti az eredeti XML-lel. Előbb engedélyezze a csatornát.
+postman-attach = Fájl csatolása
+postman-attachment-name = Válasszon érvényes nevű fájlt.
+postman-attachment-size = Válasszon egy nem üres, legfeljebb { $limit } MiB méretű fájlt.
+postman-attachment-added = A(z) { $name } fájl csatolva. Küldés előtt ellenőrizze újra a dokumentumot.

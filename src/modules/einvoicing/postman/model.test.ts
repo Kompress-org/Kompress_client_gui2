@@ -22,7 +22,7 @@ const sapi: Provider = {
 const draft = { ...emptyChannel("profile"), name: "test", mapping: "mapping", format: "format" };
 
 test("postman setup fills available Slovak preset defaults and respects edited mappings", () => {
-  const format = "Peppol BIS Billing 3.0 (SK eFaktúra)";
+  const format = "Peppol BIS Billing 3.0 (SK eFaktúra 2027)";
   const mapping = "Peppol invoice";
   const channel = emptyChannel("profile", [{ name: format }], [{ name: mapping }]);
   assert.equal(channel.format, format);
@@ -89,7 +89,7 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   const keys = new Set<string>();
   for (const path of ["model.ts", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
-    "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
+    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }
@@ -106,4 +106,11 @@ test("postman locales cover every feature label and preserve Fluent arguments", 
       else assert.deepEqual(args, variables.get(key), `${locale}.${key}`);
     }
   }
+});
+
+test("choosing a provider preserves all document layouts of one account", () => {
+  const layouts = [{ type_codes: ["381", "396"], mapping: "Credit", format: "Credit note" }];
+  const saved = channelForSave(selectProvider({ ...draft, layouts }, native), "");
+  assert.deepEqual(saved.layouts, layouts);
+  assert.equal(saved.mapping, draft.mapping);
 });

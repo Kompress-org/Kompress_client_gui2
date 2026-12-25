@@ -6,7 +6,7 @@ export type RecordDelivery = typeof RecordDelivery[keyof typeof RecordDelivery];
 
 type DeliveryInfo = { label: string; tone: "info" | "warning"; notice?: string };
 
-export function deliveryInfo(state: RecordDelivery, sealed: boolean): DeliveryInfo | undefined {
+export function deliveryInfo(state: RecordDelivery, canUnlock: boolean): DeliveryInfo | undefined {
   switch (state) {
     case RecordDelivery.None: return undefined;
     case RecordDelivery.Waiting: return { label: "einvoicing-waiting", tone: "info" };
@@ -15,7 +15,7 @@ export function deliveryInfo(state: RecordDelivery, sealed: boolean): DeliveryIn
     case RecordDelivery.ReceiverRefused:
       return { label: "einvoicing-receiver-refused", tone: "warning", notice: "einvoicing-correct-issued" };
     case RecordDelivery.Refused:
-      return { label: "einvoicing-rejected", tone: "warning", notice: sealed ? undefined : "einvoicing-fix-refused" };
+      return { label: "einvoicing-rejected", tone: "warning", notice: canUnlock ? "einvoicing-fix-refused" : undefined };
     case RecordDelivery.Tested:
       return { label: "einvoicing-tested", tone: "warning", notice: "einvoicing-sandbox-detail" };
     case RecordDelivery.Unknown:

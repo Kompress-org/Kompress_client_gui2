@@ -1,6 +1,7 @@
 import { invoke } from "@/shared/api/transport";
+import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
-import type { Severity } from "./validation";
+import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
@@ -24,16 +25,18 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 /** One page of kept documents; `next_before_id` 0 means there are no older ones. */
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
-export { Severity } from "./validation";
+export { RowFreezeState, Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
-export const RowFreezeState = { Open: 1, Frozen: 2, Sealed: 3 } as const;
 export type Check = {
   freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
   xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };
+export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
+export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 export type Delivery = {
+  draft_kinds: DraftKind[];
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
   archive_id: string | null; retried: boolean; can_reconcile: boolean;
@@ -42,16 +45,20 @@ export type Delivery = {
 };
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
+export const XmlLinkMiss = { None: 1, Several: 2 } as const;
+export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
 export type ReceivedDocument = {
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
+  unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
 export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
 
 export const einvoicingApi = {
+  xmlMapping: (profile_name: string, name: string) => invoke<XmlMapping>("xml_get_mapping", { payload: { profile_name, name } }),
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
   xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
   xmlImport: (profile_name: string, mapping_name: string, xml: string) => invoke<XmlImported>("xml_import", { payload: { profile_name, mapping_name, xml } }),
@@ -80,9 +87,13 @@ export const einvoicingApi = {
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),
+  createDraft: (profileName: string, deliveryId: string, kind: DraftKind, operationId: string) =>
+    invoke<{ record_id: string }>("einvoicing_create_draft", { profileName, deliveryId, kind, operationId }),
   einvoicingReceive: (profile_name: string, channel: string) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel } }),
   einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
+  importAgain: (target: { profile_name: string; channel: string; id: string }) =>
+    invoke<ReceivedDocument>("einvoicing_import_again", { target }),
   receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<{ xml: string }>("einvoicing_get_received", { target }),
 };
