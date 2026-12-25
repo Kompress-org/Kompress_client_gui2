@@ -1,7 +1,7 @@
 import { useRef, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleHelp, FileText, Table2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -9,8 +9,9 @@ import { RowState } from "../api";
 import { ReviewLine } from "./ReviewLine";
 import { useReview, type DocumentProps } from "./useReview";
 import { rowLabel } from "./values";
+import { OpenYearButton, YearNote } from "./YearNote";
 
-export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean }) {
+export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean; openYear: (year: string) => void }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const { profile, source, connection, back, next } = props;
   const { review, lines, fields, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
@@ -39,6 +40,10 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       <span className="ml-auto flex min-w-0 flex-wrap items-center gap-2"><Table2 className="size-4" />
         {connection.name}<ArrowRight className="size-4" />{profile}</span>
     </div>
+    {review?.other_year && <FeedbackAlert descriptionClassName="flex flex-wrap items-center justify-between gap-2">
+      <YearNote year={review.other_year} />
+      {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={props.openYear} disabled={saving} />}
+    </FeedbackAlert>}
     {review && <fieldset ref={body} className="min-w-0 divide-y rounded-lg border" disabled={saving}>
       <div className="sticky top-0 z-10 hidden grid-cols-[32%_minmax(0,1fr)] rounded-t-lg bg-muted font-medium text-foreground @2xl:grid">
         <span className="flex items-center gap-2 px-4 py-2"><FileText className="size-4" />{tr("connect-review-supplier")}</span>

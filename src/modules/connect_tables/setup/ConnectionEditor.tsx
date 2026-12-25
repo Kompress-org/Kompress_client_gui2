@@ -1,16 +1,40 @@
-import { ArrowRight, ChevronRight, Plus, Table2, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUp, ChevronRight, Plus, Table2, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { temporalInputType } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Column, Connection, Group, Target } from "../api";
-import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
-import { named, newTarget, nextKey, replace, sameColumn } from "./editing";
+import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
+import { changeSource, named, newTarget, nextKey, replace, sameColumn } from "./editing";
 import { RowEditor } from "./RowEditor";
 import { useLineLinks } from "./Sources";
-import { TablePicker, useColumns } from "./tables";
+import { TablePicker, useColumns, type Field } from "./tables";
+
+function YearDates({ columns, dates, onChange }: { columns: Field[]; dates: Column[]; onChange: (dates: Column[]) => void }) {
+  const available = columns.filter(field => temporalInputType(field.type ?? "") === "date"
+    && !dates.some(date => sameColumn(date, field.column))).map(field => field.column);
+  if (!dates.length && !available.length) return null;
+  return <Labeled label={tr("connect-setup-year-dates")}>
+    <p className="text-xs text-muted-foreground">{tr("connect-setup-year-dates-help")}</p>
+    <ol>
+      {dates.map((date, i) => <li key={date.name} className="flex items-center gap-1">
+        <span className="mr-auto min-w-0">{i + 1}. {date.name}</span>
+        {i > 0 && <Button size="icon-sm" variant="ghost" aria-label={tr("builder-move-up", { name: date.name })}
+          onClick={() => {
+            const next = dates.slice();
+            [next[i - 1], next[i]] = [next[i], next[i - 1]];
+            onChange(next);
+          }}><ArrowUp /></Button>}
+        <Remove onClick={() => onChange(dates.filter((_, n) => n !== i))} />
+      </li>)}
+    </ol>
+    {available.length > 0 && <ColumnChoice label={tr("connect-setup-add-year-date")} columns={available}
+      onChange={column => onChange([...dates, column])} />}
+  </Labeled>;
+}
 
 function LinkBack({ connection, group, onChange }: {
   connection: Connection; group: Group; onChange: (group: Group) => void;
@@ -110,7 +134,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
   }
 
   return <div className={cn("grid min-w-0 gap-4", focused && "@5xl:grid-cols-[minmax(12rem,22%)_minmax(0,1fr)]")}>
-    {!focused && <fieldset disabled={!editable} className="grid min-w-0 gap-3 @xl:grid-cols-2 @5xl:grid-cols-[1fr_1fr_1.5fr]">
+    {!focused && <fieldset disabled={!editable} className="grid min-w-0 gap-3 @xl:grid-cols-2 @6xl:grid-cols-[1fr_1fr_1.5fr_1fr]">
       <Labeled label={tr("connect-setup-name")}>
         <Input aria-label={tr("connect-setup-name")} value={connection.name} onChange={e => onChange({ ...connection, name: e.target.value })} />
       </Labeled>
@@ -118,15 +142,16 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         <TablePicker label={tr("connect-setup-source")} table={source} onPick={async source => {
           if ((connection.conditions.length || groups.length) && !await requestConfirm({ title: tr("connect-setup-change-table"),
             description: tr("connect-setup-reset-source"), destructive: true })) return;
-          onChange({ ...connection, source, conditions: [], groups: [] });
+          onChange(changeSource(connection, source));
         }} />
       </Labeled>
-      {source.name && <div className="min-w-0 @xl:col-span-2 @5xl:col-span-1">
+      {source.name && <>
         <Labeled label={tr("connect-setup-types")}>
           <Conditions source={source} columns={columns} conditions={connection.conditions}
             onChange={conditions => onChange({ ...connection, conditions })} />
         </Labeled>
-      </div>}
+        <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
+      </>}
     </fieldset>}
     {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>
       {!focused && <h2 className="text-base font-semibold">{tr("connect-setup-step-parts")}</h2>}

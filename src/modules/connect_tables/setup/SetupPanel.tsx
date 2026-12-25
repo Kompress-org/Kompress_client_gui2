@@ -151,7 +151,7 @@ export function SetupPanel({ profile }: { profile: string }) {
         <h2 className="mr-auto text-lg font-semibold">{tr("connect-setup-saved")}</h2>
         <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
         {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: 0,
-          source: blankTable(), conditions: [], groups: [] })}><Plus />{tr("connect-setup-new")}</Button>}
+          source: blankTable(), conditions: [], groups: [], year_dates: [] })}><Plus />{tr("connect-setup-new")}</Button>}
       </div>
       {busy && <LoadingStatus label={tr("common-loading")} />}
       {!busy && !error && !connections.length && <p className="text-sm text-muted-foreground">{tr("connect-setup-empty")}</p>}

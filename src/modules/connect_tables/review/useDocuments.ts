@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { translateError } from "@/i18n";
+import { useWorkspace } from "@/workspace/store";
 import { connectApi, type Allowed, type Source } from "../api";
 
 type Page = { sources: Source[]; next_before: number };
@@ -50,11 +51,19 @@ export function useDocuments(profile: string, connection: string, source: number
     setParams({ connection }, { replace: true });
   }
 
+  function open(id: number, year = profile) {
+    if (year !== profile) {
+      const workspace = useWorkspace.getState();
+      workspace.setSelectedProfile(year);
+      workspace.setSelectedTable("", "");
+    }
+    setParams({ connection, source: String(id) }, { replace: id === source });
+  }
+
   return {
-    all, showAll, page, error, receipt, allowed,
+    all, showAll, page, error, receipt, allowed, open,
     dismiss: () => setReceipt(undefined),
     back: () => setParams({ connection }),
-    open: (id: number) => setParams({ connection, source: String(id) }),
     refresh: () => setPages([...pages]),
     hasNewer: pages.length > 0,
     newer: () => setPages(pages.slice(0, -1)),

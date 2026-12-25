@@ -12,6 +12,11 @@ export function sameTable(a: Table, b: Table) {
   return a.id && b.id ? a.id === b.id : a.global === b.global && a.name === b.name;
 }
 
+export function changeSource(connection: Connection, source: Table): Connection {
+  if (sameTable(connection.source, source)) return connection;
+  return { ...connection, source, conditions: [], groups: [], year_dates: [] };
+}
+
 export function sameColumn(a: Column, b: Column) {
   return sameTable(a.table, b.table) && (a.id && b.id ? a.id === b.id : a.name === b.name);
 }

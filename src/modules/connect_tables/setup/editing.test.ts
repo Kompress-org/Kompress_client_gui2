@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
-  asSource, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
+  asSource, changeSource, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
 } from "./editing.ts";
 
 const record: Table = { name: "Original", global: true, id: 1 };
@@ -38,9 +38,19 @@ test("a row can use earlier rows of the record and of its own line, never a diff
   const first = group("first", [row("owner")]);
   const previous = { ...group("previous", [row("other")]), each: via };
   const current = { ...group("current", [row("item"), row("card"), row("receipt")]), each: via };
-  const connection: Connection = { name: "", revision: 0, profile: "", source: record, conditions: [],
+  const connection: Connection = { name: "", revision: 0, profile: "", source: record, conditions: [], year_dates: [],
     groups: [first, previous, current, group("last", [row("later")])] };
   assert.deepEqual(earlierRows(connection, current, current.targets[1]).map(item => item.key), ["owner", "item"]);
+});
+
+test("year dates keep their order until the source table changes", () => {
+  const year_dates = [named(record, "Delivery"), named(record, "Issue")];
+  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates,
+    conditions: [{ column: named(record, "Type"), values: ["380"] }], groups: [group("goods", [row("item")])] };
+  const original = structuredClone(connection);
+  assert.deepEqual(changeSource(connection, { ...record }), original);
+  assert.deepEqual(changeSource(connection, lines), { ...original, source: lines, year_dates: [], conditions: [], groups: [] });
+  assert.deepEqual(connection, original);
 });
 
 test("editing a reused question updates nested occurrences without dropping filters", () => {

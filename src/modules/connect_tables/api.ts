@@ -21,12 +21,14 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[] };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[] };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
 export enum CellState { Unspecified, Same, Filled, Different, New, Shared }
-export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string };
+export type OtherYear = { date: string; profile: string };
+export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string;
+  other_year?: OtherYear | null };
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number }[];
   typed?: { target: string; column: number; value: CellValue }[] };
@@ -39,7 +41,7 @@ export type ReviewTarget = { key: string; row: number; display: string; needs_ch
 export type Question = { key: string; label: string; field_type: string; value?: CellValue | null; missing: boolean };
 export type ReviewRow = { group: string; source_row: number; state: RowState; choice: Choice;
   source: { name: string; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
-export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string };
+export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string; other_year?: OtherYear | null };
 export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
 
 export const connectApi = {

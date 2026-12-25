@@ -13,6 +13,7 @@ import { ReviewDocument } from "./ReviewDocument";
 import { useConnections } from "./useConnections";
 import { useDocuments, type Receipt } from "./useDocuments";
 import { rowLabel } from "./values";
+import { OpenYearButton, YearNote } from "./YearNote";
 
 export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: () => void }) {
   const { connections, error, retry } = useConnections(profile);
@@ -80,7 +81,7 @@ function Documents({ profile, connection, source }: { profile: string; connectio
       </div>
     </FeedbackAlert>}
     {source ? <ReviewDocument key={source} profile={profile} connection={connection} source={source}
-      onAllowed={allowed} back={back} next={!!receipt} /> : <>
+      onAllowed={allowed} openYear={year => open(source, year)} back={back} next={!!receipt} /> : <>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="mr-auto text-lg font-semibold">{tr(all ? "connect-review-documents" : "connect-review-waiting")}</h2>
         <span className="text-muted-foreground">{connection.name} → {profile}</span>
@@ -99,12 +100,21 @@ function Documents({ profile, connection, source }: { profile: string; connectio
             <span className="text-right">{tr("connect-review-omitted")}</span>
           </li>
           {page.sources.map(item => <li key={item.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-cursorline hover:text-cursorline-foreground @3xl:grid-cols-[1fr_9rem_8rem_15rem]">
-            <p className="col-span-2 font-medium @3xl:col-span-1"><bdi>{rowLabel(item.display, item.id)}</bdi></p>
+            <p className="col-span-2 grid gap-1 font-medium @3xl:col-span-1">
+              <bdi>{rowLabel(item.display, item.id)}</bdi>
+              {item.other_year && <YearNote year={item.other_year} />}
+            </p>
             <span className="tabular-nums @3xl:text-right"><span className="text-muted-foreground @3xl:hidden">{tr("connect-review-linked")} </span>
               {tr("connect-review-shared", { part: item.linked, total: item.rows })}</span>
             <span className="col-start-1 tabular-nums @3xl:col-auto @3xl:text-right"><span className="text-muted-foreground @3xl:hidden">{tr("connect-review-omitted")} </span>{item.left_out}</span>
             <div className="col-start-2 row-span-2 row-start-2 max-w-48 justify-self-end text-right @3xl:col-auto @3xl:row-auto @3xl:max-w-full">
               {item.taken_by ? <span className="text-muted-foreground">{tr("connect-review-taken-by", { year: item.taken_by })}</span>
+                : item.other_year?.profile ? <div className="flex flex-col items-end gap-1">
+                  <OpenYearButton year={item.other_year.profile} onOpen={year => open(item.id, year)} />
+                  <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal" onClick={() => open(item.id)}>
+                    {tr("connect-review-open-here")}
+                  </Button>
+                </div>
                 : <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => open(item.id)}>
                   {tr(item.linked + item.left_out === item.rows ? "gui-open" : "connect-review-open")}<ChevronRight />
                 </Button>}
