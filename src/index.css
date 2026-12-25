@@ -876,9 +876,9 @@ html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y
 }
 
 @keyframes record-bar-busy {
-  0% { left: 0; opacity: 1; }
-  50% { left: 70%; opacity: 1; }
-  100% { left: 0; opacity: 1; }
+  0% { transform: translateX(0); opacity: 1; }
+  50% { transform: translateX(233.3333%); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
 }
 
 .record-shell[data-desktop-form] .record-bar {
