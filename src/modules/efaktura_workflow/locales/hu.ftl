@@ -102,3 +102,4 @@ wf-receipt-price = Egységár
 wf-receipt-date = Dátum
 wf-fix-draft = Megnyitás és javítás
 wf-advance = Előleg
+wf-no-order = Megrendelés nélkül

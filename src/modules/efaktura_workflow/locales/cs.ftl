@@ -102,3 +102,4 @@ wf-receipt-price = Jednotková cena
 wf-receipt-date = Datum
 wf-fix-draft = Otevřít a opravit
 wf-advance = Záloha
+wf-no-order = Bez zakázky

@@ -102,3 +102,4 @@ wf-receipt-price = Unit price
 wf-receipt-date = Date
 wf-fix-draft = Open and fix
 wf-advance = Advance
+wf-no-order = Without an order

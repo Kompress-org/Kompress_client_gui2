@@ -51,7 +51,7 @@ export function Review({ job, row, data, close }: Props) {
     if (q.table?.name === "workflow_vat_rules") {
       change({ ...request(job.profile, Action.AddRate), rate: show(q.conditions.Rate) });
     } else if (q.table?.name === "einvoice_adresar") {
-      change({ ...request(job.profile, Action.AddParty, row), buyer: q.key === "Buyer" });
+      change({ ...request(job.profile, Action.AddParty, row), buyer: q.key === "Buyer", party: q.candidates[0] ?? 0 });
     } else {
       change({ ...request(job.profile, Action.Pair), firm: q.conditions.Firm?.kind.Link?.id ?? 0, party: result?.parties[0] ?? 0 });
     }
@@ -69,6 +69,13 @@ export function Review({ job, row, data, close }: Props) {
       <DialogTitle>{tr("wf-action-" + action)} {row?.label}</DialogTitle>
       <fieldset disabled={busy} className="grid min-w-0 gap-3 text-sm">
         {action === Action.Pair && party(values, patch)}
+        {action === Action.Take && !!row?.sent && <label className="grid gap-1">{tr("wf-parent")}
+          <select className={select} value={values.order} onChange={e => patch({ order: Number(e.target.value) })}>
+            <option value={0}>{tr("wf-no-order")}</option>
+            {data.states.filter(s => s.order && (!s.sent || s.final_invoice)).map(s =>
+              <option key={s.order} value={s.order}>{s.label} · #{s.order}</option>)}
+          </select>
+        </label>}
         {action === Action.Advance && <>
           <label>{tr("wf-number")}<Input value={values.number} onChange={e => patch({ number: e.target.value })} /></label>
           <strong>{tr("wf-base")} · {currency}</strong>
@@ -109,8 +116,8 @@ export function Review({ job, row, data, close }: Props) {
           <label>{tr("wf-units")}<Input value={values.units} onChange={e => patch({ units: e.target.value })} /></label>
         </>}
         {questions.filter(q => q.key !== "item").map(q => <div key={q.key} className="space-y-2 rounded-md border p-3">
-          <p>{tr(q.candidates.length ? "wf-choose" : q.table?.name === "workflow_vat_rules" ? "wf-missing-rate" : "wf-missing-pair")} {(q.table?.name === "workflow_firms" && result?.firms[0]?.name) || q.input || Object.values(q.conditions).map(show).join(", ")}</p>
-          {q.candidates.length ? <select className={select} value={values.answers.choices[q.key] ?? ""} onChange={e => patch({ answers: { values: {}, choices: { ...values.answers.choices, [q.key]: Number(e.target.value) } } })}>
+          <p>{tr(q.candidates.length && q.table?.name !== "einvoice_adresar" ? "wf-choose" : q.table?.name === "workflow_vat_rules" ? "wf-missing-rate" : "wf-missing-pair")} {(q.table?.name === "workflow_firms" && result?.firms[0]?.name) || q.input || Object.values(q.conditions).map(show).join(", ")}</p>
+          {q.candidates.length && q.table?.name !== "einvoice_adresar" ? <select className={select} value={values.answers.choices[q.key] ?? ""} onChange={e => patch({ answers: { values: {}, choices: { ...values.answers.choices, [q.key]: Number(e.target.value) } } })}>
             <option value="">{tr("wf-select")}</option>{q.candidates.map(id => <option key={id} value={id}>{data.vat_rules.find(r => r.id === id)?.name ?? id}</option>)}
           </select> : <Button size="sm" variant="outline" onClick={() => repair(q)}>{tr("wf-fix")}</Button>}
         </div>)}
