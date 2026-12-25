@@ -119,7 +119,7 @@ import {
   type NavigationMode,
   type RecordViewMode,
 } from "@/records/lib/recordEditorHelpers";
-import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
+import { applyHydratedLink, hydrateLoadedRecord, markChildCounts, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
@@ -2510,6 +2510,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
+      markChildCounts(next);
       // The match's place in the whole table loads alongside link hydration without blocking display.
       if (form.id !== target) setTablePosition(null);
       void recordsApi.getRecordForNavigation(profile, table, target, navigationMode).then((tableNavigation: any) => {
@@ -2675,6 +2676,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           next.hydratedLinkData = {};
           initializeValueOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
+          markChildCounts(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           currencyGeneration.current += 1;
@@ -2768,6 +2770,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
+      markChildCounts(next, form);
       if (!hydrateCachedLinksSync(next)) {
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
