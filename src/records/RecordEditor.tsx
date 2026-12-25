@@ -2283,18 +2283,33 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       showSaveError(translateError(error));
       return;
     }
+    const decimalChecks: Array<{ index: number; raw: string }> = [];
+    for (let i = 0; i < form.fields.length; i++) {
+      if (isDerivedFieldValue(form, i)) continue;
+      if (semanticKindFor(form.fields[i].dataType) === "decimal") {
+        const raw = saveValues[i] ?? "";
+        if (raw.trim() !== "") decimalChecks.push({ index: i, raw });
+      }
+    }
+    const decimalFailures = new Map<number, unknown>();
+    if (decimalChecks.length > 0) {
+      const results = await Promise.all(
+        decimalChecks.map(({ index, raw }) =>
+          accountingApi.decimalParse(raw).then(() => null, (error: unknown) => ({ index, error })),
+        ),
+      );
+      for (const failure of results) {
+        if (failure) decimalFailures.set(failure.index, failure.error);
+      }
+    }
     for (let i = 0; i < form.fields.length; i++) {
       if (isDerivedFieldValue(form, i)) continue;
       const kind = semanticKindFor(form.fields[i].dataType);
       if (kind === "decimal") {
-        const raw = saveValues[i] ?? "";
-        if (raw.trim() !== "") {
-          const failure = await accountingApi.decimalParse(raw).then(() => null, (error: unknown) => ({ error }));
-          if (failure) {
-            showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(failure.error) }));
-            setActive(i);
-            return;
-          }
+        if (decimalFailures.has(i)) {
+          showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(decimalFailures.get(i)) }));
+          setActive(i);
+          return;
         }
       } else {
         const diags = diagnosticsFor(kind, saveValues[i] ?? "");
