@@ -1,5 +1,5 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
@@ -48,36 +48,47 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
 }
 
 export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor }: RecordTabsProps) {
-  const ws = useWorkspace();
+  const recordBuffers = useWorkspace((state) => state.recordBuffers);
+  const recordTabs = useWorkspace((state) => state.recordTabs);
+  const activeRecordBufferKey = useWorkspace((state) => state.activeRecordBufferKey);
+  const selectedProfile = useWorkspace((state) => state.selectedProfile);
+  const buffersPending = useWorkspace((state) => state.buffersPending > 0);
+  const activateRecordBuffer = useWorkspace((state) => state.activateRecordBuffer);
   const nav = useNavigate();
   const initialized = useRef(false);
-  const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
-  const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
+  const buffers = useMemo(
+    () => recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === selectedProfile),
+    [recordBuffers, selectedProfile],
+  );
+  const activeBuffer = buffers.find((buffer) => buffer.key === activeRecordBufferKey) ?? buffers[0];
   const activeKey = activeBuffer?.key;
   const [readyKeys, setReadyKeys] = useState(() => new Set<string>());
   const [displayedKey, setDisplayedKey] = useState<string>();
   const shownKey = activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
     ? displayedKey : activeKey;
-  const showEmpty = useDeferredLoading(ws.buffersPending > 0, 150);
+  const showEmpty = useDeferredLoading(buffersPending, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
   const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
   const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
   // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
-  const tabEntries = ws.recordTabs.flatMap((tab): RecordTabEntry[] => {
+  const tabEntries = useMemo(() => recordTabs.flatMap((tab): RecordTabEntry[] => {
     const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
     if (!buffer) return [];
     if (tab.kind !== "kept") return [{ kind: "buffer", buffer }];
     const kept = buffer.kept.find((candidate) => sameRow(candidate.row, tab.row));
     return kept ? [{ kind: "kept", buffer, kept, label: keptLabel(buffer, kept) }] : [];
-  });
-  const tabSwitcher: RecordTabSwitcher = {
+  }), [recordTabs, buffers]);
+  const tabCount = tabEntries.length;
+  const hasDirtyTab = tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty");
+  const hasErrorTab = tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error");
+  const tabSwitcher = useMemo<RecordTabSwitcher>(() => ({
     desktopTools,
-    count: tabEntries.length,
-    hasDirty: tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty"),
-    hasError: tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error"),
+    count: tabCount,
+    hasDirty: hasDirtyTab,
+    hasError: hasErrorTab,
     open: openTabsSheet,
-  };
+  }), [desktopTools, tabCount, hasDirtyTab, hasErrorTab, openTabsSheet]);
 
   const markReady = useCallback((key: string) => {
     setReadyKeys((current) => current.has(key) ? current : new Set(current).add(key));
@@ -85,11 +96,11 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
 
   useEffect(() => {
     setReadyKeys((current) => {
-      const openKeys = new Set(ws.recordBuffers.map((buffer) => buffer.key));
+      const openKeys = new Set(recordBuffers.map((buffer) => buffer.key));
       const kept = [...current].filter((key) => openKeys.has(key));
       return kept.length === current.size ? current : new Set(kept);
     });
-  }, [ws.recordBuffers]);
+  }, [recordBuffers]);
 
   useEffect(() => {
     setDisplayedKey(shownKey);
@@ -108,25 +119,26 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     const tabBox = tab.getBoundingClientRect();
     if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left + 8;
     else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right + 8;
-  }, [routeActive, activeKey, ws.recordTabs.length]);
+  }, [routeActive, activeKey, recordTabs.length]);
 
   useEffect(() => {
-    if (routeActive && activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
-  }, [routeActive, activeBuffer, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
+    if (routeActive && activeBuffer && activeBuffer.key !== activeRecordBufferKey) activateRecordBuffer(activeBuffer.key);
+  }, [routeActive, activeBuffer, activeRecordBufferKey, activateRecordBuffer]);
 
   useEffect(() => {
-    if (!routeActive || initialized.current || ws.buffersPending > 0) return;
+    if (!routeActive || initialized.current || buffersPending) return;
     initialized.current = true;
-    if (ws.recordBuffers.length === 0 && ws.selectedTable) {
-      const profile = ws.selectedProfileForTable || ws.selectedProfile;
-      const remembered = ws.pendingExactRecord ?? ws.lastRecord;
-      if (remembered?.profile === profile && remembered.table === ws.selectedTable) {
-        ws.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
+    const state = useWorkspace.getState();
+    if (state.recordBuffers.length === 0 && state.selectedTable) {
+      const profile = state.selectedProfileForTable || state.selectedProfile;
+      const remembered = state.pendingExactRecord ?? state.lastRecord;
+      if (remembered?.profile === profile && remembered.table === state.selectedTable) {
+        state.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
       } else {
-        ws.openRecordBuffer(profile, ws.selectedTable);
+        state.openRecordBuffer(profile, state.selectedTable);
       }
     }
-  }, [routeActive, ws]);
+  }, [routeActive, buffersPending]);
 
   useEffect(() => {
     if (!routeActive) setTabsSheetOpen(false);
@@ -136,11 +148,11 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     if (!recordTabCanClose(buffer)) return;
     if (!await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
     discardRecordBuffer(buffer.key);
-    ws.closeRecordBuffer(buffer.key);
+    useWorkspace.getState().closeRecordBuffer(buffer.key);
   }
 
   if (buffers.length === 0) {
-    if (ws.buffersPending > 0 && !showEmpty) return <div className="p-4" />;
+    if (buffersPending && !showEmpty) return <div className="p-4" />;
     return (
       <div className="p-4">
         <PageLayout>
@@ -152,7 +164,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   }
 
   return (
-    <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
+    <Tabs value={activeKey ?? ""} onValueChange={activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
       <div className="record-bufferline flex shrink-0 items-center gap-x-2 border-b bg-bufferline px-4 text-bufferline-foreground">
         <TabsList ref={bufferlineRef} aria-label={tr("record-buffers-label")} className="min-w-0 shrink justify-start overflow-x-auto overscroll-x-contain rounded-none p-0 group-data-[orientation=horizontal]/tabs:h-11">
         {tabEntries.flatMap((entry) => {
@@ -168,7 +180,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
                 className="inline-flex h-[calc(100%-1px)] min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer max-md:min-h-9 max-md:max-w-[12rem] items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(event) => {
                   event.currentTarget.blur();
-                  ws.openKeptRow(buffer.key, kept.row);
+                  useWorkspace.getState().openKeptRow(buffer.key, kept.row);
                 }}
               >
                 <span className="flex w-4 shrink-0 items-center justify-center">
@@ -242,7 +254,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
         </Button>
         <div ref={setDesktopTools} className="ml-auto flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1 empty:hidden" />
       </div>
-      {ws.recordBuffers.map((buffer) => {
+      {recordBuffers.map((buffer) => {
         const paneShown = buffer.key === shownKey;
         return (
           <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!paneShown} className={paneShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{renderEditor(buffer, routeActive && paneShown && buffer.key === activeKey, markReady, tabSwitcher)}</TabsContent>
@@ -275,8 +287,8 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
                     className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-ring"
                     onClick={() => {
                       setTabsSheetOpen(false);
-                      if (entry.kind === "kept") ws.openKeptRow(buffer.key, entry.kept.row);
-                      else ws.activateRecordBuffer(buffer.key);
+                      if (entry.kind === "kept") useWorkspace.getState().openKeptRow(buffer.key, entry.kept.row);
+                      else activateRecordBuffer(buffer.key);
                     }}
                   >
                     <span className={cn("flex w-4 shrink-0 items-center justify-center", status === "error" && "text-destructive-text")}>
@@ -292,7 +304,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className={cn("truncate text-sm", current ? "font-semibold" : "font-medium")}>{label}</span>
-                      {buffer.profile !== ws.selectedProfile && <span className="truncate text-xs text-muted-foreground">{buffer.profile}</span>}
+                      {buffer.profile !== selectedProfile && <span className="truncate text-xs text-muted-foreground">{buffer.profile}</span>}
                       {!kept && buffer.saveError && (
                         <span className="text-xs whitespace-pre-wrap break-words text-destructive-text">{tr("record-buffer-save-failed")}: {buffer.saveError}</span>
                       )}

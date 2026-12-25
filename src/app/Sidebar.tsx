@@ -35,7 +35,7 @@ import {
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, MessageSquareWarning, ChartNoAxesCombined, ServerCog, CircleAlert,
   Settings, LogOut, ChevronDown, ChevronRight, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import {
   canManage,
   canOpenPermissions,
@@ -106,7 +106,10 @@ function PendingCompanies({ count }: { count: number }) {
 }
 
 function NavRow({ item, onNavigate, pendingCompanies = 0 }: { item: NavItem; onNavigate: () => void; pendingCompanies?: number }) {
-  const ws = useWorkspace();
+  const needTable = !!item.needTable;
+  const hasSettings = !!item.settingsTo;
+  const selectedTable = useWorkspace((state) => (needTable || hasSettings ? state.selectedTable : ""));
+  const selectedProfileForTable = useWorkspace((state) => (hasSettings ? state.selectedProfileForTable : ""));
   const nav = useNavigate();
   const location = useLocation();
   const [pathname, search] = item.to.split("?");
@@ -114,11 +117,11 @@ function NavRow({ item, onNavigate, pendingCompanies = 0 }: { item: NavItem; onN
   const isActive = search
     ? pathMatch && location.search === `?${search}`
     : pathMatch && !(pathname === "/documents" && location.search.includes("section=templates"));
-  const disabled = !!item.needTable && !ws.selectedTable;
+  const disabled = needTable && !selectedTable;
   const Icon = item.icon;
   const { t } = useTranslation();
   const label = t(item.labelKey);
-  const settingsTo = item.settingsTo?.({ table: ws.selectedTable, profile: ws.selectedProfileForTable });
+  const settingsTo = item.settingsTo?.({ table: selectedTable, profile: selectedProfileForTable });
 
   return (
     <SidebarMenuItem className="flex items-center gap-0.5">
@@ -227,14 +230,16 @@ type SidebarTableEntry = {
 const ROW_ACTION = "w-0 overflow-hidden opacity-0 group-hover/table-row:w-6 group-hover/table-row:opacity-100 focus-visible:w-6 focus-visible:opacity-100 max-md:w-6 max-md:opacity-100 [@media(pointer:coarse)]:w-6 [@media(pointer:coarse)]:opacity-100";
 
 function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
-  const auth = useAuth();
-  const ws = useWorkspace();
+  const serverId = useAuth((state) => state.serverId);
+  const userId = useAuth((state) => state.userId);
+  const profile = useWorkspace((state) => state.selectedProfile);
+  const selectedTable = useWorkspace((state) => state.selectedTable);
+  const selectedProfileForTable = useWorkspace((state) => state.selectedProfileForTable);
   const nav = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
   const session = useWorkspaceSession();
-  const profile = ws.selectedProfile;
-  const owner = workspaceOwnerKey(auth.serverId, auth.userId);
+  const owner = workspaceOwnerKey(serverId, userId);
   const { pinned, isPinned, toggle, reconcile } = usePinnedTables(owner, profile);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
   const catalogTables = useWorkspaceResource(catalog);
@@ -287,7 +292,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   async function openTable(entry: SidebarTableEntry, newRecord = false) {
     if (!entry.profile || !entry.name) return;
     if (!onRecordPage && !await confirmDiscardUnsavedChanges()) return;
-    ws.openRecordBuffer(entry.profile, entry.name, newRecord);
+    useWorkspace.getState().openRecordBuffer(entry.profile, entry.name, newRecord);
     await recordBuffersSettled();
     nav("/record");
     onNavigate();
@@ -334,7 +339,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {pinnedEntries.map((entry) => {
-                const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
+                const isActive = onRecordPage && selectedTable === entry.name && selectedProfileForTable === entry.profile;
                 return (
                   <SidebarMenuItem key={`pinned:${entry.profile}:${entry.name}`} className="group/table-row flex items-center gap-0.5">
                     <SidebarMenuButton
@@ -415,7 +420,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                     );
                   }
                   const { entry } = row.table;
-                  const isActive = onRecordPage && ws.selectedTable === entry.name && ws.selectedProfileForTable === entry.profile;
+                  const isActive = onRecordPage && selectedTable === entry.name && selectedProfileForTable === entry.profile;
                   const pinnedNow = isPinned(entry.name);
                   return (
                     <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-6 group-data-[collapsible=icon]:pl-0" : ""}`}>
@@ -485,26 +490,28 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
 }
 
 export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
-  const auth = useAuth();
+  const permissions = useAuth((state) => state.permissions);
+  const role = useAuth((state) => state.role);
+  const username = useAuth((state) => state.username);
   const { setOpenMobile, isMobile } = useSidebar();
-  const onClose = () => setOpenMobile(false);
-  const ws = useWorkspace();
+  const onClose = useCallback(() => setOpenMobile(false), [setOpenMobile]);
+  const selectedProfile = useWorkspace((state) => state.selectedProfile);
   const nav = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
 
   const customEshopAvailable = useCustomEshopAvailability();
-  const enabledModules = useEnabledModules(ws.selectedProfile);
-  const qrEnabledTables = useQrEnabledTables(ws.selectedProfile);
+  const enabledModules = useEnabledModules(selectedProfile);
+  const qrEnabledTables = useQrEnabledTables(selectedProfile);
   const visibleTools = useMemo(
     () => tools.filter((item) => item.to !== "/qr-scan" || qrEnabledTables.length > 0),
     [qrEnabledTables.length],
   );
   // Only profile managers learn which modules the server offers; others see no module they cannot be offered.
-  const offeredModules = useModuleConfiguration(moduleScope(ws.selectedProfile)).configuration?.available_modules;
-  const canManageProfile = canManage(auth.permissions, STRUCT_PROFILE);
+  const offeredModules = useModuleConfiguration(moduleScope(selectedProfile)).configuration?.available_modules;
+  const canManageProfile = canManage(permissions, STRUCT_PROFILE);
   const candidates = useMemo(() => {
-    const permitted = (item: NavItem) => !item.needPerm || (item.to === "/permissions" && auth.role === "superadmin") || item.needPerm(auth.permissions);
+    const permitted = (item: NavItem) => !item.needPerm || (item.to === "/permissions" && role === "superadmin") || item.needPerm(permissions);
     const entry = (section: "data" | "management", item: NavItem, moduleEnabled: boolean | null) => ({ section, item, facts: { permitted: permitted(item), moduleEnabled } satisfies NavFacts });
     const modules = (section: "data" | "management") => allModuleNavItems(section)
       .filter((item) => enabledModules.includes(item.module) || !!offeredModules?.includes(item.module))
@@ -512,10 +519,10 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
     return [
       ...modules("data"),
       ...accountantTools.map((item) => entry("data", item, null)),
-      ...admin.filter((item) => !item.superadmin || auth.role === "superadmin").map((item) => entry("management", item, null)),
+      ...admin.filter((item) => !item.superadmin || role === "superadmin").map((item) => entry("management", item, null)),
       ...modules("management"),
     ].filter((candidate) => candidate.item.to !== "/eshop" || customEshopAvailable);
-  }, [auth.permissions, auth.role, customEshopAvailable, enabledModules, offeredModules]);
+  }, [permissions, role, customEshopAvailable, enabledModules, offeredModules]);
   // Keyed by route, so entries keep their place while a changed fact is being decided.
   const [availability, setAvailability] = useState<ReadonlyMap<string, Availability>>(new Map());
   useEffect(() => {
@@ -590,14 +597,14 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
                 <SidebarMenuButton
                   size="lg"
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                  aria-label={t("nav-account-menu", { username: auth.username })}
+                  aria-label={t("nav-account-menu", { username })}
                 >
                   <Avatar className="size-8 shrink-0 rounded-lg">
-                    <AvatarFallback className="rounded-lg">{initials(auth.username)}</AvatarFallback>
+                    <AvatarFallback className="rounded-lg">{initials(username)}</AvatarFallback>
                   </Avatar>
                   <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{auth.username}</span>
-                    <span className="truncate text-xs">{auth.role}</span>
+                    <span className="truncate font-medium">{username}</span>
+                    <span className="truncate text-xs">{role}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto size-4" />
                 </SidebarMenuButton>
@@ -606,11 +613,11 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
                 <DropdownMenuLabel className="p-0 font-normal">
                   <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                     <Avatar className="size-8 shrink-0 rounded-lg">
-                      <AvatarFallback className="rounded-lg">{initials(auth.username)}</AvatarFallback>
+                      <AvatarFallback className="rounded-lg">{initials(username)}</AvatarFallback>
                     </Avatar>
                     <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-medium">{auth.username}</span>
-                      <span className="truncate text-xs">{auth.role}</span>
+                      <span className="truncate font-medium">{username}</span>
+                      <span className="truncate text-xs">{role}</span>
                     </div>
                   </div>
                 </DropdownMenuLabel>
@@ -642,11 +649,12 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
                   onClick={async () => {
                     if (!await confirmDiscardWorkspaceChanges()) return;
                     await authApi.logout();
-                    auth.clear();
-                    ws.clearRecordBuffers();
-                    ws.setSelectedProfile("");
-                    ws.setSelectedTable("", "");
-                    ws.setTables([]);
+                    useAuth.getState().clear();
+                    const workspace = useWorkspace.getState();
+                    workspace.clearRecordBuffers();
+                    workspace.setSelectedProfile("");
+                    workspace.setSelectedTable("", "");
+                    workspace.setTables([]);
                     nav("/login");
                     onClose();
                   }}

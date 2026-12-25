@@ -4,7 +4,7 @@ import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
@@ -89,8 +89,7 @@ type RecordSearchProps = {
   pick?: SearchPick;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter, pick }: RecordSearchProps) {
-  const ws = useWorkspace();
+export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter, pick }: RecordSearchProps) {
   const session = useWorkspaceSession();
   const picking = !!pick;
   const modeRequest = open ? picking ? "data" : requestedMode : null;
@@ -305,7 +304,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   function openSampleRow(table: TableResult, hit: SearchHit) {
     const assessment = assessSearchHit(hit);
     if (assessment.kind !== "current") return;
-    if (ws.openExactRecord(table.profile, table.name, assessment.id)) onRecordOpened("record");
+    if (useWorkspace.getState().openExactRecord(table.profile, table.name, assessment.id)) onRecordOpened("record");
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
@@ -324,7 +323,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   function openTable(table: TableResult) {
     if (!openRef.current || tableLoading) return;
     if (table.error) { setTableError(table.error); return; }
-    if (ws.openRecordBuffer(table.profile, table.name)) onRecordOpened("table");
+    if (useWorkspace.getState().openRecordBuffer(table.profile, table.name)) onRecordOpened("table");
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
@@ -402,7 +401,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       if (requestId !== searchSequence.current || !openRef.current) return;
       const id = recordIdFromResponse(response);
       if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
-      if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
+      if (!useWorkspace.getState().openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
       onRecordOpened("record");
     } catch (cause) {
       if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
@@ -440,7 +439,7 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
         return;
       }
       const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
-      if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
+      if (!useWorkspace.getState().openExactRecord(result.profile_name, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
       if (validationId === validationSequence.current && openRef.current) {
@@ -869,4 +868,4 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
       )}
     </div>
   );
-}
+});

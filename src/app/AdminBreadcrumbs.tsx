@@ -50,7 +50,17 @@ export function AdminBreadcrumbs() {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const ws = useWorkspace();
+  const onRecordPage = location.pathname === "/record";
+  const recordKey = useWorkspace((state) => {
+    if (!onRecordPage) return "";
+    const visible = state.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === state.selectedProfile);
+    const active = visible.find((buffer) => buffer.key === state.activeRecordBufferKey) ?? visible[0];
+    if (!active) return "";
+    return JSON.stringify([active.key, active.profile, active.table, active.id ?? "", active.version ?? "", active.label ?? ""]);
+  });
+  const selectedProfile = useWorkspace((state) => (onRecordPage ? "" : state.selectedProfile));
+  const selectedProfileForTable = useWorkspace((state) => (onRecordPage ? "" : state.selectedProfileForTable));
+  const selectedTable = useWorkspace((state) => (onRecordPage ? "" : state.selectedTable));
   const [lastToolPath, setLastToolPath] = useState(rememberedTool);
   const currentTool = ADMIN_TOOLS[location.pathname];
 
@@ -65,21 +75,20 @@ export function AdminBreadcrumbs() {
     navigate(path);
   }
 
-  if (location.pathname === "/record") {
-    const visibleBuffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
-    const activeBuffer = visibleBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? visibleBuffers[0];
-    if (activeBuffer) {
-      const recordPart = activeBuffer.id
-        ? activeBuffer.version
-          ? `#${activeBuffer.id} · v${activeBuffer.version}`
-          : activeBuffer.label
-            ? `#${activeBuffer.id} · ${activeBuffer.label}`
-            : `#${activeBuffer.id}`
+  if (onRecordPage) {
+    if (recordKey) {
+      const [key, profile, table, id, version, label] = JSON.parse(recordKey) as [string, string, string, string, string, string];
+      const recordPart = id
+        ? version
+          ? `#${id} · v${version}`
+          : label
+            ? `#${id} · ${label}`
+            : `#${id}`
         : t("record-grid-new-row");
       const recordItems = [
-        { label: activeBuffer.profile, path: "/tables", active: false, className: "max-w-36 truncate", title: activeBuffer.profile },
-        { label: activeBuffer.table, path: "/record", active: false, className: "max-w-44 truncate", title: activeBuffer.table },
-        { label: recordPart, path: `${activeBuffer.key}:${recordPart}`, active: true, className: "max-w-64 truncate font-mono text-xs sm:text-sm", title: recordPart },
+        { label: profile, path: "/tables", active: false, className: "max-w-36 truncate", title: profile },
+        { label: table, path: "/record", active: false, className: "max-w-44 truncate", title: table },
+        { label: recordPart, path: `${key}:${recordPart}`, active: true, className: "max-w-64 truncate font-mono text-xs sm:text-sm", title: recordPart },
       ];
       return (
         <Breadcrumb className="min-w-0">
@@ -124,21 +133,21 @@ export function AdminBreadcrumbs() {
 
   const toolPath = currentTool ? location.pathname : lastToolPath;
   const tool = ADMIN_TOOLS[toolPath];
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const profile = selectedProfileForTable || selectedProfile;
   const showProfileContext = !!profile && (!!tool?.tableScoped || location.pathname === "/admin");
-  const showTableContext = showProfileContext && !!ws.selectedTable;
+  const showTableContext = showProfileContext && !!selectedTable;
   const adminParams = new URLSearchParams(location.search);
   const activeProfile = location.pathname === "/admin" && adminParams.has("profile") && !adminParams.has("table");
   const activeTable = location.pathname === "/admin" && adminParams.has("table");
   const activeAdmin = location.pathname === "/admin" && !activeProfile && !activeTable;
 
   const profilePath = `/admin?profile=${encodeURIComponent(profile)}`;
-  const tablePath = `${profilePath}&table=${encodeURIComponent(ws.selectedTable)}`;
+  const tablePath = `${profilePath}&table=${encodeURIComponent(selectedTable)}`;
   const items: { label: string; path: string; active: boolean; className?: string; title?: string }[] = [
     { label: t("nav-admin"), path: "/admin", active: activeAdmin },
     ...(tool ? [{ label: t(tool.labelKey), path: toolPath, active: !!currentTool }] : []),
     ...(showProfileContext ? [{ label: profile, path: profilePath, active: activeProfile, className: "max-w-48 truncate", title: profile }] : []),
-    ...(showTableContext ? [{ label: ws.selectedTable, path: tablePath, active: activeTable, className: "max-w-56 truncate", title: ws.selectedTable }] : []),
+    ...(showTableContext ? [{ label: selectedTable, path: tablePath, active: activeTable, className: "max-w-56 truncate", title: selectedTable }] : []),
   ];
 
   return (

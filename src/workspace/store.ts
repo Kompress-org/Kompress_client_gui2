@@ -104,15 +104,34 @@ function keptRowRequest(buffer: RecordBuffer, row: RowKey): RecordBufferRequest 
 
 type BufferPatch = (buffer: RecordBuffer, created: boolean) => Partial<RecordBuffer>;
 
+function sameKeptEdits(a: KeptEdits[], b: KeptEdits[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  if (a.length === 0) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** Tauri owns which buffers exist, their order and the active one; React keeps each one's editor status. */
 function adoptSnapshot(state: WorkspaceState, snapshot: BuffersSnapshot, patch?: BufferPatch): Partial<WorkspaceState> {
   const known = new Map(state.recordBuffers.map((buffer) => [buffer.key, buffer]));
   const activeKey = snapshot.active === null ? "" : String(snapshot.active);
-  const recordBuffers = snapshot.buffers.map((view) => {
+  const nextBuffers = snapshot.buffers.map((view) => {
     const existing = known.get(String(view.key));
-    const buffer = existing ? { ...existing, kept: view.kept } : recordBuffer(view);
-    return patch && buffer.key === activeKey ? { ...buffer, ...patch(buffer, !existing) } : buffer;
+    if (!existing) {
+      const created = recordBuffer(view);
+      return patch && created.key === activeKey ? { ...created, ...patch(created, true) } : created;
+    }
+    const kept = sameKeptEdits(existing.kept, view.kept) ? existing.kept : view.kept;
+    const extra = patch && existing.key === activeKey ? patch(existing, false) : undefined;
+    const extraChanged = extra
+      ? (Object.keys(extra) as (keyof RecordBuffer)[]).some((field) => !Object.is(existing[field], extra[field]))
+      : false;
+    if (kept === existing.kept && !extraChanged) return existing;
+    return extra ? { ...existing, kept, ...extra } : { ...existing, kept };
   });
+  const sameBuffers = nextBuffers.length === state.recordBuffers.length
+    && nextBuffers.every((buffer, index) => buffer === state.recordBuffers[index]);
+  const recordBuffers = sameBuffers ? state.recordBuffers : nextBuffers;
   const active = recordBuffers.find((buffer) => buffer.key === activeKey);
   const recordTabs = snapshot.tabs;
   if (!active) return { recordBuffers, recordTabs, activeRecordBufferKey: "" };
@@ -316,7 +335,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     changeBuffers(() => buffersApi.forgetShown(buffer.profile, buffer.table));
   },
   dropKeptRows: () => {
-    set((state) => ({ recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, kept: [] })),
+    set((state) => ({ recordBuffers: state.recordBuffers.map((buffer) => buffer.kept.length === 0 ? buffer : { ...buffer, kept: [] }),
       recordTabs: state.recordTabs.filter((tab) => tab.kind === "buffer") }));
     changeBuffers(buffersApi.dropKept);
   },

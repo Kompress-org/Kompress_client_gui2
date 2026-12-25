@@ -19,9 +19,9 @@ import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanyS
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
-import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
@@ -166,6 +166,8 @@ export type RecordEditorProps = {
   searchOpen: boolean;
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; filter: ActiveRecordFilter; sequence: number } | null;
+  initialViewParam?: string | null;
+  reportReturn?: { profile?: unknown; path?: unknown; title?: unknown } | null;
   onFilterChange: (bufferKey: string, filter: ActiveRecordFilter | null) => void;
   onFind: () => void;
   onFindTables: () => void;
@@ -212,27 +214,48 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
-function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
+const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, initialViewParam, reportReturn, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const ws = useWorkspace();
+  const globalSelectedProfile = useWorkspace((state) => (buffer.profile === "global" ? state.selectedProfile : ""));
+  const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
+  const schemaRevision = useWorkspace((state) => state.schemaRevision);
+  const ws = useMemo(() => {
+    const state = useWorkspace.getState();
+    return {
+      updateRecordBuffer: state.updateRecordBuffer,
+      bumpRecordDataRevision: state.bumpRecordDataRevision,
+      forgetShownRow: state.forgetShownRow,
+      keepRecordRow: state.keepRecordRow,
+      rememberRecord: state.rememberRecord,
+      clearRememberedRecord: state.clearRememberedRecord,
+      releaseRecordRow: state.releaseRecordRow,
+      openExactRecord: state.openExactRecord,
+      openRecordBuffer: state.openRecordBuffer,
+      closeRecordBuffer: state.closeRecordBuffer,
+      switchRecordBuffer: state.switchRecordBuffer,
+    };
+  }, []);
   const session = useWorkspaceSession();
-  const auth = useAuth();
+  const auth = {
+    serverId: useAuth((state) => state.serverId),
+    userId: useAuth((state) => state.userId),
+    permissions: useAuth((state) => state.permissions),
+    phoneCountry: useAuth((state) => state.phoneCountry),
+    timezone: useAuth((state) => state.timezone),
+  };
   const nav = useNavigate();
-  const location = useLocation();
-  const reportReturn = location.state?.reportReturn;
-  const [searchParams] = useSearchParams();
 
   const table = buffer.table;
   const profile = buffer.profile;
   const enabledModules = useEnabledModules(profile);
-  const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
+  const metadataProfile = profile === "global" ? globalSelectedProfile || profile : profile;
   const [initial] = useState(() => {
     const request = buffer.request;
     const exact = request?.kind === "record" ? request.target
       : !request && buffer.id ? exactRecordTarget(profile, table, buffer.id, buffer.version) ?? undefined : undefined;
     const prefetched = !buffer.newRecord && request?.kind !== "new"
-      ? peekPrefetchedTableOpen(session, ws.recordDataRevision, ws.schemaRevision, profile, metadataProfile, table, exact)
+      ? peekPrefetchedTableOpen(session, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact)
       : undefined;
     const hydrated = prefetched && hydrateLoadedRecord(profile, table, prefetched.metadata, prefetched.loaded,
       prefetched.navigationMode, exact?.id, exact?.version, prefetched.linkRecords);
@@ -249,7 +272,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
   const setPreferredView = useRecordLayout((state) => state.setPreferredView);
   const initialView = resolveInitialRecordView({
-    searchParam: searchParams.get("view"),
+    searchParam: initialViewParam ?? null,
     stored: sharedView,
     isPhone: initialPhone,
   });
@@ -433,14 +456,12 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   editingRef.current = editing;
   const loadGenerationRef = useRef(0);
   // Saved rows changed in some buffer since this one last loaded its row.
-  const recordDataRevision = ws.recordDataRevision;
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
   const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
   const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof recordsApi.getRecord>>>());
   useEffect(() => { linkHydrationCacheRef.current.clear(); }, [session]);
   // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
-  const schemaRevision = ws.schemaRevision;
   const lastSeenSchemaRevisionRef = useRef(schemaRevision);
   const [childCountRefresh, setChildCountRefresh] = useState(0);
   const journalRequestRef = useRef(0);
@@ -3735,4 +3756,4 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       )}
     </div>
   );
-}
+});

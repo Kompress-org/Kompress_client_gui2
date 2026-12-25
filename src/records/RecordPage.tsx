@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { CompanyReview } from "@/records/components/CompanyReview";
@@ -17,7 +17,11 @@ type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number
 
 /** The page stays mounted while the user is elsewhere; `routeActive` is false then and nothing on it reacts to keys. */
 export default function RecordPage({ routeActive = true, companyUpdates }: { routeActive?: boolean; companyUpdates: CompanyUpdates }) {
-  const ws = useWorkspace();
+  const selectedProfile = useWorkspace((state) => state.selectedProfile);
+  const recordBuffers = useWorkspace((state) => state.recordBuffers);
+  const activeRecordBufferKey = useWorkspace((state) => state.activeRecordBufferKey);
+  const hasBuffersPending = useWorkspace((state) => state.buffersPending > 0);
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
   const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
@@ -30,21 +34,35 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
   useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
   const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
-  const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
-  const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
-  const profile = activeBuffer?.profile ?? ws.selectedProfile;
-  const catalogProfile = ws.selectedProfile;
+  const initialViewParam = searchParams.get("view");
+  const reportReturn = routeActive ? location.state?.reportReturn : undefined;
+  const buffers = useMemo(
+    () => recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === selectedProfile),
+    [recordBuffers, selectedProfile],
+  );
+  const activeBuffer = useMemo(
+    () => buffers.find((buffer) => buffer.key === activeRecordBufferKey) ?? buffers[0],
+    [buffers, activeRecordBufferKey],
+  );
+  const profile = activeBuffer?.profile ?? selectedProfile;
+  const catalogProfile = selectedProfile;
+  const searchOpenRef = useRef(searchOpen);
+  searchOpenRef.current = searchOpen;
+  const activeBufferKeyRef = useRef(activeBuffer?.key ?? "");
+  activeBufferKeyRef.current = activeBuffer?.key ?? "";
+  const refreshCompaniesRef = useRef(companyUpdates.refresh);
+  refreshCompaniesRef.current = companyUpdates.refresh;
 
-  function setSearchOpen(open: boolean, mode?: SearchMode) {
+  const setSearchOpen = useCallback((open: boolean, mode?: SearchMode) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (open) next.set("search", "1"); else next.delete("search");
       if (open && mode) next.set("search_mode", mode); else next.delete("search_mode");
       return next;
     }, { replace: true });
-  }
+  }, [setSearchParams]);
 
-  function handleRecordOpened(kind: SearchOpenKind) {
+  const handleRecordOpened = useCallback((kind: SearchOpenKind) => {
     // One update: each setSearchParams starts from this render's params, so a
     // second call would put `search` back.
     setSearchParams((current) => {
@@ -63,20 +81,32 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
       if (!target || target.dirty || target.saving) return;
       setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
     });
-  }
+  }, [setSearchParams]);
 
   const noBuffers = buffers.length === 0;
   useEffect(() => {
     if (!routeActive || reviewing || !noBuffers) return;
     return registerActions({ picker_toggle: () => setSearchOpen(!searchOpen, "tables") });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeActive, reviewing, noBuffers, searchOpen]);
+  }, [routeActive, reviewing, noBuffers, searchOpen, setSearchOpen]);
 
-  function handleNarrow(filter: ActiveRecordFilter) {
-    if (!activeBuffer) return;
-    setNarrowRequest((current) => ({ key: activeBuffer.key, filter, sequence: (current?.sequence ?? 0) + 1 }));
+  const handleNarrow = useCallback((filter: ActiveRecordFilter) => {
+    const key = activeBufferKeyRef.current;
+    if (!key) return;
+    setNarrowRequest((current) => ({ key, filter, sequence: (current?.sequence ?? 0) + 1 }));
     setSearchOpen(false);
-  }
+  }, [setSearchOpen]);
+
+  const handleOpenTablePicker = useCallback(() => setSearchOpen(true, "tables"), [setSearchOpen]);
+  const handleFind = useCallback(() => setSearchOpen(!searchOpenRef.current, "data"), [setSearchOpen]);
+  const handleFindTables = useCallback(() => setSearchOpen(!searchOpenRef.current, "tables"), [setSearchOpen]);
+  const handleReviewCompanies = useCallback(() => {
+    refreshCompaniesRef.current();
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("registry", "1");
+      return next;
+    });
+  }, [setSearchParams]);
 
   return (
     <div className="record-page">
@@ -85,7 +115,7 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
         next.delete("registry");
         return next;
       }, { replace: true })} />}
-      {!reviewing && noBuffers && ws.buffersPending === 0 && (
+      {!reviewing && noBuffers && !hasBuffersPending && (
         <div className="p-4">
           <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
             <Search />
@@ -123,27 +153,22 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
       <div className={reviewing ? "hidden" : "contents"}>
         <RecordTabs
           routeActive={routeActive && !reviewing}
-          onOpenTablePicker={() => setSearchOpen(true, "tables")}
+          onOpenTablePicker={handleOpenTablePicker}
           renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
             <RecordEditor
               buffer={buffer}
               isActive={isActive}
               onReady={onReady}
               tabSwitcher={tabSwitcher}
-              searchOpen={searchOpen}
-              openedRecord={openedRecord}
-              narrowRequest={narrowRequest}
+              searchOpen={isActive && searchOpen}
+              openedRecord={openedRecord?.key === buffer.key ? openedRecord : null}
+              narrowRequest={narrowRequest?.key === buffer.key ? narrowRequest : null}
+              initialViewParam={initialViewParam}
+              reportReturn={isActive ? reportReturn : undefined}
               onFilterChange={handleFilterChange}
-              onFind={() => setSearchOpen(!searchOpen, "data")}
-              onFindTables={() => setSearchOpen(!searchOpen, "tables")}
-              onReviewCompanies={() => {
-                companyUpdates.refresh();
-                setSearchParams(current => {
-                  const next = new URLSearchParams(current);
-                  next.set("registry", "1");
-                  return next;
-                });
-              }}
+              onFind={handleFind}
+              onFindTables={handleFindTables}
+              onReviewCompanies={handleReviewCompanies}
             />
           )}
         />

@@ -74,6 +74,8 @@ import { CursorZoomCommandGroup } from "@/cursor_zoom";
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
 const tableValue = (entry: FinderEntry) => `table ${entry.name} ${entry.profile}`;
+const EMPTY_RECORD_BUFFERS: ReturnType<typeof useWorkspace.getState>["recordBuffers"] = [];
+const EMPTY_RECENT_RECORDS: ReturnType<typeof useWorkspace.getState>["recentRecords"] = [];
 
 type CommandPaletteProps = {
   shortcutDisabled?: boolean;
@@ -142,11 +144,13 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
-  const ws = useWorkspace();
   const session = useWorkspaceSession();
-  const activeBuffer = ws.activeRecordBufferKey;
+  const selectedProfile = useWorkspace((state) => state.selectedProfile);
+  const activeBuffer = useWorkspace((state) => (open ? state.activeRecordBufferKey : state.activeRecordBufferKey ? "1" : ""));
+  const recordBuffers = useWorkspace((state) => (open ? state.recordBuffers : EMPTY_RECORD_BUFFERS));
+  const recentRecords = useWorkspace((state) => (open ? state.recentRecords : EMPTY_RECENT_RECORDS));
+  const selectedTable = useWorkspace((state) => (open ? state.selectedTable : ""));
   const role = useAuth((state) => state.role);
-  const selectedProfile = ws.selectedProfile;
   const catalog = useMemo(() => (selectedProfile ? session?.tableCatalog(selectedProfile) : undefined), [session, selectedProfile]);
   const catalogTables = useWorkspaceResource(catalog);
 
@@ -166,14 +170,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
 
   const openTabs = useMemo(
     () => selectedProfile
-      ? ws.recordBuffers.filter((buffer) => buffer.profile === selectedProfile)
+      ? recordBuffers.filter((buffer) => buffer.profile === selectedProfile)
       : [],
-    [ws.recordBuffers, selectedProfile],
+    [recordBuffers, selectedProfile],
   );
 
   const visibleRecentRecords = useMemo(
-    () => recentRecordsForProfile(ws.recentRecords, selectedProfile),
-    [ws.recentRecords, selectedProfile],
+    () => recentRecordsForProfile(recentRecords, selectedProfile),
+    [recentRecords, selectedProfile],
   );
 
   const profileTables = useMemo(() => {
@@ -204,7 +208,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const qrEnabledTables = useQrEnabledTables(selectedProfile);
 
   const activeRecord = openTabs.find((buffer) => buffer.key === activeBuffer);
-  const printRoute = activeRecord?.id && !activeRecord.version && activeRecord.table === ws.selectedTable
+  const printRoute = activeRecord?.id && !activeRecord.version && activeRecord.table === selectedTable
     ? recordDocumentRoute(activeRecord.profile, activeRecord.table, String(activeRecord.id))
     : "/documents?lookup=1";
 
@@ -257,7 +261,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const openBufferTab = async (key: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.activateRecordBuffer(key);
+    useWorkspace.getState().activateRecordBuffer(key);
     await recordBuffersSettled();
     nav("/record");
   };
@@ -265,7 +269,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const openTable = async (tableProfileName: string, tableName: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.openRecordBuffer(tableProfileName, tableName);
+    useWorkspace.getState().openRecordBuffer(tableProfileName, tableName);
     await recordBuffersSettled();
     nav("/record");
   };
@@ -273,7 +277,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const openRecent = async (profileName: string, tableName: string, id: string, version?: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.openExactRecord(profileName, tableName, id, version);
+    useWorkspace.getState().openExactRecord(profileName, tableName, id, version);
     await recordBuffersSettled();
     nav("/record");
   };
