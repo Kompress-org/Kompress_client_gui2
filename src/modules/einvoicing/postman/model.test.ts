@@ -22,7 +22,7 @@ const sapi: Provider = {
 const draft = { ...emptyChannel("profile"), name: "test", mapping: "mapping", format: "format" };
 
 test("postman setup fills available Slovak preset defaults and respects edited mappings", () => {
-  const format = "Peppol BIS Billing 3.0 (SK eFaktúra)";
+  const format = "Peppol BIS Billing 3.0 (SK eFaktúra 2027)";
   const mapping = "Peppol invoice";
   const channel = emptyChannel("profile", [{ name: format }], [{ name: mapping }]);
   assert.equal(channel.format, format);

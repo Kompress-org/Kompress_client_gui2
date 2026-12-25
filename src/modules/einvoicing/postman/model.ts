@@ -78,7 +78,7 @@ export const ipostarEndpoint = "https://ipostar.app/api/v1";
 
 export function emptyChannel(profile_name: string,
   formats: { name: string }[] = [], mappings: { name: string }[] = []): Channel {
-  const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra)")?.name ?? "";
+  const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra 2027)")?.name ?? "";
   const mapping = mappings.find(item => item.name === "Peppol invoice")?.name ?? "";
   return { profile_name, protocol: Protocol.SapiSk, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
     participant_id: "", disabled: true };
