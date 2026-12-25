@@ -8,6 +8,7 @@ import { RecordEditor } from "@/records/RecordEditor";
 import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/records/components/RecordSearch";
 import { RecordTabs } from "@/records/components/RecordTabs";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
+import { useNoTabYet, useRecordTabs } from "@/records/useRecordTabs";
 import { actionIn, registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
 import { usePageMark } from "@/shared/utils/pageMarks";
@@ -20,9 +21,9 @@ type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number
 export default function RecordPage({ routeActive = true, companyUpdates }: { routeActive?: boolean; companyUpdates: CompanyUpdates }) {
   usePageMark("record-shown", routeActive);
   const selectedProfile = useWorkspace((state) => state.selectedProfile);
-  const recordBuffers = useWorkspace((state) => state.recordBuffers);
+  const recordBuffers = useRecordTabs();
   const activeRecordBufferKey = useWorkspace((state) => state.activeRecordBufferKey);
-  const hasBuffersPending = useWorkspace((state) => state.buffersPending > 0);
+  const hasBuffersPending = useNoTabYet();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);

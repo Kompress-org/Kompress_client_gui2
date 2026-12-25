@@ -9,6 +9,7 @@ import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatu
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import type { KeptEdits } from "@/records/buffers";
 import { sameRow } from "@/records/lib/rowKey";
+import { useNoTabYet, useRecordTabs } from "@/records/useRecordTabs";
 import { Button } from "@/shared/ui/button";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -48,11 +49,11 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
 }
 
 export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor }: RecordTabsProps) {
-  const recordBuffers = useWorkspace((state) => state.recordBuffers);
+  const recordBuffers = useRecordTabs();
   const recordTabs = useWorkspace((state) => state.recordTabs);
   const activeRecordBufferKey = useWorkspace((state) => state.activeRecordBufferKey);
   const selectedProfile = useWorkspace((state) => state.selectedProfile);
-  const buffersPending = useWorkspace((state) => state.buffersPending > 0);
+  const buffersPending = useNoTabYet();
   const activateRecordBuffer = useWorkspace((state) => state.activateRecordBuffer);
   const nav = useNavigate();
   const initialized = useRef(false);
@@ -63,9 +64,11 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   const activeBuffer = buffers.find((buffer) => buffer.key === activeRecordBufferKey) ?? buffers[0];
   const activeKey = activeBuffer?.key;
   const [readyKeys, setReadyKeys] = useState(() => new Set<string>());
-  const [displayedKey, setDisplayedKey] = useState<string>();
-  const shownKey = activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
-    ? displayedKey : activeKey;
+  // The tab on screen stays until the opened one is ready. A ref, so a finished switch does not draw every tab again.
+  const displayedKey = useRef<string>(undefined);
+  const [waitedKey, setWaitedKey] = useState<string>();
+  const shownKey = activeKey && !readyKeys.has(activeKey) && waitedKey !== activeKey && buffers.some((buffer) => buffer.key === displayedKey.current)
+    ? displayedKey.current : activeKey;
   const showEmpty = useDeferredLoading(buffersPending, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
   const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
@@ -103,9 +106,9 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   }, [recordBuffers]);
 
   useEffect(() => {
-    setDisplayedKey(shownKey);
+    displayedKey.current = shownKey;
     if (!activeKey || activeKey === shownKey) return;
-    const timer = setTimeout(() => setDisplayedKey(activeKey), 180);
+    const timer = setTimeout(() => setWaitedKey(activeKey), 180);
     return () => clearTimeout(timer);
   }, [activeKey, shownKey]);
 
