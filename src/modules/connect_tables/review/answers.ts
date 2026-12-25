@@ -30,3 +30,14 @@ export function acceptDifference(answer: Answer, difference: Difference, checked
   if (checked) accepted.push(difference);
   return { ...answer, accepted };
 }
+
+export function selectedRows(answer: Answer, main: boolean, targets: { row: number }[]) {
+  // A suggested delivery also belongs to the selection when a second delivery is added.
+  return main && answer.main_rows.length ? answer.main_rows
+    : targets.filter(item => item.row > 0).map(item => item.row);
+}
+
+export function linkRows(answer: Answer, target: string, rows: number[]): Answer {
+  const accepted = answer.accepted.filter(item => item.target !== target || rows.includes(item.row));
+  return { ...answer, main_rows: rows, accepted };
+}

@@ -57,7 +57,7 @@ export function ReviewLine({ profile, group, row, answer, change, reopen }: {
               onClick={() => choose(choice)}><Icon />{label}</Button>)}
           </div>
           {row.questions.length > 0 && <div className="grid min-w-0 gap-3 @3xl:grid-cols-2">
-            {row.questions.map(question => <QuestionInput key={question.key} question={question}
+            {row.questions.map(question => <QuestionInput key={question.key} question={question} profile={profile}
               input={answer.inputs[question.key]}
               onChange={value => change({ ...answer, inputs: { ...answer.inputs, [question.key]: value } })} />)}
           </div>}
@@ -65,7 +65,7 @@ export function ReviewLine({ profile, group, row, answer, change, reopen }: {
             const targets = row.targets.filter(item => item.key === target.key);
             if (!targets.length && target !== main) return null;
             return <TargetRows key={target.key} profile={profile} definition={target} targets={targets}
-              main={target === main} multiple={target === main && !!group.each && !!group.link_back}
+              main={target === main} multiple={target === main && !!group.each}
               answer={answer} change={change} />;
           })}
         </>}

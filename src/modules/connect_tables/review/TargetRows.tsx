@@ -1,34 +1,28 @@
-import { useState } from "react";
-import { ArrowRight, Plus, Search, X } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, Plus, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { CellState, Choice, type Answer, type ReviewCell, type ReviewTarget, type Target } from "../api";
-import { acceptDifference, chooseTarget } from "./answers";
+import { acceptDifference, chooseTarget, linkRows, selectedRows } from "./answers";
+import { RowSearch } from "./RowSearch";
 import { cellText, rowLabel } from "./values";
 
 export function TargetRows({ profile, definition, targets, main, multiple, answer, change }: {
   profile: string; definition: Target; targets: ReviewTarget[]; main: boolean; multiple: boolean;
   answer: Answer; change: (answer: Answer) => void;
 }) {
-  const [picking, setPicking] = useState(false);
   const { table, key } = definition;
   const title = definition.label || table.name;
-  const selected = main && answer.choice === Choice.Link ? answer.main_rows
-    : targets.filter(item => item.row > 0).map(item => item.row);
+  const selected = selectedRows(answer, main, targets);
   const candidates = new Map(targets.flatMap(item => item.candidates).map(item => [item.row, item.display]));
   for (const id of selected) candidates.delete(id);
 
-  function link(main_rows: number[]) {
-    const accepted = answer.accepted.filter(item => item.target !== key || main_rows.includes(item.row));
-    change({ ...answer, choice: Choice.Link, main_rows, accepted });
+  function link(rows: number[]) {
+    change(linkRows({ ...answer, choice: Choice.Link }, key, rows));
   }
 
   function pick(id: number) {
-    if (!Number.isSafeInteger(id) || id < 1) return toast.error(tr("msg-cannot-open-the-selected-record"));
     if (!main) change(chooseTarget(answer, key, id));
     else if (!multiple) link([id]);
     else if (!selected.includes(id)) link([...selected, id]);
@@ -40,9 +34,8 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
       {!main && definition.can_create && <Button variant="outline" size="sm" onClick={() => change(chooseTarget(answer, key, "create"))}>
         <Plus />{tr("connect-review-create")}
       </Button>}
-      <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
-        <Search />{tr(multiple && selected.length ? "connect-review-add-row" : "connect-review-search")}
-      </Button>
+      <RowSearch profile={table.global ? "global" : profile} table={table.name} title={title}
+        add={multiple && selected.length > 0} pick={pick} />
     </div>
     {targets.some(item => item.needs_choice) && <p className="text-warning-text">{tr("connect-review-pick")}</p>}
     {candidates.size > 0 && <div className="flex flex-wrap items-center gap-2">
@@ -61,8 +54,6 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
       {target.cells.map(cell => <ColumnValue key={cell.column.id} cell={cell}
         onAccept={checked => change(acceptDifference(answer, { target: key, row: target.row, column: cell.column.id }, checked))} />)}
     </div>)}
-    {picking && <RecordPickDialog open onOpenChange={setPicking} profile={table.global ? "global" : profile}
-      fieldName={title} targetTable={table.name} onChoose={id => pick(Number(id))} />}
   </section>;
 }
 
