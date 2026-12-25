@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Search, X } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, type SearchHit } from "@/records/api";
 import type { KeptEdits } from "@/records/buffers";
-import { normalizeRecordId } from "@/records/lib/openExactRecord";
+import { exactRecordTarget, normalizeRecordId } from "@/records/lib/openExactRecord";
+import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -32,7 +34,7 @@ export type RecordRowRailProps = {
   onSelectRow: (id: string) => void;
 };
 
-export function RecordRowRail({
+export const RecordRowRail = memo(function RecordRowRail({
   profile,
   searchProfile,
   table,
@@ -52,7 +54,25 @@ export function RecordRowRail({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const requestSeq = useRef(0);
+  const session = useWorkspaceSession();
+  const hoverPrefetchTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverPrefetchTimer.current), []);
+  const warmRow = useCallback((id: string) => {
+    window.clearTimeout(hoverPrefetchTimer.current);
+    if (!id || id === currentRecordId) return;
+    hoverPrefetchTimer.current = window.setTimeout(() => {
+      const target = exactRecordTarget(profile, table, id);
+      if (target) prefetchTableOpen(session, profile, searchProfile, table, target);
+    }, 40);
+  }, [currentRecordId, profile, searchProfile, session, table]);
+  const cancelWarmRow = useCallback(() => {
+    window.clearTimeout(hoverPrefetchTimer.current);
+  }, []);
   const formatting = useRecordFormatting(profile);
+  const formattedLabels = useMemo(
+    () => rows.map((row) => formatting.label(row.raw, row.label, table)),
+    [rows, formatting, table],
+  );
 
   const keptIds = useMemo(() => {
     const ids = new Set<string>();
@@ -182,16 +202,19 @@ export function RecordRowRail({
           </div>
         ) : (
           <ul className="divide-y">
-            {rows.map((row) => {
+            {rows.map((row, index) => {
               const active = row.id === currentRecordId;
               const dirtyRow = keptIds.has(row.id) || (active && currentDirty);
-              const display = formatting.label(row.raw, row.label, table);
+              const display = formattedLabels[index] ?? row.label;
               return (
                 <li key={row.id}>
                   <button
                     type="button"
                     disabled={disabled}
                     aria-current={active ? "true" : undefined}
+                    onMouseEnter={() => warmRow(row.id)}
+                    onMouseLeave={cancelWarmRow}
+                    onFocus={() => warmRow(row.id)}
                     onClick={() => onSelectRow(row.id)}
                     className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "bg-selection text-selection-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
                   >
@@ -229,4 +252,4 @@ export function RecordRowRail({
       </div>
     </aside>
   );
-}
+});

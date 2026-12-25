@@ -9,6 +9,12 @@ export class LinkHydrationCache<T> {
     this.#capacity = capacity;
   }
 
+  peekReady(scopeKey: string, tableName: string, id: string): T | undefined {
+    if (scopeKey !== this.#scopeKey) return undefined;
+    const existing = this.#entries.get(JSON.stringify([tableName, id]));
+    return existing && "value" in existing ? existing.value : undefined;
+  }
+
   getOrFetch(scopeKey: string, tableName: string, id: string, loader: () => Promise<T | null>): T | Promise<T | null> {
     if (scopeKey !== this.#scopeKey) {
       this.#entries.clear();

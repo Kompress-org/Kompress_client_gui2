@@ -1,6 +1,6 @@
 import { listAction } from "@/shared/keybindings/keybindings";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
-import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
+import { peekPrefetchedTableOpen, prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
@@ -429,7 +429,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     try {
       if (!result.profile_name || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       if (result.assessment.kind === "current") {
-        const response = await recordsApi.getRecord(result.profile_name, result.table_name, result.assessment.id);
+        const { recordDataRevision, schemaRevision } = useWorkspace.getState();
+        const resultMetadataProfile = result.profile_name === "global" ? catalogProfile || "global" : result.profile_name;
+        const prefetched = !pick
+          ? peekPrefetchedTableOpen(session, recordDataRevision, schemaRevision, result.profile_name, resultMetadataProfile, result.table_name, { id: result.assessment.id })
+          : undefined;
+        const response = prefetched?.loaded ?? await recordsApi.getRecord(result.profile_name, result.table_name, result.assessment.id);
         if (validationId !== validationSequence.current || !openRef.current) return;
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }
