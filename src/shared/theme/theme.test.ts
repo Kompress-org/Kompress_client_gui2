@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../test/loadSource.ts";
 
 const { themePalette, paletteIsDark, paletteBackgroundRgb } = loadSource("shared/theme/themeContrast.ts") as typeof import("./themeContrast.ts");
-const { applyCachedTheme, applyTheme, loadTheme, themeSwatches } = loadSource("shared/theme/theme.ts") as typeof import("./theme.ts");
+const { applyCachedTheme, applyTheme, loadTheme, themeProperties } = loadSource("shared/theme/theme.ts") as typeof import("./theme.ts");
 
 test("the sidebar keeps hover, active row, and focus colors separate", () => {
   const source = {
@@ -95,7 +95,23 @@ test("theme colors are preserved even for low-contrast pairs", () => {
   for (const [key, value] of Object.entries(source)) assert.equal(palette[key], value);
   for (const value of Object.values(palette)) assert.ok(Object.values(source).includes(value));
   assert.deepEqual(source, original);
-  assert.deepEqual(themeSwatches(source), { bg: source["--background"], fg: source["--foreground"], primary: source["--primary"], muted: source["--background"] });
+  const properties = themeProperties(palette);
+  for (const [key, value] of Object.entries(source)) assert.equal(properties[key], `hsl(${value})`);
+});
+
+test("theme samples render their own navigation, button, and status colors", () => {
+  const { ThemeSample } = loadSource("shared/theme/ThemeSample.tsx") as typeof import("./ThemeSample");
+  const colors = themeProperties(themePalette({
+    "--background": "0 0% 6%", "--foreground": "0 0% 98%", "--primary": "210 80% 60%",
+    "--sidebar-primary": "210 60% 20%", "--sidebar-marker": "210 90% 80%", "--warning-text": "45 90% 60%",
+  }));
+  const html = renderToStaticMarkup(createElement(ThemeSample, { colors }));
+  for (const key of ["--primary", "--foreground", "--sidebar-primary", "--sidebar-marker", "--warning-text"]) {
+    assert.ok(html.includes(`${key}:${colors[key]}`), key);
+  }
+  for (const role of ["bg-primary", "bg-primary-foreground", "bg-sidebar-primary", "bg-warning-text"]) {
+    assert.ok(html.includes(role), role);
+  }
 });
 
 test("missing GUI tokens reuse supplied colors without inventing defaults", () => {

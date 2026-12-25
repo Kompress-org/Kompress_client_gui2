@@ -2,11 +2,9 @@ import { translate as uiMessage } from "@/i18n";
 import { themePalette, paletteIsDark, paletteBackgroundRgb } from "./themeContrast.ts";
 
 export type ThemeVars = Record<string, string>;
-export type ThemeSwatches = { bg: string; fg: string; primary: string; muted: string };
 
-export function themeSwatches(variables: ThemeVars): ThemeSwatches {
-  const palette = themePalette(variables);
-  return { bg: palette["--background"], fg: palette["--foreground"], primary: palette["--primary"], muted: palette["--muted"] };
+export function themeProperties(palette: ThemeVars) {
+  return Object.fromEntries(Object.entries(palette).map(([key, value]) => [key, `hsl(${value})`]));
 }
 
 const mappingVersion = 4;
@@ -21,14 +19,15 @@ export function applyTheme(vars: ThemeVars) {
   for (const key of appliedProperties) {
     if (!(key in palette)) root.style.removeProperty(key);
   }
-  for (const [k, v] of Object.entries(palette)) root.style.setProperty(k, `hsl(${v})`);
+  const properties = themeProperties(palette);
+  for (const [key, value] of Object.entries(properties)) root.style.setProperty(key, value);
   appliedProperties = new Set(Object.keys(palette));
   const dark = paletteIsDark(palette);
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
   try {
     localStorage.setItem("app:theme-paint", JSON.stringify({
-      background: `hsl(${palette["--background"]})`, foreground: `hsl(${palette["--foreground"]})`, dark,
+      background: properties["--background"], foreground: properties["--foreground"], dark,
     }));
   } catch {}
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
