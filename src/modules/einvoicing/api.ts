@@ -42,10 +42,13 @@ export type Delivery = {
 };
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
+export const XmlLinkMiss = { None: 1, Several: 2 } as const;
+export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
 export type ReceivedDocument = {
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
+  unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
@@ -84,6 +87,8 @@ export const einvoicingApi = {
   einvoicingReceive: (profile_name: string, channel: string) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel } }),
   einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
+  importAgain: (target: { profile_name: string; channel: string; id: string }) =>
+    invoke<ReceivedDocument>("einvoicing_import_again", { target }),
   receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<{ xml: string }>("einvoicing_get_received", { target }),
 };

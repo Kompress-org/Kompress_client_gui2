@@ -10,7 +10,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { einvoicingApi, type ReceivedDocument } from "./api";
+import { einvoicingApi, XmlLinkMiss, type ReceivedDocument } from "./api";
 import { approvalLabels, ProviderApproval } from "./postman/model";
 
 export function ReceivedInbox({ profile, channel, disabled }: {
@@ -59,6 +59,19 @@ export function ReceivedInbox({ profile, channel, disabled }: {
     return () => { sequence.current++; };
   }, [refresh, read]);
 
+  async function importAgain(id: string) {
+    const request = ++sequence.current;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const updated = await einvoicingApi.importAgain({ profile_name: profile, channel, id });
+      if (sequence.current === request) setEntries(rows => rows.map(row => row.id === id ? updated : row));
+    } catch (cause) {
+      if (sequence.current === request) setError(translateError(cause));
+    } finally { if (sequence.current === request) setBusy(false); }
+  }
+
   async function openXml(id: string) {
     const request = ++sequence.current;
     setBusy(true);
@@ -97,11 +110,18 @@ export function ReceivedInbox({ profile, channel, disabled }: {
         {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
         {item.provider_approval !== ProviderApproval.Unspecified &&
           <Badge variant="outline">{tr(approvalLabels[item.provider_approval] ?? "postman-unknown")}</Badge>}
+        {receive && item.settled && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item.id)}>
+          {tr("inbox-import-again")}
+        </Button>}
         {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
           {tr("gui-open-record")} #{item.record_id}
         </Button>}
         <Button size="sm" variant="outline" disabled={busy} onClick={() => openXml(item.id)}>{tr("inbox-original")}</Button>
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
+        {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
+          {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
+            { field: link.table + " #" + link.row_id + " · " + link.link_column })}
+        </div>)}
         {item.import_error && <div className="w-full"><ErrorAlert>{translateError(item.import_error)}</ErrorAlert></div>}
       </div>)}
     </div>}

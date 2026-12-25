@@ -241,6 +241,26 @@ pub async fn einvoicing_get_received(
 }
 
 #[tauri::command]
+pub async fn einvoicing_import_again(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+) -> Result<serde_json::Value, String> {
+    let payload = api::GetReceivedDocumentRequest {
+        profile_name: target.profile_name,
+        channel: target.channel,
+        id: positive_id(&target.id)?,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service
+        .import_received_again(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_list_providers(
     state: State<'_, AppState>,
     payload: api::ListProvidersRequest,
