@@ -101,3 +101,30 @@ test("renaming a table to be created updates every remembered column together", 
   assert.deepEqual(result.inputs, [{ ask: "pieces", column: named(next, "Pieces") }]);
   assert.deepEqual(result.keys, [{ column: named(next, "Company"), value: { kind: { Row: "company" } } }]);
 });
+
+test("editing another question preserves every value kind, conditions and remembered unit", () => {
+  const only_when = [{ column: named(lines, "Category"), values: ["S"] }];
+  const quantity = pickSource({ column: named(lines, "Quantity") });
+  const unit = pickSource({ column: named(lines, "Unit") });
+  const child = pickSource({ column: named(lines, "Code"), via });
+  const fixed: Value = { kind: { Fixed: { kind: { Decimal: "1" } } } };
+  const lookup: Value = { kind: { Lookup: { table: own, find: [{ pairs: [pair(child, "Code")], only_when }] } } };
+  const discounted: Value = { kind: { Reduced: {
+    amount: named(lines, "Total"), via, column: named(lines, "Reduction"), label: "Discount",
+    find: [{ pairs: [pair(unit, "Unit")], only_when }],
+  } }, only_when };
+  const price: Value = { kind: { Divide: { left: discounted, right: { kind: { Multiply: { left: quantity, right: fixed } } } } } };
+  const initial: Value = { kind: { First: { values: [price, fixed] } }, only_when };
+  const target = row("target");
+  target.pairs = [pair(lookup, "Supplier"), pair(price, "Price"),
+    pair({ kind: { Ask: { key: "price", label: "Price", initial, suggest_next: false } }, only_when }, "Suggested"),
+    pair({ kind: { Ask: { key: "number", label: "Number", suggest_next: true } } }, "Number")];
+  target.remember = { table: own, keys: [pair({ kind: { Row: "company" } }, "Company"), pair(unit, "Unit")],
+    row: named(own, "Goods"), inputs: [] };
+  const original = group("lines", [target]);
+  const expected = structuredClone(original);
+  expected.targets[0].pairs[3] = pair({ kind: { Ask: { key: "number", label: "Card", suggest_next: true } } }, "Number");
+  const next = mapQuestions(original, ask => ask.key === "number" ? { ...ask, label: "Card" } : ask);
+  assert.deepEqual(next, expected);
+  assert.equal(questions(original).find(q => q.key === "number")?.label, "Number");
+});

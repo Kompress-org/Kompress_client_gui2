@@ -174,7 +174,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
       </div>}
     </div>}
     {active && focused && <fieldset disabled={!editable} className="min-w-0">
-      <RowEditor key={focused.key} connection={connection} group={active} target={focused} onChange={update} />
+      <RowEditor key={focused.key} readOnly={!editable} connection={connection} group={active} target={focused} onChange={update} />
     </fieldset>}
   </div>;
 }

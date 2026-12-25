@@ -11,8 +11,8 @@ import { MarkColumns, useSources } from "./Sources";
 import { TablePicker, useColumns, useTables } from "./tables";
 import { Values } from "./ValueEditor";
 
-export function RowEditor({ connection, group, target, onChange }: {
-  connection: Connection; group: Group; target: Target; onChange: (group: Group) => void;
+export function RowEditor({ connection, group, target, readOnly, onChange }: {
+  connection: Connection; group: Group; target: Target; readOnly: boolean; onChange: (group: Group) => void;
 }) {
   const { entries } = useTables();
   const { table, pairs } = target;
@@ -30,7 +30,7 @@ export function RowEditor({ connection, group, target, onChange }: {
   });
 
   return <Values.Provider value={{
-    source: connection.source, conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
+    readOnly, source: connection.source, conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
     asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
   }}>
     <div className="@container min-w-0">

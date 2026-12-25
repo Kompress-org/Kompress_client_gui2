@@ -13,6 +13,7 @@ import { SourceChoice, type SourceSection } from "./Sources";
 import { TablePicker, type Field } from "./tables";
 
 type Scope = {
+  readOnly: boolean;
   source: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
@@ -114,7 +115,13 @@ function ValueKind({ value, field, number, untyped, starting, onChange }: Props)
     const { amount, via, column, find, label } = kind.Reduced;
     const update = (patch: Partial<Reduced>) => onChange({ kind: { Reduced: { ...kind.Reduced, ...patch } } });
     return <div className="min-w-0 space-y-1">
-      {menu}
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        {menu}
+        <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal"
+          onClick={() => onChange({ kind: amount.name ? { Source: amount } : null })}>
+          {tr("connect-setup-remove-discount")}
+        </Button>
+      </div>
       <SourceChoice sections={sections.slice(0, 1)} selected={amount.name ? { column: amount } : undefined}
         onChange={option => update({ amount: option.column })} />
       <span className="block text-center">−</span>
@@ -156,7 +163,11 @@ function ValueKind({ value, field, number, untyped, starting, onChange }: Props)
           <ValueEditor value={item} field={field} number={number} untyped={untyped} starting={starting}
             onChange={next => onChange({ kind: { First: { values: replace(kind.First.values, i, next) } } })} />
         </div>
-        <Remove onClick={() => onChange({ kind: { First: { values: kind.First.values.filter((_, n) => n !== i) } } })} />
+        <Remove onClick={() => {
+          const values = kind.First.values.filter((_, n) => n !== i);
+          onChange(values.length === 1 ? { ...values[0], only_when: [...(value.only_when ?? []), ...(values[0].only_when ?? [])] }
+            : { kind: { First: { values } } });
+        }} />
       </div>)}
       <Add label={tr("connect-setup-more-values")}
         onClick={() => onChange({ kind: { First: { values: [...kind.First.values, { kind: null }] } } })} />
