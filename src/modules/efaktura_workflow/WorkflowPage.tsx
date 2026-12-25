@@ -67,7 +67,7 @@ function Year({ profile, order }: { profile: string; order: number }) {
     else fail(tr("msg-cannot-open-the-selected-record"));
   }
   const matches = (label: string) => label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
-  const rows = data?.states.filter(r => (tab === "orders" ? !!r.order && (!r.sent || r.final_invoice) : !!(r.sent || r.received) && (tab === "payments" || !r.year || r.year === profile))
+  const rows = data?.states.filter(r => (tab === "orders" ? !!r.order && (!r.sent || r.final_invoice) : !!(r.sent || r.received) && (tab === "payments" ? !!r.document : !r.year || r.year === profile))
     && matches([r.label, r.order || "", r.year, tr("wf-phase-" + r.phase)].join(" "))) ?? [];
   return <PageLayout>
     <PageHeaderRow>
@@ -93,21 +93,23 @@ function Year({ profile, order }: { profile: string; order: number }) {
       {rows.map(r => {
         const job = (action: Job["action"], patch?: Partial<Job>) => open({ job: { ...request(profile, action, r), ...patch }, row: r });
         const main = tab === "payments" ? r.unpaid && Number(r.unpaid.amount) !== 0 ? Next.Payment : 0 : r.next;
+        const selectable = !!(r.sent || r.received || r.next === Next.Make);
         return <section className="space-y-2 p-4" key={[r.order, r.sent, r.received].join(":")}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-36 flex-1">
               <strong>{r.label || "#" + (r.order || r.sent || r.received)}</strong>
               <div className="text-xs text-muted-foreground">
                 {!!r.order && <span>{setup?.settings?.orders?.name} #{r.order} · </span>}
+                {r.advance && <span>{tr("wf-advance")} · </span>}
                 {r.received ? tr("wf-received") : r.sent ? tr("wf-issued") : ""} {r.year}
               </div>
             </div>
             <span className="min-w-32 text-sm">{tr("wf-phase-" + r.phase)}</span>
             <span className="min-w-28 text-right font-medium tabular-nums">{money(r.unpaid)}</span>
             <div className="flex min-w-44 justify-end">
-              {!!main && <Button size="sm" onClick={() => main === Next.Open ? record(r) : job(next[main as keyof typeof next])}>{tr("wf-next-" + main)}</Button>}
+              {!!main && <Button size="sm" onClick={() => main === Next.Open ? record(r) : job(next[main as keyof typeof next])}>{tr(main === Next.Open && r.phase === 7 ? "wf-fix-draft" : "wf-next-" + main)}</Button>}
             </div>
-            <details className="relative">
+            {selectable && <details className="relative">
               <summary aria-label={tr("wf-more")} className="cursor-pointer list-none rounded p-2 hover:bg-muted"><MoreHorizontal size={18} /></summary>
               <div className="absolute right-0 z-10 grid min-w-44 rounded-md border bg-background p-1 shadow-lg" onClick={e => e.currentTarget.closest("details")?.removeAttribute("open")}>
                 {!!(r.sent || r.received) && <Button variant="ghost" onClick={() => record(r)}>{tr("wf-open")}</Button>}
@@ -119,7 +121,7 @@ function Year({ profile, order }: { profile: string; order: number }) {
                 {!!r.document && <Button variant="ghost" onClick={() => job(Action.Offset)}>{tr("wf-action-12")}</Button>}
                 {r.lines.map(l => <Button key={l.id} variant="ghost" onClick={() => job(Action.Receive, { line: l.id })}>{tr("wf-action-13")} · {l.name}</Button>)}
               </div>
-            </details>
+            </details>}
           </div>
           {tab === "payments" && r.payments.map(p => <div key={p.id} className="flex items-center justify-between rounded bg-muted/50 px-3 py-1 text-sm">
             {p.name}<Button variant="ghost" size="sm" onClick={() => p.paired ? job(Action.Undo, { booking: p.paired }) : job(Action.Book, { payment: p.id })}>{tr(p.paired ? "wf-action-10" : "wf-action-9")}</Button>

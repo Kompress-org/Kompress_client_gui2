@@ -100,3 +100,5 @@ wf-card-date = Date
 wf-receipt-quantity = Quantity
 wf-receipt-price = Unit price
 wf-receipt-date = Date
+wf-fix-draft = Open and fix
+wf-advance = Advance

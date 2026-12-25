@@ -100,3 +100,5 @@ wf-card-date = Datum
 wf-receipt-quantity = Množství
 wf-receipt-price = Jednotková cena
 wf-receipt-date = Datum
+wf-fix-draft = Otevřít a opravit
+wf-advance = Záloha

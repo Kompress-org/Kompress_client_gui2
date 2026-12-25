@@ -39,7 +39,7 @@ export function Review({ job, row, data, close }: Props) {
       }
       showResult(response); ready(!unresolved);
       if (input.action === Action.Receive) set({ ...input, item: response.item, units: response.units });
-      if (input.action === Action.Pair && response.parties.length === 1) set({ ...input, party: response.parties[0] });
+      if (input.action === Action.Pair && !input.party && response.parties.length === 1) set({ ...input, party: response.parties[0] });
     } catch (e) { fail(translateError(e)); ready(false); }
     finally { if (seq.current === n) wait(false); }
   }
@@ -109,7 +109,7 @@ export function Review({ job, row, data, close }: Props) {
           <label>{tr("wf-units")}<Input value={values.units} onChange={e => patch({ units: e.target.value })} /></label>
         </>}
         {questions.filter(q => q.key !== "item").map(q => <div key={q.key} className="space-y-2 rounded-md border p-3">
-          <p>{tr(q.candidates.length ? "wf-choose" : q.table?.name === "workflow_vat_rules" ? "wf-missing-rate" : "wf-missing-pair")} {result?.firms[0]?.name || q.input || Object.values(q.conditions).map(show).join(", ")}</p>
+          <p>{tr(q.candidates.length ? "wf-choose" : q.table?.name === "workflow_vat_rules" ? "wf-missing-rate" : "wf-missing-pair")} {(q.table?.name === "workflow_firms" && result?.firms[0]?.name) || q.input || Object.values(q.conditions).map(show).join(", ")}</p>
           {q.candidates.length ? <select className={select} value={values.answers.choices[q.key] ?? ""} onChange={e => patch({ answers: { values: {}, choices: { ...values.answers.choices, [q.key]: Number(e.target.value) } } })}>
             <option value="">{tr("wf-select")}</option>{q.candidates.map(id => <option key={id} value={id}>{data.vat_rules.find(r => r.id === id)?.name ?? id}</option>)}
           </select> : <Button size="sm" variant="outline" onClick={() => repair(q)}>{tr("wf-fix")}</Button>}

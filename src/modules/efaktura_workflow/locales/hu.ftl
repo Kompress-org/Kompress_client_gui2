@@ -100,3 +100,5 @@ wf-card-date = Dátum
 wf-receipt-quantity = Mennyiség
 wf-receipt-price = Egységár
 wf-receipt-date = Dátum
+wf-fix-draft = Megnyitás és javítás
+wf-advance = Előleg
