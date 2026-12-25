@@ -1,10 +1,10 @@
 validator-title = Kontrola faktúr
 validator-local = Miestna kontrola Peppol
-validator-scope = Miestna kontrola platí pre všetky profily v tejto databáze. Odchádzajúci doklad Peppol Billing alebo Self-Billing sa pri kontrole zamkne iba vtedy, keď miestny validátor vráti správu bez chýb. Upozornenia zamknutiu nebránia. Pri odoslaní doklad znova overí digitálny poštár.
+validator-scope = Miestna kontrola platí pre všetky profily v tejto databáze. Odchádzajúci doklad Peppol Billing sa pri kontrole zamkne iba vtedy, keď miestny validátor vráti správu bez chýb. Upozornenia zamknutiu nebránia. Pri odoslaní doklad znova overí digitálny poštár. Doklady pri samofakturácii overuje iba digitálny poštár.
 validator-enable = Zapnúť miestnu kontrolu
 validator-rules = Pravidlá Peppol BIS { $version }
 validator-defaults = Platia predvolené nastavenia servera. Nové validátory pridané na server môžu automaticky dostávať XML faktúr. Uložením výberu obmedzíte prístup na zvolené validátory.
-validator-order = Vyberte validátory a šípkami nastavte poradie. Ak hlavný zlyhá, Kompress postupne vyskúša záložné. Ak zlyhajú všetky alebo miestnu kontrolu vypnete, odchádzajúce koncepty Peppol môžete ďalej upravovať.
+validator-order = Vyberte validátory a šípkami nastavte poradie. Ak hlavný zlyhá, Kompress postupne vyskúša záložné. Ak zlyhajú všetky alebo miestnu kontrolu vypnete, odchádzajúce koncepty Peppol Billing môžete ďalej upravovať.
 validator-primary = Hlavný
 validator-backup = Záložný { $number }
 validator-up = Posunúť { $name } vyššie
