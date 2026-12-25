@@ -6007,3 +6007,9 @@ owner-move-overlap = These changes affect the same record. Review and save them 
 owner-move-underlying = Saved copies behind manual values
 ledger-preview-title = Balance changes and recalculations
 ledger-preview-blocked = A balance would fall below zero. Resolve the shortage before saving.
+
+unique-groups = Unique together
+unique-groups-hint = Choose at least two columns per group. Rows with an empty value in the group are skipped.
+unique-group-add = Add group
+unique-group-with = Unique together with { $columns }
+unique-groups-saved = Unique groups saved.

@@ -8,6 +8,7 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { normalizeDeleteConfirmation } from "@/shared/utils/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { UniqueGroups, type UniqueGroup } from "./components/UniqueGroups";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { tablesApi } from "@/tables/api";
@@ -280,6 +281,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [columnDropTarget, setColumnDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [stagedRowDisplayColumns, setStagedRowDisplayColumns] = useState<string[]>([]);
+  const [groups, setGroups] = useState<UniqueGroup[]>([]);
+  const [savedGroups, setSavedGroups] = useState<UniqueGroup[]>([]);
+  const groupsDirty = JSON.stringify(groups) !== JSON.stringify(savedGroups);
   const [tableIndexes, setTableIndexes] = useState<string[]>([]);
   const [stagedTableIndexes, setStagedTableIndexes] = useState<string[]>([]);
   const [stagedRequired, setStagedRequired] = useState<Record<string, boolean>>({});
@@ -442,13 +446,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || stagedOwner !== ownerLink || pendingLedger !== null
     || physicalDirty
     || rowDisplayDirty
-    || indexesDirty
+    || groupsDirty || indexesDirty
     || requiredDirty
     || staged.length > 0
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, indexesDirty, newTableName, ownerLink, stagedOwner, pendingLedger, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, groupsDirty, indexesDirty, newTableName, ownerLink, stagedOwner, pendingLedger, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -579,6 +583,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setStagedColumnOrder([]);
         setRowDisplayColumns([]);
         setStagedRowDisplayColumns([]);
+        setGroups([]);
+        setSavedGroups([]);
         setTableIndexes([]);
         setStagedTableIndexes([]);
         setStagedRequired({});
@@ -673,6 +679,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setStagedColumnOrder(cols.map((column) => column.column_id));
       setRowDisplayColumns(loadedRowDisplayColumns);
       setStagedRowDisplayColumns(loadedRowDisplayColumns);
+      setGroups(detail.unique_groups ?? []);
+      setSavedGroups(detail.unique_groups ?? []);
       setTableIndexes(loadedIndexes);
       setStagedTableIndexes(loadedIndexes);
       setStagedRequired(Object.fromEntries(cols.map((column) => [column.column_id, column.required])));
@@ -1171,6 +1179,26 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setStagedTableIndexes((current) => current.includes(name)
       ? current.filter((index) => index !== name)
       : [...current, name]);
+  }
+
+  async function saveGroups() {
+    if (!canSetIndexes) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await tablesApi.setTableUniqueGroups({
+        profile_name: profile, table_name: table, unique_groups: groups, expected_row_version: rowVersion,
+      });
+      schemaChanged();
+      setGroups(res.unique_groups);
+      setSavedGroups(res.unique_groups);
+      setRowVersion(res.row_version);
+      setOk(tr("unique-groups-saved"));
+    } catch (error) {
+      setError(translateError(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveTableIndexes() {
@@ -2511,6 +2539,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   })}
                 </CardContent>
               </Card>
+
+              {canSetIndexes && <UniqueGroups groups={groups} onChange={setGroups} busy={busy}
+                candidates={uniqueCandidates.filter((column) => !column.boolean_ledger).map((column) => column.name)}
+                onSave={saveGroups} dirty={groupsDirty} />}
 
               <Card hidden={!canSetIndexes || !uniqueCandidates.length}>
                 <CardHeader className="pb-5">

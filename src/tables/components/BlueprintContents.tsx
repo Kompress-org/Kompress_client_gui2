@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   hidden_from_forms: "blueprint-detail-hidden", invoice_template_managed: "blueprint-detail-template-managed",
   option_aliases: "blueprint-detail-option-aliases", canonical_value: "blueprint-detail-value", display_alias: "td-col-name",
   global: "gui-shared-globally", create: "blueprint-detail-create", root_table: "blueprint-detail-root",
-  indexes: "blueprint-detail-indexes", row_display_columns: "builder-row-display",
+  unique_groups: "unique-groups", indexes: "blueprint-detail-indexes", row_display_columns: "builder-row-display",
   accounting: "blueprint-detail-accounting", name_column: "builder-accounting-name-column", tax_point_date_column: "builder-accounting-date-column",
   accounting_amount_column: "builder-accounting-amount", exchange_rate: "builder-rate", currency_column: "builder-rate-currency", basis_date_column: "builder-rate-basis",
   name: "td-col-name", account: "blueprint-detail-account", tax_point_date: "blueprint-detail-tax-date",
@@ -81,6 +81,7 @@ function TableDefinition({ table }: { table: any }) {
       {table.columns.some((column: any) => column.field_type?.toLowerCase() === "accounting") && <Badge variant="secondary">{tr("blueprint-detail-accounting")}</Badge>}
     </div>
     <Values value={Object.fromEntries(Object.entries({ create: table.create, default_currency: table.default_currency, generated_aliases: table.generated_aliases, indexes: table.indexes,
+      unique_groups: table.unique_groups?.map((group: { columns: string[] }) => group.columns.join(", ")),
       hidden_from_forms: table.hidden_from_forms, option_aliases: table.option_aliases }).filter(([, value]) => value !== undefined))} />
     {table.root_table && <Values value={{ root_table: table.root_table }} />}
     {!!table.row_display_columns?.length && <Values value={{ row_display_columns: table.row_display_columns }} />}

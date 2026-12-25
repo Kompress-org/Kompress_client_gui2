@@ -2,6 +2,7 @@ import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey
 import { ColumnBindingField, emptyExchangeRate, ExchangeRateFields, rateBindingOptions } from "@/tables/components/ExchangeRateFields";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { PageLayout } from "@/shared/layout/PageLayout";
+import { UniqueGroups, type UniqueGroup } from "./components/UniqueGroups";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -79,6 +80,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const navigate = useNavigate();
   const [blueprintSource, setBlueprintSource] = useState(initialSource);
   const [blueprintError, setBlueprintError] = useState("");
+  const [uniqueGroups, setUniqueGroups] = useState<UniqueGroup[]>([]);
   const [generatedIndexes, setGeneratedIndexes] = useState<string[]>([]);
   const [tableName, setTableName] = useState("");
   const [profile, setProfile] = useState(ws.selectedProfile || "");
@@ -256,6 +258,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setOwnerLink(draft.ownerLinkColumn);
         setGeneratedAliases(draft.generatedAliases);
         setGeneratedIndexes(draft.generatedIndexes);
+        setUniqueGroups(draft.uniqueGroups);
         setRowDisplayColumns(draft.rowDisplayColumns);
         const settings = initialSource.blueprint.profile;
         setAccountingCurrency(settings.accounting_currency || "EUR");
@@ -418,6 +421,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
     setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
+    setUniqueGroups((current) => current.filter((group) => group.columns.every((name) => available.has(name))));
     setGeneratedIndexes((current) => current.filter((column) => available.has(column)));
   }
 
@@ -455,6 +459,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       const res = await tablesApi.createTable({
         table_name: tableName.trim(),
         columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
+        unique_groups: uniqueGroups,
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -474,6 +479,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
         }
         setOwnerLink(null);
+        setUniqueGroups([]);
         setColumns([]); setGeneratedAliases({}); setGeneratedIndexes([]); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
@@ -1173,6 +1179,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           </CardContent>
         </Card>
       )}
+
+      <UniqueGroups groups={uniqueGroups} onChange={setUniqueGroups} busy={busy}
+        candidates={columns.filter((column) => {
+          const meta = typeMeta[column.field_type.toLowerCase().split("(", 1)[0]];
+          return !column.compound && !column.linked_value && !column.quantity_ledger && !column.boolean_ledger
+            && (meta?.allows_unique ?? meta?.allowsUnique);
+        }).map((column) => column.name)} />
 
       <Card>
         <CardHeader>

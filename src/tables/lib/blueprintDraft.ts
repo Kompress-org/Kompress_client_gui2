@@ -25,6 +25,7 @@ export type TableCreationDraft = {
   }>;
   generatedAliases: Record<string, string>;
   generatedIndexes: string[];
+  uniqueGroups: { columns: string[] }[];
   rowDisplayColumns: string[];
   ownerLinkColumn: string | null;
 };
