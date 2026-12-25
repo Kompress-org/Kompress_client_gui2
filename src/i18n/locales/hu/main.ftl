@@ -5703,3 +5703,9 @@ owner-move-overlap = Ezek a módosítások ugyanazt a rekordot érintik. Egyenk�
 owner-move-underlying = A kézi értékek mögötti mentett másolatok
 ledger-preview-title = Egyenlegváltozások és újraszámítások
 ledger-preview-blocked = Egy egyenleg nulla alá csökkenne. Mentés előtt rendezze a hiányt.
+
+unique-groups = Egyedi oszlopkombinációk
+unique-groups-hint = Csoportonként legalább két oszlopot válasszon. A rendszer kihagyja azokat a sorokat, amelyekben a csoport egyik értéke üres.
+unique-group-add = Csoport hozzáadása
+unique-group-with = Ezekkel az oszlopokkal együtt egyedi: „{ $columns }”
+unique-groups-saved = A csoportok mentése sikerült.

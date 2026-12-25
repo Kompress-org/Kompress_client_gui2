@@ -324,6 +324,7 @@ pub fn run() {
             commands::design::set_column_presentation,
             commands::design::set_row_display_columns,
             commands::design::set_table_indexes,
+            commands::design::set_table_unique_groups,
             commands::design::set_column_required,
             commands::design::set_column_ledger_postings,
             commands::design::set_column_unique,

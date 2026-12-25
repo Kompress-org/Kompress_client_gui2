@@ -124,6 +124,7 @@ export type ColumnInfo = {
   used_by: string[];
   child_reference: ChildReferenceInfo | null;
   unique: boolean;
+  unique_with?: string[][];
   rounded: boolean;
   quantity_ledger: boolean;
   boolean_ledger: ColumnBooleanLedgerOperator | null;
@@ -171,6 +172,7 @@ export type CreateTableRequest = {
   table_name: string;
   columns: TableColumnDefinition[];
   indexes: string[];
+  unique_groups: { columns: string[] }[];
   profile_name: string;
   row_display_columns: string[];
   accounting_currency: string;
@@ -210,6 +212,7 @@ export const tablesApi = {
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
+  setTableUniqueGroups: (payload: any) => invoke<any>("set_table_unique_groups", { payload }),
   setTableIndexes: (payload: any) => invoke<any>("set_table_indexes", { payload }),
   setColumnRequired: (payload: any) => invoke<any>("set_column_required", { payload }),
   setColumnLedgerPostings: (payload: any) => invoke<any>("set_column_ledger_postings", { payload }),

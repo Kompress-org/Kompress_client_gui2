@@ -352,6 +352,7 @@ export type FieldDetails = {
   ledgerTargets?: LedgerTargetEntry[];
   fixedCurrency?: string;
   unique: boolean;
+  uniqueWith?: string[][];
   rounded: boolean;
 };
 
@@ -393,6 +394,7 @@ export function fieldDetails(field: FieldDefinition): FieldDetails {
     ...(ledgerTargets.length > 0 ? { ledgerTargets } : {}),
     ...(info.fixed_currency ? { fixedCurrency: info.fixed_currency } : field.fixedCurrency ? { fixedCurrency: field.fixedCurrency } : {}),
     unique: info.unique,
+    ...(info.unique_with?.length ? { uniqueWith: info.unique_with } : {}),
     rounded: info.rounded,
   };
 }
