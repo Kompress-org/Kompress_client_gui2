@@ -30,7 +30,7 @@ export type OtherYear = { date: string; profile: string };
 export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string;
   other_year?: OtherYear | null };
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
-  create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number }[];
+  create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number; after?: CellValue | null }[];
   typed?: { target: string; column: number; value: CellValue }[] };
 export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[] };
 export type ReviewCell = { column: Column; state: CellState; before?: CellValue | null; after?: CellValue | null;

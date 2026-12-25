@@ -56,6 +56,12 @@ test("ticking a difference twice does not duplicate it and unticking preserves t
   assert.deepEqual(acceptDifference(accepted, price, false).accepted, [quantity]);
 });
 
+test("ticking a difference again after its value changed keeps only the value shown last", () => {
+  const first = { target: "card", row: 4, column: 20, after: { kind: { Decimal: "20" } } };
+  const changed = { ...first, after: { kind: { Decimal: "24" } } };
+  assert.deepEqual(acceptDifference({ ...line, accepted: [first] }, changed, true).accepted, [changed]);
+});
+
 test("replacing or clearing one suggested value preserves other columns, questions and currencies", () => {
   const price = { kind: { Money: { amount: "1.20", currency: "EUR" } } };
   const quantity = { kind: { Decimal: "48" } };

@@ -80,7 +80,7 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
           }
         }
         return <ColumnValue key={column.id} cell={cell}
-          onAccept={checked => change(acceptDifference(answer, { target: key, row: target.row, column: column.id }, checked))} />;
+          onAccept={checked => change(acceptDifference(answer, { target: key, row: target.row, column: column.id, after: cell.after }, checked))} />;
       })}
     </div>)}
   </section>;
