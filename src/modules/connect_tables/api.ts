@@ -24,7 +24,7 @@ export type Connection = { profile: string; name: string; revision: number; sour
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
-export enum CellState { Unspecified, Same, Filled, Different, New }
+export enum CellState { Unspecified, Same, Filled, Different, New, Shared }
 export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string };
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number }[] };
