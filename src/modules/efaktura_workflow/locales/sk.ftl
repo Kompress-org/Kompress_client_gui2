@@ -60,6 +60,7 @@ wf-action-8 = Prevziať do tohto roka
 wf-action-9 = Zaúčtovať
 wf-action-11 = Pridať platbu
 wf-action-13 = Prijať tovar
+wf-item-number = Katalógové číslo
 wf-item-name = Tovar
 wf-card-item = Tovar
 wf-card-date = Dátum

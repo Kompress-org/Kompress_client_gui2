@@ -11,7 +11,7 @@ const groups: [Scope, string[]][] = [
   ["orders", ["number", "buyer", "date", "order_reference", "delivery_note", "sales_reference"]],
   ["goods", ["parent", "item", "item_id", "quantity", "price", "rate"]],
   ["firms", ["firm_name", "register", "tax_id", "registration_id", "bank_account", "country"]],
-  ["entries", []], ["items", ["item_name"]], ["cards", ["card_item", "card_date", "card_rate", "card_supplier", "card_number"]],
+  ["entries", []], ["items", ["item_number", "item_name"]], ["cards", ["card_item", "card_date", "card_rate", "card_supplier", "card_number"]],
   ["receipts", ["receipt_card", "receipt_quantity", "receipt_price", "receipt_date", "receipt_number"]],
 ];
 export const select = "min-w-0 max-w-full rounded-md border border-input bg-background px-2 py-2 text-sm";

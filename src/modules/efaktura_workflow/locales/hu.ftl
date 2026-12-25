@@ -60,6 +60,7 @@ wf-action-8 = Átvétel ebbe az évbe
 wf-action-9 = Könyvelés
 wf-action-11 = Fizetés rögzítése
 wf-action-13 = Bevételezés
+wf-item-number = Katalógusszám
 wf-item-name = Termék
 wf-card-item = Termék
 wf-card-date = Dátum

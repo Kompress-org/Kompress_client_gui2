@@ -60,6 +60,7 @@ wf-action-8 = Take into this year
 wf-action-9 = Book
 wf-action-11 = Add payment
 wf-action-13 = Receive goods
+wf-item-number = Catalogue number
 wf-item-name = Product
 wf-card-item = Product
 wf-card-date = Date
