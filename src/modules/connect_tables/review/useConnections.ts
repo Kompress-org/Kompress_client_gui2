@@ -1,0 +1,22 @@
+import { useEffect, useState } from "react";
+import { translateError } from "@/i18n";
+import { connectApi, type Connection } from "../api";
+
+export function useConnections(profile: string) {
+  const [result, setResult] = useState<{ profile: string; connections?: Connection[]; error?: string }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    void connectApi.list(profile).then(({ connections }) => {
+      if (active) setResult({ profile, connections });
+    }, cause => {
+      if (active) setResult({ profile, error: translateError(cause) });
+    });
+    return () => { active = false; };
+  }, [profile, attempt]);
+  return {
+    ...(result?.profile === profile ? result : {}),
+    retry: () => { setResult(undefined); setAttempt(value => value + 1); },
+  };
+}
