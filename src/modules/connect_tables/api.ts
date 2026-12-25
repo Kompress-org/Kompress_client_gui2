@@ -1,0 +1,51 @@
+import { invoke } from "@/shared/api/transport";
+import type { Money } from "@/shared/utils/money";
+
+// The JSON shapes of `connect_tables.proto`. Fields left out get their default.
+export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean: boolean } | { Integer: number }
+  | { Decimal: string } | { Money: Money } | { Temporal: string } | { Link: { id: number } } | null };
+export type Table = { id: number; name: string; global: boolean };
+export type Column = { table: Table; id: number; name: string };
+export type Pair = { column: Column; value: Value };
+export type Match = { pairs: Pair[] };
+export type Ask = { key: string; label: string; initial?: CellValue | null; suggest_next: boolean };
+export type Operands = { left: Value; right: Value };
+export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Row: string } | { Ask: Ask }
+  | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } } | null };
+export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
+export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
+  reached_by?: Column | null; can_create: boolean; pairs: Pair[] };
+export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
+  link_back?: Column | null; can_leave_out: boolean };
+export type Connection = { profile: string; name: string; revision: number; source: Table;
+  conditions: { column: Column; values: string[] }[]; groups: Group[] };
+
+export enum Choice { Unspecified, Link, Create, LeaveOut }
+export enum RowState { Unspecified, Waiting, Linked, LeftOut }
+export enum CellState { Unspecified, Same, Filled, Different, New }
+export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string };
+export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
+  create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number }[] };
+export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[] };
+export type ReviewCell = { column: Column; state: CellState; before?: CellValue | null; after?: CellValue | null;
+  before_display: string; after_display: string; accepted: boolean };
+export type ReviewTarget = { key: string; row: number; display: string; needs_choice: boolean;
+  candidates: { row: number; display: string }[]; cells: ReviewCell[] };
+export type Question = { key: string; label: string; field_type: string; value?: CellValue | null; missing: boolean };
+export type ReviewRow = { group: string; source_row: number; state: RowState; choice: Choice;
+  source: { name: string; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
+export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string };
+export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
+
+export const connectApi = {
+  list: (profile: string) => invoke<{ connections: Connection[] }>("connect_list", { payload: { profile } }),
+  presets: (profile: string) => invoke<{ connections: Connection[] }>("connect_presets", { payload: { profile } }),
+  put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
+  delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
+  sources: (profile: string, connection: string, waiting_only: boolean, before = 0, limit = 100) =>
+    invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, waiting_only, before, limit } }),
+  preview: (payload: ReviewRequest) => invoke<Review>("connect_preview", { payload }),
+  allow: (review: ReviewRequest, digest: string) => invoke<Allowed>("connect_allow", { payload: { review, digest } }),
+  reopen: (profile: string, connection: string, group: string, source_row: number) =>
+    invoke<object>("connect_reopen", { payload: { profile, connection, group, source_row } }),
+};
