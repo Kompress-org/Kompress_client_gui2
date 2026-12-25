@@ -51,7 +51,10 @@ export function attachmentTarget(mapping: XmlMapping) {
     const node = matches[0];
     if (matches.length === 1 && node.column && !node.via_column && !!node.repeat_table === repeat) return node;
   };
-  const group = "cac:AdditionalDocumentReference";
+  const groups = mapping.nodes.filter(node => node.repeat_table && node.direction !== XmlDirection.Import)
+    .map(path).filter(name => /^cac:AdditionalDocumentReference(?:\[[1-9]\d*\])?$/.test(name));
+  if (groups.length !== 1) return;
+  const [group] = groups;
   const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
   const parent = field(group, true);
   const document = field(group + "/cbc:ID")?.column;
