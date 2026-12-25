@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/shared/ui/command";
 import { Input } from "@/shared/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
+import { usePageMark } from "@/shared/utils/pageMarks";
 
 export type RecordCommandGroup = "record" | "navigate" | "view" | "tabs" | "danger";
 
@@ -145,10 +146,15 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
     )
   );
   const canJump = Boolean(phoneNav && (phoneNav.kind === "form-read" || phoneNav.kind === "form-unsaved") && phoneNav.position);
+  const phoneBar = Boolean(isPhone && phoneNav);
+  usePageMark("record-bar", true);
+  usePageMark("record-phone-bar", phoneBar);
+  usePageMark("record-phone-status", phoneBar && !confirm && phoneShowStatus);
+  usePageMark("record-phone-nav", phoneBar && !confirm && canJump);
 
   return (
     <>
-      <div className="record-bar" data-mode={mode} data-busy={busy || undefined} data-phone-bar={isPhone && phoneNav ? "" : undefined} aria-busy={busy}>
+      <div className="record-bar" data-mode={mode} data-busy={busy || undefined} data-phone-bar={phoneBar ? "" : undefined} aria-busy={busy}>
         {confirm ? (
           <>
             <span className="record-bar-status" role="status">{confirm.text}</span>

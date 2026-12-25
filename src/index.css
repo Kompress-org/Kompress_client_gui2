@@ -407,14 +407,14 @@ html {
   min-width: 0;
 }
 
-.record-shell:has(.record-side:not(:empty):not([hidden])) {
-  --record-width: 83.5rem;
+.record-shell[data-rail],
+.record-shell[data-wide],
+.record-shell[data-grid] {
+  --record-width: 100%;
 }
 
-.record-shell:has(.record-row-rail),
-.record-shell:has(.record-fields[data-wide="true"]),
-.record-shell:has(.record-grid-pane) {
-  --record-width: 100%;
+.record-shell[data-side] {
+  --record-width: 83.5rem;
 }
 
 .record-row-rail {
@@ -423,15 +423,15 @@ html {
   max-width: 20rem;
 }
 
-.record-body:has(.record-row-rail) {
+.record-shell[data-rail] .record-body {
   justify-content: flex-start;
 }
 
-.record-body:has(.record-row-rail) .record-fields-pane {
+.record-shell[data-rail] .record-fields-pane {
   flex: 1 1 0;
 }
 
-.record-body:has(.record-row-rail) .record-side {
+.record-shell[data-rail] .record-side {
   flex: 0 1 24rem;
   min-width: 18rem;
 }
@@ -484,11 +484,11 @@ html {
 }
 
 /* The field hint sits in the page corner, unless the side panel owns that corner. */
-.record-body:has(.record-side:not(:empty):not([hidden])) .record-fields-pane {
+.record-shell[data-side] .record-fields-pane {
   position: relative;
 }
 
-.record-fields-pane:has(.record-fields[data-wide="true"]) {
+.record-shell[data-wide] .record-fields-pane {
   flex: 1 1 0;
 }
 
@@ -853,11 +853,11 @@ html {
 
 /* Toasts sit above the bar, the field hint and the ledger totals, and above an overlaying keyboard.
    Only while the record page is shown: it stays mounted, hidden, on every other page. */
-body:has([data-record-page]:not([hidden]) .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
+html:where([data-record-shown][data-record-bar]) [data-sonner-toaster][data-y-position="bottom"] {
   bottom: calc(5.5rem + var(--keyboard-inset, 0px)) !important;
 }
 
-body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
+html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y-position="bottom"] {
   bottom: calc(8.5rem + var(--keyboard-inset, 0px)) !important;
 }
 

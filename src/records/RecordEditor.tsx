@@ -3123,7 +3123,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
-      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
+      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"} data-grid="">
         <div className="record-topline border-b bg-card">
           {recordTitle(table)}
           {carrySettings}
@@ -3183,7 +3183,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   if (!form) {
     return (
-      <div className="record-shell" data-mode="read">
+      <div className="record-shell" data-mode="read" data-grid="">
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {lifecycleMenu}
@@ -3441,8 +3441,16 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     />
   );
 
+  const wide = (filterEntry ? filterEntry.length : fieldViews.length) > 24;
   return (
-    <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
+    <div
+      className="record-shell"
+      data-mode={barMode}
+      data-desktop-form={desktopForm || undefined}
+      data-side={panelOpen || undefined}
+      data-rail={(!isPhone && viewMode === "split") || undefined}
+      data-wide={wide || undefined}
+    >
       {!desktopForm && topBar}
       {!desktopForm && deliveryNotice}
       {duplicateReview.dialog}
@@ -3517,7 +3525,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 recordAccess={recordAccess}
                 form={form}
                 fieldViews={displayedFields}
-                wide={fieldViews.length > 24}
+                wide={wide}
                 fieldValidations={fieldValidations}
                 visitedFields={visitedFields}
                 active={active}
