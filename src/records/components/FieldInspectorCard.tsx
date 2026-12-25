@@ -492,6 +492,9 @@ export function FieldInspectorCard({
           {dataMenu && canPinField(field) && <PinField menu={dataMenu} field={{ column: field.dataKey }} />}
           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
           {showEditabilityBadge && <span className="record-field-tag">{editabilityText(details, locked)}</span>}
+          {details.uniqueWith?.map((names, i) => <span key={i} className="record-field-tag">
+            {tr("unique-group-with", { columns: names.join(", ") })}
+          </span>)}
           {details.unique && <span className="record-field-tag">{tr("field-inspector-unique")}</span>}
           {details.rounded && <span className="record-field-tag">{tr("field-inspector-rounded")}</span>}
         </div>
