@@ -1,10 +1,10 @@
 validator-title = Számlaellenőrzés
 validator-local = Helyi Peppol-ellenőrzés
-validator-scope = A helyi ellenőrzés az adatbázis összes profiljára vonatkozik. A kimenő Peppol Billing bizonylat zárolásához hibamentes helyi jelentés szükséges. A figyelmeztetések nem akadályozzák a zárolást. Küldéskor a digitális postás újra ellenőrzi a bizonylatot. Önszámlázáskor csak a digitális postás ellenőrzi a bizonylatot.
+validator-scope = A Peppol Billing bizonylatok helyi ellenőrzése választható, és az adatbázis összes profiljára vonatkozik. Hiba esetén a piszkozat szerkeszthető marad. A figyelmeztetések nem akadályozzák a zárolást. A digitális postás küldéskor az önszámlázással kiállított bizonylatokat is ellenőrzi.
 validator-enable = Helyi ellenőrzés engedélyezése
 validator-rules = Peppol BIS szabályok { $version }
 validator-defaults = A kiszolgáló alapbeállításai érvényesek. Az újonnan felvett ellenőrzők automatikusan megkaphatják a számlák XML-fájljait. A kiválasztás mentésével csak a megjelölt ellenőrzők férhetnek hozzájuk.
-validator-order = Válassza ki az ellenőrzőket, és a nyilakkal állítsa be a sorrendjüket. Ha az elsődleges nem fut le, a Kompress sorra kipróbálja a tartalékokat. Ha egyik sem működik, vagy kikapcsolja a helyi ellenőrzést, a kimenő Peppol Billing bizonylatok piszkozatai szerkeszthetők maradnak.
+validator-order = Válassza ki az ellenőrzőket, és a nyilakkal állítsa be a sorrendjüket. Ha az elsődleges nem fut le, a Kompress sorra kipróbálja a tartalékokat. Ha egyik sem ad használható eredményt, a Kompress figyelmeztetést jelenít meg, és folytatja az ellenőrzést.
 validator-primary = Elsődleges
 validator-backup = { $number }. tartalék
 validator-up = { $name } feljebb

@@ -1,10 +1,10 @@
 validator-title = Invoice validation
 validator-local = Local Peppol checks
-validator-scope = Local checks apply to all profiles in this database. To lock an outgoing Peppol Billing document, Check needs a local report without errors. Warnings are allowed. The digital postman validates the document again on Send. The provider alone validates Self-Billing documents.
+validator-scope = Local checks are optional for Peppol Billing and apply to all profiles in this database. Errors keep a draft editable. Warnings allow it to lock. The provider validates both Billing and Self-Billing before sending.
 validator-enable = Enable local checks
 validator-rules = Peppol BIS rules { $version }
 validator-defaults = Server defaults are active. New validators added on the server can receive invoice XML automatically. Save the current selection to limit access to the validators you choose.
-validator-order = Select validators and use the arrows to set the order. If the primary fails to run, Kompress tries each backup in turn. If all fail or local checks are off, outgoing Peppol Billing drafts stay editable.
+validator-order = Select validators and use the arrows to set their order. Kompress tries each backup if the previous validator fails. If none returns a usable report, Check shows a warning and continues.
 validator-primary = Primary
 validator-backup = Backup { $number }
 validator-up = Move { $name } up
