@@ -189,7 +189,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
               data-status={status}
               value={buffer.key}
               title={title}
-              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer rounded-none border-x-0 border-b-0 border-t-2 px-3 data-[state=active]:border-t-primary"
+              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer rounded-none border-x-0 border-b-0 border-t-2 px-3 data-[state=active]:border-t-(--bufferline-marker)"
               onClick={(event) => { event.currentTarget.blur(); }}
             >
               <div className="flex items-center gap-1">

@@ -299,6 +299,33 @@ fn colour(color: Option<ThemeColor>) -> Option<Rgb> {
     color.and_then(rgb)
 }
 
+// Skip greys and near-neutral body text when an editor theme has a coloured accent.
+// The channel spread only ranks existing colours. It never changes the palette.
+fn chromatic((r, g, b): Rgb) -> bool {
+    r.max(g).max(b) - r.min(g).min(b) >= 32
+}
+
+fn accent_ink(surfaces: &[Rgb], candidates: &[Option<Rgb>], fallback: Rgb) -> Rgb {
+    let colors = candidates.iter().copied().flatten().filter(|color| chromatic(*color));
+    for minimum in [READABLE, VISIBLE] {
+        if let Some(color) = colors.clone().find(|color| {
+            surfaces.iter().all(|surface| contrast(*color, *surface) >= minimum)
+        }) {
+            return color;
+        }
+    }
+    fallback
+}
+
+fn filled(background: Rgb, foregrounds: &[Rgb]) -> Option<Paint> {
+    foregrounds.iter()
+        .map(|&foreground| Paint { background, foreground, reversed: false })
+        .filter(|paint| paint.readable())
+        .max_by(|a, b| {
+            contrast(background, a.foreground()).total_cmp(&contrast(background, b.foreground()))
+        })
+}
+
 fn page(theme: &Theme) -> Option<Paint> {
     let backgrounds: Vec<Rgb> = [
         "ui.background",
@@ -352,17 +379,18 @@ struct Tone {
 fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnostic: &str) -> Tone {
     let page_background = page.background();
     let diagnostic_style = theme.try_get_exact(diagnostic).cloned().unwrap_or_default();
-    let filled = colour(diagnostic_style.background).is_some();
+    let has_fill = colour(diagnostic_style.background).is_some();
     let mut candidates: Vec<Option<Rgb>> = ink_scopes
         .iter()
         .map(|scope| theme.try_get_exact(scope).and_then(|style| colour(style.foreground)))
         .collect();
     candidates.push(colour(diagnostic_style.underline_color));
-    if !filled {
+    if !has_fill {
         candidates.push(colour(diagnostic_style.foreground));
     }
     candidates.push(colour(diagnostic_style.background));
-    let text = ink(VISIBLE, panels, candidates, page.foreground());
+    let fallback = ink(VISIBLE, panels, candidates.iter().copied(), page.foreground());
+    let text = accent_ink(panels, &candidates, fallback);
     let plain = Paint {
         background: page_background,
         foreground: text,
@@ -370,7 +398,7 @@ fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnos
     };
     // Banners hold whole sentences, so their text needs full contrast.
     let surface = choose(
-        filled
+        has_fill
             .then(|| page.patch(&diagnostic_style))
             .into_iter()
             .chain([plain]),
@@ -378,16 +406,11 @@ fn tone(theme: &Theme, page: Paint, panels: &[Rgb], ink_scopes: &[&str], diagnos
         page,
     );
     // A filled badge carries text, so the hue needs a page colour that reads on it.
-    let on_hue = |foreground: Rgb| Paint {
-        background: text,
-        foreground,
-        reversed: false,
+    let fill = if surface.background() != page_background {
+        surface
+    } else {
+        filled(text, &[page_background, page.foreground()]).unwrap_or_else(|| page.inverted())
     };
-    let fill = choose(
-        [surface, on_hue(page_background), on_hue(page.foreground())],
-        Some(page_background),
-        page.inverted(),
-    );
     Tone {
         text,
         surface,
@@ -412,39 +435,83 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     let get = |scope: &str| theme.get(scope);
     let first = |scopes: &[&str]| first_scope(theme, scopes);
 
+    let fg = |scope: &str| theme.try_get_exact(scope).and_then(|style| colour(style.foreground));
+    let bg = |scope: &str| theme.try_get_exact(scope).and_then(|style| colour(style.background));
     let card = choose([page.patch(&first(&["ui.popup", "ui.menu"]))], None, page);
-    let popover = choose([page.patch(&first(&["ui.menu", "ui.popup"]))], None, page);
-    let muted = if contrast(page.foreground(), card.background()) >= READABLE {
-        card.background()
-    } else {
-        background
-    };
+    let popover = choose([page.patch(&first(&["ui.menu", "ui.popup"]))], None, card);
+    let panels = [background, card.background(), popover.background()];
+    let muted = ink(
+        READABLE,
+        &[page.foreground()],
+        [bg("ui.statusline.inactive"), bg("ui.gutter"), Some(card.background())],
+        background,
+    );
+    let quiet_text = [
+        fg("ui.text.inactive"), fg("ui.linenr"), fg("ui.statusline.inactive"),
+        fg("ui.bufferline"), fg("ui.statusline"),
+    ];
     let muted_foreground = ink(
         READABLE,
         &[background, muted, card.background(), popover.background()],
-        [theme
-            .try_get_exact("ui.text.inactive")
-            .and_then(|style| colour(style.foreground))],
+        quiet_text,
         page.foreground(),
     );
 
     let statusline = choose([page.patch(&get("ui.statusline"))], None, page);
+    // A mode may supply just coloured text. Use it as the badge fill instead
+    // of discarding the hue when its background is the status bar itself.
     let mode = |scope: &str| {
-        choose(
-            [statusline.patch(&get(scope))],
-            Some(statusline.background()),
-            statusline.inverted(),
-        )
+        let paint = statusline.patch(&get(scope));
+        if paint.readable() && paint.background() != statusline.background() {
+            return paint;
+        }
+        fg(scope).filter(|color| *color != statusline.background())
+            .and_then(|color| filled(color, &[statusline.background(), background, page.foreground()]))
+            .unwrap_or_else(|| statusline.inverted())
     };
-    // Buttons only need a readable pair; mode badges must also stand out from the bar.
-    let primary = choose(
-        [statusline.patch(&get("ui.statusline.normal"))],
-        None,
-        statusline,
-    );
     let normal = mode("ui.statusline.normal");
     let insert = mode("ui.statusline.insert");
     let select = mode("ui.statusline.select");
+
+    let links = [
+        fg("markup.link.text"), fg("markup.link.url"), fg("ui.text.directory"),
+        fg("ui.text.focus"), fg("ui.bufferline.active"), fg("ui.text.info"), fg("info"),
+    ];
+    let cursor_style = first(&["ui.cursor.primary.normal", "ui.cursor.primary", "ui.cursor"]);
+    let cursor = choose([page.patch(&cursor_style)], Some(background), page.inverted());
+    // Buttons need a visible fill on the page and panels, plus a readable label.
+    // A valid mode badge can still disappear when taken off the status bar.
+    let mode_color = theme.try_get_exact("ui.statusline.normal").map(|_| normal.background());
+    let primary = [mode_color, Some(cursor.background())]
+        .into_iter()
+        .chain(links)
+        .flatten()
+        .filter(|color| {
+            chromatic(*color) && *color != page.foreground()
+                && panels.iter().all(|surface| contrast(*color, *surface) >= VISIBLE)
+        })
+        .find_map(|color| {
+            if Some(color) == mode_color {
+                Some(normal)
+            } else {
+                filled(color, &[background, page.foreground(), statusline.background()])
+            }
+        })
+        .unwrap_or_else(|| choose(
+            [statusline.patch(&get("ui.statusline.normal")), statusline],
+            Some(background),
+            page.inverted(),
+        ));
+    let link_fallback = ink(
+        READABLE,
+        &panels,
+        [Some(primary.background()), fg("ui.text.focus")],
+        page.foreground(),
+    );
+    let primary_text = accent_ink(&panels, &links, link_fallback);
+    let focus_colors = [Some(cursor.background()), Some(primary.background()), Some(primary_text)];
+    let ring_fallback = ink(VISIBLE, &panels, focus_colors, page.foreground());
+    let ring = accent_ink(&panels, &focus_colors, ring_fallback);
 
     let selection_style = first(&["ui.selection.primary", "ui.selection"]);
     let cursorline_style = first(&["ui.cursorline.primary", "ui.cursorline"]);
@@ -454,10 +521,9 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(background),
         page.inverted(),
     );
-    let linenr_selected = ink(
-        VISIBLE,
+    let linenr_selected = accent_ink(
         &[cursorline.background()],
-        [colour(get("ui.linenr.selected").foreground)],
+        &[fg("ui.linenr.selected"), Some(primary_text), Some(ring)],
         cursorline.foreground(),
     );
     let selection = choose(
@@ -465,16 +531,6 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(background),
         page.inverted(),
     );
-    let cursor = choose(
-        [page.patch(&first(&["ui.cursor.primary", "ui.cursor"]))],
-        Some(background),
-        page.inverted(),
-    );
-    let ring = if contrast(cursor.background(), background) >= 3.0 {
-        cursor.background()
-    } else {
-        page.foreground()
-    };
     let accent = choose(
         [
             popover.patch(&menu_selected),
@@ -484,10 +540,34 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(popover.background()),
         popover.inverted(),
     );
+    let sidebar = choose(
+        ["ui.gutter", "ui.bufferline", "ui.statusline.inactive"]
+            .iter()
+            .filter_map(|scope| theme.try_get_exact(scope))
+            .filter(|style| colour(style.background).is_some())
+            .map(|style| page.patch(style)),
+        None,
+        card,
+    );
     let sidebar_selected = choose(
-        [statusline.patch(&selection_style), statusline.patch(&menu_selected)],
-        Some(statusline.background()),
-        statusline.inverted(),
+        theme.try_get_exact("ui.menu.selected")
+            .map(|style| page.patch(style))
+            .into_iter()
+            .chain([selection, accent]),
+        Some(sidebar.background()),
+        sidebar.inverted(),
+    );
+    let sidebar_hover = [cursorline, selection, accent, page, card]
+        .into_iter()
+        .find(|paint| {
+            paint.background() != sidebar.background()
+                && paint.background() != sidebar_selected.background()
+        })
+        .unwrap_or(sidebar_selected);
+    let marker = |surface: Paint| accent_ink(
+        &[surface.background()],
+        &[Some(primary_text), Some(ring), Some(primary.background())],
+        surface.foreground(),
     );
     let tab = choose(
         [
@@ -509,17 +589,20 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         Some(tab.background()),
         tab.inverted(),
     );
-    let panels = [background, card.background(), popover.background()];
-    let primary_text = ink(
+    let guide = colour(theme.style_from_scopes(&["ui.virtual.whitespace", "ui.window"]).foreground)
+        .unwrap_or(cursorline.background());
+    // Keep repeated separators quieter than form controls and keyboard focus.
+    let border = [Some(guide), bg("ui.selection"), bg("ui.selection.primary"), fg("ui.window")]
+        .into_iter()
+        .flatten()
+        .find(|color| panels.iter().all(|panel| (1.4..=3.0).contains(&contrast(*color, *panel))))
+        .unwrap_or(guide);
+    let input = ink(
         VISIBLE,
         &panels,
-        [theme
-            .try_get_exact("ui.text.focus")
-            .and_then(|style| colour(style.foreground))],
+        [Some(guide), fg("ui.window"), Some(muted_foreground)],
         page.foreground(),
     );
-    let border = colour(theme.style_from_scopes(&["ui.virtual.whitespace", "ui.window"]).foreground)
-        .unwrap_or(cursorline.background());
 
     let mut variables = Variables::default();
     variables.pair("--background", "--foreground", page);
@@ -529,25 +612,37 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     variables.pair("--secondary", "--secondary-foreground", cursorline);
     variables.pair("--accent", "--accent-foreground", accent);
     variables.pair("--primary-surface", "--primary-surface-foreground", accent);
-    variables.pair("--sidebar", "--sidebar-foreground", statusline);
+    variables.pair("--sidebar", "--sidebar-foreground", sidebar);
     variables.pair("--sidebar-primary", "--sidebar-primary-foreground", sidebar_selected);
-    variables.pair("--sidebar-accent", "--sidebar-accent-foreground", sidebar_selected);
+    variables.pair("--sidebar-accent", "--sidebar-accent-foreground", sidebar_hover);
+    variables.set("--sidebar-marker", marker(sidebar_selected));
     variables.pair("--statusline", "--statusline-foreground", statusline);
     variables.pair("--statusline-normal", "--statusline-normal-foreground", normal);
     variables.pair("--statusline-insert", "--statusline-insert-foreground", insert);
     variables.pair("--statusline-select", "--statusline-select-foreground", select);
     variables.pair("--cursorline", "--cursorline-foreground", cursorline);
     variables.pair("--selection", "--selection-foreground", selection);
+    variables.set("--selection-marker", marker(selection));
     variables.pair("--cursor", "--cursor-foreground", cursor);
     variables.pair("--bufferline", "--bufferline-foreground", tab);
     variables.pair("--bufferline-active", "--bufferline-active-foreground", tab_active);
+    variables.set("--bufferline-marker", marker(tab_active));
     for (name, ink_scopes, diagnostic) in [
-        ("success", &["diff.plus", "string"][..], "diagnostic.hint"),
+        ("info", &["info", "ui.text.info", "markup.link.text"][..], "diagnostic.info"),
+        ("success", &["diff.plus", "diff.plus.gutter", "string"][..], "diagnostic.hint"),
         ("warning", &["warning"][..], "diagnostic.warning"),
         ("destructive", &["error"][..], "diagnostic.error"),
     ] {
         let tone = tone(theme, page, &panels, ink_scopes, diagnostic);
         variables.set(&format!("--{name}-text"), tone.text);
+        variables.set(
+            &format!("--statusline-{name}-text"),
+            ink(READABLE, &[statusline.background()], [Some(tone.text)], statusline.foreground()),
+        );
+        variables.set(
+            &format!("--{name}-marker"),
+            ink(VISIBLE, &[tone.surface.background()], [Some(tone.text)], tone.surface.foreground()),
+        );
         variables.pair(
             &format!("--{name}-surface"),
             &format!("--{name}-surface-foreground"),
@@ -563,18 +658,19 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         "--sidebar-muted-foreground",
         ink(
             READABLE,
-            &[statusline.background()],
-            [theme
-                .try_get_exact("ui.text.inactive")
-                .and_then(|style| colour(style.foreground))],
-            statusline.foreground(),
+            &[sidebar.background()],
+            quiet_text,
+            sidebar.foreground(),
         ),
     );
     variables.set("--border", border);
-    variables.set("--input", border);
+    variables.set("--input", input);
     variables.set("--sidebar-border", border);
     variables.set("--ring", ring);
-    variables.set("--sidebar-ring", ring);
+    variables.set(
+        "--sidebar-ring",
+        accent_ink(&[sidebar.background()], &focus_colors, sidebar.foreground()),
+    );
     for (name, scopes) in [
         ("keyword", &["keyword"][..]),
         ("string", &["string"][..]),
@@ -674,7 +770,11 @@ mod tests {
         ("--sidebar", "--sidebar-foreground"),
         ("--sidebar", "--sidebar-muted-foreground"),
         ("--sidebar-primary", "--sidebar-primary-foreground"),
+        ("--sidebar-accent", "--sidebar-accent-foreground"),
         ("--statusline", "--statusline-foreground"),
+        ("--statusline", "--statusline-success-text"),
+        ("--statusline", "--statusline-warning-text"),
+        ("--statusline", "--statusline-destructive-text"),
         ("--statusline-normal", "--statusline-normal-foreground"),
         ("--statusline-insert", "--statusline-insert-foreground"),
         ("--statusline-select", "--statusline-select-foreground"),
@@ -688,6 +788,8 @@ mod tests {
         ("--muted", "--foreground"),
         ("--card", "--muted-foreground"),
         ("--popover", "--muted-foreground"),
+        ("--info", "--info-foreground"),
+        ("--info-surface", "--info-surface-foreground"),
         ("--success", "--success-foreground"),
         ("--success-surface", "--success-surface-foreground"),
         ("--warning", "--warning-foreground"),
@@ -698,6 +800,14 @@ mod tests {
 
     /// Coloured state text, which helix shows at lower contrast than plain text.
     const VISIBLE_INKS: &[(&str, &str)] = &[
+        ("--sidebar", "--sidebar-ring"),
+        ("--sidebar-primary", "--sidebar-marker"),
+        ("--selection", "--selection-marker"),
+        ("--bufferline-active", "--bufferline-marker"),
+        ("--info-surface", "--info-marker"),
+        ("--success-surface", "--success-marker"),
+        ("--warning-surface", "--warning-marker"),
+        ("--destructive-surface", "--destructive-marker"),
         ("--cursorline", "--linenr-selected"),
         ("--background", "--primary-text"),
         ("--background", "--success-text"),
@@ -754,6 +864,54 @@ mod tests {
             contrast(color("--ring"), color("--background")) >= 3.0 - 0.05,
             "{name}: focus ring disappears"
         );
+    }
+
+    #[test]
+    fn modus_uses_themes_own_accents_for_actions_focus_and_selection() {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/runtime/themes");
+        let read = |name: &str| -> toml::Value {
+            let source = std::fs::read_to_string(directory.join(format!("{name}.toml"))).unwrap();
+            toml::from_str(&source).unwrap()
+        };
+        for (name, action, focus, selected) in [
+            ("modus_vivendi_deuteranopia", (121, 168, 255), (51, 143, 255), (47, 68, 127)),
+            ("modus_operandi_deuteranopia", (53, 72, 207), (0, 0, 255), (192, 222, 255)),
+        ] {
+            let merged = ux_config::theme::resolve_inheritance(name, &read(name), |parent| {
+                Ok::<_, String>(read(parent))
+            }).unwrap();
+            let theme = ux_config::theme::parse_theme_value(name, &merged).unwrap();
+            let palette = project_theme(&theme).unwrap().variables;
+            assert_visible(name, &palette);
+            assert_eq!(rgb_of(&palette["--primary"]), action);
+            assert_eq!(rgb_of(&palette["--primary-text"]), action);
+            assert_eq!(rgb_of(&palette["--ring"]), focus);
+            assert_eq!(rgb_of(&palette["--sidebar-primary"]), selected);
+            assert_ne!(palette["--sidebar-primary"], palette["--sidebar-accent"]);
+            assert_ne!(palette["--sidebar"], palette["--statusline"]);
+            for panel in ["--background", "--card", "--popover"] {
+                let surface = rgb_of(&palette[panel]);
+                assert!(contrast(action, surface) >= READABLE);
+                assert!(contrast(focus, surface) >= VISIBLE);
+                assert!(contrast(rgb_of(&palette["--input"]), surface) >= VISIBLE);
+            }
+        }
+    }
+
+    #[test]
+    fn neutral_focus_and_faint_links_do_not_hide_a_readable_accent() {
+        let palette = variables("links", r##"
+            "ui.background" = { bg = "#101010" }
+            "ui.text" = "#ffffff"
+            "ui.text.focus" = "#ffffff"
+            "ui.popup" = { bg = "#303030" }
+            "markup.link.text" = "#343450"
+            "markup.link.url" = "#55ccff"
+        "##);
+        assert_visible("links", &palette);
+        for key in ["--primary", "--primary-text", "--ring"] {
+            assert_eq!(rgb_of(&palette[key]), (85, 204, 255), "{key}");
+        }
     }
 
     #[test]

@@ -237,7 +237,7 @@ export default function HomePage() {
                     aria-pressed={active}
                     onMouseEnter={() => prefetchProfileMetadata(session, profile)}
                     onClick={() => void selectProfile(profile)}
-                    className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${active ? "border-ring bg-muted" : "bg-card hover:bg-accent hover:text-accent-foreground"}`}
+                    className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${active ? "border-ring bg-primary-surface text-primary-surface-foreground" : "bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground"}`}
                   >
                     <Database className={`size-4 shrink-0 ${active ? "text-primary-text" : "text-muted-foreground"}`} />
                     <div className="min-w-0 flex-1">
@@ -246,7 +246,7 @@ export default function HomePage() {
                         <p className="truncate text-xs text-muted-foreground">{profile}</p>
                       )}
                     </div>
-                    {active && <Badge variant="secondary" className="shrink-0">{tr("home-active-workspace")}</Badge>}
+                    {active && <Badge className="shrink-0">{tr("home-active-workspace")}</Badge>}
                   </button>
                 );
               })}

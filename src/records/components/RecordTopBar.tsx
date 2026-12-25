@@ -88,7 +88,7 @@ export function RecordViewSwitcher({
             disabled={disabled}
             aria-pressed={active}
             onClick={() => onSelectView(option.value)}
-            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+            className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${active ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
           >
             {option.icon}
             <span>{option.label}</span>
@@ -378,7 +378,7 @@ export function RecordTopBar({
   );
 
   return (
-    <div className={filterEntryActive ? "record-topline flex-wrap gap-y-1.5 border-b bg-card" : "mx-2 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-4"}>
+    <div className={filterEntryActive ? "record-topline flex-wrap gap-y-1.5 border-b bg-card text-card-foreground" : "mx-2 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-4"}>
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && (
         <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-full" onClick={() => onLeaveRecord(-1)}>
           <ArrowLeft />

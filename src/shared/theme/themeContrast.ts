@@ -56,6 +56,7 @@ export function themePalette(source: Palette): Palette {
   alias("--sidebar-muted-foreground", "--sidebar-foreground");
   alias("--sidebar-primary", "--accent");
   alias("--sidebar-primary-foreground", "--accent-foreground");
+  alias("--sidebar-marker", "--sidebar-primary-foreground");
   alias("--sidebar-accent", "--accent");
   alias("--sidebar-accent-foreground", "--accent-foreground");
   alias("--sidebar-border", "--border");
@@ -71,18 +72,22 @@ export function themePalette(source: Palette): Palette {
   alias("--linenr-selected", "--cursorline-foreground");
   alias("--selection", "--accent");
   alias("--selection-foreground", "--accent-foreground");
+  alias("--selection-marker", "--selection-foreground");
   alias("--cursor", "--primary");
   alias("--cursor-foreground", "--primary-foreground");
   alias("--bufferline", "--statusline");
   alias("--bufferline-foreground", "--statusline-foreground");
   alias("--bufferline-active", "--background");
   alias("--bufferline-active-foreground", "--foreground");
-  for (const name of ["success", "warning", "destructive"]) {
+  alias("--bufferline-marker", "--bufferline-active-foreground");
+  for (const name of ["info", "success", "warning", "destructive"]) {
     alias(`--${name}`, "--primary");
     alias(`--${name}-foreground`, "--primary-foreground");
     alias(`--${name}-text`, "--foreground");
     alias(`--${name}-surface`, "--background");
     alias(`--${name}-surface-foreground`, "--foreground");
+    alias(`--${name}-marker`, `--${name}-surface-foreground`);
+    alias(`--statusline-${name}-text`, "--statusline-foreground");
   }
   for (const name of ["keyword", "string", "number", "constant", "function", "variable", "type", "comment", "operator"]) {
     alias(`--syntax-${name}`, name === "comment" ? "--muted-foreground" : "--foreground");

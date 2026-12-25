@@ -35,12 +35,8 @@ h1 > svg {
   flex-shrink: 0;
 }
 
-.toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] {
-  border-inline-start: 3px solid var(--destructive);
-}
-
-.toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] [data-icon] {
-  color: var(--destructive);
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true']:is([data-type="info"], [data-type="success"], [data-type="warning"], [data-type="error"]) {
+  border-inline-start-width: 3px;
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
@@ -219,6 +215,8 @@ h1 > svg {
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-surface: var(--primary-surface);
   --color-primary-surface-foreground: var(--primary-surface-foreground);
+  --color-info-surface: var(--info-surface);
+  --color-info-surface-foreground: var(--info-surface-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -651,6 +649,7 @@ html {
 
 .record-field-row[data-active="true"] .record-field-label {
   color: var(--linenr-selected);
+  font-weight: 600;
 }
 
 .record-field-row[data-line-selected="true"] .record-field-label,
@@ -677,7 +676,7 @@ html {
 }
 
 .record-shell[data-mode="edit"] .record-field-row[data-active="true"] .record-field-value {
-  box-shadow: inset 0 -2px 0 var(--cursorline-foreground);
+  box-shadow: inset 0 -2px 0 var(--linenr-selected);
 }
 
 .record-field-diagnostic {
@@ -886,6 +885,17 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   background: var(--statusline);
   color: var(--statusline-foreground);
   font-size: 0.875rem;
+}
+
+.record-shell[data-desktop-form] .record-bar-status {
+  --muted-foreground: var(--statusline-foreground);
+  --success-text: var(--statusline-success-text);
+  --warning-text: var(--statusline-warning-text);
+  --destructive-text: var(--statusline-destructive-text);
+}
+
+.record-shell[data-desktop-form] .record-bar-notices {
+  color: var(--statusline-warning-text);
 }
 
 .record-shell[data-desktop-form] .record-bar-status:empty {
@@ -1137,18 +1147,61 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   color: var(--selection-foreground);
 }
 
-:where(aside) {
+:where([data-slot="sidebar"]) {
   --ring: var(--sidebar-ring);
   --border: var(--sidebar-border);
+  --muted-foreground: var(--sidebar-muted-foreground);
 }
 
+:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])[data-active="true"] {
+  position: relative;
+  font-weight: 600;
+  --muted-foreground: var(--sidebar-primary-foreground);
+}
+
+:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 20%;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--sidebar-marker);
+}
+
+:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])[data-active="true"] > svg:first-child {
+  color: var(--sidebar-marker);
+}
+
+:where([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]):hover {
+  --muted-foreground: var(--sidebar-accent-foreground);
+}
+
+[data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"][data-state="active"] {
+  font-weight: 600;
+  --muted-foreground: var(--bufferline-active-foreground);
+}
+
+[data-slot="tabs-list"][data-variant="default"]:not(.record-bufferline > *) [data-slot="tabs-trigger"][data-state="active"]::after {
+  content: "";
+  opacity: 1;
+  background: var(--bufferline-marker);
+  width: auto;
+  inset-inline: 0.5rem;
+  top: auto;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+}
+
+.record-row-rail [aria-current="true"],
 .ag-row-selected .ag-cell:first-child {
-  box-shadow: inset 3px 0 0 var(--selection-foreground);
+  box-shadow: inset 3px 0 0 var(--selection-marker);
 }
 
 .ag-row-selected .ag-cell.record-grid-cell-invalid:first-child,
 .ag-row-selected.record-grid-row-error .ag-cell:first-child {
-  box-shadow: inset 3px 0 0 var(--selection-foreground), inset 0 -2px 0 var(--selection-foreground);
+  box-shadow: inset 3px 0 0 var(--selection-marker), inset 0 -2px 0 var(--selection-foreground);
 }
 
 .ag-row-hover:not(.ag-row-selected):not(:focus-within) {
@@ -1177,6 +1230,14 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   --destructive-text: var(--primary-surface-foreground);
 }
 
+:where(.bg-info-surface) {
+  --muted-foreground: var(--info-surface-foreground);
+  --primary-text: var(--info-surface-foreground);
+  --success-text: var(--info-surface-foreground);
+  --warning-text: var(--info-surface-foreground);
+  --destructive-text: var(--info-surface-foreground);
+}
+
 :where(.bg-success-surface) {
   --muted-foreground: var(--success-surface-foreground);
   --primary-text: var(--success-surface-foreground);
@@ -1201,7 +1262,7 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   --destructive-text: var(--destructive-surface-foreground);
 }
 
-:where(.bg-cursorline) {
+:where(.bg-cursorline, [data-slot="table-row"]:hover, [data-slot="table-row"]:has([aria-expanded="true"])) {
   --muted-foreground: var(--cursorline-foreground);
   --primary-text: var(--cursorline-foreground);
   --success-text: var(--cursorline-foreground);
@@ -1209,7 +1270,7 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   --destructive-text: var(--cursorline-foreground);
 }
 
-:where(.bg-selection) {
+:where(.bg-selection, [data-slot="table-row"][data-state="selected"]) {
   --muted-foreground: var(--selection-foreground);
   --primary-text: var(--selection-foreground);
   --success-text: var(--selection-foreground);
@@ -1233,7 +1294,7 @@ body:has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toa
   --destructive-text: var(--secondary-foreground);
 }
 
-:where(.bg-accent),
+:where(.bg-accent, .hover\:bg-accent:hover, .active\:bg-accent:active),
 :where([data-slot="select-item"], [data-slot^="dropdown-menu-"])[data-highlighted],
 :where([data-slot="command-item"])[data-selected="true"],
 :where([data-slot="toggle"])[data-state="on"] {

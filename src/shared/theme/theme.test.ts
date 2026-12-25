@@ -2,8 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { themePalette, paletteIsDark, paletteBackgroundRgb } from "./themeContrast.ts";
-import { applyCachedTheme, applyTheme, loadTheme, themeSwatches } from "./theme.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSource } from "../test/loadSource.ts";
+
+const { themePalette, paletteIsDark, paletteBackgroundRgb } = loadSource("shared/theme/themeContrast.ts") as typeof import("./themeContrast.ts");
+const { applyCachedTheme, applyTheme, loadTheme, themeSwatches } = loadSource("shared/theme/theme.ts") as typeof import("./theme.ts");
+
+test("the sidebar keeps hover, active row, and focus colors separate", () => {
+  const source = {
+    "--background": "0 0% 5%", "--foreground": "0 0% 98%",
+    "--sidebar-accent": "210 30% 20%", "--sidebar-primary": "215 70% 30%",
+    "--sidebar-marker": "210 90% 80%", "--sidebar-ring": "195 100% 65%",
+  };
+  const palette = themePalette(source);
+  for (const [key, value] of Object.entries(source)) assert.equal(palette[key], value);
+  const sidebar = readFileSync(new URL("../ui/sidebar.tsx", import.meta.url), "utf8");
+  assert.match(sidebar, /data-\[active=true\]:bg-sidebar-primary data-\[active=true\]:text-sidebar-primary-foreground/);
+  assert.match(sidebar, /hover:bg-sidebar-accent hover:text-sidebar-accent-foreground/);
+  const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+  assert.match(css, /\[data-slot="sidebar"\]\)\s*\{\s*--ring: var\(--sidebar-ring\)/);
+  assert.match(css, /\[data-active="true"\]::before\s*\{[^}]*background: var\(--sidebar-marker\)/);
+});
+
+test("feedback renders the correct surface, foreground and marker for every tone", () => {
+  const { FeedbackAlert } = loadSource("shared/layout/FeedbackAlert.tsx") as typeof import("../layout/FeedbackAlert");
+  for (const tone of ["info", "success", "warning", "error"] as const) {
+    const role = tone === "error" ? "destructive" : tone;
+    const html = renderToStaticMarkup(createElement(FeedbackAlert, { tone, children: "Message" }));
+    assert.ok(html.includes(`bg-${role}-surface`), html);
+    assert.ok(html.includes(`text-${role}-surface-foreground`), html);
+    assert.ok(html.includes(`--${role}-marker`), html);
+    assert.ok(html.includes("text-inherit"), html);
+    assert.ok(!html.includes("text-muted-foreground"), html);
+  }
+});
 
 test("native window background matches the theme palette", () => {
   for (const [color, expected] of [
@@ -187,9 +220,16 @@ test("switching themes replaces every token and ignores stale asynchronous resol
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: root } });
   try {
-    applyTheme({ "--background": "222 47% 11%", "--foreground": "0 0% 100%", "--syntax-keyword": "300 100% 70%", "--custom-theme-color": "10 50% 50%" });
+    const markers = {
+      "--sidebar-marker": "210 90% 80%", "--selection-marker": "240 60% 75%",
+      "--bufferline-marker": "300 90% 70%", "--info-marker": "195 100% 65%",
+      "--statusline-warning-text": "30 100% 60%",
+    };
+    applyTheme({ "--background": "222 47% 11%", "--foreground": "0 0% 100%", "--syntax-keyword": "300 100% 70%", "--custom-theme-color": "10 50% 50%", ...markers });
+    for (const [key, value] of Object.entries(markers)) assert.equal(properties.get(key), `hsl(${value})`);
     assert.equal(dark, true);
     applyTheme({ "--background": "0 0% 100%", "--foreground": "0 0% 0%" });
+    for (const key of Object.keys(markers)) assert.equal(properties.get(key), "hsl(0 0% 0%)", key);
     const expected = themePalette({ "--background": "0 0% 100%", "--foreground": "0 0% 0%" });
     assert.equal(properties.size, Object.keys(expected).length);
     for (const [name, value] of Object.entries(expected)) assert.equal(properties.get(name), `hsl(${value})`);

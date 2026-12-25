@@ -20,6 +20,13 @@ const feedbackIcons = {
   error: CircleAlert,
 } as const;
 
+const feedbackColors: Record<FeedbackTone, string> = {
+  info: "bg-info-surface text-info-surface-foreground border-s-(--info-marker) [&>svg]:text-(--info-marker)",
+  success: "bg-success-surface text-success-surface-foreground border-s-(--success-marker) [&>svg]:text-(--success-marker)",
+  warning: "bg-warning-surface text-warning-surface-foreground border-s-(--warning-marker) [&>svg]:text-(--warning-marker)",
+  error: "bg-destructive-surface text-destructive-surface-foreground border-s-(--destructive-marker) [&>svg]:text-(--destructive-marker)",
+};
+
 export function FeedbackAlert({
   tone = "info",
   children,
@@ -32,10 +39,10 @@ export function FeedbackAlert({
   return (
     <Alert
       variant={tone === "error" ? "destructive" : "default"}
-      className={cn(tone === "warning" && "border-warning-text bg-warning-surface text-warning-surface-foreground", className)}
+      className={cn("border-s-[3px]", feedbackColors[tone], className)}
     >
       {icon && <Icon aria-hidden />}
-      <AlertDescription className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]", tone === "warning" && "text-warning-surface-foreground", descriptionClassName)}>
+      <AlertDescription className={cn("min-w-0 whitespace-pre-wrap text-inherit [overflow-wrap:anywhere]", descriptionClassName)}>
         {children}
       </AlertDescription>
     </Alert>

@@ -52,7 +52,7 @@ export function RecordCardList({ items, openedId, loading, emptyLabel, countLabe
             <li key={item.key}>
               <button
                 type="button"
-                className="flex min-h-11 w-full min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3 text-left transition-colors active:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[opened=true]:border-ring"
+                className="flex min-h-11 w-full min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3 text-left text-card-foreground transition-colors active:bg-accent active:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring data-[opened=true]:border-ring data-[opened=true]:ring-1 data-[opened=true]:ring-ring"
                 data-opened={item.id !== "" && item.id === openedId ? "true" : undefined}
                 onClick={() => onOpen(item)}
               >

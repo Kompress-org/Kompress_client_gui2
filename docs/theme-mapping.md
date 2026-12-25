@@ -4,11 +4,11 @@ Theme files are the color source. The Rust adapter resolves inheritance and maps
 
 - Content backgrounds/text use `ui.background` and `ui.text`. Missing terminal defaults are resolved from explicit help, popup, status-line, and menu colors. A background-only mode or cursor scope is the last background fallback. A theme without a usable GUI pair is rejected.
 - Popup/menu, status-line, selection, and diagnostic foreground/background values stay paired. A partial style inherits the foreground of its original content context. `reversed` swaps the completed pair, including modifier-only styles.
-- Navigation selection uses the editor selection pair on the content context, not status-line text. This avoids combining unrelated sidebar and selection colors.
-- Muted content surfaces use the card background. Secondary controls may use cursor-line/selection colors, but must use `secondary-foreground` with them. Syntax comment colors are not general UI label colors.
-- GUI borders and input outlines prefer `ui.virtual.whitespace` (including its inherited `ui.virtual` style), then `ui.window`, then the cursor-line/selection surface. Editor window separators can be too dark to distinguish GUI controls.
-- Primary fills and primary text are separate roles. Links/icons use `primary-text`; filled controls use `primary` plus `primary-foreground`.
-- Diagnostic fills use an explicit diagnostic background when supplied. A foreground-only diagnostic uses that color for the fill and its original background for text. Diagnostic panels retain the original surface pair.
+- Navigation uses the gutter, buffer line, inactive status line or card. The current item uses the menu selection or editor selection pair on the content context. Hover prefers a separate cursor-line surface. The active row, tab and record have a marker on their own background.
+- Muted surfaces use the inactive status line, gutter or card when page text remains readable there. Secondary controls use the cursor-line pair. Muted labels draw from inactive text, line numbers and bar labels.
+- Separators prefer a quieter theme color. Input outlines and keyboard focus aim for at least 3:1 contrast on the page, cards and popups.
+- Primary buttons prefer a distinct mode color, then the cursor or a link color. A mode with just colored text can supply the fill. The label must reach 4.5:1 on that fill. Links and icons prefer markup links and directory colors. Keyboard focus can use the normal cursor color independently.
+- Information, success, warning and error messages each have a surface, text and marker. Their text uses a readable pair on the message surface. A separate marker can retain a diagnostic hue when the hue is too faint for body text. The record status bar chooses its text against its own background.
 - Named/indexed terminal colors require the adapter's RGB interpretation because they do not specify RGB values in the theme file.
 
 Components that paint an opaque surface must select its foreground too. Secondary labels on selected/status surfaces inherit that surface's text role. Surface opacity and color mixing are prohibited; overlay/shadow transparency and disabled-state opacity remain presentation effects.
@@ -20,10 +20,10 @@ Incomplete, malformed, or identical core color pairs fail loading instead of rep
 The edited frontend suite is artifact-free:
 
 ```sh
-node --test --experimental-strip-types client-gui2/src/lib/theme.test.ts
+node --test --experimental-strip-types client-gui2/src/shared/theme/theme.test.ts
 ```
 
-The Rust suite exercises the real parser, inheritance resolver, and mapper against every bundled theme. It checks complete, distinct core pairs and that every output color came from the input theme. It also covers Acme diagnostics, terminal defaults, reversed styles, and invalid custom themes.
+The Rust suite exercises the parser, inheritance resolver and mapper against the bundled themes. It checks readable pairs, visible markers and that every output color came from the input theme. The light and dark Modus cases also pin the expected primary, focus and selected sidebar colors.
 
 Run the Rust tests using the existing cached package/features/profile/target configuration only. The test filter is `commands::ux::tests` in package `client-gui2` (library target). This work did not run Cargo because exact artifact reuse was not established.
 

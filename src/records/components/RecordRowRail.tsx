@@ -120,7 +120,7 @@ export function RecordRowRail({
   }, [fetchRows, recordDataRevision]);
 
   return (
-    <aside className="record-row-rail flex min-h-0 flex-col border-r bg-card" aria-label={tr("record-rail-heading")}>
+    <aside className="record-row-rail flex min-h-0 flex-col border-r bg-card text-card-foreground" aria-label={tr("record-rail-heading")}>
       <div className="flex shrink-0 items-center gap-1.5 border-b px-3 py-2">
         <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {tr("record-rail-heading")}
