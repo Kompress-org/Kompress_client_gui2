@@ -179,3 +179,4 @@ wf-deducted = Odpočítaný preddavok
 wf-firm = Firma
 wf-number-label = Číslo faktúry
 wf-admin = Požiadajte správcu o potvrdenie nastavení roka.
+wf-zero-o = Nepodlieha DPH

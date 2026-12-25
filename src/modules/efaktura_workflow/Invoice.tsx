@@ -72,14 +72,14 @@ export function Invoice({ result, data, job, patch, days, ready }: {
       </label>}
       {ready && <table className="w-full text-right tabular-nums">
         <thead className="text-muted-foreground"><tr>{["item", "quantity", "price", "rate", "total"].map(k => <th className="py-2 first:text-left" key={k}>{tr("wf-" + k)}</th>)}</tr></thead>
-        <tbody>{draft.lines.map((l, i) => <tr key={i} className="border-t"><td className="py-2 text-left">{l.name}</td><td>{l.quantity}</td><td>{money(l.price)}</td><td>{l.rate} %</td><td>{money(l.total)}</td></tr>)}</tbody>
+        <tbody>{draft.lines.map((l, i) => <tr key={i} className="border-t"><td className="py-2 text-left">{l.name}</td><td>{l.quantity}</td><td>{money(l.price)}</td><td>{l.rate ? l.rate + " %" : tr("wf-zero-o")}</td><td>{money(l.total)}</td></tr>)}</tbody>
       </table>}
       {result.documents.map(d => <label key={d.id} className="flex items-center gap-2">
         <input type="checkbox" checked={job.deduct.includes(d.id)} onChange={e => patch({ selected: true, deduct: e.target.checked ? [...job.deduct, d.id] : job.deduct.filter(id => id !== d.id) })} />
         {tr("wf-deduct")} {d.number} · {d.year} · {money(d.counted)}
       </label>)}
       {ready && <div className="space-y-2 rounded-lg bg-muted/50 p-4 text-right tabular-nums">
-        {draft.taxes.map((v, i) => <p key={i}>{v.rate} % · {tr("wf-base")} {money(v.base)} · {tr("wf-tax")} {money(v.tax)}</p>)}
+        {draft.taxes.map((v, i) => <p key={i}>{v.rate ? v.rate + " %" : tr("wf-zero-o")} · {tr("wf-base")} {money(v.base)} · {tr("wf-tax")} {money(v.tax)}</p>)}
         <p className="text-lg font-semibold">{tr("wf-payable")} {money(draft.payable)}</p>
       </div>}
       {ready && <details><summary className="cursor-pointer">{tr("wf-all-fields")}</summary><Fields result={result} data={data} /></details>}

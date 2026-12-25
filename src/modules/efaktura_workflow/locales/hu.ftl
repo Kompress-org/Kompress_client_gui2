@@ -179,3 +179,4 @@ wf-deducted = Levont előleg
 wf-firm = Cég
 wf-number-label = Számlaszám
 wf-admin = Kérje meg a rendszergazdát az év beállításainak megerősítésére.
+wf-zero-o = Az áfa hatályán kívül
