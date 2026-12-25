@@ -104,6 +104,7 @@ import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from 
 import { tableCapabilities } from "@/auth/authz";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type RecordMetadata } from "@/records/lib/recordPrefetch";
+import { DrawWhileOpen } from "@/shared/utils/memoParts";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { isTextEntry, registerAndroidBackHandler } from "@/shared/utils/mobileViewport";
 import type { RecordGridMetadata } from "@/records/components/grid/RecordGridView";
@@ -135,7 +136,7 @@ import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from 
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
-import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/components/RecordInspectorPanel";
+import { AccountingToolsSlot, RecordInspectorPanel, type RecordInspectorHandle } from "@/records/components/RecordInspectorPanel";
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
@@ -3829,6 +3830,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           {!desktopForm && fieldDetails}
         </section>
 
+        <AccountingToolsSlot.Fill value={accountingTools}>
+        <DrawWhileOpen open={panelOpen || ledgerFullscreen} on={JSON.stringify([editing, pricing.bindings.length, sidePanelSections])}>
         <RecordInspectorPanel
           profile={profile}
           table={table}
@@ -3839,7 +3842,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           isPhone={isPhone}
           sidePanelRef={sidePanelRef}
           sidePanelSections={sidePanelSections}
-          accountingTools={accountingTools}
           accountingContext={accountingContext}
           accountingTable={accountingTable}
           busy={busy}
@@ -3873,6 +3875,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           onOpenVersion={(target) => openExactRecordNow(target)}
           onOpenRoute={(path) => { void leaveRecord(path); }}
         />
+        </DrawWhileOpen>
+        </AccountingToolsSlot.Fill>
       </div>
 
       {desktopForm && (dataMenu.pins.length > 0 || dataMenuOpen) && (
@@ -3933,6 +3937,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         readOnly={!recordAccess.canUpdate}
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
+      <DrawWhileOpen open={isActive && (noticesOpen || linkPickerOpen || conflictState !== null || currencyNotice !== null)}>
       <RecordModals
         onCopiedFields={openCopies}
         isActive={isActive}
@@ -3969,7 +3974,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
         onDiscardConflict={discardConflict}
         onApplyConflictChoices={applyConflictChoices}
       />
+      </DrawWhileOpen>
       {qrInputConfig.enabled && (
+        <DrawWhileOpen open={qrDialogOpen}>
         <QrScanRecordDialog
           open={qrDialogOpen}
           onOpenChange={setQrDialogOpen}
@@ -3979,6 +3986,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
           qrConfig={qrInputConfig}
           onApplyValues={handleApplyQrValues}
         />
+        </DrawWhileOpen>
       )}
     </div>
   );

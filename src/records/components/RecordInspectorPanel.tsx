@@ -19,6 +19,7 @@ import { Placeholder } from "@/shared/layout/Placeholder";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { createSlot } from "@/shared/utils/memoParts";
 import { usePageMark } from "@/shared/utils/pageMarks";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 
@@ -27,6 +28,9 @@ type InspectorTab = "ledger" | "tools" | "documents" | "history";
 export type RecordInspectorHandle = {
   selectTab: (tab: "ledger" | "documents") => void;
 };
+
+/** The accounting tools stay up to date while the panel is closed. */
+export const AccountingToolsSlot = createSlot();
 
 export type RecordInspectorPanelProps = {
   ref?: Ref<RecordInspectorHandle>;
@@ -38,7 +42,6 @@ export type RecordInspectorPanelProps = {
   isPhone: boolean;
   sidePanelRef: RefObject<HTMLElement | null>;
   sidePanelSections: string;
-  accountingTools: ReactNode;
   accountingContext?: AccountingRecordContext;
   accountingTable?: AccountingTable | null;
   busy: boolean;
@@ -83,7 +86,6 @@ export function RecordInspectorPanel({
   isPhone,
   sidePanelRef,
   sidePanelSections,
-  accountingTools,
   accountingContext,
   accountingTable,
   busy,
@@ -152,7 +154,7 @@ export function RecordInspectorPanel({
   usePageMark("record-ledger", showLedger);
   const toolsContent = (
     <div hidden={!showTools} className={showTools ? "flex flex-col gap-2.5 p-3" : "hidden"}>
-      {accountingTools}
+      <AccountingToolsSlot.Slot />
       {showTools && (
         <>
           <SalesRecordTools

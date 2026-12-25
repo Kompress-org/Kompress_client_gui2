@@ -36,6 +36,7 @@ import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatFieldValue, temporalInputType } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
+import { DrawWhileOpen } from "@/shared/utils/memoParts";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
 import { MiddleEllipsis } from "@/shared/ui/middle-ellipsis";
@@ -936,6 +937,7 @@ export function RecordFieldDetails({
         </div>
       )}
       {/* Phones hide the hint box above; the field's Info button and problem icon open the same details here. */}
+      <DrawWhileOpen open={isActive && !!infoField}>
       <Sheet open={isActive && !!infoField} onOpenChange={(open) => { if (!open) onSetFieldInfo(null); }}>
         <SheetContent
           side="bottom"
@@ -986,6 +988,7 @@ export function RecordFieldDetails({
           )}
         </SheetContent>
       </Sheet>
+      </DrawWhileOpen>
     </>
   );
 }

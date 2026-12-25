@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, Info, Pin, PinOff } from "lucide-react";
 import { toast } from "sonner";
-import { translate as tr } from "@/i18n";
+import { translate as tr, useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
+import { DrawWhileOpen } from "@/shared/utils/memoParts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { isExchangeRateField } from "@/records/lib/computedScripts";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
@@ -575,15 +576,22 @@ export function FieldDetailsPopover({ inStatusBar, getLinkedRow, ...props }: Fie
     setOpen(false);
     onJumpToField(dataKey);
   });
-  return (
-    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) keepFocusRef.current = false; }}>
+  const { language } = useTranslation();
+  const { originalDisplayName } = props.field;
+  const trigger = useMemo(() => (
       <PopoverTrigger asChild>
-        <Button type="button" variant={inStatusBar ? "secondary" : "ghost"} size="xs" className="h-7 shrink-0 px-2 text-sm max-md:h-9" title={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}>
+        <Button type="button" variant={inStatusBar ? "secondary" : "ghost"} size="xs" className="h-7 shrink-0 px-2 text-sm max-md:h-9" title={tr("field-inspector-details-title", { column: originalDisplayName })}>
           <Info className="size-4" />
           {tr(inStatusBar ? "record-field-info" : "field-inspector-details")}
           {inStatusBar && <ChevronDown className="size-3.5 rotate-180" />}
         </Button>
       </PopoverTrigger>
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [inStatusBar, originalDisplayName, language]);
+  return (
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) keepFocusRef.current = false; }}>
+      {trigger}
+      <DrawWhileOpen open={open}>
       <PopoverContent align={inStatusBar ? "start" : "end"} side="top" className="max-h-[min(36rem,75vh)] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto p-3.5 max-md:max-h-[min(36rem,70dvh)] max-md:p-3"
         aria-label={tr("field-inspector-details-title", { column: props.field.originalDisplayName })}
         onCloseAutoFocus={(event) => { if (keepFocusRef.current) event.preventDefault(); }}>
@@ -595,6 +603,7 @@ export function FieldDetailsPopover({ inStatusBar, getLinkedRow, ...props }: Fie
           />
         )}
       </PopoverContent>
+      </DrawWhileOpen>
     </Popover>
   );
 }
