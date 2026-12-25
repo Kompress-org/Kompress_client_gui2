@@ -1,5 +1,6 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
@@ -48,7 +49,16 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
 }
 
 export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor }: RecordTabsProps) {
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    recordBuffers: state.recordBuffers,
+    activeRecordBufferKey: state.activeRecordBufferKey,
+    buffersPending: state.buffersPending > 0,
+    recordTabs: state.recordTabs,
+    activateRecordBuffer: state.activateRecordBuffer,
+    closeRecordBuffer: state.closeRecordBuffer,
+    openKeptRow: state.openKeptRow,
+  })));
   const nav = useNavigate();
   const initialized = useRef(false);
   const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
@@ -58,7 +68,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   const [displayedKey, setDisplayedKey] = useState<string>();
   const shownKey = activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
     ? displayedKey : activeKey;
-  const showEmpty = useDeferredLoading(ws.buffersPending > 0, 150);
+  const showEmpty = useDeferredLoading(ws.buffersPending, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
   const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
@@ -115,18 +125,19 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   }, [routeActive, activeBuffer, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
 
   useEffect(() => {
-    if (!routeActive || initialized.current || ws.buffersPending > 0) return;
+    if (!routeActive || initialized.current || ws.buffersPending) return;
     initialized.current = true;
-    if (ws.recordBuffers.length === 0 && ws.selectedTable) {
-      const profile = ws.selectedProfileForTable || ws.selectedProfile;
-      const remembered = ws.pendingExactRecord ?? ws.lastRecord;
-      if (remembered?.profile === profile && remembered.table === ws.selectedTable) {
-        ws.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
+    const workspace = useWorkspace.getState();
+    if (workspace.recordBuffers.length === 0 && workspace.selectedTable) {
+      const profile = workspace.selectedProfileForTable || workspace.selectedProfile;
+      const remembered = workspace.pendingExactRecord ?? workspace.lastRecord;
+      if (remembered?.profile === profile && remembered.table === workspace.selectedTable) {
+        workspace.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
       } else {
-        ws.openRecordBuffer(profile, ws.selectedTable);
+        workspace.openRecordBuffer(profile, workspace.selectedTable);
       }
     }
-  }, [routeActive, ws]);
+  }, [routeActive, ws.buffersPending]);
 
   useEffect(() => {
     if (!routeActive) setTabsSheetOpen(false);
@@ -140,7 +151,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   }
 
   if (buffers.length === 0) {
-    if (ws.buffersPending > 0 && !showEmpty) return <div className="p-4" />;
+    if (ws.buffersPending && !showEmpty) return <div className="p-4" />;
     return (
       <div className="p-4">
         <PageLayout>

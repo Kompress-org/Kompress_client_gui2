@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -19,7 +20,12 @@ type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number
 /** The page stays mounted while the user is elsewhere; `routeActive` is false then and nothing on it reacts to keys. */
 export default function RecordPage({ routeActive = true, companyUpdates }: { routeActive?: boolean; companyUpdates: CompanyUpdates }) {
   usePageMark("record-shown", routeActive);
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    recordBuffers: state.recordBuffers,
+    activeRecordBufferKey: state.activeRecordBufferKey,
+    buffersPending: state.buffersPending > 0,
+  })));
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
   const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
@@ -87,7 +93,7 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
         next.delete("registry");
         return next;
       }, { replace: true })} />}
-      {!reviewing && noBuffers && ws.buffersPending === 0 && (
+      {!reviewing && noBuffers && !ws.buffersPending && (
         <div className="p-4">
           <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
             <Search />

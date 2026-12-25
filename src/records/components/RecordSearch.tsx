@@ -5,6 +5,7 @@ import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
@@ -90,7 +91,10 @@ type RecordSearchProps = {
 };
 
 export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow, activeFilter, pick }: RecordSearchProps) {
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    openExactRecord: state.openExactRecord,
+    openRecordBuffer: state.openRecordBuffer,
+  })));
   const session = useWorkspaceSession();
   const picking = !!pick;
   const modeRequest = open ? picking ? "data" : requestedMode : null;

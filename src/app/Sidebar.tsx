@@ -36,6 +36,7 @@ import {
   Settings, LogOut, ChevronDown, ChevronRight, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
 import { useEffect, useState, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   canManage,
   canOpenPermissions,
@@ -106,7 +107,10 @@ function PendingCompanies({ count }: { count: number }) {
 }
 
 function NavRow({ item, onNavigate, pendingCompanies = 0 }: { item: NavItem; onNavigate: () => void; pendingCompanies?: number }) {
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedTable: state.selectedTable,
+    selectedProfileForTable: state.selectedProfileForTable,
+  })));
   const nav = useNavigate();
   const location = useLocation();
   const [pathname, search] = item.to.split("?");
@@ -228,7 +232,12 @@ const ROW_ACTION = "w-0 overflow-hidden opacity-0 group-hover/table-row:w-6 grou
 
 function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   const auth = useAuth();
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    selectedTable: state.selectedTable,
+    selectedProfileForTable: state.selectedProfileForTable,
+    openRecordBuffer: state.openRecordBuffer,
+  })));
   const nav = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
@@ -488,7 +497,13 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const auth = useAuth();
   const { setOpenMobile, isMobile } = useSidebar();
   const onClose = () => setOpenMobile(false);
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    clearRecordBuffers: state.clearRecordBuffers,
+    setSelectedProfile: state.setSelectedProfile,
+    setSelectedTable: state.setSelectedTable,
+    setTables: state.setTables,
+  })));
   const nav = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();

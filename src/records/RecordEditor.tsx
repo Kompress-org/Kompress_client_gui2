@@ -21,6 +21,7 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { recordsApi, type SearchField } from "@/records/api";
@@ -217,7 +218,22 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
 function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    recordDataRevision: state.recordDataRevision,
+    schemaRevision: state.schemaRevision,
+    updateRecordBuffer: state.updateRecordBuffer,
+    bumpRecordDataRevision: state.bumpRecordDataRevision,
+    forgetShownRow: state.forgetShownRow,
+    keepRecordRow: state.keepRecordRow,
+    rememberRecord: state.rememberRecord,
+    clearRememberedRecord: state.clearRememberedRecord,
+    releaseRecordRow: state.releaseRecordRow,
+    openExactRecord: state.openExactRecord,
+    openRecordBuffer: state.openRecordBuffer,
+    closeRecordBuffer: state.closeRecordBuffer,
+    switchRecordBuffer: state.switchRecordBuffer,
+  })));
   const session = useWorkspaceSession();
   const auth = useAuth();
   const nav = useNavigate();
