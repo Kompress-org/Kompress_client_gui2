@@ -722,13 +722,16 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (cancelled) return;
       setForm((current) => {
         if (cancelled || !current || current.id !== id || current.fields !== fields) return current;
-        const values = [...current.values];
+        let values = current.values;
         references.forEach((reference, index) => {
           const count = counts?.[index]?.count;
           // A recount keeps the shown count until the new one arrives.
-          values[reference.index] = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          const nextValue = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          if (values[reference.index] === nextValue) return;
+          if (values === current.values) values = [...current.values];
+          values[reference.index] = nextValue;
         });
-        return { ...current, values };
+        return values === current.values ? current : { ...current, values };
       });
     };
     apply();
@@ -1802,7 +1805,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       childReferenceFields: new Set(form.childReferenceFields),
     };
     let written = false;
-    next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
       if (!field || isSuspendedLookupLink(form, index)) continue;
