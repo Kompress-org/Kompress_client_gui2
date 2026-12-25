@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
+import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -21,6 +22,7 @@ export function ReceivedInbox({ profile, channel, disabled }: {
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const receive = !disabled && read && permitsTable(permissions, profile, "e_inbox", "import");
   const [entries, setEntries] = useState<ReceivedDocument[]>([]);
+  const reviews = useReviewNames(profile, "received_invoices", read && entries.some(item => item.record_id));
   const [older, setOlder] = useState("0");
   const [xml, setXml] = useState<string>();
   const [error, setError] = useState("");
@@ -116,6 +118,7 @@ export function ReceivedInbox({ profile, channel, disabled }: {
         {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
           {tr("gui-open-record")} #{item.record_id}
         </Button>}
+        {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
         <Button size="sm" variant="outline" disabled={busy} onClick={() => openXml(item.id)}>{tr("inbox-original")}</Button>
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
         {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
