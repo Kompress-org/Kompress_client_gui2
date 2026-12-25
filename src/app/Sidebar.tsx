@@ -51,6 +51,7 @@ import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocol
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { workspaceTableName, type WorkspaceTable } from "@/workspace/workspaceCache";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
+import { memoEvents } from "@/shared/utils/memoParts";
 
 const primary: NavItem[] = [
   { to: "/home", labelKey: "nav-home", icon: House },
@@ -228,6 +229,61 @@ type SidebarTableEntry = {
 
 // A hidden action takes no width, so the name of the table can use the whole row.
 const ROW_ACTION = "w-0 overflow-hidden opacity-0 group-hover/table-row:w-6 group-hover/table-row:opacity-100 focus-visible:w-6 focus-visible:opacity-100 max-md:w-6 max-md:opacity-100 [@media(pointer:coarse)]:w-6 [@media(pointer:coarse)]:opacity-100";
+
+/** One table of the sidebar. Opening another tab draws only the row left and the row opened again. */
+const SidebarTableRow = memoEvents(function SidebarTableRow({ entry, grouped, column, isActive, pinned, onWarm, onOpen, onTogglePin }: {
+  entry: FinderEntry;
+  grouped: boolean;
+  column?: string;
+  isActive: boolean;
+  pinned: boolean;
+  onWarm: () => void;
+  onOpen: (newRecord: boolean) => void;
+  onTogglePin: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SidebarMenuItem className={`group/table-row flex items-center gap-0.5 ${grouped ? "pl-6 group-data-[collapsible=icon]:pl-0" : ""}`}>
+      <SidebarMenuButton
+        isActive={isActive}
+        tooltip={entry.name}
+        title={entry.name}
+        className={`min-w-0 flex-1 ${column ? "h-auto min-h-8" : ""}`}
+        onMouseEnter={onWarm}
+        onClick={() => onOpen(false)}
+      >
+        <Table2 className={grouped ? "hidden group-data-[collapsible=icon]:block" : ""} />
+        <span className={column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} column={column} /></span>
+      </SidebarMenuButton>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinned ? "text-warning-text" : ROW_ACTION}`}
+        aria-label={t(pinned ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+        title={t(pinned ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
+        aria-pressed={pinned}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTogglePin();
+        }}
+      >
+        <Star className={`size-3.5 ${pinned ? "fill-current" : ""}`} />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
+        aria-label={t("nav-new-record-in-table", { table: entry.name })}
+        title={t("nav-new-record-in-table", { table: entry.name })}
+        onClick={() => onOpen(true)}
+      >
+        <Plus className="size-3.5" />
+      </Button>
+    </SidebarMenuItem>
+  );
+});
 
 function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   const serverId = useAuth((state) => state.serverId);
@@ -420,48 +476,18 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                     );
                   }
                   const { entry } = row.table;
-                  const isActive = onRecordPage && selectedTable === entry.name && selectedProfileForTable === entry.profile;
-                  const pinnedNow = isPinned(entry.name);
                   return (
-                    <SidebarMenuItem key={row.key} className={`group/table-row flex items-center gap-0.5 ${row.grouped ? "pl-6 group-data-[collapsible=icon]:pl-0" : ""}`}>
-                      <SidebarMenuButton
-                        isActive={isActive}
-                        tooltip={entry.name}
-                        title={entry.name}
-                        className={`min-w-0 flex-1 ${row.match.column ? "h-auto min-h-8" : ""}`}
-                        onMouseEnter={() => warmTable(entry)}
-                        onClick={() => void openTable(entry, false)}
-                      >
-                        <Table2 className={row.grouped ? "hidden group-data-[collapsible=icon]:block" : ""} />
-                        <span className={row.match.column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} column={row.match.column} /></span>
-                      </SidebarMenuButton>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${pinnedNow ? "text-warning-text" : ROW_ACTION}`}
-                        aria-label={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
-                        title={t(pinnedNow ? "nav-unpin-table" : "nav-pin-table", { table: entry.name })}
-                        aria-pressed={pinnedNow}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          toggle(entry.name);
-                        }}
-                      >
-                        <Star className={`size-3.5 ${pinnedNow ? "fill-current" : ""}`} />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        className={`shrink-0 text-sidebar-foreground transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground ${ROW_ACTION}`}
-                        aria-label={t("nav-new-record-in-table", { table: entry.name })}
-                        title={t("nav-new-record-in-table", { table: entry.name })}
-                        onClick={() => void openTable(entry, true)}
-                      >
-                        <Plus className="size-3.5" />
-                      </Button>
-                    </SidebarMenuItem>
+                    <SidebarTableRow
+                      key={row.key}
+                      entry={entry}
+                      grouped={row.grouped}
+                      column={row.match.column}
+                      isActive={onRecordPage && selectedTable === entry.name && selectedProfileForTable === entry.profile}
+                      pinned={isPinned(entry.name)}
+                      onWarm={() => warmTable(entry)}
+                      onOpen={(newRecord: boolean) => void openTable(entry, newRecord)}
+                      onTogglePin={() => toggle(entry.name)}
+                    />
                   );
                 })}
                 <SidebarMenuItem>
