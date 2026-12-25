@@ -1,0 +1,182 @@
+import { createContext, useContext } from "react";
+import { ChevronDown, Ellipsis } from "lucide-react";
+import { translate as tr } from "@/i18n";
+import { Button } from "@/shared/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { Input } from "@/shared/ui/input";
+import type { Ask, Reduced, Table, Target, Value } from "../api";
+import { CellEditor } from "./CellEditor";
+import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
+import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable } from "./editing";
+import { Matches } from "./Mapping";
+import { SourceChoice, type SourceSection } from "./Sources";
+import { TablePicker, type Field } from "./tables";
+
+type Scope = {
+  readOnly: boolean;
+  source: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
+  asks: Ask[]; editQuestion: (question: Ask) => void;
+};
+export const Values = createContext<Scope | null>(null);
+export const useValues = () => useContext(Values)!;
+
+type Props = {
+  value: Value; field?: Field; number?: boolean; untyped?: boolean;
+  // A question cannot start from another question.
+  starting?: boolean; onChange: (value: Value) => void;
+};
+
+function ValueMenu({ value, field, starting, onChange }: Props) {
+  const { asks, earlier, source: record } = useValues();
+  const k = value.kind;
+  const source = !k || asSource(value);
+  const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
+    : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
+    : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
+    : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
+  const left = source ? value : { kind: null };
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button size={source ? "icon-sm" : "sm"} variant="ghost" title={title} aria-label={title} className="max-w-full">
+        {source ? <Ellipsis /> : <><span className="truncate">{title}</span><ChevronDown /></>}
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
+      {!source && <DropdownMenuItem onSelect={() => onChange({ kind: null })}>{tr("connect-setup-source-column")}</DropdownMenuItem>}
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Fixed: { kind: { Empty: {} } } } })}>{tr("connect-setup-fixed")}</DropdownMenuItem>
+      {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
+        key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
+      } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
+      {!starting && asks.map(ask => <DropdownMenuItem key={ask.key} onSelect={() => onChange({ kind: { Ask: ask } })}>
+        {tr("connect-setup-reuse", { label: ask.label })}
+      </DropdownMenuItem>)}
+      <DropdownMenuItem disabled={!earlier.length} onSelect={() => onChange({ kind: { Row: "" } })}>{tr("connect-setup-row")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { First: { values: [left, { kind: null }] } }, only_when: [] })}>{tr("connect-setup-first")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Multiply: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-multiply")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Divide: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-divide")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Reduced: {
+        amount: k && "Source" in k ? k.Source : named(blankTable()), via: named(blankTable()), column: named(blankTable()), find: [],
+        label: tr("connect-setup-discount"),
+      } } })}>{tr("connect-setup-reduced")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Lookup: { table: blankTable(), find: [] } } })}>{tr("connect-setup-lookup")}</DropdownMenuItem>
+      {k && !value.only_when?.length && <DropdownMenuItem
+        onSelect={() => onChange({ ...value, only_when: [{ column: named(record), values: [""] }] })}>
+        {tr("connect-setup-value-only-when")}
+      </DropdownMenuItem>}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+export function ValueEditor(props: Props) {
+  const { source, valueConditions } = useValues();
+  const { value, onChange } = props;
+  const only_when = value.only_when ?? [];
+  // Conditions stay with the place until they are removed or move into a calculation.
+  return <>
+    <ValueKind {...props} onChange={next => onChange(only_when.length && !next.only_when ? { ...next, only_when } : next)} />
+    {only_when.length > 0 && <div className="mt-1 space-y-1 text-xs">
+      <p className="text-muted-foreground">{tr("connect-setup-value-only-when")}</p>
+      <Conditions source={source} columns={valueConditions} conditions={only_when}
+        onChange={only_when => onChange({ ...value, only_when })} />
+    </div>}
+  </>;
+}
+
+function ValueKind({ value, field, number, untyped, starting, onChange }: Props) {
+  const { sections, earlier, editQuestion } = useValues();
+  const kind = value.kind;
+  const selected = asSource(value);
+  const needsColumn = !number && !untyped && !field;
+  const menu = <ValueMenu value={value} field={field} starting={starting} onChange={onChange} />;
+  if (!kind || selected) return <>
+    <div className="flex min-w-0 items-center gap-1">
+      <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
+      {menu}
+    </div>
+    {kind && "Child" in kind && <details open={kind.Child.find.length > 0 || undefined} className="text-xs">
+      <summary className="cursor-pointer py-1 text-muted-foreground">{tr("connect-setup-child-filter")}</summary>
+      <Matches table={kind.Child.via.table} childrenOnly find={kind.Child.find}
+        onChange={find => onChange({ kind: { Child: { ...kind.Child, find } } })} />
+    </details>}
+  </>;
+
+  if ("Multiply" in kind || "Divide" in kind) {
+    const operands = "Multiply" in kind ? kind.Multiply : kind.Divide;
+    const set = (next: typeof operands) => onChange({ kind: "Multiply" in kind ? { Multiply: next } : { Divide: next } });
+    return <div className="min-w-0 space-y-1">
+      {menu}
+      <ValueEditor value={operands.left} number starting={starting} onChange={left => set({ ...operands, left })} />
+      <span className="block text-center">{"Multiply" in kind ? "×" : "÷"}</span>
+      <ValueEditor value={operands.right} number starting={starting} onChange={right => set({ ...operands, right })} />
+    </div>;
+  }
+
+  if ("Reduced" in kind) {
+    const { amount, via, column, find, label } = kind.Reduced;
+    const update = (patch: Partial<Reduced>) => onChange({ kind: { Reduced: { ...kind.Reduced, ...patch } } });
+    return <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        {menu}
+        <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal"
+          onClick={() => onChange({ kind: amount.name ? { Source: amount } : null })}>
+          {tr("connect-setup-remove-discount")}
+        </Button>
+      </div>
+      <SourceChoice sections={sections.slice(0, 1)} selected={amount.name ? { column: amount } : undefined}
+        onChange={option => update({ amount: option.column })} />
+      <span className="block text-center">−</span>
+      <SourceChoice sections={sections.filter(section => section.options[0]?.via)} selected={column.name ? { column, via } : undefined}
+        onChange={option => option.via && update({ column: option.column, via: option.via,
+          find: sameTable(option.via.table, via.table) ? find : [] })} />
+      {via.table.name && <Matches table={via.table} childrenOnly find={find} onChange={find => update({ find })} />}
+      <Input className="h-8" aria-label={tr("connect-setup-row-name")} placeholder={tr("connect-setup-row-name")} value={label}
+        onChange={e => update({ label: e.target.value })} />
+    </div>;
+  }
+
+  return <div className="min-w-0 space-y-1 text-sm">
+    {menu}
+    {needsColumn && ("Fixed" in kind || "Ask" in kind) && <p className="text-xs text-muted-foreground">{tr("connect-setup-column")}</p>}
+    {"Fixed" in kind && !needsColumn && <CellEditor field={field} number={number} label={tr("connect-setup-fixed")} value={kind.Fixed}
+      onChange={cell => onChange({ kind: { Fixed: cell ?? { kind: { Empty: {} } } } })} />}
+    {"Ask" in kind && <>
+      <Input className="h-8" aria-label={tr("connect-setup-question")} placeholder={tr("connect-setup-question")}
+        value={kind.Ask.label} onChange={e => editQuestion({ ...kind.Ask, label: e.target.value })} />
+      <Tick label={tr("connect-setup-next")} checked={kind.Ask.suggest_next}
+        onChange={suggest_next => editQuestion({ ...kind.Ask, suggest_next })} />
+      {!kind.Ask.suggest_next && !needsColumn && <Labeled label={tr("connect-setup-initial")}>
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <ValueEditor value={kind.Ask.initial ?? { kind: null }} field={field} number={number} starting
+              onChange={initial => editQuestion({ ...kind.Ask, initial })} />
+          </div>
+          {kind.Ask.initial && <Remove onClick={() => editQuestion({ ...kind.Ask, initial: null })} />}
+        </div>
+      </Labeled>}
+    </>}
+    {"Row" in kind && <Choose label={tr("connect-setup-choose-row")} options={earlier}
+      selected={earlier.find(row => row.key === kind.Row)} text={row => row.label || row.table.name}
+      onChange={row => onChange({ kind: { Row: row.key } })} />}
+    {"First" in kind && <>
+      {kind.First.values.map((item, i) => <div key={i} className="flex items-start">
+        <div className="min-w-0 flex-1">
+          <ValueEditor value={item} field={field} number={number} untyped={untyped} starting={starting}
+            onChange={next => onChange({ kind: { First: { values: replace(kind.First.values, i, next) } } })} />
+        </div>
+        <Remove onClick={() => {
+          const values = kind.First.values.filter((_, n) => n !== i);
+          onChange(values.length === 1 ? { ...values[0], only_when: [...(value.only_when ?? []), ...(values[0].only_when ?? [])] }
+            : { kind: { First: { values } } });
+        }} />
+      </div>)}
+      <Add label={tr("connect-setup-more-values")}
+        onClick={() => onChange({ kind: { First: { values: [...kind.First.values, { kind: null }] } } })} />
+    </>}
+    {"Lookup" in kind && <>
+      <TablePicker label={tr("connect-setup-lookup")} table={kind.Lookup.table}
+        onPick={table => onChange({ kind: { Lookup: { table, find: [] } } })} />
+      {kind.Lookup.table.name && <Matches table={kind.Lookup.table} find={kind.Lookup.find}
+        onChange={find => onChange({ kind: { Lookup: { ...kind.Lookup, find } } })} />}
+    </>}
+  </div>;
+}

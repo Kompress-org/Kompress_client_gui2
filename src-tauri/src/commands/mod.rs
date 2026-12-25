@@ -25,6 +25,7 @@ pub mod logic;
 pub mod permissions;
 pub mod posting_templates;
 pub mod xml;
+pub mod connect_tables;
 pub mod einvoicing;
 pub mod legal_archive;
 pub mod pricing;

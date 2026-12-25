@@ -14,6 +14,7 @@ import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface,
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
 import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
+import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -484,6 +485,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     : dirty;
   const duplicateReview = useDuplicateReview(profile, isActive && viewMode !== "grid" && !!form?.duplicateSource);
   const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
+  const reviews = useReviewNames(profile, table, isActive && !!actionId && !filterEntry);
   const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
@@ -3479,6 +3481,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
         <section className="record-fields-pane">
           {desktopForm && topBar}
           {desktopForm && deliveryNotice}
+          {!!reviews.length && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
+            <ReviewButtons names={reviews} source={actionId} disabled={busy} onOpen={leaveRecord} />
+          </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
           <div className="record-fields-scroll">
