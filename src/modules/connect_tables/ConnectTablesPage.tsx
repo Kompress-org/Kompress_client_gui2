@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { ArrowLeftRight, FileText, Settings2 } from "lucide-react";
 import { translate as tr, useTranslation } from "@/i18n";
 import { moduleScope } from "@/modules/shared/modules";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { PageHeader } from "@/shared/layout/PageHeader";
-import { PageLayout } from "@/shared/layout/PageLayout";
-import { Button } from "@/shared/ui/button";
+import { PageHeaderRow, PageLayout } from "@/shared/layout/PageLayout";
+import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
@@ -20,15 +21,20 @@ export default function ConnectTablesPage() {
     if (next !== setup && await confirmDiscardUnsavedChanges()) setSetup(next);
   }
   return <PageLayout>
-    <PageHeader title={tr("connect-title")} />
+    <PageHeaderRow>
+      <PageHeader title={tr("connect-title")} icon={<ArrowLeftRight />} />
+      {profile && !moduleUnavailable(modules, "connect_tables") && <Tabs value={setup ? "setup" : "review"}
+        onValueChange={value => switchTab(value === "setup")}>
+        <TabsList aria-label={tr("connect-title")} className="max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
+          <TabsTrigger value="review"><FileText />{tr("connect-review-tab")}</TabsTrigger>
+          <TabsTrigger value="setup"><Settings2 />{tr("connect-setup-tab")}</TabsTrigger>
+        </TabsList>
+      </Tabs>}
+    </PageHeaderRow>
     {profile && <ModuleNotice state={modules} module="connect_tables" />}
     {!profile && <p>{tr("modules-choose-profile")}</p>}
-    {profile && !moduleUnavailable(modules, "connect_tables") && <>
-      <div className="flex gap-2">
-        <Button size="sm" variant={setup ? "outline" : "default"} aria-pressed={!setup} onClick={() => switchTab(false)}>{tr("connect-review-tab")}</Button>
-        <Button size="sm" variant={setup ? "default" : "outline"} aria-pressed={setup} onClick={() => switchTab(true)}>{tr("connect-setup-tab")}</Button>
-      </div>
-      {setup ? <SetupPanel key={profile} profile={profile} /> : <ReviewPanel key={profile} profile={profile} />}
-    </>}
+    {profile && !moduleUnavailable(modules, "connect_tables") && (setup
+      ? <SetupPanel key={profile} profile={profile} />
+      : <ReviewPanel key={profile} profile={profile} onSetup={() => switchTab(true)} />)}
   </PageLayout>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -11,21 +11,23 @@ import type { Connection } from "../api";
 import { RecordButton } from "./RecordButton";
 import { ReviewDocument } from "./ReviewDocument";
 import { useConnections } from "./useConnections";
-import { useDocuments } from "./useDocuments";
+import { useDocuments, type Receipt } from "./useDocuments";
 import { rowLabel } from "./values";
 
-export function ReviewPanel({ profile }: { profile: string }) {
+export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: () => void }) {
   const { connections, error, retry } = useConnections(profile);
   const [params, setParams] = useSearchParams();
   if (error) return <ErrorAlert>{error}<Button size="sm" onClick={retry}>{tr("common-retry")}</Button></ErrorAlert>;
   if (!connections) return <LoadingStatus label={tr("common-loading")} />;
-  if (!connections.length) return <FeedbackAlert>{tr("connect-review-no-connections")}</FeedbackAlert>;
+  if (!connections.length) return <FeedbackAlert>{tr("connect-review-no-connections")}
+    <Button size="sm" variant="outline" onClick={onSetup}>{tr("connect-setup-tab")}</Button>
+  </FeedbackAlert>;
 
   const name = params.get("connection") ?? connections[0].name;
   const connection = connections.find(item => item.name === name);
   const source = Number(params.get("source"));
   return <section className="grid min-w-0 gap-4 text-sm [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-center gap-2">
+    {connections.length > 1 && (!source || !connection) && <div className="flex flex-wrap items-center gap-2">
       <span>{tr("connect-review-connection")}</span>
       <Select value={connection?.name ?? ""} onValueChange={connection => setParams({ connection })}>
         <SelectTrigger aria-label={tr("connect-review-connection")} className="min-w-0 max-w-full">
@@ -33,7 +35,7 @@ export function ReviewPanel({ profile }: { profile: string }) {
         </SelectTrigger>
         <SelectContent>{connections.map(item => <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>)}</SelectContent>
       </Select>
-    </div>
+    </div>}
     {connection ? <Documents key={connection.name} profile={profile} connection={connection}
       source={Number.isSafeInteger(source) && source > 0 ? source : 0} />
       : <ErrorAlert>{tr("connect-review-unavailable")}</ErrorAlert>}
@@ -48,27 +50,40 @@ function Documents({ profile, connection, source }: { profile: string; connectio
     if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView();
   }, [source, page]);
 
-  return <div ref={top} className="grid min-w-0 gap-3">
+  const written = new Map<number, Receipt["rows"]>();
+  for (const row of receipt?.rows ?? []) {
+    if (!written.has(row.table.id)) written.set(row.table.id, []);
+    written.get(row.table.id)!.push(row);
+  }
+  return <div ref={top} className="@container grid min-w-0 gap-3">
     {receipt && <FeedbackAlert tone="success" descriptionClassName="gap-2">
       <div className="flex w-full items-center justify-between gap-2">
         <strong className="text-foreground">{tr("connect-review-saved", { document: rowLabel(receipt.display, receipt.source) })}</strong>
         <Button size="icon-xs" variant="ghost" aria-label={tr("connect-review-dismiss")} onClick={dismiss}><X /></Button>
       </div>
-      <ol className="max-h-40 min-w-0 max-w-full list-decimal overflow-auto pl-6">
-        {receipt.rows.map(({ table, row, created }, index) => <li key={index}>
-          <RecordButton profile={profile} table={table} row={row}
-            label={tr(created ? "connect-review-created" : "connect-review-updated", { table: table.name })} />
-        </li>)}
-      </ol>
+      <div className="max-h-48 w-full divide-y overflow-auto">
+        {Array.from(written, ([id, rows]) => {
+          const table = rows[0].table;
+          const created = rows.filter(row => row.created).length;
+          return <div key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1">
+            <strong className="min-w-0 flex-[1_1_10rem] font-medium text-foreground">{table.name}</strong>
+            <span className="tabular-nums">{tr("connect-review-written", { created, updated: rows.length - created })}</span>
+            {rows.length === 1 ? <RecordButton profile={profile} table={table} row={rows[0].row} label={tr("gui-open")} />
+              : <details className="min-w-0"><summary className="cursor-pointer py-1 text-primary-text">{tr("gui-open")} ({rows.length})</summary>
+                <ol className="list-decimal pl-6">
+                  {rows.map((entry, index) => <li key={index}><RecordButton profile={profile} table={table} row={entry.row}
+                    label={tr(entry.created ? "connect-review-created" : "connect-review-updated", { table: table.name })} /></li>)}
+                </ol>
+              </details>}
+          </div>;
+        })}
+      </div>
     </FeedbackAlert>}
-    {source ? <>
-      <Button className="justify-self-start" variant="outline" size="sm" onClick={back}>
-        <ArrowLeft />{tr("connect-review-documents")}
-      </Button>
-      <ReviewDocument key={source} profile={profile} connection={connection} source={source} onAllowed={allowed} />
-    </> : <>
+    {source ? <ReviewDocument key={source} profile={profile} connection={connection} source={source}
+      onAllowed={allowed} back={back} next={!!receipt} /> : <>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="mr-auto text-base font-semibold">{tr(all ? "connect-review-documents" : "connect-review-waiting")}</h2>
+        <h2 className="mr-auto text-lg font-semibold">{tr(all ? "connect-review-documents" : "connect-review-waiting")}</h2>
+        <span className="text-muted-foreground">{connection.name} → {profile}</span>
         <label className="flex items-center gap-2">
           <Switch checked={all} onCheckedChange={showAll} />
           {tr("connect-review-all")}
@@ -76,17 +91,24 @@ function Documents({ profile, connection, source }: { profile: string; connectio
         <Button variant="outline" size="sm" onClick={refresh}><RefreshCw />{tr("gui-refresh")}</Button>
       </div>
       {error ? <ErrorAlert>{error}</ErrorAlert> : !page ? <LoadingStatus label={tr("common-loading")} />
-        : !page.sources.length ? <p className="text-muted-foreground">{tr(all ? "connect-review-empty" : "connect-review-none-waiting")}</p>
+        : !page.sources.length ? <FeedbackAlert>{tr(all ? "connect-review-empty" : "connect-review-none-waiting")}</FeedbackAlert>
         : <ul className="min-w-0 divide-y rounded-lg border">
-          {page.sources.map(item => <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="font-medium"><bdi>{rowLabel(item.display, item.id)}</bdi></p>
-              <p className="text-muted-foreground">{tr("connect-review-count", { linked: item.linked, total: item.rows, omitted: item.left_out })}</p>
+          <li className="hidden grid-cols-[1fr_9rem_8rem_15rem] gap-3 rounded-t-lg bg-muted px-4 py-2 font-medium text-foreground @3xl:grid">
+            <span>{tr("connect-review-document")}</span>
+            <span className="text-right">{tr("connect-review-linked")}</span>
+            <span className="text-right">{tr("connect-review-omitted")}</span>
+          </li>
+          {page.sources.map(item => <li key={item.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-cursorline hover:text-cursorline-foreground @3xl:grid-cols-[1fr_9rem_8rem_15rem]">
+            <p className="col-span-2 font-medium @3xl:col-span-1"><bdi>{rowLabel(item.display, item.id)}</bdi></p>
+            <span className="tabular-nums @3xl:text-right"><span className="text-muted-foreground @3xl:hidden">{tr("connect-review-linked")} </span>
+              {tr("connect-review-shared", { part: item.linked, total: item.rows })}</span>
+            <span className="col-start-1 tabular-nums @3xl:col-auto @3xl:text-right"><span className="text-muted-foreground @3xl:hidden">{tr("connect-review-omitted")} </span>{item.left_out}</span>
+            <div className="col-start-2 row-span-2 row-start-2 max-w-48 justify-self-end text-right @3xl:col-auto @3xl:row-auto @3xl:max-w-full">
+              {item.taken_by ? <span className="text-muted-foreground">{tr("connect-review-taken-by", { year: item.taken_by })}</span>
+                : <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => open(item.id)}>
+                  {tr(item.linked + item.left_out === item.rows ? "gui-open" : "connect-review-open")}<ChevronRight />
+                </Button>}
             </div>
-            {item.taken_by ? <span>{tr("connect-review-taken-by", { year: item.taken_by })}</span>
-              : <Button size="sm" variant="outline" onClick={() => open(item.id)}>
-                {tr("connect-review-open")}<ChevronRight />
-              </Button>}
           </li>)}
         </ul>}
       {(hasNewer || !!page?.next_before) && <div className="flex flex-wrap justify-between gap-2">

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
+import { tablesApi } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { Choice, connectApi, type Answer, type Connection, type Review, type ReviewRequest, type ReviewRow } from "../api";
+import { fieldsOf, type Field } from "../setup/tables";
+import { CellState, Choice, connectApi, type Answer, type Connection, type Review, type ReviewRequest, type ReviewRow, type Table } from "../api";
 import { answerFor, withAnswer } from "./answers";
 import type { Receipt } from "./useDocuments";
 
@@ -21,6 +23,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
   const session = useWorkspaceSession();
   const [request, setRequest] = useState<ReviewRequest>({ profile, connection: connection.name, source, answers: [] });
   const [shown, setShown] = useState<{ request: ReviewRequest; review: Review; definition: Connection }>();
+  const fields = useRef(new Map<number, Field[]>());
   const definition = useRef<Connection | null>(connection);
   const [previewError, setPreviewError] = useState("");
   const [writeError, setWriteError] = useState("");
@@ -42,8 +45,22 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
         if (!active) return;
         const latest = connections.find(item => item.name === request.connection);
         if (!latest || !coversReview(latest, review)) throw new Error(tr("connect-review-unavailable"));
+        fields.current.clear();
         definition.current = latest;
       }
+      // Empty cells and links to other new rows have no value to infer a type from.
+      const tables = new Map<number, Table>();
+      for (const row of review.rows) {
+        for (const target of row.targets) {
+          const table = target.cells.find(cell => cell.state === CellState.New)?.column.table;
+          if (table && !fields.current.has(table.id)) tables.set(table.id, table);
+        }
+      }
+      await Promise.all([...tables.values()].map(async table => {
+        const structure = await tablesApi.getTableStructure(table.global ? "global" : profile, table.name);
+        if (active) fields.current.set(table.id, fieldsOf(table, structure.columns));
+      }));
+      if (!active) return;
       setShown({ request, review, definition: definition.current });
     }).catch(cause => {
       if (active) setPreviewError(translateError(cause));
@@ -102,10 +119,14 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
       group: row.group, source_row: row.source_row, choice: Choice.Unspecified,
       main_rows: [], rows: {}, create: [], inputs: {}, accepted: [],
     };
-    return { row, group, answer };
+    const missing = row.targets.find(t => t.needs_choice);
+    const column = row.targets.flatMap(t => t.cells).find(c => c.missing);
+    const label = missing && group.targets.find(t => t.key === missing.key);
+    const problem = label?.label || label?.table.name || row.questions.find(q => q.missing)?.label || column?.column.name;
+    return { row, group, answer, problem };
   }) ?? [];
 
   const undo = shown && shown.request.answers !== request.answers ? () => setRequest({ ...shown.request }) : undefined;
-  const missing = lines.some(({ row }) => row.questions.some(q => q.missing) || row.targets.some(t => t.needs_choice));
-  return { review, lines, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
+  const missing = lines.filter(line => line.problem);
+  return { review, lines, fields: fields.current, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
 }

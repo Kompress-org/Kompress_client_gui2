@@ -36,7 +36,7 @@ type RawColumn = {
 
 type Entry = FinderEntry & { ref: Table; fields: Field[]; display: string[] };
 
-function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
+export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
   return columns.filter(c => !c.child_reference && !SYSTEM_COLUMNS.has(c.name) && !c.name.startsWith("__")).map(c => ({
     column: { table, id: c.column_id ?? 0, name: c.name }, link: c.link_target ?? undefined,
     readOnly: !!c.read_only || !!c.linked_value && !c.linked_value.overridable,
