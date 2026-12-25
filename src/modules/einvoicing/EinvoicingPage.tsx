@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -19,7 +19,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { DeliveryStatus, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, DraftKind, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
@@ -66,6 +66,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
+  const draftKeys = useRef(new Map<string, string>());
+  const creatingDraft = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -74,6 +77,23 @@ function EinvoicingScope({ profile }: { profile: string }) {
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { if (alive.current) setBusy(false); }
   }
+  async function createDraft(delivery: Delivery, kind: DraftKind) {
+    if (creatingDraft.current) return;
+    creatingDraft.current = true;
+    try {
+      const key = JSON.stringify([delivery.id, kind]);
+      const operation = draftKeys.current.get(key) ?? crypto.randomUUID();
+      draftKeys.current.set(key, operation);
+      const draft = await einvoicingApi.createDraft(profile, delivery.id, kind, operation);
+      if (!alive.current) return;
+      if (!useWorkspace.getState().openExactRecord(profile, "einvoices", draft.record_id)) {
+        throw new Error(tr("msg-cannot-open-the-selected-record"));
+      }
+      draftKeys.current.delete(key);
+      navigate("/record?view=form");
+    } finally { creatingDraft.current = false; }
+  }
+
   async function load(preferredChannel?: string, current?: () => boolean) {
     const [presets, formats, mappings, channels, providers] = await Promise.all([einvoicingApi.einvoicingPresets(), einvoicingApi.einvoicingFormats(), einvoicingApi.xmlMappings(profile), einvoicingApi.einvoicingChannels(profile), einvoicingApi.einvoicingProviders()]);
     if (!alive.current || (current && !current())) return;
@@ -283,6 +303,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
           <DeliveryResult delivery={delivery} />
+          {delivery.draft_kinds.map(kind => <Button key={kind} size="sm" variant="outline" disabled={busy}
+            onClick={() => run(() => createDraft(delivery, kind))}>
+            {tr(kind === DraftKind.CreditNote ? "einvoicing-new-credit" : "einvoicing-new-correction")}
+          </Button>)}
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           {delivery.response && (delivery.tracking
             ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>

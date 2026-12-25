@@ -176,6 +176,26 @@ pub async fn einvoicing_test_channel(
 }
 
 #[tauri::command]
+pub async fn einvoicing_create_draft(
+    state: State<'_, AppState>,
+    profile_name: String,
+    delivery_id: String,
+    kind: i32,
+    operation_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::CreateInvoiceDraftRequest {
+        profile_name,
+        delivery_id: positive_id(&delivery_id)?,
+        kind,
+        operation_id,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.create_invoice_draft(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_receive(
     state: State<'_, AppState>,
     payload: api::ReceiveDocumentsRequest,
