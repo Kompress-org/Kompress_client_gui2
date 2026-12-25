@@ -6,35 +6,44 @@ import { translateError } from "@/i18n";
 import { PricingChoiceKind, PricingOutcome, type PricePreview, type PricingBinding, type PricingDecision, type PricingSetup } from "@/modules/pricing/lib/pricing";
 import { priceColumn, pricingChoicesForSave, pricingInputKey, pricingInputs, validSelectedPrice, type PricingRow, type PricingDraft, type SelectedPrice } from "@/modules/pricing/lib/pricingState";
 
+const EMPTY_BINDINGS: PricingBinding[] = [];
+const EMPTY_PREVIEWS: PricePreview[] = [];
+const EMPTY_HISTORY: PricingDecision[] = [];
+const EMPTY_SELECTED: Record<string, SelectedPrice> = {};
+const EMPTY_REASONS: Record<string, string> = {};
+
 export function useRecordPricing({ profile, table, recordId, revision, row, baseline, editing, enabled, onAmount, initialDraft }: {
   profile: string; table: string; recordId: string; revision: string | null; row: PricingRow; baseline: PricingRow;
   editing: boolean; enabled: boolean; onAmount: (column: string, amount: string) => void;
   initialDraft?: PricingDraft;
 }) {
-  const auth = useAuth();
-  const connection = useConnection();
-  const scope = JSON.stringify([auth.serverId, auth.userId, connection.endpoint, connection.status, profile, table, enabled]);
-  const recordKey = JSON.stringify([scope, recordId, revision]);
+  const serverId = useAuth((state) => state.serverId);
+  const userId = useAuth((state) => state.userId);
+  const endpoint = useConnection((state) => state.endpoint);
+  const status = useConnection((state) => state.status);
+  const scope = enabled ? JSON.stringify([serverId, userId, endpoint, status, profile, table, enabled]) : "";
+  const recordKey = enabled ? JSON.stringify([scope, recordId, revision]) : "";
   const [setupState, setSetup] = useState<{ scope: string; value: PricingSetup | null; error: string }>({ scope: "", value: null, error: "" });
   const [refresh, setRefresh] = useState(0);
-  const [previewState, setPreview] = useState<{ key: string; prices: PricePreview[]; error: string }>({ key: "", prices: [], error: "" });
-  const [history, setHistory] = useState<{ key: string; decisions: PricingDecision[]; more: boolean; error: string }>({ key: "", decisions: [], more: false, error: "" });
+  const [previewState, setPreview] = useState<{ key: string; prices: PricePreview[]; error: string }>({ key: "", prices: EMPTY_PREVIEWS, error: "" });
+  const [history, setHistory] = useState<{ key: string; decisions: PricingDecision[]; more: boolean; error: string }>({ key: "", decisions: EMPTY_HISTORY, more: false, error: "" });
   const [historyBusy, setHistoryBusy] = useState(false);
   const historySequence = useRef(0);
   const [draft, setDraft] = useState<{ key: string; selected: Record<string, SelectedPrice>; reasons: Record<string, string> }>(() => ({ key: recordKey,
-    selected: initialDraft?.selected ?? {}, reasons: initialDraft?.reasons ?? {} }));
-  const setup = setupState.scope === scope ? setupState.value : null;
-  const bindings = setup?.bindings ?? [];
-  const inputs = Object.assign({}, ...bindings.map((binding) => pricingInputs(binding, row))) as PricingRow;
-  const previewKey = JSON.stringify([recordKey, bindings.map((binding) => pricingInputKey(binding, row)), editing, refresh]);
+    selected: initialDraft?.selected ?? EMPTY_SELECTED, reasons: initialDraft?.reasons ?? EMPTY_REASONS }));
+  const setup = enabled && setupState.scope === scope ? setupState.value : null;
+  const bindings = setup?.bindings ?? EMPTY_BINDINGS;
+  const previewActive = enabled && editing && bindings.length > 0;
+  const inputs = previewActive ? (Object.assign({}, ...bindings.map((binding) => pricingInputs(binding, row))) as PricingRow) : row;
+  const previewKey = previewActive ? JSON.stringify([recordKey, bindings.map((binding) => pricingInputKey(binding, row)), editing, refresh]) : "";
   const current = useRef({ scope, recordKey, previewKey });
   current.current = { scope, recordKey, previewKey };
-  const selected = draft.key === recordKey ? draft.selected : {};
-  const reasons = draft.key === recordKey ? draft.reasons : {};
-  const previews = previewState.key === previewKey ? previewState.prices : [];
-  const previewError = previewState.key === previewKey ? previewState.error : "";
+  const selected = enabled && draft.key === recordKey ? draft.selected : EMPTY_SELECTED;
+  const reasons = enabled && draft.key === recordKey ? draft.reasons : EMPTY_REASONS;
+  const previews = previewActive && previewState.key === previewKey ? previewState.prices : EMPTY_PREVIEWS;
+  const previewError = previewActive && previewState.key === previewKey ? previewState.error : "";
   const setupLoading = enabled && setupState.scope !== scope;
-  const previewLoading = enabled && editing && bindings.length > 0 && previewState.key !== previewKey;
+  const previewLoading = previewActive && previewState.key !== previewKey;
 
   useEffect(() => {
     if (!enabled || !profile || !table) return;
@@ -102,9 +111,9 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
 
   return {
     bindings, enabled: !!setup?.enabled, setupLoading, previewLoading, previews,
-    setupError: setupState.scope === scope ? setupState.error : "", previewError,
-    history: history.key === recordKey ? history.decisions : [], historyError: history.key === recordKey ? history.error : "",
-    historyMore: history.key === recordKey && history.more, historyBusy, loadMoreHistory,
+    setupError: enabled && setupState.scope === scope ? setupState.error : "", previewError,
+    history: enabled && history.key === recordKey ? history.decisions : EMPTY_HISTORY, historyError: enabled && history.key === recordKey ? history.error : "",
+    historyMore: enabled && history.key === recordKey && history.more, historyBusy, loadMoreHistory,
     selected, reasons, choose, refresh: () => setRefresh((value) => value + 1),
     draft: { selected, reasons } as PricingDraft,
     reset: () => setDraft({ key: recordKey, selected: {}, reasons: {} }),

@@ -146,42 +146,48 @@ export function RecordInspectorPanel({
     if (editing && pricing.bindings.length > 0) setActiveTab("tools");
   }, [editing, pricing.bindings.length]);
 
+  const showTools = panelOpen && effectiveTab === "tools";
+  const showLedger = tableHasLedger && ((panelOpen && effectiveTab === "ledger") || ledgerFullscreen);
   const toolsContent = (
-    <div hidden={effectiveTab !== "tools"} className={effectiveTab === "tools" ? "flex flex-col gap-2.5 p-3" : "hidden"}>
+    <div hidden={!showTools} className={showTools ? "flex flex-col gap-2.5 p-3" : "hidden"}>
       {accountingTools}
-      <SalesRecordTools
-        form={form}
-        disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
-        onBusyChange={onSalesBusyChange}
-        onReload={onSalesReload}
-      />
-      {accountingTable?.kind === "posting" && !viewingSavedVersion && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <PostingTemplateDialog
-            profile={profile}
-            table={table}
-            disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
-            onApplied={onPostingApplied}
+      {showTools && (
+        <>
+          <SalesRecordTools
+            form={form}
+            disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
+            onBusyChange={onSalesBusyChange}
+            onReload={onSalesReload}
           />
-        </div>
+          {accountingTable?.kind === "posting" && !viewingSavedVersion && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <PostingTemplateDialog
+                profile={profile}
+                table={table}
+                disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
+                onApplied={onPostingApplied}
+              />
+            </div>
+          )}
+          {pricing.bindings.map((binding) => {
+            const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
+            return priceField && (
+              <PriceFieldTools
+                key={binding.id}
+                label={pricing.bindings.length > 1 ? priceField.def.originalDisplayName : undefined}
+                pricing={pricing}
+                binding={binding}
+                row={pricingRow}
+                baseline={pricingBaseline}
+                existing={!!form.id}
+                editing={editing && !viewingSavedVersion}
+                disabled={busy || priceField.def.isComputed || priceField.filterLocked}
+              />
+            );
+          })}
+          {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
+        </>
       )}
-      {pricing.bindings.map((binding) => {
-        const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
-        return priceField && (
-          <PriceFieldTools
-            key={binding.id}
-            label={pricing.bindings.length > 1 ? priceField.def.originalDisplayName : undefined}
-            pricing={pricing}
-            binding={binding}
-            row={pricingRow}
-            baseline={pricingBaseline}
-            existing={!!form.id}
-            editing={editing && !viewingSavedVersion}
-            disabled={busy || priceField.def.isComputed || priceField.filterLocked}
-          />
-        );
-      })}
-      {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
     </div>
   );
 
@@ -218,9 +224,8 @@ export function RecordInspectorPanel({
         {/* Keep Tools mounted even on other tabs so AccountingRecordTools period checks remain live. */}
         {toolsContent}
 
-        {tableHasLedger && (
+        {showLedger && (
           <aside
-            hidden={effectiveTab !== "ledger" && !ledgerFullscreen}
             data-fullscreen={ledgerFullscreen || undefined}
             className={`record-ledger-panel flex min-h-0 flex-col bg-card ${journalLoading ? "[&>*:not(:first-child)]:opacity-50" : ""}`}
             aria-label={tr("gui-ledger-2")}
@@ -311,7 +316,7 @@ export function RecordInspectorPanel({
           </aside>
         )}
 
-        {effectiveTab === "documents" && (
+        {panelOpen && effectiveTab === "documents" && (
           <RecordDocumentsPanel
             key={`${form.id}:${form.rowRevision}`}
             profile={profile}
@@ -322,7 +327,7 @@ export function RecordInspectorPanel({
           />
         )}
 
-        {effectiveTab === "history" && (
+        {panelOpen && effectiveTab === "history" && (
           <RecordHistoryPanel
             profile={profile}
             table={table}

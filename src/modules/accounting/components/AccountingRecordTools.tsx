@@ -33,7 +33,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   onProfilePeriod: (state: ProfilePeriodState | null) => void;
 }) {
   const { t } = useTranslation();
-  const auth = useAuth();
+  const permissions = useAuth((state) => state.permissions);
   const navigate = useNavigate();
   const [profileData, setProfileData] = useState<{ profile: string; periodState: ProfilePeriodState; approval: ProfileApproval } | null>(null);
   const [journalResult, setJournalResult] = useState<{ key: string; journal: JournalPreview | null; error: string } | null>(null);
@@ -71,8 +71,9 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     return () => { cancelled = true; };
   }, [profile, hasRole, refresh, refreshKey]);
 
+  const hasContext = !!context;
   useEffect(() => {
-    if (!journalId) { setJournalResult(null); return; }
+    if (!hasContext || !journalId) { setJournalResult(null); return; }
     let cancelled = false;
     setJournalResult((current) => current?.key === journalKey ? current : null);
     void accountingApi.getJournal(profile, journalId).then((response) => {
@@ -83,7 +84,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       }));
     });
     return () => { cancelled = true; };
-  }, [profile, journalId, journalKey, rowRevision, refresh, refreshKey]);
+  }, [hasContext, profile, journalId, journalKey, rowRevision, refresh, refreshKey]);
 
   async function perform() {
     if (!action || disabled) return;
@@ -97,7 +98,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
   }
   function openSource(source: { table: string; id: string }) {
-    if (!journal || !permitsTable(auth.permissions, profile, source.table, "read")) return;
+    if (!journal || !permitsTable(permissions, profile, source.table, "read")) return;
     const nextContext: AccountingRecordContext = { kind: "journal", returnProfile: context?.returnProfile ?? profile, periodId: periodId || context?.periodId || "", view: "journal", account: context?.account, closing: context?.closing, journalId: journal.id, sources: journalSources(journal.lines) };
     if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
   }
@@ -135,8 +136,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
               </li>)}
             </ul>
           </details>}
-          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
-          {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
+          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
+          {permissionsPermit(permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}
       {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}

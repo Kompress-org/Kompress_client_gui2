@@ -15,6 +15,8 @@ import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
 import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
+import type { PricingRow } from "@/modules/pricing/lib/pricingState";
+import { PRICING_MODULE } from "@/modules/shared/modules";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
@@ -158,6 +160,8 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
 const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+const EMPTY_PRICING_LINKS: Record<string, { id: string; version: string }> = {};
+const EMPTY_PRICING_ROW: PricingRow = {};
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 export type RecordEditorProps = {
@@ -465,6 +469,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const lastSeenSchemaRevisionRef = useRef(schemaRevision);
   const [childCountRefresh, setChildCountRefresh] = useState(0);
   const journalRequestRef = useRef(0);
+  const loadedJournalKeyRef = useRef("");
+  const ledgerVisibleRef = useRef(false);
+  ledgerVisibleRef.current = panelOpen || ledgerFullscreen;
   const pendingNewRowRef = useRef("");
   const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
   const handledRequestRef = useRef(0);
@@ -493,11 +500,22 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, savedVersion, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
-  const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
-  const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
-  const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
+  const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : EMPTY_PRICING_LINKS;
+  const pricingEnabled = Boolean(form && viewMode !== "grid" && enabledModules.includes(PRICING_MODULE));
+  const pricingRow = useMemo<PricingRow>(
+    () => (pricingEnabled && form
+      ? { ...Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])), ...pendingPricingLinks }
+      : EMPTY_PRICING_ROW),
+    [pricingEnabled, form?.fields, form?.values, pendingPricingLinks],
+  );
+  const pricingBaseline = useMemo<PricingRow>(
+    () => (pricingEnabled && form
+      ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""]))
+      : EMPTY_PRICING_ROW),
+    [pricingEnabled, form?.fields, form?.baselineValues],
+  );
   const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
-    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
+    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: pricingEnabled,
     onAmount: (column, amount) => updateField(column, amount, true) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -706,13 +724,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
     journalRequestRef.current += 1;
     const journalId = journalIdFromRecordResponse(response);
     setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId });
-    if (!journalId) setJournalPreview(null);
+    if (!journalId || !ledgerVisibleRef.current) {
+      loadedJournalKeyRef.current = "";
+      setJournalPreview(null);
+    }
     setJournalLoading(false);
     setJournalError("");
   }
 
   function clearCommittedRowLedger() {
     journalRequestRef.current += 1;
+    loadedJournalKeyRef.current = "";
     setCommittedLedger(null);
     setJournalPreview(null);
     setJournalLoading(false);
@@ -1374,8 +1396,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
   const ledgerMatchesCurrent = !!recordId && committedLedger !== null && committedLedgerKey === currentLedgerKey;
   const ledgerNotPosted = ledgerMatchesCurrent && !committedLedger?.journalId;
 
+  const ledgerVisible = panelOpen || ledgerFullscreen;
   useEffect(() => {
-    if (!ledgerMatchesCurrent || !committedLedger?.journalId) return;
+    if (!ledgerVisible || !ledgerMatchesCurrent || !committedLedger?.journalId) return;
+    if (loadedJournalKeyRef.current === committedLedgerKey) return;
     const request = ++journalRequestRef.current;
     const requestedKey = committedLedgerKey;
     setJournalError("");
@@ -1384,16 +1408,20 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, searchOp
       const current = formRef.current;
       const activeIdentity = current ? { profile, table, recordId: current.id, rowRevision: current.rowRevision } : null;
       if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey) return;
+      loadedJournalKeyRef.current = requestedKey;
       setJournalPreview(normalizeJournalResponse(response));
     }).catch((error: any) => {
-      if (request === journalRequestRef.current) setJournalError(translateError(error));
+      if (request === journalRequestRef.current) {
+        loadedJournalKeyRef.current = "";
+        setJournalError(translateError(error));
+      }
     }).finally(() => {
       if (request === journalRequestRef.current) setJournalLoading(false);
     });
     return () => {
       if (request === journalRequestRef.current) journalRequestRef.current += 1;
     };
-  }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, profile, table]);
+  }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, ledgerVisible, profile, table]);
 
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
   const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
