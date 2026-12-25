@@ -21,6 +21,7 @@ connect-review-link = Prepojiť
 connect-review-create = Vytvoriť
 connect-review-leave-out = Vynechať
 connect-review-missing = Povinné
+connect-review-rounded = Zaokrúhlené z { $value }
 connect-review-currency = Mena
 connect-review-new-row = Nový riadok
 connect-review-search = Hľadať v celej tabuľke

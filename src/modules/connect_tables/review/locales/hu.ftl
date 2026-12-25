@@ -21,6 +21,7 @@ connect-review-link = Kapcsolás
 connect-review-create = Létrehozás
 connect-review-leave-out = Kihagyás
 connect-review-missing = Kötelező
+connect-review-rounded = Kerekítve, eredetileg { $value }
 connect-review-currency = Pénznem
 connect-review-new-row = Új sor
 connect-review-search = Keresés a teljes táblában

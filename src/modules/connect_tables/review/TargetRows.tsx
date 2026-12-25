@@ -75,6 +75,7 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
               <QuestionInput profile={scope} field={field} input={input?.value} display={cell.after_display}
                 question={{ label: column.name, value: cell.after, field_type: field.type, missing }}
                 onChange={value => change(typeValue(answer, key, column.id, value))} />
+              <Rounded cell={cell} />
             </div>;
           }
         }
@@ -105,5 +106,11 @@ function ColumnValue({ cell, onAccept }: { cell: ReviewCell; onAccept: (checked:
       <bdi className={cell.state === CellState.Same ? "text-muted-foreground" : "font-medium"}>{after}</bdi>
       {cell.state === CellState.Filled && <span className="text-muted-foreground">{tr("connect-review-new")}</span>}
     </>}
+    <Rounded cell={cell} />
   </div>;
+}
+
+function Rounded({ cell: { unrounded } }: { cell: ReviewCell }) {
+  const value = cellText(unrounded);
+  return value && <span className="text-xs text-warning-text">{tr("connect-review-rounded", { value })}</span>;
 }

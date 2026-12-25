@@ -21,6 +21,7 @@ connect-review-link = Link existing
 connect-review-create = Create new
 connect-review-leave-out = Leave out
 connect-review-missing = Required
+connect-review-rounded = Rounded from { $value }
 connect-review-currency = Currency
 connect-review-new-row = New row
 connect-review-search = Search entire table
