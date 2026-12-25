@@ -140,6 +140,10 @@ const GRID_LIMIT = 2000;
 /** Cards rendered per batch on phones; Load more adds the next batch. */
 const CARD_BATCH = 50;
 const PHONE_GRID_STYLE = { position: "absolute", inset: 0 } as const;
+const GRID_ROW_SELECTION = { mode: "singleRow", checkboxes: false, enableClickSelection: true } as const;
+const gridRowId = (params: { data: GridRow }) => params.data.__key;
+const EMPTY_OVERRIDES: ValueOverrideState = {};
+const parsedOverridesCache = new WeakMap<GridRow, { raw: string; parsed: ValueOverrideState }>();
 /** Values shown on a card under its title. */
 const CARD_FIELDS = 4;
 const cardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -244,7 +248,18 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
 }
 
 function gridValueOverrides(row: GridRow): ValueOverrideState {
-  return row.__valueOverrides ? JSON.parse(row.__valueOverrides) : {};
+  const raw = row.__valueOverrides;
+  if (!raw || raw === "{}") return EMPTY_OVERRIDES;
+  const cached = parsedOverridesCache.get(row);
+  if (cached && cached.raw === raw) return cached.parsed;
+  const parsed: ValueOverrideState = JSON.parse(raw);
+  parsedOverridesCache.set(row, { raw, parsed });
+  return parsed;
+}
+
+function serializeValueOverrides(overrides: ValueOverrideState): string {
+  for (const _ in overrides) return JSON.stringify(overrides);
+  return "";
 }
 
 function rowKeyOf(row: GridRow): RowKey {
@@ -284,7 +299,10 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
 
 export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const auth = useAuth();
+  const authServerId = useAuth((state) => state.serverId);
+  const authUserId = useAuth((state) => state.userId);
+  const authUsername = useAuth((state) => state.username);
+  const authPhoneCountry = useAuth((state) => state.phoneCountry);
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
   const createOperations = useRef(new Map<string, SaveOperation>());
@@ -345,8 +363,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [error, setError] = useState("");
   const [totalCount, setTotalCount] = useState(0);
   const columnsStorageKey = useMemo(
-    () => gridColumnsStorageKey({ serverId: auth.serverId, userId: auth.userId || auth.username, profile, table }),
-    [auth.serverId, auth.userId, auth.username, profile, table],
+    () => gridColumnsStorageKey({ serverId: authServerId, userId: authUserId || authUsername, profile, table }),
+    [authServerId, authUserId, authUsername, profile, table],
   );
   const subscribeColumns = useCallback(
     (listener: () => void) => subscribeGridColumnsPreference(columnsStorageKey, listener),
@@ -392,17 +410,22 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   fieldsRef.current = fields;
   const dirtyKeysRef = useRef(dirtyKeys);
   dirtyKeysRef.current = dirtyKeys;
+  const cellErrorsRef = useRef(cellErrors);
+  cellErrorsRef.current = cellErrors;
   const keptRef = useRef(kept);
   keptRef.current = kept;
   const isKept = (row: GridRow) => keptRef.current.some((edits) => sameRow(edits.row, rowKeyOf(row)));
   // As in the TUI, one row is edited at a time.
-  const heldRow = rows.find((row) => {
-    if (!dirtyKeys.has(row.__key)) return false;
-    const baseline = baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields);
-    return gridUserChangedFields(row, baseline, fields).length > 0;
-  });
+  const heldRow = useMemo(() => {
+    if (dirtyKeys.size === 0) return undefined;
+    return rows.find((row) => {
+      if (!dirtyKeys.has(row.__key)) return false;
+      const baseline = baselineRef.current.get(row.__key) ?? blankRow(row.__key, fields);
+      return gridUserChangedFields(row, baseline, fields).length > 0;
+    });
+  }, [dirtyKeys, rows, fields]);
 
-  const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey, recordDataRevision]);
+  const scriptScope = JSON.stringify([authServerId, authUserId, profile, table, bufferKey, recordDataRevision]);
   const scriptForm = (row: GridRow) => ({
     profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
     rowRevision: row.__rowRevision, fields,
@@ -412,7 +435,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   useEffect(() => {
     const activeKeys = new Set<string>();
-    if (!loading && !saving) for (const row of rows) {
+    if (!loading && !saving && dirtyKeys.size > 0) for (const row of rows) {
       if (!dirtyKeys.has(row.__key)) continue;
       const input = scriptPreviewInput(scriptForm(row), tableScripts, scriptScope);
       if (!input) continue;
@@ -433,13 +456,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const snapshot = scriptForm(candidate);
           applyScriptUpdates(snapshot, updates);
           return { ...candidate, ...Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]])),
-            __valueOverrides: JSON.stringify(snapshot.valueOverrides) };
+            __valueOverrides: serializeValueOverrides(snapshot.valueOverrides) };
 
         }));
         const snapshot = scriptForm(current);
         applyScriptUpdates(snapshot, updates);
         const calculated = Object.fromEntries(fields.map((field, index) => [field.dataKey, snapshot.values[index]]));
-        if (!rowChanged({ ...current, ...calculated, __valueOverrides: JSON.stringify(snapshot.valueOverrides) }, baselineRef.current.get(row.__key), fields)) {
+        if (!rowChanged({ ...current, ...calculated, __valueOverrides: serializeValueOverrides(snapshot.valueOverrides) }, baselineRef.current.get(row.__key), fields)) {
           setDirtyKeys((before) => { const next = new Set(before); next.delete(row.__key); return next; });
         }
       }, (cause) => setScriptErrors((before) => new Map(before).set(row.__key, translateError(cause))));
@@ -547,7 +570,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const row = rowFromHit(hit, nextFields);
         const snapshot = { fields: nextFields, values: nextFields.map((field) => row[field.dataKey]), valueOverrides: {} };
         initializeValueOverrides(snapshot, metadata.scripts, hit);
-        row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
+        const serializedOverrides = serializeValueOverrides(snapshot.valueOverrides);
+        if (serializedOverrides) row.__valueOverrides = serializedOverrides;
         return row;
       });
       const nextRows = [...serverRows];
@@ -567,7 +591,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setRows(nextRows);
       setTotalCount(Number(searchResponse?.total_count ?? (searchResponse as any)?.totalCount ?? nextRows.length));
       setDirtyKeys(new Set());
-      setCellErrors(new Map());
+      cellErrorsRef.current = new Map();
+      setCellErrors(cellErrorsRef.current);
       setRowErrors(new Map());
       // A silent reload keeps the selected row.
       setSelectedKey((key) => silent && nextRows.some((row) => row.__key === key) ? key : "");
@@ -613,7 +638,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     gridRef.current?.api?.stopEditing(true);
     setRows([...baselineRef.current.values()].map((row) => ({ ...row })));
     setDirtyKeys(new Set());
-    setCellErrors(new Map());
+    cellErrorsRef.current = new Map();
+    setCellErrors(cellErrorsRef.current);
     setRowErrors(new Map());
     setError("");
     onSaveStateChange(false, "");
@@ -721,12 +747,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               || (acceptsOverride(field) && !!baseline
                 && overrideModeChanged(gridValueOverrides(params.data)[field.dataKey])));
           },
-          "record-grid-cell-invalid": (params) => !!params.data && cellErrors.has(`${params.data.__key}:${field.dataKey}`),
+          "record-grid-cell-invalid": (params) => !!params.data && cellErrorsRef.current.has(`${params.data.__key}:${field.dataKey}`),
         },
         tooltipValueGetter: (params) => {
           if (!params.data) return "";
           const override = gridValueOverrides(params.data)[field.dataKey];
-          return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
+          return cellErrorsRef.current.get(`${params.data.__key}:${field.dataKey}`)
             ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
@@ -734,7 +760,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
+  }, [canInsert, canUpdate, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -766,7 +792,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     else markManualValue(snapshot, fieldIndex);
     row[fieldKey] = snapshot.values[fieldIndex];
     if (row[fieldKey] !== before) clearDependentScriptFields(snapshot, fieldIndex, tableScripts);
-    row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
+    row.__valueOverrides = serializeValueOverrides(snapshot.valueOverrides);
     for (const script of tableScripts) {
       const index = fields.findIndex((field) => field.dataKey === script.targetColumn);
       if (index >= 0) row[script.targetColumn] = snapshot.values[index];
@@ -774,27 +800,34 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setRows((before) => before.map((candidate) => candidate.__key === row.__key ? { ...row } : candidate));
     void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
-    const showCellError = () => {
+    const showCellError = (refresh = false) => {
       const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
-      setCellErrors((previous) => {
-        const next = new Map(previous);
-        const key = `${row.__key}:${fieldKey}`;
-        if (validationError) next.set(key, validationError);
-        else next.delete(key);
-        return next;
-      });
+      const key = `${row.__key}:${fieldKey}`;
+      if ((cellErrorsRef.current.get(key) ?? null) === validationError) return;
+      const next = new Map(cellErrorsRef.current);
+      if (validationError) next.set(key, validationError);
+      else next.delete(key);
+      cellErrorsRef.current = next;
+      setCellErrors(next);
+      if (refresh) {
+        const api = gridRef.current?.api;
+        const node = api?.getRowNode(row.__key);
+        if (api && node) api.refreshCells({ rowNodes: [node], columns: [fieldKey], force: true });
+      }
     };
     showCellError();
     const checkedValue = row[fieldKey];
-    void ensureRustChecks([{ dataType: fields[fieldIndex].dataType, value: checkedValue }], auth.phoneCountry)
-      .then(() => { if (row[fieldKey] === checkedValue) showCellError(); }, () => {});
+    void ensureRustChecks([{ dataType: fields[fieldIndex].dataType, value: checkedValue }], authPhoneCountry)
+      .then(() => { if (row[fieldKey] === checkedValue) showCellError(true); }, () => {});
     setRowErrors((previous) => {
+      if (!previous.has(row.__key)) return previous;
       const next = new Map(previous);
       next.delete(row.__key);
       return next;
     });
     const changed = rowChanged(row, baselineRef.current.get(row.__key), fields);
     setDirtyKeys((previous) => {
+      if (previous.has(row.__key) === changed) return previous;
       const next = new Set(previous);
       if (changed) next.add(row.__key);
       else next.delete(row.__key);
@@ -910,7 +943,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
       try {
-        await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), auth.phoneCountry);
+        await ensureRustChecks(fields.map((field, index) => ({ dataType: field.dataType, value: values[index] })), authPhoneCountry);
       } catch (error) {
         failed.set(row.__key, translateError(error));
         continue;
@@ -1042,7 +1075,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const initOverrides = (source: any) => {
           const snapshot = { fields, values: fields.map((field) => committed[field.dataKey] ?? ""), valueOverrides: {} };
           initializeValueOverrides(snapshot, tableScripts, source);
-          committed.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
+          committed.__valueOverrides = serializeValueOverrides(snapshot.valueOverrides);
         };
         initOverrides(response);
         try {
@@ -1088,18 +1121,80 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     return saved.size === pending.length;
   }
 
-  const selectedRow = rows.find((row) => row.__key === selectedKey);
+  const rowsByKey = useMemo(() => new Map(rows.map((row) => [row.__key, row])), [rows]);
+  const selectedRow = selectedKey ? rowsByKey.get(selectedKey) : undefined;
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: hasManualValue(focusedOverride) ? focusedOverride : null,
   });
-  const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
-  const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
-  const selectedModifiedKeys = selectedRow && dirtyKeys.has(selectedRow.__key)
-    ? new Set(gridUserChangedFields(selectedRow, baselineRef.current.get(selectedRow.__key) ?? blankRow(selectedRow.__key, fields), fields).map((field) => field.dataKey))
-    : undefined;
+  const selectedValuesByKey = useMemo(
+    () => (selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined),
+    [selectedRow, fields],
+  );
+  const selectedLinkLabels = useMemo(
+    () => (selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined),
+    [selectedRow, fields],
+  );
+  const selectedModifiedKeys = useMemo(
+    () => (selectedRow && dirtyKeys.has(selectedRow.__key)
+      ? new Set(gridUserChangedFields(selectedRow, baselineRef.current.get(selectedRow.__key) ?? blankRow(selectedRow.__key, fields), fields).map((field) => field.dataKey))
+      : undefined),
+    [selectedRow, dirtyKeys, fields],
+  );
+  const defaultColDef = useMemo<ColDef<GridRow>>(() => ({
+    resizable: !isPhone,
+    suppressHeaderMenuButton: false,
+    ...(isPhone ? { suppressMovable: true } : {}),
+    suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
+      // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
+      const event = params.event;
+      if (!params.editing) return claimsKey(event) || (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey);
+      // Leaving insert keeps what was typed, like the form; the grid's own Escape would throw it away.
+      if (event.type !== "keydown" || actionIn(event, "ins", "general", "global") !== "exit") return false;
+      event.preventDefault();
+      params.api.stopEditing(false);
+      return true;
+    },
+  }), [isPhone]);
+  const handleCellChangeRef = useRef(handleCellChange);
+  handleCellChangeRef.current = handleCellChange;
+  const onCellValueChanged = useCallback((event: CellValueChangedEvent<GridRow>) => handleCellChangeRef.current(event), []);
+  const onColumnVisible = useCallback((event: ColumnVisibleEvent<GridRow>) => {
+    if (!USER_COLUMN_VISIBLE_SOURCES.has(event.source)) return;
+    const changed = event.columns ?? (event.column ? [event.column] : []);
+    const shownKeys: string[] = [];
+    const hiddenKeys: string[] = [];
+    for (const column of changed) {
+      const colId = column.getColId();
+      if (colId === "__rowNumber" || colId === "__id") continue;
+      if (column.isVisible()) shownKeys.push(colId);
+      else hiddenKeys.push(colId);
+    }
+    if (shownKeys.length === 0 && hiddenKeys.length === 0) return;
+    let next = readGridColumnsPreference(columnsStorageKey);
+    if (shownKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, shownKeys, true);
+    if (hiddenKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, hiddenKeys, false);
+    writeGridColumnsPreference(columnsStorageKey, next);
+  }, [columnsStorageKey, fieldKeys]);
+  const onRowClicked = useCallback((event: RowClickedEvent<GridRow>) => {
+    if (event.data) setSelectedKey(event.data.__key);
+  }, []);
+  const onCellFocused = useCallback((event: CellFocusedEvent<GridRow>) => {
+    const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
+    if (key) setSelectedKey(key);
+    const colId = typeof event.column === "string" ? event.column : event.column?.getColId() ?? null;
+    setFocusedFieldKey(colId === "__rowNumber" || colId === "__id" ? null : colId);
+  }, []);
+  const getRowClass = useCallback((params: { data?: GridRow }) => {
+    if (!params.data) return undefined;
+    return [
+      rowErrors.has(params.data.__key) ? "record-grid-row-error" : "",
+      dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : "",
+      openedRecordId && params.data.__id === openedRecordId ? "record-grid-row-opened" : "",
+    ].filter(Boolean).join(" ") || undefined;
+  }, [rowErrors, dirtyKeys, openedRecordId]);
   // Moves the grid's cursor to a column on the focused row, showing the column first when it is hidden.
   const focusGridColumn = (dataKey: string) => {
     const api = gridRef.current?.api;
@@ -1122,7 +1217,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     void confirmUnsavedChanges(true).then((confirmed) => { if (confirmed) discardChanges(); });
   };
   // The grid's editor selects its whole value once attached; an insert key places the caret instead.
-  const placeInsertCaret = () => {
+  const placeInsertCaret = useCallback(() => {
     const atEnd = insertAtEndRef.current;
     insertAtEndRef.current = null;
     if (atEnd === null) return;
@@ -1132,7 +1227,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const at = atEnd ? input.value.length : 0;
       input.setSelectionRange(at, at);
     });
-  };
+  }, []);
 
   // Keymap motions over the cells; keys the keymap leaves alone stay with the grid.
   useEffect(() => {
@@ -1216,12 +1311,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const keptNew = kept.find((edits) => edits.row.kind === "new");
   const cardItems = useMemo<RecordCardItem[]>(() => {
     if (!cardsMode) return [];
-    const references = (field: FieldDefinition) => field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
+    const referenceLabelsByKey = new Map<string, Map<string, string>>();
+    for (const field of fields) {
+      if (!field.catalogReference) continue;
+      const choices = catalogReferenceChoices(pricingCatalog.tables, field.catalogReference);
+      referenceLabelsByKey.set(field.dataKey, new Map(choices.map((choice) => [choice.value, choice.label])));
+    }
     // What the grid's cell shows for the value.
     const cardValue = (row: GridRow, field: FieldDefinition): string => {
       const raw = field.fixedCurrency ?? row[field.dataKey] ?? "";
-      const choices = references(field);
-      if (choices) return raw ? choices.find((choice) => choice.value === raw)?.label ?? tr("pricing-selection-unavailable") : "";
+      const referenceLabels = referenceLabelsByKey.get(field.dataKey);
+      if (referenceLabels) return raw ? referenceLabels.get(raw) ?? tr("pricing-selection-unavailable") : "";
       if (field.isLink) {
         const baseline = baselineRef.current.get(row.__key);
         return (baseline?.[field.dataKey] === raw && baseline?.[linkLabelKey(field.dataKey)]) || raw;
@@ -1520,67 +1620,25 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           rowData={rows}
           columnDefs={columnDefs}
           // Touch drags scroll the grid instead of moving or resizing columns.
-          defaultColDef={{ resizable: !isPhone, suppressHeaderMenuButton: false, ...(isPhone ? { suppressMovable: true } : {}),
-            suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
-              // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
-              const event = params.event;
-              if (!params.editing) return claimsKey(event) || (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey);
-              // Leaving insert keeps what was typed, like the form; the grid's own Escape would throw it away.
-              if (event.type !== "keydown" || actionIn(event, "ins", "general", "global") !== "exit") return false;
-              event.preventDefault();
-              params.api.stopEditing(false);
-              return true;
-            } }}
+          defaultColDef={defaultColDef}
           // A long press on a phone scrolls rather than starting a text selection.
           enableCellTextSelection={!isPhone}
           ensureDomOrder
-          getRowId={(params) => params.data.__key}
+          getRowId={gridRowId}
           animateRows={false}
           undoRedoCellEditing
           // Phones have no Helix keys to start an edit, so a tap edits the cell directly;
           // on desktop a click only selects, leaving editing to the keybindings.
           singleClickEdit={isPhone}
           stopEditingWhenCellsLoseFocus
-          rowSelection={{ mode: "singleRow", checkboxes: false, enableClickSelection: true }}
+          rowSelection={GRID_ROW_SELECTION}
           loading={loading}
-          onCellValueChanged={handleCellChange}
-          onColumnVisible={(event: ColumnVisibleEvent<GridRow>) => {
-            if (!USER_COLUMN_VISIBLE_SOURCES.has(event.source)) return;
-            const changed = event.columns ?? (event.column ? [event.column] : []);
-            const shownKeys: string[] = [];
-            const hiddenKeys: string[] = [];
-            for (const column of changed) {
-              const colId = column.getColId();
-              if (colId === "__rowNumber" || colId === "__id") continue;
-              if (column.isVisible()) shownKeys.push(colId);
-              else hiddenKeys.push(colId);
-            }
-            if (shownKeys.length === 0 && hiddenKeys.length === 0) return;
-            let next = readGridColumnsPreference(columnsStorageKey);
-            if (shownKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, shownKeys, true);
-            if (hiddenKeys.length > 0) next = setGridColumnsVisible(next, fieldKeys, hiddenKeys, false);
-            writeGridColumnsPreference(columnsStorageKey, next);
-          }}
-          onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
+          onCellValueChanged={onCellValueChanged}
+          onColumnVisible={onColumnVisible}
+          onRowClicked={onRowClicked}
           onCellEditingStarted={placeInsertCaret}
-          onCellFocused={(event: CellFocusedEvent<GridRow>) => {
-            const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
-            if (key) setSelectedKey(key);
-            const colId = typeof event.column === "string" ? event.column : event.column?.getColId() ?? null;
-            setFocusedFieldKey(colId === "__rowNumber" || colId === "__id" ? null : colId);
-          }}
-          getRowClass={(params) => {
-            if (!params.data) return undefined;
-            return [
-              rowErrors.has(params.data.__key) ? "record-grid-row-error" : "",
-              dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : "",
-              openedRecordId && params.data.__id === openedRecordId ? "record-grid-row-opened" : "",
-            ].filter(
-              Boolean
-            ).join(
-              " "
-            ) || undefined;
-          }}
+          onCellFocused={onCellFocused}
+          getRowClass={getRowClass}
         />
       </div>
       )}
