@@ -29,6 +29,7 @@ function Year({ profile, order }: { profile: string; order: number }) {
   useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const navigate = useNavigate();
+  const canConfigure = useAuth(s => s.role === "superadmin");
   const modules = useModuleConfiguration(moduleScope(profile));
   const blocked = moduleUnavailable(modules, "efaktura_workflow");
   const [setup, install] = useState<Setup>();
@@ -53,6 +54,7 @@ function Year({ profile, order }: { profile: string; order: number }) {
       const result = await run(request(profile, Action.Dashboard));
       if (n !== seq.current) return;
       setData(result);
+      if (result.states.length && result.states.every(r => !r.sent && !r.received && !r.next)) scope("all");
       const row = result.states.find(v => v.order === initial.current && (!v.sent || v.final_invoice));
       if (initial.current && row) {
         const action = nextAction[row.next];
@@ -102,7 +104,8 @@ function Year({ profile, order }: { profile: string; order: number }) {
     </div>
     {error && <p role="alert" className="text-destructive-text">{error}</p>}
     {busy && <p>{tr("msg-loading")}</p>}
-    {tab === "setup" && setup && <SetupForm profile={profile} setup={setup} saved={() => {
+    {tab === "setup" && !canConfigure && <p>{tr("wf-admin")}</p>}
+    {tab === "setup" && canConfigure && setup?.settings && <SetupForm profile={profile} setup={setup} saved={() => {
       invalidateModuleConfiguration(); select("orders"); void load();
     }} />}
     {tab !== "setup" && <>

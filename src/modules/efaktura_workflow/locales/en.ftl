@@ -178,3 +178,4 @@ wf-tax = VAT
 wf-deducted = Advance deducted
 wf-firm = Firm
 wf-number-label = Invoice number
+wf-admin = Ask the administrator to confirm this year’s settings.

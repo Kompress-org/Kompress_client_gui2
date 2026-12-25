@@ -32,7 +32,7 @@ export function Review({ job, row, data, days, close, open }: Props) {
   const sequence = useRef(0);
   const question = result?.preview?.questions[0];
   const missing = !!result?.missing.length;
-  const same = differences && !result?.preview?.rows.length;
+  const same = differences && !result?.preview?.rows.length && !question;
   function patch(fields: Partial<Job>) {
     set(current => ({ ...current, ...fields }));
     if (!receipt) confirm(false);
@@ -77,7 +77,10 @@ export function Review({ job, row, data, days, close, open }: Props) {
       {created ? <p>{tr("wf-created", { number: result?.draft?.number ?? values.number })}</p> : <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
         {invoice && result && <Invoice {...{ data, result, job: values, patch, days, ready }} />}
         {receipt && result && <Receipt result={result} job={values} patch={patch} />}
-        {differences && result && (same ? <p>{tr("wf-agrees")}</p> : <Fields result={result} data={data} />)}
+        {differences && question && <select className={select} value={values.party} onChange={e => patch({ party: Number(e.target.value) })}>
+          <option value={0}>{tr("wf-select")}</option>{result?.parties.map(v => <option key={v.id} value={v.id}>{v.name} {v.iban}</option>)}
+        </select>}
+        {differences && result && !question && (same ? <p>{tr("wf-agrees")}</p> : <Fields result={result} data={data} />)}
         {job.action === Action.Take && <>
           <p>{row.firm} · {money(row.total)} · {job.profile}</p>
           {!!row.sent && <select className={select} value={values.order} onChange={e => patch({ order: Number(e.target.value) })}>

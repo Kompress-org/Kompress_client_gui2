@@ -178,3 +178,4 @@ wf-tax = DPH
 wf-deducted = Odečtená záloha
 wf-firm = Firma
 wf-number-label = Číslo faktury
+wf-admin = Požádejte správce o potvrzení nastavení roku.
