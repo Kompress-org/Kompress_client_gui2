@@ -56,6 +56,18 @@ test("ticking a difference twice does not duplicate it and unticking preserves t
   assert.deepEqual(acceptDifference(accepted, price, false).accepted, [quantity]);
 });
 
+test("unticking a default difference declines the offered value until it is ticked again", () => {
+  const price = { target: "line", row: 4, column: 20, after: { kind: { Decimal: "3" } } };
+  const other = { ...price, row: 5 };
+  const declined = acceptDifference({ ...line, declined: [other] }, price, false);
+  assert.deepEqual(declined.declined, [other, price]);
+  assert.deepEqual(declined.accepted, []);
+  const accepted = acceptDifference(declined, price, true);
+  assert.deepEqual(accepted.declined, [other]);
+  assert.deepEqual(accepted.accepted, [price]);
+  assert.deepEqual(acceptDifference(accepted, price, false), declined);
+});
+
 test("ticking a difference again after its value changed keeps only the value shown last", () => {
   const first = { target: "card", row: 4, column: 20, after: { kind: { Decimal: "20" } } };
   const changed = { ...first, after: { kind: { Decimal: "24" } } };

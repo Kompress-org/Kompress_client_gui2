@@ -1,7 +1,6 @@
-import type { Answer, CellValue, Group, ReviewRow } from "../api";
+import type { Accepted, Answer, CellValue, Group, ReviewRow } from "../api";
 
 type RowKey = Pick<Answer, "group" | "source_row">;
-type Difference = Answer["accepted"][number];
 
 export function answerFor(answers: Answer[], row: RowKey) {
   return answers.find(item => item.group === row.group && item.source_row === row.source_row);
@@ -25,11 +24,14 @@ export function chooseTarget(answer: Answer, target: string, row: number | "crea
     accepted: answer.accepted.filter(item => item.target !== target || item.row === row) };
 }
 
-export function acceptDifference(answer: Answer, difference: Difference, checked: boolean): Answer {
-  const accepted = answer.accepted.filter(item => item.target !== difference.target
-    || item.row !== difference.row || item.column !== difference.column);
+export function acceptDifference(answer: Answer, difference: Accepted, checked: boolean): Answer {
+  const other = (item: Accepted) => item.target !== difference.target
+    || item.row !== difference.row || item.column !== difference.column;
+  const accepted = answer.accepted.filter(other);
+  const declined = (answer.declined ?? []).filter(other);
   if (checked) accepted.push(difference);
-  return { ...answer, accepted };
+  else declined.push(difference);
+  return { ...answer, accepted, declined };
 }
 
 export function selectedRows(answer: Answer, main: boolean, targets: { row: number }[]) {
