@@ -45,6 +45,10 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(true);
   const sequence = useRef(0);
+  // Runs the search still waiting for a typing pause.
+  const searchNow = useRef<() => void>(undefined);
+  // The previous companies stay, greyed and not choosable, until the new ones arrive.
+  const current = busy ? -1 : highlighted;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
   const listId = useId();
@@ -54,11 +58,15 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setVerifying(false);
     setBusy(false);
     setMessage("");
-    setSuggestions([]);
     setHighlighted(-1);
-    if (blocked || !query?.trim()) return;
+    if (blocked || !query?.trim()) {
+      setSuggestions([]);
+      return;
+    }
     setBusy(true);
-    const timer = window.setTimeout(async () => {
+    const search = async () => {
+      window.clearTimeout(timer);
+      searchNow.current = undefined;
       try {
         const response = await recordsApi.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
@@ -67,12 +75,16 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         setHighlighted(initialCompanyHighlight(ranked, query));
         if (response.registry_unavailable) setMessage(tr("companies-registry-unavailable"));
       } catch (error) {
-        if (request === sequence.current) setMessage(translateError(error));
+        if (request !== sequence.current) return;
+        setSuggestions([]);
+        setMessage(translateError(error));
       } finally {
         if (request === sequence.current) setBusy(false);
       }
-    }, 300);
-    return () => { window.clearTimeout(timer); sequence.current += 1; };
+    };
+    const timer = window.setTimeout(search, 300);
+    searchNow.current = search;
+    return () => { window.clearTimeout(timer); searchNow.current = undefined; sequence.current += 1; };
   }, [profile, directory, query, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
@@ -123,7 +135,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       aria-autocomplete="list"
       aria-expanded={open && suggestions.length > 0}
       aria-controls={listId}
-      aria-activedescendant={open && suggestions[highlighted] ? `${listId}-${highlighted}` : undefined}
+      aria-activedescendant={open && suggestions[current] ? `${listId}-${current}` : undefined}
       onFocus={() => setOpen(true)}
       onClick={() => setOpen(true)}
       onChange={(event) => {
@@ -137,19 +149,21 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         const action = listAction(event, "picker");
         const completionAction = actionIn(event, "company_completion", "picker");
         if (action === "exit") { setOpen(false); return; }
-        if (open && busy && completionAction === "select") {
+        // Enter skips the typing pause, and holding it must not choose a company that has only just appeared.
+        if (open && completionAction === "select" && (busy || event.repeat)) {
           event.preventDefault(); event.stopPropagation();
+          searchNow.current?.();
           return;
         }
         if (!open || !suggestions.length || verifying) return;
         if (action === "move_next" || action === "move_previous") {
           event.preventDefault(); event.stopPropagation();
           setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
-        } else if (highlighted < 0) {
+        } else if (current < 0) {
           if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
         } else if (completionAction === "select" || completionAction === "command_autocomplete") {
           event.preventDefault(); event.stopPropagation();
-          void choose(suggestions[highlighted]);
+          void choose(suggestions[current]);
         }
       }}
     />
@@ -169,10 +183,11 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         id={`${listId}-${index}`}
         type="button"
         role="option"
-        aria-selected={highlighted === index}
+        aria-selected={current === index}
+        aria-disabled={busy || undefined}
         disabled={verifying}
         title={companyLabel(company.details)}
-        className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 [@media(pointer:coarse)]:min-h-11 ${highlighted === index ? "bg-accent" : ""}`}
+        className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 [@media(pointer:coarse)]:min-h-11 ${busy ? "opacity-60" : current === index ? "bg-accent" : ""}`}
         onPointerDown={keepInputFocusOnTouch}
         onMouseMove={() => setHighlighted(index)}
         onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void choose(company); }}

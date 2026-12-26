@@ -5,7 +5,7 @@ import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
@@ -135,6 +135,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const resultsId = useId();
   const searchSequence = useRef(0);
+  const searchTimer = useRef<number>(undefined);
   const validationSequence = useRef(0);
   const catalogSequence = useRef(0);
   const scopeChosen = useRef(false);
@@ -152,6 +153,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   const scopedFilter = tableFilter === narrowTable ? activeFilter : null;
   const fields = scopedFilter?.fields ?? [];
+  const nextSearch: SearchQuery = { profile: searchProfile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields };
+  // Without a workspace, the line under the input says so. Across all tables there is nothing to list
+  // until something is typed; `:number` only opens on Enter.
+  const searchable = !!nextSearch.profile && (!!nextSearch.query || fields.length > 0 || tableFilter !== "__all__")
+    && (picking || !directRecordNumber(nextSearch.query));
+  // The rows shown belong to an earlier search. They stay in place, greyed, and cannot be chosen.
+  const waiting = searchable && JSON.stringify(submittedSearch) !== JSON.stringify(nextSearch);
 
   function cancelDataRequests() {
     searchSequence.current += 1;
@@ -192,18 +200,19 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }, [initialTable]);
 
   // Like the TUI's picker, a non-empty list always has a row selected, and that row is the one Enter opens.
-  const current = results.length > 0 ? Math.min(highlightedIndex ?? 0, results.length - 1) : null;
+  const shown = results.length > 0 ? Math.min(highlightedIndex ?? 0, results.length - 1) : null;
+  const current = waiting ? null : shown;
 
-  const selectedResult = current === null ? null : results[current];
+  const selectedResult = shown === null ? null : results[shown];
   useEffect(() => {
-    if (!open || mode !== "data" || picking || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
+    if (!open || mode !== "data" || waiting || picking || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
     const { assessment, table_name: table } = selectedResult;
     const resultProfile = ownerProfile(table, selectedResult.raw);
     const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
       recordSearchProfile(resultProfile, catalogProfile), table,
       { id: assessment.id, version: assessment.kind === "saved_version" ? assessment.version : undefined }), 50);
     return () => clearTimeout(timer);
-  }, [open, mode, selectedResult, session, catalogProfile, ownerProfile, picking]);
+  }, [open, mode, waiting, selectedResult, session, catalogProfile, ownerProfile, picking]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
   const resultContents = useMemo(() => new Map(results.map((result) => [result.key, hitContent(result.raw)])), [results]);
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
@@ -344,16 +353,9 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const submitted = action === "search" ? { profile: searchProfile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
+    const submitted = action === "search" ? nextSearch : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
-    // Without a workspace, the line under the input says so.
-    if (!submitted.profile) { clearDataResults(); return; }
-    // Across all tables there is nothing to list until something is typed; `:number` only opens on Enter.
-    if ((!submitted.query && submitted.fields.length === 0 && submitted.table === "__all__") || (!picking && directRecordNumber(submitted.query))) {
-      clearDataResults();
-      return;
-    }
     const requestId = searchSequence.current;
     setLoading(true);
     setError("");
@@ -385,21 +387,29 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
       setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
     } catch (cause) {
-      if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
+      if (requestId !== searchSequence.current || !openRef.current) return;
+      // The rows of an earlier search must not become choosable again.
+      if (action === "search") {
+        clearDataResults();
+        setSubmittedSearch(submitted);
+      }
+      setError(translateError(cause));
     } finally {
       if (requestId === searchSequence.current) setLoading(false);
     }
   }
 
-  // Invalidate hits and pending row validation before the debounce starts.
-  useLayoutEffect(() => {
+  // The list follows the query as it is typed, like the TUI's picker.
+  useEffect(() => {
     if (!open || mode !== "data") return;
-    clearDataResults();
     movedByKey.current = false;
+    if (!searchable) { clearDataResults(); return; }
+    cancelDataRequests();
+    setError("");
     // A query handed over with the panel is searched at once; typing waits for a pause.
     const delay = (q.trim() && q === pick?.initialQuery) || !(q.trim() || fields.length > 0) ? 0 : 250;
-    const id = setTimeout(() => void doSearch(), delay);
-    return () => clearTimeout(id);
+    searchTimer.current = window.setTimeout(() => void doSearch(), delay);
+    return () => window.clearTimeout(searchTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, q, tableFilter, profile, searchProfile, activeFilter, narrowTable]);
 
@@ -423,7 +433,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }
 
   function loadMoreNear(index: number) {
-    if (hasMore && !loading && index >= results.length - 10) void doSearch("more");
+    if (hasMore && !loading && !waiting && index >= results.length - 10) void doSearch("more");
   }
 
   async function openResult(result: SearchResult) {
@@ -476,19 +486,27 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (results.length === 0) return;
       event.preventDefault();
+      if (waiting) return;
       const next = nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1);
       movedByKey.current = true;
       setHighlightedIndex(next);
       if (next !== null) loadMoreNear(next);
     } else if (action === "select") {
       event.preventDefault();
+      // Holding Enter must not choose a row that has only just appeared.
+      if (event.repeat) return;
       // The touch keyboard's Search key puts the keyboard away to show the list; it chooses only a row moved to.
       if (pick?.touch && !movedByKey.current) {
         event.currentTarget.blur();
         return;
       }
       if (navigationNumber) void openNavigationNumber(navigationNumber);
-      else if (current !== null && results[current]) void openResult(results[current]);
+      // Skips the typing pause. A search already sent is left to finish.
+      else if (waiting) {
+        if (loading) return;
+        window.clearTimeout(searchTimer.current);
+        void doSearch();
+      } else if (current !== null && results[current]) void openResult(results[current]);
     } else if (pick && action === "exit") {
       event.preventDefault();
       pick.onCancel();
@@ -767,7 +785,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </SelectContent>
             </Select>
             {results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
-              <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
+              <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={waiting} onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
             )}
@@ -809,7 +827,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               id={`${resultsId}-results`}
               role="listbox"
               aria-label={tr("gui-search-results")}
-              aria-busy={loading}
+              aria-busy={loading || waiting}
               className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
               onScroll={(event) => {
                 const list = event.currentTarget;
@@ -821,7 +839,8 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 const stale = r.stale || r.assessment.kind === "stale";
                 const card = phoneResultCard(r, label);
                 // A link points at the current row, so a saved version is shown but cannot be chosen.
-                const unavailable = picking && r.assessment.kind === "saved_version";
+                const savedVersion = picking && r.assessment.kind === "saved_version";
+                const unavailable = waiting || savedVersion;
                 const status = validatingKey === r.key
                   ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
                   : (stale || r.assessment.kind === "saved_version") && (
@@ -836,7 +855,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     role="option"
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
-                    title={unavailable ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
+                    title={savedVersion ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                     onClick={() => { if (!unavailable) void openResult(r); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
@@ -859,14 +878,15 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   </div>
                 );
               })}
-              {results.length === 0 && (
+              {/* A failed search shows its error above, not an empty answer. */}
+              {results.length === 0 && !(error && submittedSearch) && (
                 <p className="px-3 py-2 text-sm text-muted-foreground" role="status">
-                  {loading ? tr("msg-searching") : !q.trim() && tableFilter === "__all__" ? tr("msg-enter-a-search-query") : navigationNumber ? tr("record-search-data-hint") : tr("msg-no-results")}
+                  {loading || waiting ? tr("msg-searching") : !q.trim() && tableFilter === "__all__" ? tr("msg-enter-a-search-query") : navigationNumber ? tr("record-search-data-hint") : tr("msg-no-results")}
                 </p>
               )}
             </div>
             {selectedResult && (
-              <dl className="hidden max-h-[min(60dvh,560px)] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 overflow-y-auto rounded-md border p-3 text-sm md:grid">
+              <dl className={`hidden max-h-[min(60dvh,560px)] grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 overflow-y-auto rounded-md border p-3 text-sm md:grid ${waiting ? "opacity-60" : ""}`}>
                 {previewColumns.map((column) => (
                   <div key={column} className="contents">
                     <dt className="text-muted-foreground">{column}</dt>
@@ -877,7 +897,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
             )}
           </div>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {loading && results.length > 0 ? tr("msg-searching") : totalHint}
+            {(loading || waiting) && results.length > 0 ? tr("msg-searching") : totalHint}
           </p>
         </div>
       )}

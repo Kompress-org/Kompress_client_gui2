@@ -60,6 +60,8 @@ export function RecordLinkInput({
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [pickerQuery, setPickerQuery] = useState<string | null>(null);
   const requestSequence = useRef(0);
+  // Runs the search still waiting for a typing pause.
+  const searchNow = useRef<() => void>(undefined);
   const typed = useRef(false);
   // Focus coming back from the choose panel must not reopen the list it was opened from.
   const returningFromPicker = useRef(false);
@@ -75,14 +77,19 @@ export function RecordLinkInput({
     if (!focused || !typed.current) setQuery(selectedDisplay);
   }, [focused, selectedDisplay]);
 
+  // Another table's rows never belong in the list, not even greyed.
+  useLayoutEffect(() => setSuggestions([]), [searchProfile, targetTable]);
+
+  // The previous rows stay, greyed and not choosable, until the new ones arrive.
   useLayoutEffect(() => {
     if (!focused || dismissed || !searchProfile || !targetTable) return;
     const requestId = ++requestSequence.current;
-    setSuggestions([]);
     setHighlighted(null);
     setBusy(true);
     setError("");
-    const timer = window.setTimeout(async () => {
+    const search = async () => {
+      window.clearTimeout(timer);
+      searchNow.current = undefined;
       try {
         // The same full-text search as Space P, so a row is found by what its links point at, not only its own values.
         const response = await recordsApi.search(searchProfile, targetTable, query.trim(), [], 60, 0);
@@ -100,9 +107,12 @@ export function RecordLinkInput({
       } finally {
         if (requestId === requestSequence.current) setBusy(false);
       }
-    }, 180);
+    };
+    const timer = window.setTimeout(search, 180);
+    searchNow.current = search;
     return () => {
       requestSequence.current += 1;
+      searchNow.current = undefined;
       window.clearTimeout(timer);
     };
   }, [dismissed, displayColumns, focused, searchProfile, query, targetTable]);
@@ -135,9 +145,11 @@ export function RecordLinkInput({
       setHighlighted(null);
       return;
     }
-    if (open && busy && action === "select") {
+    // Enter skips the typing pause, and holding it must not choose a row that has only just appeared.
+    if (open && action === "select" && (busy || event.repeat)) {
       event.preventDefault();
       event.stopPropagation();
+      searchNow.current?.();
       return;
     }
     if (action === "move_next" || action === "move_previous") {
@@ -233,6 +245,7 @@ export function RecordLinkInput({
               <CommandItem
                 key={suggestion.id}
                 value={String(index)}
+                disabled={busy}
                 onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
                 className="flex min-h-11 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left"
                 onPointerDown={keepInputFocusOnTouch}
@@ -248,6 +261,7 @@ export function RecordLinkInput({
             <CommandItem
               key={suggestion.id}
               value={String(index)}
+              disabled={busy}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
