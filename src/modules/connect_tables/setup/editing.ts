@@ -3,6 +3,7 @@ import type { Ask, Column, Connection, Group, Match, Pair, Table, Target, Value 
 export const blankTable = (): Table => ({ id: 0, name: "", global: false });
 export const named = (table: Table, name = ""): Column => ({ table, name, id: 0 });
 export const emptyPair = (table: Table): Pair => ({ column: named(table), value: { kind: null } });
+export const fixedPair = (table: Table): Pair => ({ column: named(table), value: { kind: { Fixed: { kind: { Empty: {} } } } } });
 
 export function replace<T>(items: T[], index: number, item: T): T[] {
   return items.map((old, i) => i === index ? item : old);
@@ -15,6 +16,15 @@ export function sameTable(a: Table, b: Table) {
 export function changeSource(connection: Connection, source: Table): Connection {
   if (sameTable(connection.source, source)) return connection;
   return { ...connection, source, conditions: [], groups: [], year_dates: [] };
+}
+
+// Only following connections can write on seal. Keep the editor draft intact until save succeeds.
+export function connectionForSave(connection: Connection): Connection {
+  if (connection.follow) return connection;
+  return { ...connection, groups: connection.groups.map(group => ({
+    ...group, targets: group.targets.map(target => target.on_seal?.length || target.seal_date
+      ? { ...target, on_seal: [], seal_date: null } : target),
+  })) };
 }
 
 export function sameColumn(a: Column, b: Column) {

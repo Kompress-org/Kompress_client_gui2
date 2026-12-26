@@ -1,5 +1,6 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
+import { saveEnumPosting } from "@/records/enumPosting/save";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -541,7 +542,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         recordsApi.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
-      if (silent && !gridCanRefresh({ dirtyRows: dirtyKeysRef.current.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving: false, loading: false })) return;
+      if (silent && !gridCanRefresh({ dirtyRows: dirtyKeysRef.current.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving: savingRef.current, loading: false })) return;
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => {
         const row = rowFromHit(hit, nextFields);
@@ -654,6 +655,42 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
+  const postOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string) => {
+    const key = field.dataKey;
+    if (!row.__id || !field.enumPosting || savingRef.current || option === row[key]) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError("");
+    onSaveStateChange(true, "");
+    let message = "";
+    try {
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision, field.enumPosting, option, auth.timezone);
+      if (!saved) return;
+      session?.invalidateCounts();
+      bumpRecordDataRevision();
+      const baseline = baselineRef.current.get(row.__key);
+      if (!baseline || fieldsRef.current !== fields) return;
+      const change = { [key]: saved.record.data[key], __rowRevision: saved.revision };
+      baselineRef.current.set(row.__key, { ...baseline, ...change });
+      setRows(before => before.map(item => item.__key === row.__key ? { ...item, ...change } : item));
+      lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
+    } catch (error) {
+      message = translateError(error);
+      setError(message);
+    } finally {
+      setCellErrors(before => {
+        const next = new Map(before);
+        const cell = `${row.__key}:${key}`;
+        if (message) next.set(cell, message);
+        else next.delete(cell);
+        return next;
+      });
+      savingRef.current = false;
+      setSaving(false);
+      onSaveStateChange(false, message);
+    }
+  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange]);
+
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
       colId: "__rowNumber",
@@ -683,7 +720,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
+      const choices = field.enumPosting?.options ?? allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       const tag = fieldTagInfo(field);
       return {
@@ -694,10 +731,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !savingRef.current && !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
-          && (params.data?.__new === "true" ? canInsert : canUpdate)
+        editable: (params) => !savingRef.current && (field.enumPosting ? !!params.data?.__id
+          : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+            && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
+        valueSetter: field.enumPosting ? params => {
+          void postOption(params.data, field, params.newValue);
+          return false;
+        } : undefined,
         filter: true,
         sortable: true,
         cellEditor: references || choices || type.includes("bool") ? "agSelectCellEditor" : field.isAccountNumber || temporalInputType(type) ? "agTextCellEditor" : undefined,
@@ -734,7 +776,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, postOption]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -884,6 +926,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
     gridRef.current?.api?.stopEditing();
+    if (savingRef.current) return false;
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
     // Saving from here on, so a second save cannot start while the rows are checked or the dialog is open.

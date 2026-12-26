@@ -1,4 +1,5 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
+import type { EnumPosting } from "../enumPosting/save";
 import type { ColumnInfo } from "@/tables/api";
 import { acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, type ValueOverrideState } from "./computedScripts.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
@@ -35,6 +36,7 @@ export type FieldDefinition = {
   linkMode?: LinkMode;
   isAccountNumber?: boolean;
   isComputed: boolean;
+  enumPosting?: EnumPosting;
   currencyColumn?: string;
   /** Target of an overridable script. */
   overridableScript?: boolean;

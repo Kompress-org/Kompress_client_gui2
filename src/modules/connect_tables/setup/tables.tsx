@@ -25,12 +25,13 @@ export type Field = {
   readOnly: boolean;
   kind?: typeof CellKind[keyof typeof CellKind];
   type?: string;
+  enumOptions?: string[];
   currency?: string;
 };
 
 type RawColumn = {
   name: string; link_target?: string | null; column_id?: number; read_only?: boolean;
-  field_type?: string; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;
+  field_type?: string; enum_options?: string[]; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;
   linked_value?: { overridable?: boolean } | null;
 };
 
@@ -40,7 +41,7 @@ export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
   return columns.filter(c => !c.child_reference && !SYSTEM_COLUMNS.has(c.name) && !c.name.startsWith("__")).map(c => ({
     column: { table, id: c.column_id ?? 0, name: c.name }, link: c.link_target ?? undefined,
     readOnly: !!c.read_only || !!c.linked_value && !c.linked_value.overridable,
-    kind: c.cell_kind, type: c.field_type, currency: c.currency,
+    kind: c.cell_kind, type: c.field_type, enumOptions: c.enum_options, currency: c.currency,
   }));
 }
 

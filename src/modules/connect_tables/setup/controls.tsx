@@ -66,9 +66,15 @@ export function Conditions({ source, columns, conditions, onChange }: {
       return <div key={i} className="flex flex-wrap items-start gap-2 rounded-md border p-2">
         <div className="min-w-0 flex-[1_1_10rem]">
           <ColumnChoice label={tr("connect-setup-column")} columns={columns.map(f => f.column)} selected={condition.column} qualified={qualified}
-            onChange={column => update({ column })} />
+            onChange={column => {
+              const next = columns.find(f => sameColumn(f.column, column));
+              update({ column, values: next?.enumOptions ? [] : field?.enumOptions ? [""] : condition.values });
+            }} />
         </div>
-        <div className="min-w-0 flex-[2_1_12rem] space-y-1">
+        {field?.enumOptions ? <div className="flex min-h-8 flex-[2_1_12rem] flex-wrap items-center gap-3">
+          {field.enumOptions.map(option => <Tick key={option} label={option} checked={condition.values.includes(option)}
+            onChange={checked => update({ values: checked ? [...condition.values, option] : condition.values.filter(v => v !== option) })} />)}
+        </div> : <div className="min-w-0 flex-[2_1_12rem] space-y-1">
           {condition.values.map((value, j) => <div key={j} className="flex items-center gap-1">
             <span className="text-xs">{tr(j ? "connect-setup-or" : "connect-setup-is")}</span>
             <Input className="h-8" aria-label={tr("connect-setup-allowed")} type={temporalInputType(field?.type ?? "")} value={value}
@@ -78,7 +84,7 @@ export function Conditions({ source, columns, conditions, onChange }: {
           <Button size="xs" variant="ghost" onClick={() => update({ values: [...condition.values, ""] })}>
             <Plus />{tr("connect-setup-or")}
           </Button>
-        </div>
+        </div>}
         <Remove onClick={() => onChange(conditions.filter((_, n) => n !== i))} />
       </div>;
     })}

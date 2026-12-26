@@ -1,5 +1,6 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
+import { saveEnumPosting } from "@/records/enumPosting/save";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -2003,6 +2004,37 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (id) void loadRecord(id);
   }
 
+  async function postOption({ def, index, value }: FieldView, option: string) {
+    if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
+    ++loadGenerationRef.current;
+    setBusy(true);
+    setError("");
+    setSaveConfirmation(null);
+    ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
+    try {
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision, def.enumPosting, option, auth.timezone);
+      if (!saved) return;
+      announceRecordWrite();
+      if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;
+      const { record, revision } = saved;
+      setForm(current => {
+        if (!current || current.fields !== form.fields || current.id !== form.id) return current;
+        const values = [...current.values];
+        const baselineValues = [...current.baselineValues];
+        values[index] = baselineValues[index] = record.data[def.dataKey];
+        return { ...current, values, baselineValues, rowRevision: revision };
+      });
+      setCommittedRowLedger(record, form.id, revision);
+      pricing.carryToRevision(revision);
+      setPricingLinks({ key: JSON.stringify([profile, table, form.id, revision]), values: pendingPricingLinks });
+    } catch (error) {
+      showSaveError(`${def.originalDisplayName}: ${translateError(error)}`);
+    } finally {
+      setBusy(false);
+      ws.updateRecordBuffer(buffer.key, { saving: false });
+    }
+  }
+
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate) return;
     if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
@@ -2706,9 +2738,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   async function handleDelete() {
     if (!recordId) return;
-    if (!recordAccess.canDelete) { setConfirmDelete(false); setError(tr("record-permission-delete-required")); return; }
+    setConfirmDelete(false);
+    if (!recordAccess.canDelete) { setError(tr("record-permission-delete-required")); return; }
     if (form?.hasUnsavedChanges) {
-      setConfirmDelete(false);
       setError(tr("msg-unsaved-changes-save-or-discard-before-deleting-this-re"));
       return;
     }
@@ -2717,7 +2749,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     try {
       await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? "0");
       announceRecordWrite();
-      setConfirmDelete(false);
       await loadRecord();
     } catch (e: any) {
       setError(translateError(e));
@@ -3557,6 +3588,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
                 onFinishFieldEdit={finishFieldEdit}
                 onEditFieldByTouch={editFieldByTouch}
                 onSetBooleanFieldDirectly={setBooleanFieldDirectly}
+                onPostOption={postOption}
                 onFieldChoiceKeyDown={fieldChoiceKeyDown}
                 onUpdateField={updateField}
                 onFillTodayWord={fillTodayWord}

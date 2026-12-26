@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
+import { Switch } from "@/shared/ui/switch";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
@@ -151,6 +152,10 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
             onChange={conditions => onChange({ ...connection, conditions })} />
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
+        <label className="col-span-full flex items-center gap-2 text-sm">
+          <Switch checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow })} />
+          {tr("connect-setup-follow")}
+        </label>
       </>}
     </fieldset>}
     {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>

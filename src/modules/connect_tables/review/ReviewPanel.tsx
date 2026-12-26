@@ -16,11 +16,11 @@ import { rowLabel } from "./values";
 import { OpenYearButton, YearNote } from "./YearNote";
 
 export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: () => void }) {
-  const { connections, error, retry } = useConnections(profile);
+  const { connections, hasConnections, error, retry } = useConnections(profile);
   const [params, setParams] = useSearchParams();
   if (error) return <ErrorAlert>{error}<Button size="sm" onClick={retry}>{tr("common-retry")}</Button></ErrorAlert>;
   if (!connections) return <LoadingStatus label={tr("common-loading")} />;
-  if (!connections.length) return <FeedbackAlert>{tr("connect-review-no-connections")}
+  if (!connections.length) return <FeedbackAlert>{tr(hasConnections ? "connect-review-none-waiting" : "connect-review-no-connections")}
     <Button size="sm" variant="outline" onClick={onSetup}>{tr("connect-setup-tab")}</Button>
   </FeedbackAlert>;
 

@@ -107,6 +107,8 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
     historyMore: history.key === recordKey && history.more, historyBusy, loadMoreHistory,
     selected, reasons, choose, refresh: () => setRefresh((value) => value + 1),
     draft: { selected, reasons } as PricingDraft,
+    carryToRevision: (next: string) => setDraft(before => before.key === recordKey
+      ? { ...before, key: JSON.stringify([scope, recordId, next]) } : before),
     reset: () => setDraft({ key: recordKey, selected: {}, reasons: {} }),
     dirty: editing && Object.keys(selected).length > 0,
     selectedKind: (binding: PricingBinding) => validSelectedPrice(binding, row, selected[binding.id]) ? selected[binding.id].choice.kind : null,

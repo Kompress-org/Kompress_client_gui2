@@ -95,6 +95,54 @@ mod tests {
     }
 
     #[test]
+    fn enum_choice_needs_one_posting_with_a_unique_link_and_no_other_required_input() {
+        use common::proto::kompress::table_definition::LedgerPostingDefinition;
+        let column = |name: &str, kind: &str| ColumnDefinition {
+            name: name.into(), field_type: kind.into(), required: true, ..Default::default()
+        };
+        let target = TableDetail {
+            name: "Orders".into(), columns: vec![column("State", "enum_ledger(open, ready, sent!)")],
+            ..Default::default()
+        };
+        let mut writer = TableDetail {
+            name: "Decisions".into(), table_kind: ManagedTableKind::Dynamic as i32,
+            columns: vec![
+                ColumnDefinition { unique: true, ..column("Order", "link(Orders)") },
+                column("Day", "date"),
+                ColumnDefinition {
+                    ledger_postings: vec![LedgerPostingDefinition {
+                        link_column: "Order".into(), target_column: "State".into(), date_column: "Day".into(),
+                        ..Default::default()
+                    }],
+                    ..column("Choice", "text")
+                },
+                ColumnDefinition { required: false, ..column("Note", "text") },
+            ],
+            ..Default::default()
+        };
+        let tables = [target, writer.clone()];
+        let mut details = serde_json::json!({ "tables": tables });
+        add_column_kinds(&tables, &mut details).unwrap();
+        let state = &details["tables"][0]["columns"][0];
+        assert_eq!(state["enum_options"], serde_json::json!(["open", "ready", "sent"]));
+        assert_eq!(state["enum_posting"], serde_json::json!({
+            "table": "Decisions", "link": "Order", "value": "Choice", "date": "Day"
+        }));
+        let available = |sources: &[TableDetail]| enum_posting(sources, "Orders", "State").is_some();
+        assert!(!available(&[]));
+        writer.columns[0].unique = false;
+        assert!(!available(std::slice::from_ref(&writer)));
+        writer.name = "Other".into();
+        assert!(!available(&[tables[1].clone(), writer.clone()]));
+        writer.columns[0].unique = true;
+        writer.columns[3].required = true;
+        assert!(!available(std::slice::from_ref(&writer)));
+        writer.columns[3].required = false;
+        writer.columns[2].field_type = "boolean".into();
+        assert!(!available(&[writer]));
+    }
+
+    #[test]
     fn global_catalog_omits_the_profile_name() {
         assert_eq!(catalog_profile_name(Some("global".into())), None);
         assert_eq!(catalog_profile_name(None), None);
@@ -201,6 +249,9 @@ fn add_column_kind(
         .and_then(common::field_type::FieldType::link_target)
         .filter(|_| !account_number)
         .into();
+    if let Some(options) = field_type.as_ref().and_then(common::field_type::FieldType::enum_ledger_options) {
+        value["enum_options"] = serde_json::json!(options.as_slice());
+    }
     Ok(())
 }
 
@@ -344,9 +395,57 @@ fn add_column_kinds(
                 generated_from,
                 ledger_accounts && column.name == "number",
             )?;
+            if column_value["enum_options"].is_array()
+                && let Some(posting) = enum_posting(tables, &table.name, &column.name)
+            {
+                column_value["enum_posting"] = posting;
+            }
         }
     }
     Ok(())
+}
+
+// Count all postings to this field before testing whether the one writer can be edited here.
+fn enum_posting(
+    tables: &[common::proto::kompress::table_definition::TableDetail],
+    target: &str,
+    column: &str,
+) -> Option<serde_json::Value> {
+    use common::field_type::FieldType;
+    let mut found = None;
+    for table in tables {
+        for source in &table.columns {
+            for posting in &source.ledger_postings {
+                if posting.target_column != column || posting.date_column.is_empty() {
+                    continue;
+                }
+                let link = table.columns.iter().find(|c| c.name == posting.link_column)?;
+                if !FieldType::parse(&link.field_type).ok()?.link_target()?.eq_ignore_ascii_case(target) {
+                    continue;
+                }
+                if found.is_some() {
+                    return None;
+                }
+                found = Some((table, source, link, &posting.date_column));
+            }
+        }
+    }
+    let (table, source, link, date_name) = found?;
+    let date = table.columns.iter().find(|c| &c.name == date_name)?;
+    let inputs = [link, source, date];
+    if table.table_kind != ManagedTableKind::Dynamic as i32 || table.global || !link.unique
+        || FieldType::parse(&source.field_type).ok()? != FieldType::Text
+        || FieldType::parse(&date.field_type).ok()? != FieldType::Date
+        || table.columns.iter().any(|c| c.required && !inputs.iter().any(|input| input.name == c.name))
+        || table.scripts.iter().any(|s| inputs.iter().any(|input| input.name == s.target_column))
+        || inputs.iter().any(|c| c.linked_value.is_some()
+            || table.column_behaviors.get(&c.name).is_some_and(|b| b.read_only))
+    {
+        return None;
+    }
+    Some(serde_json::json!({
+        "table": table.name, "link": link.name, "value": source.name, "date": date.name,
+    }))
 }
 
 /// Names the table each linked value is copied from, as `source_table` beside
