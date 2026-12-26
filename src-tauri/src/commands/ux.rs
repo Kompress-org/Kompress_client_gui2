@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use tauri::Manager;
 use ux_config::theme::{Theme, ThemeColor, ThemeInheritanceError, ThemeModifier, ThemeStyle};
 
@@ -9,6 +10,23 @@ pub struct ResolvedTheme {
     pub name: String,
     pub variables: BTreeMap<String, String>,
     pub dark: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct BundledThemes {
+    scopes: toml::Table,
+    palettes: BTreeMap<String, toml::Table>,
+}
+
+static T3_THEMES: LazyLock<BundledThemes> = LazyLock::new(|| {
+    toml::from_str(include_str!("ux/t3/palettes.toml")).expect("valid bundled T3 themes")
+});
+
+fn bundled_theme(name: &str) -> Option<toml::Value> {
+    let palette = T3_THEMES.palettes.get(name)?;
+    let mut theme = T3_THEMES.scopes.clone();
+    theme.insert("palette".into(), toml::Value::Table(palette.clone()));
+    Some(toml::Value::Table(theme))
 }
 
 fn theme_directories(app: &tauri::AppHandle) -> Vec<PathBuf> {
@@ -62,28 +80,24 @@ pub fn theme_names(app: &tauri::AppHandle) -> Vec<String> {
         names.insert("modus_operandi_deuteranopia".into());
         names.insert("acme".into());
     }
+    names.extend(T3_THEMES.palettes.keys().cloned());
     names.into_iter().collect()
 }
 
-fn find_theme(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+fn read_theme_value(app: &tauri::AppHandle, name: &str) -> Result<toml::Value, String> {
     if name.is_empty() || Path::new(name).components().count() != 1 {
         return Err("Theme name must not contain a path".into());
     }
     for directory in theme_directories(app) {
         let path = directory.join(format!("{name}.toml"));
         if path.is_file() {
-            return Ok(path);
+            let source = std::fs::read_to_string(&path)
+                .map_err(|error| format!("Failed to read theme '{}': {error}", path.display()))?;
+            return toml::from_str(&source)
+                .map_err(|error| format!("Failed to parse theme '{}': {error}", path.display()));
         }
     }
-    Err(format!("Theme '{name}' was not found"))
-}
-
-fn read_theme_value(app: &tauri::AppHandle, name: &str) -> Result<toml::Value, String> {
-    let path = find_theme(app, name)?;
-    let source = std::fs::read_to_string(&path)
-        .map_err(|error| format!("Failed to read theme '{}': {error}", path.display()))?;
-    toml::from_str(&source)
-        .map_err(|error| format!("Failed to parse theme '{}': {error}", path.display()))
+    bundled_theme(name).ok_or_else(|| format!("Theme '{name}' was not found"))
 }
 
 fn inheritance_error(error: ThemeInheritanceError<String>) -> String {
@@ -454,7 +468,7 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     let muted = ink(
         READABLE,
         &[page.foreground()],
-        [bg("ui.statusline.inactive"), bg("ui.gutter"), Some(card.background())],
+        [bg("gui.muted"), bg("ui.statusline.inactive"), bg("ui.gutter"), Some(card.background())],
         background,
     );
     let quiet_text = [
@@ -514,6 +528,11 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
             Some(background),
             page.inverted(),
         ));
+    let primary = choose(
+        theme.try_get_exact("gui.primary").map(|style| page.patch(style)),
+        Some(background),
+        primary,
+    );
     let link_fallback = ink(
         READABLE,
         &text_panels,
@@ -528,7 +547,12 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     );
     let focus_colors = [Some(cursor.background()), Some(primary.background()), Some(primary_text)];
     let ring_fallback = ink(VISIBLE, &panels, focus_colors, page.foreground());
-    let ring = accent_ink(&panels, &focus_colors, ring_fallback);
+    let ring = ink(
+        VISIBLE,
+        &[background],
+        [fg("gui.ring")],
+        accent_ink(&panels, &focus_colors, ring_fallback),
+    );
 
     let selection_style = first(&["ui.selection.primary", "ui.selection"]);
     let cursorline_style = first(&["ui.cursorline.primary", "ui.cursorline"]);
@@ -547,9 +571,10 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
     );
     let menu_selection = theme.try_get_exact("ui.menu.selected").map(|style| page.patch(style));
     let selection = choose(
-        menu_selection
-            .filter(|paint| paint.background() != cursorline.background())
+        theme.try_get_exact("gui.selection")
+            .map(|style| page.patch(style))
             .into_iter()
+            .chain(menu_selection.filter(|paint| paint.background() != cursorline.background()))
             .chain([page.patch(&selection_style), page.patch(&menu_selected)]),
         Some(background),
         page.inverted(),
@@ -564,7 +589,7 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         popover.inverted(),
     );
     let sidebar = choose(
-        ["ui.gutter", "ui.bufferline", "ui.statusline.inactive"]
+        ["gui.sidebar", "ui.gutter", "ui.bufferline", "ui.statusline.inactive"]
             .iter()
             .filter_map(|scope| theme.try_get_exact(scope))
             .filter(|style| colour(style.background).is_some())
@@ -573,7 +598,11 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         card,
     );
     let sidebar_selected = choose(
-        menu_selection.into_iter().chain([selection, accent]),
+        theme.try_get_exact("gui.sidebar.selected")
+            .map(|style| sidebar.patch(style))
+            .into_iter()
+            .chain(menu_selection)
+            .chain([selection, accent]),
         Some(sidebar.background()),
         sidebar.inverted(),
     );
@@ -676,13 +705,13 @@ fn project_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
         ink(
             READABLE,
             &[sidebar.background()],
-            quiet_text,
+            [fg("gui.sidebar.inactive")].into_iter().chain(quiet_text),
             sidebar.foreground(),
         ),
     );
     variables.set("--border", border);
-    variables.set("--input", input);
-    variables.set("--sidebar-border", border);
+    variables.set("--input", fg("gui.input").unwrap_or(input));
+    variables.set("--sidebar-border", fg("gui.sidebar.border").unwrap_or(border));
     variables.set("--ring", ring);
     variables.set(
         "--sidebar-ring",
@@ -969,6 +998,38 @@ mod tests {
         let expected = hsl(ThemeColor::Rgb(108, 112, 134));
         for key in ["--border", "--input", "--sidebar-border"] {
             assert_eq!(palette.get(key), expected.as_ref(), "{key}");
+        }
+    }
+
+    #[test]
+    fn t3_themes_preserve_desktop_colors_and_readable_pairs() {
+        for family in ["code", "chat", "grove", "ocean", "ember", "iris"] {
+            for (appearance, dark) in [("dark", true), ("light", false)] {
+                let name = format!("t3_{family}_{appearance}");
+                let source = bundled_theme(&name).unwrap();
+                let theme = ux_config::theme::parse_theme_value(&name, &source).unwrap();
+                let resolved = project_theme(&theme).unwrap();
+                assert_eq!(resolved.dark, dark, "{name}");
+                assert_visible(&name, &resolved.variables);
+                for (key, role) in [
+                    ("--background", "canvas"),
+                    ("--foreground", "text"),
+                    ("--primary", "messageAction"),
+                    ("--ring", "focus"),
+                    ("--muted", "muted"),
+                    ("--muted-foreground", "mutedForeground"),
+                    ("--input", "input"),
+                    ("--selection", "terminalSelection"),
+                    ("--sidebar", "sidebar"),
+                    ("--sidebar-primary", "sidebarRowSelected"),
+                    ("--sidebar-muted-foreground", "sidebarMutedForeground"),
+                    ("--sidebar-border", "sidebarBorder"),
+                ] {
+                    let (r, g, b) = rgb_of(&resolved.variables[key]);
+                    let expected = source["palette"][role].as_str().unwrap();
+                    assert_eq!(format!("#{r:02x}{g:02x}{b:02x}"), expected, "{name}: {key}");
+                }
+            }
         }
     }
 

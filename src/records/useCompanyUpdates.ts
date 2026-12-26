@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/store";
@@ -22,7 +22,8 @@ export function useCompanyUpdates() {
   const navigate = useNavigate();
   const [feed, setFeed] = useState<{ scope: typeof scope; summary?: Summary; failed?: boolean }>();
   const summary = feed?.scope === scope ? feed.summary : undefined;
-  const [revision, refresh] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
   const review = useMemo(() => reviewing && summary ? { summary, revision } : null, [reviewing, summary, revision]);
   const [scan, setScan] = useState<{ review: typeof review; groups: CompanyGroup[]; errors: string[] }>();
   const active = useRef<typeof review>(null);
@@ -111,7 +112,7 @@ export function useCompanyUpdates() {
     errors: failed ? [tr("ui-unavailable")] : loaded?.errors ?? [],
     count: loaded ? loaded.groups.reduce((n, group) => n + group.rows.length, 0) : total,
     loading: !!scope && reviewing && !loaded && !failed,
-    refresh: () => refresh(n => n + 1), current, sameSession,
+    refresh, current, sameSession,
     dismissNotice: () => toast.dismiss(notice),
     resolve(group: CompanyGroup, ids: string[]) {
       toast.dismiss(notice);

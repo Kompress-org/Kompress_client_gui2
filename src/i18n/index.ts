@@ -13,6 +13,14 @@ import localValidationEn from "../modules/einvoicing/local_validation/locales/en
 import localValidationSk from "../modules/einvoicing/local_validation/locales/sk.ftl?raw";
 import localValidationCs from "../modules/einvoicing/local_validation/locales/cs.ftl?raw";
 import localValidationHu from "../modules/einvoicing/local_validation/locales/hu.ftl?raw";
+import connectSetupEn from "../modules/connect_tables/setup/locales/en.ftl?raw";
+import connectSetupSk from "../modules/connect_tables/setup/locales/sk.ftl?raw";
+import connectSetupCs from "../modules/connect_tables/setup/locales/cs.ftl?raw";
+import connectSetupHu from "../modules/connect_tables/setup/locales/hu.ftl?raw";
+import connectReviewEn from "../modules/connect_tables/review/locales/en.ftl?raw";
+import connectReviewSk from "../modules/connect_tables/review/locales/sk.ftl?raw";
+import connectReviewCs from "../modules/connect_tables/review/locales/cs.ftl?raw";
+import connectReviewHu from "../modules/connect_tables/review/locales/hu.ftl?raw";
 import postmanEn from "../modules/einvoicing/postman/locales/en.ftl?raw";
 import postmanSk from "../modules/einvoicing/postman/locales/sk.ftl?raw";
 import postmanCs from "../modules/einvoicing/postman/locales/cs.ftl?raw";
@@ -42,10 +50,10 @@ export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
 const sources: Record<Language, string> = {
-  en: enSource + "\n" + localValidationEn + "\n" + postmanEn + "\n" + salesEn + "\n" + tableFinderEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn,
-  sk: skSource + "\n" + localValidationSk + "\n" + postmanSk + "\n" + salesSk + "\n" + tableFinderSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk,
-  cs: csSource + "\n" + localValidationCs + "\n" + postmanCs + "\n" + salesCs + "\n" + tableFinderCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
-  hu: huSource + "\n" + localValidationHu + "\n" + postmanHu + "\n" + salesHu + "\n" + tableFinderHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
+  en: enSource + "\n" + localValidationEn + "\n" + postmanEn + "\n" + connectSetupEn + "\n" + connectReviewEn + "\n" + salesEn + "\n" + tableFinderEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn,
+  sk: skSource + "\n" + localValidationSk + "\n" + postmanSk + "\n" + connectSetupSk + "\n" + connectReviewSk + "\n" + salesSk + "\n" + tableFinderSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk,
+  cs: csSource + "\n" + localValidationCs + "\n" + postmanCs + "\n" + connectSetupCs + "\n" + connectReviewCs + "\n" + salesCs + "\n" + tableFinderCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
+  hu: huSource + "\n" + localValidationHu + "\n" + postmanHu + "\n" + connectSetupHu + "\n" + connectReviewHu + "\n" + salesHu + "\n" + tableFinderHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
 };
 const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + localValidationEn + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn).body.flatMap((message) =>
   typeof message.value === "string" ? [[message.value, message.id] as const] : []));

@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { ArrowRight, ChevronDown, Search } from "lucide-react";
+import { Button } from "@/shared/ui/button";
+import { translate as tr } from "@/i18n";
+import { Input } from "@/shared/ui/input";
+import { mappingStyles } from "@/shared/utils/mappingStyles";
+import { cn } from "@/shared/utils/utils";
+import type { Match, Pair, Table, Target, Value } from "../api";
+import { cellText } from "../review/values";
+import { Add, ColumnChoice, Conditions, Remove } from "./controls";
+import { emptyPair, matchByName, named, replace, sameColumn } from "./editing";
+import { useColumns, type Field } from "./tables";
+import { ValueEditor, useValues } from "./ValueEditor";
+
+function describe({ kind }: Value, earlier: Target[]): string {
+  if (!kind) return tr("connect-setup-source-column");
+  if ("Source" in kind) return kind.Source.name;
+  if ("Child" in kind) return kind.Child.column.name;
+  if ("Fixed" in kind) return cellText(kind.Fixed) || tr("connect-setup-fixed");
+  if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
+  if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
+  if ("Row" in kind) {
+    const row = earlier.find(row => row.key === kind.Row);
+    return row?.label || row?.table.name || tr("connect-setup-choose-row");
+  }
+  if ("Reduced" in kind) return `(${kind.Reduced.amount.name} − ${kind.Reduced.label})`;
+  if ("First" in kind) return kind.First.values.map(v => describe(v, earlier)).join(` ${tr("connect-setup-or")} `);
+  const { left, right } = "Multiply" in kind ? kind.Multiply : kind.Divide;
+  return `(${describe(left, earlier)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier)})`;
+}
+
+export function Pairs({ table, fields, pairs, newColumns, mapped, findOnly, onChange }: {
+  table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[];
+  findOnly?: (pair: Pair) => void; onChange: (pairs: Pair[]) => void;
+}) {
+  const { earlier, readOnly } = useValues();
+  const [expanded, setExpanded] = useState<number>();
+  const columns = fields.map(f => f.column);
+  return <div className="@container space-y-1">
+    {pairs.map((pair, i) => {
+      const field = fields.find(f => sameColumn(f.column, pair.column));
+      const available = columns.filter(c => !pairs.some(p => p !== pair && sameColumn(p.column, c)));
+      const update = (patch: Partial<Pair>) => onChange(replace(pairs, i, { ...pair, ...patch }));
+      const { kind, only_when } = pair.value;
+      const complex = !!only_when?.length || !!kind && !("Source" in kind);
+      const open = readOnly || expanded === i;
+      const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} onChange={value => {
+        setExpanded(i);
+        const next = replace(pairs, i, { ...pair, value });
+        onChange(pair.column.name || newColumns ? next : matchByName(next, columns));
+      }} />;
+      return <div key={i} className={cn(mappingStyles.destinationRow,
+        "grid-cols-[minmax(0,1fr)_auto] items-start @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]")}>
+        <div className="min-w-0">
+          {complex ? <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setExpanded(open ? undefined : i)}
+            className="h-auto min-h-8 w-full justify-between px-1 text-left font-normal whitespace-normal">
+            <span>{describe(pair.value, earlier)}
+              {!!only_when?.length && <span className="block text-xs text-muted-foreground">{tr("connect-setup-value-only-when")}</span>}
+            </span>
+            <ChevronDown className={open ? "rotate-180" : ""} />
+          </Button> : editor}
+        </div>
+        <ArrowRight className="mt-2 hidden size-4 text-muted-foreground @md:block" />
+        <div className="col-start-1 row-start-2 min-w-0 @md:col-start-3 @md:row-start-1">
+          {newColumns ? <Input className="h-8" aria-label={tr("connect-setup-column-name")} placeholder={tr("connect-setup-column-name")}
+            value={pair.column.name} onChange={e => update({ column: named(table, e.target.value) })} />
+            : <ColumnChoice label={tr("connect-setup-column")} columns={available} selected={pair.column} onChange={column => {
+              const from = mapped?.find(p => sameColumn(p.column, column));
+              update({ column, value: !pair.value.kind && from ? from.value : pair.value });
+            }} />}
+        </div>
+        <div className="col-start-2 row-start-1 flex @md:col-start-4">
+          {findOnly && <Button variant="ghost" size="icon-sm" title={tr("connect-setup-find-only")}
+            aria-label={tr("connect-setup-find-only")} onClick={() => findOnly(pair)}><Search /></Button>}
+          <Remove onClick={() => {
+            setExpanded(undefined);
+            onChange(pairs.filter((_, n) => n !== i));
+          }} />
+        </div>
+        {complex && open && <div className="col-span-full min-w-0 space-y-2 border-t py-2">{editor}</div>}
+      </div>;
+    })}
+  </div>;
+}
+
+export function Matches({ table, find, onChange, childrenOnly, mapped }: {
+  table: Table; find: Match[]; onChange: (matches: Match[]) => void; childrenOnly?: boolean; mapped?: Pair[];
+}) {
+  const { source, conditions } = useValues();
+  const fields = useColumns(table);
+  function fresh(): Pair {
+    const pair = emptyPair(table);
+    if (childrenOnly) pair.value = { kind: { Fixed: { kind: { Empty: {} } } } };
+    return pair;
+  }
+  return <div className="space-y-2">
+    {find.map((match, i) => {
+      const update = (patch: Partial<Match>) => onChange(replace(find, i, { ...match, ...patch }));
+      return <div key={i} className="space-y-2">
+        {i > 0 && <p className="text-center text-xs font-medium">{tr("connect-setup-or")}</p>}
+        <Pairs table={table} fields={fields} pairs={match.pairs} mapped={mapped} onChange={pairs => {
+          if (pairs.length) update({ pairs });
+          else onChange(find.filter((_, n) => n !== i));
+        }} />
+        <div className="flex flex-wrap items-start gap-2">
+          <Add label={tr("connect-setup-and")} onClick={() => update({ pairs: [...match.pairs, fresh()] })} />
+          {match.pairs.length > 1 && <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal"
+            onClick={() => onChange(find.filter((_, n) => n !== i))}>{tr("connect-setup-remove-rule")}</Button>}
+          <details className="min-w-0 flex-[1_1_10rem] text-xs" open={match.only_when.length > 0 || undefined}>
+            <summary className="cursor-pointer py-2 text-muted-foreground">{tr("connect-setup-only-when")}</summary>
+            <Conditions source={source} columns={conditions} conditions={match.only_when} onChange={only_when => update({ only_when })} />
+          </details>
+        </div>
+      </div>;
+    })}
+    <Add label={tr(find.length ? "connect-setup-alternative" : childrenOnly ? "connect-setup-filter" : "connect-setup-match")}
+      onClick={() => onChange([...find, { pairs: [fresh()], only_when: [] }])} />
+  </div>;
+}

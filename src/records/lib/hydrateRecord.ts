@@ -25,6 +25,11 @@ export function applyHydratedLink(next: FormStateShape, { fieldIndex, id }: Retu
   return applyHydratedLinkResponse(next, fieldIndex, id, response);
 }
 
+// Keep counts for the same row and show the waiting mark immediately for a new one.
+export function markChildCounts(state: FormStateShape, shown?: FormStateShape) {
+  for (const index of state.childReferenceFields) state.values[index] ||= (shown?.id === state.id && shown.values[index]) || "…";
+}
+
 export function hydrateLoadedRecord(
   profile: string,
   table: string,
@@ -122,6 +127,7 @@ export function hydrateLoadedRecord(
     }
     recomputeUnsavedChanges(next);
   }
+  if (next.id && !requestedVersion) markChildCounts(next);
   const committedLedger: RecordLedgerIdentity | null = next.id && !requestedVersion
     ? { profile, table, recordId: next.id, rowRevision: next.rowRevision, journalId } : null;
   return {

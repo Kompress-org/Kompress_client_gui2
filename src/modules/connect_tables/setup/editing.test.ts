@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Connection, Group, Pair, Table, Target, Value } from "../api";
+import {
+  asSource, changeSource, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
+} from "./editing.ts";
+
+const record: Table = { name: "Original", global: true, id: 1 };
+const lines: Table = { name: "Lines", global: true, id: 2 };
+const own: Table = { name: "List", global: false, id: 3 };
+const via = named(lines, "Original");
+const pair = (value: Value, name = ""): Pair => ({ value, column: named(own, name) });
+const row = (key: string): Target => ({ key, label: key, table: own, pairs: [], find: [], can_create: true });
+const group = (key: string, targets: Target[]): Group => ({
+  key, label: key, targets, main: targets[targets.length - 1].key, can_leave_out: false,
+});
+
+test("matching keeps manual choices, prefers exact names, and leaves competing guesses blank", () => {
+  const sources = ["Seller Name", "Seller DIČ", "Seller address", "Buyer address", "Name", "Code"];
+  const pairs = sources.map(name => pair(pickSource({ column: named(record, name) })));
+  pairs.push(pair({ kind: { Fixed: { kind: { Text: "manual" } } } }, "Code"));
+  const matched = matchByName(pairs, ["Name", "DIC", "Address", "Code"].map(name => named(own, name)));
+  assert.deepEqual(matched.map(item => item.column.name), ["", "DIC", "", "", "Name", "", "Code"]);
+  assert.equal(pairs[1].column.name, "");
+});
+
+test("child columns retain the link they came through and can be matched by name", () => {
+  const column = named(lines, "Seller account");
+  const child = pickSource({ column, via });
+  assert.equal(sameSource(asSource(child)!, { column, via: named(lines, "Other") }), false);
+  assert.equal(sameSource(asSource(child)!, { column }), false);
+  const [matched] = matchByName([pair(child)], [named(own, "Account")]);
+  assert.equal(matched.column.name, "Account");
+  assert.deepEqual(matched.value, { kind: { Child: { column, via, find: [] } } });
+});
+
+test("a row can use earlier rows of the record and of its own line, never a different line", () => {
+  const first = group("first", [row("owner")]);
+  const previous = { ...group("previous", [row("other")]), each: via };
+  const current = { ...group("current", [row("item"), row("card"), row("receipt")]), each: via };
+  const connection: Connection = { name: "", revision: 0, profile: "", source: record, conditions: [], year_dates: [],
+    groups: [first, previous, current, group("last", [row("later")])] };
+  assert.deepEqual(earlierRows(connection, current, current.targets[1]).map(item => item.key), ["owner", "item"]);
+});
+
+test("year dates keep their order until the source table changes", () => {
+  const year_dates = [named(record, "Delivery"), named(record, "Issue")];
+  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates,
+    conditions: [{ column: named(record, "Type"), values: ["380"] }], groups: [group("goods", [row("item")])] };
+  const original = structuredClone(connection);
+  assert.deepEqual(changeSource(connection, { ...record }), original);
+  assert.deepEqual(changeSource(connection, lines), { ...original, source: lines, year_dates: [], conditions: [], groups: [] });
+  assert.deepEqual(connection, original);
+});
+
+test("editing a reused question updates nested occurrences without dropping filters", () => {
+  const question = { key: "pieces", label: "Pieces", suggest_next: false };
+  const ask: Value = { kind: { Ask: question } };
+  const only_when = [{ column: named(record, "Scheme"), values: ["0245"] }];
+  const filter = { pairs: [pair(ask, "Value")], only_when };
+  const target = row("picked");
+  target.pairs = [pair({ kind: { Divide: { left: ask, right: { kind: { Multiply: { left: ask, right: ask } } } } } })];
+  target.find = [{ pairs: [pair({ kind: { Child: { via, column: named(lines, "Value"), find: [filter] } } })], only_when }];
+  const original = group("line", [target]);
+  const next = mapQuestions(original, item => ({ ...item, label: "Units" }));
+  const labels: string[] = [];
+  mapQuestions(next, item => { labels.push(item.label); return item; });
+  assert.deepEqual(labels, ["Units", "Units", "Units", "Units"]);
+  assert.deepEqual(questions(original), [question]);
+  assert.deepEqual(questions(next), [{ ...question, label: "Units" }]);
+  assert.deepEqual(next.targets[0].find[0].only_when, only_when);
+  const child = next.targets[0].find[0].pairs[0].value.kind;
+  assert.ok(child && "Child" in child);
+  assert.deepEqual(child.Child.find[0].only_when, only_when);
+});
+
+test("editing a question keeps its conditional starting value and the conditions around it", () => {
+  const only_when = [{ column: named(lines, "Category"), values: ["S"] }];
+  const initial: Value = { kind: { Source: named(lines, "Rate") }, only_when };
+  const target = row("card");
+  target.pairs = [pair({ kind: { First: { values: [
+    { kind: { Ask: { key: "rate", label: "Rate", suggest_next: false, initial } }, only_when },
+  ] } }, only_when })];
+  const next = mapQuestions(group("line", [target]), item => ({ ...item, label: "Selling rate" }));
+  const value = next.targets[0].pairs[0].value;
+  assert.deepEqual(value.only_when, only_when);
+  assert.ok(value.kind && "First" in value.kind);
+  assert.deepEqual(value.kind.First.values[0], {
+    kind: { Ask: { key: "rate", label: "Selling rate", suggest_next: false, initial } }, only_when,
+  });
+});
+
+test("editing a question keeps the discount spread over the lines", () => {
+  const discount = { amount: named(lines, "Amount"), via, column: named(lines, "Discount"), label: "Discount",
+    find: [{ pairs: [pair({ kind: { Source: named(lines, "Rate") } }, "Rate")], only_when: [] }] };
+  const pieces: Value = { kind: { Ask: { key: "pieces", label: "Pieces", suggest_next: false } } };
+  const target = row("receipt");
+  target.pairs = [pair({ kind: { Divide: { left: { kind: { Reduced: discount } }, right: pieces } } })];
+  const { kind } = mapQuestions(group("line", [target]), item => ({ ...item, label: "Units" })).targets[0].pairs[0].value;
+  assert.ok(kind && "Divide" in kind);
+  assert.deepEqual(kind.Divide.left, { kind: { Reduced: discount } });
+});
+
+test("renaming a table to be created updates every remembered column together", () => {
+  const target = row("item");
+  target.remember = { table: own, row: named(own, "Item"), keys: [pair({ kind: { Row: "company" } }, "Company")],
+    inputs: [{ ask: "pieces", column: named(own, "Pieces") }] };
+  const next = { ...own, name: "Choices", id: 0 };
+  const result = memoryTable(target, next, true);
+  assert.deepEqual(result.row, named(next, "Item"));
+  assert.deepEqual(result.inputs, [{ ask: "pieces", column: named(next, "Pieces") }]);
+  assert.deepEqual(result.keys, [{ column: named(next, "Company"), value: { kind: { Row: "company" } } }]);
+});
+
+test("editing another question preserves every value kind, conditions and remembered unit", () => {
+  const only_when = [{ column: named(lines, "Category"), values: ["S"] }];
+  const quantity = pickSource({ column: named(lines, "Quantity") });
+  const unit = pickSource({ column: named(lines, "Unit") });
+  const child = pickSource({ column: named(lines, "Code"), via });
+  const fixed: Value = { kind: { Fixed: { kind: { Decimal: "1" } } } };
+  const lookup: Value = { kind: { Lookup: { table: own, find: [{ pairs: [pair(child, "Code")], only_when }] } } };
+  const discounted: Value = { kind: { Reduced: {
+    amount: named(lines, "Total"), via, column: named(lines, "Reduction"), label: "Discount",
+    find: [{ pairs: [pair(unit, "Unit")], only_when }],
+  } }, only_when };
+  const price: Value = { kind: { Divide: { left: discounted, right: { kind: { Multiply: { left: quantity, right: fixed } } } } } };
+  const initial: Value = { kind: { First: { values: [price, fixed] } }, only_when };
+  const target = row("target");
+  target.pairs = [pair(lookup, "Supplier"), pair(price, "Price"),
+    pair({ kind: { Ask: { key: "price", label: "Price", initial, suggest_next: false } }, only_when }, "Suggested"),
+    pair({ kind: { Ask: { key: "number", label: "Number", suggest_next: true } } }, "Number")];
+  target.remember = { table: own, keys: [pair({ kind: { Row: "company" } }, "Company"), pair(unit, "Unit")],
+    row: named(own, "Goods"), inputs: [] };
+  const original = group("lines", [target]);
+  const expected = structuredClone(original);
+  expected.targets[0].pairs[3] = pair({ kind: { Ask: { key: "number", label: "Card", suggest_next: true } } }, "Number");
+  const next = mapQuestions(original, ask => ask.key === "number" ? { ...ask, label: "Card" } : ask);
+  assert.deepEqual(next, expected);
+  assert.equal(questions(original).find(q => q.key === "number")?.label, "Number");
+});
