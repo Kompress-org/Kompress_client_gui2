@@ -60,9 +60,10 @@ export function answerQuestion(answer: Answer, key: string, value?: CellValue): 
 }
 
 // Use the configured name suggestion and match columns, never a particular supplier's column names.
-export function sourceSummary(group: Group, source: ReviewRow["source"]) {
+export function sourceSummary(group: Group, source: ReviewRow["source"], compare = false) {
   const values = group.targets.flatMap(target => target.pairs.map(pair => pair.value.kind));
   const names = values.flatMap(kind => {
+    if (compare && group.each && kind && "Source" in kind) return [kind.Source.name];
     const start = kind && "Ask" in kind && kind.Ask.initial?.kind;
     return start && "Source" in start ? [start.Source.name] : [];
   });

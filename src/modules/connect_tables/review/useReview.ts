@@ -128,5 +128,6 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
 
   const undo = shown && shown.request.answers !== request.answers ? () => setRequest({ ...shown.request }) : undefined;
   const missing = lines.filter(line => line.problem);
-  return { review, lines, fields: fields.current, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
+  return { review, definition: shown?.definition ?? connection, lines, fields: fields.current, current, missing, saving,
+    previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
 }

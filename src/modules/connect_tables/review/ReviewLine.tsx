@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Building2, ChevronDown, Link2, Plus, RotateCcw, SkipForward } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { cn } from "@/shared/utils/utils";
 import { CellState, Choice, RowState, type Answer, type Group, type ReviewRow } from "../api";
 import type { Field } from "../setup/tables";
@@ -9,25 +10,36 @@ import { answerQuestion, sourceSummary } from "./answers";
 import { LinkedRecords } from "./LinkedRecords";
 import { QuestionInput } from "./QuestionInput";
 import { RecordButton } from "./RecordButton";
-import { TargetRows } from "./TargetRows";
+import { automaticValue, TargetRows } from "./TargetRows";
 import { cellText, rowLabel } from "./values";
 
-export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen }: {
+export function ReviewLine({ profile, group, row, answer, fields, comparison, number, problem, change, reopen }: {
   profile: string; group: Group; row: ReviewRow; answer: Answer; fields: Map<number, Field[]>;
+  comparison?: { source: string; destination: string };
   number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void;
 }) {
   const choiceName = useId();
   const [details, setDetails] = useState(false);
   const main = group.targets.find(target => target.key === group.main)!;
   const heading = group.label || main.label || main.table.name;
-  const { title, visible, rest } = sourceSummary(group, row.source);
-  const waiting = row.state === RowState.Waiting;
+  const { title, visible, rest } = sourceSummary(group, row.source, !!comparison);
+  const removed = row.state === RowState.Removed;
+  const waiting = !comparison && row.state === RowState.Waiting;
   const choices = [
     { choice: Choice.Link, icon: Link2, label: tr("connect-review-link") },
     ...(main.can_create ? [{ choice: Choice.Create, icon: Plus, label: tr("connect-review-create") }] : []),
     ...(group.can_leave_out ? [{ choice: Choice.LeaveOut, icon: SkipForward, label: tr("connect-review-leave-out") }] : []),
   ];
-  const showDetails = rest.length > 0 || row.targets.some(t => t.cells.some(c => c.state === CellState.Same));
+  const showDetails = rest.length > 0 || row.targets.some(t => {
+    const definition = comparison && group.targets.find(item => item.key === t.key);
+    return t.cells.some(c => c.state === CellState.Same || definition && !c.missing && automaticValue(definition, c));
+  });
+  const values = <dl className="mt-1 grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
+    {(removed ? row.source : [...visible, ...(details ? rest : [])]).map((field, i) => <div key={i} className="contents">
+      <dt className="text-muted-foreground">{field.name}</dt>
+      <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}</bdi></dd>
+    </div>)}
+  </dl>;
 
   function choose(choice: Choice) {
     if (choice === (answer.choice || row.choice)) return;
@@ -42,18 +54,13 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         {number ?? <Building2 className="size-4" />}
       </span>
       <div className="min-w-0 flex-1">
-        <h3 className="flex min-h-8 items-center font-semibold"><bdi>{title ? cellText(title.value) : heading}</bdi></h3>
-        <dl className="mt-1 grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
-          {[...visible, ...(details ? rest : [])].map((field, i) => <div key={i} className="contents">
-            <dt className="text-muted-foreground">{field.name}</dt>
-            <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}</bdi></dd>
-          </div>)}
-        </dl>
+        <h3 className="flex min-h-8 items-center font-semibold"><bdi>{title && !removed ? cellText(title.value) : heading}</bdi></h3>
+        {removed && comparison ? tr("connect-review-removed", { source: comparison.source }) : values}
       </div>
     </div>
     <div className="min-w-0 space-y-2 px-3 pb-3 @2xl:border-l @2xl:p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="font-semibold">{main.table.name}</strong>
+      {(!comparison || !removed && showDetails) && <div className="flex flex-wrap items-center gap-2">
+        {!comparison && <strong className="font-semibold">{main.table.name}</strong>}
         {waiting && choices.length > 1 && <div role="radiogroup" aria-label={heading}
           className="flex min-w-0 max-w-full flex-wrap gap-1 rounded-lg bg-bufferline p-[3px] text-bufferline-foreground">
           {choices.map(({ choice, icon: Icon, label }) => <label key={choice}
@@ -67,8 +74,14 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
           aria-expanded={details} onClick={() => setDetails(!details)}>
           {tr("connect-review-details")}<ChevronDown className={details ? "rotate-180" : ""} />
         </Button>}
-      </div>
-      {row.state === RowState.LeftOut ? <div className="flex flex-wrap items-center gap-2">
+      </div>}
+      {removed && comparison ? <>
+        <label className="flex cursor-pointer items-center gap-2">
+          <Checkbox checked={!!row.remove} onCheckedChange={value => change({ ...answer, keep_removed: value !== true })} />
+          {tr("connect-review-remove-line", { destination: comparison.destination })}
+        </label>
+        {values}
+      </> : row.state === RowState.LeftOut ? <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">{tr("connect-review-omitted")}</span>
         <Button size="sm" variant="outline" onClick={reopen}><RotateCcw />{tr("connect-review-reopen")}</Button>
       </div> : row.state === RowState.Linked ? <>
@@ -86,7 +99,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
           const targets = row.targets.filter(item => item.key === target.key);
           if (!targets.length && target !== main) return null;
           return <TargetRows key={target.key} profile={profile} definition={target} targets={targets}
-            main={target === main} multiple={target === main && !!group.each} details={details}
+            main={target === main} multiple={!comparison && target === main && !!group.each} details={details} compare={!!comparison}
             fields={fields.get(target.table.id) ?? []} questions={row.questions} answer={answer} change={change} />;
         })}
         {row.questions.length > 0 && <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">

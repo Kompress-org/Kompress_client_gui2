@@ -115,4 +115,7 @@ test("a line keeps its name and discount with the original amount, ahead of othe
   assert.equal(summary.title, source[1]);
   assert.deepEqual(summary.visible, source.slice(2));
   assert.deepEqual(summary.rest, [source[0]]);
+  group.targets[0].pairs[0].value = { kind: { Source: name } };
+  assert.equal(sourceSummary(group, source, true).title, source[1]);
+  assert.equal(sourceSummary(group, source).title, undefined);
 });

@@ -13,11 +13,14 @@ import { OpenYearButton, YearNote } from "./YearNote";
 
 export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean; openYear: (year: string) => void }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const { profile, source, connection, back, next } = props;
-  const { review, lines, fields, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
+  const { profile, source, back, next } = props;
+  const { review, definition: connection, lines, fields, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
+  const comparison = connection.compare_taken
+    ? { source: connection.source.name, destination: connection.groups[0]?.label || connection.name } : undefined;
+  const matches = comparison && review?.rows.length === 0;
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
-  const finished = tracked.length > 0 && tracked.every(({ row }) => row.state !== RowState.Waiting);
+  const finished = comparison ? matches : tracked.length > 0 && tracked.every(({ row }) => row.state !== RowState.Waiting);
   const numbers = new Map<string, number>();
   const first = missing[0];
 
@@ -44,15 +47,15 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       <YearNote year={review.other_year} />
       {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={props.openYear} disabled={saving} />}
     </FeedbackAlert>}
-    {review && <fieldset ref={body} className="min-w-0 divide-y rounded-lg border" disabled={saving}>
+    {review && !matches && <fieldset ref={body} className="min-w-0 divide-y rounded-lg border" disabled={saving}>
       <div className="sticky top-0 z-10 hidden grid-cols-[32%_minmax(0,1fr)] rounded-t-lg bg-muted font-medium text-foreground @2xl:grid">
-        <span className="flex items-center gap-2 px-4 py-2"><FileText className="size-4" />{tr("connect-review-supplier")}</span>
-        <span className="flex items-center gap-2 px-4 py-2"><Table2 className="size-4" />{tr("connect-review-ours")}</span>
+        <span className="flex items-center gap-2 px-4 py-2"><FileText className="size-4" />{comparison?.source ?? tr("connect-review-supplier")}</span>
+        <span className="flex items-center gap-2 px-4 py-2"><Table2 className="size-4" />{comparison?.destination ?? tr("connect-review-ours")}</span>
       </div>
       {lines.map(({ row, group, answer, problem }) => {
         const number = group.each ? (numbers.get(group.key) ?? 0) + 1 : undefined;
         if (number) numbers.set(group.key, number);
-        return <ReviewLine key={JSON.stringify([row.group, row.source_row])} profile={profile}
+        return <ReviewLine key={JSON.stringify([row.group, row.source_row])} profile={profile} comparison={comparison}
           group={group} row={row} number={number} problem={problem} fields={fields} answer={answer} change={change} reopen={() => reopen(row)} />;
       })}
     </fieldset>}
@@ -66,7 +69,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       </ErrorAlert>}
       <div className="flex min-w-0 items-center justify-between gap-2" aria-live="polite">
         {saving || (!current && !previewError) ? <LoadingStatus label={tr(saving ? "connect-review-saving" : "common-loading")} />
-          : current && (finished ? <span>{tr("connect-review-taken")}</span>
+          : current && (finished ? <span>{comparison ? tr("connect-review-matches", comparison) : tr("connect-review-taken")}</span>
             : first ? <Button variant="link" className="h-auto min-w-0 shrink whitespace-normal px-0 text-left" onClick={jump}>
               <CircleHelp />{first.group.label || first.group.targets[0].table.name}
               {first.group.each && ` ${lines.filter(l => l.group === first.group).indexOf(first) + 1}`} · {first.problem}<ArrowRight />

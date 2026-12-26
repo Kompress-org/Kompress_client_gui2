@@ -10,8 +10,13 @@ import { QuestionInput } from "./QuestionInput";
 import { RowSearch } from "./RowSearch";
 import { cellText, rowLabel } from "./values";
 
-export function TargetRows({ profile, definition, targets, main, multiple, answer, change, questions, fields, details }: {
-  profile: string; definition: Target; targets: ReviewTarget[]; main: boolean; multiple: boolean;
+export function automaticValue(definition: Target, cell: ReviewCell) {
+  const kind = definition.pairs.find(p => sameColumn(p.column, cell.column))?.value.kind;
+  return kind && ("Row" in kind || "Fixed" in kind || "Today" in kind);
+}
+
+export function TargetRows({ profile, definition, targets, main, multiple, answer, change, questions, fields, details, compare }: {
+  profile: string; definition: Target; targets: ReviewTarget[]; main: boolean; multiple: boolean; compare: boolean;
   answer: Answer; change: (answer: Answer) => void; questions: Question[]; fields: Field[]; details: boolean;
 }) {
   const { table, key } = definition;
@@ -22,20 +27,33 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
   const needsChoice = targets.some(t => t.needs_choice);
   const creating = targets.some(t => !t.row && !t.needs_choice);
   const scope = table.global ? "global" : profile;
+  const automatic = compare && definition.can_create;
+  function visible(cell: ReviewCell) {
+    if (!details && !cell.missing && (cell.state === CellState.Same || compare && automaticValue(definition, cell))) return false;
+    if (cell.state !== CellState.New) return true;
+    const kind = definition.pairs.find(p => sameColumn(p.column, cell.column))?.value.kind;
+    if (kind && "Ask" in kind) return !questions.some(q => q.key === kind.Ask.key);
+    if (compare && kind && "First" in kind) return !kind.First.values.some(({ kind }) =>
+      kind && "Ask" in kind && questions.some(q => q.key === kind.Ask.key));
+    return true;
+  }
+  const shown = targets.map(target => ({ ...target, cells: target.cells.filter(visible) }));
+  if (automatic && !shown.some(t => t.cells.length)) return null;
 
   function link(rows: number[]) {
     change(linkRows({ ...answer, choice: Choice.Link }, key, rows));
   }
 
   function pick(id: number) {
-    if (!main) change(chooseTarget(answer, key, id));
+    if (!main || compare) change(chooseTarget(answer, key, id));
     else if (!multiple) link([id]);
     else if (!selected.includes(id)) link([...selected, id]);
   }
 
   return <section className="min-w-0 space-y-1.5" aria-label={title}>
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-missing={needsChoice ? "choice" : undefined}>
-      {!main && <h4 className="font-medium">{title}</h4>}
+    {automatic ? <h4 className="font-medium">{title}</h4> : <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1" data-missing={needsChoice ? "choice" : undefined}>
+      {(!main || compare) && <h4 className="font-medium">{title}</h4>}
       {needsChoice && <strong className="font-semibold">{tr("connect-review-pick")}</strong>}
       {!multiple && selected.length === 1 && <span className="flex min-w-0 items-center gap-1.5">
         <Check className="size-4 shrink-0 text-muted-foreground" />
@@ -48,15 +66,15 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
         className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => change(chooseTarget(answer, key, "create"))}>
         <Plus />{tr("connect-review-new-row")}
       </Button>}
-    </div>
-    {candidates.size > 0 && <div className="flex flex-wrap items-center gap-2">
+    </div>}
+    {!automatic && candidates.size > 0 && <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-muted-foreground">{tr("connect-review-suggestions")}</span>
       {Array.from(candidates, ([id, display]) => <Button key={id} size="sm" variant="outline"
         className="h-auto min-h-8 max-w-full whitespace-normal text-left" onClick={() => pick(id)}>
         {multiple && <Plus />}<bdi>{rowLabel(display, id)}</bdi>
       </Button>)}
     </div>}
-    {targets.map(target => <div key={target.row} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
+    {shown.map(target => <div key={target.row} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
       {target.row > 0 && (multiple || selected.length > 1) && <div className="flex min-w-0 items-center gap-2">
         <bdi className="font-medium">{rowLabel(target.display, target.row)}</bdi>
         {multiple && <Button size="icon-xs" variant="ghost" aria-label={tr("connect-review-remove", { row: rowLabel(target.display, target.row) })}
@@ -64,10 +82,7 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
       </div>}
       {target.cells.map(cell => {
         const { column, state, missing } = cell;
-        if (state === CellState.Same && !details && !missing) return null;
-        if (state === CellState.New) {
-          const kind = definition.pairs.find(p => sameColumn(p.column, column))?.value.kind;
-          if (kind && "Ask" in kind && questions.some(q => q.key === kind.Ask.key)) return null;
+        if (state === CellState.New && !(compare && automaticValue(definition, cell))) {
           const field = fields.find(f => sameColumn(f.column, column));
           if (field?.type && !field.link) {
             const input = answer.typed?.find(t => t.target === key && t.column === column.id);
