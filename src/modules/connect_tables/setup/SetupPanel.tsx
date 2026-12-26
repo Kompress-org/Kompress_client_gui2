@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -21,7 +21,6 @@ export function SetupPanel({ profile }: { profile: string }) {
   const session = useWorkspaceSession();
   const editable = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [presets, setPresets] = useState<Connection[]>([]);
   const [draft, setDraft] = useState<Connection>();
   const [focused, setFocused] = useState<string>();
   const row = draft?.groups.flatMap(group => group.targets).find(target => target.key === focused);
@@ -49,15 +48,9 @@ export function SetupPanel({ profile }: { profile: string }) {
   }, [session, profile]);
 
   const load = useCallback(() => run(async current => {
-    const [list, ready] = await Promise.allSettled([
-      connectApi.list(profile), editable ? connectApi.presets(profile) : Promise.resolve({ connections: [] }),
-    ]);
-    if (!current()) return;
-    if (list.status === "fulfilled") setConnections(list.value.connections);
-    if (ready.status === "fulfilled") setPresets(ready.value.connections);
-    if (list.status === "rejected") throw list.reason;
-    if (ready.status === "rejected") throw ready.reason;
-  }), [profile, run, editable]);
+    const list = await connectApi.list(profile);
+    if (current()) setConnections(list.connections);
+  }), [profile, run]);
 
   useEffect(() => {
     void load();
@@ -88,8 +81,6 @@ export function SetupPanel({ profile }: { profile: string }) {
       setConnections(items => [...items.filter(item => item.name !== original.name), result]);
       close();
       setSaved(true);
-      const ready = await connectApi.presets(profile);
-      if (current()) setPresets(ready.connections);
     });
   }
 
@@ -132,21 +123,6 @@ export function SetupPanel({ profile }: { profile: string }) {
     </> : <>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {saved && <FeedbackAlert tone="success">{tr("gui-saved")}</FeedbackAlert>}
-      {editable && presets.length > 0 && <section className="space-y-2">
-        <h2 className="text-lg font-semibold">{tr("connect-setup-ready")}</h2>
-        <p className="text-sm text-muted-foreground">{tr("connect-setup-ready-help")}</p>
-        <div className="grid gap-2 @3xl:grid-cols-2">
-          {presets.map(preset => <Button key={preset.name} disabled={busy} variant="outline"
-            className="h-auto min-w-0 justify-between whitespace-normal p-4 text-left"
-            onClick={() => open({ ...preset, profile, revision: 0 })}>
-            <span className="min-w-0 break-words">{preset.name}
-              <span className="mt-1 block font-normal text-muted-foreground">
-                {preset.source.name} → {preset.groups.flatMap(group => group.targets.map(t => t.label || t.table.name)).join(", ")}</span>
-            </span>
-            <ChevronRight />
-          </Button>)}
-        </div>
-      </section>}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-lg font-semibold">{tr("connect-setup-saved")}</h2>
         <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
