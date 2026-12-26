@@ -38,9 +38,8 @@ function useLinkedRecords(profile: string, table: string, column: string, source
 }
 
 export function LinkedRecords({ profile, link, source }: { profile: string; link: Column; source: number }) {
-  const scope = link.table.global ? "global" : profile;
-  const formatting = useRecordFormatting(scope);
-  const { hits, error, loading, more, next } = useLinkedRecords(scope, link.table.name, link.name, source);
+  const formatting = useRecordFormatting(profile);
+  const { hits, error, loading, more, next } = useLinkedRecords(profile, link.table.name, link.name, source);
   return <div className="flex flex-wrap items-center gap-2">
     <span>{link.table.name}</span>
     {hits.map(hit => {

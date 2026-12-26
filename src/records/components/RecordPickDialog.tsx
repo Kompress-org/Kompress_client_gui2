@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
 import { RecordSearch } from "@/records/components/RecordSearch";
+import { useWorkspace } from "@/workspace/store";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/shared/ui/sheet";
 import { actionIn, listAction } from "@/shared/keybindings/keybindings";
@@ -30,6 +31,7 @@ export function RecordPickDialog({
   /** Phones get the search as a bottom sheet; without it the viewport width decides. */
   isPhone?: boolean;
 }) {
+  const workspace = useWorkspace((state) => state.selectedProfile);
   const compactViewport = useIsMobile();
   const phone = isPhone ?? compactViewport;
   // A touch keyboard would cover half the list, so touch screens open on the list and focus search on tap.
@@ -41,7 +43,7 @@ export function RecordPickDialog({
   const search = open && profile && targetTable ? (
     <RecordSearch
       profile={profile}
-      catalogProfile={profile}
+      catalogProfile={workspace}
       initialTable={targetTable}
       requestedMode="data"
       open={open}

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { nextPickerIndex } from "./pickerNavigation.ts";
+import { linkPickerIndex, nextPickerIndex } from "./pickerNavigation.ts";
+
+test("Enter cannot accept the previous firm while the new query is pending", () => {
+  assert.equal(linkPickerIndex(true, 1, 3, -1, true), null);
+  assert.equal(linkPickerIndex(true, null, 3, 0, true), null);
+  assert.equal(linkPickerIndex(true, null, 0, -1, true), null);
+  assert.equal(linkPickerIndex(false, null, 3, -1, true), 0);
+  assert.equal(linkPickerIndex(false, null, 3, 2, false), 2);
+  assert.equal(linkPickerIndex(false, null, 0, -1, true), 0);
+});
 
 test("an empty result list never has a highlighted index", () => {
   assert.equal(nextPickerIndex(null, 0, 1), null);
