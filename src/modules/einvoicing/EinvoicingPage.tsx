@@ -21,6 +21,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { DeliveryStatus, DraftKind, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
+import { OutdatedDialog } from "./outdated/OutdatedDialog";
+import { recordName, SourceChanges } from "./outdated/SourceChanges";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
@@ -64,6 +66,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
+  const [confirmOutdated, setConfirmOutdated] = useState(false);
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
@@ -197,7 +200,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
   async function sendDocument() {
     if (!check || !canSend) return;
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
+    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256, check.source_changes_sha256);
     setCheck(sent.delivery ? null : sent.check);
     const delivery = sent.delivery;
     if (delivery?.status === DeliveryStatus.Submitted) {
@@ -267,9 +270,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
           </>}
           <Button variant="outline" disabled={busy || !channel} onClick={() => run(async () => { await checkDocument(); })}>{tr("einvoicing-check")}</Button>
           <Button disabled={busy || !canSend}
-            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+            onClick={() => check?.source_changes.length ? setConfirmOutdated(true) : run(sendDocument)}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
+        {check && confirmOutdated && <OutdatedDialog check={check} onClose={() => setConfirmOutdated(false)} onSend={() => run(sendDocument)} />}
         {selected?.disabled && <FeedbackAlert>{tr("postman-disable-help")}</FeedbackAlert>}
         {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
         {check && <div className="grid gap-2 max-sm:grid-cols-1">
@@ -282,6 +286,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
           {editableDraft && <FeedbackAlert>{tr("einvoicing-check-editable")}</FeedbackAlert>}
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
+          {!!check.source_changes.length && <FeedbackAlert tone="warning">
+            <p>{tr("outdated-title")} {tr("outdated-help", { record: recordName(check.source_record) })}</p>
+            <SourceChanges changes={check.source_changes} />
+          </FeedbackAlert>}
           <CheckFindings check={check} />
           {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />

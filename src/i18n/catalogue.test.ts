@@ -19,6 +19,7 @@ function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/postman/locales", `${language}.ftl`), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/outdated/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/sales/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "tables/finder/locales", `${language}.ftl`), "utf8")
     + "\n" + hintsSource(language)

@@ -4,6 +4,7 @@ import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+import type { CellValue } from "@/modules/connect_tables/api";
 import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -27,11 +28,16 @@ export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
 export { RowFreezeState, Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
+/** Only one side is set for a row that was added or removed. */
+export type SourceChange = { what: string; before: CellValue | null; after: CellValue | null; before_display: string; after_display: string };
+export type SourceRecord = { profile: string; table: string; row: number; display: string };
 export type Check = {
   freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
   xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
+  /** What changed in the record since the invoice was made from it. */
+  source_changes: SourceChange[]; source_changes_sha256: string; source_record: SourceRecord | null;
 };
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
@@ -73,8 +79,9 @@ export const einvoicingApi = {
   einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
+  /** An outdated invoice is sent only with the digest of the changes the person saw. */
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string, source_changes_sha256: string) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256, source_changes_sha256 } }),
   einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
     invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
