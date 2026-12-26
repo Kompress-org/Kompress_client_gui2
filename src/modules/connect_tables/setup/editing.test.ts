@@ -126,7 +126,7 @@ test("editing another question preserves every value kind, conditions and rememb
   const price: Value = { kind: { Divide: { left: discounted, right: { kind: { Multiply: { left: quantity, right: fixed } } } } } };
   const initial: Value = { kind: { First: { values: [price, fixed] } }, only_when };
   const target = row("target");
-  target.suggest_only = true;
+  target.suggest_last = true;
   target.on_seal = [pair(fixed, "Status")];
   target.seal_date = named(own, "Closed");
   const number = { key: "number", label: "Number", suggest_next: true, suggest_from: "company", suggest_column: named(own, "Company") };

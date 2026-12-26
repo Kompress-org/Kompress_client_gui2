@@ -18,7 +18,7 @@ export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Today:
 export type Reduced = { amount: Column; via: Column; column: Column; find: Match[]; label: string };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
-  reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_only?: boolean };
+  reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_last?: boolean };
 export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;

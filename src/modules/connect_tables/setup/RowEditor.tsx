@@ -73,8 +73,8 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
               <summary className="cursor-pointer px-3 py-2 font-medium">{tr("connect-setup-find")}</summary>
               <div className="space-y-3 px-3 pb-3">
                 <Matches table={table} mapped={pairs} find={target.find} onChange={find => update({ find })} />
-                <Tick label={tr("connect-setup-suggest-only")} checked={!!target.suggest_only}
-                  onChange={suggest_only => update({ suggest_only })} />
+                <Tick label={tr("connect-setup-suggest-last")} checked={!!target.suggest_last}
+                  onChange={suggest_last => update({ suggest_last })} />
                 <Tick label={tr("connect-setup-create")} checked={target.can_create} onChange={can_create => update({ can_create })} />
               </div>
             </details>
