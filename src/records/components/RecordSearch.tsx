@@ -1,6 +1,7 @@
 import { listAction } from "@/shared/keybindings/keybindings";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -33,7 +34,6 @@ export type SearchQuery = { profile: string; query: string; table: string; field
 type SearchResult = {
   key: string;
   table_name: string;
-  profile_name: string;
   label: string;
   raw: SearchHit;
   assessment: SearchHitAssessment;
@@ -114,10 +114,16 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const [results, setResults] = useState<SearchResult[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState<SearchQuery | null>(null);
   const [validatingKey, setValidatingKey] = useState<string | null>(null);
-  const activeCatalogProfile = mode === "tables" ? catalogProfile : profile;
+  const searchProfile = recordSearchProfile(profile, catalogProfile);
+  const activeCatalogProfile = mode === "tables" ? catalogProfile : searchProfile;
   // A locked scope needs no table list.
   const catalog = useMemo(() => !picking && activeCatalogProfile ? session?.tableCatalog(activeCatalogProfile) : undefined, [picking, session, activeCatalogProfile]);
   const catalogTables = useWorkspaceResource(catalog);
+  const ownerProfile = useCallback((name: string, hit?: SearchHit) => {
+    const table = catalogTables?.find((entry) => workspaceTableName(entry) === name);
+    const fallback = name === initialTable ? profile : searchProfile;
+    return hitText(hit?.profile_name, tableProfile(table, fallback).profile);
+  }, [catalogTables, initialTable, profile, searchProfile]);
   const [catalogFailure, setCatalogFailure] = useState<{ catalog: typeof catalog; error: string }>();
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const catalogLoading = !!catalog && catalogTables === undefined && !catalogError;
@@ -142,7 +148,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   const inputRef = useRef<HTMLInputElement>(null);
   const tableInputRef = useRef<HTMLInputElement>(null);
-  const recordFormatting = useRecordFormatting(open && mode === "data" ? profile : "");
+  const recordFormatting = useRecordFormatting(open && mode === "data" ? searchProfile : "");
 
   const scopedFilter = tableFilter === narrowTable ? activeFilter : null;
   const fields = scopedFilter?.fields ?? [];
@@ -191,12 +197,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const selectedResult = current === null ? null : results[current];
   useEffect(() => {
     if (!open || mode !== "data" || picking || !selectedResult || selectedResult.stale || selectedResult.assessment.kind === "stale") return;
-    const { assessment, profile_name: resultProfile, table_name: table } = selectedResult;
+    const { assessment, table_name: table } = selectedResult;
+    const resultProfile = ownerProfile(table, selectedResult.raw);
     const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
-      resultProfile === "global" ? catalogProfile || "global" : resultProfile, table,
+      recordSearchProfile(resultProfile, catalogProfile), table,
       { id: assessment.id, version: assessment.kind === "saved_version" ? assessment.version : undefined }), 50);
     return () => clearTimeout(timer);
-  }, [open, mode, selectedResult, session, catalogProfile]);
+  }, [open, mode, selectedResult, session, catalogProfile, ownerProfile, picking]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
   const resultContents = useMemo(() => new Map(results.map((result) => [result.key, hitContent(result.raw)])), [results]);
   // Columns in the table's order, like the form; before the schema arrives, the hit's own keys.
@@ -252,7 +259,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const selectedTable = tableCurrent === null ? null : visibleTables[tableCurrent];
   // Column names and types come with the profile's details, fetched once per profile.
   const selectedTableProfile = open && mode === "tables"
-    ? selectedTable?.profile === "global" ? catalogProfile || "global" : selectedTable?.profile ?? ""
+    ? recordSearchProfile(selectedTable?.profile ?? "", catalogProfile)
     : "";
   useEffect(() => {
     if (!open || mode !== "tables" || !selectedTable || selectedTable.error) return;
@@ -274,7 +281,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     return () => { cancelled = true; };
   }, [detailResource]);
 
-  const selectedTableKey = selectedTableProfile && selectedTable ? JSON.stringify([selectedTable.profile, selectedTable.name]) : "";
+  const selectedTableKey = selectedTableProfile && selectedTable ? JSON.stringify([selectedTableProfile, selectedTable.name]) : "";
   useEffect(() => {
     if (!selectedTableKey || selectedTableKey in tableSamples) return;
     const [sampleProfile, sampleTable] = JSON.parse(selectedTableKey) as [string, string];
@@ -337,7 +344,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (!openRef.current || mode !== "data") return;
     const append = action === "more";
     const nextOffset = append ? resultsRef.current.length : 0;
-    const searchProfile = profile === "global" && fields.some((field) => field.kind === "child") ? catalogProfile || profile : profile;
     const submitted = action === "search" ? { profile: searchProfile, query: [scopedFilter?.query, q.trim()].filter(Boolean).join(" "), table: tableFilter, fields } : submittedSearch;
     cancelDataRequests();
     if (!submitted) return;
@@ -362,7 +368,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
         return {
           key: `${requestId}:${nextOffset + index}`,
           table_name: hitText(h.table_name ?? h.tableName, tableName ?? ""),
-          profile_name: hitText(h.profile_name, submitted.profile),
           label: label || hitText(h.label, String(h.id)),
           raw: h,
           assessment: assessSearchHit(h),
@@ -396,7 +401,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     const id = setTimeout(() => void doSearch(), delay);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, q, tableFilter, profile, activeFilter, narrowTable]);
+  }, [open, mode, q, tableFilter, profile, searchProfile, activeFilter, narrowTable]);
 
   async function openNavigationNumber(navigationNumber: string) {
     cancelDataRequests();
@@ -405,11 +410,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     const requestId = searchSequence.current;
     setError("");
     try {
-      const response = await recordsApi.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
+      const owner = ownerProfile(tableFilter);
+      const response = await recordsApi.resolveRecordNavigationNumber(owner, tableFilter, navigationNumber);
       if (requestId !== searchSequence.current || !openRef.current) return;
       const id = recordIdFromResponse(response);
       if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
-      if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
+      if (!ws.openExactRecord(owner, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
       onRecordOpened("record");
     } catch (cause) {
       if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
@@ -435,9 +441,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     }
     setValidatingKey(result.key);
     try {
-      if (!result.profile_name || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
+      const owner = ownerProfile(result.table_name, result.raw);
+      if (!owner || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       if (result.assessment.kind === "current") {
-        const response = await recordsApi.getRecord(result.profile_name, result.table_name, result.assessment.id);
+        const response = await recordsApi.getRecord(owner, result.table_name, result.assessment.id);
         if (validationId !== validationSequence.current || !openRef.current) return;
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }
@@ -447,7 +454,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
         return;
       }
       const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
-      if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
+      if (!ws.openExactRecord(owner, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
       if (validationId === validationSequence.current && openRef.current) {

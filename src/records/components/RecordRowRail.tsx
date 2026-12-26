@@ -70,9 +70,8 @@ export function RecordRowRail({
     setError("");
     try {
       const filterFields = recordFilter?.fields ?? [];
-      const effectiveProfile = filterFields.some((field) => field.kind === "child") ? searchProfile : profile;
       const combinedQuery = [recordFilter?.query, query.trim()].filter(Boolean).join(" ");
-      const res = await recordsApi.search(effectiveProfile, table, combinedQuery, filterFields, PAGE_SIZE, offset);
+      const res = await recordsApi.search(searchProfile, table, combinedQuery, filterFields, PAGE_SIZE, offset);
       if (seq !== requestSeq.current) return;
       const hits = res.hits ?? [];
       const mapped: RailRow[] = [];

@@ -1,4 +1,5 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { saveEnumPosting } from "@/records/enumPosting/save";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
@@ -244,7 +245,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const table = buffer.table;
   const profile = buffer.profile;
   const enabledModules = useEnabledModules(profile);
-  const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
+  const metadataProfile = recordSearchProfile(profile, ws.selectedProfile);
   const [initial] = useState(() => {
     const request = buffer.request;
     const exact = request?.kind === "record" ? request.target
@@ -752,11 +753,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     };
     apply();
     if (id) {
-      void recordsApi.countChildRecords(references[0].profile, references.map((reference) => [reference.table, reference.column, id]))
+      void recordsApi.countChildRecords(recordSearchProfile(references[0].profile, metadataProfile), references.map((reference) => [reference.table, reference.column, id]))
         .then(apply, () => apply(references.map(() => ({ error: tr("ui-message-c582f93f4ef0") }))));
     }
     return () => { cancelled = true; };
-  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh, viewingSavedVersion]);
+  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks, childCountRefresh, viewingSavedVersion, metadataProfile]);
 
   async function fetchPendingLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -898,7 +899,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         if (carriedFilter) {
           let matchedTotal = 0;
           try {
-            const matched: any = await recordsApi.getFilteredRecord(profile, table, carriedFilter.query, carriedFilter.fields, 0);
+            const matched: any = await recordsApi.getFilteredRecord(metadataProfile, table, carriedFilter.query, carriedFilter.fields, 0);
             if (loadGeneration !== loadGenerationRef.current) return;
             matchedTotal = navigationBounds(matched, { current: 1, total: 0 }).total;
           } catch {
@@ -914,11 +915,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
             // A saved row may have entered or left the matches: count them again and
             // look for it at its old place, or at the end where a new row lands.
             try {
-              const matched: any = await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, 0);
+              const matched: any = await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, 0);
               if (loadGeneration !== loadGenerationRef.current) return;
               const total = navigationBounds(matched, { current: 1, total: 0 }).total;
               const offset = next.currentPosition > 0 && next.currentPosition <= total ? next.currentPosition - 1 : total - 1;
-              const found: any = offset === 0 ? matched : offset > 0 ? await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, offset) : null;
+              const found: any = offset === 0 ? matched : offset > 0 ? await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, offset) : null;
               if (loadGeneration !== loadGenerationRef.current) return;
               const foundRow = found?.row ?? found;
               const foundData = foundRow?.data ?? found?.data ?? foundRow ?? {};
@@ -1008,7 +1009,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     const generation = loadGenerationRef.current;
     try {
       const response: any = filter
-        ? await recordsApi.getFilteredRecord(profile, table, filter.query, filter.fields, 0)
+        ? await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, 0)
         : await recordsApi.getLastRecord(profile, table, navigationMode);
       if (generation !== loadGenerationRef.current) return;
       const lastId = Number(response?.last_id ?? response?.lastId);
@@ -2305,8 +2306,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       setError("");
     }
     try {
-      const filterProfile = filter.fields.some((field) => field.kind === "child") ? metadataProfile : profile;
-      const response: any = await recordsApi.getFilteredRecord(filterProfile, table, filter.query, filter.fields, offset);
+      const response: any = await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, offset);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};

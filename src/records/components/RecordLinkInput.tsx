@@ -4,6 +4,8 @@ import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
+import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
 import { keepInputFocusOnTouch, linkPickerIndex, nextPickerIndex } from "@/records/lib/pickerNavigation";
@@ -43,7 +45,8 @@ export function RecordLinkInput({
   /** Opens the Space P choose panel with the typed text; without it the field opens the panel itself. */
   onOpenPicker?: (query: string) => void;
 }) {
-  const recordFormatting = useRecordFormatting(profile);
+  const searchProfile = useWorkspace((state) => recordSearchProfile(profile, state.selectedProfile));
+  const recordFormatting = useRecordFormatting(searchProfile);
   const compactViewport = useIsMobile();
   const stacked = isPhone ?? compactViewport;
   const [listId, setListId] = useState<string>();
@@ -73,7 +76,7 @@ export function RecordLinkInput({
   }, [focused, selectedDisplay]);
 
   useLayoutEffect(() => {
-    if (!focused || dismissed || !profile || !targetTable) return;
+    if (!focused || dismissed || !searchProfile || !targetTable) return;
     const requestId = ++requestSequence.current;
     setSuggestions([]);
     setHighlighted(null);
@@ -82,7 +85,7 @@ export function RecordLinkInput({
     const timer = window.setTimeout(async () => {
       try {
         // The same full-text search as Space P, so a row is found by what its links point at, not only its own values.
-        const response = await recordsApi.search(profile, targetTable, query.trim(), [], 60, 0);
+        const response = await recordsApi.search(searchProfile, targetTable, query.trim(), [], 60, 0);
         if (requestId !== requestSequence.current) return;
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);
@@ -102,7 +105,7 @@ export function RecordLinkInput({
       requestSequence.current += 1;
       window.clearTimeout(timer);
     };
-  }, [dismissed, displayColumns, focused, profile, query, targetTable]);
+  }, [dismissed, displayColumns, focused, searchProfile, query, targetTable]);
 
   function choose(suggestion: LinkSuggestion) {
     if (busy) return;
