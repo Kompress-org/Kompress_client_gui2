@@ -24,7 +24,7 @@ const readCommands = new Set([
   "list_documents", "list_enabled_document_templates", "list_document_templates",
   "get_document", "get_document_version", "get_document_template", "get_document_output",
   "get_profile_rate_settings", "get_ecb_status", "list_rate_sources", "list_evidence",
-  "connect_list", "connect_presets", "connect_sources", "connect_preview",
+  "connect_list", "connect_sources", "connect_preview",
   "xml_list_mappings", "xml_list_imports", "xml_get_import", "xml_export",
   "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries",
   "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received",

@@ -46,7 +46,6 @@ export type Allowed = { rows: { table: Table; row: number; created: boolean }[] 
 
 export const connectApi = {
   list: (profile: string) => invoke<{ connections: Connection[] }>("connect_list", { payload: { profile } }),
-  presets: (profile: string) => invoke<{ connections: Connection[] }>("connect_presets", { payload: { profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
   sources: (profile: string, connection: string, waiting_only: boolean, before = 0, limit = 100) =>

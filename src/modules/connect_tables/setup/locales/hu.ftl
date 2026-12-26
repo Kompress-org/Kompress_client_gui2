@@ -1,7 +1,5 @@
 connect-title = Összekapcsolt táblák
 connect-setup-tab = Beállítás
-connect-setup-ready = Kezdje kész kapcsolattal
-connect-setup-ready-help = Nyisson meg egy javaslatot, és módosítsa igény szerint. A kapcsolat mentéskor jön létre.
 connect-setup-saved = Mentett kapcsolatok
 connect-setup-empty = Ebben a profilban még nincs mentett kapcsolat.
 connect-setup-new = Új kapcsolat

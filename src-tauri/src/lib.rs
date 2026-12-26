@@ -413,7 +413,6 @@ pub fn run() {
             commands::xml::xml_get_import,
             commands::xml::xml_revise_import,
             commands::connect_tables::connect_list,
-            commands::connect_tables::connect_presets,
             commands::connect_tables::connect_put,
             commands::connect_tables::connect_delete,
             commands::connect_tables::connect_sources,

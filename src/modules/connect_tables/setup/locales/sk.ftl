@@ -1,7 +1,5 @@
 connect-title = Prepojené tabuľky
 connect-setup-tab = Nastavenie
-connect-setup-ready = Začnite s pripraveným prepojením
-connect-setup-ready-help = Otvorte návrh a upravte ho. Prepojenie vznikne až po uložení.
 connect-setup-saved = Uložené prepojenia
 connect-setup-empty = V tomto profile ešte nie sú uložené žiadne prepojenia.
 connect-setup-new = Nové prepojenie
