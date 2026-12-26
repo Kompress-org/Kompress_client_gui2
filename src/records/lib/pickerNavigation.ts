@@ -1,5 +1,19 @@
 export type PickerDirection = -1 | 1;
 
+/** The last option opens the full picker. Pending suggestions cannot be accepted. */
+export function linkPickerIndex(
+  busy: boolean,
+  highlighted: number | null,
+  count: number,
+  keptIndex: number,
+  typed: boolean,
+): number | null {
+  if (busy) return null;
+  if (highlighted !== null) return Math.min(highlighted, count);
+  if (count > 0) return Math.max(keptIndex, 0);
+  return typed ? count : null;
+}
+
 export function nextPickerIndex(
   currentIndex: number | null,
   resultCount: number,

@@ -1,6 +1,6 @@
 import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { translate as uiMessage } from "@/i18n";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
@@ -49,16 +49,14 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   selectRef.current = onSelect;
   const listId = useId();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const request = ++sequence.current;
     setVerifying(false);
     setBusy(false);
     setMessage("");
-    if (blocked || !query?.trim()) {
-      setSuggestions([]);
-      setHighlighted(-1);
-      return;
-    }
+    setSuggestions([]);
+    setHighlighted(-1);
+    if (blocked || !query?.trim()) return;
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
@@ -80,7 +78,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   useEffect(() => () => { sequence.current += 1; }, []);
 
   async function choose(company: CompanySuggestion) {
-    if (verifying || blocked) return;
+    if (busy || verifying || blocked) return;
     const request = ++sequence.current;
     setVerifying(true);
     setBusy(false);
@@ -139,6 +137,10 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         const action = listAction(event, "picker");
         const completionAction = actionIn(event, "company_completion", "picker");
         if (action === "exit") { setOpen(false); return; }
+        if (open && busy && completionAction === "select") {
+          event.preventDefault(); event.stopPropagation();
+          return;
+        }
         if (!open || !suggestions.length || verifying) return;
         if (action === "move_next" || action === "move_previous") {
           event.preventDefault(); event.stopPropagation();

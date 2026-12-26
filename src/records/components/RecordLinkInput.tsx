@@ -2,11 +2,11 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
-import { keepInputFocusOnTouch, nextPickerIndex } from "@/records/lib/pickerNavigation";
+import { keepInputFocusOnTouch, linkPickerIndex, nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { Input } from "@/shared/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { useIsMobile } from "@/shared/utils/use-mobile";
@@ -72,9 +72,11 @@ export function RecordLinkInput({
     if (!focused || !typed.current) setQuery(selectedDisplay);
   }, [focused, selectedDisplay]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focused || dismissed || !profile || !targetTable) return;
     const requestId = ++requestSequence.current;
+    setSuggestions([]);
+    setHighlighted(null);
     setBusy(true);
     setError("");
     const timer = window.setTimeout(async () => {
@@ -96,10 +98,14 @@ export function RecordLinkInput({
         if (requestId === requestSequence.current) setBusy(false);
       }
     }, 180);
-    return () => window.clearTimeout(timer);
+    return () => {
+      requestSequence.current += 1;
+      window.clearTimeout(timer);
+    };
   }, [dismissed, displayColumns, focused, profile, query, targetTable]);
 
   function choose(suggestion: LinkSuggestion) {
+    if (busy) return;
     typed.current = false;
     setQuery(selectedText(suggestion));
     setDismissed(true);
@@ -126,6 +132,11 @@ export function RecordLinkInput({
       setHighlighted(null);
       return;
     }
+    if (open && busy && action === "select") {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (action === "move_next" || action === "move_previous") {
       event.preventDefault();
       setDismissed(false);
@@ -150,10 +161,7 @@ export function RecordLinkInput({
   const keptIndex = selected && !typed.current ? suggestions.findIndex((suggestion) => selectedText(suggestion) === selectedDisplay) : -1;
   // With nothing found for typed text, Enter opens the panel instead of leaving the field.
   const pickerIndex = suggestions.length;
-  const current = !open ? null
-    : highlighted !== null ? Math.min(highlighted, pickerIndex)
-    : suggestions.length > 0 ? Math.max(keptIndex, 0)
-    : typed.current && !busy ? pickerIndex : null;
+  const current = open ? linkPickerIndex(busy, highlighted, pickerIndex, keptIndex, typed.current) : null;
   return (
     <>
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>

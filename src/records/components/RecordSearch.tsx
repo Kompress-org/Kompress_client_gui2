@@ -4,7 +4,7 @@ import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
@@ -386,9 +386,11 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     }
   }
 
-  // The list follows the query as it is typed, like the TUI's picker.
-  useEffect(() => {
+  // Invalidate hits and pending row validation before the debounce starts.
+  useLayoutEffect(() => {
     if (!open || mode !== "data") return;
+    clearDataResults();
+    movedByKey.current = false;
     // A query handed over with the panel is searched at once; typing waits for a pause.
     const delay = (q.trim() && q === pick?.initialQuery) || !(q.trim() || fields.length > 0) ? 0 : 250;
     const id = setTimeout(() => void doSearch(), delay);
