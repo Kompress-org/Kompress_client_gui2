@@ -36,11 +36,11 @@ h1 > svg {
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] {
-  border-inline-start: 3px solid var(--destructive);
+  border-inline-start: 3px solid var(--destructive-text);
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'] [data-icon] {
-  color: var(--destructive);
+  color: var(--destructive-text);
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
@@ -215,6 +215,7 @@ h1 > svg {
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --text-color-primary: var(--primary-text);
   --color-primary-text: var(--primary-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-surface: var(--primary-surface);
@@ -226,6 +227,7 @@ h1 > svg {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --text-color-destructive: var(--destructive-text);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-surface: var(--destructive-surface);
   --color-destructive-surface-foreground: var(--destructive-surface-foreground);

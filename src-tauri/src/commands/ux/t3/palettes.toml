@@ -23,6 +23,8 @@
 "ui.statusline.insert" = { bg = "success", fg = "canvas" }
 "ui.statusline.select" = { bg = "warningForeground", fg = "canvas" }
 "ui.bufferline.active" = { bg = "accentSurface", fg = "accentSurfaceForeground" }
+"gui.primary" = { bg = "messageAction", fg = "accentForeground" }
+"gui.ring" = "focus"
 "gui.input" = "input"
 "gui.muted" = { bg = "muted" }
 "gui.sidebar.border" = "sidebarBorder"
