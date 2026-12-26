@@ -151,6 +151,8 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
             onChange={conditions => onChange({ ...connection, conditions })} />
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
+        <Tick label={tr("connect-setup-compare-taken")} checked={!!connection.compare_taken}
+          onChange={compare_taken => onChange({ ...connection, compare_taken })} />
       </>}
     </fieldset>}
     {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>

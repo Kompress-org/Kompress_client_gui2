@@ -1,10 +1,11 @@
 import { translate as tr } from "@/i18n";
+import { temporalInputType } from "@/shared/temporal/temporal";
 import { Input } from "@/shared/ui/input";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Connection, Group, Target } from "../api";
 import { Add, ColumnChoice, Labeled, Remove, Tick } from "./controls";
-import { blankTable, earlierRows, emptyPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn } from "./editing";
+import { blankTable, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn } from "./editing";
 import { Matches, Pairs } from "./Mapping";
 import { RememberEditor } from "./RememberEditor";
 import { MarkColumns, useSources } from "./Sources";
@@ -15,7 +16,7 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
   connection: Connection; group: Group; target: Target; readOnly: boolean; onChange: (group: Group) => void;
 }) {
   const { entries } = useTables();
-  const { table, pairs } = target;
+  const { table, pairs, on_seal = [], seal_date } = target;
   const index = group.targets.indexOf(target);
   const allFields = useColumns(table);
   const fields = allFields.filter(f => !f.readOnly && (!group.link_back || !sameColumn(f.column, group.link_back)));
@@ -46,9 +47,12 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
               if (table.name && !await requestConfirm({ title: tr("connect-setup-change-table"),
                 description: tr("connect-setup-reset-row"), destructive: true })) return;
               const label = !target.label || target.label === table.name ? next.name : target.label;
+              const destinations = columns.filter(c => !c.readOnly).map(c => c.column);
+              const byName = (name: string) => destinations.find(c => c.name === name) ?? named(next, name);
               const row = { ...target, table: next, label, find: [], reached_by: null, remember: null,
-                pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })),
-                  columns.filter(c => !c.readOnly).map(c => c.column)) };
+                on_seal: on_seal.map(p => ({ ...p, column: byName(p.column.name) })),
+                seal_date: seal_date && byName(seal_date.name),
+                pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })), destinations) };
               onChange({ ...group, label: group.label || label, link_back: group.main === target.key ? null : group.link_back,
                 targets: replace(group.targets, index, row) });
             }} />
@@ -69,9 +73,27 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
               <summary className="cursor-pointer px-3 py-2 font-medium">{tr("connect-setup-find")}</summary>
               <div className="space-y-3 px-3 pb-3">
                 <Matches table={table} mapped={pairs} find={target.find} onChange={find => update({ find })} />
+                <Tick label={tr("connect-setup-suggest-only")} checked={!!target.suggest_only}
+                  onChange={suggest_only => update({ suggest_only })} />
                 <Tick label={tr("connect-setup-create")} checked={target.can_create} onChange={can_create => update({ can_create })} />
               </div>
             </details>
+            {connection.compare_taken && <details className="rounded-lg border">
+              <summary className="cursor-pointer px-3 py-2 font-medium">{tr("connect-setup-on-seal")}</summary>
+              <div className="space-y-3 px-3 pb-3">
+                <Pairs table={table} fields={fields.filter(f => !seal_date || !sameColumn(f.column, seal_date))}
+                  pairs={on_seal} fixedOnly onChange={on_seal => update({ on_seal })} />
+                <Add label={tr("connect-setup-add-column")} onClick={() => update({ on_seal: [...on_seal, fixedPair(table)] })} />
+                <Labeled label={tr("connect-setup-seal-date")}>
+                  <div className="flex items-center gap-1">
+                    <ColumnChoice label={tr("connect-setup-column")} selected={seal_date} onChange={seal_date => update({ seal_date })}
+                      columns={fields.filter(f => temporalInputType(f.type ?? "") === "date"
+                        && !on_seal.some(p => sameColumn(p.column, f.column))).map(f => f.column)} />
+                    {seal_date && <Remove onClick={() => update({ seal_date: null })} />}
+                  </div>
+                </Labeled>
+              </div>
+            </details>}
             <details className="rounded-lg border">
               <summary className="cursor-pointer px-3 py-2 font-medium">
                 {tr("connect-setup-remember")}{target.remember?.table.name && <> · {target.remember.table.name}</>}

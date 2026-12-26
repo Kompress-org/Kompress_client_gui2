@@ -3,6 +3,7 @@ import type { Ask, Column, Connection, Group, Match, Pair, Table, Target, Value 
 export const blankTable = (): Table => ({ id: 0, name: "", global: false });
 export const named = (table: Table, name = ""): Column => ({ table, name, id: 0 });
 export const emptyPair = (table: Table): Pair => ({ column: named(table), value: { kind: null } });
+export const fixedPair = (table: Table): Pair => ({ column: named(table), value: { kind: { Fixed: { kind: { Empty: {} } } } } });
 
 export function replace<T>(items: T[], index: number, item: T): T[] {
   return items.map((old, i) => i === index ? item : old);
