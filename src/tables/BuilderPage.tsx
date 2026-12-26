@@ -32,6 +32,8 @@ import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/tables/components/PerRowCurrencyFields";
 import { nonnegativeLedgerColumns } from "@/tables/lib/physicalDefinition";
 import { OwnerLinkField } from "@/tables/components/OwnerLinkField";
+import { EnumOptionsField } from "@/tables/components/EnumOptionsField";
+import { readEnumOptions, writeEnumOptions } from "@/tables/lib/enumLedger";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type LedgerTargetTable, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
@@ -294,7 +296,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
     if (columns.some((c) => c.name === name)) { showErrorDialog(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
-    const options = pendingEnumOptions.split(",").map((option) => option.trim()).filter(Boolean).join(", ");
+    const options = writeEnumOptions(readEnumOptions(pendingEnumOptions));
     const fieldType = t === "enum_ledger" ? `enum_ledger(${options})` : t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? "" : t;
     if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { showErrorDialog(tr("msg-choose-another-table-as-the-link-target")); return; }
     if (t === "enum_ledger" && !options) { showErrorDialog(tr("builder-enum-needs-options")); return; }
@@ -807,12 +809,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 </Select>
               </div>
             )}
-            {pendingType === "enum_ledger" && (
-              <div className="space-y-2">
-                <Label htmlFor="enum-ledger-options">{tr("builder-enum-options")}</Label>
-                <Input id="enum-ledger-options" value={pendingEnumOptions} onChange={(e) => setPendingEnumOptions(e.target.value)} placeholder={tr("builder-enum-options-placeholder")} />
-              </div>
-            )}
+            {pendingType === "enum_ledger" && <EnumOptionsField value={pendingEnumOptions} onChange={setPendingEnumOptions} />}
             {isLinkedValueType(pendingType) && (
               <div className="space-y-2">
                 <Label>{tr("builder-from-link-column")}</Label>
