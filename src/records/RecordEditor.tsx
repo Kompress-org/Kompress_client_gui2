@@ -2012,7 +2012,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setSaveConfirmation(null);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, def.enumPosting, option, auth.timezone);
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision, def.enumPosting, option, auth.timezone);
       if (!saved) return;
       announceRecordWrite();
       if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;

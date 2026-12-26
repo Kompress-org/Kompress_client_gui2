@@ -664,7 +664,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     onSaveStateChange(true, "");
     let message = "";
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, field.enumPosting, option, auth.timezone);
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision, field.enumPosting, option, auth.timezone);
       if (!saved) return;
       session?.invalidateCounts();
       bumpRecordDataRevision();
