@@ -1,7 +1,5 @@
 connect-title = Connected tables
 connect-setup-tab = Setup
-connect-setup-ready = Start with a ready connection
-connect-setup-ready-help = Open a suggestion to adjust it. It becomes a connection when you save it.
 connect-setup-saved = Saved connections
 connect-setup-empty = No connections saved in this profile yet.
 connect-setup-new = New connection
