@@ -33,8 +33,9 @@ export function OutdatedDialog({ check, onClose, onSend }: { check: Check; onClo
     children: <div className="space-y-4">
       <SourceChanges changes={check.source_changes} />
       <div className="space-y-2">
-        <Label htmlFor="send-outdated-confirmation">{tr("outdated-type", { word })}</Label>
-        <Input id="send-outdated-confirmation" value={typed} onChange={event => setTyped(event.target.value)} placeholder={word}
+        <Label htmlFor="send-outdated-confirmation">{tr("outdated-type")}</Label>
+        <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">{word}</code>
+        <Input id="send-outdated-confirmation" value={typed} onChange={event => setTyped(event.target.value)}
           autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
       </div>
     </div>,

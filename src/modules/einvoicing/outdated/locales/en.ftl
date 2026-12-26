@@ -1,8 +1,10 @@
-outdated-title = This invoice is out of date
-outdated-help = { $record } is newer than this invoice.
-outdated-added = new
-outdated-removed = removed
-outdated-word = old
-outdated-type = To send the old version anyway, type { $word }
-outdated-send = Send the old version
+outdated-title = This invoice is not correct
+outdated-help = { $record } has changed in the meantime, but the invoice stayed the same.
+outdated-invoice = The invoice says
+outdated-correct = It should say
+outdated-missing = missing
+outdated-removed = should not be there
+outdated-word = send
+outdated-type = To send it with the mistake anyway, type this word
+outdated-send = Send with the mistake
 outdated-open = Open { $record }

@@ -1,8 +1,10 @@
-outdated-title = Ez a számla elavult
-outdated-help = A(z) { $record } rekord újabb, mint ez a számla.
-outdated-added = új
-outdated-removed = eltávolítva
-outdated-word = regi
-outdated-type = Ha mégis a régi változatot szeretné elküldeni, írja be: { $word }
-outdated-send = Régi változat elküldése
+outdated-title = Ez a számla nem helyes
+outdated-help = A(z) { $record } rekord időközben megváltozott, de a számla ugyanaz maradt.
+outdated-invoice = A számlában ez van
+outdated-correct = Ennek kell lennie
+outdated-missing = hiányzik
+outdated-removed = nem kell benne lennie
+outdated-word = kuldes
+outdated-type = Ha hibásan is el szeretné küldeni, írja be ezt a szót
+outdated-send = Küldés hibásan
 outdated-open = { $record } megnyitása

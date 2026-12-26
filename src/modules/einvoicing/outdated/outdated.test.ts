@@ -4,8 +4,8 @@ import test from "node:test";
 import { confirmedByWord } from "./outdated.ts";
 
 test("only the whole word lets an outdated invoice go out", () => {
-  for (const typed of ["stara", " Stara "]) assert.equal(confirmedByWord(typed, "stara"), true);
-  for (const typed of ["", "star", "nova"]) assert.equal(confirmedByWord(typed, "stara"), false);
+  for (const typed of ["poslat", " Poslat "]) assert.equal(confirmedByWord(typed, "poslat"), true);
+  for (const typed of ["", "posla", "ano"]) assert.equal(confirmedByWord(typed, "poslat"), false);
   assert.equal(confirmedByWord("", ""), false);
 });
 

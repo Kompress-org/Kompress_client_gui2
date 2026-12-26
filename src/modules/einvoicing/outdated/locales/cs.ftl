@@ -1,8 +1,10 @@
-outdated-title = Tato faktura je neaktuální
-outdated-help = Záznam { $record } je novější než tato faktura.
-outdated-added = nové
-outdated-removed = odstraněné
-outdated-word = stara
-outdated-type = Pokud chcete přesto odeslat starou verzi, napište { $word }
-outdated-send = Odeslat starou verzi
+outdated-title = Tato faktura není správná
+outdated-help = Záznam { $record } se mezitím změnil, ale faktura zůstala stejná.
+outdated-invoice = Ve faktuře je
+outdated-correct = Má být
+outdated-missing = chybí
+outdated-removed = nemá tam být
+outdated-word = poslat
+outdated-type = Pokud ji chcete poslat i s chybou, napište toto slovo
+outdated-send = Poslat s chybou
 outdated-open = Otevřít { $record }

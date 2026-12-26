@@ -287,7 +287,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           {!!check.source_changes.length && <FeedbackAlert tone="warning">
-            <p>{tr("outdated-title")} {tr("outdated-help", { record: recordName(check.source_record) })}</p>
+            <p>{tr("outdated-title")}. {tr("outdated-help", { record: recordName(check.source_record) })}</p>
             <SourceChanges changes={check.source_changes} />
           </FeedbackAlert>}
           <CheckFindings check={check} />
