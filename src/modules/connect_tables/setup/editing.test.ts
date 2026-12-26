@@ -64,6 +64,25 @@ test("switching to manual review omits seal writes without losing edits before s
   assert.deepEqual(connectionForSave({ ...draft, follow: true }).groups, original.groups);
 });
 
+test("enum posting found by this record keeps its seal fields and selected letters when saved", () => {
+  const found: Target = {
+    ...row("decision"), can_create: false,
+    find: [{ pairs: [pair({ kind: { ThisRecord: {} } }, "Original")], only_when: [] }],
+    on_seal: [pair({ kind: { Fixed: { kind: { Text: "fs" } } } }, "Letter")],
+    seal_date: named(own, "Day"),
+  };
+  const draft: Connection = {
+    name: "Documents", profile: "Year", source: record, revision: 1, follow: true, year_dates: [],
+    conditions: [{ column: named(record, "State"), values: ["k", "os"] }],
+    groups: [group("document", [found, row("main")])],
+  };
+  const saved = connectionForSave({ ...draft, groups: draft.groups.map(part => mapQuestions(part, ask => ask)) });
+  assert.deepEqual(saved.conditions, draft.conditions);
+  assert.deepEqual(saved.groups[0].targets[0].find, found.find);
+  assert.deepEqual(saved.groups[0].targets[0].on_seal, found.on_seal);
+  assert.deepEqual(saved.groups[0].targets[0].seal_date, found.seal_date);
+});
+
 test("editing a reused question updates nested occurrences without dropping filters", () => {
   const question = { key: "pieces", label: "Pieces", suggest_next: false };
   const ask: Value = { kind: { Ask: question } };

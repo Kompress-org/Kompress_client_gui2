@@ -50,6 +50,7 @@ connect-setup-follow = Pri každom uložení zdroja sa vytvorený záznam automa
 connect-setup-suggest-last = Navrhnúť naposledy vybraný riadok
 connect-setup-suggest-from = Vyberte riadok pre návrh hodnoty
 connect-setup-today = Dnešný dátum
+connect-setup-this-record = Tento záznam
 connect-setup-on-seal = Pri uzavretí dokladu
 connect-setup-seal-date = Stĺpec pre dátum uzavretia
 connect-setup-related = Pridať riadok, na ktorý tento riadok odkazuje

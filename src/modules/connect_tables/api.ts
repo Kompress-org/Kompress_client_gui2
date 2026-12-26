@@ -12,7 +12,7 @@ export type Match = { pairs: Pair[]; only_when: Condition[] };
 export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean;
   suggest_from?: string; suggest_column?: Column | null };
 export type Operands = { left: Value; right: Value };
-export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Today: object } | { Row: string } | { Ask: Ask }
+export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Today: object } | { ThisRecord: object } | { Row: string } | { Ask: Ask }
   | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
   | { Child: { via: Column; column: Column; find: Match[] } } | { Reduced: Reduced } | null; only_when?: Condition[] };
 export type Reduced = { amount: Column; via: Column; column: Column; find: Match[]; label: string };

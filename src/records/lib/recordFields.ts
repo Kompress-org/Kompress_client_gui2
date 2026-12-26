@@ -108,6 +108,7 @@ export function buildRecordFieldDefinitions(
       ...(isLink ? { linkMode: column.link_mode as LinkMode } : {}),
       isAccountNumber,
       isComputed,
+      ...(tableDetailColumn?.enum_posting ? { enumPosting: { ...tableDetailColumn.enum_posting, options: tableDetailColumn.enum_options } } : {}),
       ...(overridableScript ? { overridableScript: true } : {}),
       ...(column.currency_column ? { currencyColumn: column.currency_column } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,

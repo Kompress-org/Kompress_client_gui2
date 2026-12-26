@@ -31,7 +31,8 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
   });
 
   return <Values.Provider value={{
-    readOnly, source: connection.source, target: table, conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
+    readOnly, source: connection.source, current: group.each?.table ?? connection.source, target: table,
+    conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
     asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
   }}>
     <div className="@container min-w-0">

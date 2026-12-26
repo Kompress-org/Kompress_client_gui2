@@ -50,6 +50,7 @@ connect-setup-follow = Each time you save the source, the created record updates
 connect-setup-suggest-last = Suggest the last selected row
 connect-setup-suggest-from = Choose a row for the suggested value
 connect-setup-today = Today’s date
+connect-setup-this-record = This record
 connect-setup-on-seal = When the document is sealed
 connect-setup-seal-date = Column for the seal date
 connect-setup-related = Add a row this one links to

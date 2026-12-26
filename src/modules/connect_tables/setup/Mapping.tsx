@@ -18,6 +18,7 @@ function describe({ kind }: Value, earlier: Target[]): string {
   if ("Child" in kind) return kind.Child.column.name;
   if ("Fixed" in kind) return cellText(kind.Fixed) || tr("connect-setup-fixed");
   if ("Today" in kind) return tr("connect-setup-today");
+  if ("ThisRecord" in kind) return tr("connect-setup-this-record");
   if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
   if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
   if ("Row" in kind) {

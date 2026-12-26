@@ -14,7 +14,7 @@ import { TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
   readOnly: boolean;
-  source: Table; target: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
+  source: Table; current: Table; target: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
 export const Values = createContext<Scope | null>(null);
@@ -26,12 +26,13 @@ type Props = {
   starting?: boolean; onChange: (value: Value) => void;
 };
 
-function ValueMenu({ value, field, starting, onChange }: Props) {
-  const { asks, earlier, source: record } = useValues();
+function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
+  const { asks, earlier, current, source: record } = useValues();
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
     : "Today" in k ? "connect-setup-today"
+    : "ThisRecord" in k ? "connect-setup-this-record"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
     : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
     : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
@@ -46,6 +47,9 @@ function ValueMenu({ value, field, starting, onChange }: Props) {
       {!source && <DropdownMenuItem onSelect={() => onChange({ kind: null })}>{tr("connect-setup-source-column")}</DropdownMenuItem>}
       <DropdownMenuItem onSelect={() => onChange({ kind: { Fixed: { kind: { Empty: {} } } } })}>{tr("connect-setup-fixed")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Today: {} } })}>{tr("connect-setup-today")}</DropdownMenuItem>
+      {(untyped || field?.link?.toLowerCase() === current.name.toLowerCase()) && <DropdownMenuItem onSelect={() => onChange({ kind: { ThisRecord: {} } })}>
+        {tr("connect-setup-this-record")}
+      </DropdownMenuItem>}
       {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
       } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
@@ -92,7 +96,7 @@ function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChang
   const suggestion = kind && "Ask" in kind ? earlier.find(row => row.key === kind.Ask.suggest_from) : undefined;
   const nextNumber = kind && "Ask" in kind && kind.Ask.suggest_next;
   const suggestionFields = useColumns(suggestion && nextNumber ? target : suggestion?.table);
-  const menu = !fixedOnly && <ValueMenu value={value} field={field} starting={starting} onChange={onChange} />;
+  const menu = !fixedOnly && <ValueMenu value={value} field={field} untyped={untyped} starting={starting} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />

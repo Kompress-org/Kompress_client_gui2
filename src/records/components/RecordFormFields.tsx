@@ -95,6 +95,7 @@ export type RecordFormFieldsProps = {
   onFinishFieldEdit: () => void;
   onEditFieldByTouch: (field: FieldView) => boolean;
   onSetBooleanFieldDirectly: (field: FieldView, value: string) => void;
+  onPostOption: (field: FieldView, option: string) => void;
   onFieldChoiceKeyDown: (event: ReactKeyboardEvent) => void;
   onUpdateField: (dataKey: string, value: string, pin?: boolean) => void;
   onFillTodayWord: (dataKey: string, text: string) => void;
@@ -146,6 +147,7 @@ export function RecordFormFields({
   onFinishFieldEdit,
   onEditFieldByTouch,
   onSetBooleanFieldDirectly,
+  onPostOption,
   onFieldChoiceKeyDown,
   onUpdateField,
   onFillTodayWord,
@@ -174,6 +176,8 @@ export function RecordFormFields({
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
+            const posting = form.id && !viewingSavedVersion ? f.def.enumPosting : undefined;
+            const choices = posting?.options ?? f.choices;
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
@@ -379,19 +383,24 @@ export function RecordFormFields({
                         ))}
                       </SelectContent>
                     </Select>
-                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.choices ? (
+                  ) : choices && (posting || (fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked)) ? (
                     <Select
                       value={`choice:${f.value}`}
-                      defaultOpen={(isPhone || touch) && openedByTapRef.current === f.index}
+                      disabled={!!posting && busy}
+                      defaultOpen={!posting && (isPhone || touch) && openedByTapRef.current === f.index}
                       onOpenChange={(open) => { if (!open && openedByTapRef.current === f.index) openedByTapRef.current = null; }}
-                      onValueChange={(value) => onUpdateField(f.def.dataKey, value.slice("choice:".length))}
+                      onValueChange={(value) => {
+                        const option = value.slice("choice:".length);
+                        if (posting) onPostOption(f, option);
+                        else onUpdateField(f.def.dataKey, option);
+                      }}
                     >
-                      <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus data-record-field-editor>
+                      <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus={!posting} data-record-field-editor>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
-                        {!f.choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
-                        {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
+                        {!choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
+                        {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
