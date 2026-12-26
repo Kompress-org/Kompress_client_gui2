@@ -13,7 +13,7 @@ import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { connectApi, type Connection } from "../api";
 import { ConnectionEditor } from "./ConnectionEditor";
-import { blankTable } from "./editing";
+import { blankTable, connectionForSave } from "./editing";
 import { EditorTables } from "./tables";
 
 export function SetupPanel({ profile }: { profile: string }) {
@@ -74,7 +74,7 @@ export function SetupPanel({ profile }: { profile: string }) {
   async function save() {
     if (!draft || busy || !editable) return;
     await run(async current => {
-      const result = await connectApi.put(draft, original.name);
+      const result = await connectApi.put(connectionForSave(draft), original.name);
       if (!current()) return;
       session?.invalidateProfile(profile);
       useWorkspace.getState().bumpSchemaRevision();

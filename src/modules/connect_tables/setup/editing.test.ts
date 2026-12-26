@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
-  asSource, changeSource, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
+  asSource, changeSource, connectionForSave, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
 } from "./editing.ts";
 
 const record: Table = { name: "Original", global: true, id: 1 };
@@ -45,12 +45,23 @@ test("a row can use earlier rows of the record and of its own line, never a diff
 
 test("year dates keep their order until the source table changes", () => {
   const year_dates = [named(record, "Delivery"), named(record, "Issue")];
-  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates,
+  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates, follow: true,
     conditions: [{ column: named(record, "Type"), values: ["380"] }], groups: [group("goods", [row("item")])] };
   const original = structuredClone(connection);
   assert.deepEqual(changeSource(connection, { ...record }), original);
   assert.deepEqual(changeSource(connection, lines), { ...original, source: lines, year_dates: [], conditions: [], groups: [] });
   assert.deepEqual(connection, original);
+});
+
+test("switching to manual review omits seal writes without losing edits before save", () => {
+  const item = row("item");
+  const sealed = { ...item, seal_date: named(own, "Closed"), on_seal: [pair({ kind: { Fixed: { kind: { Text: "done" } } } }, "State")] };
+  const draft: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates: [], follow: false,
+    conditions: [], groups: [group("goods", [sealed])] };
+  const original = structuredClone(draft);
+  assert.deepEqual(connectionForSave(draft).groups[0].targets, [{ ...item, on_seal: [], seal_date: null }]);
+  assert.deepEqual(draft, original);
+  assert.deepEqual(connectionForSave({ ...draft, follow: true }).groups, original.groups);
 });
 
 test("editing a reused question updates nested occurrences without dropping filters", () => {
@@ -126,14 +137,18 @@ test("editing another question preserves every value kind, conditions and rememb
   const price: Value = { kind: { Divide: { left: discounted, right: { kind: { Multiply: { left: quantity, right: fixed } } } } } };
   const initial: Value = { kind: { First: { values: [price, fixed] } }, only_when };
   const target = row("target");
+  target.suggest_last = true;
+  target.on_seal = [pair(fixed, "Status")];
+  target.seal_date = named(own, "Closed");
+  const number = { key: "number", label: "Number", suggest_next: true, suggest_from: "company", suggest_column: named(own, "Company") };
   target.pairs = [pair(lookup, "Supplier"), pair(price, "Price"),
     pair({ kind: { Ask: { key: "price", label: "Price", initial, suggest_next: false } }, only_when }, "Suggested"),
-    pair({ kind: { Ask: { key: "number", label: "Number", suggest_next: true } } }, "Number")];
+    pair({ kind: { Ask: number } }, "Number"), pair({ kind: { Today: {} } }, "Date")];
   target.remember = { table: own, keys: [pair({ kind: { Row: "company" } }, "Company"), pair(unit, "Unit")],
     row: named(own, "Goods"), inputs: [] };
   const original = group("lines", [target]);
   const expected = structuredClone(original);
-  expected.targets[0].pairs[3] = pair({ kind: { Ask: { key: "number", label: "Card", suggest_next: true } } }, "Number");
+  expected.targets[0].pairs[3] = pair({ kind: { Ask: { ...number, label: "Card" } } }, "Number");
   const next = mapQuestions(original, ask => ask.key === "number" ? { ...ask, label: "Card" } : ask);
   assert.deepEqual(next, expected);
   assert.equal(questions(original).find(q => q.key === "number")?.label, "Number");

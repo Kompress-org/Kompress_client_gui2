@@ -967,6 +967,10 @@ html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y
 }
 
 .record-bar .record-bar-status[data-tone="error"] {
+  max-height: 20vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--destructive-text);
 }
 

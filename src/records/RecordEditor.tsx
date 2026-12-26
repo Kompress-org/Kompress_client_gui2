@@ -2706,9 +2706,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   async function handleDelete() {
     if (!recordId) return;
-    if (!recordAccess.canDelete) { setConfirmDelete(false); setError(tr("record-permission-delete-required")); return; }
+    setConfirmDelete(false);
+    if (!recordAccess.canDelete) { setError(tr("record-permission-delete-required")); return; }
     if (form?.hasUnsavedChanges) {
-      setConfirmDelete(false);
       setError(tr("msg-unsaved-changes-save-or-discard-before-deleting-this-re"));
       return;
     }
@@ -2717,7 +2717,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     try {
       await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? "0");
       announceRecordWrite();
-      setConfirmDelete(false);
       await loadRecord();
     } catch (e: any) {
       setError(translateError(e));

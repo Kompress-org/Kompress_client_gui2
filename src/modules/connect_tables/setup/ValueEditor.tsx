@@ -6,22 +6,22 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/shared/ui/input";
 import type { Ask, Reduced, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
-import { Add, Choose, Conditions, Labeled, Remove, Tick } from "./controls";
+import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
 import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable } from "./editing";
 import { Matches } from "./Mapping";
 import { SourceChoice, type SourceSection } from "./Sources";
-import { TablePicker, type Field } from "./tables";
+import { TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
   readOnly: boolean;
-  source: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
+  source: Table; target: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
 export const Values = createContext<Scope | null>(null);
 export const useValues = () => useContext(Values)!;
 
 type Props = {
-  value: Value; field?: Field; number?: boolean; untyped?: boolean;
+  value: Value; field?: Field; number?: boolean; untyped?: boolean; fixedOnly?: boolean;
   // A question cannot start from another question.
   starting?: boolean; onChange: (value: Value) => void;
 };
@@ -31,6 +31,7 @@ function ValueMenu({ value, field, starting, onChange }: Props) {
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
+    : "Today" in k ? "connect-setup-today"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
     : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
     : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
@@ -44,6 +45,7 @@ function ValueMenu({ value, field, starting, onChange }: Props) {
     <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
       {!source && <DropdownMenuItem onSelect={() => onChange({ kind: null })}>{tr("connect-setup-source-column")}</DropdownMenuItem>}
       <DropdownMenuItem onSelect={() => onChange({ kind: { Fixed: { kind: { Empty: {} } } } })}>{tr("connect-setup-fixed")}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onChange({ kind: { Today: {} } })}>{tr("connect-setup-today")}</DropdownMenuItem>
       {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
       } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
@@ -82,12 +84,15 @@ export function ValueEditor(props: Props) {
   </>;
 }
 
-function ValueKind({ value, field, number, untyped, starting, onChange }: Props) {
-  const { sections, earlier, editQuestion } = useValues();
+function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChange }: Props) {
+  const { sections, earlier, target, editQuestion } = useValues();
   const kind = value.kind;
   const selected = asSource(value);
   const needsColumn = !number && !untyped && !field;
-  const menu = <ValueMenu value={value} field={field} starting={starting} onChange={onChange} />;
+  const suggestion = kind && "Ask" in kind ? earlier.find(row => row.key === kind.Ask.suggest_from) : undefined;
+  const nextNumber = kind && "Ask" in kind && kind.Ask.suggest_next;
+  const suggestionFields = useColumns(suggestion && nextNumber ? target : suggestion?.table);
+  const menu = !fixedOnly && <ValueMenu value={value} field={field} starting={starting} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
@@ -143,8 +148,17 @@ function ValueKind({ value, field, number, untyped, starting, onChange }: Props)
       <Input className="h-8" aria-label={tr("connect-setup-question")} placeholder={tr("connect-setup-question")}
         value={kind.Ask.label} onChange={e => editQuestion({ ...kind.Ask, label: e.target.value })} />
       <Tick label={tr("connect-setup-next")} checked={kind.Ask.suggest_next}
-        onChange={suggest_next => editQuestion({ ...kind.Ask, suggest_next })} />
-      {!kind.Ask.suggest_next && !needsColumn && <Labeled label={tr("connect-setup-initial")}>
+        onChange={suggest_next => editQuestion({ ...kind.Ask, suggest_next, suggest_column: null })} />
+      {!kind.Ask.initial && (!!earlier.length || kind.Ask.suggest_from) && <div className="flex items-center gap-1">
+        <Choose label={tr("connect-setup-suggest-from")} options={earlier} selected={suggestion}
+          text={row => row.label || row.table.name} placeholder={kind.Ask.suggest_from}
+          onChange={row => editQuestion({ ...kind.Ask, suggest_from: row.key, suggest_column: null })} />
+        {suggestion && <ColumnChoice label={tr("connect-setup-column")} selected={kind.Ask.suggest_column}
+          columns={suggestionFields.filter(f => !nextNumber || f.link === suggestion.table.name).map(f => f.column)}
+          onChange={suggest_column => editQuestion({ ...kind.Ask, suggest_column })} />}
+        {kind.Ask.suggest_from && <Remove onClick={() => editQuestion({ ...kind.Ask, suggest_from: "", suggest_column: null })} />}
+      </div>}
+      {!kind.Ask.suggest_next && !kind.Ask.suggest_from && !needsColumn && <Labeled label={tr("connect-setup-initial")}>
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <ValueEditor value={kind.Ask.initial ?? { kind: null }} field={field} number={number} starting

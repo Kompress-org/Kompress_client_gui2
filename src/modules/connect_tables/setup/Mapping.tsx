@@ -8,7 +8,7 @@ import { cn } from "@/shared/utils/utils";
 import type { Match, Pair, Table, Target, Value } from "../api";
 import { cellText } from "../review/values";
 import { Add, ColumnChoice, Conditions, Remove } from "./controls";
-import { emptyPair, matchByName, named, replace, sameColumn } from "./editing";
+import { emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
 import { useColumns, type Field } from "./tables";
 import { ValueEditor, useValues } from "./ValueEditor";
 
@@ -17,6 +17,7 @@ function describe({ kind }: Value, earlier: Target[]): string {
   if ("Source" in kind) return kind.Source.name;
   if ("Child" in kind) return kind.Child.column.name;
   if ("Fixed" in kind) return cellText(kind.Fixed) || tr("connect-setup-fixed");
+  if ("Today" in kind) return tr("connect-setup-today");
   if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
   if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
   if ("Row" in kind) {
@@ -29,8 +30,8 @@ function describe({ kind }: Value, earlier: Target[]): string {
   return `(${describe(left, earlier)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier)})`;
 }
 
-export function Pairs({ table, fields, pairs, newColumns, mapped, findOnly, onChange }: {
-  table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[];
+export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, findOnly, onChange }: {
+  table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[]; fixedOnly?: boolean;
   findOnly?: (pair: Pair) => void; onChange: (pairs: Pair[]) => void;
 }) {
   const { earlier, readOnly } = useValues();
@@ -42,9 +43,9 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, findOnly, onCh
       const available = columns.filter(c => !pairs.some(p => p !== pair && sameColumn(p.column, c)));
       const update = (patch: Partial<Pair>) => onChange(replace(pairs, i, { ...pair, ...patch }));
       const { kind, only_when } = pair.value;
-      const complex = !!only_when?.length || !!kind && !("Source" in kind);
+      const complex = !fixedOnly && (!!only_when?.length || !!kind && !("Source" in kind));
       const open = readOnly || expanded === i;
-      const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} onChange={value => {
+      const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} fixedOnly={fixedOnly} onChange={value => {
         setExpanded(i);
         const next = replace(pairs, i, { ...pair, value });
         onChange(pair.column.name || newColumns ? next : matchByName(next, columns));
@@ -89,9 +90,7 @@ export function Matches({ table, find, onChange, childrenOnly, mapped }: {
   const { source, conditions } = useValues();
   const fields = useColumns(table);
   function fresh(): Pair {
-    const pair = emptyPair(table);
-    if (childrenOnly) pair.value = { kind: { Fixed: { kind: { Empty: {} } } } };
-    return pair;
+    return childrenOnly ? fixedPair(table) : emptyPair(table);
   }
   return <div className="space-y-2">
     {find.map((match, i) => {

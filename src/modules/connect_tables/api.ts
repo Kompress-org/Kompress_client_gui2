@@ -9,19 +9,20 @@ export type Column = { table: Table; id: number; name: string };
 export type Pair = { column: Column; value: Value };
 export type Condition = { column: Column; values: string[] };
 export type Match = { pairs: Pair[]; only_when: Condition[] };
-export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean };
+export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean;
+  suggest_from?: string; suggest_column?: Column | null };
 export type Operands = { left: Value; right: Value };
-export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Row: string } | { Ask: Ask }
+export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Today: object } | { Row: string } | { Ask: Ask }
   | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
   | { Child: { via: Column; column: Column; find: Match[] } } | { Reduced: Reduced } | null; only_when?: Condition[] };
 export type Reduced = { amount: Column; via: Column; column: Column; find: Match[]; label: string };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
-  reached_by?: Column | null; can_create: boolean; pairs: Pair[] };
+  reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_last?: boolean };
 export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[] };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
