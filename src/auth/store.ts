@@ -42,7 +42,11 @@ export const useAuth = create<AuthState>((set) => ({
   statusMessage: "",
   setAuthenticated: (authenticated) => set({ authenticated }),
   setUser: (username, role, timezone = "", phoneCountry = "", serverId = "", userId = "") => set({ username, role, timezone, phoneCountry, serverId, userId }),
-  setPermissions: (permissions) => set({ permissions }),
+  setPermissions: (permissions) => set((state) => {
+    const same = state.permissions.length === permissions.length && permissions.every(({ object, action }, index) =>
+      object === state.permissions[index].object && action === state.permissions[index].action);
+    return same ? state : { permissions };
+  }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
   clear: () => set({ authenticated: false, requiresSecuritySetup: false, enrollmentCodes: [], serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),

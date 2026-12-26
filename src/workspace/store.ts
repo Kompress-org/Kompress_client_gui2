@@ -110,7 +110,9 @@ function adoptSnapshot(state: WorkspaceState, snapshot: BuffersSnapshot, patch?:
   const activeKey = snapshot.active === null ? "" : String(snapshot.active);
   const recordBuffers = snapshot.buffers.map((view) => {
     const existing = known.get(String(view.key));
-    const buffer = existing ? { ...existing, kept: view.kept } : recordBuffer(view);
+    const buffer = !existing ? recordBuffer(view)
+      : existing.kept.length === 0 && view.kept.length === 0 ? existing
+      : { ...existing, kept: view.kept };
     return patch && buffer.key === activeKey ? { ...buffer, ...patch(buffer, !existing) } : buffer;
   });
   const active = recordBuffers.find((buffer) => buffer.key === activeKey);

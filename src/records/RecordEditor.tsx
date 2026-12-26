@@ -20,9 +20,10 @@ import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanyS
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { getDateOrder, subscribeDateOrder, formatTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { translate as tr, translateError, translateAccountingDescription, useTranslation } from "@/i18n";
-import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { flushSync } from "react-dom";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { recordsApi, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
@@ -117,7 +118,7 @@ import {
   type NavigationMode,
   type RecordViewMode,
 } from "@/records/lib/recordEditorHelpers";
-import { applyHydratedLink, hydrateLoadedRecord, navigationBounds } from "@/records/lib/hydrateRecord";
+import { applyHydratedLink, hydrateLoadedRecord, markChildCounts, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
@@ -126,9 +127,10 @@ import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { dataMenuLayout } from "@/records/lib/dataMenu";
 import { RecordDataMenu } from "@/records/components/RecordDataMenu";
+import { useRecordCursor } from "@/records/useRecordCursor";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
-import { RecordNavigation, RecordTitle, RecordTopBar, RecordViewSwitcher } from "@/records/components/RecordTopBar";
+import { RecordNavigation, RecordTitle, RecordTopBar, type RecordTopBarProps, RecordViewSwitcher } from "@/records/components/RecordTopBar";
 import { RecordRowRail } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
@@ -164,6 +166,8 @@ const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridVi
 export type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
+  reportReturn: RecordTopBarProps["reportReturn"];
+  viewParam: string | null;
   searchOpen: boolean;
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; filter: ActiveRecordFilter; sequence: number } | null;
@@ -213,16 +217,28 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
-function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
+const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportReturn, viewParam, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const ws = useWorkspace();
+  const ws = useWorkspace(useShallow((state) => ({
+    selectedProfile: state.selectedProfile,
+    recordDataRevision: state.recordDataRevision,
+    schemaRevision: state.schemaRevision,
+    updateRecordBuffer: state.updateRecordBuffer,
+    bumpRecordDataRevision: state.bumpRecordDataRevision,
+    forgetShownRow: state.forgetShownRow,
+    keepRecordRow: state.keepRecordRow,
+    rememberRecord: state.rememberRecord,
+    clearRememberedRecord: state.clearRememberedRecord,
+    releaseRecordRow: state.releaseRecordRow,
+    openExactRecord: state.openExactRecord,
+    openRecordBuffer: state.openRecordBuffer,
+    closeRecordBuffer: state.closeRecordBuffer,
+    switchRecordBuffer: state.switchRecordBuffer,
+  })));
   const session = useWorkspaceSession();
   const auth = useAuth();
   const nav = useNavigate();
-  const location = useLocation();
-  const reportReturn = location.state?.reportReturn;
-  const [searchParams] = useSearchParams();
 
   const table = buffer.table;
   const profile = buffer.profile;
@@ -250,7 +266,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
   const setPreferredView = useRecordLayout((state) => state.setPreferredView);
   const initialView = resolveInitialRecordView({
-    searchParam: searchParams.get("view"),
+    searchParam: viewParam,
     stored: sharedView,
     isPhone: initialPhone,
   });
@@ -305,7 +321,9 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const fieldValidationsRef = useRef<Array<FieldValidation | null>>([]);
   fieldValidationsRef.current = fieldValidations;
 
-  const [active, setActive] = useState(0);
+  const { active, visitedFields, setActive, forgetVisitedFields: clearVisitedFields, visitFields } = useRecordCursor(
+    form ? `${form.profileName}/${form.tableName}/${form.id}` : "",
+  );
   const [canvasPosition, setCanvasPosition] = useState<Pick<RecordFormResponse, "mode" | "field" | "cursor" | "selection"> & { rowId: string } | null>(null);
   const recordFieldsRef = useRef<HTMLDivElement>(null);
   const canvasIo = useRef<Promise<unknown>>(Promise.resolve());
@@ -313,10 +331,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   const leftInsert = useRef<{ rowId: string; field: number; cursor: number } | null>(null);
   const insertCaret = useRef<{ field: number; cursor: number } | null>(null);
   const newCanvasRow = useRef(0);
-  // Fields the cursor has left on this row. Only these show their problems.
-  const [visitedFields, setVisitedFields] = useState<ReadonlySet<number>>(() => new Set());
-  const visitedRowRef = useRef("");
-  const lastCursorRef = useRef<number | null>(null);
   const [editing, setRecordEditing] = useState(false);
   const qrInputConfig = useTableQrInputConfig(metadataProfile, table, profile);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
@@ -509,7 +523,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   function showSaveError(message: string) {
     setError(message);
     ws.updateRecordBuffer(buffer.key, { saveError: message });
-    setVisitedFields(new Set(formRef.current?.fields.map((_, index) => index)));
+    visitFields(formRef.current?.fields.length ?? 0);
   }
 
   /** Other buffers reload what this one saved; this one already shows it. */
@@ -522,9 +536,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
   }
 
   function forgetVisitedFields() {
-    lastCursorRef.current = null;
     newCanvasRow.current += 1;
-    setVisitedFields(new Set());
+    clearVisitedFields();
   }
 
   useEffect(() => {
@@ -724,13 +737,16 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (cancelled) return;
       setForm((current) => {
         if (cancelled || !current || current.id !== id || current.fields !== fields) return current;
-        const values = [...current.values];
+        let values = current.values;
         references.forEach((reference, index) => {
           const count = counts?.[index]?.count;
           // A recount keeps the shown count until the new one arrives.
-          values[reference.index] = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          const nextValue = !id ? "empty" : !counts ? current.values[reference.index] || "…" : count === "0" ? "empty" : count ?? "?";
+          if (values[reference.index] === nextValue) return;
+          if (values === current.values) values = [...current.values];
+          values[reference.index] = nextValue;
         });
-        return { ...current, values };
+        return values === current.values ? current : { ...current, values };
       });
     };
     apply();
@@ -963,8 +979,8 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion, loadedLabel);
       else if (next.id) ws.rememberRecord(profile, table, next.id, undefined, loadedLabel);
       if (!keepCursor) {
-        setActive(0);
         forgetVisitedFields();
+        setActive(0);
       }
     } catch (e: any) {
       // A failed silent reload leaves the shown row as it was.
@@ -1226,18 +1242,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
-
-  const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
-  useEffect(() => {
-    const left = lastCursorRef.current;
-    if (visitedRowRef.current !== visitedRow) {
-      visitedRowRef.current = visitedRow;
-      setVisitedFields(new Set());
-    } else if (left !== null && left !== active) {
-      setVisitedFields((before) => new Set(before).add(left));
-    }
-    lastCursorRef.current = active;
-  }, [active, visitedRow]);
 
   const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
   useEffect(() => {
@@ -1816,7 +1820,6 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       childReferenceFields: new Set(form.childReferenceFields),
     };
     let written = false;
-    next.resolvedLinks = { ...next.resolvedLinks };
     for (const { index, value, pin } of changes) {
       const field = next.fields[index];
       if (!field || isSuspendedLookupLink(form, index)) continue;
@@ -2311,6 +2314,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, response);
       syncBaseline(next);
+      markChildCounts(next);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
@@ -2465,6 +2469,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
           next.hydratedLinkData = {};
           initializeValueOverrides(next, tableScriptsRef.current, last);
           syncBaseline(next);
+          markChildCounts(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           currencyGeneration.current += 1;
@@ -2558,6 +2563,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       next.hydratedLinkData = {};
       initializeValueOverrides(next, tableScriptsRef.current, r);
       syncBaseline(next);
+      markChildCounts(next, form);
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
@@ -3123,7 +3129,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
-      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
+      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"} data-grid="">
         <div className="record-topline border-b bg-card">
           {recordTitle(table)}
           {carrySettings}
@@ -3183,7 +3189,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
 
   if (!form) {
     return (
-      <div className="record-shell" data-mode="read">
+      <div className="record-shell" data-mode="read" data-grid="">
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {lifecycleMenu}
@@ -3441,8 +3447,16 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
     />
   );
 
+  const wide = (filterEntry ? filterEntry.length : fieldViews.length) > 24;
   return (
-    <div className="record-shell" data-mode={barMode} data-desktop-form={desktopForm || undefined}>
+    <div
+      className="record-shell"
+      data-mode={barMode}
+      data-desktop-form={desktopForm || undefined}
+      data-side={panelOpen || undefined}
+      data-rail={(!isPhone && viewMode === "split") || undefined}
+      data-wide={wide || undefined}
+    >
       {!desktopForm && topBar}
       {!desktopForm && deliveryNotice}
       {duplicateReview.dialog}
@@ -3517,7 +3531,7 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
                 recordAccess={recordAccess}
                 form={form}
                 fieldViews={displayedFields}
-                wide={fieldViews.length > 24}
+                wide={wide}
                 fieldValidations={fieldValidations}
                 visitedFields={visitedFields}
                 active={active}
@@ -3735,4 +3749,4 @@ function EditableRecord({ buffer, isActive, searchOpen, openedRecord, narrowRequ
       )}
     </div>
   );
-}
+});

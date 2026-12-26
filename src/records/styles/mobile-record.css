@@ -90,7 +90,7 @@
   }
 
   /* Not while a keyboard is up: the panel then folds away (below) and the fields come back. */
-  html:not([data-keyboard="open"]) .record-page .record-shell:not([data-mode="edit"]) .record-body:has(> .record-side:not(:empty):not([hidden])) > .record-fields-pane {
+  html:not([data-keyboard="open"]) .record-page .record-shell[data-side]:not([data-mode="edit"]) .record-fields-pane {
     display: none;
   }
 
@@ -359,29 +359,29 @@
   }
 
   /* The two-row bar is taller than the one index.css lifts toasts above. */
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar) [data-sonner-toaster][data-y-position="bottom"] {
+  html[data-record-shown]:where([data-record-bar]) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(7rem + var(--keyboard-inset, 0px)) !important;
   }
 
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar):has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(10rem + var(--keyboard-inset, 0px)) !important;
-  }
-
   /* The phone bar is one action row, or up to three with status and record navigation. */
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar]) [data-sonner-toaster][data-y-position="bottom"] {
+  html[data-record-shown]:where([data-record-phone-bar]) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(5rem + var(--keyboard-inset, 0px)) !important;
   }
 
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] :is(.record-phone-status, .record-phone-nav)) [data-sonner-toaster][data-y-position="bottom"] {
+  html[data-record-shown]:where([data-record-phone-status], [data-record-phone-nav]) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(8.5rem + var(--keyboard-inset, 0px)) !important;
   }
 
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] .record-phone-status):has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar] .record-phone-nav) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(10.5rem + var(--keyboard-inset, 0px)) !important;
+  html[data-record-shown]:where([data-record-bar][data-record-ledger]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(10rem + var(--keyboard-inset, 0px)) !important;
   }
 
-  body:has([data-record-page]:not([hidden]) .record-page .record-bar[data-phone-bar]):has([data-record-page]:not([hidden]) .record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
+  html[data-record-shown]:where([data-record-phone-bar][data-record-ledger]) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(11.5rem + var(--keyboard-inset, 0px)) !important;
+  }
+
+  html[data-record-shown]:where([data-record-phone-status][data-record-phone-nav]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(10.5rem + var(--keyboard-inset, 0px)) !important;
   }
 
   /* Search panel: tighter padding; its close button sits in the corner. */
@@ -393,7 +393,7 @@
   /* While the keyboard is up, the fields get every row it leaves: the app top bar, the
      buffer tabs, the record title line and the side panel fold away (unless they hold
      the focused field), and the command bar keeps a single compact row. */
-  html[data-keyboard="open"] body:has([data-record-page]:not([hidden])) :is([data-app-topbar], [data-app-breadcrumbs]):not(:focus-within),
+  html[data-keyboard="open"][data-record-shown] :is([data-app-topbar], [data-app-breadcrumbs]):not(:focus-within),
   html[data-keyboard="open"] .record-page :is(.record-bufferline, .record-topline, .record-side, .record-side-bar):not(:focus-within) {
     display: none;
   }
