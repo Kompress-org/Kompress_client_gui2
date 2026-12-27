@@ -36,7 +36,7 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
     if (useWorkspace.getState().openExactRecord(profile, other.table_name, other.record_id)) navigate("/record?view=form");
     else toast.error(tr("msg-cannot-open-the-selected-record"));
   }
-  return <div className="grid max-h-48 w-full min-w-0 gap-1 overflow-auto">
+  return <div className="grid w-full min-w-0 grid-cols-1 gap-1 [overflow-wrap:anywhere]">
     {warnings.slice().sort((a, b) => Number(b.kind?.ProviderWarning?.code === Code.IbanChanged)
       - Number(a.kind?.ProviderWarning?.code === Code.IbanChanged)).map((warning, index) => {
       const notice = warning.kind?.ProviderWarning;
@@ -62,7 +62,7 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       const other = warning.kind?.SimilarDocument;
       if (!other) return null;
       if (inline) return <button type="button" key={other.record_id}
-        className="text-left text-warning-text underline underline-offset-2" onClick={() => open(other)}>
+        className="min-w-0 text-left text-amber-900 underline underline-offset-2 dark:text-amber-200" onClick={() => open(other)}>
         <bdi>{tr("postman-similar-short", { number: other.number })}</bdi>
       </button>;
       return <FeedbackAlert key={other.record_id} tone="warning" descriptionClassName="flex flex-wrap items-center gap-x-3 gap-y-1">

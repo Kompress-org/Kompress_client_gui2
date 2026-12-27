@@ -32,7 +32,7 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
         <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
       </div>
       <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @5xl:pr-0" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
-      <span className="tabular-nums @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
+      <span className="min-w-0 tabular-nums [overflow-wrap:anywhere] @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="whitespace-nowrap text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
       <div className="grid min-w-0 justify-items-start gap-1 self-start">
         {review && <span className="text-xs text-muted-foreground">{tr("connect-review-ours")}</span>}
@@ -46,9 +46,9 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
       </div>
       <div className={attention ? "col-span-full grid min-w-0 gap-1 @5xl:col-span-1 @5xl:max-w-52 @7xl:max-w-64" : "hidden @5xl:block"}>
         {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
-        {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
-        {several && <span className="text-warning-text">{tr("postman-several")}</span>}
-        {item.import_error && <span className="text-warning-text">{translateError(item.import_error)}</span>}
+        {!item.settled && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("einvoicing-unsettled")}</span>}
+        {several && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("postman-several")}</span>}
+        {item.import_error && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{translateError(item.import_error)}</span>}
       </div>
       <div className="justify-self-start">
         <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />

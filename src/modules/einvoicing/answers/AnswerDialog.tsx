@@ -58,9 +58,11 @@ export function History({ view }: { view: Answers }) {
         {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
         {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} omitNote={entry.saved_decision.note === entry.answer.reason} />}
-        {entry.resolution && <p><bdi>{tr(entry.resolution.finding === Finding.Sent ? "postman-found-sent" : "postman-found-not-sent", {
-          name: entry.resolution.recorded_by, date: formatLocalDateTime(entry.resolution.recorded_at, "minute"),
-        })}</bdi></p>}
+        {entry.resolution && <p><bdi><DatedText value={entry.resolution.recorded_at}
+          date={formatLocalDateTime(entry.resolution.recorded_at, "minute")}
+          text={tr(entry.resolution.finding === Finding.Sent ? "postman-found-sent" : "postman-found-not-sent", {
+            name: entry.resolution.recorded_by, date: formatLocalDateTime(entry.resolution.recorded_at, "minute"),
+          })} /></bdi></p>}
       </li>)}
     </ol>}
     {rejected(view) && <p>{tr("postman-contact-directly")}</p>}
