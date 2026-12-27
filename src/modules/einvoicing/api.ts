@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { Amount } from "./postman/AccountPanel";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { Change, SavedChannel, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
@@ -45,7 +46,7 @@ export type Delivery = {
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
+export type Sent = { billing: string | null; submission_balance: Amount | null; check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];

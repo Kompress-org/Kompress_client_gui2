@@ -20,7 +20,7 @@ import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
-import { beforeSending, refusalAdvice } from "./postman/AccountPanel";
+import { beforeSending, displayAmount, refusalAdvice } from "./postman/AccountPanel";
 import { ProviderCapability, ProviderEnvironment, transferState } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
@@ -93,6 +93,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   openPostman: () => void;
   profile: string; channels: Channel[]; mappings: XmlMappingSummary[]; revision: number;
 }) {
+  const [billing, setBilling] = useState("");
   const [credit, setCredit] = useState("");
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
@@ -111,7 +112,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<unknown>) {
-    setMessage(""); setSubmitted(undefined);
+    setMessage(""); setBilling(""); setSubmitted(undefined);
     await runDocument(work);
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
@@ -138,7 +139,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   const currentChannel = useRef(selected);
   useLayoutEffect(() => {
     currentChannel.current = selected;
-    setCredit("");
+    setCredit(""); setBilling("");
     setCheck(null); setTracked(undefined); setSubmitted(undefined);
   }, [selected]);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
@@ -230,6 +231,8 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     if (!alive.current || currentChannel.current !== selected) return;
     setCheck(sent.delivery || currentChannel.current !== selected ? null : sent.check);
     const delivery = sent.delivery;
+    setBilling([sent.billing, sent.submission_balance && "Credit at submission · " + displayAmount(sent.submission_balance)]
+      .filter(Boolean).join(" · "));
     if (delivery) {
       onFilter("");
       if (selected?.capabilities?.includes(ProviderCapability.Credit)) setCredit(refusalAdvice(delivery.http_status));
@@ -258,6 +261,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   return <div className="grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]">
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
+    {billing && <p className="text-sm text-muted-foreground"><bdi>{billing}</bdi></p>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
     {!selected ? <Button variant="link" className="justify-self-start px-0" onClick={openPostman}>
       {tr("postman-connect-first")}

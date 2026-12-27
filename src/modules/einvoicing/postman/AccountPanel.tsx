@@ -12,7 +12,7 @@ export const Section = { Credit: 1, Movements: 2, Monthly: 3, Notifications: 4 }
 type Section = typeof Section[keyof typeof Section];
 const labels: Record<Section, string> = { 1: "Credit", 2: "Credit movements", 3: "Monthly usage", 4: "Notifications" };
 
-type Amount = { value: { Money: Money } | { MissingCurrency: string } | { MissingCurrencyCents: string } };
+export type Amount = { value: { Money: Money } | { MissingCurrency: string } | { MissingCurrencyCents: string } };
 type Entry = {
   at: string | null; title: string | null; message: string | null; state: string | null;
   price: Amount | null; balance: Amount | null; amount: Amount | null;
