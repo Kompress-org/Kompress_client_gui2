@@ -83,13 +83,18 @@ const NO_MODULES: string[] = [];
 
 // Readable by every role, unlike useModuleConfiguration. Empty until the server
 // has answered, so a module never shows up before it is known to be enabled.
-export function useEnabledModules(profile: string): string[] {
+export function useModuleTree(profile: string) {
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
   const revision = useModuleRevision((state) => state.revision);
   useEffect(() => {
     if (profile) void session?.profileTree.fetch().catch(() => {});
   }, [session, profile, revision]);
+  return tree;
+}
+
+export function useEnabledModules(profile: string): string[] {
+  const tree = useModuleTree(profile);
   return useMemo(() => tree && profile ? enabledModulesInTree(tree, profile) : NO_MODULES, [tree, profile]);
 }
 
