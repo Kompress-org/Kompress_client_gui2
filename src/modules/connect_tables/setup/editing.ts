@@ -44,6 +44,12 @@ export function linePaths(source: Table, fields: { column: Column; link?: string
   return paths;
 }
 
+export function linkedTableLabel(paths: LinePath[], each: Column, eachOf: Column) {
+  const ambiguous = paths.some(path => path.each_of && sameColumn(path.each_of, eachOf)
+    && sameTable(path.each.table, each.table) && !sameColumn(path.each, each));
+  return ambiguous ? `${each.table.name} · ${each.name}` : each.table.name;
+}
+
 export function changeSource(connection: Connection, source: Table): Connection {
   if (sameTable(connection.source, source)) return connection;
   return { ...connection, source, conditions: [], groups: [], year_dates: [] };

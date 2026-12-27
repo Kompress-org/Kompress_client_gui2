@@ -10,7 +10,7 @@ import { Switch } from "@/shared/ui/switch";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { changeSource, linePaths, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
+import { changeSource, linePaths, linkedTableLabel, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
 import { RowEditor } from "./RowEditor";
 import { TablePicker, useColumns, useTables, type Field } from "./tables";
 
@@ -127,6 +127,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
   const { entries } = useTables();
   const links = useMemo(() => linePaths(source, entries.flatMap(entry => entry.fields), connection.follow)
     .filter(path => !connection.follow || groups.length || path.each_of), [source, entries, connection.follow, groups.length]);
+  const hasLinkedRows = groups.some(group => group.each_of);
   const active = focused && groups.find(group => group.targets.includes(focused));
   function update(group: Group) {
     onChange({ ...connection, groups: replace(groups, groups.findIndex(g => g.key === group.key), group) });
@@ -158,9 +159,10 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
         <label className="col-span-full flex items-center gap-2 text-sm">
-          <Switch checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow })} />
+          <Switch disabled={hasLinkedRows} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow })} />
           {tr("connect-setup-follow")}
         </label>
+        {hasLinkedRows && <p className="col-span-full text-xs text-muted-foreground">{tr("connect-setup-follow-required")}</p>}
       </>}
     </fieldset>}
     {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>
@@ -169,12 +171,13 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         <h3 className="flex items-center gap-2 rounded-t-lg bg-muted px-4 py-2 font-medium text-foreground">
           <Table2 className="size-4 shrink-0" />
           {!group.each ? tr("connect-setup-once") : group.each_of
-            ? tr("connect-setup-each-linked", { table: group.each.table.name, link: group.each_of.name })
+            ? tr("connect-setup-each-linked", { table: linkedTableLabel(links, group.each, group.each_of), link: group.each_of.name })
             : group.through?.length
             ? tr("connect-setup-each-through", { table: group.each.table.name, parents: group.through.map(c => c.table.name).join(" → ") })
             : tr("connect-setup-each", { table: group.each.table.name })}
           {!focused && group.label && <> · {group.label}</>}
         </h3>
+        {group.each_of && <p className="px-4 py-2 text-xs text-muted-foreground">{tr("connect-setup-linked-help")}</p>}
         {group.targets.map(target => {
           const match = target.find.map(rule => rule.pairs.map(p => p.column.name).join(" + ")).join(` ${tr("connect-setup-or")} `);
           const summary = target.remember?.table.name || match || target.pairs.map(p => p.column.name).filter(Boolean).join(", ");
@@ -206,7 +209,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
             {links.map((link, i) => <DropdownMenuItem key={i} onSelect={() => addPart(link)}>
-              {link.each_of ? tr("connect-setup-linked", { table: link.each.table.name, parent: link.parent!, link: link.each_of.name }) : <>
+              {link.each_of ? tr("connect-setup-linked", { table: linkedTableLabel(links, link.each, link.each_of), parent: link.parent!, link: link.each_of.name }) : <>
                 {link.each.table.name}{link.through.length > 0 && ` (${link.through.map(c => c.table.name).join(" → ")})`}
                 {" · "}{[link.each, ...link.through].map(c => c.name).join(" → ")}
               </>}

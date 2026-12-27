@@ -20,7 +20,7 @@ function describe({ kind }: Value, earlier: Target[]): string {
   if ("Today" in kind) return tr("connect-setup-today");
   if ("ThisRecord" in kind) return tr("connect-setup-this-record");
   if ("SourceRecord" in kind) return tr("connect-setup-source-record");
-  if ("Share" in kind) return tr("connect-setup-share") + " · " + kind.Share.amount.name + " / " + kind.Share.by.name;
+  if ("Share" in kind) return tr("connect-setup-share-description", { amount: kind.Share.amount.name, by: kind.Share.by.name });
   if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
   if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
   if ("Row" in kind) {
