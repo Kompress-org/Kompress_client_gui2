@@ -22,3 +22,15 @@ test("direct links come first, nested routes keep their nearest parent first and
     { each: leaf, through: [parent, first] }, { each: leaf, through: [parent, second] },
   ]);
 });
+
+test("only following connections offer rows of a linked record, after direct children", () => {
+  const [root, child, other] = ["Root", "Child", "Other"].map((name, id) => ({ name, id: id + 1, global: false }));
+  const each_of = named(root, "Owner");
+  const each = named(other, "Parent");
+  const direct = named(child, "Source");
+  const fields = [{ column: each_of, link: "Parent" }, { column: each, link: "Parent" }, { column: direct, link: "Root" }];
+  expect(linePaths(root, fields)).toEqual([{ each: direct, through: [] }]);
+  expect(linePaths(root, fields, true)).toEqual([
+    { each: direct, through: [] }, { each, through: [], each_of, parent: "Parent" },
+  ]);
+});

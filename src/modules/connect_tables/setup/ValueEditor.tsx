@@ -10,10 +10,10 @@ import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./
 import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable, type SourceSection } from "./editing";
 import { Matches } from "./Mapping";
 import { SourceChoice } from "./Sources";
-import { TablePicker, useColumns, type Field } from "./tables";
+import { CellKind, TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
-  readOnly: boolean;
+  readOnly: boolean; linkedRows: boolean;
   source: Table; current: Table; target: Table; conditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
@@ -26,13 +26,14 @@ type Props = {
   starting?: boolean; onChange: (value: Value) => void;
 };
 
-function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
-  const { asks, earlier, current, source: record } = useValues();
+function ValueMenu({ value, field, number, untyped, starting, onChange }: Props) {
+  const { asks, earlier, linkedRows, current, source: record } = useValues();
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
     : "Today" in k ? "connect-setup-today"
     : "ThisRecord" in k ? "connect-setup-this-record"
+    : "SourceRecord" in k ? "connect-setup-source-record" : "Share" in k ? "connect-setup-share"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
     : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
     : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
@@ -50,6 +51,14 @@ function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
       {(untyped || field?.link?.toLowerCase() === current.name.toLowerCase()) && <DropdownMenuItem onSelect={() => onChange({ kind: { ThisRecord: {} } })}>
         {tr("connect-setup-this-record")}
       </DropdownMenuItem>}
+      {!sameTable(record, current) && (untyped || field?.link?.toLowerCase() === record.name.toLowerCase()) &&
+        <DropdownMenuItem onSelect={() => onChange({ kind: { SourceRecord: {} } })}>
+          {tr("connect-setup-source-record")}
+        </DropdownMenuItem>}
+      {linkedRows && (untyped || number || field?.kind === CellKind.Money) &&
+        <DropdownMenuItem onSelect={() => onChange({ kind: { Share: { amount: named(record), by: named(current) } } })}>
+          {tr("connect-setup-share")}
+        </DropdownMenuItem>}
       {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
       } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
@@ -90,14 +99,14 @@ export function ValueEditor(props: Props) {
 }
 
 function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChange }: Props) {
-  const { sections, earlier, target, editQuestion } = useValues();
+  const { sections, earlier, target, editQuestion, conditions, source, current } = useValues();
   const kind = value.kind;
   const selected = asSource(value);
   const needsColumn = !number && !untyped && !field;
   const suggestion = kind && "Ask" in kind ? earlier.find(row => row.key === kind.Ask.suggest_from) : undefined;
   const nextNumber = kind && "Ask" in kind && kind.Ask.suggest_next;
   const suggestionFields = useColumns(suggestion && nextNumber ? target : suggestion?.table);
-  const menu = !fixedOnly && <ValueMenu value={value} field={field} untyped={untyped} starting={starting} onChange={onChange} />;
+  const menu = !fixedOnly && <ValueMenu value={value} field={field} number={number} untyped={untyped} starting={starting} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
@@ -118,6 +127,18 @@ function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChang
       <ValueEditor value={operands.left} number starting={starting} onChange={left => set({ ...operands, left })} />
       <span className="block text-center">{"Multiply" in kind ? "×" : "÷"}</span>
       <ValueEditor value={operands.right} number starting={starting} onChange={right => set({ ...operands, right })} />
+    </div>;
+  }
+
+  if ("Share" in kind) {
+    const money = (table: Table) => conditions.filter(f => sameTable(f.column.table, table) && f.kind === CellKind.Money
+      && (!field?.currency || !f.currency || field.currency === f.currency)).map(f => f.column);
+    return <div className="min-w-0 space-y-1">
+      {menu}
+      <ColumnChoice label={tr("connect-setup-share-amount")} qualified columns={money(source)} selected={kind.Share.amount}
+        onChange={amount => onChange({ kind: { Share: { ...kind.Share, amount } } })} />
+      <ColumnChoice label={tr("connect-setup-share-by")} qualified columns={money(current)} selected={kind.Share.by}
+        onChange={by => onChange({ kind: { Share: { ...kind.Share, by } } })} />
     </div>;
   }
 

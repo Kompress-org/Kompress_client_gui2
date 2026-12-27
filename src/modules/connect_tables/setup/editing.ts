@@ -13,9 +13,9 @@ export function sameTable(a: Table, b: Table) {
   return a.id && b.id ? a.id === b.id : a.global === b.global && a.name === b.name;
 }
 
-export type LinePath = { each: Column; through: Column[] };
+export type LinePath = { each: Column; through: Column[]; each_of?: Column; parent?: string };
 
-export function linePaths(source: Table, fields: { column: Column; link?: string }[]): LinePath[] {
+export function linePaths(source: Table, fields: { column: Column; link?: string }[], follow = false): LinePath[] {
   const children = new Map<string, Column[]>();
   for (const { column, link } of fields) {
     if (!link || column.table.global !== source.global || sameTable(column.table, source)) continue;
@@ -31,6 +31,14 @@ export function linePaths(source: Table, fields: { column: Column; link?: string
     for (const each of children.get(parent.each.table.name) ?? []) {
       if (directTables.has(each.table.name) || through.some(c => sameTable(c.table, each.table))) continue;
       paths.push({ each, through });
+    }
+  }
+  if (follow) {
+    for (const { column, link } of fields) {
+      if (!link || !sameTable(column.table, source)) continue;
+      for (const each of children.get(link) ?? []) {
+        paths.push({ each, through: [], each_of: column, parent: link });
+      }
     }
   }
   return paths;
