@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
-import { translateError } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Textarea } from "@/shared/ui/textarea";
 import { amountOf } from "@/shared/utils/money";
 import type { ReceivedDocument } from "../api";
-import { ProviderApproval, ProviderEnvironment } from "../postman/model";
+import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
 import {
   actions, answerText, choices, combined, Finding, HistoryRead, needsReason, notices, ready, Reason, reasons,
   rejected, resultText, Status, summaryText, View, type Answer, type Answers, type Decision,
@@ -19,10 +19,9 @@ import {
 function Approval({ decision }: { decision: Decision }) {
   if (decision.approval === ProviderApproval.Unspecified) return null;
   return <div className="grid gap-1">
-    <p>{decision.approval === ProviderApproval.Pending ? "Awaiting a decision at iPoštár"
-      : decision.approval === ProviderApproval.Approved ? "Approved at iPoštár" : "Rejected at iPoštár"}
-      {decision.decided_by && <> by <bdi>{decision.decided_by}</bdi></>}
-      {decision.decided_at && <> · {formatLocalDateTime(decision.decided_at, "minute")}</>}</p>
+    <p>{tr(approvalLabels[decision.approval])}</p>
+    {decision.decided_by && <p><bdi>{tr("postman-decided-by", { name: decision.decided_by })}</bdi></p>}
+    {decision.decided_at && <p>{tr("postman-decided-at", { date: formatLocalDateTime(decision.decided_at, "minute") })}</p>}
     {decision.note && <p className="whitespace-pre-wrap"><bdi>{decision.note}</bdi></p>}
   </div>;
 }
@@ -34,12 +33,12 @@ function sameDecision(a: Decision, b: Decision) {
 export function History({ view }: { view: Answers }) {
   return <div className="grid min-w-0 gap-2">
     <Approval decision={view.decision} />
-    {view.history_read === HistoryRead.Incomplete && <p>iPoštár's history could not be read</p>}
-    {view.history_read === HistoryRead.Forbidden && <p>This key does not have permission to read iPoštár’s history.</p>}
-    {view.history_read === HistoryRead.NotOffered && <p>iPoštár does not offer a history for this invoice. Showing saved answers.</p>}
+    {view.history_read === HistoryRead.Incomplete && <p>{tr("postman-history-incomplete")}</p>}
+    {view.history_read === HistoryRead.Forbidden && <p>{tr("postman-history-forbidden")}</p>}
+    {view.history_read === HistoryRead.NotOffered && <p>{tr("postman-history-not-offered")}</p>}
     {view.history_read === HistoryRead.TemporaryFailure && view.state !== View.Unauthorized
-      ? <p role="status">iPoštár could not be checked. Please wait and try again.</p>
-      : notices[view.state] && <p role="status">{notices[view.state]}</p>}
+      ? <p role="status">{tr("postman-history-temporary")}</p>
+      : notices[view.state] && <p role="status">{tr(notices[view.state])}</p>}
     {view.history.length > 0 && <ol className="divide-y border-y">
       {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
         <div className="flex flex-wrap justify-between gap-x-3">
@@ -47,26 +46,27 @@ export function History({ view }: { view: Answers }) {
           <time className="text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
         </div>
         <p>{resultText(entry, view.summary.environment)}</p>
-        {entry.retry_after_seconds != null && <p>Wait {entry.retry_after_seconds} seconds before trying again.</p>}
-        {entry.answer.reason_code && <p>{reasons[entry.answer.reason_code]}</p>}
+        {entry.retry_after_seconds != null && <p>{tr("postman-answer-wait", { seconds: entry.retry_after_seconds })}</p>}
+        {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
         {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} />}
-        {entry.resolution && <p>Checked on iPoštár’s website by <bdi>{entry.resolution.recorded_by}</bdi> · {formatLocalDateTime(entry.resolution.recorded_at, "minute")}
-          {" · "}{entry.resolution.finding === Finding.Sent ? "It was sent" : "It was not sent"}</p>}
+        {entry.resolution && <p><bdi>{tr(entry.resolution.finding === Finding.Sent ? "postman-found-sent" : "postman-found-not-sent", {
+          name: entry.resolution.recorded_by, date: formatLocalDateTime(entry.resolution.recorded_at, "minute"),
+        })}</bdi></p>}
       </li>)}
     </ol>}
-    {rejected(view) && <p>Please also contact the supplier directly.</p>}
+    {rejected(view) && <p>{tr("postman-contact-directly")}</p>}
   </div>;
 }
 
 const descriptions: Record<Status, string> = {
-  [Status.Received]: "We received this invoice for processing.",
-  [Status.InProcess]: "We are processing this invoice.",
-  [Status.Disputed]: "We need an answer from the supplier before we can continue.",
-  [Status.Conditional]: "We accept this invoice on the stated conditions.",
-  [Status.Rejected]: "We reject this invoice and will not process it further.",
-  [Status.Accepted]: "We approve this invoice for payment when due.",
-  [Status.Paid]: "We have initiated full payment.",
+  [Status.Received]: "postman-preview-received",
+  [Status.InProcess]: "postman-preview-process",
+  [Status.Disputed]: "postman-preview-disputed",
+  [Status.Conditional]: "postman-preview-conditional",
+  [Status.Rejected]: "postman-preview-rejected",
+  [Status.Accepted]: "postman-preview-accepted",
+  [Status.Paid]: "postman-preview-paid",
 };
 
 export function Confirmation({ view, status, cancel, send }: {
@@ -80,27 +80,27 @@ export function Confirmation({ view, status, cancel, send }: {
   const implicitOther = !needsReason(status) && !code && !!text.trim();
   const answer = { status, reason_code: implicitOther ? Reason.Other : code, reason: text.trim() };
   return <section className="grid gap-3">
-    <h3 className="font-semibold">{test ? "Test answer" : "Answer to the supplier"}</h3>
-    <p>{partial ? "We have initiated a partial payment. More will follow." : descriptions[status]}</p>
+    <h3 className="font-semibold">{tr(test ? "postman-test-answer" : "postman-supplier-answer")}</h3>
+    <p>{tr(partial ? "postman-preview-partial" : descriptions[status])}</p>
     {!(both && status === Status.Accepted) && <>
-      <label className="grid gap-1">{needsReason(status) ? "Reason" : "Reason (optional)"}
+      <label className="grid gap-1">{tr(needsReason(status) ? "postman-answer-reason" : "postman-optional-reason")}
         <select className="min-w-0 rounded-md border bg-background p-2" value={code ?? ""}
           onChange={event => setCode(Object.values(Reason).find(value => String(value) === event.target.value) ?? null)}>
-          <option value="">{needsReason(status) ? "Choose a reason" : implicitOther ? "Other (from message)" : "No reason"}</option>
+          <option value="">{tr(needsReason(status) ? "postman-choose-reason" : implicitOther ? "postman-implicit-other" : "postman-no-reason")}</option>
           {Object.values(Reason).filter(value => value !== Reason.PartialPayment || status === Status.Paid)
-            .map(value => <option key={value} value={value}>{reasons[value]}</option>)}
+            .map(value => <option key={value} value={value}>{tr(reasons[value])}</option>)}
         </select>
       </label>
-      <label className="grid gap-1">{partial ? "Describe the partial payment" : "Message to the supplier (optional)"}
+      <label className="grid gap-1">{tr(partial ? "postman-describe-partial" : "postman-optional-message")}
         <Textarea value={text} onChange={event => setText(event.target.value)} />
       </label>
     </>}
-    {both && <p>This also {status === Status.Accepted ? "approves" : "rejects"} the invoice at iPoštár.</p>}
-    {status === Status.Paid && <p>This does not make a payment.</p>}
-    <p>{test ? "Test only. Nothing goes to the supplier." : "Once sent, this answer cannot be taken back."}</p>
+    {both && <p>{tr(status === Status.Accepted ? "postman-also-approve" : "postman-also-reject")}</p>}
+    {status === Status.Paid && <p>{tr("postman-no-payment")}</p>}
+    <p>{tr(test ? "postman-test-warning" : "postman-irreversible")}</p>
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" onClick={cancel}>Cancel</Button>
-      <Button disabled={!ready(answer)} onClick={() => send(answer)}>{test ? "Send test answer" : "Send answer"}</Button>
+      <Button variant="outline" onClick={cancel}>{tr("common-cancel")}</Button>
+      <Button disabled={!ready(answer)} onClick={() => send(answer)}>{tr(test ? "postman-send-test-answer" : "postman-send-answer")}</Button>
     </div>
   </section>;
 }
@@ -158,7 +158,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   const { main, more } = choices(view?.allowed ?? []);
   function button(status: Status) {
     return <Button key={status} variant={status === Status.Accepted ? "default" : "outline"}
-      size="sm" onClick={() => setChoice(status)}>{actions[status]}</Button>;
+      size="sm" onClick={() => setChoice(status)}>{tr(actions[status])}</Button>;
   }
   return <Dialog open={open} onOpenChange={visible => {
     if (busy) return;
@@ -167,25 +167,29 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   }}>
     <DialogTrigger asChild>
       <Button size="sm" variant="link" className="h-auto min-w-0 justify-start whitespace-normal px-0 text-left font-normal text-foreground">
-        <span>{item.answer_summary && summaryText(item.answer_summary, item.provider_approval) || "Answers"}</span><ChevronRight />
+        <span>{item.answer_summary && summaryText(item.answer_summary, item.provider_approval) || tr("postman-answers")}</span><ChevronRight />
       </Button>
     </DialogTrigger>
     <DialogContent className="min-w-0 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader>
-        <DialogTitle>Invoice <bdi>{item.document_id || "Number unavailable"}</bdi> · <bdi>{item.supplier_name || "Supplier unavailable"}</bdi></DialogTitle>
-        <DialogDescription>{item.total && <>{amountOf(item.total)} {item.total.currency} · </>}<bdi>{item.channel}</bdi>
-          {view?.summary.environment === ProviderEnvironment.Sandbox && " · Test only"}</DialogDescription>
+        <DialogTitle><bdi>{tr("postman-invoice-caption", {
+          number: item.document_id || tr("postman-no-number"), supplier: item.supplier_name || tr("postman-no-supplier"),
+        })}</bdi></DialogTitle>
+        <DialogDescription><bdi>{[
+          item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency }),
+          item.channel, view?.summary.environment === ProviderEnvironment.Sandbox && tr("postman-test-only"),
+        ].filter(Boolean).join(" · ")}</bdi></DialogDescription>
       </DialogHeader>
       {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {busy && <p role="status">Contacting the postman…</p>}
+      {busy && <p role="status">{tr("postman-contacting")}</p>}
       {view && <History view={view} />}
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
         {view && mayAnswer && view.can_resolve && <div className="grid gap-2">
-          <p>Check this answer on iPoštár’s website. Record what you found without sending it again.</p>
+          <p>{tr("postman-confirm-finding")}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => load({ finding: Finding.Sent })}>It was sent</Button>
-            <Button variant="outline" onClick={() => load({ finding: Finding.NotSent })}>It was not sent</Button>
+            <Button variant="outline" onClick={() => load({ finding: Finding.Sent })}>{tr("postman-was-sent")}</Button>
+            <Button variant="outline" onClick={() => load({ finding: Finding.NotSent })}>{tr("postman-was-not-sent")}</Button>
           </div>
         </div>}
         {view && mayAnswer && (choice
@@ -193,11 +197,11 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
           : <div className="flex flex-wrap gap-2">
               {main.map(button)}
               {more.length > 0 && <details className="self-center">
-                <summary className="cursor-pointer">More answers</summary>
+                <summary className="cursor-pointer">{tr("postman-more-answers")}</summary>
                 <div className="mt-2 flex flex-wrap gap-2">{more.map(button)}</div>
               </details>}
             </div>)}
-        {!choice && <Button variant="ghost" size="sm" className="justify-self-end" onClick={() => load()}>Refresh answers</Button>}
+        {!choice && <Button variant="ghost" size="sm" className="justify-self-end" onClick={() => load()}>{tr("postman-refresh-answers")}</Button>}
       </fieldset>
     </DialogContent>
   </Dialog>;

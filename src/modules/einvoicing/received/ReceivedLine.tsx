@@ -23,9 +23,9 @@ export function ReceivedLine({ profile, item, channel, mayAnswer, update, childr
   const attention = warnings.length > 0 || !item.settled || several || item.import_error;
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
     <div className="col-span-full grid min-h-12 grid-cols-subgrid items-center py-1">
-      <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || "Supplier unavailable"}</bdi>
-      <bdi className="truncate" title={item.document_id}>{item.document_id || "Number unavailable"}</bdi>
-      <span className="text-right tabular-nums">{item.total && <>{amountOf(item.total)} {item.total.currency}</>}</span>
+      <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
+      <bdi className="truncate" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
+      <span className="text-right tabular-nums">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
       <bdi className="truncate text-muted-foreground" title={item.channel}>{item.channel}</bdi>
       <div className="min-w-0">
@@ -34,32 +34,32 @@ export function ReceivedLine({ profile, item, channel, mayAnswer, update, childr
       <div className={attention ? "grid max-w-64 min-w-36 gap-1" : ""}>
         {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
         {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
-        {several && <span className="text-warning-text">Several records match. Check the details.</span>}
+        {several && <span className="text-warning-text">{tr("postman-several")}</span>}
         {item.import_error && <span className="text-warning-text">{translateError(item.import_error)}</span>}
       </div>
-      <Button variant="ghost" size="icon" aria-expanded={expanded} aria-label="Invoice details and actions"
+      <Button variant="ghost" size="icon" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
         onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
     </div>
     {expanded && <div className="col-span-full grid gap-3 pb-3">
       <div className="flex flex-wrap items-center gap-2">{children}</div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
-        <span>Inbox #{item.id}</span>
-        <span>Postman reference <bdi>{item.provider_document_id}</bdi></span>
-        {item.sender_participant_id && <span>Sender <bdi>{item.sender_participant_id}</bdi></span>}
-        {item.receiver_participant_id && <span>Receiver <bdi>{item.receiver_participant_id}</bdi></span>}
-        {item.document_type_id && <span>Document type <bdi>{item.document_type_id}</bdi></span>}
-        {item.process_id && <span>Process <bdi>{item.process_id}</bdi></span>}
+        <span>{tr("postman-inbox-id", { id: item.id })}</span>
+        <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>
+        {item.sender_participant_id && <span><bdi>{tr("postman-sender-id", { id: item.sender_participant_id })}</bdi></span>}
+        {item.receiver_participant_id && <span><bdi>{tr("postman-receiver-id", { id: item.receiver_participant_id })}</bdi></span>}
+        {item.document_type_id && <span><bdi>{tr("postman-document-type", { id: item.document_type_id })}</bdi></span>}
+        {item.process_id && <span><bdi>{tr("postman-process-id", { id: item.process_id })}</bdi></span>}
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
         {warnings.map((warning, index) => {
           const other = warning.kind?.SimilarDocument;
-          if (other) return <span key={index}>Similar record #{other.record_id}</span>;
+          if (other) return <span key={index}>{tr("postman-similar-id", { id: String(other.record_id) })}</span>;
           const key = warning.kind?.ProviderWarning?.unknown_code;
-          return key && <span key={index}>Warning code <bdi>{key}</bdi></span>;
+          return key && <span key={index}><bdi>{tr("postman-warning-code", { code: key })}</bdi></span>;
         })}
       </div>
       {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])}>
         {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
-          { field: link.table + " #" + link.row_id + " · " + link.link_column })}
+          { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}
       </div>)}
     </div>}
   </article>;

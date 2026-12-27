@@ -1,4 +1,5 @@
-import { ProviderApproval, ProviderEnvironment } from "../postman/model";
+import { translate as tr } from "@/i18n";
+import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
 import { formatTemporal } from "@/shared/temporal/temporal";
 
 export const Status = { Received: 1, InProcess: 2, Disputed: 3, Conditional: 4, Rejected: 5, Accepted: 6, Paid: 7 } as const;
@@ -33,59 +34,59 @@ export type Answers = {
 };
 
 export const actions: Record<Status, string> = {
-  [Status.Received]: "Received", [Status.InProcess]: "In process", [Status.Disputed]: "Dispute",
-  [Status.Conditional]: "Conditionally accepted", [Status.Rejected]: "Reject",
-  [Status.Accepted]: "Accept", [Status.Paid]: "Paid",
+  [Status.Received]: "postman-answer-received", [Status.InProcess]: "postman-answer-process", [Status.Disputed]: "postman-dispute",
+  [Status.Conditional]: "postman-answer-conditional", [Status.Rejected]: "postman-reject",
+  [Status.Accepted]: "postman-accept", [Status.Paid]: "postman-answer-paid",
 };
-const statuses = { ...actions, [Status.Disputed]: "Disputed", [Status.Rejected]: "Rejected", [Status.Accepted]: "Accepted" };
+const statuses = { ...actions, [Status.Disputed]: "postman-answer-disputed", [Status.Rejected]: "postman-answer-rejected", [Status.Accepted]: "postman-answer-accepted" };
 export function answerText(answer: Answer) {
-  return answer.reason_code === Reason.PartialPayment ? "Partially paid" : statuses[answer.status];
+  return tr(answer.reason_code === Reason.PartialPayment ? "postman-answer-partial" : statuses[answer.status]);
 }
 export const reasons: Record<Reason, string> = {
-  [Reason.NoIssue]: "No problem", [Reason.Reference]: "Missing or incorrect reference",
-  [Reason.LegalInformation]: "Incorrect legal information", [Reason.UnknownRecipient]: "Unknown recipient",
-  [Reason.Quality]: "Unsatisfactory quality", [Reason.Delivery]: "Delivery problem", [Reason.Price]: "Incorrect price",
-  [Reason.Quantity]: "Incorrect quantity", [Reason.Items]: "Wrong items", [Reason.PaymentTerms]: "Incorrect payment terms",
-  [Reason.PartialPayment]: "Partial payment", [Reason.UnrecognizedTransaction]: "Unrecognized transaction",
-  [Reason.FinanceTerms]: "Incorrect financing terms", [Reason.Other]: "Other",
+  [Reason.NoIssue]: "postman-reason-none", [Reason.Reference]: "postman-reason-reference",
+  [Reason.LegalInformation]: "postman-reason-legal", [Reason.UnknownRecipient]: "postman-reason-recipient",
+  [Reason.Quality]: "postman-reason-quality", [Reason.Delivery]: "postman-reason-delivery", [Reason.Price]: "postman-reason-price",
+  [Reason.Quantity]: "postman-reason-quantity", [Reason.Items]: "postman-reason-items", [Reason.PaymentTerms]: "postman-reason-payment",
+  [Reason.PartialPayment]: "postman-reason-partial", [Reason.UnrecognizedTransaction]: "postman-reason-transaction",
+  [Reason.FinanceTerms]: "postman-reason-finance", [Reason.Other]: "postman-reason-other",
 };
-const forbidden = "This key does not have permission at iPoštár. Ask the account owner for access.";
-const changed = "The invoice changed. Review it again before answering.";
-const limited = "Too many requests. Please wait and refresh.";
-const unauthorized = "Ask the account owner to reconnect this postman.";
-const missing = "The postman could not find this invoice.";
+const forbidden = "postman-answer-forbidden";
+const changed = "postman-answer-changed";
+const limited = "postman-answer-limited";
+const unauthorized = "postman-answer-unauthorized";
+const missing = "postman-answer-missing";
 export const notices: Record<View, string> = {
-  [View.Current]: "", [View.LimitedHistory]: "", [View.Changed]: changed, [View.Offline]: "The postman is unavailable. Showing saved answers.",
-  [View.Forbidden]: forbidden, [View.Incomplete]: "The postman could not confirm the approval state.",
+  [View.Current]: "", [View.LimitedHistory]: "", [View.Changed]: changed, [View.Offline]: "postman-answer-offline",
+  [View.Forbidden]: forbidden, [View.Incomplete]: "postman-answer-incomplete",
   [View.Unauthorized]: unauthorized, [View.NotFound]: missing, [View.RateLimited]: limited,
 };
 export const results: Record<Delivery, string> = {
-  [Delivery.Sent]: "Sent", [Delivery.Queued]: "Waiting for iPoštár to try again", [Delivery.Sandbox]: "Test only",
-  [Delivery.Failed]: "Sending failed", [Delivery.NotSupported]: "This supplier cannot receive answers through Peppol. Contact them another way.",
-  [Delivery.NotPeppol]: "This invoice did not arrive through Peppol. Contact the supplier another way.",
-  [Delivery.Unavailable]: "Not sent. iPoštár could not check whether the supplier accepts answers.",
-  [Delivery.NotSent]: "Not sent", [Delivery.Unknown]: "Sending result unknown", [Delivery.Forbidden]: forbidden,
-  [Delivery.Invalid]: "Not sent. The answer did not pass Peppol validation.", [Delivery.Conflict]: changed,
-  [Delivery.BadRequest]: "Not sent. Check the answer, reason and whether the invoice arrived through Peppol.",
+  [Delivery.Sent]: "postman-answer-sent", [Delivery.Queued]: "postman-answer-queued", [Delivery.Sandbox]: "postman-test-only",
+  [Delivery.Failed]: "postman-answer-failed", [Delivery.NotSupported]: "postman-answer-unsupported",
+  [Delivery.NotPeppol]: "postman-answer-not-peppol",
+  [Delivery.Unavailable]: "postman-answer-unavailable",
+  [Delivery.NotSent]: "postman-answer-not-sent", [Delivery.Unknown]: "postman-answer-unknown", [Delivery.Forbidden]: forbidden,
+  [Delivery.Invalid]: "postman-answer-invalid", [Delivery.Conflict]: changed,
+  [Delivery.BadRequest]: "postman-answer-bad-request",
   [Delivery.RateLimited]: limited, [Delivery.Unauthorized]: unauthorized, [Delivery.NotFound]: missing,
 };
 
 export function resultText(entry: Entry, environment: ProviderEnvironment) {
-  return (environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox ? "Test only · " : "")
-    + results[entry.delivery];
+  const result = tr(results[entry.delivery]);
+  return environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox
+    ? [tr("postman-test-only"), result].join(" · ") : result;
 }
 
 export function summaryText(summary: AnswerSummary, approval: ProviderApproval) {
   const entry = summary.latest;
-  const decision = approval === ProviderApproval.Approved ? "Approved at iPoštár"
-    : approval === ProviderApproval.Rejected ? "Rejected at iPoštár" : "";
+  const decided = approval === ProviderApproval.Approved || approval === ProviderApproval.Rejected;
   const parts: string[] = [];
-  if (decision && (!entry || entry.delivery !== Delivery.Sent ||
-    entry.answer.status !== (approval === ProviderApproval.Approved ? Status.Accepted : Status.Rejected))) parts.push(decision);
+  if (decided && (!entry || entry.delivery !== Delivery.Sent ||
+    entry.answer.status !== (approval === ProviderApproval.Approved ? Status.Accepted : Status.Rejected))) parts.push(tr(approvalLabels[approval]));
   if (entry) parts.push(answerText(entry.answer), resultText(entry, summary.environment));
-  if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push("Test only");
+  if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push(tr("postman-test-only"));
   if (summary.answer_by && entry?.delivery !== Delivery.Queued && entry?.delivery !== Delivery.Unknown) {
-    parts.push("Answer by " + formatTemporal(summary.answer_by));
+    parts.push(tr("postman-answer-by", { date: formatTemporal(summary.answer_by) }));
   }
   return parts.join(" · ");
 }

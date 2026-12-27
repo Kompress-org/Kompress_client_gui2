@@ -53,14 +53,14 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       }
       if (warning.kind?.RejectedDocument) {
         return <p key={"rejected-" + index} className="text-sm font-medium text-warning-text">
-          This document was rejected.{!compact && " Review it before allowing it."}
+          {tr(compact ? "postman-rejected-short" : "postman-rejected-review")}
         </p>;
       }
       const other = warning.kind?.SimilarDocument;
       if (!other) return null;
       if (inline) return <button type="button" key={other.record_id}
         className="text-left text-warning-text underline underline-offset-2" onClick={() => open(other)}>
-        Similar document <bdi>{other.number}</bdi>. Check before continuing.
+        <bdi>{tr("postman-similar-short", { number: other.number })}</bdi>
       </button>;
       return <FeedbackAlert key={other.record_id} tone="warning" descriptionClassName="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 flex-1 basis-60">
