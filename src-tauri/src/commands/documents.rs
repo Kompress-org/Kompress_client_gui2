@@ -362,7 +362,15 @@ pub async fn get_document_output(
         document_id: positive_id(&document_id)?,
         expected_version_number: version_number,
     }).await.map_err(crate::commands::command_error)?;
-    Ok(tauri::ipc::Response::new(output.content))
+    match output.format() {
+        DocumentFormat::Typst => Ok(tauri::ipc::Response::new(output.content)),
+        DocumentFormat::PlainText => {
+            let text = std::str::from_utf8(&output.content).map_err(crate::commands::command_error)?;
+            let json = serde_json::to_string(text).map_err(crate::commands::command_error)?;
+            Ok(tauri::ipc::Response::new(json))
+        }
+        DocumentFormat::Unspecified => Err("Unknown document format".into()),
+    }
 }
 
 // Resolve both inputs from the reviewed revision. The server rechecks that

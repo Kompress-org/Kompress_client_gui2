@@ -308,7 +308,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                   </DropdownMenuItem>
                 )}
                 {actions.output && preview?.kind === "text" && (
-                  <DropdownMenuItem disabled={!ready} onSelect={() => setLayout(preview.layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
+                  <DropdownMenuItem disabled={!ready} onSelect={() => setLayout(template?.pdf_layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
                     <FileText />{tr("documents-generate-pdf")}
                   </DropdownMenuItem>
                 )}

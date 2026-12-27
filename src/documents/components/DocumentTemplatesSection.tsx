@@ -22,7 +22,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables } from "@/documents/lib/invoiceHydration";
-import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
 import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/components/TextTemplateTables";
@@ -127,6 +127,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   );
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
+  const catalogueMatch = useMemo(() => mode === "published" && !selectedEnabled
+    ? publishedTextTables(selectedCatalogueTemplate, profile, invoiceSourceTables) : null,
+    [mode, selectedEnabled, selectedCatalogueTemplate, profile, invoiceSourceTables]);
   const updating = templateMapping?.candidate && enabledTemplate(templateMapping.templateName);
   const match = useMemo(() => documentFormat === "text" && (mode === "import" || editing?.existingTables) && templatePath && !textOutline.problem && importedTemplateFields.length
     ? matchTextTemplateTables(importedTemplateFields, profile, invoiceSourceTables, textOutline.tags.filter((tag) => tag.kind === "open").map((tag) => tag.path)) : null,
@@ -272,7 +275,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
 
   async function applyReviewedTemplateMapping(mapping: ApplyInvoiceTemplateMapping) {
     if (!profile) throw new Error(tr("error-profile-required"));
-    const target = mapping.existingTables ? {
+    const target = mapping.existingTables ? catalogueMatch?.target ?? {
       templateName: published?.templateName ?? templateName.trim(), inputTableName: mapping.existingTables.root_table,
       templateVersionId: "", candidate: true, fieldPaths: importedTemplateFields,
     } : templateMapping;
@@ -301,9 +304,10 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
       if (mapping.existingTables) {
-        toast.success(tr("text-template-attached", { name: target.templateName, table: target.inputTableName }));
-        if (editing) {
+        toast.success(tr(textTemplateNotice(target, active), { name: target.templateName, table: target.inputTableName }));
+        if (editing || mode === "published") {
           setEditing(undefined);
+          clearTemplatePreview();
           await loadInvoiceCatalogue();
         } else {
           onAttached(target.templateName);
@@ -347,6 +351,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
     try {
       await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, [], [], { detach: true });
       session?.invalidateAll();
+      useWorkspace.getState().bumpSchemaRevision();
       await loadInvoiceCatalogue();
       setOk(tr("text-template-detached", { name: template.templateName, table: template.inputTableName }));
     } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
@@ -552,13 +557,15 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
                     } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
                   }}>{tr("invoice-use-layout")}</Button>
                 )}
-              </> : (
+              </> : !catalogueMatch && (
                 <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate}
                   onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}>
                   {tr("invoice-review-mapping")}
                 </Button>
               )}
             </div>
+            {catalogueMatch && <ExistingTextTemplateTables key={catalogueMatch.target.templateVersionId}
+              match={catalogueMatch.match} busy={busy || templateCatalogueLoading} onSubmit={applyReviewedTemplateMapping} />}
             {selectedEnabled && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateVersionId, selectedEnabled.issueClosure, postingTables.length])}
               template={selectedEnabled} busy={busy} choices={closingPostings(postingTables, selectedEnabled.inputTableName)}
               save={async rule => {
@@ -567,6 +574,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
                 try {
                   await documentsApi.applyInvoiceTemplateTable(profile, selectedEnabled.templateName, selectedEnabled.templateVersionId, [], [], { issueClosure: rule });
                   session?.invalidateAll();
+                  useWorkspace.getState().bumpSchemaRevision();
                   await loadInvoiceCatalogue();
                   setOk(tr("documents-close-saved"));
                 } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
@@ -824,7 +832,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
           onSubmit={applyReviewedTemplateMapping}
         />
       )}
-      {templateMapping && !updating && !(documentFormat === "text" && templateMapping.candidate) && (
+      {templateMapping && !updating && !catalogueMatch && !(documentFormat === "text" && templateMapping.candidate) && (
         <InvoiceTemplateMappingEditor
           key={`${templateMapping.templateName}:${templateMapping.inputTableName}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
           profileName={profile}

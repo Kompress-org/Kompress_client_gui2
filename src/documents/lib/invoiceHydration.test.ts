@@ -49,6 +49,12 @@ test("two links require a choice for each list even when both read the same tabl
     ["First", "Last"]);
 });
 
+test("an unknown name after a valid column is not a second table", () => {
+  for (const path of ["poznamka", "Tovar.Unknown", "items[].poznamka"]) {
+    assert.deepEqual(matchTextTemplateTables([...fields, path], "shop", [orders, goods]), { kind: "unknown", path });
+  }
+});
+
 test("unrelated names and invalid linked fields keep the new tables path available", () => {
   assert.deepEqual(matchTextTemplateTables([fields[0]], "shop", [orders], ["items[]"]),
     { kind: "unknown", path: "items[]" });

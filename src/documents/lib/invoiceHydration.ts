@@ -62,12 +62,12 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     const scope = fieldScope(path);
     const relative = scope ? path.slice(scope.length + 1) : path;
     const [name, column] = pathSegments(relative);
-    const previous = scopes.get(scope);
-    if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
     const table = tables.find((item) => item.name === name && item.profileName === profile);
     if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
       return { kind: "unknown", path };
     }
+    const previous = scopes.get(scope);
+    if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
     scopes.set(scope, table);
   }
   const root = scopes.get("");

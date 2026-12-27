@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -10,9 +11,47 @@ test("normalizes template catalogues across protobuf JSON naming", () => {
     ] },
     { template_name: "", input_table_name: "broken" },
   ] }), [
-    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, boundFields: ["customer.name"] },
-    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, boundFields: [] },
+    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
+});
+
+test("a detached or second year invoice reuses the published version and the current profile links", () => {
+  const [template] = invoiceTemplatesFromResponse({ templates: [{
+    id: "42", format: "text", template_name: "invoice", input_table_name: "Orders",
+    field_paths: ["Orders.Number", "lines[].Goods.Name"],
+  }] });
+  const tables = ["first", "second"].flatMap(profileName => [
+    { profileName, name: "Orders", columns: [{ name: "Number", fieldType: "text" }] },
+    { profileName, name: "Goods", columns: [
+      { name: "Name", fieldType: "text" }, { name: profileName, fieldType: "link", linkTarget: "Orders" },
+    ] },
+  ]);
+  for (const profile of ["first", "second"]) {
+    const published = publishedTextTables(template, profile, tables);
+    assert.ok(published);
+    assert.equal(published.target.templateVersionId, "42");
+    assert.equal(published.target.candidate, false);
+    assert.equal(textTemplateNotice(published.target), "text-template-attached");
+    assert.deepEqual(textTemplateAttachment(published.match, {}), {
+      root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Goods", parent_link: profile }],
+    });
+  }
+  assert.equal(publishedTextTables({ ...template, inputTableName: "Other" }, "first", tables), null);
+  assert.equal(publishedTextTables({ ...template, format: "typst" }, "first", tables), null);
+});
+
+test("replacing attached text reports an update and reads both the saved tables and closing rule", () => {
+  const existing_tables = { root_table: "Orders", lists: [] };
+  const issue_closure = { state_column: "State", posting_table: "Decision", link_column: "Order",
+    posting_column: "Value", when_state: "f", final_state: "fs" };
+  const [active] = invoiceTemplatesFromResponse({ templates: [
+    { id: "43", format: "text", template_name: "invoice", input_table_name: "Orders", existing_tables, issue_closure },
+  ] });
+  assert.deepEqual(active.existingTables, existing_tables);
+  assert.deepEqual(active.issueClosure, issue_closure);
+  assert.equal(textTemplateNotice({ candidate: true }, active), "invoice-template-updated");
+  assert.equal(textTemplateNotice({ candidate: true }), "text-template-attached");
 });
 
 test("a design may hide bound fields and show them again, but not add unbound ones", () => {
