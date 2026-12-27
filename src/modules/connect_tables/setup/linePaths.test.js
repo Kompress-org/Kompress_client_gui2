@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { linePaths, named } from "./editing.ts";
+import { linePaths, linkedTableLabel, named } from "./editing.ts";
 
 test("direct links come first, nested routes keep their nearest parent first and never loop", () => {
   const [root, line, part, detail, other] = ["Root", "Line", "Part", "Detail", "Other"]
@@ -21,4 +21,22 @@ test("direct links come first, nested routes keep their nearest parent first and
     { each: parent, through: [first] }, { each: parent, through: [second] },
     { each: leaf, through: [parent, first] }, { each: leaf, through: [parent, second] },
   ]);
+});
+
+test("only following connections offer rows of a linked record, after direct children", () => {
+  const [root, child, other] = ["Root", "Child", "Other"].map((name, id) => ({ name, id: id + 1, global: false }));
+  const each_of = named(root, "Owner");
+  const each = named(other, "Parent");
+  const direct = named(child, "Source");
+  const fields = [{ column: each_of, link: "Parent" }, { column: each, link: "Parent" }, { column: direct, link: "Root" }];
+  expect(linePaths(root, fields)).toEqual([{ each: direct, through: [] }]);
+  const paths = linePaths(root, fields, true);
+  expect(paths).toEqual([
+    { each: direct, through: [] }, { each, through: [], each_of, parent: "Parent" },
+  ]);
+  expect(linkedTableLabel(paths, each, each_of)).toBe("Other");
+  const alternate = named(other, "Alternate");
+  const both = linePaths(root, [...fields, { column: alternate, link: "Parent" }], true);
+  expect(both.slice(1).map(path => linkedTableLabel(both, path.each, path.each_of)))
+    .toEqual(["Other · Parent", "Other · Alternate"]);
 });

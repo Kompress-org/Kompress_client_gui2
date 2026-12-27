@@ -68,10 +68,12 @@ export function Conditions({ source, columns, conditions, onChange }: {
           <ColumnChoice label={tr("connect-setup-column")} columns={columns.map(f => f.column)} selected={condition.column} qualified={qualified}
             onChange={column => {
               const next = columns.find(f => sameColumn(f.column, column));
-              update({ column, values: next?.enumOptions ? [] : field?.enumOptions ? [""] : condition.values });
+              update({ column, values: condition.filled || next?.enumOptions ? [] : field?.enumOptions ? [""] : condition.values });
             }} />
         </div>
-        {field?.enumOptions ? <div className="flex min-h-8 flex-[2_1_12rem] flex-wrap items-center gap-3">
+        <Tick label={tr("connect-setup-filled")} checked={!!condition.filled}
+          onChange={filled => update({ filled, values: filled || field?.enumOptions ? [] : [""] })} />
+        {condition.filled ? null : field?.enumOptions ? <div className="flex min-h-8 flex-[2_1_12rem] flex-wrap items-center gap-3">
           {field.enumOptions.map(option => <Tick key={option} label={option} checked={condition.values.includes(option)}
             onChange={checked => update({ values: checked ? [...condition.values, option] : condition.values.filter(v => v !== option) })} />)}
         </div> : <div className="min-w-0 flex-[2_1_12rem] space-y-1">

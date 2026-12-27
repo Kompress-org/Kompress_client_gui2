@@ -7,13 +7,13 @@ import { Input } from "@/shared/ui/input";
 import type { Ask, Reduced, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable, type SourceSection } from "./editing";
+import { asSource, blankTable, named, nextKey, pickSource, replace, sameColumn, sameTable, type SourceSection } from "./editing";
 import { Matches } from "./Mapping";
 import { SourceChoice } from "./Sources";
-import { TablePicker, useColumns, type Field } from "./tables";
+import { CellKind, TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
-  readOnly: boolean;
+  readOnly: boolean; linkedRows: boolean;
   source: Table; current: Table; target: Table; conditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
@@ -21,18 +21,19 @@ export const Values = createContext<Scope | null>(null);
 export const useValues = () => useContext(Values)!;
 
 type Props = {
-  value: Value; field?: Field; number?: boolean; untyped?: boolean; fixedOnly?: boolean;
+  value: Value; field?: Field; number?: boolean; divisor?: boolean; untyped?: boolean; fixedOnly?: boolean;
   // A question cannot start from another question.
   starting?: boolean; onChange: (value: Value) => void;
 };
 
-function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
+function ValueMenu({ value, field, untyped, starting, onChange, divide }: Props & { divide?: () => void }) {
   const { asks, earlier, current, source: record } = useValues();
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
     : "Today" in k ? "connect-setup-today"
     : "ThisRecord" in k ? "connect-setup-this-record"
+    : "SourceRecord" in k ? "connect-setup-source-record" : "Share" in k ? "connect-setup-share"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
     : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
     : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
@@ -50,6 +51,11 @@ function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
       {(untyped || field?.link?.toLowerCase() === current.name.toLowerCase()) && <DropdownMenuItem onSelect={() => onChange({ kind: { ThisRecord: {} } })}>
         {tr("connect-setup-this-record")}
       </DropdownMenuItem>}
+      {!sameTable(record, current) && (untyped || field?.link?.toLowerCase() === record.name.toLowerCase()) &&
+        <DropdownMenuItem onSelect={() => onChange({ kind: { SourceRecord: {} } })}>
+          {tr("connect-setup-source-record")}
+        </DropdownMenuItem>}
+      {divide && <DropdownMenuItem onSelect={divide}>{tr("connect-setup-share")}</DropdownMenuItem>}
       {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
       } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
@@ -89,18 +95,28 @@ export function ValueEditor(props: Props) {
   </>;
 }
 
-function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChange }: Props) {
-  const { sections, earlier, target, editQuestion } = useValues();
+function ValueKind({ value, field, number, divisor, untyped, starting, fixedOnly, onChange }: Props) {
+  const { sections, earlier, target, editQuestion, conditions, source, current, linkedRows } = useValues();
   const kind = value.kind;
   const selected = asSource(value);
   const needsColumn = !number && !untyped && !field;
   const suggestion = kind && "Ask" in kind ? earlier.find(row => row.key === kind.Ask.suggest_from) : undefined;
   const nextNumber = kind && "Ask" in kind && kind.Ask.suggest_next;
   const suggestionFields = useColumns(suggestion && nextNumber ? target : suggestion?.table);
-  const menu = !fixedOnly && <ValueMenu value={value} field={field} untyped={untyped} starting={starting} onChange={onChange} />;
+  const money = linkedRows && !divisor && !fixedOnly && (!field || field.kind === CellKind.Money)
+    ? conditions.filter(f => f.kind === CellKind.Money && (!field?.currency || !f.currency || field.currency === f.currency)) : [];
+  const weights = money.filter(f => sameTable(f.column.table, current));
+  const fits = (amount: Field, by: Field) => !amount.currency || !by.currency || amount.currency === by.currency;
+  const amounts = money.filter(f => sameTable(f.column.table, source) && weights.some(by => fits(f, by)));
+  const picked = kind && "Source" in kind && amounts.find(f => sameColumn(f.column, kind.Source));
+  const divide = amounts.length ? () => onChange({ kind: { Share: {
+    amount: picked ? picked.column : named(source), by: named(current),
+  } } }) : undefined;
+  const menu = !fixedOnly && <ValueMenu value={value} field={field} divide={divide} untyped={untyped} starting={starting} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
+      {picked && <Button size="sm" variant="link" onClick={divide}>{tr("connect-setup-divide-amount")}</Button>}
       {menu}
     </div>
     {kind && "Child" in kind && <details open={kind.Child.find.length > 0 || undefined} className="text-xs">
@@ -115,9 +131,25 @@ function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChang
     const set = (next: typeof operands) => onChange({ kind: "Multiply" in kind ? { Multiply: next } : { Divide: next } });
     return <div className="min-w-0 space-y-1">
       {menu}
-      <ValueEditor value={operands.left} number starting={starting} onChange={left => set({ ...operands, left })} />
+      <ValueEditor value={operands.left} number divisor={divisor} starting={starting} onChange={left => set({ ...operands, left })} />
       <span className="block text-center">{"Multiply" in kind ? "×" : "÷"}</span>
-      <ValueEditor value={operands.right} number starting={starting} onChange={right => set({ ...operands, right })} />
+      <ValueEditor value={operands.right} number divisor={divisor || "Divide" in kind} starting={starting} onChange={right => set({ ...operands, right })} />
+    </div>;
+  }
+
+  if ("Share" in kind) {
+    const selectedAmount = amounts.find(f => sameColumn(f.column, kind.Share.amount));
+    const choices = weights.filter(by => !selectedAmount || fits(selectedAmount, by));
+    return <div className="min-w-0 space-y-1">
+      {menu}
+      <ColumnChoice label={tr("connect-setup-share-amount")} qualified columns={amounts.map(f => f.column)} selected={kind.Share.amount}
+        onChange={amount => {
+          const next = amounts.find(f => sameColumn(f.column, amount))!;
+          const by = weights.find(f => sameColumn(f.column, kind.Share.by) && fits(next, f));
+          onChange({ kind: { Share: { amount, by: by?.column ?? named(current) } } });
+        }} />
+      <ColumnChoice label={tr("connect-setup-share-by")} qualified columns={choices.map(f => f.column)} selected={kind.Share.by}
+        onChange={by => onChange({ kind: { Share: { ...kind.Share, by } } })} />
     </div>;
   }
 
@@ -166,7 +198,7 @@ function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChang
       {!kind.Ask.suggest_next && !kind.Ask.suggest_from && !needsColumn && <Labeled label={tr("connect-setup-initial")}>
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
-            <ValueEditor value={kind.Ask.initial ?? { kind: null }} field={field} number={number} starting
+            <ValueEditor value={kind.Ask.initial ?? { kind: null }} field={field} number={number} divisor={divisor} starting
               onChange={initial => editQuestion({ ...kind.Ask, initial })} />
           </div>
           {kind.Ask.initial && <Remove onClick={() => editQuestion({ ...kind.Ask, initial: null })} />}
@@ -179,7 +211,7 @@ function ValueKind({ value, field, number, untyped, starting, fixedOnly, onChang
     {"First" in kind && <>
       {kind.First.values.map((item, i) => <div key={i} className="flex items-start">
         <div className="min-w-0 flex-1">
-          <ValueEditor value={item} field={field} number={number} untyped={untyped} starting={starting}
+          <ValueEditor value={item} field={field} number={number} divisor={divisor} untyped={untyped} starting={starting}
             onChange={next => onChange({ kind: { First: { values: replace(kind.First.values, i, next) } } })} />
         </div>
         <Remove onClick={() => {
