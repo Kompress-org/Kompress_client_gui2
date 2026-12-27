@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Inbox, Lock, Mail, Send } from "lucide-react";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
@@ -20,6 +20,7 @@ import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
 import { accountEnvironment, currentChannel } from "./postman/setup";
 import { ParticipantLookup } from "./postman/ParticipantLookup";
+import type { HistoryFilter } from "./ChannelPicker";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { DigitalPostmanTab } from "./DigitalPostmanTab";
@@ -52,16 +53,21 @@ export default function EinvoicingPage() {
   return <EinvoicingScope key={scope} scope={scope} profile={profile} enabled={enabledModulesInTree(tree, profile).includes("einvoicing")} />;
 }
 
+type ModuleState = ReturnType<typeof useModuleConfiguration>;
+
+function invoiceModuleEnabled(enabled: boolean, modules: ModuleState) {
+  return enabled && !moduleUnavailable(modules, "einvoicing");
+}
+
 function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: string; enabled: boolean }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile));
-  const blocked = !enabled || moduleUnavailable(modules, "einvoicing");
+  const blocked = !invoiceModuleEnabled(enabled, modules);
   const [filter, setFilter] = useState("");
   const [report, setReport] = useState<{ name: string; test: ChannelTest }>();
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof loadSetup>>>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>(lastTab?.scope === scope ? lastTab.tab : Tab.Send);
-  const [visited, setVisited] = useState<Tab[]>([]);
 
   useEffect(() => {
     if (modules.loading) return;
@@ -77,62 +83,71 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     return () => { active = false; };
   }, [profile, blocked, modules.loading, modules.revision]);
 
-  const unlocked = !blocked;
-  const accounts = setup?.channels.filter(item => item.endpoint || item.account?.until) ?? [];
-  const history = {
-    filter: accounts.some(item => item.name === filter) ? filter : "",
-    onFilter: setFilter,
-  };
+  return <PageLayout>
+    <PageHeaderRow>
+      <PageHeader title={tr("einvoicing-title")} hint="postman-help" />
+    </PageHeaderRow>
+    {!blocked && setup && <ParticipantLookup key={currentChannel(setup.channels)?.account?.id} channel={currentChannel(setup.channels)} />}
+    <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
+    {error && <ErrorAlert>{error}
+      <RefreshButton label={tr("common-refresh")} loading={modules.loading} onRefresh={modules.refresh} />
+    </ErrorAlert>}
+    {!setup && !error && !modules.loading && <LoadingStatus label={tr("common-loading")} />}
+    {setup && !modules.loading && <InvoiceTabs scope={scope} tab={tab} onSwitch={setTab} enabled={enabled}
+      modules={modules} filter={filter} onFilter={setFilter} postman={{
+        ...setup, profile, report, verified: (name, test) => {
+          setReport({ name, test });
+          if (test.environment === ProviderEnvironment.Unspecified) return;
+          setSetup(previous => previous && ({ ...previous, channels: previous.channels.map(item =>
+            item.name === name && item.account && !item.account.environment
+              ? { ...item, account: { ...item.account, environment: test.environment } } : item) }));
+        },
+        showInvoices: name => {
+          setFilter(name);
+          setTab(Tab.Received);
+        },
+        saved: async () => {
+          setFilter("");
+          setSetup(await loadSetup(profile, false));
+        },
+      }} />}
+  </PageLayout>;
+}
+
+export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, onFilter, postman }: HistoryFilter & {
+  scope: string; tab: Tab; onSwitch: (tab: Tab) => void; enabled: boolean; modules: ModuleState;
+  postman: ComponentProps<typeof DigitalPostmanTab>;
+}) {
+  const unlocked = invoiceModuleEnabled(enabled, modules);
   const active = unlocked ? tab : Tab.Postman;
+  const [visited, setVisited] = useState<Tab[]>([]);
   useEffect(() => {
-    if (!setup) return;
     lastTab = { scope, tab: active };
     setVisited(previous => previous.includes(active) ? previous : [...previous, active]);
-  }, [scope, active, setup]);
-
+  }, [scope, active]);
+  const { profile } = postman;
+  const accounts = postman.channels.filter(item => item.endpoint || item.account?.until);
+  const history = { filter: accounts.some(item => item.name === filter) ? filter : "", onFilter };
   // Keep a visited panel mounted so switching tabs never interrupts a save or loses a draft.
   const panel = (value: Tab) => ({
     value, forceMount: visited.includes(value) ? true as const : undefined,
     className: "min-w-0 data-[state=inactive]:hidden",
   });
   const icon = unlocked ? "max-sm:hidden" : "size-3";
-  return <PageLayout>
-    <PageHeaderRow>
-      <PageHeader title={tr("einvoicing-title")} hint="postman-help" />
-    </PageHeaderRow>
-    {unlocked && setup && <ParticipantLookup key={currentChannel(accounts)?.account?.id} channel={currentChannel(accounts)} />}
-    <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
-    {error && <ErrorAlert>{error}
-      <RefreshButton label={tr("common-refresh")} loading={modules.loading} onRefresh={modules.refresh} />
-    </ErrorAlert>}
-    {!setup && !error && !modules.loading && <LoadingStatus label={tr("common-loading")} />}
-    {setup && !modules.loading && <SectionSwitcher<Tab> value={active} onSwitch={setTab} label={tr("einvoicing-title")}
+  return <SectionSwitcher<Tab> value={active} onSwitch={onSwitch} label={tr("einvoicing-title")}
       variant="line" className="gap-4" listClassName="w-full border-b sm:[&_button]:flex-none max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs" sections={[
         { value: Tab.Send, label: tr("postman-to-send"), disabled: !unlocked, icon: unlocked ? <Send className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Received, label: tr("postman-received"), disabled: !unlocked, icon: unlocked ? <Inbox className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
       ]}>
       <TabsContent {...panel(Tab.Send)}>
-        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => setTab(Tab.Postman)} mappings={setup.mappings} revision={modules.revision} />}
+        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => onSwitch(Tab.Postman)} mappings={postman.mappings} revision={modules.revision} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
         {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Postman)}>
-        <DigitalPostmanTab {...setup} profile={profile} report={report} verified={(name, test) => {
-          setReport({ name, test });
-          if (test.environment === ProviderEnvironment.Unspecified) return;
-          setSetup(previous => previous && ({ ...previous, channels: previous.channels.map(item =>
-            item.name === name && item.account && !item.account.environment
-              ? { ...item, account: { ...item.account, environment: test.environment } } : item) }));
-        }} showInvoices={name => {
-          setFilter(name);
-          setTab(Tab.Received);
-        }} saved={async () => {
-          setFilter("");
-          setSetup(await loadSetup(profile, false));
-        }} />
+        <DigitalPostmanTab {...postman} />
       </TabsContent>
-    </SectionSwitcher>}
-  </PageLayout>;
+    </SectionSwitcher>;
 }
