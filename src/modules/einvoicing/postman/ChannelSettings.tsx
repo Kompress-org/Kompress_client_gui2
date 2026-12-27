@@ -13,6 +13,7 @@ import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
+import { SandboxInbox } from "./SandboxInbox";
 import { AccountPanel, Section } from "./AccountPanel";
 import { knownProvider, ProviderCapability, Protocol, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
@@ -149,6 +150,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         </>}
         {!mode && channel.capabilities?.includes(ProviderCapability.Notifications) &&
           <AccountPanel key={channel.account?.id + "-notifications"} channel={channel} section={Section.Notifications} />}
+        {!mode && <SandboxInbox key={channel.account?.id} channel={channel} manager={admin} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.Rename)}>{tr("postman-rename")}</Button>
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.ChangeKey)}>{tr("postman-change-key")}</Button>

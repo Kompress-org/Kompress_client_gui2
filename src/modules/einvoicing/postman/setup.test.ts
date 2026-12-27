@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
+import { canAddTestInvoice, ProviderCapability, emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
 import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
 
 const sapi: Channel = {
@@ -91,4 +91,14 @@ test("Use again needs no new key and stops when the session changes", async () =
   });
   assert.equal(calls, 1);
   assert.equal(result, undefined);
+});
+
+test("test invoice controls need an active capable sandbox", () => {
+  const channel = { ...current, capabilities: [ProviderCapability.SandboxInbox] };
+  assert.ok(canAddTestInvoice(channel));
+  assert.ok(!canAddTestInvoice(current));
+  assert.ok(!canAddTestInvoice({ ...channel, disabled: true }));
+  for (const environment of [ProviderEnvironment.Production, ProviderEnvironment.Unspecified]) {
+    assert.ok(!canAddTestInvoice({ ...channel, account: { ...current.account, environment } }));
+  }
 });

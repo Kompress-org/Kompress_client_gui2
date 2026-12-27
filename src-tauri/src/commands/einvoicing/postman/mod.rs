@@ -110,3 +110,16 @@ pub async fn einvoicing_set_threshold(
     service.set_notify_threshold(request).await.map_err(command_error)?;
     Ok(())
 }
+
+#[tauri::command]
+pub async fn einvoicing_sandbox_invoice(
+    state: State<'_, AppState>,
+    account: AccountTarget,
+    source: api::add_sandbox_invoice_request::Source,
+) -> Result<api::SandboxReceipt, String> {
+    let payload = api::AddSandboxInvoiceRequest { account: Some(account.account()?), source: Some(source) };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.add_sandbox_invoice(request).await.map_err(command_error)?.into_inner())
+}
