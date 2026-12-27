@@ -1,5 +1,6 @@
 import { invoke } from "@/shared/api/transport";
 import type { Change, SavedChannel, Waiting } from "./postman/setup";
+import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
@@ -55,6 +56,7 @@ export type ReceivedDocument = {
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
+  warnings: RecordWarning[];
   unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
