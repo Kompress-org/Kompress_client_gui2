@@ -3,7 +3,7 @@ import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { recordsApi } from "@/records/api";
+import { recordsApi, type SearchField } from "@/records/api";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError } from "@/i18n";
@@ -18,6 +18,7 @@ export function RecordLinkInput({
   profile,
   targetTable,
   displayColumns,
+  scope,
   selected,
   selectedDisplay,
   onClearSelection,
@@ -32,6 +33,8 @@ export function RecordLinkInput({
   profile: string;
   targetTable: string;
   displayColumns: string[];
+  /** Conditions every offered row meets; the list names them. */
+  scope?: SearchField[];
   selected: boolean;
   selectedDisplay: string;
   onClearSelection: () => void;
@@ -59,6 +62,8 @@ export function RecordLinkInput({
   const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [pickerQuery, setPickerQuery] = useState<string | null>(null);
+  // Callers work the scope out on every render; the list starts again only when it changes.
+  const scopeKey = JSON.stringify(scope ?? []);
   const requestSequence = useRef(0);
   // Runs the search still waiting for a typing pause.
   const searchNow = useRef<() => void>(undefined);
@@ -77,8 +82,8 @@ export function RecordLinkInput({
     if (!focused || !typed.current) setQuery(selectedDisplay);
   }, [focused, selectedDisplay]);
 
-  // Another table's rows never belong in the list, not even greyed.
-  useLayoutEffect(() => setSuggestions([]), [searchProfile, targetTable]);
+  // Another table's rows, or rows outside the scope, never belong in the list, not even greyed.
+  useLayoutEffect(() => setSuggestions([]), [searchProfile, targetTable, scopeKey]);
 
   // The previous rows stay, greyed and not choosable, until the new ones arrive.
   useLayoutEffect(() => {
@@ -92,7 +97,7 @@ export function RecordLinkInput({
       searchNow.current = undefined;
       try {
         // The same full-text search as Space P, so a row is found by what its links point at, not only its own values.
-        const response = await recordsApi.search(searchProfile, targetTable, query.trim(), [], 60, 0);
+        const response = await recordsApi.search(searchProfile, targetTable, query.trim(), JSON.parse(scopeKey), 60, 0);
         if (requestId !== requestSequence.current) return;
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);
@@ -115,7 +120,7 @@ export function RecordLinkInput({
       searchNow.current = undefined;
       window.clearTimeout(timer);
     };
-  }, [dismissed, displayColumns, focused, searchProfile, query, targetTable]);
+  }, [dismissed, displayColumns, focused, searchProfile, query, scopeKey, targetTable]);
 
   function choose(suggestion: LinkSuggestion) {
     if (busy) return;
@@ -225,6 +230,11 @@ export function RecordLinkInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
+        {!!scope?.length && (
+          <div className="truncate border-b px-3 py-1.5 text-xs text-muted-foreground">
+            {scope.map((field) => `${field.kind === "child" ? field.table : field.column}: ${field.display ?? field.value}`).join(" · ")}
+          </div>
+        )}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain">
           {!stacked && columns.length > 0 && suggestions.length > 0 && (
@@ -308,6 +318,7 @@ export function RecordLinkInput({
         profile={profile}
         fieldName={placeholder ?? targetTable}
         targetTable={targetTable}
+        scope={scope}
         initialQuery={pickerQuery ?? ""}
         isPhone={isPhone}
         onChoose={(id, values) => {

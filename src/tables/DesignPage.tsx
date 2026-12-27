@@ -67,6 +67,7 @@ type DetailColumn = {
   name: string;
   field_type: string;
   link_mode: LinkMode;
+  link_conditions?: import("./api").LinkCondition[];
   sql_type: string;
   currency: string;
   per_row_currency: boolean;
@@ -623,6 +624,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           name: col.name,
           field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
           link_mode: structureColumn?.link_mode ?? col.link_mode,
+          link_conditions: col.link_conditions,
           sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
@@ -957,7 +959,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {

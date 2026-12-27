@@ -41,6 +41,7 @@ export type FieldDefinition = {
   /** Target of an overridable script. */
   overridableScript?: boolean;
   linkTargetTable?: string;
+  linkConditions?: import("@/tables/api").LinkCondition[];
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };

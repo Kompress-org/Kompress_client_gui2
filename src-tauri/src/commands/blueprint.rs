@@ -62,6 +62,7 @@ struct DraftColumn {
     field_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     link_mode: Option<i32>,
+    link_conditions: Vec<common::proto::kompress::table_definition::LinkCondition>,
     linked_value: Option<DraftLinkedValue>,
     indexed: bool,
     quantity_ledger: bool,
@@ -151,6 +152,7 @@ fn table_draft(
             Ok(DraftColumn {
                 name: column.name.clone(),
                 field_type: definition.field_type,
+                link_conditions: definition.link_conditions,
                 link_mode: column
                     .field_type
                     .as_ref()

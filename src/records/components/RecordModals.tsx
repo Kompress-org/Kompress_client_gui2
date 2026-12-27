@@ -8,6 +8,7 @@ import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
 import { newerLinkedValues } from "@/records/lib/linkVersions";
 import type { ConflictState } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
+import { linkScope } from "@/records/linkScope/linkScope";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -172,6 +173,7 @@ export function RecordModals({
         profile={linkPickerProfile}
         fieldName={linkPickerField}
         targetTable={linkPickerTarget}
+        scope={linkScope(form, linkPickerField)}
         initialQuery={linkPickerQuery}
         isPhone={isPhone}
         onChoose={onSelectLink}

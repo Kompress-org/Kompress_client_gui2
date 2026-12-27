@@ -151,7 +151,10 @@ export type LedgerPostingDefinition = { link_column: string; target_column: stri
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
 export type AccountingDefinition = { name_column: string; tax_point_date_column: string; accounting_amount_column: string };
 
+export type LinkCondition = { linked_column: string; own_column: string };
+
 export type TableColumnDefinition = {
+  link_conditions?: LinkCondition[];
   name: string;
   field_type?: string;
   link_mode?: LinkMode;

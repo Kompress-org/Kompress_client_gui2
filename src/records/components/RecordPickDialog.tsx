@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from "react";
+import { useMemo, type KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
+import type { SearchField } from "@/records/api";
 import { RecordSearch } from "@/records/components/RecordSearch";
 import { useWorkspace } from "@/workspace/store";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
@@ -17,6 +18,7 @@ export function RecordPickDialog({
   profile,
   fieldName,
   targetTable,
+  scope,
   initialQuery,
   onChoose,
   isPhone,
@@ -26,6 +28,8 @@ export function RecordPickDialog({
   profile: string;
   fieldName: string;
   targetTable: string;
+  /** Conditions every offered row meets; the panel shows them above the list. */
+  scope?: SearchField[];
   initialQuery?: string;
   onChoose: (id: string, displayValues: string[]) => void;
   /** Phones get the search as a bottom sheet; without it the viewport width decides. */
@@ -39,6 +43,12 @@ export function RecordPickDialog({
   const field = fieldName || targetTable;
   const title = tr("record-pick-title", { field });
   const description = tr("gui-related-record-picker-type-to-search-supports-column-da");
+  // Callers work the scope out on every render; the search starts again only when it changes.
+  const scopeKey = JSON.stringify(scope ?? []);
+  const scopeFilter = useMemo(() => {
+    const fields: SearchField[] = JSON.parse(scopeKey);
+    return fields.length > 0 ? { query: "", fields } : null;
+  }, [scopeKey]);
   // Mounted only while open, so every opening starts from the typed text with a fresh list.
   const search = open && profile && targetTable ? (
     <RecordSearch
@@ -48,9 +58,9 @@ export function RecordPickDialog({
       requestedMode="data"
       open={open}
       onRecordOpened={ignore}
-      narrowTable=""
+      narrowTable={targetTable}
       onNarrow={ignore}
-      activeFilter={null}
+      activeFilter={scopeFilter}
       pick={{
         table: targetTable,
         field,
