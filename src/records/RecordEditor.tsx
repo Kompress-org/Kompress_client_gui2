@@ -2022,7 +2022,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (id) void loadRecord(id);
   }
 
-  async function postOption({ def, index, value }: FieldView, option: string) {
+  async function postOption({ def, index, value }: FieldView, option: string | null) {
     if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
     ++loadGenerationRef.current;
     setBusy(true);

@@ -6070,3 +6070,6 @@ unique-groups-hint = V každé skupině vyberte alespoň dva sloupce. Řádky s 
 unique-group-add = Přidat skupinu
 unique-group-with = Jedinečná kombinace se sloupci „{ $columns }“
 unique-groups-saved = Skupiny byly uloženy.
+record-posted-manually = Nastaveno ručně
+record-posted-automatically = Automaticky
+record-post-reset = Obnovit automatický výpočet

@@ -720,7 +720,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = field.enumPosting?.options ?? allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
+      const choices = field.enumPosting?.options ?? allowedFieldValues(validations[validationIndex])?.filter(v => !field.reservedOptions?.includes(v)) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       const tag = fieldTagInfo(field);
       return {
@@ -731,7 +731,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !savingRef.current && (field.enumPosting ? !!params.data?.__id
+        editable: (params) => !savingRef.current && (field.enumPosting ? !!params.data?.__id && !field.enumPosting.choices?.some(c => c.reserved && c.state === params.data?.[field.dataKey])
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data)
@@ -746,7 +746,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         cellDataType: field.isAccountNumber || temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
         cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
-        valueFormatter: references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
+        valueFormatter: field.enumPosting?.choices ? params =>
+          field.enumPosting?.choices?.find(c => c.state === params.value)?.value ?? String(params.value ?? "")
+          : references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
           : field.isLink ? (params) => {
             // The label belongs to the id the row was loaded with; an edited link shows its id until saved.
             const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;

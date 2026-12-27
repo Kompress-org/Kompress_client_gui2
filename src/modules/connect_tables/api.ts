@@ -6,7 +6,7 @@ export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean
   | { Decimal: string } | { Money: Money } | { Temporal: string } | { Link: { id: number } } | null };
 export type Table = { id: number; name: string; global: boolean };
 export type Column = { table: Table; id: number; name: string };
-export type Pair = { column: Column; value: Value };
+export type Pair = { column: Column; value: Value; lock_empty?: boolean };
 export type Condition = { column: Column; values: string[]; filled?: boolean };
 export type Match = { pairs: Pair[]; only_when: Condition[] };
 export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean;

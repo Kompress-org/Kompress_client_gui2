@@ -77,3 +77,16 @@ test("enum posting keeps the shown revision when somebody else changed the recor
   assert.equal(saved?.record.data.State, "k");
   assert.equal(saved?.revision, shown);
 });
+
+test("a named exception pins the public option and automatic releases it without rewriting its date", async () => {
+  const { calls, api, update } = fixture([hit]);
+  const calculated = { ...posting, overridable: true, choices: [
+    { state: "s", value: "Zrušiť", reserved: false }, { state: "fs", value: "Odoslané", reserved: true },
+  ] };
+  await saveEnumPosting(api, update, "Year", "Orders", id, shown, calculated, "fs");
+  assert.deepEqual(calls, []);
+  await saveEnumPosting(api, update, "Year", "Orders", id, shown, calculated, "s");
+  assert.deepEqual(calls[2][5], { Choice: { mode: "manual", value: "Zrušiť" } });
+  await saveEnumPosting(api, update, "Year", "Orders", id, shown, calculated, null);
+  assert.deepEqual(calls[6][5], { Choice: { mode: "automatic" } });
+});

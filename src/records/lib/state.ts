@@ -37,6 +37,7 @@ export type FieldDefinition = {
   isAccountNumber?: boolean;
   isComputed: boolean;
   enumPosting?: EnumPosting;
+  reservedOptions?: string[];
   currencyColumn?: string;
   /** Target of an overridable script. */
   overridableScript?: boolean;

@@ -5742,3 +5742,6 @@ unique-groups-hint = Csoportonként legalább két oszlopot válasszon. A rendsz
 unique-group-add = Csoport hozzáadása
 unique-group-with = Ezekkel az oszlopokkal együtt egyedi: „{ $columns }”
 unique-groups-saved = A csoportok mentése sikerült.
+record-posted-manually = Kézzel beállítva
+record-posted-automatically = Automatikus
+record-post-reset = Vissza az automatikus számításhoz

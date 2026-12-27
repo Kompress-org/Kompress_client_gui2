@@ -433,19 +433,27 @@ fn enum_posting(
     let (table, source, link, date_name) = found?;
     let date = table.columns.iter().find(|c| &c.name == date_name)?;
     let inputs = [link, source, date];
+    let behavior = table.column_behaviors.get(&source.name);
+    let overridable = behavior.is_some_and(|b| b.overridable_script);
     if table.table_kind != ManagedTableKind::Dynamic as i32 || table.global || !link.unique
         || FieldType::parse(&source.field_type).ok()? != FieldType::Text
         || FieldType::parse(&date.field_type).ok()? != FieldType::Date
         || table.columns.iter().any(|c| c.required && !inputs.iter().any(|input| input.name == c.name))
-        || table.scripts.iter().any(|s| inputs.iter().any(|input| input.name == s.target_column))
+        || table.scripts.iter().any(|s| inputs.iter().any(|input| input.name == s.target_column
+            && !(overridable && input.name == source.name)))
         || inputs.iter().any(|c| c.linked_value.is_some()
             || table.column_behaviors.get(&c.name).is_some_and(|b| b.read_only))
     {
         return None;
     }
-    Some(serde_json::json!({
+    let mut posting = serde_json::json!({
         "table": table.name, "link": link.name, "value": source.name, "date": date.name,
-    }))
+    });
+    if let Some(behavior) = behavior {
+        posting["overridable"] = overridable.into();
+        posting["choices"] = serde_json::json!(behavior.posting_options);
+    }
+    Some(posting)
 }
 
 /// Names the table each linked value is copied from, as `source_table` beside

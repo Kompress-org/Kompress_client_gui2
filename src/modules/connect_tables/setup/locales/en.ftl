@@ -107,3 +107,4 @@ connect-setup-mapping = Match columns
 connect-setup-remove-discount = Remove discount
 connect-setup-remove-rule = Remove rule
 connect-setup-empty-omits = An empty selection leaves the item out next time.
+connect-setup-lock-empty = Clear and lock this field when the source is empty

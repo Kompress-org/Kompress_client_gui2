@@ -6049,3 +6049,6 @@ unique-groups-hint = Choose at least two columns per group. Rows with an empty v
 unique-group-add = Add group
 unique-group-with = Unique together with { $columns }
 unique-groups-saved = Unique groups saved.
+record-posted-manually = Set by hand
+record-posted-automatically = Automatic
+record-post-reset = Return to automatic

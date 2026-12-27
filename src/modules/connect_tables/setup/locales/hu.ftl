@@ -107,3 +107,4 @@ connect-setup-mapping = Oszlopok párosítása
 connect-setup-remove-discount = Kedvezmény eltávolítása
 connect-setup-remove-rule = Szabály eltávolítása
 connect-setup-empty-omits = Ha a választás üres marad, a tétel legközelebb kimarad.
+connect-setup-lock-empty = Ha a forrás üres, a mező törlése és zárolása

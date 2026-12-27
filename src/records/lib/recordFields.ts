@@ -109,7 +109,14 @@ export function buildRecordFieldDefinitions(
       ...(isLink ? { linkMode: column.link_mode as LinkMode } : {}),
       isAccountNumber,
       isComputed,
-      ...(tableDetailColumn?.enum_posting ? { enumPosting: { ...tableDetailColumn.enum_posting, options: tableDetailColumn.enum_options } } : {}),
+      ...(behavior?.posting_options?.length ? {
+        reservedOptions: behavior.posting_options.filter((c: any) => c.reserved).map((c: any) => c.value),
+      } : {}),
+      ...(tableDetailColumn?.enum_posting ? { enumPosting: {
+        ...tableDetailColumn.enum_posting,
+        options: tableDetailColumn.enum_posting.choices?.filter((c: any) => !c.reserved).map((c: any) => c.state)
+          ?? tableDetailColumn.enum_options,
+      } } : {}),
       ...(overridableScript ? { overridableScript: true } : {}),
       ...(column.currency_column ? { currencyColumn: column.currency_column } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,
