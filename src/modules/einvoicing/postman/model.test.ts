@@ -82,16 +82,21 @@ test("postman locales cover every feature label and preserve Fluent arguments", 
   for (const path of ["model.ts", "AccountPanel.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "ParticipantLookup.tsx",
     "SandboxInbox.tsx", "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
-    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
+    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:server-)?postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }
   const variables = new Map<string, string[]>();
   for (const locale of ["en", "sk", "cs", "hu"]) {
-    const source = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
+    const desktop = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
+    const server = readFileSync(new URL(`../../../../../server/locales/${locale}/main.ftl`, import.meta.url), "utf8");
+    const messages = [...server.matchAll(/^(server-(?:postman-[a-z0-9-]+|invoice-answer-[a-z0-9-]+|template-7d4b1e8a3c62)) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
+    if (locale === "en") for (const [, key] of messages) keys.add(key);
+    const source = [desktop, ...messages.map(match => match[0])].join("\n");
     assert.doesNotMatch(source, /[;—–]/);
-    const lines = [...source.matchAll(/^(postman-[a-z0-9-]+) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
+    const lines = [...source.matchAll(/^([a-z0-9-]+) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
     const bundle = new FluentBundle(locale, { useIsolating: false });
+    assert.ok(messages.length > 0, locale);
     assert.deepEqual(bundle.addResource(new FluentResource(source)), [], locale);
     assert.equal(lines.length, keys.size, locale);
     assert.deepEqual(new Set(lines.map(match => match[1])), keys, locale);

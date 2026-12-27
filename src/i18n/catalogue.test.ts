@@ -121,7 +121,8 @@ test("Hungarian messages format counts, accounting labels, and calendar months",
 });
 
 test("every statically referenced translation key exists", () => {
-  const english = messages(source("en"));
+  const server = readFileSync(resolve(sourceRoot, "../../server/locales/en/main.ftl"), "utf8");
+  const english = messages(source("en") + "\n" + server);
   const missing: string[] = [];
   for (const path of sourceFiles(sourceRoot)) {
     const input = readFileSync(path, "utf8");
