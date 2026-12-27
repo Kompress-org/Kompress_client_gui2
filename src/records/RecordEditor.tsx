@@ -2822,7 +2822,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   async function handleDuplicate() {
-    const current = formRef.current;
+    let current = formRef.current;
     if (!isActive || !current?.id || viewingSavedVersion || busy || editing || dirty) return;
     if (duplicateLoadRef.current === loadGenerationRef.current) return;
     if (typeof lifecycle?.row?.dynamic !== "boolean" || current.id !== actionId) {
@@ -2840,13 +2840,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         setBusy(true);
         setError("");
         const last = await recordsApi.getLastRecord(profile, table, navigationMode);
-        if (generation !== loadGenerationRef.current || formRef.current !== current) return;
+        // Link names and child counts can arrive meanwhile. They replace the form of the same record.
+        const latest = formRef.current;
+        if (generation !== loadGenerationRef.current || editingRef.current || !latest || latest.hasUnsavedChanges
+          || latest.id !== current.id || latest.rowRevision !== current.rowRevision) return;
+        current = latest;
         const row = last?.row ?? last?.data ?? last;
         lastRow = row?.data ?? row ?? {};
       }
       next = duplicateRecordForm(current, lifecycle.row.dynamic, lastRow);
     } catch (e) {
-      if (generation === loadGenerationRef.current && formRef.current === current) setError(translateError(e));
+      if (generation === loadGenerationRef.current && formRef.current?.id === current.id) setError(translateError(e));
       return;
     } finally {
       if (duplicateLoadRef.current === generation) {
