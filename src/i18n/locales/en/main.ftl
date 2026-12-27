@@ -5703,6 +5703,7 @@ record-tab-open-table = Open table
 record-view-split = Split
 record-view-switcher = Record layout
 record-command-duplicate = Duplicate
+record-duplicate-new-draft = Save or discard the new record in this table before duplicating.
 record-duplicated-notice = Duplicated into a new draft
 record-more-actions = More record actions
 record-jump-input-label = Go to record number

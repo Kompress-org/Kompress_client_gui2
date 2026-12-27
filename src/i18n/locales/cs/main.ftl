@@ -5726,6 +5726,7 @@ record-tab-open-table = Otevřít tabulku
 record-view-split = Rozdělený
 record-view-switcher = Rozvržení záznamu
 record-command-duplicate = Duplikovat
+record-duplicate-new-draft = Před duplikováním uložte nebo zahoďte nový záznam v této tabulce.
 record-duplicated-notice = Duplikováno do nového konceptu
 record-more-actions = Další akce záznamu
 record-jump-input-label = Přejít na číslo záznamu
