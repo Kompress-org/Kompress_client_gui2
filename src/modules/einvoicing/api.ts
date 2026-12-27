@@ -1,6 +1,6 @@
 import { invoke } from "@/shared/api/transport";
-import type { Change, SavedChannel, Waiting } from "./postman/setup";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
+import type { Change, SavedChannel, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
