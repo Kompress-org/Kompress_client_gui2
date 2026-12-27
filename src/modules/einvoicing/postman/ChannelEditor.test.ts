@@ -180,9 +180,29 @@ test("customer lookup distinguishes receiving, unregistered and unknown results"
   const { LookupResult } = loadSource("modules/einvoicing/postman/ParticipantLookup") as typeof import("./ParticipantLookup");
   const result = { peppol_id: "0245:2020123456", registered: true, receives_invoices: true, access_point: "Postman X",
     country: null, name: null, host: null, registered_on: null, peppol_certificate: null, checked_at: "" };
-  const renderResult = (input: ComponentProps<typeof LookupResult>["result"]) =>
+  const renderResult = (input: Extract<ComponentProps<typeof LookupResult>, { result: unknown }>["result"]) =>
     renderToStaticMarkup(createElement(LookupResult, { result: input }));
   assert.match(renderResult(result), /dark:text-green-300.*Postman X/);
   assert.match(renderResult({ ...result, registered: false, receives_invoices: false }), /dark:text-red-300.*Not registered/);
-  assert.match(renderResult({ ...result, registered: null, receives_invoices: null }), /text-muted-foreground/);
+  for (const [registered, receives_invoices] of [[null, null], [null, true], [true, null]] as const) {
+    const html = renderResult({ ...result, registered, receives_invoices });
+    assert.match(html, /text-muted-foreground/);
+    assert.doesNotMatch(html, /text-green|try again later/i);
+  }
+  assert.match(renderResult({ ...result, registered: false }), /text-red-300/);
+  assert.match(renderResult({ ...result, receives_invoices: false }), /text-red-300/);
+});
+
+test("customer lookup shows input and address errors directly and reserves retry advice for outages", () => {
+  const { LookupResult } = loadSource("modules/einvoicing/postman/ParticipantLookup") as typeof import("./ParticipantLookup");
+  for (const message_key of ["server-postman-lookup-id", "server-postman-addresses"]) {
+    const html = renderToStaticMarkup(createElement(LookupResult, { error: { kind: "grpc", code: 3, message_key } }));
+    assert.ok(html.includes(translate(message_key)));
+    assert.doesNotMatch(html, /Advanced|try again later|text-green/i);
+  }
+  const outage = renderToStaticMarkup(createElement(LookupResult, {
+    error: { kind: "grpc", code: 14, message_key: "server-postman-lookup-unknown", args: { detail: "HTTP 503" } },
+  }));
+  assert.match(outage, /try again later.*HTTP 503/);
+  assert.doesNotMatch(outage, /text-green|text-red/);
 });
