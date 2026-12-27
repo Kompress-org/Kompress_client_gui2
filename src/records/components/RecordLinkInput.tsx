@@ -9,7 +9,7 @@ import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
 import { keepInputFocusOnTouch, linkPickerIndex, nextPickerIndex } from "@/records/lib/pickerNavigation";
-import { Input } from "@/shared/ui/input";
+import { PickerInput } from "@/records/components/PickerInput";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { useIsMobile } from "@/shared/utils/use-mobile";
 import { Search } from "lucide-react";
@@ -28,6 +28,7 @@ export function RecordLinkInput({
   autoFocus,
   problem,
   isPhone,
+  wrapText,
   onOpenPicker,
 }: {
   profile: string;
@@ -45,6 +46,7 @@ export function RecordLinkInput({
   problem?: ReactNode;
   /** Phones list each suggestion as two stacked lines instead of side-by-side columns; without it the viewport width decides. */
   isPhone?: boolean;
+  wrapText?: boolean;
   /** Opens the Space P choose panel with the typed text; without it the field opens the panel itself. */
   onOpenPicker?: (query: string) => void;
 }) {
@@ -142,7 +144,7 @@ export function RecordLinkInput({
     else setPickerQuery(typedQuery);
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(event: React.KeyboardEvent) {
     const action = listAction(event, "picker");
     if (action === "exit") {
       typed.current = false;
@@ -186,15 +188,16 @@ export function RecordLinkInput({
     <>
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
-        <Input
+        <PickerInput
+          wrapText={wrapText}
           value={query}
-          onChange={(event) => {
+          onValueChange={(text) => {
             if (selected) onClearSelection();
             typed.current = true;
             returningFromPicker.current = false;
             setHighlighted(null);
-            setQuery(event.target.value);
-            onQueryChange?.(event.target.value);
+            setQuery(text);
+            onQueryChange?.(text);
             setDismissed(false);
           }}
           onFocus={(event) => {
@@ -211,7 +214,6 @@ export function RecordLinkInput({
           onBlur={() => window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="h-8 min-w-0 flex-1 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
           autoFocus={autoFocus}
           enterKeyHint="search"
           autoComplete="off"
