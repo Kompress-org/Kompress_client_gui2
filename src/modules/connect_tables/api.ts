@@ -22,7 +22,7 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
