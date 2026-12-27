@@ -10,6 +10,7 @@ import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalXml } from "./postman/OriginalXml";
 import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -122,6 +123,7 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
           {tr("gui-open-record")} #{item.record_id}
         </Button>}
         {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
+        <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channels.find(entry => entry.name === item.channel)} />
         <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
         {item.warnings.length > 0 && <RecordWarnings compact profile={profile} warnings={item.warnings} />}

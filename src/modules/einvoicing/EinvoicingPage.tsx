@@ -16,7 +16,7 @@ import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { TabsContent } from "@/shared/ui/tabs";
 import { einvoicingApi, Protocol, type ChannelTest } from "./api";
-import { ProviderEnvironment } from "./postman/model";
+import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
 import { accountEnvironment, currentChannel } from "./postman/setup";
 import { ToSendTab } from "./ToSendTab";
@@ -36,6 +36,7 @@ async function loadSetup(profile: string, blocked: boolean) {
     einvoicingApi.einvoicingProviders(),
   ]);
   for (const channel of channels) {
+    channel.capabilities = knownProvider(providers, channel)?.capabilities ?? [];
     if (channel.account) channel.account.environment = accountEnvironment(channel, providers);
   }
   return { presets: presets.map(setupPreset), formats, mappings, channels, providers };

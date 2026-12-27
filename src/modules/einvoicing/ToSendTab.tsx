@@ -29,6 +29,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 import { Advanced } from "./Advanced";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel as currentPostman } from "./postman/setup";
+import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalXml } from "./postman/OriginalXml";
 
 function DeliveryResult({ delivery }: { delivery: Delivery }) {
@@ -79,6 +80,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
       ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
       : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
+    <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
     <OriginalXml source={DocumentSource.Delivery} profile={profile} item={delivery} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
       run={work => run(async () => { await work(); await onRecovered(); })} />

@@ -19,3 +19,36 @@ pub async fn einvoicing_get_delivery_evidence(
         .map_err(command_error)?
         .into_inner())
 }
+
+#[tauri::command]
+pub async fn einvoicing_pdf(
+    state: State<'_, AppState>,
+    target: super::ReceivedTarget,
+    source: super::DocumentSource,
+    preference: i32,
+) -> Result<tauri::ipc::Response, String> {
+    use api::get_invoice_pdf_request::Document;
+    let id = positive_id(&target.id)?;
+    let document = match source {
+        super::DocumentSource::Inbox => Document::InboxId(id),
+        super::DocumentSource::Delivery => Document::DeliveryId(id),
+    };
+    let payload = api::GetInvoicePdfRequest {
+        profile_name: target.profile_name, channel: target.channel, document: Some(document),
+        source: api::PdfSource::try_from(preference).map_err(command_error)? as i32,
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    let file = service.get_invoice_pdf(request).await.map_err(command_error)?.into_inner();
+    if file.pdf.len() > 16 * 1024 * 1024 || !file.pdf.starts_with(b"%PDF-")
+        || !matches!(file.source(), api::PdfSource::Embedded | api::PdfSource::Generated)
+    {
+        return Err("The PDF could not be opened. Try another source.".into());
+    }
+    // Binary IPC keeps a large file out of JSON. The first byte is the actual PdfSource.
+    let mut buffer = Vec::with_capacity(file.pdf.len() + 1);
+    buffer.push(file.source as u8);
+    buffer.extend(file.pdf);
+    Ok(tauri::ipc::Response::new(buffer))
+}
