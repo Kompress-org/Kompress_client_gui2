@@ -276,22 +276,32 @@ test("stored and structured calculated failures use the same translated sentence
     const reason = "Meno in Customers is too long. Maximum length: 10 characters.";
     const hidden = "This column is not on the form. Contact an administrator.";
     const option = "Meno in Customers is not one of the allowed options.";
-    for (const detail1 of [reason, option]) {
-      for (const text of ["", "\nCustomer full name."]) {
-        for (const detail2 of ["", "\n" + hidden]) {
-          const saved = detail1 + text + detail2;
-          const translated = format("server-calculated-check", translateMessageArgs({ detail1, text, detail2 }, 0));
-          assert.equal(translateSystemMessage(saved), translated);
-          if (language !== "en") assert.notEqual(translated, saved);
-        }
-      }
+    const invoice = "Fakturovať sa dá až po vyplnení dátumov dodania, vystavenia a splatnosti na zákazke.";
+    const dates = "Datum_dodania, Datum_vystavenia, Datum_splatnosti.";
+    const name = "\nCustomer full name.";
+    for (const [detail1, text, detail2] of [
+      [reason, "", ""], [reason, name, ""], [reason, "", "\n" + hidden], [reason, name, "\n" + hidden],
+      [option, "", ""], [option, name, ""], [option, "", "\n" + hidden],
+      ["", invoice, "\nNot filled in on Zakazka: " + dates],
+      ["", "Doplňte poznámku.", "\nNot filled in: Comment."],
+    ]) {
+      const saved = detail1 + text + detail2;
+      const translated = format("server-calculated-check", translateMessageArgs({ detail1, text, detail2 }, 0));
+      assert.equal(translateSystemMessage(saved), translated);
+      if (language !== "en") assert.notEqual(translated, saved);
     }
+    assert.equal(format("server-calculated-check", translateMessageArgs({
+      detail1: "", text: "Customer full name.", detail2: "",
+    }, 0)), "Customer full name.");
     const args = { caption: "INV 2026/04", number: "4", table: "Invoices",
       detail1: "Review in Invoices is not one of the allowed options.", text: "\nExplain the change.", detail2: "\nNot filled in: Comment." };
     const record = format("server-calculated-record", translateMessageArgs(args, 0));
     const stored = "The change cannot be saved because of record “INV 2026/04” (no. 4) in Invoices.\n" + args.detail1 + args.text + args.detail2;
     assert.equal(translateSystemMessage(stored), record);
     if (language === "sk") {
+      assert.equal(translateSystemMessage(invoice + "\nNot filled in on Zakazka: " + dates),
+        invoice + "\nNevyplnené v tabuľke Zakazka: " + dates);
+      assert.equal(translateSystemMessage("Doplňte poznámku.\nNot filled in: Comment."), "Doplňte poznámku.\nNevyplnené: Comment.");
       assert.equal(translateSystemMessage(reason), "Meno v tabuľke Customers je príliš dlhé, povolených je najviac 10 znakov.");
       assert.equal(translateSystemMessage(option), "Meno v tabuľke Customers nepatrí medzi povolené možnosti.");
       assert.equal(translateSystemMessage(hidden), "Stĺpec nie je vo formulári, obráťte sa na správcu.");

@@ -1419,21 +1419,25 @@ mod tests {
 
     #[test]
     fn calculated_check_uses_the_same_translation_on_save_and_import() {
-        let mut status = tonic::Status::invalid_argument("Check the dates.");
+        let message = "Doplňte poznámku.\nNot filled in: Comment.";
+        let mut status = tonic::Status::invalid_argument(message);
         assert_eq!(super::super::grpc_error(&status)["kind"], "grpc");
         status.metadata_mut().insert(common::grpc_error::ERROR_REASON_METADATA_KEY, "calculated-check".parse().unwrap());
         status.metadata_mut().insert("kompress-message-key", "server-calculated-check".parse().unwrap());
         status.metadata_mut().insert_bin("kompress-message-args-bin",
-            tonic::metadata::MetadataValue::from_bytes(br#"{"detail1":"Review in notes is not one of the allowed options.","text":"Check the dates.","inputs":"[\"Comment\"]"}"#));
+            tonic::metadata::MetadataValue::from_bytes(r#"{"detail1":"","text":"Doplňte poznámku.","detail2":"\nNot filled in: Comment.","inputs":"[\"Comment\"]"}"#.as_bytes()));
         let status = common::grpc_error::with_import_row_problem(status,
             &common::proto::kompress::tables_data::ImportRowProblem {
-                title: "Check the dates.".into(), column: "Review".into(), received: Some("bad".into()),
+                title: message.into(), column: "Review".into(), received: Some("bad".into()),
                 database: "Review allows: ok".into(), ..Default::default()
             });
         let saved: serde_json::Value = serde_json::from_str(&super::super::command_error(status.clone())).unwrap();
         assert_eq!(saved["kind"], "calculated-check");
-        assert_eq!(saved["args"]["text"], "Check the dates.");
+        assert_eq!(saved["args"]["detail1"], "");
+        assert_eq!(saved["args"]["text"], "Doplňte poznámku.");
+        assert_eq!(saved["args"]["detail2"], "\nNot filled in: Comment.");
         let problem = import_error_problem(&anyhow::Error::new(status));
+        assert_eq!(problem.title, message);
         assert_eq!(problem.calculated_check, Some(saved));
         assert_eq!(problem.empty_inputs, ["Comment"]);
         assert_eq!(problem.column.as_deref(), Some("Review"));
