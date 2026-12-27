@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
 import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -42,7 +43,7 @@ function Inbox({ profile, channel, disabled }: {
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
 
-  const refresh = useCallback(async (before = "0", fetchNew = false) => {
+  const refresh = useCallback(async (before = "0", fetchNew = false, keepRows = 0) => {
     const request = ++sequence.current;
     setBusy(true);
     setError("");
@@ -57,10 +58,16 @@ function Inbox({ profile, channel, disabled }: {
           id: failure.provider_document_id, error: translateError(failure.error),
         })).join("\n"));
       }
-      const page = await einvoicingApi.einvoicingReceived(profile, channel, before);
-      if (sequence.current !== request) return;
-      setEntries(current => before === "0" ? page.documents : [...current, ...page.documents]);
-      setOlder(page.next_before_id);
+      const rows: ReceivedDocument[] = [];
+      let cursor = before;
+      do {
+        const page = await einvoicingApi.einvoicingReceived(profile, channel, cursor);
+        if (sequence.current !== request) return;
+        rows.push(...page.documents);
+        cursor = page.next_before_id;
+      } while (cursor !== "0" && rows.length < keepRows);
+      setEntries(current => before === "0" ? rows : [...current, ...rows]);
+      setOlder(cursor);
     } catch (cause) {
       if (sequence.current === request) setError(previous => [previous, translateError(cause)].filter(Boolean).join("\n"));
     } finally { if (sequence.current === request) setBusy(false); }
@@ -80,7 +87,10 @@ function Inbox({ profile, channel, disabled }: {
     setMessage("");
     try {
       const updated = await einvoicingApi.importAgain({ profile_name: profile, channel, id });
-      if (sequence.current === request) setEntries(rows => rows.map(row => row.id === id ? updated : row));
+      if (sequence.current !== request) return;
+      // A successful retry can change the warnings on earlier pages too.
+      if (updated.record_id) await refresh("0", false, entries.length);
+      else setEntries(rows => rows.map(row => row.id === id ? updated : row));
     } catch (cause) {
       if (sequence.current === request) setError(translateError(cause));
     } finally { if (sequence.current === request) setBusy(false); }
@@ -133,6 +143,7 @@ function Inbox({ profile, channel, disabled }: {
         {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
         <Button size="sm" variant="outline" disabled={busy} onClick={() => openXml(item.id)}>{tr("inbox-original")}</Button>
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
+        {item.warnings.length > 0 && <RecordWarnings profile={profile} warnings={item.warnings} />}
         {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
           {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
             { field: link.table + " #" + link.row_id + " · " + link.link_column })}
