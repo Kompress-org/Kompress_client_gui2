@@ -101,11 +101,13 @@ test("locked, computed and child rules do not require a last record or change th
   assert.deepEqual(duplicateRecordForm(source).values, ["7", "", "Keep"]);
 });
 
-test("a missing or unusable last number never falls back to the copied number", () => {
+test("without a next number the copy sends an empty one instead of the copied number", () => {
   const source = makeForm([field({ dataKey: "number" })], ["1508"]);
   source.carry.effective = [{ destination: { kind: "this" }, fields: { number: { rule: "increment", source: "number" } } }];
-  assert.throws(() => duplicateRecordForm(source), /Invalid carry source/);
-  assert.throws(() => duplicateRecordForm(source, true, { number: "unknown" }), /Invalid carry source/);
+  for (const lastRow of [{}, { number: "1720A" }]) {
+    const draft = duplicateRecordForm(source, true, lastRow);
+    assert.deepEqual(duplicateInputs(draft, recordSaveInputs(draft, draft.baselineValues, () => false)), { number: "" });
+  }
 });
 
 test("duplicating a suspended row keeps the link IDs and requests fresh LOOKUP labels", () => {

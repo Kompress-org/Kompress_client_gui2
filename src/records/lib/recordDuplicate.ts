@@ -3,7 +3,6 @@ import type { Money } from "../../shared/utils/money.ts";
 import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, overrideWriteData } from "./computedScripts.ts";
-import { translate as uiMessage } from "../../i18n";
 import { carryFieldsFor } from "../../tables/lib/carryMappings.ts";
 import { incrementTrailingNumber } from "./behaviour.ts";
 import { applyCarryMappings, isCarryWritable, type FieldDefinition, type FormStateShape } from "./state.ts";
@@ -235,10 +234,9 @@ export function duplicateRecordForm(
     });
   }
   const mappings = duplicateCarryFields(next);
-  for (const mapping of Object.values(mappings)) {
-    if (mapping.rule === "increment" && !incrementTrailingNumber(lastRow[mapping.source] ?? "")) {
-      throw new Error(uiMessage("ui-final-1df05fe25e4b", { v0: mapping.source }));
-    }
+  for (const [key, mapping] of Object.entries(mappings)) {
+    // Never repeat the copied number. Without a next one the person types it.
+    if (mapping.rule === "increment" && !incrementTrailingNumber(lastRow[mapping.source] ?? "")) mappings[key] = { rule: "clear" };
   }
   applyCarryMappings(next, mappings, lastRow);
   next.hasUnsavedChanges = !!next.duplicateSource || next.values.some((value, index) => (
