@@ -11,10 +11,22 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
-import { einvoicingApi, XmlLinkMiss, type ReceivedDocument } from "./api";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { ChannelPicker } from "./ChannelPicker";
+import { canExchange } from "./postman/setup";
+import { einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
 import { approvalLabels, ProviderApproval } from "./postman/model";
 
-export function ReceivedInbox({ profile, channel, disabled }: {
+export function ReceivedInbox({ profile, channels }: { profile: string; channels: Channel[] }) {
+  const [name, setName] = useState("");
+  const channel = channels.find(item => item.name === name) ?? channels[0];
+  return <div className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
+    {channels.length > 1 && <ChannelPicker channels={channels} channel={channel.name} onChange={setName} />}
+    <Inbox key={channel.name} profile={profile} channel={channel.name} disabled={!canExchange(channel)} />
+  </div>;
+}
+
+function Inbox({ profile, channel, disabled }: {
   profile: string; channel: string; disabled: boolean;
 }) {
   const navigate = useNavigate();
@@ -91,7 +103,7 @@ export function ReceivedInbox({ profile, channel, disabled }: {
     else setError(tr("msg-cannot-open-the-selected-record"));
   }
 
-  if (!read) return null;
+  if (!read) return <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>;
   return <section className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")} · {channel}</h2>
@@ -100,7 +112,7 @@ export function ReceivedInbox({ profile, channel, disabled }: {
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {busy && <p role="status">{tr("common-loading")}</p>}
+    {busy && <LoadingStatus label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="divide-y rounded-lg border">
       {entries.map(item => <div key={item.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
