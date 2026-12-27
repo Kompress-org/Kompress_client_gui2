@@ -49,6 +49,7 @@ struct ImportProblem {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     calculated_check: Option<serde_json::Value>,
+    empty_inputs: Vec<String>,
     column: Option<String>,
     received: Option<String>,
     database: Option<String>,
@@ -61,7 +62,7 @@ struct ImportProblem {
 
 impl ImportProblem {
     fn new(title: String) -> Self {
-        Self { title, calculated_check: None, column: None, received: None, database: None, help: None, database_row: None, database_source: None, script: String::new(), script_inputs: Vec::new() }
+        Self { title, calculated_check: None, empty_inputs: Vec::new(), column: None, received: None, database: None, help: None, database_row: None, database_source: None, script: String::new(), script_inputs: Vec::new() }
     }
 }
 
@@ -1373,9 +1374,15 @@ fn import_row_data(columns: &[String], row: &[String]) -> Vec<FailedImportValue>
 fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
     if let Some(status) = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()) {
         if let Some(problem) = common::grpc_error::import_row_problem(status) {
+            let calculated_check = super::is_calculated_check(status).then(|| super::grpc_error(status));
+            let empty_inputs = calculated_check.as_ref()
+                .and_then(|check| check["args"]["inputs"].as_str())
+                .and_then(|inputs| serde_json::from_str(inputs).ok())
+                .unwrap_or_default();
             return ImportProblem {
                 title: problem.title,
-                calculated_check: super::is_calculated_check(status).then(|| super::grpc_error(status)),
+                calculated_check,
+                empty_inputs,
                 column: (!problem.column.is_empty()).then_some(problem.column),
                 received: problem.received,
                 database: (!problem.database.is_empty()).then_some(problem.database),
@@ -1417,17 +1424,21 @@ mod tests {
         status.metadata_mut().insert(common::grpc_error::ERROR_REASON_METADATA_KEY, "calculated-check".parse().unwrap());
         status.metadata_mut().insert("kompress-message-key", "server-calculated-check".parse().unwrap());
         status.metadata_mut().insert_bin("kompress-message-args-bin",
-            tonic::metadata::MetadataValue::from_bytes(br#"{"text":"Check the dates."}"#));
+            tonic::metadata::MetadataValue::from_bytes(br#"{"detail1":"Review in notes is not one of the allowed options.","text":"Check the dates.","inputs":"[\"Comment\"]"}"#));
         let status = common::grpc_error::with_import_row_problem(status,
             &common::proto::kompress::tables_data::ImportRowProblem {
-                title: "Check the dates.".into(), ..Default::default()
+                title: "Check the dates.".into(), column: "Review".into(), received: Some("bad".into()),
+                database: "Review allows: ok".into(), ..Default::default()
             });
         let saved: serde_json::Value = serde_json::from_str(&super::super::command_error(status.clone())).unwrap();
         assert_eq!(saved["kind"], "calculated-check");
         assert_eq!(saved["args"]["text"], "Check the dates.");
         let problem = import_error_problem(&anyhow::Error::new(status));
         assert_eq!(problem.calculated_check, Some(saved));
-        assert!(problem.column.is_none());
+        assert_eq!(problem.empty_inputs, ["Comment"]);
+        assert_eq!(problem.column.as_deref(), Some("Review"));
+        assert_eq!(problem.received.as_deref(), Some("bad"));
+        assert_eq!(problem.database.as_deref(), Some("Review allows: ok"));
     }
 
     #[test]

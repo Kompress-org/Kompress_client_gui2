@@ -41,7 +41,7 @@ export type ImportPreview = {
 export type ImportRowReference = { profileName: string; table: string; rowId: string; label: string; column: string };
 export type ImportScriptInput = { table: string; column: string; value: string; row: ImportRowReference | null; aggregate: string; aggregatedRows: number };
 type CalculatedCheck = { kind: "calculated-check"; i18n_key: string; args: Record<string, string>; message: string };
-export type ImportProblem = { title: string; calculatedCheck?: CalculatedCheck; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; databaseSource: string | null; script: string; scriptInputs: ImportScriptInput[] };
+export type ImportProblem = { title: string; calculatedCheck?: CalculatedCheck; emptyInputs?: string[]; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; databaseSource: string | null; script: string; scriptInputs: ImportScriptInput[] };
 export type ImportProgress = {
   id: string;
   tableName: string;
