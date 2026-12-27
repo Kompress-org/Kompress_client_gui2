@@ -3,7 +3,9 @@ import type { Money } from "../../shared/utils/money.ts";
 import type { ValueChange } from "./recordCell.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { acceptsOverride, applyMappedIntent, hasManualValue, overrideModeChanged, overrideWriteData } from "./computedScripts.ts";
-import type { FieldDefinition, FormStateShape } from "./state.ts";
+import { carryFieldsFor } from "../../tables/lib/carryMappings.ts";
+import { incrementTrailingNumber } from "./behaviour.ts";
+import { applyCarryMappings, isCarryWritable, type FieldDefinition, type FormStateShape } from "./state.ts";
 
 export type DuplicateSource = {
   id: string;
@@ -138,12 +140,22 @@ function isDerivedForUnsavedCheck(state: FormStateShape, index: number): boolean
   return acceptsOverride(field) && !hasManualValue(state.valueOverrides?.[field.dataKey]);
 }
 
+export function duplicateCarryFields(source: FormStateShape) {
+  const fields = carryFieldsFor(source.carry.effective, { kind: "this" });
+  return Object.fromEntries(Object.entries(fields).filter(([key, mapping]) =>
+    mapping.rule !== "copy" && mapping.rule !== "sticky"
+    && isCarryWritable(source, source.fields.findIndex((field) => field.dataKey === key))
+  ));
+}
+
 /**
  * Builds a new unsaved draft by copying editable user values from `source`
  * while clearing identity, system, computed, server-owned, quantity-ledger,
  * and child-reference fields.
  */
-export function duplicateRecordForm(source: FormStateShape, includeOwned = true): FormStateShape {
+export function duplicateRecordForm(
+  source: FormStateShape, includeOwned = true, lastRow: Record<string, string> = {},
+): FormStateShape {
   const baselineValues = source.fields.map((_, index) => emptyDefaultValue(source, index));
   const values = [...baselineValues];
   const linkDisplayMap: Record<number, string> = {};
@@ -221,6 +233,12 @@ export function duplicateRecordForm(source: FormStateShape, includeOwned = true)
       if (Object.hasOwn(locked, field.dataKey)) applyMappedIntent(next, index);
     });
   }
+  const mappings = duplicateCarryFields(next);
+  for (const [key, mapping] of Object.entries(mappings)) {
+    // Never repeat the copied number. Without a next one the person types it.
+    if (mapping.rule === "increment" && !incrementTrailingNumber(lastRow[mapping.source] ?? "")) mappings[key] = { rule: "clear" };
+  }
+  applyCarryMappings(next, mappings, lastRow);
   next.hasUnsavedChanges = !!next.duplicateSource || next.values.some((value, index) => (
     overrideModeChanged(next.valueOverrides?.[next.fields[index].dataKey])
     || (!isDerivedForUnsavedCheck(next, index) && value !== (next.baselineValues[index] ?? ""))
