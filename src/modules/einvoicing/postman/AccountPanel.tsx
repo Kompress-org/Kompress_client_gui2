@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -43,7 +43,7 @@ export function creditAdvice(entry?: Pick<Entry, "low_credit" | "exhausted">) {
 }
 
 export async function beforeSending(channel: Channel): Promise<string> {
-  if (!channel.capabilities?.includes(ProviderCapability.Credit)) return "";
+  if (!channel.account?.may_read_account || !channel.capabilities?.includes(ProviderCapability.Credit)) return "";
   try {
     const page = await read(channel, Section.Credit);
     const account = page.entries[0];
@@ -52,7 +52,7 @@ export async function beforeSending(channel: Channel): Promise<string> {
     if (channel.capabilities.includes(ProviderCapability.Notifications)) {
       const latest = (await read(channel, Section.Notifications)).entries[0];
       if (latest?.at && creditAdvice(latest)) {
-        return tr("postman-notice", { date: formatLocalDateTime(latest.at), advice: creditAdvice(latest) });
+        return tr("postman-notice", { date: formatLocalDateTime(latest.at, "minute"), advice: creditAdvice(latest) });
       }
     }
     return "";
@@ -68,7 +68,8 @@ export function refusalAdvice(status?: number) {
 function EntryDetails({ entry }: { entry: Entry }) {
   const advice = creditAdvice(entry);
   return <li className="grid min-w-0 gap-1 py-2 [overflow-wrap:anywhere]">
-    {entry.at && <span className="text-muted-foreground">{formatLocalDateTime(entry.at)}</span>}
+    {entry.at && <span className="text-muted-foreground">{formatLocalDateTime(entry.at, "minute")}</span>}
+    {(entry.title || entry.message || entry.state) && <span className="text-xs text-muted-foreground">{tr("postman-message")}</span>}
     {entry.title && <strong><bdi>{entry.title}</bdi></strong>}
     {entry.message && <p className="whitespace-pre-wrap"><bdi>{entry.message}</bdi></p>}
     {entry.state && <p><bdi>{tr("postman-state", { state: entry.state })}</bdi></p>}
@@ -86,7 +87,27 @@ function EntryDetails({ entry }: { entry: Entry }) {
   </li>;
 }
 
-export function AccountPanel({ channel, section, manager = false }: { channel: Channel; section: Section; manager?: boolean }) {
+export function AccountPanels({ channel, manager }: { channel: Channel; manager: boolean }) {
+  const [opened, setOpened] = useState<Section[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const sections: Section[] = [];
+  if (channel.capabilities?.includes(ProviderCapability.Credit)) sections.push(Section.Credit, Section.Movements, Section.Monthly);
+  if (channel.capabilities?.includes(ProviderCapability.Notifications)) sections.push(Section.Notifications);
+  return <>
+    {sections.map(section => <AccountPanel key={section} channel={channel} section={section} manager={manager}
+      refresh={refresh} open={opened.includes(section)} toggle={open => setOpened(previous => {
+        const others = previous.filter(value => value !== section);
+        return open ? [...others, section] : others;
+      })} />)}
+    {opened.length > 0 && <Button variant="outline" size="sm" className="self-start" onClick={() => setRefresh(previous => previous + 1)}>
+      {tr("common-refresh")}
+    </Button>}
+  </>;
+}
+
+function AccountPanel({ channel, section, manager, refresh, open, toggle }: {
+  channel: Channel; section: Section; manager: boolean; refresh: number; open: boolean; toggle: (open: boolean) => void;
+}) {
   const [page, setPage] = useState<Page>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -107,15 +128,20 @@ export function AccountPanel({ channel, section, manager = false }: { channel: C
     } catch (cause) { setError(translateError(cause)); }
     finally { setBusy(false); }
   }
-  return <details className="min-w-0 text-sm" onToggle={event => {
-    if (event.currentTarget.open && !page) void load();
-  }}>
+  const requested = useRef(-1);
+  useEffect(() => {
+    if (open && !busy && requested.current !== refresh) {
+      requested.current = refresh;
+      void load();
+    }
+  }, [open, refresh, busy]);
+  return <details className="min-w-0 text-sm" onToggle={event => toggle(event.currentTarget.open)}>
     <summary className="cursor-pointer font-medium">{tr(labels[section])}</summary>
     {busy && <p>{tr("postman-contacting")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success">{notice}</FeedbackAlert>}
     {page?.last_submission_balance && page.last_submitted_at && <p className="py-1 [overflow-wrap:anywhere]">
-      {tr("postman-last-balance", { date: formatLocalDateTime(page.last_submitted_at), amount: displayAmount(page.last_submission_balance) })}
+      {tr("postman-last-balance", { date: formatLocalDateTime(page.last_submitted_at, "minute"), amount: displayAmount(page.last_submission_balance) })}
     </p>}
     {page?.incomplete && <p>{tr("postman-incomplete")}</p>}
     {page?.has_more && <p>{tr("postman-first-page")}</p>}
@@ -131,7 +157,6 @@ export function AccountPanel({ channel, section, manager = false }: { channel: C
         <Button size="sm" disabled={busy || !/^\d{1,3}$/.test(pct) || Number(pct) > 100 || Number(pct) === page.entries[0]?.threshold}
           onClick={() => load(true)}>{tr("postman-save-threshold")}</Button>
       </>}
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => load()}>{tr("common-refresh")}</Button>
     </div>
   </details>;
 }

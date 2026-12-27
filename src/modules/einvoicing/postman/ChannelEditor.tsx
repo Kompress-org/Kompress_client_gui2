@@ -50,9 +50,10 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const [preset, setPreset] = useState<SetupPreset | undefined>(presets[0]);
   function suggested(provider?: Provider) {
     if (!provider) return "";
-    let name = provider.name;
+    const base = translateSystemMessage(provider.name);
+    let name = base;
     for (let i = 2; channels.some(item => item.name.toLowerCase() === name.toLowerCase()); i++) {
-      name = provider.name + " " + i;
+      name = base + " " + i;
     }
     return name;
   }
@@ -98,7 +99,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
           setDraft(selectProvider({ ...draft, name }, choice));
           setHeaders("");
         }}>
-          {providers.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+          {providers.map(item => <option key={item.name} value={item.name}>{translateSystemMessage(item.name)}</option>)}
           <option value="">{tr("postman-custom-sapi")}</option>
         </select>
       </div>}

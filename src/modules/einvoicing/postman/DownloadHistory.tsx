@@ -36,7 +36,7 @@ export function DownloadHistory({ profile, item }: { profile: string; item: { id
       {!history.incomplete && !history.downloads.length && <p>{tr("postman-no-downloads")}</p>}
       <ol className="max-h-44 overflow-auto">
         {history.downloads.map((row, i) => <li key={i}>
-          <bdi>{[row.at && formatLocalDateTime(row.at), row.source, row.actor].filter(Boolean).join(" · ")}</bdi>
+          <bdi>{[row.at && formatLocalDateTime(row.at, "minute"), row.source, row.actor].filter(Boolean).join(" · ")}</bdi>
         </li>)}
       </ol>
     </>}

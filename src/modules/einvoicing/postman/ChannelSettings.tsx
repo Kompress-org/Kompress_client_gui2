@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -14,8 +14,8 @@ import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
-import { AccountPanel, Section } from "./AccountPanel";
-import { knownProvider, ProviderCapability, Protocol, type Account, type Channel, type ChannelTest, type Provider } from "./model";
+import { AccountPanels } from "./AccountPanel";
+import { knownProvider, Protocol, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
@@ -31,7 +31,7 @@ type Settings = Setup & {
 
 function Identity({ channel, providers, test }: { channel: Channel; providers: Provider[]; test?: ChannelTest }) {
   const provider = knownProvider(providers, channel);
-  const name = provider?.name ?? (channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK");
+  const name = provider ? translateSystemMessage(provider.name) : channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK";
   return <div className="flex flex-wrap items-center gap-2">
     <PostmanName name={channel.name} channel={channel} environment={test?.environment || undefined} />
     <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -143,13 +143,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         <Identity channel={channel} providers={providers} test={test} />
         {test && <bdi>{[test.company_name, test.company_id].filter(Boolean).join(" · ")}</bdi>}
         {channel.participant_id && <bdi>{tr("einvoicing-participant")} {channel.participant_id}</bdi>}
-        {!mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Credit) && <>
-          <AccountPanel key={channel.account?.id + "-credit"} channel={channel} section={Section.Credit} manager={admin} />
-          <AccountPanel key={channel.account?.id + "-movements"} channel={channel} section={Section.Movements} />
-          <AccountPanel key={channel.account?.id + "-monthly"} channel={channel} section={Section.Monthly} />
-        </>}
-        {!mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Notifications) &&
-          <AccountPanel key={channel.account?.id + "-notifications"} channel={channel} section={Section.Notifications} />}
+        {!mode && channel.account?.may_read_account &&
+          <AccountPanels key={channel.account.id} channel={channel} manager={admin} />}
         {!mode && <SandboxInbox key={channel.account?.id} channel={channel} manager={admin} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.Rename)}>{tr("postman-rename")}</Button>
@@ -176,8 +171,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
           return <div key={item.name} className="flex flex-wrap items-center gap-2 p-3">
             <div className="mr-auto grid gap-1">
               <Identity channel={item} providers={providers} />
-              {totals?.first_document && <span>{tr("postman-first", { date: formatLocalDateTime(totals.first_document) })}</span>}
-              {item.account?.until && <span>{tr("postman-until", { date: formatLocalDateTime(item.account.until) })}</span>}
+              {totals?.first_document && <span>{tr("postman-first", { date: formatLocalDateTime(totals.first_document, "minute") })}</span>}
+              {item.account?.until && <span>{tr("postman-until", { date: formatLocalDateTime(item.account.until, "minute") })}</span>}
               {totals?.sent != null && totals.received != null &&
                 <span>{tr("postman-counts", { sent: totals.sent, received: totals.received })}</span>}
             </div>

@@ -87,7 +87,7 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
   const decided = approval === ProviderApproval.Approved || approval === ProviderApproval.Rejected;
   const parts: string[] = [];
   const same = entry && matchesDecision(approval, entry.answer.status);
-  if (decided && (!same || entry.delivery !== Delivery.Sent)) parts.push(tr(approvalLabels[approval]));
+  if (decided && (!same || entry?.delivery !== Delivery.Sent)) parts.push(tr(approvalLabels[approval]));
   if (entry) {
     if (!same || entry.delivery === Delivery.Sent) parts.push(answerText(entry.answer));
     parts.push(resultText(entry, summary.environment));

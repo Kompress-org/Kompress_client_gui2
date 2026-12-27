@@ -155,11 +155,11 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
     assert.equal(html.includes(translate("postman-lookup-recipient")), active === "send");
   }
   const panels = ["postman-credit", "postman-movements", "postman-monthly", "postman-notifications"];
-  for (const label of panels) assert.ok(panel("postman").includes(translate(label)));
+  for (const label of panels) assert.ok(panel("postman").includes(">" + translate(label) + "</summary>"));
   account.may_lookup_participant = false;
   account.may_read_account = false;
   const limited = await loadSetup("global", false);
-  for (const label of panels) assert.ok(!panel("postman", limited).includes(translate(label)));
+  for (const label of panels) assert.ok(!panel("postman", limited).includes(">" + translate(label) + "</summary>"));
   for (const label of ["postman-lookup-id", "postman-lookup-recipient"]) assert.ok(!panel("send", limited).includes(translate(label)));
   const draft = channelForSave({ ...activeChannel, credentials: {}, name: "Renamed" }, "");
   const outcome = await saveChannel(draft, Change.Rename, channels, {

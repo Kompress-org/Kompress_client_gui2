@@ -79,7 +79,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
     </span>}
     {delivery.response && (delivery.tracking || delivery.status === DeliveryStatus.Accepted
       || delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted
-      ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
+      ? <details className="min-w-0 text-muted-foreground"><summary>{tr("postman-message")}</summary><bdi className="whitespace-pre-wrap break-words">{delivery.response}</bdi></details>
       : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
     <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
@@ -233,7 +233,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     if (!alive.current || currentChannel.current !== selected) return;
     setCheck(sent.delivery || currentChannel.current !== selected ? null : sent.check);
     const delivery = sent.delivery;
-    const report = delivery?.billing;
+    const report = selected?.account?.may_read_account ? delivery?.billing : null;
     setBilling([report?.plan, report?.balance && tr("postman-submission-balance", { amount: displayAmount(report.balance) })]
       .filter(Boolean).join(" · "));
     if (delivery) {

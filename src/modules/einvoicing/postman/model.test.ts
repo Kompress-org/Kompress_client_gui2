@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
+import { loadSource } from "../../../shared/test/loadSource.ts";
 import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  transferState, canReuseSecrets, channelForSave, credentialFields, emptyChannel,
+  capabilityLabels, transferState, canReuseSecrets, channelForSave, credentialFields, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -78,12 +79,13 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
 });
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
+  assert.deepEqual(Object.keys(capabilityLabels).map(Number), Object.values(ProviderCapability));
   const keys = new Set<string>();
-  for (const path of ["model.ts", "AccountPanel.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "ParticipantLookup.tsx",
+  for (const path of ["model.ts", "OriginalDocument.tsx", "AccountPanel.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "ParticipantLookup.tsx",
     "SandboxInbox.tsx", "../answers/AnswerDialog.tsx", "../answers/model.ts", "../received/ReceivedLine.tsx",
     "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
-    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
+    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"((?:server-)?postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }
@@ -121,4 +123,30 @@ test("choosing a provider preserves all document layouts of one account", () => 
   const saved = channelForSave(selectProvider({ ...draft, layouts }, native), "");
   assert.deepEqual(saved.layouts, layouts);
   assert.equal(saved.mapping, draft.mapping);
+});
+
+test("provider guidance and routing errors use the selected language", () => {
+  const i18n = loadSource("i18n") as typeof import("../../../i18n");
+  const document = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const language = i18n.getLanguage();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {} } });
+  try {
+    for (const locale of ["sk", "cs", "hu"]) {
+      i18n.initializeLanguage(locale);
+      for (const source of ["SAPI-SK test service", "Submission timed out",
+        "Create a separate SAPI client for Kompress in your company's MRP portal.",
+        "The invoice is addressed to 0245:1234567890, but this connection receives invoices for 0245:1111111111.",
+        "The sender reported by the digital postman differs from the sender on the invoice."]) {
+        const rendered = i18n.translateSystemMessage(source);
+        assert.notEqual(rendered, source, locale + " " + source);
+        if (source.includes("0245:")) {
+          assert.ok(rendered.includes("0245:1234567890") && rendered.includes("0245:1111111111"));
+        }
+      }
+    }
+  } finally {
+    i18n.initializeLanguage(language);
+    if (document) Object.defineProperty(globalThis, "document", document);
+    else Reflect.deleteProperty(globalThis, "document");
+  }
 });

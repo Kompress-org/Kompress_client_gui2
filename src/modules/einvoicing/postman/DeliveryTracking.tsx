@@ -31,11 +31,13 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
       MLS · {tr(mlsLabels[status.mls] ?? "postman-unknown")}
     </span>
     {status.synced_at && <span className="text-xs text-muted-foreground">
-      {tr("postman-updated", { date: formatLocalDateTime(status.synced_at) })}
+      {tr("postman-updated", { date: formatLocalDateTime(status.synced_at, "minute") })}
     </span>}
-    {status.failure && <bdi className="basis-full break-words text-destructive-text">{translateError(status.failure)}</bdi>}
+    {status.failure && <bdi className="basis-full break-words text-destructive-text">{status.transfer === TransferStatus.Issued ? translateError(status.failure)
+      : <>{tr("postman-message")} · {status.failure}</>}</bdi>}
     {(status.mls_at || status.mls_reason) && <span className="basis-full break-words">
-      MLS {status.mls_at && formatLocalDateTime(status.mls_at)} · <bdi>{status.mls_reason && translateError(status.mls_reason)}</bdi>
+      {status.mls_at && <time className="whitespace-nowrap" dateTime={status.mls_at}>{formatLocalDateTime(status.mls_at, "minute")}</time>}
+      {status.mls_reason && <bdi className="block">{tr("postman-message")} · {status.mls_reason}</bdi>}
     </span>}
   </div>;
 }

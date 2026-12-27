@@ -16,12 +16,19 @@ import {
   rejected, resultText, Status, summaryText, View, type Answer, type Answers, type Decision,
 } from "./model";
 
+function DatedText({ text, date, value }: { text: string; date: string; value: string }) {
+  const offset = text.indexOf(date);
+  if (offset < 0) return <>{text}</>;
+  return <>{text.slice(0, offset)}<time className="whitespace-nowrap" dateTime={value}>{date}</time>{text.slice(offset + date.length)}</>;
+}
+
 function Approval({ decision, omitNote }: { decision: Decision; omitNote?: boolean }) {
   if (decision.approval === ProviderApproval.Unspecified) return null;
+  const date = decision.decided_at && formatLocalDateTime(decision.decided_at, "minute");
   return <div className="grid gap-1">
     <p>{tr(approvalLabels[decision.approval])}</p>
     {decision.decided_by && <p><bdi>{tr("postman-decided-by", { name: decision.decided_by })}</bdi></p>}
-    {decision.decided_at && <p className="whitespace-nowrap">{tr("postman-decided-at", { date: formatLocalDateTime(decision.decided_at, "minute") })}</p>}
+    {date && <p><DatedText text={tr("postman-decided-at", { date })} date={date} value={decision.decided_at} /></p>}
     {!omitNote && decision.note && <p className="whitespace-pre-wrap"><bdi>{decision.note}</bdi></p>}
   </div>;
 }
@@ -113,9 +120,7 @@ function AnswerLabel({ item }: { item: ReceivedDocument }) {
   const summary = item.answer_summary;
   const label = summary && summaryText(summary, item.provider_approval) || tr("postman-answers");
   const date = summary?.answer_by && formatTemporal(summary.answer_by);
-  const position = date ? label.indexOf(date) : -1;
-  if (!date || position < 0) return <span>{label}</span>;
-  return <span>{label.slice(0, position)}<time className="whitespace-nowrap" dateTime={summary?.answer_by}>{date}</time>{label.slice(position + date.length)}</span>;
+  return <span>{summary && date ? <DatedText text={label} date={date} value={summary.answer_by} /> : label}</span>;
 }
 
 type Operation = { answer: Answer } | { finding: Finding };
@@ -183,7 +188,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
         <AnswerLabel item={item} /><ChevronRight />
       </Button>
     </DialogTrigger>
-    <DialogContent className="max-h-[94dvh] min-w-0 grid-cols-1 overflow-y-auto text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
+    <DialogContent className="min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader>
         <DialogTitle><bdi>{tr("postman-invoice-caption", {
           number: item.document_id || tr("postman-no-number"), supplier: item.supplier_name || tr("postman-no-supplier"),
