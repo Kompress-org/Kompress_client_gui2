@@ -28,7 +28,7 @@ test("only permitted answers appear and writes never replay", () => {
 
 test("confirmation and history distinguish the decision from dispatch", () => {
   const view: Answers = {
-    allowed: [Status.Rejected], revision: "a", state: View.Current, history_read: HistoryRead.Incomplete, can_resolve: false,
+    allowed: [Status.Rejected], revision: "a", state: View.LimitedHistory, history_read: HistoryRead.Incomplete, can_resolve: false,
     decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "Check quantity" },
     summary: { environment: 2, latest: null, answer_by: "2026-12-04" },
     history: [{ answer: { status: Status.Rejected, reason_code: Reason.Quantity, reason: "Only two arrived." },
@@ -40,6 +40,15 @@ test("confirmation and history distinguish the decision from dispatch", () => {
     "Please also contact the supplier directly."]) assert.ok(rendered.includes(text));
   const forbidden = renderToStaticMarkup(createElement(History, { view: { ...view, history_read: HistoryRead.Forbidden } }));
   assert.match(forbidden, /does not have permission/);
+  const missing = renderToStaticMarkup(createElement(History, { view: { ...view, history_read: HistoryRead.NotOffered } }));
+  assert.match(missing, /does not offer a history/);
+  for (const state of [View.Offline, View.RateLimited]) {
+    const temporary = renderToStaticMarkup(createElement(History, {
+      view: { ...view, state, history_read: HistoryRead.TemporaryFailure, allowed: [] },
+    }));
+    assert.match(temporary, /iPoštár could not be checked.*try again/);
+    assert.doesNotMatch(temporary, /does not offer a history/);
+  }
   const preview = renderToStaticMarkup(createElement(Confirmation, { view, status: Status.Rejected, cancel() {}, send() {} }));
   assert.match(preview, /cannot be taken back/);
   assert.match(preview, /also rejects/);

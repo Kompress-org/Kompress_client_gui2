@@ -13,7 +13,7 @@ import type { ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderEnvironment } from "../postman/model";
 import {
   actions, answerText, choices, combined, Finding, HistoryRead, needsReason, notices, ready, Reason, reasons,
-  rejected, resultText, Status, summaryText, type Answer, type Answers, type Decision,
+  rejected, resultText, Status, summaryText, View, type Answer, type Answers, type Decision,
 } from "./model";
 
 function Approval({ decision }: { decision: Decision }) {
@@ -36,7 +36,10 @@ export function History({ view }: { view: Answers }) {
     <Approval decision={view.decision} />
     {view.history_read === HistoryRead.Incomplete && <p>iPoštár's history could not be read</p>}
     {view.history_read === HistoryRead.Forbidden && <p>This key does not have permission to read iPoštár’s history.</p>}
-    {notices[view.state] && <p role="status">{notices[view.state]}</p>}
+    {view.history_read === HistoryRead.NotOffered && <p>iPoštár does not offer a history for this invoice. Showing saved answers.</p>}
+    {view.history_read === HistoryRead.TemporaryFailure && view.state !== View.Unauthorized
+      ? <p role="status">iPoštár could not be checked. Please wait and try again.</p>
+      : notices[view.state] && <p role="status">{notices[view.state]}</p>}
     {view.history.length > 0 && <ol className="divide-y border-y">
       {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
         <div className="flex flex-wrap justify-between gap-x-3">

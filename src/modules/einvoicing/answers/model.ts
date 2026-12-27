@@ -13,11 +13,11 @@ export const Delivery = {
   Unknown: 9, Forbidden: 10, Invalid: 11, Conflict: 12, BadRequest: 13, RateLimited: 14, Unauthorized: 15, NotFound: 16,
 } as const;
 export type Delivery = typeof Delivery[keyof typeof Delivery];
-export const HistoryRead = { Unspecified: 0, Complete: 1, Incomplete: 2, Forbidden: 3 } as const;
+export const HistoryRead = { Unspecified: 0, Complete: 1, Incomplete: 2, Forbidden: 3, NotOffered: 4, TemporaryFailure: 5 } as const;
 export type HistoryRead = typeof HistoryRead[keyof typeof HistoryRead];
 export const Finding = { Sent: 1, NotSent: 2 } as const;
 export type Finding = typeof Finding[keyof typeof Finding];
-export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8 } as const;
+export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8, LimitedHistory: 9 } as const;
 export type View = typeof View[keyof typeof View];
 export type Answer = { status: Status; reason_code: Reason | null; reason: string };
 export type Decision = { approval: ProviderApproval; decided_by: string; decided_at: string; note: string };
@@ -55,7 +55,7 @@ const limited = "Too many requests. Please wait and refresh.";
 const unauthorized = "Ask the account owner to reconnect this postman.";
 const missing = "The postman could not find this invoice.";
 export const notices: Record<View, string> = {
-  [View.Current]: "", [View.Changed]: changed, [View.Offline]: "The postman is unavailable. Showing saved answers.",
+  [View.Current]: "", [View.LimitedHistory]: "", [View.Changed]: changed, [View.Offline]: "The postman is unavailable. Showing saved answers.",
   [View.Forbidden]: forbidden, [View.Incomplete]: "The postman could not confirm the approval state.",
   [View.Unauthorized]: unauthorized, [View.NotFound]: missing, [View.RateLimited]: limited,
 };
