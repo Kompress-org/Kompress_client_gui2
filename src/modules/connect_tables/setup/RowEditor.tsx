@@ -20,7 +20,8 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
   const index = group.targets.indexOf(target);
   const allFields = useColumns(table);
   const fields = allFields.filter(f => !f.readOnly && (!group.link_back || !sameColumn(f.column, group.link_back)));
-  const sources = [connection.source, ...connection.groups.flatMap(part => part.each ? [part.each.table] : [])];
+  const sources = [connection.source, ...connection.groups.flatMap(part =>
+    part.each ? [part.each.table, ...(part.through ?? []).map(c => c.table)] : [])];
   const sections = useSources(connection.source, group.each);
   const source = useColumns(connection.source);
   const line = useColumns(group.each?.table);

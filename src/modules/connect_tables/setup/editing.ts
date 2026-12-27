@@ -13,6 +13,29 @@ export function sameTable(a: Table, b: Table) {
   return a.id && b.id ? a.id === b.id : a.global === b.global && a.name === b.name;
 }
 
+export type LinePath = { each: Column; through: Column[] };
+
+export function linePaths(source: Table, fields: { column: Column; link?: string }[]): LinePath[] {
+  const children = new Map<string, Column[]>();
+  for (const { column, link } of fields) {
+    if (!link || column.table.global !== source.global || sameTable(column.table, source)) continue;
+    if (!children.has(link)) children.set(link, []);
+    children.get(link)!.push(column);
+  }
+  const direct = children.get(source.name) ?? [];
+  const paths: LinePath[] = direct.map(each => ({ each, through: [] }));
+  const directTables = new Set(direct.map(column => column.table.name));
+  // Extend the queue in breadth-first order, keeping distinct routes to the same table.
+  for (const parent of paths) {
+    const through = [parent.each, ...parent.through];
+    for (const each of children.get(parent.each.table.name) ?? []) {
+      if (directTables.has(each.table.name) || through.some(c => sameTable(c.table, each.table))) continue;
+      paths.push({ each, through });
+    }
+  }
+  return paths;
+}
+
 export function changeSource(connection: Connection, source: Table): Connection {
   if (sameTable(connection.source, source)) return connection;
   return { ...connection, source, conditions: [], groups: [], year_dates: [] };
