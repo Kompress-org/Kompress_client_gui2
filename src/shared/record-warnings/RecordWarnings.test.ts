@@ -28,3 +28,18 @@ test("the warning shows the other record, its local receipt time and padded tota
   }
   assert.doesNotMatch(render(null), /Received on|null/);
 });
+
+test("IBAN advice comes first and new warning codes keep their text in both views", () => {
+  for (const compact of [false, true]) {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
+      profile: "global", compact, warnings: [
+        { kind: { ProviderWarning: { code: 0, unknown_code: "new_code", message: "Please verify" } } },
+        { kind: { ProviderWarning: { code: 1, unknown_code: "", message: "…5671" } } },
+      ],
+    })));
+    assert.ok(html.indexOf("Check with the supplier before paying") < html.indexOf("new_code"));
+    assert.match(html, /Please verify/);
+    assert.match(html, /…5671/);
+    assert.equal(html.includes("open=\"\""), !compact);
+  }
+});

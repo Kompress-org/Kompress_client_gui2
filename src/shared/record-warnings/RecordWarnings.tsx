@@ -13,9 +13,21 @@ type SimilarDocument = {
   table_name: string; record_id: string | number; number: string;
   received_at: string | null; total: Money | null;
 };
-export type RecordWarning = { kind: { SimilarDocument: SimilarDocument } | null };
+const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
+type ProviderWarning = { code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
+export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never }
+  | { ProviderWarning: ProviderWarning; SimilarDocument?: never } | null };
 
-export function RecordWarnings({ profile, warnings }: { profile: string; warnings: RecordWarning[] }) {
+function advisory(warning: ProviderWarning) {
+  switch (warning.code) {
+    case Code.IbanChanged: return "IBAN changed. Check with the supplier before paying.";
+    case Code.SenderMismatch: return "The sender differs from the supplier.";
+    case Code.NewSupplier: return "First invoice from this supplier.";
+    default: return warning.unknown_code || "Provider warning";
+  }
+}
+
+export function RecordWarnings({ profile, warnings, compact }: { profile: string; warnings: RecordWarning[]; compact?: boolean }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const navigate = useNavigate();
   function open(other: SimilarDocument) {
@@ -23,7 +35,18 @@ export function RecordWarnings({ profile, warnings }: { profile: string; warning
     else toast.error(tr("msg-cannot-open-the-selected-record"));
   }
   return <div className="grid max-h-48 w-full min-w-0 gap-1 overflow-auto">
-    {warnings.map(warning => {
+    {warnings.slice().sort((a, b) => Number(b.kind?.ProviderWarning?.code === Code.IbanChanged)
+      - Number(a.kind?.ProviderWarning?.code === Code.IbanChanged)).map((warning, index) => {
+      const notice = warning.kind?.ProviderWarning;
+      if (notice) {
+        const urgent = notice.code === Code.IbanChanged || notice.code === Code.SenderMismatch;
+        return <details key={index} open={!compact} className="min-w-0 text-sm [overflow-wrap:anywhere]">
+          <summary className={urgent ? "cursor-pointer font-semibold text-warning-text" : "cursor-pointer text-muted-foreground"}>
+            {advisory(notice)}
+          </summary>
+          <p className="whitespace-pre-wrap"><bdi>{notice.message}</bdi></p>
+        </details>;
+      }
       const other = warning.kind?.SimilarDocument;
       if (!other) return null;
       return <FeedbackAlert key={other.record_id} tone="warning" descriptionClassName="flex flex-wrap items-center gap-x-3 gap-y-1">

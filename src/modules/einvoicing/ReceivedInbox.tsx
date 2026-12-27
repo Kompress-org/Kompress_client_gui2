@@ -122,7 +122,7 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
         {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
         <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
-        {item.warnings.length > 0 && <RecordWarnings profile={profile} warnings={item.warnings} />}
+        {item.warnings.length > 0 && <RecordWarnings compact profile={profile} warnings={item.warnings} />}
         {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
           {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
             { field: link.table + " #" + link.row_id + " · " + link.link_column })}

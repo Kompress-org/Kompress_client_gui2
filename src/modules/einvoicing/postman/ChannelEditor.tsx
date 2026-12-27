@@ -23,7 +23,7 @@ export function ProviderHint({ provider }: { provider?: Provider }) {
     <p>{translateSystemMessage(provider.description)}</p>
     <div className="flex flex-wrap gap-1">
       {provider.capabilities.map(value => capabilityLabels[value] &&
-        <Badge key={value} variant="secondary">{tr(capabilityLabels[value])}</Badge>)}
+        <Badge key={value} variant="secondary">{tr(capabilityLabels[value]!)}</Badge>)}
     </div>
     {provider.documentation_url && <a className="underline" href={provider.documentation_url}
       target="_blank" rel="noreferrer">{tr("einvoicing-provider-docs")}</a>}
