@@ -28,8 +28,9 @@ export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
 export enum CellState { Unspecified, Same, Filled, Different, New, Shared }
 export type OtherYear = { date: string; profile: string };
+export type LinkedRecord = { table: Table; row: number; display: string };
 export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string;
-  other_year?: OtherYear | null };
+  other_year?: OtherYear | null; records: LinkedRecord[] };
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number; after?: CellValue | null }[];
   typed?: { target: string; column: number; value: CellValue }[] };
@@ -49,8 +50,8 @@ export const connectApi = {
   list: (profile: string) => invoke<{ connections: Connection[] }>("connect_list", { payload: { profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
-  sources: (profile: string, connection: string, waiting_only: boolean, before = 0, limit = 100) =>
-    invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, waiting_only, before, limit } }),
+  sources: (profile: string, connection: string, query: { ids: number[] } | { waiting_only: boolean; before?: number; limit: number }) =>
+    invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, ...query } }),
   preview: (payload: ReviewRequest) => invoke<Review>("connect_preview", { payload }),
   allow: (review: ReviewRequest, digest: string) => invoke<Allowed>("connect_allow", { payload: { review, digest } }),
   reopen: (profile: string, connection: string, group: string, source_row: number) =>
