@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { extractGuideText, useGuideSections } from "@/app/guideContext";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
@@ -19,6 +19,7 @@ type SectionSwitcherProps<T extends string> = {
   label: string;
   className?: string;
   listClassName?: string;
+  variant?: ComponentProps<typeof TabsList>["variant"];
   /** Sits after the tabs, e.g. the chip listing hidden sections. */
   trailing?: ReactNode;
   children: ReactNode;
@@ -31,6 +32,7 @@ export function SectionSwitcher<T extends string>({
   label,
   className,
   listClassName,
+  variant,
   trailing,
   children,
 }: SectionSwitcherProps<T>) {
@@ -53,6 +55,7 @@ export function SectionSwitcher<T extends string>({
   const list = visibleSections.length > 1 && (
     <TabsList
       aria-label={label}
+      variant={variant}
       className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
     >
       {visibleSections.map((section) => (
