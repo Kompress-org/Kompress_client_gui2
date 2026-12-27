@@ -10,7 +10,10 @@ import { dataFactsFor, diagnosticsFor, semanticKindFor } from "./semantics";
 import type { FieldDefinition } from "./state";
 import { getValidationWarning, validateFieldValue, type FieldValidation } from "./validation";
 
-type FieldState = Pick<FieldView, "modified" | "filterLocked" | "isComputedScript">;
+type FieldState = Pick<FieldView, "modified" | "filterLocked" | "isComputedScript"> & {
+  /** The value is shown from a linked row, so this table's rules do not apply to it. */
+  fromLinkedRow?: boolean;
+};
 
 type PresentationOptions = {
   fieldValidations: readonly (FieldValidation | null)[];
@@ -25,12 +28,12 @@ type PresentationOptions = {
 /** One result per field in this editor. Recreate when display settings or validation results change. */
 export function createFieldPresenter(options: PresentationOptions) {
   const { fieldValidations, timezone, phoneCountry, accountingPeriod, accountingDateColumn, pricingTables, currencyCodes } = options;
-  const previous = new WeakMap<FieldDefinition, { rawLink?: string; view: FieldView }>();
+  const previous = new WeakMap<FieldDefinition, { rawLink?: string; fromLinkedRow?: boolean; view: FieldView }>();
 
   return (def: FieldDefinition, index: number, value: string, rawLink: string | undefined, state: FieldState): FieldView => {
     const cached = previous.get(def);
     const last = cached?.view;
-    if (last && last.index === index && last.value === value && cached?.rawLink === rawLink
+    if (last && last.index === index && last.value === value && cached?.rawLink === rawLink && cached?.fromLinkedRow === state.fromLinkedRow
       && last.modified === state.modified && last.filterLocked === state.filterLocked && last.isComputedScript === state.isComputedScript) {
       return last;
     }
@@ -38,7 +41,7 @@ export function createFieldPresenter(options: PresentationOptions) {
     const validation = fieldValidations[index];
     let diagnostic = "";
     let diagnosticLevel: FieldView["diagnosticLevel"] = "";
-    if (validation) {
+    if (validation && !state.fromLinkedRow) {
       const error = validateFieldValue(def, value, validation);
       const warning = error ? null : getValidationWarning(def, value, validation);
       diagnostic = error || warning || "";
@@ -68,7 +71,7 @@ export function createFieldPresenter(options: PresentationOptions) {
     };
     // These facts can depend on browser defaults outside the configured preferences.
     if ((kind !== "jiff-instant" || timezone) && (kind !== "phone" || phoneCountry)) {
-      previous.set(def, { rawLink, view });
+      previous.set(def, { rawLink, fromLinkedRow: state.fromLinkedRow, view });
     }
     return view;
   };

@@ -1286,6 +1286,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         modified,
         filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
+        fromLinkedRow: (!!def.linkedValue || form.referenceDisplayFields.has(idx)) && isDerivedFieldValue(form, idx),
       });
     });
   }, [form, tableScripts, presentField]);

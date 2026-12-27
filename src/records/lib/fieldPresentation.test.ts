@@ -53,6 +53,18 @@ test("field identity and position select the right metadata and validation", () 
   assert.deepEqual(present(currency, 1, "abcde", undefined, clean).choices, ["", "EUR"]);
 });
 
+test("a value shown from a linked row is not checked against this table's list, an own value is", () => {
+  const present = createFieldPresenter({ ...options, fieldValidations: [
+    { data_key: "register", required: false, locked: false, allowed_values: { values: ["Slovakia (RPO)"], allow_empty: true, case_insensitive: false } },
+  ] });
+  const def = field("register");
+  assert.equal(present(def, 0, "sk", undefined, clean).diagnosticLevel, "error");
+  const shown = present(def, 0, "sk", undefined, { ...clean, fromLinkedRow: true });
+  assert.equal(shown.diagnostic, "");
+  assert.deepEqual(shown.choices, present(def, 0, "sk", undefined, clean).choices);
+  assert.equal(present(def, 0, "sk", undefined, clean).diagnosticLevel, "error");
+});
+
 test("a new display context refreshes dates, link parts and accounting warnings without changing raw values", () => {
   const before = getDateOrder();
   const def = { ...field("posting", "date"), linkDisplayTypes: ["text", "date"] };
