@@ -13,6 +13,29 @@ export function sameTable(a: Table, b: Table) {
   return a.id && b.id ? a.id === b.id : a.global === b.global && a.name === b.name;
 }
 
+export type LinePath = { each: Column; through: Column[] };
+
+export function linePaths(source: Table, fields: { column: Column; link?: string }[]): LinePath[] {
+  const children = new Map<string, Column[]>();
+  for (const { column, link } of fields) {
+    if (!link || column.table.global !== source.global || sameTable(column.table, source)) continue;
+    if (!children.has(link)) children.set(link, []);
+    children.get(link)!.push(column);
+  }
+  const direct = children.get(source.name) ?? [];
+  const paths: LinePath[] = direct.map(each => ({ each, through: [] }));
+  const directTables = new Set(direct.map(column => column.table.name));
+  // Extend the queue in breadth-first order, keeping distinct routes to the same table.
+  for (const parent of paths) {
+    const through = [parent.each, ...parent.through];
+    for (const each of children.get(parent.each.table.name) ?? []) {
+      if (directTables.has(each.table.name) || through.some(c => sameTable(c.table, each.table))) continue;
+      paths.push({ each, through });
+    }
+  }
+  return paths;
+}
+
 export function changeSource(connection: Connection, source: Table): Connection {
   if (sameTable(connection.source, source)) return connection;
   return { ...connection, source, conditions: [], groups: [], year_dates: [] };
@@ -55,6 +78,28 @@ export function words(name: string) {
 }
 
 export type SourceOption = { column: Column; via?: Column };
+export type SourceSection = { label: string; options: SourceOption[] };
+
+export function sourceSections(source: Table, { each, through = [] }: Pick<Group, "each" | "through">,
+  fields: { column: Column }[], entries: { ref: Table; fields: { column: Column; link?: string }[] }[]): SourceSection[] {
+  const path = each ? [each, ...through] : [];
+  const sections: SourceSection[] = [...path.map(link => link.table), source].map(table => ({
+    label: table.name,
+    options: fields.filter(f => sameTable(f.column.table, table)).map(({ column }) => ({ column })),
+  }));
+  for (const entry of entries) {
+    if (entry.ref.global !== source.global || sameTable(entry.ref, source)) continue;
+    const links = entry.fields.filter(field => field.link === source.name);
+    for (const { column: via } of links) {
+      // The selected path already identifies a single row of this table.
+      if (path.some(link => sameColumn(link, via))) continue;
+      const options = entry.fields.filter(f => !sameColumn(f.column, via)).map(({ column }) => ({ column, via }));
+      const label = links.length > 1 ? `${via.table.name} · ${via.name}` : via.table.name;
+      if (options.length) sections.push({ label, options });
+    }
+  }
+  return sections;
+}
 
 export function pickSource({ column, via }: SourceOption): Value {
   return via ? { kind: { Child: { via, column, find: [] } } } : { kind: { Source: column } };
