@@ -433,6 +433,7 @@ export default function ImportPage() {
   const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
   const failureProblem = progress?.problem;
+  const failureTitle = failureProblem?.calculatedCheck ? translateError(failureProblem.calculatedCheck) : failureProblem?.title;
   const failureFile = [
     progress?.csvRow != null ? `${tr("import-problem-row")} ${progress.csvRow}` : "",
     failureProblem?.column ? `${tr("import-problem-column")} ${failureProblem.column}` : "",
@@ -451,7 +452,7 @@ export default function ImportPage() {
     <>
             <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
             <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-xs">
-              <span className="text-destructive-text">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
+              <span className="text-destructive-text">{failureLabels[0].padEnd(failureLabelWidth)}{failureTitle ?? ""}</span>
               {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
               {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
               {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}

@@ -64,17 +64,30 @@ where
             .find_map(|cause| cause.downcast_ref::<tonic::Status>())
     });
     if let Some(status) = status {
-        return serde_json::json!({
-      "kind": "grpc",
+        return grpc_error(status).to_string();
+    }
+    format!("{error:#}")
+}
+
+const CALCULATED_CHECK: &str = "calculated-check";
+
+fn is_calculated_check(status: &tonic::Status) -> bool {
+    status.metadata().get(common::grpc_error::ERROR_REASON_METADATA_KEY)
+        .is_some_and(|reason| reason == CALCULATED_CHECK)
+}
+
+fn grpc_error(status: &tonic::Status) -> serde_json::Value {
+    // The formula already explains the refusal. Only generic gRPC errors need a summary.
+    let kind = if is_calculated_check(status) { CALCULATED_CHECK } else { "grpc" };
+    serde_json::json!({
+      "kind": kind,
       "code": status.code() as i32,
       "message": status.message(),
       "i18n_key": status.metadata().get("kompress-message-key").and_then(|value| value.to_str().ok()),
       "args": status.metadata().get_bin("kompress-message-args-bin")
         .and_then(|value| value.to_bytes().ok())
         .and_then(|value| serde_json::from_slice::<serde_json::Value>(&value).ok()),
-    }).to_string();
-    }
-    format!("{error:#}")
+    })
 }
 
 pub mod bank_reconciliation;

@@ -47,6 +47,8 @@ enum ImportOutcome {
 #[serde(rename_all = "camelCase")]
 struct ImportProblem {
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calculated_check: Option<serde_json::Value>,
     column: Option<String>,
     received: Option<String>,
     database: Option<String>,
@@ -59,7 +61,7 @@ struct ImportProblem {
 
 impl ImportProblem {
     fn new(title: String) -> Self {
-        Self { title, column: None, received: None, database: None, help: None, database_row: None, database_source: None, script: String::new(), script_inputs: Vec::new() }
+        Self { title, calculated_check: None, column: None, received: None, database: None, help: None, database_row: None, database_source: None, script: String::new(), script_inputs: Vec::new() }
     }
 }
 
@@ -1373,6 +1375,7 @@ fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
         if let Some(problem) = common::grpc_error::import_row_problem(status) {
             return ImportProblem {
                 title: problem.title,
+                calculated_check: super::is_calculated_check(status).then(|| super::grpc_error(status)),
                 column: (!problem.column.is_empty()).then_some(problem.column),
                 received: problem.received,
                 database: (!problem.database.is_empty()).then_some(problem.database),
@@ -1406,6 +1409,26 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calculated_check_uses_the_same_translation_on_save_and_import() {
+        let mut status = tonic::Status::invalid_argument("Check the dates.");
+        assert_eq!(super::super::grpc_error(&status)["kind"], "grpc");
+        status.metadata_mut().insert(common::grpc_error::ERROR_REASON_METADATA_KEY, "calculated-check".parse().unwrap());
+        status.metadata_mut().insert("kompress-message-key", "server-calculated-check".parse().unwrap());
+        status.metadata_mut().insert_bin("kompress-message-args-bin",
+            tonic::metadata::MetadataValue::from_bytes(br#"{"text":"Check the dates."}"#));
+        let status = common::grpc_error::with_import_row_problem(status,
+            &common::proto::kompress::tables_data::ImportRowProblem {
+                title: "Check the dates.".into(), ..Default::default()
+            });
+        let saved: serde_json::Value = serde_json::from_str(&super::super::command_error(status.clone())).unwrap();
+        assert_eq!(saved["kind"], "calculated-check");
+        assert_eq!(saved["args"]["text"], "Check the dates.");
+        let problem = import_error_problem(&anyhow::Error::new(status));
+        assert_eq!(problem.calculated_check, Some(saved));
+        assert!(problem.column.is_none());
+    }
 
     #[test]
     fn inherited_required_input_is_reported_when_unmapped() {
