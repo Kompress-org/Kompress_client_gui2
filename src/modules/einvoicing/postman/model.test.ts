@@ -134,6 +134,7 @@ test("provider guidance and routing errors use the selected language", () => {
     for (const locale of ["sk", "cs", "hu"]) {
       i18n.initializeLanguage(locale);
       for (const source of ["SAPI-SK test service", "Submission timed out",
+        "The provider rejected the invoice during validation.",
         "Create a separate SAPI client for Kompress in your company's MRP portal.",
         "The invoice is addressed to 0245:1234567890, but this connection receives invoices for 0245:1111111111.",
         "The sender reported by the digital postman differs from the sender on the invoice."]) {
