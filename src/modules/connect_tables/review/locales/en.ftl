@@ -16,7 +16,6 @@ connect-review-open-here = Open here
 connect-review-open = Review
 connect-review-partial = Partially taken, { $part } of { $total }
 connect-review-finish = Finish
-connect-review-unsaved = Continue with the saved record? Your edits will stay open here.
 connect-review-newer = Newer
 connect-review-older = Older
 connect-review-supplier = On the document

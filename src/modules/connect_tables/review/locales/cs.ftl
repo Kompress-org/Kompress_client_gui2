@@ -16,7 +16,6 @@ connect-review-open-here = Otevřít zde
 connect-review-open = Zkontrolovat
 connect-review-partial = Částečně { $part } z { $total }
 connect-review-finish = Dokončit
-connect-review-unsaved = Pokračovat s uloženým záznamem? Vaše úpravy zde zůstanou otevřené.
 connect-review-newer = Novější
 connect-review-older = Starší
 connect-review-supplier = Na dokladu

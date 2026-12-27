@@ -16,7 +16,6 @@ connect-review-open-here = Megnyitás itt
 connect-review-open = Ellenőrzés
 connect-review-partial = Részben átvéve, { $part } / { $total }
 connect-review-finish = Befejezés
-connect-review-unsaved = Folytatja a mentett rekorddal? A módosításai itt nyitva maradnak.
 connect-review-newer = Újabbak
 connect-review-older = Régebbiek
 connect-review-supplier = A bizonylaton

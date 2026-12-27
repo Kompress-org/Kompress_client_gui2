@@ -3447,10 +3447,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
-  const reviewButtons = reviews.some(review => review.states.has(actionId)) &&
-    <div className="flex max-h-[30dvh] shrink-0 flex-wrap gap-2 overflow-y-auto border-b px-4 py-2">
-      <ReviewButtons reviews={reviews} source={actionId} disabled={busy} unsaved={userDirty} onOpen={nav} onLeave={leaveRecord} />
-    </div>;
   const topBar = (
     <RecordTopBar
       onReviewCompanies={onReviewCompanies}
@@ -3544,7 +3540,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     >
       {!desktopForm && topBar}
       {!desktopForm && deliveryNotice}
-      {!desktopForm && reviewButtons}
       {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
@@ -3581,7 +3576,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         <section className="record-fields-pane">
           {desktopForm && topBar}
           {desktopForm && deliveryNotice}
-          {desktopForm && reviewButtons}
+          {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
+            <ReviewButtons reviews={reviews} source={actionId} disabled={busy} onOpen={nav} onLeave={leaveRecord} />
+          </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
           <div className="record-fields-scroll">

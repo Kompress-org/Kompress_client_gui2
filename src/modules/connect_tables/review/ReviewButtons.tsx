@@ -1,7 +1,6 @@
 import { ArrowLeftRight, Check } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
-import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
 import { openRecord } from "./RecordButton";
 import { recordHeading } from "./sourceState";
@@ -11,13 +10,11 @@ import { rowLabel } from "./values";
 const buttonClass = "h-auto min-h-8 max-w-full whitespace-normal text-left [overflow-wrap:anywhere]";
 const takenClass = "px-0 font-semibold text-success-text underline";
 
-export function ReviewButtons({ reviews, source, onOpen, onLeave, disabled, unsaved }: {
+export function ReviewButtons({ reviews, source, onOpen, onLeave, disabled }: {
   reviews: SourceReview[]; source: string; onOpen: (route: string) => void; disabled?: boolean;
-  onLeave?: (open: () => void) => void; unsaved?: boolean;
+  onLeave?: (open: () => void) => void;
 }) {
-  async function leave(open: () => void) {
-    if (unsaved && !await requestConfirm({ title: tr("record-buffer-unsaved"),
-      description: tr("connect-review-unsaved"), confirmLabel: tr("gui-open") })) return;
+  function leave(open: () => void) {
     if (onLeave) onLeave(open);
     else open();
   }
