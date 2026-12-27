@@ -25,6 +25,7 @@ connect-setup-add-record = Add a part for the record
 connect-setup-add-lines = Add a part for each line
 connect-setup-once = Once per document
 connect-setup-each = For each item in { $table }
+connect-setup-each-through = For each item in { $table } via { $parents }
 connect-setup-part-name = Part name
 connect-setup-remove-part = Remove part
 connect-setup-mark = Mark the columns that belong together

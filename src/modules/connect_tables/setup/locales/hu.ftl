@@ -25,6 +25,7 @@ connect-setup-add-record = Rész hozzáadása a rekordhoz
 connect-setup-add-lines = Rész hozzáadása minden tételhez
 connect-setup-once = Bizonylatonként egyszer
 connect-setup-each = A(z) { $table } minden tételéhez
+connect-setup-each-through = A(z) { $table } minden tételéhez a(z) { $parents } táblán keresztül
 connect-setup-part-name = Rész neve
 connect-setup-remove-part = Rész eltávolítása
 connect-setup-mark = Jelölje ki az összetartozó oszlopokat

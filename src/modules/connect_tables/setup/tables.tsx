@@ -90,14 +90,16 @@ export function EditorTables({ profile, children }: { profile: string; children:
 
 // The profile describes links and projected values. Load storage types for the
 // tables actually in use, sharing requests across rows and nested lookups.
-export function useColumns(table?: Table | null) {
+export function useColumns(table?: Table | null, through?: Column[]) {
   const { profile, entries, cache, report } = useTables();
   const entry = table && entries.find(item => sameTable(item.ref, table));
-  const [loaded, setLoaded] = useState<{ entry: Entry; fields: Field[] }>();
+  const path = useMemo(() => entry ? [entry, ...(through ?? []).flatMap(link =>
+    entries.find(item => sameTable(item.ref, link.table)) ?? [])] : [], [entry, entries, through]);
+  const [loaded, setLoaded] = useState<{ path: Entry[]; fields: Field[] }>();
   useEffect(() => {
-    if (!entry) return;
+    if (!path.length) return;
     let active = true;
-    void cache.fetch(entry.name, async () => {
+    void Promise.all(path.map(entry => cache.fetch(entry.name, async () => {
       const structure = await tablesApi.getTableStructure(profile, entry.name);
       const fields = fieldsOf(entry.ref, structure.columns);
       for (const field of entry.fields) {
@@ -106,12 +108,12 @@ export function useColumns(table?: Table | null) {
         else if (field.readOnly) physical.readOnly = true;
       }
       return fields;
-    }, { maxAgeMs: Infinity }).then(fields => {
-      if (active) setLoaded({ entry, fields });
+    }, { maxAgeMs: Infinity }))).then(fields => {
+      if (active) setLoaded({ path, fields: fields.flat() });
     }).catch(cause => { if (active) report(translateError(cause)); });
     return () => { active = false; };
-  }, [entry, cache, profile, report]);
-  return entry && loaded?.entry === entry ? loaded.fields : entry?.fields ?? [];
+  }, [path, cache, profile, report]);
+  return loaded?.path === path ? loaded.fields : path.flatMap(item => item.fields);
 }
 
 export function TablePicker({ label, table, own, sources, onPick }: {
