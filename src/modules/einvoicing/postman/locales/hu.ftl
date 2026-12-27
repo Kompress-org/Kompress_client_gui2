@@ -270,3 +270,4 @@ postman-rejected-review = A bizonylatot elutasították. Engedélyezés előtt e
 postman-similar-short = Hasonló bizonylat · { $number }. Folytatás előtt ellenőrizze.
 
 postman-link-field = { $table }, rekordazonosító { $id } · { $column }
+postman-invalid-selection = Válasszon érvényes kapcsolati műveletet, és adja meg a várakozó számlák kezelésének módját.

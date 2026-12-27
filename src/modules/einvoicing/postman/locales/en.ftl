@@ -274,3 +274,4 @@ postman-rejected-review = This document was rejected. Review it before allowing 
 postman-similar-short = Similar document { $number }. Check before continuing.
 
 postman-link-field = { $table } #{ $id } · { $column }
+postman-invalid-selection = Choose a valid connection action and how to handle waiting invoices.

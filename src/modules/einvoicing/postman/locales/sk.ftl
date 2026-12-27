@@ -276,3 +276,4 @@ postman-rejected-review = Doklad bol odmietnutý. Pred povolením ho skontrolujt
 postman-similar-short = Podobný doklad { $number }. Pred pokračovaním ho skontrolujte.
 
 postman-link-field = { $table }, záznam č. { $id } · { $column }
+postman-invalid-selection = Vyberte platnú akciu pre pripojenie a spôsob spracovania čakajúcich faktúr.

@@ -57,6 +57,28 @@ pub async fn einvoicing_list_channels(
     json_with_string_ids(channels)
 }
 
+fn selection_options(change: i32, waiting: i32) -> Result<(api::ChannelChange, api::WaitingPolicy), String> {
+    let invalid = || serde_json::json!({ "i18n_key": "postman-invalid-selection" }).to_string();
+    let change = api::ChannelChange::try_from(change).map_err(|_| invalid())?;
+    if change == api::ChannelChange::Unspecified {
+        return Err(invalid());
+    }
+    let waiting = api::WaitingPolicy::try_from(waiting).map_err(|_| invalid())?;
+    if waiting == api::WaitingPolicy::Unspecified {
+        return Err(invalid());
+    }
+    Ok((change, waiting))
+}
+
+#[test]
+fn postman_options_reject_missing_and_unknown_values_before_sending() {
+    for invalid in [0, -1, 99] {
+        assert!(selection_options(invalid, 1).is_err());
+        assert!(selection_options(1, invalid).is_err());
+    }
+    assert_eq!(selection_options(3, 1).unwrap(), (api::ChannelChange::Rename, api::WaitingPolicy::Fetch));
+}
+
 #[tauri::command]
 pub async fn einvoicing_put_channel(
     state: State<'_, AppState>,
@@ -67,11 +89,12 @@ pub async fn einvoicing_put_channel(
     waiting: i32,
 ) -> Result<api::put_channel_response::Outcome, String> {
     use api::put_channel_response::Outcome;
+    let (change, waiting) = selection_options(change, waiting)?;
     let selection = api::ChannelSelection {
-        change: api::ChannelChange::try_from(change).map_err(command_error)?.into(),
+        change: change.into(),
         target_id: target.as_deref().map(positive_id).transpose()?.unwrap_or_default(),
         expected_active_ids: expected.iter().map(|id| positive_id(id)).collect::<Result<_, _>>()?,
-        waiting: api::WaitingPolicy::try_from(waiting).map_err(command_error)?.into(),
+        waiting: waiting.into(),
     };
     let payload = api::PutChannelRequest { channel: Some(channel), selection: Some(selection) };
     let (mut service, token) = service(&state)?;
