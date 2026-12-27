@@ -803,7 +803,7 @@ function ClosingRule({ template, choices, busy, save }: {
         </select>
       </label>
     </>}
-    {choices.length === 0 && <p className="text-muted-foreground">{tr("documents-close-needs-posting")}</p>}
+    {choices.length === 0 && <p className="text-muted-foreground">{tr("documents-close-needs-posting", { table: template.inputTableName })}</p>}
     <Button size="sm" disabled={selected === "" ? !saved : !valid} onClick={() => void save(posting ? {
       posting_table: posting.posting_table, posting_column: posting.posting_column, link_column: posting.link_column,
       state_column: posting.state_column, when_state: when, final_state: final,

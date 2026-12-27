@@ -1,5 +1,6 @@
 import { recordsApi } from "@/records/api";
-import type { EnumPosting } from "@/records/enumPosting/save";
+import { useAuth } from "@/auth/store";
+import { canEditPosting, type EnumPosting } from "@/records/enumPosting/save";
 import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
@@ -161,6 +162,7 @@ export function RecordFormFields({
   onEnterEditAtField,
 }: RecordFormFieldsProps) {
   // What was last typed into each link field, so Pick… searches for it like the list's own last row does.
+  const permissions = useAuth(state => state.permissions);
   const typedLinkQueries = useRef<Record<string, string>>({});
 
   return (
@@ -178,7 +180,8 @@ export function RecordFormFields({
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
-            const posting = form.id && !viewingSavedVersion ? f.def.enumPosting : undefined;
+            const posting = form.id && !viewingSavedVersion && f.def.enumPosting
+              && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
             const label = (state: string) => posting?.choices?.find(c => c.state === state)?.value ?? (state || "—");
             const closed = posting?.choices?.some(c => c.state === f.value && c.reserved);
@@ -409,7 +412,7 @@ export function RecordFormFields({
                       </SelectContent>
                     </Select>
                     {posting?.overridable && form.id && !closed && (
-                      <PostingMode profile={profile} id={form.id} posting={posting} busy={busy}
+                      <PostingMode key={JSON.stringify([profile, form.id, posting.table, posting.value])} profile={profile} id={form.id} posting={posting} busy={busy}
                         reset={() => onPostOption(f, null)} />
                     )}
                     </div>
@@ -832,10 +835,12 @@ function PostingMode({ profile, id, posting, busy, reset }: {
   const [manual, setManual] = useState<boolean>();
   useEffect(() => {
     let current = true;
-    setManual(undefined);
     if (!busy) void recordsApi.searchTableByColumn(profile, posting.table, posting.link, id, 2)
       .then(async ({ hits, total_count }) => {
-        if (total_count !== 1 || hits.length !== 1) return;
+        if (total_count !== 1 || hits.length !== 1) {
+          if (current) setManual(undefined);
+          return;
+        }
         const row = await recordsApi.getRecord(profile, posting.table, hits[0].id);
         if (current) setManual(hasManualValue(valueOverridesFromResponse(row)[posting.value]));
       }).catch(() => { if (current) setManual(undefined); });
@@ -844,6 +849,6 @@ function PostingMode({ profile, id, posting, busy, reset }: {
   if (manual === undefined) return null;
   return <span className="flex items-center gap-1 text-xs">
     {tr(manual ? "record-posted-manually" : "record-posted-automatically")}
-    {manual && <Button type="button" size="sm" variant="outline" onClick={reset}>{tr("record-post-reset")}</Button>}
+    {manual && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reset}>{tr("record-post-reset")}</Button>}
   </span>;
 }

@@ -84,10 +84,10 @@ export function buildRecordFieldDefinitions(
     const overridableScript = !isComputedScript && overridableTargets.has(column.name);
     // `generated` means a compound logical type created this physical column
     // (for example ACCOUNTING creates account/debit/credit). It does not mean
-    // the value is server-owned. Only the explicit read_only signal and
-    // computed scripts make a record field non-editable.
+    // the value is server-owned. Ledger states are edited through a posting,
+    // never through the form's ordinary row write.
     const linkedValue = projections.get(column.name);
-    const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
+    const isComputed = !!tableDetailColumn?.enum_options?.length || !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || (!!linkedValue && !linkedValue.overridable) || isComputedScript;
     definitions.push({
       ...(logicalType === "company_source" && generatedFrom ? { companySource: {
         linkColumn: generatedFrom,
@@ -109,6 +109,7 @@ export function buildRecordFieldDefinitions(
       ...(isLink ? { linkMode: column.link_mode as LinkMode } : {}),
       isAccountNumber,
       isComputed,
+      ...(behavior?.enum_labels && Object.keys(behavior.enum_labels).length ? { enumLabels: behavior.enum_labels } : {}),
       ...(behavior?.posting_options?.length ? {
         reservedOptions: behavior.posting_options.filter((c: any) => c.reserved).map((c: any) => c.value),
       } : {}),

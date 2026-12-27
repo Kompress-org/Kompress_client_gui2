@@ -61,7 +61,7 @@ export function createFieldPresenter(options: PresentationOptions) {
       facts: diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts,
       displayValue: def.catalogReference && value
         ? catalogReferenceChoices(pricingTables ?? [], def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
-        : formatFieldValue(value, def.dataType) || "—",
+        : def.enumLabels?.[value] ?? (formatFieldValue(value, def.dataType) || "—"),
       isBoolean: def.dataType.toLowerCase().includes("bool"),
       linkDisplay: rawLink?.split(" · ").map((part, i) => formatFieldValue(part, def.linkDisplayTypes?.[i] ?? "text")).join(" · "),
       choices: allowedFieldValues(validation)?.filter(v => !def.reservedOptions?.includes(v)) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
