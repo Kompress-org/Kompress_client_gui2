@@ -4,7 +4,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
-import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
@@ -12,17 +12,17 @@ import { amountOf } from "@/shared/utils/money";
 import type { ReceivedDocument } from "../api";
 import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
 import {
-  actions, answerText, choices, combined, Finding, HistoryRead, needsReason, notices, ready, Reason, reasons,
+  actions, answerText, choices, combined, Finding, HistoryRead, matchesDecision, needsReason, notices, ready, Reason, reasons,
   rejected, resultText, Status, summaryText, View, type Answer, type Answers, type Decision,
 } from "./model";
 
-function Approval({ decision }: { decision: Decision }) {
+function Approval({ decision, omitNote }: { decision: Decision; omitNote?: boolean }) {
   if (decision.approval === ProviderApproval.Unspecified) return null;
   return <div className="grid gap-1">
     <p>{tr(approvalLabels[decision.approval])}</p>
     {decision.decided_by && <p><bdi>{tr("postman-decided-by", { name: decision.decided_by })}</bdi></p>}
-    {decision.decided_at && <p>{tr("postman-decided-at", { date: formatLocalDateTime(decision.decided_at, "minute") })}</p>}
-    {decision.note && <p className="whitespace-pre-wrap"><bdi>{decision.note}</bdi></p>}
+    {decision.decided_at && <p className="whitespace-nowrap">{tr("postman-decided-at", { date: formatLocalDateTime(decision.decided_at, "minute") })}</p>}
+    {!omitNote && decision.note && <p className="whitespace-pre-wrap"><bdi>{decision.note}</bdi></p>}
   </div>;
 }
 
@@ -32,7 +32,8 @@ function sameDecision(a: Decision, b: Decision) {
 
 export function History({ view }: { view: Answers }) {
   return <div className="grid min-w-0 gap-2">
-    <Approval decision={view.decision} />
+    <Approval decision={view.decision} omitNote={view.history.some(entry =>
+      matchesDecision(view.decision.approval, entry.answer.status) && entry.answer.reason === view.decision.note)} />
     {view.history_read === HistoryRead.Incomplete && <p>{tr("postman-history-incomplete")}</p>}
     {view.history_read === HistoryRead.Forbidden && <p>{tr("postman-history-forbidden")}</p>}
     {view.history_read === HistoryRead.NotOffered && <p>{tr("postman-history-not-offered")}</p>}
@@ -43,13 +44,13 @@ export function History({ view }: { view: Answers }) {
       {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
         <div className="flex flex-wrap justify-between gap-x-3">
           <strong>{answerText(entry.answer)}</strong>
-          <time className="text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
+          <time className="whitespace-nowrap text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
         </div>
         <p>{resultText(entry, view.summary.environment)}</p>
         {entry.retry_after_seconds != null && <p>{tr("postman-answer-wait", { seconds: entry.retry_after_seconds })}</p>}
         {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
-        {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} />}
+        {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} omitNote={entry.saved_decision.note === entry.answer.reason} />}
         {entry.resolution && <p><bdi>{tr(entry.resolution.finding === Finding.Sent ? "postman-found-sent" : "postman-found-not-sent", {
           name: entry.resolution.recorded_by, date: formatLocalDateTime(entry.resolution.recorded_at, "minute"),
         })}</bdi></p>}
@@ -79,8 +80,9 @@ export function Confirmation({ view, status, cancel, send }: {
   const partial = code === Reason.PartialPayment;
   const implicitOther = !needsReason(status) && !code && !!text.trim();
   const answer = { status, reason_code: implicitOther ? Reason.Other : code, reason: text.trim() };
-  return <section className="grid gap-3">
-    <h3 className="font-semibold">{tr(test ? "postman-test-answer" : "postman-supplier-answer")}</h3>
+  const action = tr(partial ? "postman-answer-partial" : actions[status]);
+  return <section className="grid min-w-0 grid-cols-1 gap-3">
+    <h3 className="font-semibold">{tr(test ? "postman-test-answer" : "postman-confirm-answer", { action })}</h3>
     <p>{tr(partial ? "postman-preview-partial" : descriptions[status])}</p>
     {!(both && status === Status.Accepted) && <>
       <label className="grid gap-1">{tr(needsReason(status) ? "postman-answer-reason" : "postman-optional-reason")}
@@ -100,9 +102,20 @@ export function Confirmation({ view, status, cancel, send }: {
     <p>{tr(test ? "postman-test-warning" : "postman-irreversible")}</p>
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" onClick={cancel}>{tr("common-cancel")}</Button>
-      <Button disabled={!ready(answer)} onClick={() => send(answer)}>{tr(test ? "postman-send-test-answer" : "postman-send-answer")}</Button>
+      <Button className="h-auto max-w-full whitespace-normal" disabled={!ready(answer)} onClick={() => send(answer)}>
+        {tr(test ? "postman-send-test-answer" : "postman-send-answer", { action })}
+      </Button>
     </div>
   </section>;
+}
+
+function AnswerLabel({ item }: { item: ReceivedDocument }) {
+  const summary = item.answer_summary;
+  const label = summary && summaryText(summary, item.provider_approval) || tr("postman-answers");
+  const date = summary?.answer_by && formatTemporal(summary.answer_by);
+  const position = date ? label.indexOf(date) : -1;
+  if (!date || position < 0) return <span>{label}</span>;
+  return <span>{label.slice(0, position)}<time className="whitespace-nowrap" dateTime={summary?.answer_by}>{date}</time>{label.slice(position + date.length)}</span>;
 }
 
 type Operation = { answer: Answer } | { finding: Finding };
@@ -167,10 +180,10 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   }}>
     <DialogTrigger asChild>
       <Button size="sm" variant="link" className="h-auto min-w-0 max-w-full justify-start whitespace-normal px-0 text-left font-normal text-foreground">
-        <span>{item.answer_summary && summaryText(item.answer_summary, item.provider_approval) || tr("postman-answers")}</span><ChevronRight />
+        <AnswerLabel item={item} /><ChevronRight />
       </Button>
     </DialogTrigger>
-    <DialogContent className="min-w-0 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
+    <DialogContent className="max-h-[94dvh] min-w-0 grid-cols-1 overflow-y-auto text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader>
         <DialogTitle><bdi>{tr("postman-invoice-caption", {
           number: item.document_id || tr("postman-no-number"), supplier: item.supplier_name || tr("postman-no-supplier"),

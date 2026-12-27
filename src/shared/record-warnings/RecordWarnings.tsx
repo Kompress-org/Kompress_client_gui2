@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, TriangleAlert } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { translate as tr } from "@/i18n";
@@ -46,17 +46,17 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
           return <p key={"notice-" + index}>{tr("postman-message")} · <bdi>{advisory(notice, true)}</bdi></p>;
         }
         return <details key={"notice-" + index} open={!compact} className={urgent
-          ? "min-w-0 text-sm text-destructive-text [overflow-wrap:anywhere]"
+          ? "min-w-0 rounded border-l-2 border-red-600 bg-red-50 px-2 py-1 text-sm text-red-800 [overflow-wrap:anywhere] dark:border-red-400 dark:bg-red-950 dark:text-red-200"
           : "min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"}>
           <summary className={urgent ? "cursor-pointer font-semibold" : "cursor-pointer"}>
-            {advisory(notice)}
+            {urgent && <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />}{advisory(notice)}
           </summary>
           {notice.message && <p className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{notice.message}</bdi></p>}
         </details>;
       }
       if (warning.kind?.RejectedDocument) {
-        return <p key={"rejected-" + index} className="text-sm font-medium text-warning-text">
-          {tr(compact ? "postman-rejected-short" : "postman-rejected-review")}
+        return <p key={"rejected-" + index} className="rounded border-l-2 border-amber-600 bg-amber-50 px-2 py-1 text-sm font-medium text-amber-900 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-200">
+          <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />{tr(compact ? "postman-rejected-short" : "postman-rejected-review")}
         </p>;
       }
       const other = warning.kind?.SimilarDocument;

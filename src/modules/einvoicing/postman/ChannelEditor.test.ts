@@ -182,7 +182,7 @@ test("customer lookup distinguishes receiving, unregistered and unknown results"
     country: null, name: null, host: null, registered_on: null, peppol_certificate: null, checked_at: "" };
   const renderResult = (input: ComponentProps<typeof LookupResult>["result"]) =>
     renderToStaticMarkup(createElement(LookupResult, { result: input }));
-  assert.match(renderResult(result), /text-success-text.*Postman X/);
-  assert.match(renderResult({ ...result, registered: false, receives_invoices: false }), /text-destructive-text.*Not registered/);
+  assert.match(renderResult(result), /dark:text-green-300.*Postman X/);
+  assert.match(renderResult({ ...result, registered: false, receives_invoices: false }), /dark:text-red-300.*Not registered/);
   assert.match(renderResult({ ...result, registered: null, receives_invoices: null }), /text-muted-foreground/);
 });

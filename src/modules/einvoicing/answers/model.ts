@@ -77,13 +77,21 @@ export function resultText(entry: Entry, environment: ProviderEnvironment) {
     ? [tr("postman-test-only"), result].join(" · ") : result;
 }
 
+export function matchesDecision(approval: ProviderApproval, status: Status) {
+  return (approval === ProviderApproval.Approved && status === Status.Accepted)
+    || (approval === ProviderApproval.Rejected && status === Status.Rejected);
+}
+
 export function summaryText(summary: AnswerSummary, approval: ProviderApproval) {
   const entry = summary.latest;
   const decided = approval === ProviderApproval.Approved || approval === ProviderApproval.Rejected;
   const parts: string[] = [];
-  if (decided && (!entry || entry.delivery !== Delivery.Sent ||
-    entry.answer.status !== (approval === ProviderApproval.Approved ? Status.Accepted : Status.Rejected))) parts.push(tr(approvalLabels[approval]));
-  if (entry) parts.push(answerText(entry.answer), resultText(entry, summary.environment));
+  const same = entry && matchesDecision(approval, entry.answer.status);
+  if (decided && (!same || entry.delivery !== Delivery.Sent)) parts.push(tr(approvalLabels[approval]));
+  if (entry) {
+    if (!same || entry.delivery === Delivery.Sent) parts.push(answerText(entry.answer));
+    parts.push(resultText(entry, summary.environment));
+  }
   if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push(tr("postman-test-only"));
   if (summary.answer_by && entry?.delivery !== Delivery.Queued && entry?.delivery !== Delivery.Unknown) {
     parts.push(tr("postman-answer-by", { date: formatTemporal(summary.answer_by) }));

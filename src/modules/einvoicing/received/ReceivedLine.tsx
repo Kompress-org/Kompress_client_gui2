@@ -26,19 +26,19 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const attention = warnings.length > 0 || !item.settled || several || item.import_error;
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
-    <div className="relative col-span-full grid min-h-12 grid-cols-subgrid items-center gap-y-1 py-2 pr-9 @5xl:pr-0">
+    <div className="relative col-span-full grid min-h-12 min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 py-2 @5xl:grid-cols-subgrid">
       <div className="grid min-w-0">
-        <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
+        <bdi className="font-medium [overflow-wrap:anywhere]" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
         <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
       </div>
-      <bdi className="truncate" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
+      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @5xl:pr-0" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
       <span className="tabular-nums @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
-      <time dateTime={item.received_at} className="text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
+      <time dateTime={item.received_at} className="whitespace-nowrap text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
       <div className="grid min-w-0 justify-items-start gap-1 self-start">
         {review && <span className="text-xs text-muted-foreground">{tr("connect-review-ours")}</span>}
         {review}
       </div>
-      <div className="min-w-0 self-start">
+      <div className="min-w-0 self-start [overflow-wrap:anywhere]">
         {answers && <>
           <span className="block text-xs text-muted-foreground">{tr("postman-supplier-answer")}</span>
           <AnswerDialog profile={profile} item={item} mayAnswer={mayAnswer} update={update} />
@@ -64,7 +64,7 @@ export function ReceivedDetails({ profile, item, channel, children }: {
   profile: string; item: ReceivedDocument; channel?: Channel; children?: ReactNode;
 }) {
   const capabilities = channel?.capabilities ?? [];
-  return <div className="col-span-full grid gap-3 pb-3">
+  return <div className="col-span-full grid min-w-0 grid-cols-1 gap-3 pb-3 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
       {children}
       {item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&

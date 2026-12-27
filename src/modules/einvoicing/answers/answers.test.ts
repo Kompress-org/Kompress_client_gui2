@@ -50,6 +50,21 @@ test("confirmation and history distinguish the decision from dispatch", () => {
     assert.doesNotMatch(temporary, /does not offer a history/);
   }
   const preview = renderToStaticMarkup(createElement(Confirmation, { view, status: Status.Rejected, cancel() {}, send() {} }));
+  assert.match(preview, /Confirm “Reject”/);
+  assert.match(preview, />Send Reject<\/button>/);
+  const dispute = renderToStaticMarkup(createElement(Confirmation, {
+    view, status: Status.Disputed, cancel() {}, send() {},
+  }));
+  assert.match(dispute, /Confirm “Dispute”/);
+  assert.match(dispute, />Send Dispute<\/button>/);
+  const latest = { ...view.history[0], delivery: Delivery.Sandbox };
+  const identical = { ...view, decision: { ...view.decision, note: latest.answer.reason }, history: [latest] };
+  const history = renderToStaticMarkup(createElement(History, { view: identical }));
+  assert.equal(history.split(latest.answer.reason).length, 2);
+  assert.match(history, /whitespace-nowrap/);
+  const line = summaryText({ ...view.summary, environment: 1, latest, answer_by: "" }, 3);
+  assert.equal(line.split("Rejected").length, 2);
+  assert.ok(line.includes("Test only"));
   assert.match(preview, /cannot be taken back/);
   assert.match(preview, /also rejects/);
   assert.doesNotMatch(preview, /Partial payment/);

@@ -39,7 +39,7 @@ test("IBAN advice comes first and new warning codes keep their text in both view
         { kind: { ProviderWarning: { code: 3, severity: 1, unknown_code: "", message: "Sender" } } },
       ],
     })));
-    assert.equal(html.match(/text-destructive-text/g)?.length, 3);
+    assert.equal(html.match(/dark:text-red-200/g)?.length, 3);
     assert.ok(html.includes("Message from the digital postman"));
     assert.ok(html.indexOf("Check with the supplier before paying") < html.indexOf("new_code"));
     assert.match(html, /Please verify/);
@@ -52,6 +52,7 @@ test("rejection is advice before Allow", () => {
   const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
     profile: "global", warnings: [{ kind: { RejectedDocument: {} } }],
   })));
+  assert.match(html, /dark:text-amber-200/);
   assert.match(html, /This document was rejected. Review it before allowing it/);
   assert.doesNotMatch(html, /disabled=/);
 });

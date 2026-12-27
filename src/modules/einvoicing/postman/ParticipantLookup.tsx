@@ -14,10 +14,10 @@ type Participant = {
 };
 
 export function LookupResult({ result }: { result: Participant }) {
-  if (result.registered === false) return <p className="text-destructive-text">{tr("postman-not-registered")}</p>;
-  if (result.receives_invoices === false) return <p className="text-destructive-text">{tr("postman-cannot-receive")}</p>;
+  if (result.registered === false) return <p className="text-red-700 dark:text-red-300">{tr("postman-not-registered")}</p>;
+  if (result.receives_invoices === false) return <p className="text-red-700 dark:text-red-300">{tr("postman-cannot-receive")}</p>;
   if (result.receives_invoices !== true) return <p className="text-muted-foreground">{tr("postman-lookup-unknown")}</p>;
-  return <p className="text-success-text"><bdi>{result.access_point
+  return <p className="text-green-800 dark:text-green-300"><bdi>{result.access_point
     ? tr("postman-can-receive-via", { name: result.access_point }) : tr("postman-can-receive")}</bdi></p>;
 }
 

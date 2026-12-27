@@ -106,7 +106,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
     {busy && <LoadingStatus label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
-      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @5xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_max-content_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto_auto]">
+      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @5xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_max-content_minmax(0,1.4fr)_minmax(8.5rem,1.4fr)_auto_auto_auto]">
         {entries.map(item => {
           const channel = channels.find(entry => entry.name === item.channel);
           const source = item.record_id;

@@ -44,9 +44,10 @@ test("one receipt shows the supplier and warnings and keeps references under det
   const item = receipt();
   const html = render(item, true);
   for (const text of ["Northwind", "12.50 EUR", "INV-4", formatLocalDateTime(item.received_at, "date"),
-    "Open PDF", "Previous postman", "Answer by " + formatTemporal("2026-12-29"), "IBAN changed", "REF-4", "First invoice", "Invoice details and actions"]) {
+    "Open PDF", "Previous postman", "Answer by ", formatTemporal("2026-12-29"), "IBAN changed", "REF-4", "First invoice", "Invoice details and actions"]) {
     assert.ok(html.includes(text), text);
   }
+  assert.match(html, /Answer by <time class="whitespace-nowrap"/);
   assert.ok(html.indexOf("IBAN changed") < html.indexOf("REF-4"));
   assert.doesNotMatch(html, /No match|Pending at provider|9876|privateId|senderId|receiverId|urn:/);
   assert.doesNotMatch(render(item, false), /Answer to the supplier|Answer by|Answers|Accept|Dispute|Reject/);
