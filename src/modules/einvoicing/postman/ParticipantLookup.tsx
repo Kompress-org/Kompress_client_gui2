@@ -51,6 +51,7 @@ export function ParticipantLookup({ channel, record }: { channel?: Channel; reco
       {result.registered_on && <p>Registered on {formatTemporal(result.registered_on)}</p>}
       <Advanced>
         <span>Checked {formatLocalDateTime(result.checked_at)}</span>
+        <span>The directory can reuse results for an hour, or five minutes when it did not answer.</span>
         {result.peppol_certificate && <span>Certificate · {result.peppol_certificate}</span>}
         {result.host && <span>Host · {result.host}</span>}
       </Advanced>

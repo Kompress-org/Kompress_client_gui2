@@ -42,7 +42,16 @@ export async function beforeSending(channel: Channel): Promise<string> {
   if (!channel.capabilities?.includes(ProviderCapability.Credit)) return "";
   try {
     const page = await read(channel, Section.Credit);
-    return creditAdvice(page.entries[0]);
+    const account = page.entries[0];
+    const advice = creditAdvice(account);
+    if (advice || account?.low_credit != null || account?.exhausted != null) return advice;
+    if (channel.capabilities.includes(ProviderCapability.Notifications)) {
+      const latest = (await read(channel, Section.Notifications)).entries[0];
+      if (latest?.at && creditAdvice(latest)) {
+        return "Postman notice (" + formatLocalDateTime(latest.at) + ") · " + creditAdvice(latest);
+      }
+    }
+    return "";
   } catch (cause) { return translateError(cause); }
 }
 

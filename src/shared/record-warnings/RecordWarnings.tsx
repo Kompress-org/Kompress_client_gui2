@@ -40,7 +40,7 @@ export function RecordWarnings({ profile, warnings, compact }: { profile: string
       const notice = warning.kind?.ProviderWarning;
       if (notice) {
         const urgent = notice.code === Code.IbanChanged || notice.code === Code.SenderMismatch;
-        return <details key={index} open={!compact} className="min-w-0 text-sm [overflow-wrap:anywhere]">
+        return <details key={"notice-" + index} open={!compact} className="min-w-0 text-sm [overflow-wrap:anywhere]">
           <summary className={urgent ? "cursor-pointer font-semibold text-warning-text" : "cursor-pointer text-muted-foreground"}>
             {advisory(notice)}
           </summary>

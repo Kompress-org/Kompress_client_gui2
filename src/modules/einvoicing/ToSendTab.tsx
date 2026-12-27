@@ -197,6 +197,8 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId, channel]);
   const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Frozen);
+  const creditNotice = selected?.capabilities?.includes(ProviderCapability.Credit)
+    ? credit || refusalAdvice(deliveries.find(item => item.channel === channel)?.http_status) : "";
   const handedOver = deliveries.find(item => item.id === submitted);
   const { canSend, showProviderCheck, editableDraft } = checkActions(check, !!selected);
 
@@ -267,9 +269,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
       {tr("postman-connect-first")}
     </Button> : <section className="grid min-w-0 grid-cols-1 gap-2">
       <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
-      {selected.capabilities?.includes(ProviderCapability.Credit) && (credit ||
-        refusalAdvice(deliveries.find(item => item.channel === channel)?.http_status)) &&
-        <FeedbackAlert tone="warning">{credit || refusalAdvice(deliveries.find(item => item.channel === channel)?.http_status)}</FeedbackAlert>}
+      {creditNotice && <FeedbackAlert tone="warning">{creditNotice}</FeedbackAlert>}
       <div className="flex flex-wrap items-end gap-3">
         <PostmanName name={channel} channel={selected} />
         <label className="grid min-w-0 max-w-36 gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
