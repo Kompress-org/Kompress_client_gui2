@@ -45,6 +45,7 @@ toml = "1"
 toml_edit = "0.25"
 jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phonenumber = "0.3"
+prost = "0.14.4"
 iban_validate = "5"
 email_address = "0.2"
 card-validate = "2"

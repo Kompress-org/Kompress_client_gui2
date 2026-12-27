@@ -4940,9 +4940,10 @@ posting-template-issue-incomplete = Fill in the account of every line and the ra
 modules-xml = XML
 einvoicing-title = E-invoicing
 einvoicing-presets = Ready-made setups
+einvoicing-sk-title = Slovak eFaktúra
+einvoicing-sk-description = Set up sending and receiving electronic invoices in Slovakia.
 einvoicing-preset-apply = Apply
-einvoicing-preset-applied = { $name } was applied to the profile.
-einvoicing-preset-blocked = The setup cannot be applied: { $actions }
+einvoicing-preset-blocked = Review the existing tables and mappings before applying this setup.
 einvoicing-channels = Channels
 einvoicing-channel-add = Add channel
 einvoicing-channel-edit = Edit
@@ -4984,7 +4985,7 @@ einvoicing-provider-omitted = { $count ->
     [one] This list omits { $count } finding from your digital postman.
    *[other] This list omits { $count } findings from your digital postman.
 }
-einvoicing-export-xml = XML export uses the current record data.
+einvoicing-export-xml = Export XML
 einvoicing-deliveries = Deliveries
 einvoicing-no-deliveries = Nothing sent yet.
 einvoicing-accepted = Accepted by provider
@@ -5006,21 +5007,23 @@ delivery-confirm-not-accepted = Provider confirmed no acceptance
 delivery-provider-id = Provider document ID
 delivery-evidence = Evidence or support reference
 delivery-confirm = Save verified outcome
-einvoicing-provider = Access point
+einvoicing-provider = Provider
 einvoicing-provider-docs = Documentation
-einvoicing-credential-keep = saved; leave empty to keep
-einvoicing-participant = Your Peppol ID (e.g. 0245:2020123456)
+einvoicing-credential-keep = Leave blank to keep the saved value
+einvoicing-participant = Peppol ID
 einvoicing-test = Test connection
-einvoicing-test-ok = Signed in; the token lasts { $seconds } s.
-einvoicing-test-inbox = Signed in and read the inbox; the token lasts { $seconds } s.
+einvoicing-test-ok = Signed in for { $seconds } seconds.
+einvoicing-test-inbox = Inbox access confirmed. Signed in for { $seconds } seconds.
 einvoicing-received = Received documents
 einvoicing-receive = Receive now
-einvoicing-received-count = { $count } new documents received.
+einvoicing-received-count = { $count ->
+    [one] One new document received.
+   *[other] { $count } new documents received.
+}
 einvoicing-receive-failed = { $id } stays waiting at the access point: { $error }
 einvoicing-no-received = Nothing received yet.
 einvoicing-new-credit = New credit note
 einvoicing-new-correction = New correction
-einvoicing-correct-invoice = To correct an issued invoice, use type 384 in einvoices. Give it a new number and issue date and link the original in einvoice_references.
 inbox-import-again = Import again
 inbox-no-match = No match for { $field }.
 inbox-many-matches = Several matches for { $field }.

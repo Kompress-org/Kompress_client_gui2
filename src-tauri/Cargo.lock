@@ -922,6 +922,7 @@ dependencies = [
  "lzma-rust2",
  "nucleo",
  "phonenumber",
+ "prost",
  "regex",
  "rxing",
  "serde",

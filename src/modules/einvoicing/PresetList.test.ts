@@ -4,7 +4,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../shared/test/loadSource.ts";
 
-const { PresetList } = loadSource("modules/einvoicing/PresetList.tsx") as typeof import("./PresetList");
+const { PresetList, setupApplied } = loadSource("modules/einvoicing/PresetList.tsx") as typeof import("./PresetList");
 const { translate } = loadSource("i18n") as typeof import("../../i18n");
 const invoice = { name: "Sales", mapping: "Invoice XML", format: "Billing" };
 const credit = { name: "Credits", mapping: "Credit XML", format: "Credit note" };
@@ -47,4 +47,15 @@ test("partial and unrelated channels keep presets available", () => {
     assert.ok(render({ presets, channels }).includes(presets[0].name));
   }
   assert.equal(render({ presets, channels: [invoice, credit] }), "");
+});
+
+test("To send and Received stay closed until the complete setup is applied", () => {
+  const available = [preset("Combined", [invoice, credit])];
+  assert.ok(!setupApplied([], [invoice]));
+  assert.ok(!setupApplied(available, []));
+  assert.ok(!setupApplied(available, [invoice]));
+  assert.ok(!setupApplied(available, [invoice, { ...credit, mapping: "Other" }]));
+  const configured = { ...invoice, endpoint: "https://example.invalid", disabled: true };
+  assert.ok(setupApplied(available, [configured, credit]));
+  assert.ok(!setupApplied(available, [credit]));
 });

@@ -7,6 +7,7 @@ import { defaultFilter } from "cmdk";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { moduleNavItems } from "@/app/moduleNav";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
@@ -144,6 +145,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const permissions = useAuth((state) => state.permissions);
   const ws = useWorkspace();
   const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
   const activeBuffer = ws.activeRecordBufferKey;
   const role = useAuth((state) => state.role);
   const selectedProfile = ws.selectedProfile;
@@ -220,7 +222,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-settings"), to: "/settings", icon: Settings },
   ];
 
+  const sharedPages = (section: "data" | "management") => moduleNavItems(section, tree, selectedProfile)
+    .filter(item => item.sharedProfile).map(item => ({ ...item, label: tr(item.labelKey) }));
   const data: Entry[] = [
+    ...sharedPages("data"),
     { label: tr("nav-accounting"), to: "/accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
     { label: tr("msg-import-csv"), to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
     { label: tr("msg-export-csv"), to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
@@ -228,6 +233,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   ];
 
   const manage: Entry[] = [
+    ...sharedPages("management"),
     { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: (p) => role === "superadmin" || canOpenPermissions(p) },
     { label: tr("nav-document-templates"), to: "/documents?section=templates", icon: FileText, needPerm: (p) => canManage(p, STRUCT_TABLE) },
@@ -244,8 +250,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
 
   const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(permissions));
 
-  const dataVisible = useMemo(() => filtered(data), [permissions]);
-  const manageVisible = useMemo(() => filtered(manage), [permissions, role]);
+  const dataVisible = filtered(data);
+  const manageVisible = filtered(manage);
 
   const go = async (to: string) => {
     const stayingOnRecords = location.pathname === "/record" && (to === "/record" || to === "/record?search=1");

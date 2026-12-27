@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { SavedChannel } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
@@ -70,7 +71,7 @@ export const einvoicingApi = {
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
   einvoicingChannels: (profile_name: string) => invoke<{ channels: Channel[] }>("einvoicing_list_channels", { payload: { profile_name } }).then(r => r.channels),
   /** Header and credential values left empty keep the stored secret. */
-  einvoicingPutChannel: (channel: Channel) => invoke<Channel>("einvoicing_put_channel", { payload: { channel } }),
+  einvoicingPutChannel: (channel: Channel, connect: boolean) => invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, connect }),
   einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>

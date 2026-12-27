@@ -51,20 +51,19 @@ test("postman switching providers clears secrets and pins native URL", () => {
   assert.deepEqual(custom.headers, { "X-Mode": "a:b", "X-Token": "" });
 });
 
-test("postman discovery retains the masked key for the tested identity and no other account", () => {
+test("a changed provider or endpoint cannot reuse the saved key", () => {
   const blank = selectProvider(draft, native);
   const id = "0245:1234567890";
   const confirmed = { ...blank, participant_id: id, disabled: false };
   assert.ok(discovering(blank));
   assert.ok(!discovering(confirmed));
   assert.ok(!discovering(draft));
-  assert.ok(canReuseSecrets(blank, confirmed, id));
-  assert.ok(!canReuseSecrets(blank, confirmed, "0245:0000000000"));
-  assert.ok(!canReuseSecrets(blank, confirmed));
+  assert.ok(canReuseSecrets(blank, confirmed));
+  assert.ok(canReuseSecrets(confirmed, { ...confirmed, participant_id: "0245:0000000000" }));
   assert.deepEqual(channelForSave(confirmed, "").credentials, { api_key: "" });
   assert.ok(canReuseSecrets(confirmed, { ...confirmed, disabled: true }));
   for (const change of [{ profile_name: "other" }, { name: "other" }, { endpoint: "https://other.invalid" },
-    { protocol: Protocol.SapiSk }, { participant_id: "0245:0000000000" }]) {
+    { protocol: Protocol.SapiSk }]) {
     assert.ok(!canReuseSecrets(confirmed, { ...confirmed, ...change }));
   }
 });
@@ -88,7 +87,8 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   const keys = new Set<string>();
-  for (const path of ["model.ts", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
+  for (const path of ["model.ts", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
+    "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
     "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);

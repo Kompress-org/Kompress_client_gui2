@@ -4,6 +4,7 @@ pub mod local_validation;
 pub mod postman;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
+use prost::Message;
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
@@ -56,19 +57,32 @@ pub async fn einvoicing_list_channels(
         .into_inner())
 }
 
+#[derive(serde::Serialize)]
+pub struct SavedChannel {
+    channel: api::Channel,
+    result: Option<api::TestChannelResponse>,
+}
+
 #[tauri::command]
 pub async fn einvoicing_put_channel(
     state: State<'_, AppState>,
     payload: api::PutChannelRequest,
-) -> Result<api::Channel, String> {
+    connect: bool,
+) -> Result<SavedChannel, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
-        .put_channel(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    if connect {
+        request.metadata_mut().insert("kompress-test-channel", tonic::metadata::MetadataValue::from_static("1"));
+    }
+    let response = service.put_channel(request).await.map_err(command_error)?;
+    let result = response.metadata().get_bin("kompress-channel-test-bin")
+        .map(|value| {
+            let bytes = value.to_bytes().map_err(command_error)?;
+            api::TestChannelResponse::decode(bytes).map_err(command_error)
+        })
+        .transpose()?;
+    Ok(SavedChannel { channel: response.into_inner(), result })
 }
 
 #[tauri::command]

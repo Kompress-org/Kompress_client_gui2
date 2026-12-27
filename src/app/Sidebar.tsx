@@ -11,9 +11,9 @@ import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
 import { authApi } from "@/auth/api";
 import type { Availability } from "@/shared/api/transport";
-import { useEnabledModules, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useModuleTree, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
-import { allModuleNavItems, type NavItem } from "@/app/moduleNav";
+import { moduleNavItems, type NavItem } from "@/app/moduleNav";
 import { setGuideNavigation, type GuideNavItem } from "@/app/guideContext";
 import { HiddenChip, type HiddenEntry } from "@/shared/layout/HiddenChip";
 import { moduleScope } from "@/modules/shared/modules";
@@ -535,7 +535,7 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const { t } = useTranslation();
 
   const customEshopAvailable = useCustomEshopAvailability();
-  const enabledModules = useEnabledModules(ws.selectedProfile);
+  const tree = useModuleTree(ws.selectedProfile);
   const qrEnabledTables = useQrEnabledTables(ws.selectedProfile);
   const visibleTools = useMemo(
     () => tools.filter((item) => item.to !== "/qr-scan" || qrEnabledTables.length > 0),
@@ -547,16 +547,15 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const candidates = useMemo(() => {
     const permitted = (item: NavItem) => !item.needPerm || (item.to === "/permissions" && auth.role === "superadmin") || item.needPerm(auth.permissions);
     const entry = (section: "data" | "management", item: NavItem, moduleEnabled: boolean | null) => ({ section, item, facts: { permitted: permitted(item), moduleEnabled } satisfies NavFacts });
-    const modules = (section: "data" | "management") => allModuleNavItems(section)
-      .filter((item) => enabledModules.includes(item.module) || !!offeredModules?.includes(item.module))
-      .map((item) => entry(section, item, enabledModules.includes(item.module)));
+    const modules = (section: "data" | "management") => moduleNavItems(section, tree, ws.selectedProfile, offeredModules)
+      .map((item) => entry(section, item, item.enabled));
     return [
       ...modules("data"),
       ...accountantTools.map((item) => entry("data", item, null)),
       ...admin.filter((item) => !item.superadmin || auth.role === "superadmin").map((item) => entry("management", item, null)),
       ...modules("management"),
     ].filter((candidate) => candidate.item.to !== "/eshop" || customEshopAvailable);
-  }, [auth.permissions, auth.role, customEshopAvailable, enabledModules, offeredModules]);
+  }, [auth.permissions, auth.role, customEshopAvailable, tree, ws.selectedProfile, offeredModules]);
   // Keyed by route, so entries keep their place while a changed fact is being decided.
   const [availability, setAvailability] = useState<ReadonlyMap<string, Availability>>(new Map());
   useEffect(() => {

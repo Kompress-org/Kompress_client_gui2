@@ -1,8 +1,10 @@
 import { Archive, ArrowLeftRight, BookOpenCheck, Send, TableProperties, Tags } from "lucide-react";
 import { canManage, canOpenAccounting, canReadExchangeRates, STRUCT_PROFILE } from "@/auth/authz";
+import { workspaceSharedProfile, type ProfileTree } from "@/workspace/workspaceCache";
 import {
   ACCOUNTING_MODULE,
   BANK_RECONCILIATION_MODULE,
+  enabledModulesInTree,
   EXCHANGE_RATES_MODULE,
   INVENTORY_VALUATION_MODULE,
   POSTING_TEMPLATES_MODULE,
@@ -21,14 +23,13 @@ export type NavItem = {
   needPerm?: (perms: { object: string; action: string }[]) => boolean;
 };
 
-type ModuleNavItem = NavItem & { module: string; section: "data" | "management" };
+type ModuleNavItem = NavItem & { module: string; section: "data" | "management"; sharedProfile?: boolean };
 
-// Menu entries owned by modules. An entry here is shown only for a profile that
-// has its module enabled; a new module's page gets its menu entry here.
+// Shared pages use the workspace's shared modules without changing the selected profile.
 const moduleNav: ModuleNavItem[] = [
   { module: "eshop", section: "data", to: "/eshop", labelKey: "eshop-title", icon: Tags },
   { module: "sales", section: "data", to: "/sales", labelKey: "sales-title", icon: Tags },
-  { module: "einvoicing", section: "data", to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
+  { module: "einvoicing", sharedProfile: true, section: "data", to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
   { module: "connect_tables", section: "data", to: "/connect-tables", labelKey: "connect-title", icon: ArrowLeftRight },
   { module: "legal_archive", section: "data", to: "/legal-archive", labelKey: "legal-archive-title", icon: Archive },
   { module: ACCOUNTING_MODULE, section: "data", to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
@@ -39,7 +40,16 @@ const moduleNav: ModuleNavItem[] = [
   { module: EXCHANGE_RATES_MODULE, section: "management", to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
 ];
 
-/** Every module's entry for a section, enabled or not. */
-export function allModuleNavItems(section: ModuleNavItem["section"]): ModuleNavItem[] {
-  return moduleNav.filter((item) => item.section === section);
+const sharedPages = new Set(moduleNav.filter(item => item.sharedProfile).map(item => item.to));
+
+export function modulePageProfile(path: string, tree: ProfileTree | undefined, selected: string) {
+  return sharedPages.has(path) ? workspaceSharedProfile(tree) : selected;
+}
+
+export function moduleNavItems(section: ModuleNavItem["section"], tree: ProfileTree | undefined, selected: string, offered?: string[]) {
+  return moduleNav.filter(item => item.section === section).flatMap(item => {
+    const profile = modulePageProfile(item.to, tree, selected);
+    const enabled = !!tree && !!profile && enabledModulesInTree(tree, profile).includes(item.module);
+    return enabled || offered?.includes(item.module) ? [{ ...item, enabled }] : [];
+  });
 }

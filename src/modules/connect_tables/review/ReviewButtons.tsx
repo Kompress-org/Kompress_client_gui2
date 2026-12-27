@@ -1,13 +1,16 @@
 import { ArrowLeftRight } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { useWorkspace } from "@/workspace/store";
-import { useEnabledModules } from "@/workspace/useModuleConfiguration";
+import { useModuleTree } from "@/workspace/useModuleConfiguration";
+import { workspaceSharedProfile } from "@/workspace/workspaceCache";
+import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useConnections } from "./useConnections";
 
 export function useReviewNames(sourceProfile: string, table: string, active: boolean) {
   const year = useWorkspace(state => state.selectedProfile);
-  const enabled = useEnabledModules(year).includes("connect_tables");
-  const global = sourceProfile === "global";
+  const tree = useModuleTree(year);
+  const enabled = tree && enabledModulesInTree(tree, year).includes("connect_tables");
+  const global = sourceProfile === workspaceSharedProfile(tree);
   const { connections } = useConnections(active && enabled && (global || sourceProfile === year) ? year : "");
   return connections?.filter(({ source }) => source.global === global && source.name === table)
     .map(connection => connection.name) ?? [];

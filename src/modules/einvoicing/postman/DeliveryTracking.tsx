@@ -43,19 +43,19 @@ export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
   profile: string; delivery: Delivery; open: boolean; toggle: () => void;
 }) {
   const { tracking } = delivery;
-  if (!delivery.tracking && !delivery.provider_document_id) return null;
+  const evidence = delivery.protocol === Protocol.Ipostar && (!!tracking || !!delivery.provider_document_id);
+  if (!evidence && !delivery.http_status) return null;
   return <div className="grid min-w-0 basis-full gap-2">
-    <div className="flex flex-wrap items-center gap-2">
-      {tracking && <TransferSummary status={tracking} />}
-      <Button variant="outline" size="sm" aria-expanded={open} onClick={toggle}>
-        <ChevronDown className={open ? "rotate-180" : ""} />{tr("postman-detail")}
-      </Button>
-    </div>
+    <Button className="justify-self-start" variant="outline" size="sm" aria-expanded={open} onClick={toggle}>
+      <ChevronDown className={open ? "rotate-180" : ""} />{tr("postman-detail")}
+    </Button>
     {open && <div className="grid min-w-0 gap-2 border-t pt-2">
-      <p className="text-muted-foreground">{tr("postman-scope")}</p>
+      {!!delivery.http_status && <span>HTTP {delivery.http_status}</span>}
+      {tracking && <TransferSummary status={tracking} />}
+      {evidence && <p className="text-muted-foreground">{tr("postman-scope")}</p>}
       {tracking && tracking.receipt_received !== null &&
         <p>{tr(tracking.receipt_received ? "postman-as4-received" : "postman-as4-missing")}</p>}
-      <StoredEvidence key={tracking?.synced_at} profile={profile} id={delivery.id} />
+      {evidence && <StoredEvidence key={tracking?.synced_at} profile={profile} id={delivery.id} />}
     </div>}
   </div>;
 }

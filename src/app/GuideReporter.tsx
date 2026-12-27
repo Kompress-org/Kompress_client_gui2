@@ -6,6 +6,8 @@ import { guideNavigation, guideScreen, subscribeGuideNavigation, subscribeGuideS
 import { guideSurface, subscribeGuideSurface, type GuideSurface } from "@/shared/keybindings/keybindings";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { modulePageProfile } from "@/app/moduleNav";
 import { useAiHelper } from "@/ai_helper/store";
 
 /** Rapid focus and key changes collapse into one report of the latest state. */
@@ -18,15 +20,16 @@ function Reporter() {
   const authenticated = useAuth((state) => state.authenticated);
   const aiDrawerOpen = useAiHelper((state) => state.open);
   const onRecordPage = pathname === "/record";
+  const tree = useWorkspaceResource(useWorkspaceSession()?.profileTree);
   // A record buffer keeps its own profile, which switching buffers does not select.
   const profile = useWorkspace((state) => {
     const buffer = onRecordPage ? state.recordBuffers.find((item) => item.key === state.activeRecordBufferKey) : undefined;
-    return buffer?.profile ?? state.selectedProfile;
+    return buffer?.profile ?? modulePageProfile(pathname, tree, state.selectedProfile);
   });
   const table = useWorkspace((state) => {
     const buffer = onRecordPage ? state.recordBuffers.find((item) => item.key === state.activeRecordBufferKey) : undefined;
     if (buffer) return buffer.table;
-    return state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : "";
+    return state.selectedProfileForTable === profile ? state.selectedTable : "";
   });
   const keyboard = useSyncExternalStore(subscribeGuideSurface, guideSurface);
   const navigation = useSyncExternalStore(subscribeGuideNavigation, guideNavigation);
