@@ -5,7 +5,7 @@ import { isCompanyTable } from "@/records/lib/companies";
 import { linkSelectedValue } from "@/records/lib/linkSuggestions";
 import type { FilterSlot } from "@/records/lib/recordEditorHelpers";
 import type { FieldDefinition } from "@/records/lib/state";
-import { Input } from "@/shared/ui/input";
+import { WrappingInput } from "@/shared/ui/wrapping-input";
 
 export type RecordFilterFieldsProps = {
   profile: string;
@@ -58,12 +58,13 @@ export function RecordFilterFields({
             }}
           >
             <div ref={index === filterActive ? activeLabelRef : undefined} className="record-field-label">
-              <span className="min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
+              <span className="record-field-name min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
             </div>
             <div className="record-field-value">
               {filterEditing && index === filterActive && !field.childReference && field.isLink && field.linkTargetTable && !isCompanyTable(field.linkTargetTable) ? (
                 <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                   <RecordLinkInput
+                    wrapText
                     profile={profile}
                     targetTable={field.linkTargetTable}
                     displayColumns={field.linkDisplayColumns ?? []}
@@ -79,16 +80,15 @@ export function RecordFilterFields({
                 </div>
               ) : filterEditing && index === filterActive ? (
                 <div data-record-field-editor>
-                  <Input
-                    type="text"
+                  <WrappingInput
                     autoFocus
                     disabled={busy}
                     value={slot.field.value}
                     placeholder={field.originalDisplayName}
-                    className="h-7 text-sm md:text-sm"
+                    className="text-sm"
                     enterKeyHint="search"
                     autoComplete="off"
-                    onChange={(event) => onUpdateSlot(slot, event.target.value)}
+                    onValueChange={(text) => onUpdateSlot(slot, text)}
                   />
                 </div>
               ) : (

@@ -474,8 +474,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const pendingCarryRef = useRef<InitialCarry | undefined>(undefined);
   const handledRequestRef = useRef(0);
   const pendingFieldEditorRef = useRef<number | null>(null);
-  // A phone field opens as a textarea or an input and keeps it while typed in, so growing past
-  // the long-text length never swaps the element (and the keyboard) out from under the user.
+  // Keep the meaning of Enter stable if a phone value grows past the long-text threshold.
   const multilineEditorRef = useRef<{ index: number; multiline: boolean } | null>(null);
   // Tracks a field opened by tapping its row on mobile so Select/CatalogReference dropdowns open in one tap.
   const openedByTapRef = useRef<number | null>(null);

@@ -1,6 +1,6 @@
 import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
@@ -11,7 +11,7 @@ import {
 } from "@/records/lib/accountNumberInput";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/records/lib/accountSuggestions";
 import { keepInputFocusOnTouch, nextPickerIndex } from "@/records/lib/pickerNavigation";
-import { Input } from "@/shared/ui/input";
+import { PickerInput } from "@/records/components/PickerInput";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 
 export function AccountNumberInput({
@@ -22,6 +22,7 @@ export function AccountNumberInput({
   autoFocus,
   problem,
   id,
+  wrapText,
 }: {
   profile: string;
   value: string;
@@ -30,6 +31,7 @@ export function AccountNumberInput({
   autoFocus?: boolean;
   problem?: ReactNode;
   id?: string;
+  wrapText?: boolean;
 }) {
   const [listId, setListId] = useState<string>();
   const [focused, setFocused] = useState(false);
@@ -41,7 +43,8 @@ export function AccountNumberInput({
   const requestSequence = useRef(0);
   const normalizationSequence = useRef(0);
   const typed = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const setInput = useCallback((element: HTMLInputElement | HTMLTextAreaElement | null) => { inputRef.current = element; }, []);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   const [draft, setDraft] = useState<string | null>(null);
@@ -101,7 +104,7 @@ export function AccountNumberInput({
     setHighlighted(null);
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(event: React.KeyboardEvent) {
     const action = listAction(event, "picker");
     if (action === "exit") {
       typed.current = false;
@@ -135,17 +138,16 @@ export function AccountNumberInput({
   return (
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
-        <Input
-          ref={inputRef}
+        <PickerInput
+          ref={setInput}
+          wrapText={wrapText}
           id={id}
-          type="text"
           value={displayValue}
-          onChange={(event) => {
+          onValueChange={(rawInput, selectionStart) => {
             typed.current = true;
             setHighlighted(null);
             setDismissed(false);
-            const rawInput = event.target.value;
-            const next = editAccountNumberDraft(displayValue, rawInput, event.target.selectionStart);
+            const next = editAccountNumberDraft(displayValue, rawInput, selectionStart);
             setDraft(next.display);
             if (next.display !== rawInput && next.caret !== null) {
               setCaretRequest((previous) => ({ pos: next.caret!, seq: (previous?.seq ?? 0) + 1 }));
@@ -172,7 +174,6 @@ export function AccountNumberInput({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="h-8 min-w-0 flex-1 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
           autoFocus={autoFocus}
           // Account numbers (`311`, `311/100`) and account names are typed as written: the keyboard must not rewrite them.
           autoCapitalize="none"

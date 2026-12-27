@@ -42,7 +42,6 @@ import { Input } from "@/shared/ui/input";
 import { MiddleEllipsis } from "@/shared/ui/middle-ellipsis";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
-import { Textarea } from "@/shared/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { WrappingInput } from "@/shared/ui/wrapping-input";
 
@@ -182,6 +181,7 @@ export function RecordFormFields({
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
+            const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const rawText = !f.def.isLink && !f.def.isAccountNumber && !f.def.catalogReference && !f.isBoolean
               && !temporalInputType(f.def.dataType) && f.linkDisplay === undefined && !form.companyQueries?.[f.def.dataKey]
@@ -209,10 +209,9 @@ export function RecordFormFields({
                 : undefined;
             const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
-            // Phones show every value on one line and the focused field in full (desktop is meant to follow).
             // Amounts and dates are never cut, since a hidden digit reads as a different value. They wrap instead.
             const numberValue = isNumberDataType(f.def.dataType);
-            const neverCut = numberValue || semanticKindFor(f.def.dataType).startsWith("jiff-");
+            const neverCut = !f.def.isLink && (numberValue || semanticKindFor(f.def.dataType).startsWith("jiff-"));
             const middleCut = isPhone && !isFieldActive && !neverCut && f.value !== "" && f.linkDisplay === undefined
               && !f.def.isAccountNumber && !form.companyQueries?.[f.def.dataKey];
 
@@ -347,7 +346,7 @@ export function RecordFormFields({
                 </div>
 
                 <div className="record-field-value">
-                  {fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
+                  {editingField && f.def.catalogReference ? (
                     <div data-record-field-editor>
                       <CatalogReferenceInput
                         value={f.value}
@@ -361,7 +360,7 @@ export function RecordFormFields({
                         defaultOpen={(isPhone || touch) && openedByTapRef.current === f.index}
                       />
                     </div>
-                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
+                  ) : editingField && revaluationChoices[f.def.dataType] ? (
                     <Select
                       value={`choice:${f.value}`}
                       defaultOpen={(isPhone || touch) && openedByTapRef.current === f.index}
@@ -384,7 +383,7 @@ export function RecordFormFields({
                         ))}
                       </SelectContent>
                     </Select>
-                  ) : choices && (posting || (fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked)) ? (
+                  ) : choices && (posting || editingField) ? (
                     <Select
                       value={`choice:${f.value}`}
                       disabled={!!posting && busy}
@@ -404,9 +403,10 @@ export function RecordFormFields({
                         {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
                       </SelectContent>
                     </Select>
-                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isAccountNumber ? (
+                  ) : editingField && f.def.isAccountNumber ? (
                     <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                       <AccountNumberInput
+                        wrapText
                         profile={profile}
                         value={f.value}
                         onChange={(value) => onUpdateField(f.def.dataKey, value)}
@@ -415,7 +415,7 @@ export function RecordFormFields({
                         problem={problem}
                       />
                     </div>
-                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                  ) : editingField && f.def.isLink ? (
                     <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                       {isCompanyTable(f.def.linkTargetTable) ? (
                         <CompanyInput
@@ -432,6 +432,7 @@ export function RecordFormFields({
                         />
                       ) : (
                         <RecordLinkInput
+                          wrapText
                           profile={profile}
                           targetTable={f.def.linkTargetTable!}
                           displayColumns={f.def.linkDisplayColumns ?? []}
@@ -460,7 +461,7 @@ export function RecordFormFields({
                         </Button>
                       )}
                     </div>
-                  ) : fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                  ) : editingField && !f.isBoolean ? (
                     <div className="space-y-1.5" data-record-field-editor>
                       {(isPhone || touch) && temporalInputType(f.def.dataType) === "date" ? (
                         <DatePicker
@@ -474,19 +475,11 @@ export function RecordFormFields({
                           inputClassName="h-7 text-sm md:text-sm"
                           inputProps={{ ...mobileInputProps(f.def), autoFocus: isFieldActive }}
                         />
-                      ) : multilineEditor(f) ? (
-                        <Textarea
-                          value={f.value}
-                          onChange={(e) => onUpdateField(f.def.dataKey, e.target.value)}
-                          placeholder={f.def.originalDisplayName}
-                          rows={3}
-                          className="max-h-[40dvh] text-sm md:text-sm"
-                          autoFocus={isFieldActive}
-                        />
-                      ) : isPhone && !neverCut && !f.def.dataType.toLowerCase().includes("password") ? (
-                        // Wraps instead of scrolling sideways, so the focused field shows its whole value while typing.
+                      ) : !temporalInputType(f.def.dataType) && !f.def.dataType.toLowerCase().includes("password") ? (
                         <WrappingInput
-                          {...mobileInputProps(f.def)}
+                          {...(isPhone || touch ? mobileInputProps(f.def) : {})}
+                          multiline={multilineEditor(f)}
+                          className="text-sm"
                           value={f.value}
                           onValueChange={(value) => onUpdateField(f.def.dataKey, value)}
                           placeholder={f.def.originalDisplayName}
@@ -503,18 +496,16 @@ export function RecordFormFields({
                           }}
                           placeholder={f.def.originalDisplayName}
                           className="h-7 text-sm md:text-sm"
-                          type={temporalInputType(f.def.dataType) ?? (f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
-                            ? "text"
-                            : f.def.dataType.toLowerCase().includes("password") ? "password" : "text")}
+                          type={temporalInputType(f.def.dataType) ?? "password"}
                           autoFocus={isFieldActive}
                         />
                       )}
                     </div>
-                  ) : (inlinePhoneBoolean || (fieldEditing === f.index && editing && !viewingSavedVersion && !f.def.isComputed && !f.filterLocked && f.isBoolean)) ? (
-                    <div className={`flex gap-1.5 ${inlinePhoneBoolean ? "record-phone-bool-group" : ""}`} data-record-field-editor={fieldEditing === f.index && editing ? "" : undefined}>
+                  ) : (inlinePhoneBoolean || (editingField && f.isBoolean)) ? (
+                    <div className={`flex gap-1.5 ${inlinePhoneBoolean ? "record-phone-bool-group" : ""}`} data-record-field-editor={editingField ? "" : undefined}>
                       <Button
                         type="button"
-                        autoFocus={!isPhone && fieldEditing === f.index && editing && f.value !== "false"}
+                        autoFocus={!isPhone && editingField && f.value !== "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
                         variant={f.value === "true" ? "default" : "outline"}
@@ -529,7 +520,7 @@ export function RecordFormFields({
                       </Button>
                       <Button
                         type="button"
-                        autoFocus={!isPhone && fieldEditing === f.index && editing && f.value === "false"}
+                        autoFocus={!isPhone && editingField && f.value === "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
                         variant={f.value === "false" ? "default" : "outline"}
@@ -570,9 +561,9 @@ export function RecordFormFields({
                             event.stopPropagation();
                             onGoToDefinition(f);
                           }}
-                          className="inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-secondary px-2 text-sm text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                          className="record-field-link inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-secondary px-2 text-left text-sm text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
                         >
-                          <span className="min-w-0 truncate">
+                          <span className="record-field-text min-w-0 truncate">
                             {form.companyQueries?.[f.def.dataKey] || f.linkDisplay || (f.value === "" && f.displayValue === "—" ? tr("gui-open") : f.displayValue)}
                           </span>
                           <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
@@ -603,7 +594,7 @@ export function RecordFormFields({
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
                         className="record-field-text min-w-0 flex-1 truncate text-sm"
-                        data-never-cut={(isPhone && neverCut) || undefined}
+                        data-never-cut={neverCut || undefined}
                         title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                       >
                         {middleCut ? <MiddleEllipsis text={f.displayValue} /> : canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}

@@ -2,7 +2,7 @@ import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
-import { Input } from "@/shared/ui/input";
+import { WrappingInput } from "@/shared/ui/wrapping-input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
@@ -117,7 +117,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   }
 
   return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild><div className="min-w-0 flex-1">
-    <Input
+    <WrappingInput
       data-company-input
       autoFocus
       value={query ?? selectedDisplay}
@@ -125,7 +125,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       // record's keys still move between fields and leave edit mode.
       readOnly={blocked}
       placeholder={placeholder}
-      className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-[max(1rem,16px)]"
+      className="text-sm"
       enterKeyHint="search"
       autoComplete="off"
       autoCorrect="off"
@@ -138,12 +138,12 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       aria-activedescendant={open && suggestions[current] ? `${listId}-${current}` : undefined}
       onFocus={() => setOpen(true)}
       onClick={() => setOpen(true)}
-      onChange={(event) => {
+      onValueChange={(text) => {
         sequence.current += 1;
         setHighlighted(-1);
         setVerifying(false);
         setOpen(true);
-        onQuery(event.target.value);
+        onQuery(text);
       }}
       onKeyDown={(event) => {
         const action = listAction(event, "picker");

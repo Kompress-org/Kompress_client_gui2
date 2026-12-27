@@ -504,6 +504,7 @@ html {
 .record-fields-scroll {
   flex: 1 1 0;
   min-width: 0;
+  container-type: inline-size;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.125rem 0.5rem 3.5rem;
@@ -511,7 +512,7 @@ html {
 
 .record-fields {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
 }
 
 .record-field-row {
@@ -692,10 +693,37 @@ html {
   color: var(--warning-text);
 }
 
+/* Keep the active value readable in both modes. Amounts and dates always show every digit. */
+.record-field-text[data-never-cut],
+.record-field-row[data-active] :is(.record-field-text, .record-field-name) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.record-field-row[data-active] .record-field-label {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  padding-top: 0.125rem;
+}
+
+.record-field-row[data-active] :is(.record-field-link, button[role="combobox"]) {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 .record-field-text,
+.record-field-value [data-slot="wrapping-input-frame"],
 .record-field-value input[data-slot="input"] {
   color: var(--foreground);
   caret-color: var(--foreground);
+}
+
+.record-field-link .record-field-text {
+  color: inherit;
 }
 
 .record-field-value input[data-slot="input"] {
