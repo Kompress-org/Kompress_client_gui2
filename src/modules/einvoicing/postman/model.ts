@@ -106,10 +106,9 @@ export function sameParticipant(a: string, b: string) {
   return lower(a) === lower(b);
 }
 
-export function canReuseSecrets(saved: Channel, draft: Channel, discoveredId?: string) {
+export function canReuseSecrets(saved: Channel, draft: Channel) {
   return saved.profile_name === draft.profile_name && saved.name === draft.name && saved.protocol === draft.protocol
-    && saved.endpoint === draft.endpoint && (draft.protocol !== Protocol.Ipostar || sameParticipant(saved.participant_id, draft.participant_id)
-      || (discovering(saved) && !!discoveredId && sameParticipant(draft.participant_id, discoveredId)));
+    && saved.endpoint === draft.endpoint;
 }
 
 export function selectProvider(draft: Channel, provider?: Provider): Channel {

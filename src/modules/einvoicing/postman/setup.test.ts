@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
-import { canTestChannel, connectionReadiness, saveChannel, storedCredential, testConnection } from "./setup.ts";
+import { canTestChannel, changeKey, connectChannel, connectionReadiness, sameTestTarget, saveChannel, storedCredential, testConnection, type ChannelActions } from "./setup.ts";
 
 const sapi: Channel = {
-  ...emptyChannel("company"), name: "test", endpoint: "https://example.invalid/sapi",
+  ...emptyChannel("global"), name: "test", endpoint: "https://example.invalid/sapi",
   credentials: { client_id: "", client_secret: "" },
 };
 const native: Channel = { ...sapi, endpoint: ipostarEndpoint, protocol: Protocol.Ipostar, credentials: { api_key: "" } };
@@ -19,8 +19,7 @@ test("postman setup requires entered or genuinely stored credentials for both co
   assert.ok(canTestChannel(native));
   assert.ok(!canTestChannel({ ...native, disabled: false }));
   const discovered = { ...missing, disabled: false, participant_id: "0245:1234567890" };
-  assert.ok(canTestChannel(native, discovered, discovered.participant_id));
-  assert.ok(!canTestChannel(native, discovered, "0245:0000000000"));
+  assert.ok(canTestChannel(native, discovered));
 
   const partial = { ...sapi, credentials: { client_id: "" } };
   assert.ok(!canTestChannel(partial));
@@ -40,8 +39,7 @@ test("postman setup requires a key to save discovery and credentials to enable S
   assert.deepEqual(connectionReadiness(copied, { ...copied, credentials: { api_key: "example" } }), ready);
   assert.deepEqual(connectionReadiness(native, copied), ready);
   const enabled = { ...copied, disabled: false, participant_id: "9925:BE123" };
-  assert.deepEqual(connectionReadiness(native, enabled), blocked);
-  assert.deepEqual(connectionReadiness(native, enabled, enabled.participant_id), ready);
+  assert.deepEqual(connectionReadiness(native, enabled), ready);
   const partial = { ...sapi, credentials: { client_id: "" } };
   const active = { ...partial, disabled: false };
   assert.deepEqual(connectionReadiness(partial, partial), offline);
@@ -50,75 +48,133 @@ test("postman setup requires a key to save discovery and credentials to enable S
   assert.deepEqual(connectionReadiness(sapi, active), ready);
 });
 
-function scenario(cancelAt?: string, loaded = native) {
+const id = "0245:1234567890";
+const entered = { ...native, credentials: { api_key: "example" } };
+
+function scenario(failAt?: number, cancelAt?: number) {
   const calls: string[] = [];
+  const writes: Channel[] = [];
+  let saved = native;
   let active = true;
   const step = (name: string) => {
     calls.push(name);
-    if (cancelAt === name) active = false;
+    if (cancelAt === calls.length) active = false;
+    if (failAt === calls.length) throw new Error("failed");
   };
-  const actions = {
+  const actions: ChannelActions = {
     current: () => active,
-    put: async () => { step("put"); return native; },
-    onSaved: () => step("close"),
-    reload: async () => { step("reload"); return loaded; },
-    test: async (profile: string, name: string) => {
-      assert.equal(profile, native.profile_name);
-      assert.equal(name, native.name);
-      step("test");
-      return { environment: ProviderEnvironment.Sandbox, company_name: "", company_id: "",
-        participant_id: "0245:1234567890", token_seconds: 0, inbox_readable: false };
+    put: async draft => {
+      step(draft.participant_id ? "save ID" : "save key");
+      writes.push(draft);
+      saved = { ...draft, credentials: { api_key: "" } };
+      return saved;
     },
-    onTested: () => step("display"),
+    onSaved: channel => assert.deepEqual(channel.credentials, { api_key: "" }),
+    reload: async name => {
+      assert.equal(name, saved.name);
+      step("reload");
+      return { ...saved };
+    },
+    test: async (profile, name) => {
+      assert.equal(profile, "global");
+      assert.equal(name, saved.name);
+      step(saved.participant_id ? "test ID" : "test key");
+      return { environment: ProviderEnvironment.Sandbox, company_name: "Example", company_id: "123",
+        participant_id: id, token_seconds: 0, inbox_readable: !!saved.participant_id };
+    },
   };
-  return { calls, actions };
+  return { calls, actions, writes };
 }
 
-test("postman setup stops on unmount or session change after save, reload or test", async () => {
-  for (const [cancelAt, expected] of [
-    ["put", ["put"]], ["reload", ["put", "close", "reload"]],
-    ["test", ["put", "close", "reload", "test"]],
-  ] as const) {
-    const { calls, actions } = scenario(cancelAt);
-    await saveChannel(native, true, actions);
-    assert.deepEqual(calls, expected);
+const order = ["save key", "reload", "test key", "save ID", "reload", "test ID"];
+
+test("Connect saves and tests twice, sending the key only once", async () => {
+  const { calls, actions, writes } = scenario();
+  const checked = await connectChannel(entered, actions);
+  assert.deepEqual(calls, order);
+  assert.deepEqual(writes, [entered, { ...native, participant_id: id }]);
+  assert.ok(checked?.result.inbox_readable);
+  assert.ok(checked.channel.disabled);
+  assert.equal(checked.channel.participant_id, id);
+  assert.equal(checked.result.company_name, "Example");
+});
+
+test("Connect stops at the first failure or session change", async () => {
+  for (let i = 1; i <= order.length; i++) {
+    const failure = scenario(i);
+    await assert.rejects(connectChannel(entered, failure.actions), /failed/);
+    assert.deepEqual(failure.calls, order.slice(0, i));
+    const cancelled = scenario(undefined, i);
+    assert.equal(await connectChannel(entered, cancelled.actions), undefined);
+    assert.deepEqual(cancelled.calls, order.slice(0, i));
+    await testConnection(native, cancelled.actions);
+    assert.deepEqual(cancelled.calls, order.slice(0, i));
   }
-  const { calls, actions } = scenario("test");
-  await testConnection(native, actions);
-  await saveChannel(native, true, actions);
-  assert.deepEqual(calls, ["test"]);
+});
+
+test("a saved key survives ID discovery, correction, reload and switching on and off", async () => {
+  const { calls, actions, writes } = scenario();
+  const discovered = await connectChannel(entered, actions);
+  assert.ok(discovered);
+  calls.length = 0;
+  let channel = discovered.channel;
+  for (const disabled of [true, false, true]) {
+    const draft = { ...channel, disabled, participant_id: "0245:1234567891", credentials: {} };
+    assert.ok(storedCredential(channel, draft, "api_key"));
+    assert.ok(canTestChannel(channel, draft));
+    const loaded = await saveChannel(draft, actions);
+    assert.ok(loaded && canTestChannel(loaded));
+    channel = loaded;
+  }
+  assert.equal(writes.filter(item => item.credentials.api_key).length, 1);
+  assert.deepEqual(calls, ["save ID", "reload", "save ID", "reload", "save ID", "reload"]);
+});
+
+test("Connect leaves a missing ID for manual entry and rejects a different account", async () => {
+  const { calls, actions } = scenario();
+  const account = await connectChannel(entered, { ...actions, test: async (...args) =>
+    ({ ...await actions.test(...args), participant_id: "" }) });
+  assert.ok(account && !account.channel.participant_id && canTestChannel(account.channel));
+  assert.deepEqual(calls, order.slice(0, 3));
+  for (const change of [{ company_id: "other" }, { environment: ProviderEnvironment.Production }, { participant_id: "0245:9999999999" }]) {
+    const attempt = scenario();
+    const result = await connectChannel(entered, { ...attempt.actions, test: async (...args) =>
+      ({ ...await attempt.actions.test(...args), ...(attempt.writes.length === 2 ? change : {}) }) });
+    assert.equal(result, undefined);
+  }
 });
 
 test("postman setup tests only the reloaded saved route and leaves plain saves offline", async () => {
   for (const changes of [{ profile_name: "other" }, { name: "other" }, { participant_id: "changed" },
     { protocol: Protocol.SapiSk }, { endpoint: "https://other.invalid" }, { credentials: {} }]) {
-    const { calls, actions } = scenario(undefined, { ...native, ...changes });
-    await saveChannel(native, true, actions);
-    assert.deepEqual(calls, ["put", "close", "reload"]);
+    const { calls, actions } = scenario();
+    const checked = await connectChannel(entered, { ...actions, reload: async () => ({ ...native, ...changes }) });
+    assert.equal(checked, undefined);
+    assert.deepEqual(calls, ["save key"]);
   }
   const { calls, actions } = scenario();
-  await saveChannel(native, false, actions);
-  assert.deepEqual(calls, ["put", "close", "reload"]);
-  calls.length = 0;
-  await saveChannel(native, true, actions);
-  assert.deepEqual(calls, ["put", "close", "reload", "test", "display"]);
+  await saveChannel(native, actions);
+  assert.deepEqual(calls, ["save key", "reload"]);
 });
 
-test("postman setup accepts ASCII case changes for the same participant only", async () => {
+test("postman setup accepts ASCII case changes for the same participant only", () => {
   const saved = { ...native, participant_id: "9925:BE123" };
-  const draft = { ...saved, participant_id: "9925:be123", credentials: {} };
-  assert.ok(storedCredential(saved, draft, "api_key"));
-  assert.ok(canTestChannel(saved, draft));
-  assert.ok(canTestChannel(native, draft, saved.participant_id));
-  const changed = { ...draft, participant_id: "9925:BE124" };
-  assert.ok(!canTestChannel(saved, changed));
-  assert.ok(!canTestChannel({ ...saved, participant_id: "9925:Á" }, { ...draft, participant_id: "9925:á" }));
+  assert.ok(sameTestTarget(saved, { ...saved, participant_id: "9925:be123" }));
+  assert.ok(!sameTestTarget(saved, { ...saved, participant_id: "9925:BE124" }));
+  assert.ok(!sameTestTarget({ ...saved, participant_id: "9925:Á" }, { ...saved, participant_id: "9925:á" }));
+});
 
-  const { calls, actions } = scenario(undefined, { ...saved, participant_id: draft.participant_id });
-  const put = async () => { calls.push("put"); return saved; };
-  await saveChannel(draft, true, { ...actions, put });
-  assert.deepEqual(calls, ["put", "close", "reload", "test", "display"]);
-  calls.length = 0;
-  await saveChannel(changed, true, { ...actions, put });
-  assert.deepEqual(calls, ["put"]);
+test("Change key restores only an already confirmed active account", async () => {
+  const active = { ...native, participant_id: id, disabled: false };
+  for (const environment of [ProviderEnvironment.Sandbox, ProviderEnvironment.Production]) {
+    const { actions, writes } = scenario();
+    const previous = { environment, company_id: "123", company_name: "Example", participant_id: id,
+      token_seconds: 0, inbox_readable: true };
+    const changed = await changeKey({ ...active, credentials: entered.credentials }, active, previous, actions);
+    const same = environment === ProviderEnvironment.Sandbox;
+    assert.equal(changed?.channel.disabled, !same);
+    assert.ok(writes[0].disabled);
+    assert.equal(writes.length, same ? 2 : 1);
+    if (same) assert.deepEqual(writes[1], active);
+  }
 });
