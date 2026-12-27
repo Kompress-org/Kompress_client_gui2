@@ -57,6 +57,9 @@ export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
 export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
 export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
 export type ReceivedDocument = {
+  supplier_name: string; total: import("@/shared/utils/money").Money | null;
+  answer_summary: import("./answers/model").AnswerSummary | null;
+  receiver_participant_id: string; document_type_id: string; process_id: string;
   channel: string;
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;

@@ -8,7 +8,6 @@ import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/R
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalXml } from "./postman/OriginalXml";
@@ -17,7 +16,8 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel } from "./postman/setup";
 import { DocumentSource, einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
-import { approvalLabels, ProviderApproval } from "./postman/model";
+import { AnswerDialog } from "./answers/AnswerDialog";
+import { ProviderCapability } from "./postman/model";
 
 export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFilter & { profile: string; channels: Channel[] }) {
   const current = currentChannel(channels);
@@ -114,8 +114,9 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
         </div>
         <span className="text-xs text-muted-foreground">{formatLocalDateTime(item.received_at)}</span>
         {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
-        {item.provider_approval !== ProviderApproval.Unspecified &&
-          <Badge variant="outline">{tr(approvalLabels[item.provider_approval] ?? "postman-unknown")}</Badge>}
+        {item.answer_summary && channels.find(entry => entry.name === item.channel)?.capabilities?.includes(ProviderCapability.InvoiceAnswers) &&
+          <AnswerDialog profile={profile} item={item} mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
+            row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary, provider_approval: view.decision.approval } : row))} />}
         {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
           {tr(item.settled ? "inbox-import-again" : "postman-finish")}
         </Button>}
