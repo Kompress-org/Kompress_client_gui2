@@ -21,9 +21,13 @@ export function canExchange(channel: Channel) {
   return !channel.disabled && canTestChannel(channel);
 }
 
+function newKey(draft: Channel) {
+  return !!draft.credentials[draft.protocol === Protocol.Ipostar ? "api_key" : "client_secret"]?.trim();
+}
+
 export function connectionReadiness(saved: Channel, draft: Channel) {
   const canSaveAndTest = canTestChannel(saved, draft);
-  const canSave = canSaveAndTest || (draft.protocol === Protocol.SapiSk && draft.disabled);
+  const canSave = canSaveAndTest || (draft.protocol === Protocol.SapiSk && draft.disabled && !newKey(draft));
   return { canSave, canSaveAndTest };
 }
 
@@ -32,59 +36,54 @@ export function sameTestTarget(a: Channel, b: Channel) {
 }
 
 export type TestedChannel = { channel: Channel; result: ChannelTest };
+export type SavedChannel = { channel: Channel; result: ChannelTest | null };
 export type ChannelActions = {
   current: () => boolean;
-  put: (draft: Channel) => Promise<Channel>;
-  reload: (name: string) => Promise<Channel | undefined>;
+  put: (draft: Channel, connect: boolean) => Promise<SavedChannel>;
   test: (profile: string, name: string) => Promise<ChannelTest>;
-  onSaved: (channel: Channel) => void;
-  onDiscovered?: () => void;
 };
 
-export async function saveChannel(draft: Channel, { current, put, reload, onSaved }: ChannelActions) {
-  if (!current()) return;
-  const saved = await put(draft);
-  if (!current() || !sameTestTarget(draft, saved)) return;
-  onSaved(saved);
-  const loaded = await reload(saved.name);
-  if (current() && loaded && sameTestTarget(saved, loaded)) return loaded;
+function verified(channel: Channel, result: ChannelTest) {
+  return channel.protocol !== Protocol.Ipostar ||
+    ((result.environment === ProviderEnvironment.Sandbox || result.environment === ProviderEnvironment.Production)
+      && (discovering(channel) || sameParticipant(channel.participant_id, result.participant_id)));
 }
 
 export async function testConnection(channel: Channel, { current, test }: ChannelActions): Promise<TestedChannel | undefined> {
   if (!current() || !canTestChannel(channel)) return;
   const result = await test(channel.profile_name, channel.name);
-  if (!current()) return;
-  if (channel.protocol === Protocol.Ipostar) {
-    if (result.environment !== ProviderEnvironment.Sandbox && result.environment !== ProviderEnvironment.Production) return;
-    if (!discovering(channel) && !sameParticipant(channel.participant_id, result.participant_id)) return;
-  }
-  return { channel, result };
+  if (current() && verified(channel, result)) return { channel, result };
 }
 
-function sameAccount(a: ChannelTest, b: ChannelTest) {
-  return a.environment === b.environment && a.company_id === b.company_id
-    && (!!a.company_id || a.company_name === b.company_name);
+/** A plain save keeps an existing report only for the same, unchanged connection. */
+export async function saveChannel(draft: Channel, actions: ChannelActions, previous?: TestedChannel): Promise<SavedChannel | undefined> {
+  if (newKey(draft)) return connectChannel(draft, actions);
+  if (!actions.current()) return;
+  const { channel } = await actions.put(draft, false);
+  if (!actions.current() || !sameTestTarget(draft, channel)) return;
+  const keep = previous && sameTestTarget(previous.channel, channel) && canTestChannel(channel)
+    && !draft.credentials.client_id?.trim()
+    && Object.keys(previous.channel.headers).length === Object.keys(draft.headers).length
+    && Object.entries(draft.headers).every(([name, value]) => !value && Object.hasOwn(previous.channel.headers, name));
+  return { channel, result: keep ? previous.result : null };
 }
 
-export async function connectChannel(draft: Channel, actions: ChannelActions) {
-  const saved = await saveChannel(draft, actions);
-  if (!saved) return;
-  const first = await testConnection(saved, actions);
-  if (!first || !discovering(saved) || !first.result.participant_id) return first;
-
-  actions.onDiscovered?.();
-  // Continue with the masked server response. The entered key only travels on the first save.
-  const identified = await saveChannel({ ...saved, participant_id: first.result.participant_id }, actions);
-  if (!identified) return;
-  const verified = await testConnection(identified, actions);
-  if (verified && sameAccount(first.result, verified.result)) return verified;
+/** The server tests the draft, adopts the verified ID and saves once. No test follows a committed write. */
+export async function connectChannel(draft: Channel, actions: ChannelActions): Promise<TestedChannel | undefined> {
+  if (!actions.current()) return;
+  const { channel, result } = await actions.put(draft, true);
+  if (!actions.current() || !result || !canTestChannel(channel) || !verified(channel, result)) return;
+  const target = discovering(draft) ? { ...draft, participant_id: result.participant_id } : draft;
+  if (sameTestTarget(target, channel)) return { channel, result };
 }
 
-/** Pause exchange while checking a replacement key. Only restore an already confirmed account. */
 export async function changeKey(draft: Channel, previous: Channel, account: ChannelTest | undefined, actions: ChannelActions) {
   const checked = await connectChannel({ ...draft, disabled: true }, actions);
   if (!checked || previous.disabled || !sameTestTarget({ ...previous, disabled: true }, checked.channel)) return checked;
-  if (previous.protocol === Protocol.Ipostar && (!account || !sameAccount(account, checked.result))) return checked;
-  const channel = await saveChannel({ ...checked.channel, disabled: false }, actions);
-  if (channel) return { channel, result: checked.result };
+  if (previous.protocol === Protocol.Ipostar && (!account || account.environment !== checked.result.environment
+    || account.company_id !== checked.result.company_id || (!account.company_id && account.company_name !== checked.result.company_name))) {
+    return checked;
+  }
+  const saved = await saveChannel({ ...checked.channel, disabled: false }, actions);
+  if (saved) return { channel: saved.channel, result: checked.result };
 }

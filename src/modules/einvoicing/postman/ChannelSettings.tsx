@@ -31,13 +31,12 @@ export type Setup = {
 type Settings = Setup & { current: () => boolean };
 
 export function ChannelSettings(props: Settings) {
-  const { profile, channels, formats, mappings, updateChannel } = props;
+  const { profile, channels, formats, mappings } = props;
   const admin = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [adding, setAdding] = useState<Channel>();
   const [created, setCreated] = useState<TestedChannel>();
 
-  function finish(channel: Channel, tested?: TestedChannel) {
-    if (channel.name) updateChannel(channel.name, channel);
+  function finish(tested?: TestedChannel) {
     setCreated(tested);
     setAdding(undefined);
   }
@@ -50,8 +49,7 @@ export function ChannelSettings(props: Settings) {
         <strong>{item.name}</strong> · {item.endpoint}
         {!item.layouts.length && <p className="text-muted-foreground">{item.format} · {item.mapping}</p>}
       </div>)}
-      {adding ? <ChannelCard {...props} channel={adding} admin finish={finish}
-        updateChannel={(_, saved) => setAdding(saved)} /> :
+      {adding ? <ChannelCard {...props} channel={adding} admin finish={finish} /> :
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">{tr("postman-custom-help")}</p>
           <Button size="sm" onClick={() => setAdding(emptyChannel(profile, formats, mappings))}>
@@ -64,7 +62,7 @@ export function ChannelSettings(props: Settings) {
 
 type CardProps = Settings & {
   channel: Channel; admin: boolean; initial?: TestedChannel;
-  finish?: (channel: Channel, tested?: TestedChannel) => void;
+  finish?: (tested?: TestedChannel) => void;
 };
 
 function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent, updateChannel, ...setup }: CardProps) {
@@ -96,12 +94,6 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
     current,
     put: einvoicingApi.einvoicingPutChannel,
     test: einvoicingApi.einvoicingTestChannel,
-    reload: async savedName => (await einvoicingApi.einvoicingChannels(profile)).find(item => item.name === savedName),
-    onDiscovered: () => { if (!finish) setEditor(undefined); },
-    onSaved: saved => {
-      setTested(undefined);
-      updateChannel(saved.name, saved);
-    },
   };
 
   async function run(label: string, work: () => Promise<void>) {
@@ -131,23 +123,23 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
   }
 
   useEffect(() => {
-    // Company and environment are only returned by TestChannel. Never cache keys or account data on disk.
+    // Channel lists omit the company and environment. Refresh them without caching account data on disk.
     if (admin && !finish && !initial && native && configured && !discovering(channel)) void test(false);
   }, []);
 
   function submit(draft: Channel, connect: boolean) {
     void run(connect ? "postman-connecting" : "common-saving", async () => {
-      const checked = !connect ? undefined : editor === Editor.Key
-        ? await changeKey(draft, channel, result, actions)
-        : await connectChannel(draft, actions);
-      const saved = connect ? checked?.channel : await saveChannel(draft, actions);
+      const saved = editor === Editor.Key ? await changeKey(draft, channel, result, actions)
+        : connect ? await connectChannel(draft, actions) : await saveChannel(draft, actions, tested);
       if (!current()) return;
       if (!saved) return setError(tr("postman-changed"));
-      if (finish) return finish(saved, checked);
+      const checked = saved.result ? { channel: saved.channel, result: saved.result } : undefined;
+      updateChannel(saved.channel.name, saved.channel);
+      if (finish) return finish(checked);
       setTested(checked);
-      setActivating(!!checked);
-      setShowReport(!!checked);
-      setEditor(!canTestChannel(saved) ? Editor.Connect : checked && discovering(saved) ? Editor.Participant : undefined);
+      if (connect) setActivating(!!checked && saved.channel.disabled);
+      setShowReport(connect && !!checked);
+      setEditor(!canTestChannel(saved.channel) ? Editor.Connect : checked && discovering(saved.channel) ? Editor.Participant : undefined);
     });
   }
 
@@ -163,7 +155,8 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
       const saved = await saveChannel({ ...channel, disabled: !enable }, actions);
       if (!current()) return;
       if (!saved) return setError(tr("postman-changed"));
-      setTested(result ? { channel: saved, result } : undefined);
+      updateChannel(name, saved.channel);
+      setTested(result ? { channel: saved.channel, result } : undefined);
       setActivating(false);
     });
   }
@@ -192,7 +185,7 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
     setEditor(mode ?? (configured ? undefined : Editor.Connect));
   }
   const form = admin && editor && <ChannelEditor {...setup} mode={editor} saved={channel} key={editor}
-    status={status} error={error} submit={submit} cancel={() => finish ? finish(channel) : edit()} />;
+    status={status} error={error} submit={submit} cancel={() => finish ? finish() : edit()} />;
   if (finish) return form;
   const online = configured && !discovering(channel);
   const label = tr(channel.disabled ? "postman-disabled" : "postman-enabled");
