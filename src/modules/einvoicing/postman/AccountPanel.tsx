@@ -20,7 +20,10 @@ type Entry = {
   received: number | null; remaining: number | null; used: number | null;
   low_credit: boolean | null; exhausted: boolean | null;
 };
-type Page = { entries: Entry[]; incomplete: boolean };
+type Page = {
+  entries: Entry[]; incomplete: boolean;
+  last_submission_balance: Amount | null; last_submitted_at: string | null;
+};
 
 function read(channel: Channel, section: Section) {
   return invoke<Page>("einvoicing_account_page", { account: accountTarget(channel), section });
@@ -110,6 +113,9 @@ export function AccountPanel({ channel, section, manager = false }: { channel: C
     {busy && <p>Contacting the postman…</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success">{notice}</FeedbackAlert>}
+    {page?.last_submission_balance && page.last_submitted_at && <p className="py-1 [overflow-wrap:anywhere]">
+      Credit at last reported send ({formatLocalDateTime(page.last_submitted_at)}) · {displayAmount(page.last_submission_balance)}
+    </p>}
     {page?.incomplete && <p>Some details could not be read.</p>}
     {page && !page.incomplete && !page.entries.length && <p>No entries.</p>}
     <ul className="max-h-80 divide-y overflow-auto">

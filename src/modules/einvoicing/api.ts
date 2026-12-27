@@ -39,6 +39,10 @@ export type Check = {
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 export type Delivery = {
+  billing: {
+    plan: string | null; price: Amount | null; balance: Amount | null;
+    used: number | null; remaining: number | null; replayed: boolean;
+  } | null;
   draft_kinds: DraftKind[];
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
@@ -46,7 +50,7 @@ export type Delivery = {
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { billing: string | null; submission_balance: Amount | null; check: Check | null; delivery: Delivery | null; archive_id: string | null };
+export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];

@@ -1,3 +1,4 @@
+import { displayAmount } from "./AccountPanel";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
@@ -39,6 +40,17 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
   </div>;
 }
 
+function BillingDetails({ billing }: { billing: NonNullable<Delivery["billing"]> }) {
+  return <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
+    {billing.plan && <span>Plan · <bdi>{billing.plan}</bdi></span>}
+    {billing.price && <span>Price · {displayAmount(billing.price)}</span>}
+    {billing.used != null && <span>Used · {billing.used}</span>}
+    {billing.remaining != null && <span>Remaining · {billing.remaining}</span>}
+    {billing.balance && <span>Credit at submission · {displayAmount(billing.balance)}</span>}
+    {billing.replayed && <span>These figures come from the original submission.</span>}
+  </div>;
+}
+
 export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
   profile: string; delivery: Delivery; open: boolean; toggle: () => void;
 }) {
@@ -50,6 +62,7 @@ export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
       <ChevronDown className={open ? "rotate-180" : ""} />{tr("postman-detail")}
     </Button>
     {open && <div className="grid min-w-0 gap-2 border-t pt-2">
+      {delivery.billing && <BillingDetails billing={delivery.billing} />}
       {!!delivery.http_status && <span>HTTP {delivery.http_status}</span>}
       {tracking && <TransferSummary status={tracking} />}
       {evidence && <p className="text-muted-foreground">{tr("postman-scope")}</p>}
