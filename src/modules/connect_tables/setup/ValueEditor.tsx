@@ -7,14 +7,14 @@ import { Input } from "@/shared/ui/input";
 import type { Ask, Reduced, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable } from "./editing";
+import { asSource, blankTable, named, nextKey, pickSource, replace, sameTable, type SourceSection } from "./editing";
 import { Matches } from "./Mapping";
-import { SourceChoice, type SourceSection } from "./Sources";
+import { SourceChoice } from "./Sources";
 import { TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
   readOnly: boolean;
-  source: Table; current: Table; target: Table; conditions: Field[]; valueConditions: Field[]; sections: SourceSection[]; earlier: Target[];
+  source: Table; current: Table; target: Table; conditions: Field[]; sections: SourceSection[]; earlier: Target[];
   asks: Ask[]; editQuestion: (question: Ask) => void;
 };
 export const Values = createContext<Scope | null>(null);
@@ -61,7 +61,8 @@ function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
       <DropdownMenuItem onSelect={() => onChange({ kind: { Multiply: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-multiply")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Divide: { left, right: { kind: null } } }, only_when: [] })}>{tr("connect-setup-divide")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Reduced: {
-        amount: k && "Source" in k ? k.Source : named(blankTable()), via: named(blankTable()), column: named(blankTable()), find: [],
+        amount: k && "Source" in k && sameTable(k.Source.table, current) ? k.Source : named(blankTable()),
+        via: named(blankTable()), column: named(blankTable()), find: [],
         label: tr("connect-setup-discount"),
       } } })}>{tr("connect-setup-reduced")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Lookup: { table: blankTable(), find: [] } } })}>{tr("connect-setup-lookup")}</DropdownMenuItem>
@@ -74,7 +75,7 @@ function ValueMenu({ value, field, untyped, starting, onChange }: Props) {
 }
 
 export function ValueEditor(props: Props) {
-  const { source, valueConditions } = useValues();
+  const { source, conditions } = useValues();
   const { value, onChange } = props;
   const only_when = value.only_when ?? [];
   // Conditions stay with the place until they are removed or move into a calculation.
@@ -82,7 +83,7 @@ export function ValueEditor(props: Props) {
     <ValueKind {...props} onChange={next => onChange(only_when.length && !next.only_when ? { ...next, only_when } : next)} />
     {only_when.length > 0 && <div className="mt-1 space-y-1 text-xs">
       <p className="text-muted-foreground">{tr("connect-setup-value-only-when")}</p>
-      <Conditions source={source} columns={valueConditions} conditions={only_when}
+      <Conditions source={source} columns={conditions} conditions={only_when}
         onChange={only_when => onChange({ ...value, only_when })} />
     </div>}
   </>;

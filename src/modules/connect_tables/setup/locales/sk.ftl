@@ -25,6 +25,7 @@ connect-setup-add-record = Pridať časť pre záznam
 connect-setup-add-lines = Pridať časť pre každý riadok
 connect-setup-once = Raz pre celý doklad
 connect-setup-each = Pre každú položku v { $table }
+connect-setup-each-through = Pre každú položku v { $table } cez { $parents }
 connect-setup-part-name = Názov časti
 connect-setup-remove-part = Odstrániť časť
 connect-setup-mark = Označte stĺpce, ktoré patria k sebe

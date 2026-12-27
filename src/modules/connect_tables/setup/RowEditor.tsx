@@ -5,10 +5,10 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Connection, Group, Target } from "../api";
 import { Add, ColumnChoice, Labeled, Remove, Tick } from "./controls";
-import { blankTable, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn } from "./editing";
+import { blankTable, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn, sourceSections } from "./editing";
 import { Matches, Pairs } from "./Mapping";
 import { RememberEditor } from "./RememberEditor";
-import { MarkColumns, useSources } from "./Sources";
+import { MarkColumns } from "./Sources";
 import { TablePicker, useColumns, useTables } from "./tables";
 import { Values } from "./ValueEditor";
 
@@ -20,10 +20,12 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
   const index = group.targets.indexOf(target);
   const allFields = useColumns(table);
   const fields = allFields.filter(f => !f.readOnly && (!group.link_back || !sameColumn(f.column, group.link_back)));
-  const sources = [connection.source, ...connection.groups.flatMap(part => part.each ? [part.each.table] : [])];
-  const sections = useSources(connection.source, group.each);
-  const source = useColumns(connection.source);
-  const line = useColumns(group.each?.table);
+  const sources = [connection.source, ...connection.groups.flatMap(part =>
+    part.each ? [part.each.table, ...(part.through ?? []).map(c => c.table)] : [])];
+  const line = useColumns(group.each?.table, group.through);
+  const header = useColumns(connection.source);
+  const conditions = [...line, ...header];
+  const sections = sourceSections(connection.source, group, conditions, entries);
   const paths = group.targets.slice(index + 1).flatMap(later => entries.find(entry => entry.ref.id === later.table.id)
     ?.fields.filter(field => field.link === table.name).map(field => field.column) ?? []);
   const update = (patch: Partial<Target>) => onChange({ ...group,
@@ -32,7 +34,7 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
 
   return <Values.Provider value={{
     readOnly, source: connection.source, current: group.each?.table ?? connection.source, target: table,
-    conditions: source, valueConditions: [...line, ...source], sections, earlier: earlierRows(connection, group, target),
+    conditions, sections, earlier: earlierRows(connection, group, target),
     asks: questions(group), editQuestion: next => onChange(mapQuestions(group, ask => ask.key === next.key ? next : ask)),
   }}>
     <div className="@container min-w-0">

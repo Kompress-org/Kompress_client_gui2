@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { ArrowRight, ArrowUp, ChevronRight, Plus, Table2, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { temporalInputType } from "@/shared/temporal/temporal";
@@ -9,10 +10,9 @@ import { Switch } from "@/shared/ui/switch";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { changeSource, named, newTarget, nextKey, replace, sameColumn } from "./editing";
+import { changeSource, linePaths, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
 import { RowEditor } from "./RowEditor";
-import { useLineLinks } from "./Sources";
-import { TablePicker, useColumns, type Field } from "./tables";
+import { TablePicker, useColumns, useTables, type Field } from "./tables";
 
 function YearDates({ columns, dates, onChange }: { columns: Field[]; dates: Column[]; onChange: (dates: Column[]) => void }) {
   const available = columns.filter(field => temporalInputType(field.type ?? "") === "date"
@@ -122,14 +122,15 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
 }) {
   const { source, groups } = connection;
   const columns = useColumns(source);
-  const links = useLineLinks(source);
+  const { entries } = useTables();
+  const links = useMemo(() => linePaths(source, entries.flatMap(entry => entry.fields)), [source, entries]);
   const active = focused && groups.find(group => group.targets.includes(focused));
   function update(group: Group) {
     onChange({ ...connection, groups: replace(groups, groups.findIndex(g => g.key === group.key), group) });
   }
-  function addPart(each?: Column) {
+  function addPart(path?: LinePath) {
     const target = newTarget(connection);
-    const part: Group = { key: nextKey("part", groups), label: "", each, targets: [target], main: target.key, can_leave_out: false };
+    const part: Group = { key: nextKey("part", groups), label: "", ...path, targets: [target], main: target.key, can_leave_out: false };
     onChange({ ...connection, groups: [...groups, part] });
     onFocusTarget(target.key);
   }
@@ -163,7 +164,9 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
       {groups.map(group => <section key={group.key} className="min-w-0 divide-y rounded-lg border">
         <h3 className="flex items-center gap-2 rounded-t-lg bg-muted px-4 py-2 font-medium text-foreground">
           <Table2 className="size-4 shrink-0" />
-          {group.each ? tr("connect-setup-each", { table: group.each.table.name }) : tr("connect-setup-once")}
+          {!group.each ? tr("connect-setup-once") : group.through?.length
+            ? tr("connect-setup-each-through", { table: group.each.table.name, parents: group.through.map(c => c.table.name).join(" → ") })
+            : tr("connect-setup-each", { table: group.each.table.name })}
           {!focused && group.label && <> · {group.label}</>}
         </h3>
         {group.targets.map(target => {
@@ -197,7 +200,8 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
             {links.map((link, i) => <DropdownMenuItem key={i} onSelect={() => addPart(link)}>
-              {link.table.name} · {link.name}
+              {link.each.table.name}{link.through.length > 0 && ` (${link.through.map(c => c.table.name).join(" → ")})`}
+              {" · "}{[link.each, ...link.through].map(c => c.name).join(" → ")}
             </DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>}

@@ -122,7 +122,7 @@ import {
 } from "@/records/lib/recordEditorHelpers";
 import { applyHydratedLink, hydrateLoadedRecord, markChildCounts, navigationBounds } from "@/records/lib/hydrateRecord";
 import { buildRecordCommands } from "@/records/lib/recordCommands";
-import { duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
+import { duplicateCarryFields, duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
@@ -449,6 +449,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const loadGenerationRef = useRef(0);
+  const duplicateLoadRef = useRef<number | null>(null);
+  useLayoutEffect(() => () => {
+    if (duplicateLoadRef.current === loadGenerationRef.current) {
+      loadGenerationRef.current++;
+      setBusy(false);
+    }
+    duplicateLoadRef.current = null;
+  }, [isActive, buffer.key, viewMode]);
   // Saved rows changed in some buffer since this one last loaded its row.
   const recordDataRevision = ws.recordDataRevision;
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
@@ -2813,18 +2821,50 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setEditing(edit);
   }
 
-  function handleDuplicate() {
-    const current = formRef.current;
-    if (!current || !current.id || viewingSavedVersion || busy || editing || dirty) return;
+  async function handleDuplicate() {
+    let current = formRef.current;
+    if (!isActive || !current?.id || viewingSavedVersion || busy || editing || dirty) return;
+    if (duplicateLoadRef.current === loadGenerationRef.current) return;
     if (typeof lifecycle?.row?.dynamic !== "boolean" || current.id !== actionId) {
       setError(lifecycle?.error || tr("msg-working"));
       return;
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    if (buffer.kept.some((kept) => kept.row.kind === "new")) {
+      setError(tr("record-duplicate-new-draft"));
+      return;
+    }
+    const needsLast = Object.values(duplicateCarryFields(current)).some((mapping) => mapping.rule === "increment");
+    const generation = needsLast ? ++loadGenerationRef.current : loadGenerationRef.current;
+    let next: FormStateShape;
+    try {
+      let lastRow: Record<string, string> = {};
+      if (needsLast) {
+        duplicateLoadRef.current = generation;
+        setBusy(true);
+        setError("");
+        const last = await recordsApi.getLastRecord(profile, table, navigationMode);
+        // Link names and child counts can arrive meanwhile. They replace the form of the same record.
+        const latest = formRef.current;
+        if (generation !== loadGenerationRef.current || editingRef.current || !latest || latest.hasUnsavedChanges
+          || latest.id !== current.id || latest.rowRevision !== current.rowRevision) return;
+        current = latest;
+        const row = last?.row ?? last?.data ?? last;
+        lastRow = row?.data ?? row ?? {};
+      }
+      next = duplicateRecordForm(current, lifecycle.row.dynamic, lastRow);
+    } catch (e) {
+      if (generation === loadGenerationRef.current && formRef.current?.id === current.id) setError(translateError(e));
+      return;
+    } finally {
+      if (duplicateLoadRef.current === generation) {
+        duplicateLoadRef.current = null;
+        if (generation === loadGenerationRef.current) setBusy(false);
+      }
+    }
     setSaveConfirmation(null);
     pricing.reset();
     setPricingLinks({ key: "", values: {} });
-    const next = duplicateRecordForm(current, lifecycle.row.dynamic);
     clearCommittedRowLedger();
     currencyGeneration.current += 1;
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
