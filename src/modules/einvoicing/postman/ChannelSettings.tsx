@@ -122,11 +122,11 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         }),
       });
       if (!response || !current()) return;
-      if (response.state === "Participant") return setNeedsId(true);
-      if (response.state === "Rejected") return setError(rejectionMessage(response.reason, switching ? channel?.name : undefined));
-      if (response.state !== "Saved") throw new Error(tr("postman-changed"));
-      const result = response.result ?? test;
-      if (result) verified(response.channel.name, result);
+      if ("ParticipantRequired" in response) return setNeedsId(true);
+      if ("Rejected" in response) return setError(rejectionMessage(response.Rejected.reason, switching ? channel?.name : undefined));
+      if (!("Saved" in response)) throw new Error(tr("postman-changed"));
+      const result = response.Saved.test ?? test;
+      if (result) verified(response.Saved.channel.name, result);
       await saved();
       if (current()) edit();
     });

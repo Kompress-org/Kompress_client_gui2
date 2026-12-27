@@ -40,12 +40,13 @@ export function accountEnvironment(channel: Channel, providers: Provider[]) {
   return channel.account?.environment ?? ProviderEnvironment.Unspecified;
 }
 
-export type SavedChannel = { state: "Saved"; channel: Channel; result: ChannelTest | null }
-  | { state: "Waiting" } | { state: "Participant" } | { state: "Rejected"; reason: string };
+export type ChannelOutcome = { Saved: { channel: Channel; test: ChannelTest | null } }
+  | { InboxPending: Record<string, never> } | { ParticipantRequired: Record<string, never> }
+  | { Rejected: { reason: string } };
 
 type Actions = {
   current: () => boolean;
-  put: (draft: Channel, change: Change, expected: string[], waiting: Waiting) => Promise<SavedChannel>;
+  put: (draft: Channel, change: Change, expected: string[], waiting: Waiting) => Promise<ChannelOutcome>;
   confirm: () => Promise<boolean>;
 };
 
@@ -54,7 +55,7 @@ export async function saveChannel(draft: Channel, change: Change, channels: Chan
   const expected = activeChannels(channels).map(channel => channel.account!.id);
   let result = await actions.put(draft, change, expected, Waiting.Fetch);
   if (!actions.current()) return;
-  if (result.state === "Waiting") {
+  if ("InboxPending" in result) {
     if (!await actions.confirm() || !actions.current()) return;
     result = await actions.put(draft, change, expected, Waiting.SwitchAnyway);
   }

@@ -53,18 +53,18 @@ test("a failed final receive switches only after an explicit decision and keeps 
         assert.equal(change, Change.Connect);
         assert.deepEqual(expected, ["1"]);
         attempts.push(waiting);
-        return waiting === Waiting.Fetch ? { state: "Waiting" } : { state: "Saved", channel: native, result: null };
+        return waiting === Waiting.Fetch ? { InboxPending: {} } : { Saved: { channel: native, test: null } };
       },
       confirm: async () => allow,
     });
     assert.deepEqual(attempts, allow ? [Waiting.Fetch, Waiting.SwitchAnyway] : [Waiting.Fetch]);
-    assert.equal(result?.state, allow ? "Saved" : undefined);
+    assert.equal(result && "Saved" in result, allow ? true : undefined);
   }
 });
 
 test("a rejected key never offers to switch anyway", async () => {
   const draft = { ...native, name: "New", credentials: { api_key: "refused" } };
-  const rejected = { state: "Rejected", reason: "Invalid API key." } as const;
+  const rejected = { Rejected: { reason: "Invalid API key." } } as const;
   const result = await saveChannel(draft, Change.Connect, [current], {
     current: () => true,
     put: async () => rejected,
@@ -85,7 +85,7 @@ test("Use again needs no new key and stops when the session changes", async () =
       assert.equal(input.account?.id, "2");
       assert.deepEqual(expected, ["1"]);
       assert.equal(input.credentials.api_key, "");
-      return { state: "Waiting" };
+      return { InboxPending: {} };
     },
     confirm: async () => { active = false; return true; },
   });

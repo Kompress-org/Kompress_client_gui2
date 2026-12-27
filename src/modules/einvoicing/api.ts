@@ -1,13 +1,13 @@
 import { invoke } from "@/shared/api/transport";
 import type { Amount } from "./postman/AccountPanel";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
-import type { Change, SavedChannel, Waiting } from "./postman/setup";
+import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
+import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
 
@@ -83,15 +83,16 @@ export const einvoicingApi = {
   xmlReviseImport: (profile_name: string, id: number) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
   einvoicingChannels: (profile_name: string, history = false) =>
-    invoke<Channel[]>("einvoicing_list_channels", { payload: { profile_name }, history }),
+    invoke<{ channel: Channel; account: Account }[]>("einvoicing_list_channels", { payload: { profile_name, include_history: history } })
+      .then((items): Channel[] => items.map(({ channel, account }) => ({ ...channel, account }))),
   einvoicingPutChannel: ({ account, ...channel }: Channel, change: Change, expected: string[], waiting: Waiting) =>
-    invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, change, target: account?.id ?? null, expected, waiting }),
+    invoke<ChannelOutcome>("einvoicing_put_channel", { channel, change, target: account?.id ?? null, expected, waiting }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
-  einvoicingDeliveries: (profile_name: string, channel: string, beforeId: string) =>
+  einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
     invoke<{ deliveries: Delivery[]; next_before_id: string }>("einvoicing_list_deliveries", {
-      payload: { profile_name, channel, record_id: 0 }, beforeId,
+      profileName, channel, beforeId,
     }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
@@ -111,5 +112,5 @@ export const einvoicingApi = {
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
   originalXml: (source: DocumentSource, target: { profile_name: string; channel: string; id: string }) =>
-    invoke<{ xml: string }>("einvoicing_get_received", { source, target }).then(result => result.xml),
+    invoke<string>("einvoicing_get_received", { source, target }),
 };
