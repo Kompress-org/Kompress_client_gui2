@@ -56,6 +56,8 @@ export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
 export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
 export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
+export const OriginalFile = { ...DocumentSource, Evidence: "Evidence", Envelope: "Envelope" } as const;
+export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
 export type ReceivedDocument = {
   supplier_name: string; total: import("@/shared/utils/money").Money | null;
   answer_summary: import("./answers/model").AnswerSummary | null;
@@ -111,6 +113,6 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
-  originalXml: (source: DocumentSource, target: { profile_name: string; channel: string; id: string }) =>
+  originalFile: (source: OriginalFile, target: { profile_name: string; channel: string; id: string }) =>
     invoke<string>("einvoicing_get_received", { source, target }),
 };

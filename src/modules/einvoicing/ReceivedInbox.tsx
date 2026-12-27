@@ -8,13 +8,11 @@ import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import { InvoicePdf } from "./postman/InvoicePdf";
-import { OriginalXml } from "./postman/OriginalXml";
 import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel } from "./postman/setup";
-import { DocumentSource, einvoicingApi, type Channel, type ReceivedDocument } from "./api";
+import { einvoicingApi, type Channel, type ReceivedDocument } from "./api";
 import { ReceivedLine } from "./received/ReceivedLine";
 
 export function ReceivedInbox({ profile, active, channels, filter, onFilter }: HistoryFilter & { profile: string; active: boolean; channels: Channel[] }) {
@@ -108,12 +106,11 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
     {busy && <LoadingStatus label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
-      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @5xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_max-content_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto]">
+      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @5xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_max-content_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto_auto]">
         {entries.map(item => {
           const channel = channels.find(entry => entry.name === item.channel);
           const source = item.record_id;
           return <ReceivedLine key={JSON.stringify([profile, item.channel, item.id])} profile={profile} item={item} channel={channel}
-            showPostman={channels.length > 1}
             review={source && reviews.some(({ states }) => states.has(source)) &&
               <ReviewButtons reviews={reviews} source={source} onOpen={navigate} />}
             mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
@@ -124,8 +121,6 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
             {source && <Button variant="link" size="sm" onClick={() => openRecord(source)}>
               {tr("gui-open-record")} #{source}
             </Button>}
-            <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
-            <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
           </ReceivedLine>;
         })}
       </div>

@@ -270,24 +270,36 @@ pub enum DocumentSource {
     Delivery,
 }
 
+#[derive(serde::Deserialize)]
+pub enum OriginalFile {
+    Inbox,
+    Delivery,
+    Evidence,
+    Envelope,
+}
+
 #[tauri::command]
 pub async fn einvoicing_get_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-    source: DocumentSource,
+    source: OriginalFile,
 ) -> Result<String, String> {
     let id = positive_id(&target.id)?;
     let (mut service, token) = service(&state)?;
     match source {
-        DocumentSource::Inbox => {
+        OriginalFile::Inbox | OriginalFile::Evidence | OriginalFile::Envelope => {
             let input = api::GetReceivedDocumentRequest {
                 profile_name: target.profile_name, channel: target.channel, id,
             };
             let request = kompress_app::transport::authenticated_request(token.as_deref(), input)
                 .map_err(command_error)?;
-            Ok(service.get_received_document(request).await.map_err(command_error)?.into_inner().xml)
+            if matches!(source, OriginalFile::Envelope) {
+                return Ok(service.get_received_envelope(request).await.map_err(command_error)?.into_inner().xml);
+            }
+            let document = service.get_received_document(request).await.map_err(command_error)?.into_inner();
+            Ok(if matches!(source, OriginalFile::Evidence) { document.evidence_json } else { document.xml })
         }
-        DocumentSource::Delivery => {
+        OriginalFile::Delivery => {
             let input = api::GetDeliveryXmlRequest {
                 profile_name: target.profile_name, channel: target.channel, delivery_id: id,
             };

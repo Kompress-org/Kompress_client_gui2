@@ -275,3 +275,7 @@ postman-not-registered = A vevő nincs regisztrálva
 postman-cannot-receive = A vevő nem tud elektronikus számlát fogadni
 postman-can-receive = A vevő tud elektronikus számlát fogadni
 postman-can-receive-via = A vevő tud elektronikus számlát fogadni. Digitális postása { $name }.
+postman-envelope = Eredeti boríték (SBDH)
+postman-cap-warnings = Számlákra vonatkozó figyelmeztetések
+postman-cap-credit = Egyenleg, számlamozgások és havi felhasználás
+postman-message = A digitális postás üzenete

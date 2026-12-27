@@ -5,14 +5,18 @@ import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { amountOf } from "@/shared/utils/money";
-import { XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
+import { Advanced } from "../Advanced";
+import { InvoicePdf } from "../postman/InvoicePdf";
+import { OriginalDocument } from "../postman/OriginalDocument";
+import { DownloadHistory } from "../postman/DownloadHistory";
+import { DocumentSource, OriginalFile, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
 import { AnswerDialog } from "../answers/AnswerDialog";
 import type { Answers } from "../answers/model";
 import { ProviderCapability } from "../postman/model";
 
-export function ReceivedLine({ profile, item, channel, showPostman, review, mayAnswer, update, children }: {
-  profile: string; item: ReceivedDocument; channel?: Pick<Channel, "capabilities">; mayAnswer: boolean;
-  showPostman: boolean; review: ReactNode; update: (view: Answers) => void; children?: ReactNode;
+export function ReceivedLine({ profile, item, channel, review, mayAnswer, update, children }: {
+  profile: string; item: ReceivedDocument; channel?: Channel; mayAnswer: boolean;
+  review: ReactNode; update: (view: Answers) => void; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [expanded, setExpanded] = useState(false);
@@ -23,7 +27,10 @@ export function ReceivedLine({ profile, item, channel, showPostman, review, mayA
   const attention = warnings.length > 0 || !item.settled || several || item.import_error;
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
     <div className="relative col-span-full grid min-h-12 grid-cols-subgrid items-center gap-y-1 py-2 pr-9 @5xl:pr-0">
-      <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
+      <div className="grid min-w-0">
+        <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
+        <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
+      </div>
       <bdi className="truncate" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
       <span className="tabular-nums @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
@@ -43,13 +50,35 @@ export function ReceivedLine({ profile, item, channel, showPostman, review, mayA
         {several && <span className="text-warning-text">{tr("postman-several")}</span>}
         {item.import_error && <span className="text-warning-text">{translateError(item.import_error)}</span>}
       </div>
+      <div className="justify-self-start">
+        <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
+      </div>
       <Button variant="ghost" size="icon" className="absolute top-1 right-0 @5xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
         onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
     </div>
-    {expanded && <div className="col-span-full grid gap-3 pb-3">
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    {expanded && <ReceivedDetails profile={profile} item={item} channel={channel}>{children}</ReceivedDetails>}
+  </article>;
+}
+
+export function ReceivedDetails({ profile, item, channel, children }: {
+  profile: string; item: ReceivedDocument; channel?: Channel; children?: ReactNode;
+}) {
+  const capabilities = channel?.capabilities ?? [];
+  return <div className="col-span-full grid gap-3 pb-3">
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
+        <DownloadHistory profile={profile} item={item} />}
+    </div>
+    <Advanced>
+      <div className="flex flex-wrap items-center gap-2">
+        <OriginalDocument source={OriginalFile.Inbox} profile={profile} item={item} />
+        {capabilities.includes(ProviderCapability.Evidence) &&
+          <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} />}
+        {item.provider_document_id && capabilities.includes(ProviderCapability.ReceivedEnvelope) &&
+          <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} />}
+      </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
-        {showPostman && <bdi>{tr("postman-access-point", { name: item.channel })}</bdi>}
         <span>{tr("postman-inbox-id", { id: item.id })}</span>
         <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>
         {item.sender_participant_id && <span><bdi>{tr("postman-sender-id", { id: item.sender_participant_id })}</bdi></span>}
@@ -57,17 +86,17 @@ export function ReceivedLine({ profile, item, channel, showPostman, review, mayA
         {item.document_type_id && <span><bdi>{tr("postman-document-type", { id: item.document_type_id })}</bdi></span>}
         {item.process_id && <span><bdi>{tr("postman-process-id", { id: item.process_id })}</bdi></span>}
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
-        {warnings.map((warning, index) => {
+        {item.warnings.map((warning, index) => {
           const other = warning.kind?.SimilarDocument;
           if (other) return <span key={index}>{tr("postman-similar-id", { id: String(other.record_id) })}</span>;
           const key = warning.kind?.ProviderWarning?.unknown_code;
           return key && <span key={index}><bdi>{tr("postman-warning-code", { code: key })}</bdi></span>;
         })}
       </div>
-      {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])}>
-        {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
-          { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}
-      </div>)}
-    </div>}
-  </article>;
+      {item.unfilled_links.filter(link => link.reason === XmlLinkMiss.Several).map(link =>
+        <div key={JSON.stringify([link.table, link.row_id, link.link_column])}>
+          {tr("inbox-many-matches", { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}
+        </div>)}
+    </Advanced>
+  </div>;
 }

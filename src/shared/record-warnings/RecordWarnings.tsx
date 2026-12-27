@@ -14,7 +14,8 @@ type SimilarDocument = {
   received_at: string | null; total: Money | null;
 };
 const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
-type ProviderWarning = { code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
+const Severity = { Information: 0, Warning: 1 } as const;
+type ProviderWarning = { severity: typeof Severity[keyof typeof Severity]; code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
 export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never; RejectedDocument?: never }
   | { ProviderWarning: ProviderWarning; SimilarDocument?: never; RejectedDocument?: never }
   | { RejectedDocument: Record<string, never>; SimilarDocument?: never; ProviderWarning?: never } | null };
@@ -40,15 +41,17 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       - Number(a.kind?.ProviderWarning?.code === Code.IbanChanged)).map((warning, index) => {
       const notice = warning.kind?.ProviderWarning;
       if (notice) {
-        const urgent = notice.code === Code.IbanChanged || notice.code === Code.SenderMismatch;
+        const urgent = notice.severity === Severity.Warning;
         if (inline && notice.code === Code.Unknown) {
-          return <p key={"notice-" + index}><bdi>{advisory(notice, true)}</bdi></p>;
+          return <p key={"notice-" + index}>{tr("postman-message")} · <bdi>{advisory(notice, true)}</bdi></p>;
         }
-        return <details key={"notice-" + index} open={!compact} className="min-w-0 text-sm [overflow-wrap:anywhere]">
-          <summary className={urgent ? "cursor-pointer font-semibold text-warning-text" : "cursor-pointer text-muted-foreground"}>
+        return <details key={"notice-" + index} open={!compact} className={urgent
+          ? "min-w-0 text-sm text-destructive-text [overflow-wrap:anywhere]"
+          : "min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"}>
+          <summary className={urgent ? "cursor-pointer font-semibold" : "cursor-pointer"}>
             {advisory(notice)}
           </summary>
-          <p className="whitespace-pre-wrap"><bdi>{notice.message}</bdi></p>
+          {notice.message && <p className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{notice.message}</bdi></p>}
         </details>;
       }
       if (warning.kind?.RejectedDocument) {

@@ -32,7 +32,7 @@ import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker"
 import { currentChannel as currentPostman } from "./postman/setup";
 import { ParticipantLookup } from "./postman/ParticipantLookup";
 import { InvoicePdf } from "./postman/InvoicePdf";
-import { OriginalXml } from "./postman/OriginalXml";
+import { OriginalDocument } from "./postman/OriginalDocument";
 
 function DeliveryResult({ delivery }: { delivery: Delivery }) {
   const state = transferState(delivery);
@@ -83,7 +83,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
       : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
     <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
-    <OriginalXml source={DocumentSource.Delivery} profile={profile} item={delivery} />
+    <OriginalDocument source={DocumentSource.Delivery} profile={profile} item={delivery} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
       run={work => run(async () => { await work(); await onRecovered(); })} />
   </div>;

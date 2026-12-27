@@ -5,7 +5,7 @@ import { DeliveryStatus } from "../delivery.ts";
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
 export type Protocol = typeof Protocol[keyof typeof Protocol];
-export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, ParticipantLookup: 9, Credit: 10, Notifications: 11, SandboxInbox: 12, DownloadHistory: 13, InvoiceAnswers: 20 } as const;
+export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, ParticipantLookup: 9, Credit: 10, Notifications: 11, SandboxInbox: 12, DownloadHistory: 13, ReceivedEnvelope: 14, InvoiceAnswers: 20 } as const;
 export type ProviderCapability = typeof ProviderCapability[keyof typeof ProviderCapability];
 export const ProviderEnvironment = { Unspecified: 0, Sandbox: 1, Production: 2 } as const;
 export type ProviderEnvironment = typeof ProviderEnvironment[keyof typeof ProviderEnvironment];
@@ -45,13 +45,22 @@ export type DeliveryTracking = {
 };
 export type DeliveryEvidence = { history: DeliveryTracking[]; evidence_json: string; receipt_xml: number[] };
 
-export const capabilityLabels: Partial<Record<ProviderCapability, string>> = {
+export const capabilityLabels: Record<ProviderCapability, string> = {
   [ProviderCapability.Send]: "einvoicing-send",
   [ProviderCapability.Receive]: "postman-receive",
   [ProviderCapability.Validate]: "postman-validate",
   [ProviderCapability.Track]: "postman-track",
   [ProviderCapability.Evidence]: "postman-evidence",
   [ProviderCapability.Receipt]: "postman-receipt",
+  [ProviderCapability.InvoiceWarnings]: "postman-cap-warnings",
+  [ProviderCapability.Pdf]: "postman-pdf",
+  [ProviderCapability.ParticipantLookup]: "postman-lookup-recipient",
+  [ProviderCapability.Credit]: "postman-cap-credit",
+  [ProviderCapability.Notifications]: "postman-notifications",
+  [ProviderCapability.SandboxInbox]: "postman-add-test",
+  [ProviderCapability.DownloadHistory]: "postman-downloads",
+  [ProviderCapability.ReceivedEnvelope]: "postman-envelope",
+  [ProviderCapability.InvoiceAnswers]: "postman-supplier-answer",
 };
 export const environmentLabels: Record<ProviderEnvironment, string> = {
   [ProviderEnvironment.Unspecified]: "postman-environment-unknown",

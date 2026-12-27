@@ -33,10 +33,14 @@ test("IBAN advice comes first and new warning codes keep their text in both view
   for (const compact of [false, true]) {
     const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
       profile: "global", compact, warnings: [
-        { kind: { ProviderWarning: { code: 0, unknown_code: "new_code", message: "Please verify" } } },
-        { kind: { ProviderWarning: { code: 1, unknown_code: "", message: "…5671" } } },
+        { kind: { ProviderWarning: { code: 0, severity: 0, unknown_code: "new_code", message: "Please verify" } } },
+        { kind: { ProviderWarning: { code: 1, severity: 1, unknown_code: "", message: "…5671" } } },
+        { kind: { ProviderWarning: { code: 2, severity: 1, unknown_code: "", message: "New" } } },
+        { kind: { ProviderWarning: { code: 3, severity: 1, unknown_code: "", message: "Sender" } } },
       ],
     })));
+    assert.equal(html.match(/text-destructive-text/g)?.length, 3);
+    assert.ok(html.includes("Message from the digital postman"));
     assert.ok(html.indexOf("Check with the supplier before paying") < html.indexOf("new_code"));
     assert.match(html, /Please verify/);
     assert.match(html, /…5671/);

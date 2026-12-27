@@ -279,3 +279,7 @@ postman-not-registered = Not registered
 postman-cannot-receive = Cannot receive eFaktúra
 postman-can-receive = Can receive eFaktúra
 postman-can-receive-via = Can receive eFaktúra, their digital postman is { $name }.
+postman-envelope = Original envelope (SBDH)
+postman-cap-warnings = Invoice warnings
+postman-cap-credit = Credit, movements and monthly usage
+postman-message = Message from the digital postman

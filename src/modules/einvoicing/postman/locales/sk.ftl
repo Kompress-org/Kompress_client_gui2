@@ -281,3 +281,7 @@ postman-not-registered = Odberateľ nie je registrovaný
 postman-cannot-receive = Odberateľ nemôže prijímať eFaktúry
 postman-can-receive = Odberateľ môže prijímať eFaktúry
 postman-can-receive-via = Odberateľ môže prijímať eFaktúry. Jeho digitálny poštár je { $name }.
+postman-envelope = Pôvodná obálka (SBDH)
+postman-cap-warnings = Upozornenia na faktúrach
+postman-cap-credit = Kredit, pohyby a mesačná spotreba
+postman-message = Správa od digitálneho poštára

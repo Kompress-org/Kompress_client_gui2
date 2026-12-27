@@ -8,10 +8,10 @@ import type { ReceivedDocument } from "../api";
 import type { SourceReview } from "../../connect_tables/review/useSourceReviews";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
-const { ReceivedLine } = loadSource("modules/einvoicing/received/ReceivedLine") as typeof import("./ReceivedLine");
+const { ReceivedLine, ReceivedDetails } = loadSource("modules/einvoicing/received/ReceivedLine") as typeof import("./ReceivedLine");
 const { ReviewButtons } = loadSource("modules/connect_tables/review/ReviewButtons") as typeof import("../../connect_tables/review/ReviewButtons");
 const { sourceState } = loadSource("modules/connect_tables/review/sourceState") as typeof import("../../connect_tables/review/sourceState");
-const { ProviderCapability } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
+const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 
 function receipt(): ReceivedDocument {
@@ -24,8 +24,8 @@ function receipt(): ReceivedDocument {
     answer_summary: { environment: 2, latest: null, answer_by: "2026-12-29" },
     warnings: [
       { kind: { SimilarDocument: { number: "REF-4", table_name: "headers", record_id: "98769", total: null, received_at: null } } },
-      { kind: { ProviderWarning: { code: 2, unknown_code: "", message: "New" } } },
-      { kind: { ProviderWarning: { code: 1, unknown_code: "", message: "Verify" } } },
+      { kind: { ProviderWarning: { code: 2, severity: 1, unknown_code: "", message: "New" } } },
+      { kind: { ProviderWarning: { code: 1, severity: 1, unknown_code: "", message: "Verify" } } },
     ],
   };
 }
@@ -35,21 +35,39 @@ function render(item: ReceivedDocument, available: boolean, reviews: SourceRevie
     reviews, source: item.record_id, onOpen() {},
   });
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ReceivedLine, {
-    item, profile: "global", channel: { capabilities: available ? [ProviderCapability.InvoiceAnswers] : [] },
-    review, showPostman: true, mayAnswer: false, update() {},
-  }, "Open PDF")));
+    item, profile: "global", channel: { ...emptyChannel("global"), capabilities: available ? [ProviderCapability.InvoiceAnswers, ProviderCapability.Pdf] : [] },
+    review, mayAnswer: false, update() {},
+  })));
 }
 
 test("one receipt shows the supplier and warnings and keeps references under details", () => {
   const item = receipt();
   const html = render(item, true);
   for (const text of ["Northwind", "12.50 EUR", "INV-4", formatLocalDateTime(item.received_at, "date"),
-    "Answer by " + formatTemporal("2026-12-29"), "IBAN changed", "REF-4", "First invoice", "Invoice details and actions"]) {
+    "Open PDF", "Previous postman", "Answer by " + formatTemporal("2026-12-29"), "IBAN changed", "REF-4", "First invoice", "Invoice details and actions"]) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(html.indexOf("IBAN changed") < html.indexOf("REF-4"));
-  assert.doesNotMatch(html, /No match|Pending at provider|Previous postman|9876|privateId|senderId|receiverId|urn:|Open PDF/);
+  assert.doesNotMatch(html, /No match|Pending at provider|9876|privateId|senderId|receiverId|urn:/);
   assert.doesNotMatch(render(item, false), /Answer to the supplier|Answer by|Answers|Accept|Dispute|Reject/);
+});
+
+test("received details expose download history and keep proof and identifiers under Advanced", () => {
+  const item = receipt();
+  item.unfilled_links = [{ table: "received_invoices", row_id: "60", link_column: "Seller", reason: 1 }];
+  const channel = { ...emptyChannel("global"), name: item.channel, disabled: true, capabilities: [
+    ProviderCapability.Evidence, ProviderCapability.ReceivedEnvelope, ProviderCapability.DownloadHistory,
+  ] };
+  const html = renderToStaticMarkup(createElement(ReceivedDetails, { item, profile: "global", channel }));
+  assert.doesNotMatch(html, /No match|received_invoices|Seller/);
+  assert.match(html, /aria-expanded="false"/);
+  const advanced = html.indexOf("Advanced");
+  assert.ok(html.includes("Download history") && html.indexOf("Download history") < advanced);
+  for (const text of ["Original XML", "Transfer evidence", "Original envelope (SBDH)", "urn:spec", "urn:process"]) {
+    assert.ok(html.indexOf(text) > advanced, text);
+  }
+  const other = renderToStaticMarkup(createElement(ReceivedDetails, { item, profile: "global" }));
+  assert.doesNotMatch(other, /Download history|Transfer evidence|Original envelope/);
 });
 
 test("waiting, partial and finished reviews stay visible with invoice details closed", () => {
@@ -66,7 +84,9 @@ test("waiting, partial and finished reviews stay visible with invoice details cl
     });
     const html = render(item, answers, [{ connection, states: new Map([[String(id), state]]) }]);
     assert.match(html, /aria-expanded="false"/);
-    assert.doesNotMatch(html, /Open PDF|privateId/);
+    assert.doesNotMatch(html, /privateId/);
+    assert.match(html, /Previous postman/);
+    assert.equal(html.includes("Open PDF"), answers);
     const review = html.indexOf("In your tables");
     assert.ok(review > html.indexOf(formatLocalDateTime(item.received_at, "date")));
     if (answers) {
