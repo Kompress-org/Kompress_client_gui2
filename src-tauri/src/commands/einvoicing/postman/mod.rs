@@ -52,3 +52,31 @@ pub async fn einvoicing_pdf(
     buffer.extend(file.pdf);
     Ok(tauri::ipc::Response::new(buffer))
 }
+
+#[derive(serde::Deserialize)]
+pub struct AccountTarget {
+    profile_name: String,
+    channel: String,
+    channel_id: String,
+}
+
+impl AccountTarget {
+    fn account(self) -> Result<api::PostmanAccount, String> {
+        Ok(api::PostmanAccount {
+            profile_name: self.profile_name, channel: self.channel, channel_id: positive_id(&self.channel_id)?,
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn einvoicing_lookup(
+    state: State<'_, AppState>,
+    account: AccountTarget,
+    target: api::lookup_participant_request::Target,
+) -> Result<api::Participant, String> {
+    let payload = api::LookupParticipantRequest { account: Some(account.account()?), target: Some(target) };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.lookup_participant(request).await.map_err(command_error)?.into_inner())
+}

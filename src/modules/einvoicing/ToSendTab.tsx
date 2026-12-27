@@ -29,6 +29,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 import { Advanced } from "./Advanced";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel as currentPostman } from "./postman/setup";
+import { ParticipantLookup } from "./postman/ParticipantLookup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalXml } from "./postman/OriginalXml";
 
@@ -270,6 +271,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
           <Button variant="outline" disabled={busy || !recordId.trim() || (!!check && check.freeze_state !== RowFreezeState.Open)}
             onClick={() => picker.current?.click()}>{tr("postman-attach")}</Button>
         </>}
+        <ParticipantLookup key={JSON.stringify([selected.account?.id, recordId, revision])} channel={selected} record={recordId} />
         <Button variant="outline" disabled={busy || !channel} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
         <Button disabled={busy || !canSend}
           onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>

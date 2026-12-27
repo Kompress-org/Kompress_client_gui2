@@ -5,7 +5,7 @@ import { DeliveryStatus } from "../delivery.ts";
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
 export type Protocol = typeof Protocol[keyof typeof Protocol];
-export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8 } as const;
+export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, ParticipantLookup: 9 } as const;
 export type ProviderCapability = typeof ProviderCapability[keyof typeof ProviderCapability];
 export const ProviderEnvironment = { Unspecified: 0, Sandbox: 1, Production: 2 } as const;
 export type ProviderEnvironment = typeof ProviderEnvironment[keyof typeof ProviderEnvironment];
@@ -93,6 +93,10 @@ export function credentialFields(protocol: Protocol, provider?: Provider) {
   const allowed: readonly string[] = protocolCredentials[protocol];
   if (!provider) return allowed;
   return allowed.filter(name => provider.credential_names.includes(name));
+}
+
+export function accountTarget(channel: Channel) {
+  return { profile_name: channel.profile_name, channel: channel.name, channel_id: channel.account?.id };
 }
 
 export function knownProvider(providers: Provider[], channel: Channel) {

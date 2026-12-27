@@ -19,6 +19,7 @@ import { einvoicingApi, Protocol, type ChannelTest } from "./api";
 import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
 import { accountEnvironment, currentChannel } from "./postman/setup";
+import { ParticipantLookup } from "./postman/ParticipantLookup";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { DigitalPostmanTab } from "./DigitalPostmanTab";
@@ -99,6 +100,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     <PageHeaderRow>
       <PageHeader title={tr("einvoicing-title")} hint="postman-help" />
     </PageHeaderRow>
+    {unlocked && setup && <ParticipantLookup key={currentChannel(accounts)?.account?.id} channel={currentChannel(accounts)} />}
     <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
     {error && <ErrorAlert>{error}
       <RefreshButton label={tr("common-refresh")} loading={modules.loading} onRefresh={modules.refresh} />
