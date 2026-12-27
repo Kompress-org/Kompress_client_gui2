@@ -124,6 +124,7 @@ mod tests {
         let mut details = serde_json::json!({ "tables": tables });
         add_column_kinds(&tables, &mut details).unwrap();
         let state = &details["tables"][0]["columns"][0];
+        assert_eq!(state["final_options"], serde_json::json!(["sent"]));
         assert_eq!(state["enum_options"], serde_json::json!(["open", "ready", "sent"]));
         assert_eq!(state["enum_posting"], serde_json::json!({
             "table": "Decisions", "link": "Order", "value": "Choice", "date": "Day"
@@ -251,6 +252,8 @@ fn add_column_kind(
         .into();
     if let Some(options) = field_type.as_ref().and_then(common::field_type::FieldType::enum_ledger_options) {
         value["enum_options"] = serde_json::json!(options.as_slice());
+        value["final_options"] = serde_json::json!(options.as_slice().iter()
+            .filter(|option| options.is_final(option)).collect::<Vec<_>>());
     }
     Ok(())
 }

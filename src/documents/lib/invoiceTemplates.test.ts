@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invoiceTemplatesFromResponse, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, unboundFields } from "./invoiceTemplates.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -23,4 +23,23 @@ test("a design may hide bound fields and show them again, but not add unbound on
   assert.deepEqual(unboundFields(["number"], template), []);
   assert.deepEqual(unboundFields(["lines[].item", "buyer.name", "number"], template), []);
   assert.deepEqual(unboundFields(["number", "buyer.phone", "total"], template), ["buyer.phone", "total"]);
+});
+
+test("the issue setting offers only a unique dated posting to the attached root", () => {
+  const state = { name: "State", enum_options: ["k", "f", "fs"], final_options: ["fs"] };
+  const writer = { name: "Decision", columns: [
+    { name: "Order", link_target: "Orders", unique: true },
+    { name: "Value", ledger_postings: [{ target_column: "State", link_column: "Order", date_column: "Day" }] },
+  ] };
+  const tables = [{ name: "Orders", columns: [state] }, writer];
+  const [posting] = closingPostings(tables, "Orders");
+  assert.deepEqual(posting, { state_column: "State", posting_table: "Decision", link_column: "Order",
+    posting_column: "Value", states: ["k", "f"], finals: ["fs"] });
+  const issue_closure = { state_column: "State", posting_table: "Decision", link_column: "Order",
+    posting_column: "Value", when_state: "f", final_state: "fs" };
+  assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
+    { template_name: "Invoice", input_table_name: "Orders", issue_closure },
+  ] })[0].issueClosure, issue_closure);
+  writer.columns[0].unique = false;
+  assert.deepEqual(closingPostings(tables, "Orders"), []);
 });

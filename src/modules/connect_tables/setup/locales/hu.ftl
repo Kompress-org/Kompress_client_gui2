@@ -47,6 +47,7 @@ connect-setup-alternative = Másik egyezési lehetőség
 connect-setup-only-when = Csak akkor keressen így, ha…
 connect-setup-value-only-when = Csak akkor használja ezt az értéket, ha…
 connect-setup-create = Új sor engedélyezése
+connect-setup-seal-source = A végső értékek mentése után a forrásrekord lezárása
 connect-setup-follow = A forrás minden mentésekor a létrehozott bejegyzés kézi ellenőrzés nélkül, automatikusan frissül.
 connect-setup-suggest-last = A legutóbb kiválasztott sor javaslata
 connect-setup-suggest-from = Válasszon sort a javasolt értékhez
