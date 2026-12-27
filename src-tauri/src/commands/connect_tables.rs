@@ -35,6 +35,8 @@ commands! {
         connect_delete: delete_connection(DeleteConnectionRequest) -> DeleteConnectionResponse;
     }
     ConnectTablesReviewClient {
+        connect_preview_opening: preview_opening(OpeningRequest) -> OpeningReview;
+        connect_save_opening: save_opening(SaveOpeningRequest) -> Allowed;
         connect_sources: list_sources(SourcesRequest) -> Sources;
         connect_preview: preview_review(ReviewRequest) -> Review;
         connect_allow: allow_review(AllowRequest) -> Allowed;

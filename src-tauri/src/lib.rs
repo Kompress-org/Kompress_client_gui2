@@ -416,6 +416,8 @@ pub fn run() {
             commands::connect_tables::connect_put,
             commands::connect_tables::connect_delete,
             commands::connect_tables::connect_sources,
+            commands::connect_tables::connect_preview_opening,
+            commands::connect_tables::connect_save_opening,
             commands::connect_tables::connect_preview,
             commands::connect_tables::connect_allow,
             commands::connect_tables::connect_reopen,

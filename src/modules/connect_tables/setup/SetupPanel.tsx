@@ -49,7 +49,7 @@ export function SetupPanel({ profile }: { profile: string }) {
 
   const load = useCallback(() => run(async current => {
     const list = await connectApi.list(profile);
-    if (current()) setConnections(list.connections);
+    if (current()) setConnections(list.connections.filter(item => !item.opening));
   }), [profile, run]);
 
   useEffect(() => {

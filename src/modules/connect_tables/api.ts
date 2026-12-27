@@ -22,7 +22,23 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; opening?: OpeningMapping | null };
+
+export type OpeningMapping = {
+  number: Column; goods: Column; batch: Column; quantity: Column; reserved: Column; cost: Column;
+  copy: Column[]; card_start_date: Column; receipt: Table; receipt_card: Column; receipt_quantity: Column;
+  receipt_cost: Column; receipt_start_date: Column; year_label: Column; year_prefix: string;
+};
+export enum OpeningState { Unspecified, Add, Correct, Negative, Reserved }
+export type OpeningRequest = { profile: string; period: number; connection: string };
+export type OpeningLine = {
+  number: string; goods: string; batch: string; quantity: string; cost: Money;
+  previous_quantity: string; previous_cost?: Money | null; state: OpeningState;
+};
+export type OpeningReview = {
+  previous_profile: string; date: string; label: string; corrections: boolean;
+  lines: OpeningLine[]; total?: Money | null; digest: string;
+};
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
@@ -49,6 +65,9 @@ export const connectApi = {
   list: (profile: string) => invoke<{ connections: Connection[] }>("connect_list", { payload: { profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
+  previewOpening: (payload: OpeningRequest) => invoke<OpeningReview>("connect_preview_opening", { payload }),
+  saveOpening: (opening: OpeningRequest, digest: string, selected: string[]) =>
+    invoke<Allowed>("connect_save_opening", { payload: { opening, digest, selected } }),
   sources: (profile: string, connection: string, waiting_only: boolean, before = 0, limit = 100) =>
     invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, waiting_only, before, limit } }),
   preview: (payload: ReviewRequest) => invoke<Review>("connect_preview", { payload }),

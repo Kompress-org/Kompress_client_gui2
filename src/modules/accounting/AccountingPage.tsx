@@ -1,4 +1,5 @@
 import { unlockWithReview } from "@/records/components/OwnerMoveReview";
+import { StockOpening } from "@/modules/connect_tables/review/StockOpening";
 import { YearClosing } from "@/modules/accounting/components/YearClosing";
 import { carryAccountsMode } from "@/modules/shared/modules";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
@@ -147,7 +148,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const modules = currentModules.loading && configuration ? { ...currentModules, configuration, loading: false } : currentModules;
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
   // The profile tree is readable by every accounting user; the module configuration only by profile managers.
-  const carryMode = carryAccountsMode(useEnabledModules(profile));
+  const enabledModules = useEnabledModules(profile);
+  const carryMode = carryAccountsMode(enabledModules);
   const carryManual = !moduleUnavailable(modules, "carry_manual");
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(profileLoaded ? periods : []);
@@ -423,6 +425,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               onEdit={(table) => openRecords(table, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" })}
               onOpenLine={(lineId) => openRecords(CARRY_FORWARD_LINES, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" }, lineId)} />
           </>}
+          {enabledModules.includes("connect_tables") && selectedPeriod.status === PERIOD_OPEN && !approval.approved &&
+            <StockOpening key={selectedPeriod.id} profile={profile} period={selectedPeriod.id} />}
           {carryMode && yearClosingReady && <div className="border-t pt-4">
             <YearClosing key={`${selectedPeriod.id}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
               canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
