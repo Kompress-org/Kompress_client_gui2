@@ -78,6 +78,28 @@ export function words(name: string) {
 }
 
 export type SourceOption = { column: Column; via?: Column };
+export type SourceSection = { label: string; options: SourceOption[] };
+
+export function sourceSections(source: Table, { each, through = [] }: Pick<Group, "each" | "through">,
+  fields: { column: Column }[], entries: { ref: Table; fields: { column: Column; link?: string }[] }[]): SourceSection[] {
+  const path = each ? [each, ...through] : [];
+  const sections: SourceSection[] = [...path.map(link => link.table), source].map(table => ({
+    label: table.name,
+    options: fields.filter(f => sameTable(f.column.table, table)).map(({ column }) => ({ column })),
+  }));
+  for (const entry of entries) {
+    if (entry.ref.global !== source.global || sameTable(entry.ref, source)) continue;
+    const links = entry.fields.filter(field => field.link === source.name);
+    for (const { column: via } of links) {
+      // The selected path already identifies a single row of this table.
+      if (path.some(link => sameColumn(link, via))) continue;
+      const options = entry.fields.filter(f => !sameColumn(f.column, via)).map(({ column }) => ({ column, via }));
+      const label = links.length > 1 ? `${via.table.name} · ${via.name}` : via.table.name;
+      if (options.length) sections.push({ label, options });
+    }
+  }
+  return sections;
+}
 
 export function pickSource({ column, via }: SourceOption): Value {
   return via ? { kind: { Child: { via, column, find: [] } } } : { kind: { Source: column } };

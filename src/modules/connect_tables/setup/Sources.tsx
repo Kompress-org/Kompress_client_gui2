@@ -8,34 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/utils/utils";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Column, Pair, Table } from "../api";
-import { asSource, matchByName, named, pickSource, sameColumn, sameSource, words, type SourceOption } from "./editing";
-import { useColumns, useTables } from "./tables";
-
-export type SourceSection = { label: string; options: SourceOption[] };
-
-export function useLineLinks(source: Table) {
-  const { entries } = useTables();
-  return entries.filter(entry => entry.ref.global === source.global && entry.ref.name !== source.name)
-    .flatMap(entry => entry.fields.filter(field => field.link === source.name).map(field => field.column));
-}
-
-export function useSources(source: Table, each?: Column | null): SourceSection[] {
-  const { entries } = useTables();
-  const header = useColumns(source);
-  const line = useColumns(each?.table);
-  const links = useLineLinks(source);
-  const sections: SourceSection[] = [{ label: source.name, options: header.map(({ column }) => ({ column })) }];
-  if (each) sections.unshift({ label: each.table.name, options: line.map(({ column }) => ({ column })) });
-  for (const via of links) {
-    if (each && sameColumn(via, each)) continue;
-    const entry = entries.find(item => item.ref.id === via.table.id);
-    const options = (entry?.fields ?? []).filter(f => !sameColumn(f.column, via)).map(({ column }) => ({ column, via }));
-    const label = links.some(other => other !== via && other.table.id === via.table.id)
-      ? `${via.table.name} · ${via.name}` : via.table.name;
-    if (options.length) sections.push({ label, options });
-  }
-  return sections;
-}
+import { asSource, matchByName, named, pickSource, sameSource, words, type SourceOption, type SourceSection } from "./editing";
 
 export function SourceChoice({ sections, selected, onChange }: {
   sections: SourceSection[]; selected?: SourceOption; onChange: (option: SourceOption) => void;

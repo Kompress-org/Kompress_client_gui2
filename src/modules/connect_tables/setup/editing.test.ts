@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
-  asSource, changeSource, connectionForSave, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource,
+  asSource, changeSource, connectionForSave, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
 } from "./editing.ts";
 
 const record: Table = { name: "Original", global: true, id: 1 };
@@ -32,6 +32,29 @@ test("child columns retain the link they came through and can be matched by name
   const [matched] = matchByName([pair(child)], [named(own, "Account")]);
   assert.equal(matched.column.name, "Account");
   assert.deepEqual(matched.value, { kind: { Child: { column, via, find: [] } } });
+});
+
+test("nested sources offer each actual parent in order and keep unrelated child lookups separate", () => {
+  const parts = { name: "Parts", global: true, id: 4 };
+  const properties = { name: "Properties", global: true, id: 5 };
+  const discounts = { name: "Discounts", global: true, id: 6 };
+  const path = { each: named(properties, "Part"), through: [named(parts, "Line"), via] };
+  const colour = named(properties, "Colour");
+  const part = named(parts, "Name");
+  const product = named(lines, "Product");
+  const currency = named(lines, "Currency code");
+  const number = named(record, "Number");
+  const discount = named(discounts, "Amount");
+  const invoice = named(discounts, "Original");
+  const sections = sourceSections(record, path, [colour, part, product, currency, number].map(column => ({ column })), [
+    { ref: lines, fields: [{ column: via, link: record.name }, { column: product }] },
+    { ref: discounts, fields: [{ column: invoice, link: record.name }, { column: discount }] },
+  ]);
+  assert.deepEqual(sections.map(s => s.label), ["Properties", "Parts", "Lines", "Original", "Discounts"]);
+  assert.deepEqual(sections.flatMap(s => s.options.map(pickSource)), [
+    ...[colour, part, product, currency, number].map(Source => ({ kind: { Source } })),
+    { kind: { Child: { column: discount, via: invoice, find: [] } } },
+  ]);
 });
 
 test("a row can use earlier rows of the record and of its own line, never a different line", () => {
