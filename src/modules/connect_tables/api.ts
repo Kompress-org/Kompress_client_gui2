@@ -29,10 +29,10 @@ export type OpeningMapping = {
   copy: Column[]; card_start_date: Column; receipt: Table; receipt_card: Column; receipt_quantity: Column;
   receipt_cost: Column; receipt_start_date: Column; year_label: Column; year_prefix: string;
 };
-export enum OpeningState { Unspecified, Add, Correct, Negative, Reserved }
+export enum OpeningState { Unspecified, Add, Correct, Negative, Reserved, Occupied, Broken, SourceNegative, InvalidCost }
 export type OpeningRequest = { profile: string; period: number; connection: string };
 export type OpeningLine = {
-  number: string; goods: string; batch: string; quantity: string; cost: Money;
+  source_row: number; number: string; goods: string; batch: string; quantity: string; cost?: Money | null;
   previous_quantity: string; previous_cost?: Money | null; state: OpeningState;
 };
 export type OpeningReview = {
@@ -66,7 +66,7 @@ export const connectApi = {
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
   previewOpening: (payload: OpeningRequest) => invoke<OpeningReview>("connect_preview_opening", { payload }),
-  saveOpening: (opening: OpeningRequest, digest: string, selected: string[]) =>
+  saveOpening: (opening: OpeningRequest, digest: string, selected: number[]) =>
     invoke<Allowed>("connect_save_opening", { payload: { opening, digest, selected } }),
   sources: (profile: string, connection: string, waiting_only: boolean, before = 0, limit = 100) =>
     invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, waiting_only, before, limit } }),

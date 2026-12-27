@@ -6,6 +6,15 @@ import { Button } from "@/shared/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { connectApi, OpeningState, type OpeningRequest, type OpeningReview } from "../api";
 
+const reasons: Partial<Record<OpeningState, string>> = {
+  [OpeningState.Negative]: "connect-opening-negative",
+  [OpeningState.Reserved]: "connect-opening-reserved",
+  [OpeningState.Occupied]: "connect-opening-occupied",
+  [OpeningState.Broken]: "connect-opening-broken",
+  [OpeningState.SourceNegative]: "connect-opening-source-negative",
+  [OpeningState.InvalidCost]: "connect-opening-invalid-cost",
+};
+
 export function StockOpening({ profile, period }: { profile: string; period: string }) {
   const [names, setNames] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -25,7 +34,7 @@ function OpeningButton({ request, multiple }: { request: OpeningRequest; multipl
   useTranslation();
   const order = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [review, setReview] = useState<OpeningReview>();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -81,19 +90,18 @@ function OpeningButton({ request, multiple }: { request: OpeningRequest; multipl
             </TableRow></TableHeader>
             <TableBody>{review.lines.map(line => {
               const blocked = line.state !== OpeningState.Add && line.state !== OpeningState.Correct;
-              return <TableRow key={line.number}>
+              const reason = reasons[line.state];
+              return <TableRow key={line.source_row}>
                 <TableCell>
                   <label className="flex items-center gap-2">
                     {review.corrections && <input type="checkbox" disabled={busy || blocked}
-                      checked={selected.includes(line.number)}
-                      onChange={() => setSelected(items => items.includes(line.number)
-                        ? items.filter(n => n !== line.number) : [...items, line.number])} />}
+                      checked={selected.includes(line.source_row)}
+                      onChange={() => setSelected(items => items.includes(line.source_row)
+                        ? items.filter(n => n !== line.source_row) : [...items, line.source_row])} />}
                     {line.number}
                   </label>
                   {review.corrections && line.state === OpeningState.Add && tr("connect-opening-new")}
-                  {blocked && <span className="text-destructive-text">
-                    {tr(line.state === OpeningState.Reserved ? "connect-opening-reserved" : "connect-opening-negative")}
-                  </span>}
+                  {reason && <span className="text-destructive-text">{tr(reason)}</span>}
                 </TableCell>
                 <TableCell>{line.goods}</TableCell>
                 <TableCell>{line.batch}</TableCell>
@@ -101,8 +109,8 @@ function OpeningButton({ request, multiple }: { request: OpeningRequest; multipl
                   {line.previous_quantity && `${line.previous_quantity} → `}{line.quantity}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {line.previous_cost && line.previous_cost.amount !== line.cost.amount && `${line.previous_cost.amount} → `}
-                  {line.cost.amount} {line.cost.currency}
+                  {line.previous_cost && line.cost && line.previous_cost.amount !== line.cost.amount && `${line.previous_cost.amount} → `}
+                  {line.cost?.amount} {line.cost?.currency}
                 </TableCell>
               </TableRow>;
             })}</TableBody>
