@@ -1,5 +1,5 @@
 import { invoke } from "@/shared/api/transport";
-import type { SavedChannel } from "./postman/setup";
+import type { Change, SavedChannel, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
@@ -48,7 +48,10 @@ export type Sent = { check: Check | null; delivery: Delivery | null; archive_id:
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
+export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
+export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
 export type ReceivedDocument = {
+  channel: string;
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
@@ -69,10 +72,9 @@ export const einvoicingApi = {
     invoke<{ import: XmlImport | null; xml: string }>("xml_get_import", { payload: { profile_name, id } }).then(r => r.xml),
   xmlReviseImport: (profile_name: string, id: number) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
-  einvoicingChannels: (profile_name: string) => invoke<{ channels: Channel[] }>("einvoicing_list_channels", { payload: { profile_name } }).then(r => r.channels),
-  /** Header and credential values left empty keep the stored secret. */
-  einvoicingPutChannel: (channel: Channel, connect: boolean) => invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, connect }),
-  einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
+  einvoicingChannels: (profile_name: string) => invoke<Channel[]>("einvoicing_list_channels", { payload: { profile_name } }),
+  einvoicingPutChannel: ({ account, ...channel }: Channel, change: Change, expected: string[], waiting: Waiting) =>
+    invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, change, target: account?.id ?? null, expected, waiting }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
@@ -95,6 +97,6 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
-  receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>
-    invoke<{ xml: string }>("einvoicing_get_received", { target }),
+  originalXml: (source: DocumentSource, target: { profile_name: string; channel: string; id: string }) =>
+    invoke<{ xml: string }>("einvoicing_get_received", { source, target }).then(result => result.xml),
 };

@@ -1,20 +1,19 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { canManage, STRUCT_TABLE } from "@/auth/authz";
+import { Link } from "react-router-dom";
+import { canManage, STRUCT_TABLE, STRUCT_VALIDATION } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { useConnection } from "@/connection_management/store";
-import { translate as tr, translateError } from "@/i18n";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { translate as tr } from "@/i18n";
+import { Button } from "@/shared/ui/button";
 import { workspaceApi } from "@/workspace/api";
 import { invalidateModuleConfiguration } from "@/workspace/useModuleConfiguration";
-import type { Preset } from "./api";
-import { PresetList } from "./PresetList";
+import { installed, type SetupPreset } from "./presets";
 import { ChannelSettings, type Setup } from "./postman/ChannelSettings";
 
-export function DigitalPostmanTab({ presets, blocked, ...setup }: Setup & { presets: Preset[]; blocked: boolean }) {
-  const { profile, channels } = setup;
-  const [applyingPreset, setApplyingPreset] = useState<string>();
-  const [error, setError] = useState("");
+export function DigitalPostmanTab({ saved, ...setup }: Setup & { saved: () => Promise<void> }) {
+  const permissions = useAuth(state => state.permissions);
+  const applied = useRef(new Set<string>());
   const [session] = useState(() => {
     const { userId, serverId, role } = useAuth.getState();
     return { userId, serverId, role, endpoint: useConnection.getState().endpoint, generation: currentGeneration() };
@@ -29,29 +28,31 @@ export function DigitalPostmanTab({ presets, blocked, ...setup }: Setup & { pres
     const auth = useAuth.getState();
     return mounted.current && !isSwitching() && isCurrentGeneration(session.generation)
       && useConnection.getState().endpoint === session.endpoint && auth.authenticated
-      && auth.userId === session.userId && auth.serverId === session.serverId && auth.role === session.role;
+      && auth.userId === session.userId && auth.serverId === session.serverId && auth.role === session.role
+      && canManage(auth.permissions, STRUCT_TABLE);
   }
 
-  async function applyPreset(preset: Preset) {
+  async function prepare(preset: SetupPreset, progress: (label: string) => void) {
+    if (installed(preset, setup.channels) || applied.current.has(preset.name)) return;
+    progress(tr("postman-preparing"));
+    const request = { target_profile_name: setup.profile, blueprint_json: preset.blueprint, keep_existing_tables: [] };
+    const plan = await workspaceApi.planProfileBlueprintImport(request);
     if (!current()) return;
-    setApplyingPreset(preset.name);
-    setError("");
-    try {
-      const request = { target_profile_name: profile, blueprint_json: preset.blueprint_json, keep_existing_tables: [] };
-      const plan = await workspaceApi.planProfileBlueprintImport(request);
-      if (!current()) return;
-      if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked"));
-      await workspaceApi.importProfileBlueprint({ ...request, expected_plan_sha256: plan.plan_sha256 });
-      if (current()) invalidateModuleConfiguration();
-    } catch (cause) {
-      if (current()) setError(translateError(cause));
-    } finally { if (mounted.current) setApplyingPreset(undefined); }
+    if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked"));
+    progress(tr("postman-installing"));
+    await workspaceApi.importProfileBlueprint({ ...request, expected_plan_sha256: plan.plan_sha256 });
+    // Refreshing the workspace unmounts the form. Wait until the key is safely saved.
+    applied.current.add(preset.name);
   }
 
   return <div className="grid min-w-0 grid-cols-1 gap-4">
-    {error && <ErrorAlert>{error}</ErrorAlert>}
-    <PresetList presets={presets} channels={channels} busy={!!applyingPreset} applyingPreset={applyingPreset} onApply={applyPreset} />
-    {!blocked && <ChannelSettings {...setup}
-      current={() => current() && canManage(useAuth.getState().permissions, STRUCT_TABLE)} />}
+    <ChannelSettings {...setup} current={current} prepare={prepare} saved={async () => {
+      if (applied.current.size) invalidateModuleConfiguration();
+      else await saved();
+    }} advanced={canManage(permissions, STRUCT_VALIDATION) &&
+      <Button asChild size="sm" variant="outline" className="justify-self-start">
+        <Link to="/admin" state={{ tab: "invoice-validation" }}>{tr("validator-title")}</Link>
+      </Button>
+    } />
   </div>;
 }

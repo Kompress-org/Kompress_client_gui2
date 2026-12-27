@@ -4,7 +4,7 @@ import test from "node:test";
 import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  transferState, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
+  transferState, canReuseSecrets, channelForSave, credentialFields, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -21,13 +21,7 @@ const sapi: Provider = {
 };
 const draft = { ...emptyChannel("profile"), name: "test", mapping: "mapping", format: "format" };
 
-test("postman setup fills available Slovak preset defaults and respects edited mappings", () => {
-  const format = "Peppol BIS Billing 3.0 (SK eFaktúra 2027)";
-  const mapping = "Peppol invoice";
-  const channel = emptyChannel("profile", [{ name: format }], [{ name: mapping }]);
-  assert.equal(channel.format, format);
-  assert.equal(channel.mapping, mapping);
-  assert.ok(channel.disabled);
+test("provider selection preserves the route supplied by the preset", () => {
   assert.equal(emptyChannel("different").mapping, "");
   assert.equal(selectProvider(draft, native).mapping, draft.mapping);
   assert.equal(selectProvider(draft, sapi).format, draft.format);
@@ -55,9 +49,6 @@ test("a changed provider or endpoint cannot reuse the saved key", () => {
   const blank = selectProvider(draft, native);
   const id = "0245:1234567890";
   const confirmed = { ...blank, participant_id: id, disabled: false };
-  assert.ok(discovering(blank));
-  assert.ok(!discovering(confirmed));
-  assert.ok(!discovering(draft));
   assert.ok(canReuseSecrets(blank, confirmed));
   assert.ok(canReuseSecrets(confirmed, { ...confirmed, participant_id: "0245:0000000000" }));
   assert.deepEqual(channelForSave(confirmed, "").credentials, { api_key: "" });

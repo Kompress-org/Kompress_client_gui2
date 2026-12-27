@@ -9,34 +9,23 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { OriginalXml } from "./postman/OriginalXml";
 import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
-import { ChannelPicker } from "./ChannelPicker";
-import { canExchange } from "./postman/setup";
-import { einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
+import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
+import { currentChannel } from "./postman/setup";
+import { DocumentSource, einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
 import { approvalLabels, ProviderApproval } from "./postman/model";
 
-export function ReceivedInbox({ profile, channels }: { profile: string; channels: Channel[] }) {
-  const [name, setName] = useState("");
-  const channel = channels.find(item => item.name === name) ?? channels[0];
-  return <div className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
-    {channels.length > 1 && <ChannelPicker channels={channels} channel={channel.name} onChange={setName} />}
-    <Inbox key={channel.name} profile={profile} channel={channel.name} disabled={!canExchange(channel)} />
-  </div>;
-}
-
-function Inbox({ profile, channel, disabled }: {
-  profile: string; channel: string; disabled: boolean;
-}) {
+export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFilter & { profile: string; channels: Channel[] }) {
+  const current = currentChannel(channels);
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
   const read = permitsTable(permissions, profile, "e_inbox", "read");
-  const receive = !disabled && read && permitsTable(permissions, profile, "e_inbox", "import");
+  const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
   const [entries, setEntries] = useState<ReceivedDocument[]>([]);
   const reviews = useReviewNames(profile, "received_invoices", read && entries.some(item => item.record_id));
   const [older, setOlder] = useState("0");
-  const [xml, setXml] = useState<string>();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,8 +37,8 @@ function Inbox({ profile, channel, disabled }: {
     setError("");
     setMessage("");
     try {
-      if (fetchNew) {
-        const result = await einvoicingApi.einvoicingReceive(profile, channel);
+      if (fetchNew && current) {
+        const result = await einvoicingApi.einvoicingReceive(profile, current.name);
         if (sequence.current !== request) return;
         setMessage(tr("einvoicing-received-count", { count: result.documents.length })
           + (result.has_more ? " " + tr("postman-more") : ""));
@@ -57,23 +46,22 @@ function Inbox({ profile, channel, disabled }: {
           id: failure.provider_document_id, error: translateError(failure.error),
         })).join("\n"));
       }
-      const page = await einvoicingApi.einvoicingReceived(profile, channel, before);
+      const page = await einvoicingApi.einvoicingReceived(profile, filter, before);
       if (sequence.current !== request) return;
       setEntries(current => before === "0" ? page.documents : [...current, ...page.documents]);
       setOlder(page.next_before_id);
     } catch (cause) {
       if (sequence.current === request) setError(previous => [previous, translateError(cause)].filter(Boolean).join("\n"));
     } finally { if (sequence.current === request) setBusy(false); }
-  }, [profile, channel]);
+  }, [profile, current, filter]);
   useEffect(() => {
     setEntries([]);
     setOlder("0");
-    setXml(undefined);
     if (read) void refresh();
     return () => { sequence.current++; };
   }, [refresh, read]);
 
-  async function importAgain(id: string) {
+  async function importAgain({ id, channel }: ReceivedDocument) {
     const request = ++sequence.current;
     setBusy(true);
     setError("");
@@ -86,29 +74,19 @@ function Inbox({ profile, channel, disabled }: {
     } finally { if (sequence.current === request) setBusy(false); }
   }
 
-  async function openXml(id: string) {
-    const request = ++sequence.current;
-    setBusy(true);
-    setError("");
-    try {
-      const detail = await einvoicingApi.receivedDetail({ profile_name: profile, channel, id });
-      if (sequence.current === request) setXml(detail.xml);
-    } catch (cause) {
-      if (sequence.current === request) setError(translateError(cause));
-    } finally { if (sequence.current === request) setBusy(false); }
-  }
-
   function openRecord(id: string) {
     if (useWorkspace.getState().openExactRecord(profile, "received_invoices", id)) navigate("/record?view=form");
     else setError(tr("msg-cannot-open-the-selected-record"));
   }
 
   if (!read) return <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>;
-  return <section className="grid min-w-0 gap-3">
+  return <section className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")} · {channel}</h2>
+      <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")}</h2>
+      <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
       <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
-      {receive && <Button size="sm" disabled={busy} onClick={() => refresh("0", true)}>{tr("einvoicing-receive")}</Button>}
+      {current && canImport && <PostmanName name={current.name} channel={current} />}
+      {current && canImport && <Button size="sm" disabled={busy} onClick={() => refresh("0", true)}>{tr("einvoicing-receive")}</Button>}
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -117,6 +95,7 @@ function Inbox({ profile, channel, disabled }: {
     {entries.length > 0 && <div className="divide-y rounded-lg border">
       {entries.map(item => <div key={item.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
         <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+          <PostmanName name={item.channel} channel={channels.find(entry => entry.name === item.channel)} />
           <p className="font-semibold"><bdi>{item.document_id || item.provider_document_id}</bdi></p>
           <p className="text-muted-foreground"><bdi>{item.sender_participant_id}</bdi></p>
         </div>
@@ -124,14 +103,14 @@ function Inbox({ profile, channel, disabled }: {
         {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
         {item.provider_approval !== ProviderApproval.Unspecified &&
           <Badge variant="outline">{tr(approvalLabels[item.provider_approval] ?? "postman-unknown")}</Badge>}
-        {receive && item.settled && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item.id)}>
-          {tr("inbox-import-again")}
+        {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
+          {tr(item.settled ? "inbox-import-again" : "postman-finish")}
         </Button>}
         {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
           {tr("gui-open-record")} #{item.record_id}
         </Button>}
         {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => openXml(item.id)}>{tr("inbox-original")}</Button>
+        <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
         {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
         {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
           {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
@@ -142,11 +121,5 @@ function Inbox({ profile, channel, disabled }: {
     </div>}
     {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy}
       onClick={() => refresh(older)}>{tr("gui-load-more")}</Button>}
-    {xml !== undefined && <Dialog open onOpenChange={open => { if (!open) setXml(undefined); }}>
-      <DialogContent className="sm:max-w-4xl">
-        <DialogHeader><DialogTitle>{tr("inbox-original")}</DialogTitle></DialogHeader>
-        <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-all text-xs">{xml}</pre>
-      </DialogContent>
-    </Dialog>}
   </section>;
 }

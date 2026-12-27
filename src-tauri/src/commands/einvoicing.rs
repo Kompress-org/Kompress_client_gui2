@@ -4,6 +4,7 @@ pub mod local_validation;
 pub mod postman;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
+use api::ProviderEnvironment;
 use prost::Message;
 use tauri::State;
 
@@ -42,62 +43,117 @@ pub async fn einvoicing_list_formats(
         .into_inner())
 }
 
+// Binary metadata on PutChannel and ListChannels. Keep both ends of this contract together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, prost::Enumeration)]
+#[repr(i32)]
+pub(super) enum Change {
+    Connect = 1,
+    UseAgain = 2,
+    Rename = 3,
+    ChangeKey = 4,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, prost::Enumeration)]
+#[repr(i32)]
+pub(super) enum Waiting {
+    Fetch = 1,
+    SwitchAnyway = 2,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub(super) struct Selection {
+    #[prost(enumeration = "Change", tag = "1")]
+    pub change: i32,
+    #[prost(int64, tag = "2")]
+    pub target: i64,
+    #[prost(int64, repeated, tag = "3")]
+    pub expected: Vec<i64>,
+    #[prost(enumeration = "Waiting", tag = "4")]
+    pub waiting: i32,
+}
+
+#[derive(Clone, PartialEq, Message, serde::Serialize)]
+struct Account {
+    #[prost(string, tag = "1")]
+    pub id: String,
+    #[prost(enumeration = "ProviderEnvironment", tag = "2")]
+    pub environment: i32,
+    #[prost(string, tag = "3")]
+    pub first_document: String,
+    #[prost(string, tag = "4")]
+    pub until: String,
+    #[prost(int64, optional, tag = "5")]
+    pub sent: Option<i64>,
+    #[prost(int64, optional, tag = "6")]
+    pub received: Option<i64>,
+}
+
+#[derive(serde::Serialize)]
+pub struct ListedChannel {
+    #[serde(flatten)]
+    channel: api::Channel,
+    account: Account,
+}
+
 #[tauri::command]
 pub async fn einvoicing_list_channels(
     state: State<'_, AppState>,
     payload: api::ListChannelsRequest,
-) -> Result<api::ListChannelsResponse, String> {
+) -> Result<Vec<ListedChannel>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
-        .list_channels(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    let response = service.list_channels(request).await.map_err(command_error)?;
+    let accounts = response.metadata().get_all_bin("kompress-account-bin").iter()
+        .map(|value| Account::decode(value.to_bytes().map_err(command_error)?).map_err(command_error))
+        .collect::<Result<Vec<_>, String>>()?;
+    let channels = response.into_inner().channels;
+    if accounts.len() != channels.len() {
+        return Err("Missing digital postman details".into());
+    }
+    Ok(channels.into_iter().zip(accounts).map(|(channel, account)| ListedChannel { channel, account }).collect())
 }
 
 #[derive(serde::Serialize)]
-pub struct SavedChannel {
-    channel: api::Channel,
-    result: Option<api::TestChannelResponse>,
+#[serde(tag = "state")]
+pub enum SavedChannel {
+    Saved { channel: api::Channel, result: Option<api::TestChannelResponse> },
+    Waiting,
+    Participant,
 }
 
 #[tauri::command]
 pub async fn einvoicing_put_channel(
     state: State<'_, AppState>,
     payload: api::PutChannelRequest,
-    connect: bool,
+    change: i32,
+    target: Option<String>,
+    expected: Vec<String>,
+    waiting: i32,
 ) -> Result<SavedChannel, String> {
     let (mut service, token) = service(&state)?;
     let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    if connect {
-        request.metadata_mut().insert("kompress-test-channel", tonic::metadata::MetadataValue::from_static("1"));
-    }
-    let response = service.put_channel(request).await.map_err(command_error)?;
+    let selection = Selection {
+        change: Change::try_from(change).map_err(command_error)? as i32,
+        target: target.as_deref().map(positive_id).transpose()?.unwrap_or_default(),
+        expected: expected.iter().map(|id| positive_id(id)).collect::<Result<_, _>>()?,
+        waiting: Waiting::try_from(waiting).map_err(command_error)? as i32,
+    };
+    request.metadata_mut().insert_bin("kompress-selection-bin",
+        tonic::metadata::MetadataValue::from_bytes(&selection.encode_to_vec()));
+    let response = match service.put_channel(request).await {
+        Err(status) if status.metadata().contains_key("kompress-inbox-pending") => return Ok(SavedChannel::Waiting),
+        Err(status) if status.metadata().contains_key("kompress-participant-required") => return Ok(SavedChannel::Participant),
+        result => result.map_err(command_error)?,
+    };
     let result = response.metadata().get_bin("kompress-channel-test-bin")
         .map(|value| {
             let bytes = value.to_bytes().map_err(command_error)?;
             api::TestChannelResponse::decode(bytes).map_err(command_error)
         })
         .transpose()?;
-    Ok(SavedChannel { channel: response.into_inner(), result })
-}
-
-#[tauri::command]
-pub async fn einvoicing_delete_channel(
-    state: State<'_, AppState>,
-    payload: api::DeleteChannelRequest,
-) -> Result<api::DeleteChannelResponse, String> {
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .delete_channel(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    Ok(SavedChannel::Saved { channel: response.into_inner(), result })
 }
 
 #[tauri::command]
@@ -254,10 +310,17 @@ pub struct ReceivedTarget {
     id: String,
 }
 
+#[derive(serde::Deserialize)]
+pub enum DocumentSource {
+    Inbox,
+    Delivery,
+}
+
 #[tauri::command]
 pub async fn einvoicing_get_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
+    source: DocumentSource,
 ) -> Result<serde_json::Value, String> {
     let payload = api::GetReceivedDocumentRequest {
         profile_name: target.profile_name,
@@ -265,8 +328,11 @@ pub async fn einvoicing_get_received(
         id: positive_id(&target.id)?,
     };
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
+    if matches!(source, DocumentSource::Delivery) {
+        request.metadata_mut().insert("kompress-delivery-xml", tonic::metadata::MetadataValue::from_static("1"));
+    }
     json_with_string_ids(service
         .get_received_document(request)
         .await
