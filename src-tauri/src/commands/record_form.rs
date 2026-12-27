@@ -7,7 +7,7 @@ use kompress_app::gui_keymap::{Step, stroke_from_step};
 use serde::{Deserialize, Serialize};
 use tui_canvas::canvas::state::SelectionState;
 use tui_canvas::{
-    ActionResult, AppMode, CanvasAction, CanvasKeybindingProfile,
+    ActionResult, AppMode, BuiltinCanvasKeybindingPreset, CanvasAction, CanvasKeybindingProfile,
     CursorColumnPlacement, DataProvider, FieldVisibility,
     FieldVisibilityContext, PhoneNumberCountry, PhoneNumberField, PhoneNumberFieldGroup,
 };
@@ -225,6 +225,15 @@ fn sync_entry<'a>(
         return Err(command_error("Record form field and value counts differ"));
     }
 
+    let place_cursor = |editor: &mut TextFormState<GuiRecordForm>, placement| {
+        let location = editor.place_cursor(sync.active, placement);
+        // Host placement clears the selection. Restore Helix's cursor selection so
+        // the first yank after opening a record or clicking a field has a target.
+        if location.is_some() && profile.preset() == BuiltinCanvasKeybindingPreset::Helix {
+            editor.set_mode(AppMode::Nor);
+        }
+    };
+
     let entry = match entry {
         Entry::Occupied(entry)
             if entry.get().row_id == sync.row_id
@@ -236,7 +245,7 @@ fn sync_entry<'a>(
             let provider = GuiRecordForm::new(sync.fields, sync.values, &sync.phone_country);
             let mut editor = TextFormState::new(provider);
             editor.set_keybindings(profile.current().clone());
-            editor.place_cursor(sync.active, CursorColumnPlacement::Start);
+            place_cursor(&mut editor, CursorColumnPlacement::Start);
             return Ok(entry
                 .insert_entry(RecordFormEntry {
                     row_id: sync.row_id,
@@ -271,7 +280,7 @@ fn sync_entry<'a>(
         }
     }
     if sync.active != editor.current_field() {
-        editor.place_cursor(sync.active, CursorColumnPlacement::Preserve);
+        place_cursor(editor, CursorColumnPlacement::Preserve);
     }
     Ok(entry)
 }
@@ -367,7 +376,6 @@ pub fn record_form_close(buffer: u64, forms: tauri::State<'_, RecordForms>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tui_canvas::BuiltinCanvasKeybindingPreset;
 
     const OFFICE: usize = 1;
     const DERIVED: usize = 3;
@@ -418,6 +426,32 @@ mod tests {
                 meta: false,
             },
         )
+    }
+
+    #[test]
+    fn helix_selects_on_placement_and_preserves_selection_on_resync() {
+        let mut entries = HashMap::new();
+        let profile = BuiltinCanvasKeybindingPreset::Helix.profile();
+        let entry = sync_entry(entries.entry(1), sync(), &profile).unwrap();
+        assert!(matches!(
+            entry.editor.selection_state(),
+            SelectionState::Characterwise { anchor: (NOTE, 0) }
+        ));
+
+        key(entry, "x");
+        let entry = sync_entry(entries.entry(1), sync(), &profile).unwrap();
+        assert!(matches!(
+            entry.editor.selection_state(),
+            SelectionState::Linewise { anchor_field: NOTE }
+        ));
+
+        let mut clicked = sync();
+        clicked.active = SUMMARY;
+        let entry = sync_entry(entries.entry(1), clicked, &profile).unwrap();
+        assert!(matches!(
+            entry.editor.selection_state(),
+            SelectionState::Characterwise { anchor: (SUMMARY, 0) }
+        ));
     }
 
     #[test]
