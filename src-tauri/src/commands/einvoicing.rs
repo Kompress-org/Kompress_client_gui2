@@ -120,6 +120,7 @@ pub enum SavedChannel {
     Saved { channel: api::Channel, result: Option<api::TestChannelResponse> },
     Waiting,
     Participant,
+    Rejected { reason: String },
 }
 
 #[tauri::command]
@@ -145,6 +146,9 @@ pub async fn einvoicing_put_channel(
     let response = match service.put_channel(request).await {
         Err(status) if status.metadata().contains_key("kompress-inbox-pending") => return Ok(SavedChannel::Waiting),
         Err(status) if status.metadata().contains_key("kompress-participant-required") => return Ok(SavedChannel::Participant),
+        Err(status) if status.code() == tonic::Code::FailedPrecondition => {
+            return Ok(SavedChannel::Rejected { reason: status.message().into() });
+        }
         result => result.map_err(command_error)?,
     };
     let result = response.metadata().get_bin("kompress-channel-test-bin")

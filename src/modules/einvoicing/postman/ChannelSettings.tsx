@@ -12,7 +12,7 @@ import { Advanced } from "../Advanced";
 import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset } from "../presets";
-import { ChannelEditor, ProviderHint } from "./ChannelEditor";
+import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { knownProvider, Protocol, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
@@ -29,10 +29,12 @@ type Settings = Setup & {
 
 function Identity({ channel, providers, test }: { channel: Channel; providers: Provider[]; test?: ChannelTest }) {
   const provider = knownProvider(providers, channel);
+  const name = provider?.name ?? (channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK");
   return <div className="flex flex-wrap items-center gap-2">
     <PostmanName name={channel.name} channel={channel} environment={test?.environment || undefined} />
     <span className="inline-flex items-center gap-1 text-muted-foreground">
-      {provider?.name ?? (channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK")}<ProviderHint provider={provider} />
+      {name.toLowerCase() !== channel.name.toLowerCase() && name}
+      <ProviderHint provider={provider} />
     </span>
   </div>;
 }
@@ -104,6 +106,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       });
       if (!response || !current()) return;
       if (response.state === "Participant") return setNeedsId(true);
+      if (response.state === "Rejected") return setError(rejectionMessage(response.reason, switching ? channel?.name : undefined));
       if (response.state !== "Saved") throw new Error(tr("postman-changed"));
       const result = response.result ?? test;
       if (result) verified(response.channel.name, result);

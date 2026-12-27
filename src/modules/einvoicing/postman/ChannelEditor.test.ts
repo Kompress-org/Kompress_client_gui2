@@ -6,7 +6,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import { Change } from "./setup.ts";
 import { ProviderEnvironment, emptyChannel, ipostarEndpoint, Protocol, type Provider } from "./model.ts";
 
-const { ChannelEditor } = loadSource("modules/einvoicing/postman/ChannelEditor.tsx") as typeof import("./ChannelEditor");
+const { ChannelEditor, rejectionMessage } = loadSource("modules/einvoicing/postman/ChannelEditor.tsx") as typeof import("./ChannelEditor");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 const provider: Provider = {
   protocol: Protocol.Ipostar, name: "iPoštár", endpoint: ipostarEndpoint, description: "", documentation_url: "",
@@ -44,6 +44,15 @@ test("switching to another account with the same provider suggests a unique name
   assert.match(html, /<input [^>]*value="iPoštár 2"/);
 });
 
+test("switch names the action and reports the key problem before the postman that stays connected", () => {
+  const current = { ...saved, disabled: false, name: "ipostar-test", participant_id: "0245:1234567890" };
+  const html = render({ channels: [current] });
+  assert.ok(html.includes(translate("postman-switch")));
+  const reason = translate("server-postman-key");
+  assert.equal(rejectionMessage(reason, current.name), reason + " " + translate("postman-stays", { name: current.name }));
+  assert.equal(rejectionMessage(reason), reason);
+});
+
 test("only missing Peppol IDs are requested and rename never asks for the key", () => {
   assert.ok(render({ needsId: true }).includes(translate("einvoicing-participant")));
   const known = { ...saved, participant_id: "0245:1234567890" };
@@ -61,6 +70,7 @@ test("history filters appear only for several accounts and sandbox rows stay mar
   const channels = [saved, { ...saved, name: "Production" }];
   const filter = renderToStaticMarkup(createElement(ChannelPicker, { channels, ...history }));
   assert.equal(filter.match(/<option /g)?.length, 3);
+  assert.ok(filter.includes(translate("postman-filter-history")));
   const label = renderToStaticMarkup(createElement(PostmanName, { name: "ipostar-test", environment: ProviderEnvironment.Sandbox }));
   assert.ok(label.includes("ipostar-test") && label.includes(translate("postman-sandbox")));
 });

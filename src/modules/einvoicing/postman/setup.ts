@@ -41,7 +41,7 @@ export function accountEnvironment(channel: Channel, providers: Provider[]) {
 }
 
 export type SavedChannel = { state: "Saved"; channel: Channel; result: ChannelTest | null }
-  | { state: "Waiting" } | { state: "Participant" };
+  | { state: "Waiting" } | { state: "Participant" } | { state: "Rejected"; reason: string };
 
 type Actions = {
   current: () => boolean;
