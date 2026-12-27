@@ -44,9 +44,9 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
         if (sequence.current !== request) return;
         setMessage(tr("einvoicing-received-count", { count: result.documents.length })
           + (result.has_more ? " " + tr("postman-more") : ""));
-        setError(result.failures.map(failure => tr("einvoicing-receive-failed", {
+        setError([result.warning_notice, ...result.failures.map(failure => tr("einvoicing-receive-failed", {
           id: failure.provider_document_id, error: translateError(failure.error),
-        })).join("\n"));
+        }))].filter(Boolean).join("\n"));
       }
       const rows: ReceivedDocument[] = [];
       let cursor = before;
