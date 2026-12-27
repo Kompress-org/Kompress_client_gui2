@@ -42,11 +42,12 @@ test("installed presets and empty headings stay hidden", () => {
 
 test("partial and unrelated channels keep presets available", () => {
   const presets = [preset("Combined setup", [invoice, credit])];
-  for (const channels of [[invoice], [invoice, { ...credit, name: "Other" }],
+  for (const channels of [[invoice],
     [invoice, { ...credit, mapping: "Other" }], [invoice, { ...credit, format: "Other" }]]) {
     assert.ok(render({ presets, channels }).includes(presets[0].name));
   }
   assert.equal(render({ presets, channels: [invoice, credit] }), "");
+  assert.equal(render({ presets, channels: [invoice, { ...credit, name: "Other" }] }), "");
 });
 
 test("To send and Received stay closed until the complete setup is applied", () => {
