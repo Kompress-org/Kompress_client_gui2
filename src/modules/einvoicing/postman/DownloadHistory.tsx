@@ -1,0 +1,44 @@
+import { useState } from "react";
+import { translateError } from "@/i18n";
+import { invoke } from "@/shared/api/transport";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import { Button } from "@/shared/ui/button";
+
+type History = {
+  read: boolean | null; downloaded: boolean | null; incomplete: boolean;
+  downloads: { at: string | null; actor: string | null; source: string | null }[];
+};
+
+export function DownloadHistory({ profile, item }: { profile: string; item: { id: string; channel: string } }) {
+  const [history, setHistory] = useState<History>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    setBusy(true); setError("");
+    try {
+      setHistory(await invoke<History>("einvoicing_download_history", {
+        target: { profile_name: profile, channel: item.channel, id: item.id },
+      }));
+    } catch (cause) { setError(translateError(cause)); }
+    finally { setBusy(false); }
+  }
+  return <section className="grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]">
+    <Button className="justify-self-start" size="sm" variant="outline" disabled={busy} onClick={load}>
+      {busy ? "Loading…" : "Download history"}
+    </Button>
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    {history && <>
+      <p>Opening a preview here leaves the postman’s read and download status unchanged.</p>
+      {history.read != null && <span>Last reported as read on the account? {history.read ? "Yes" : "No"}</span>}
+      {history.downloaded != null && <span>Last reported as downloaded by this key? {history.downloaded ? "Yes" : "No"}</span>}
+      {history.incomplete && <p>Some details could not be read.</p>}
+      {!history.incomplete && !history.downloads.length && <p>No downloads recorded.</p>}
+      <ol className="max-h-44 overflow-auto">
+        {history.downloads.map((row, i) => <li key={i}>
+          <bdi>{[row.at && formatLocalDateTime(row.at), row.source, row.actor].filter(Boolean).join(" · ")}</bdi>
+        </li>)}
+      </ol>
+    </>}
+  </section>;
+}

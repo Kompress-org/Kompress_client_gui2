@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 import { DocumentSource, type Channel } from "../api";
 import { Advanced } from "../Advanced";
 import { ProviderCapability } from "./model";
+import { DownloadHistory } from "./DownloadHistory";
 
 const Source = { Auto: 1, Embedded: 2, Generated: 3 } as const;
 type Source = typeof Source[keyof typeof Source];
@@ -72,6 +73,8 @@ export function InvoicePdf({ source, profile, item, channel }: {
             <Button size="sm" variant="outline" disabled={busy} onClick={() => load(Source.Embedded)}>Embedded PDF</Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => load(Source.Generated)}>Generated PDF</Button>
           </div>
+          {source === DocumentSource.Inbox && channel.capabilities?.includes(ProviderCapability.DownloadHistory) &&
+            <DownloadHistory profile={profile} item={item} />}
         </Advanced>
       </DialogContent>
     </Dialog>
