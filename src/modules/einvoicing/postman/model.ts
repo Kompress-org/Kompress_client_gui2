@@ -20,6 +20,7 @@ export type ChannelLayout = { type_codes: string[]; format: string; mapping: str
 export type Account = {
   id: string; environment: ProviderEnvironment; first_document: string; until: string;
   sent: number | null; received: number | null;
+  may_lookup_participant: boolean; may_read_account: boolean;
 };
 export type Channel = {
   account?: Account;

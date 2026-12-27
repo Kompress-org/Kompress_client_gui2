@@ -19,7 +19,6 @@ import { einvoicingApi, Protocol, type ChannelTest } from "./api";
 import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
 import { accountEnvironment, currentChannel } from "./postman/setup";
-import { ParticipantLookup } from "./postman/ParticipantLookup";
 import type { HistoryFilter } from "./ChannelPicker";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
@@ -29,7 +28,12 @@ const Tab = { Send: "send", Received: "received", Postman: "postman" } as const;
 type Tab = typeof Tab[keyof typeof Tab];
 let lastTab: { scope: string; tab: Tab } | undefined;
 
-async function loadSetup(profile: string, blocked: boolean) {
+export function initialTab(channels: Awaited<ReturnType<typeof einvoicingApi.einvoicingChannels>>, selected: Tab = Tab.Send): Tab {
+  const current = currentChannel(channels);
+  return !current || (current.protocol === Protocol.Ipostar && !current.account?.environment) ? Tab.Postman : selected;
+}
+
+export async function loadSetup(profile: string, blocked: boolean) {
   const [presets, formats, mappings, channels, providers] = await Promise.all([
     einvoicingApi.einvoicingPresets(),
     blocked ? [] : einvoicingApi.einvoicingFormats(),
@@ -76,8 +80,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     setSetup(undefined);
     void loadSetup(profile, blocked).then(next => {
       if (!active) return;
-      const current = currentChannel(next.channels);
-      if (!current || (current.protocol === Protocol.Ipostar && !current.account?.environment)) setTab(Tab.Postman);
+      setTab(selected => initialTab(next.channels, selected));
       setSetup(next);
     }).catch(cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
@@ -87,7 +90,6 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     <PageHeaderRow>
       <PageHeader title={tr("einvoicing-title")} hint="postman-help" />
     </PageHeaderRow>
-    {!blocked && setup && <ParticipantLookup key={currentChannel(setup.channels)?.account?.id} channel={currentChannel(setup.channels)} />}
     <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
     {error && <ErrorAlert>{error}
       <RefreshButton label={tr("common-refresh")} loading={modules.loading} onRefresh={modules.refresh} />

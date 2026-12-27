@@ -270,6 +270,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
       {tr("postman-connect-first")}
     </Button> : <section className="grid min-w-0 grid-cols-1 gap-2">
       <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
+      <ParticipantLookup key={selected.account?.id} channel={selected} />
       {creditNotice && <FeedbackAlert tone="warning">{creditNotice}</FeedbackAlert>}
       <div className="flex flex-wrap items-end gap-3">
         <PostmanName name={channel} channel={selected} />

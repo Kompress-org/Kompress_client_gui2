@@ -31,7 +31,7 @@ test("postman setup requires entered or genuinely stored credentials for both co
 
 const current = {
   ...native, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890",
-  account: { id: "1", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null },
+  account: { id: "1", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null, may_lookup_participant: false, may_read_account: false },
 };
 const previous = { ...current, disabled: true, name: "Former", account: { ...current.account, id: "2" } };
 

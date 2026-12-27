@@ -275,3 +275,7 @@ postman-similar-short = Similar document { $number }. Check before continuing.
 
 postman-link-field = { $table } #{ $id } · { $column }
 postman-invalid-selection = Choose a valid connection action and how to handle waiting invoices.
+postman-not-registered = Not registered
+postman-cannot-receive = Cannot receive eFaktúra
+postman-can-receive = Can receive eFaktúra
+postman-can-receive-via = Can receive eFaktúra, their digital postman is { $name }.

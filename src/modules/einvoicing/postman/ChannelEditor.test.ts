@@ -4,9 +4,9 @@ import { createRequire } from "node:module";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
-import { canTestChannel, Change, currentChannel, storedCredential } from "./setup.ts";
+import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
 import { installed } from "../presets.ts";
-import { ProviderEnvironment, emptyChannel, ipostarEndpoint, Protocol, type Provider } from "./model.ts";
+import { ProviderCapability, ProviderEnvironment, channelForSave, emptyChannel, ipostarEndpoint, Protocol, type Provider } from "./model.ts";
 
 const { ChannelEditor, rejectionMessage } = loadSource("modules/einvoicing/postman/ChannelEditor.tsx") as typeof import("./ChannelEditor");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
@@ -79,7 +79,7 @@ test("history filters appear only for several accounts and sandbox rows stay mar
 
 test("ipostar-test alone opens To send and Received without offering Apply or losing the stored key", async t => {
   const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
-  const { InvoiceTabs } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
+  const { InvoiceTabs, loadSetup, initialTab } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
   const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
   const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
   const rights = loadSource("auth/authz") as typeof import("../../../auth/authz");
@@ -90,29 +90,55 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   t.mock.method(confirm, "useConfirm", () => async () => assert.fail("Unexpected confirmation"));
   t.mock.method(modules, "useModuleTree", () => undefined);
   const channel = { ...saved, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890" };
-  const account = { id: "9007199254740993", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null };
-  t.mock.method(transport, "invoke", async (command: string, args: unknown) => {
-    assert.equal(command, "einvoicing_list_channels");
-    assert.deepEqual(args, { payload: { profile_name: "global", include_history: false } });
-    return [{ channel, account }];
+  const account = { id: "9007199254740993", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null,
+    may_lookup_participant: true, may_read_account: true };
+  const blueprint_json = JSON.stringify({ profile: { einvoicing: { channels: [preset] } } });
+  let saves = 0;
+  t.mock.method(transport, "invoke", async (command: string, args: Record<string, unknown>) => {
+    switch (command) {
+      case "einvoicing_list_channels":
+        assert.deepEqual(args, { payload: { profile_name: "global", include_history: false } });
+        return [{ channel: { ...channel }, account: { ...account } }];
+      case "einvoicing_list_formats": return { formats: [{ name: preset.format, root_element: "Invoice" }] };
+      case "xml_list_mappings": return { mappings: [{ name: preset.mapping, table_name: "issued", root_element: "Invoice" }] };
+      case "einvoicing_list_presets": return { presets: [{ name: preset.name, blueprint_json }] };
+      case "einvoicing_list_providers": return { providers: [{ ...provider, capabilities: [
+        ProviderCapability.ParticipantLookup, ProviderCapability.Credit, ProviderCapability.Notifications,
+      ] }] };
+      case "einvoicing_put_channel": {
+        assert.equal(args.change, Change.Rename);
+        assert.equal(args.target, account.id);
+        assert.deepEqual(args.expected, [account.id]);
+        assert.equal(args.waiting, Waiting.Fetch);
+        const renamed = args.channel as typeof channel;
+        assert.deepEqual(renamed.credentials, { api_key: "" });
+        channel.name = renamed.name;
+        saves++;
+        return { Saved: { channel, test: null } };
+      }
+      default: assert.fail(command);
+    }
   });
-  const channels = await einvoicingApi.einvoicingChannels("global");
+  const setup = await loadSetup("global", false);
+  const { channels } = setup;
+  assert.equal(initialTab(channels), "send");
+  assert.equal(initialTab(channels, "received"), "received");
   const activeChannel = currentChannel(channels);
   assert.ok(activeChannel && canTestChannel(activeChannel));
   assert.equal(activeChannel.account?.id, account.id);
   assert.ok(storedCredential(activeChannel, activeChannel, "api_key"));
-  const setup = { name: "Example", route: preset, blueprint: "" };
-  assert.ok(installed(setup, channels));
+  assert.ok(installed(setup.presets[0], channels));
   const scope = { kind: "profile" as const, profile_name: "global" };
-  for (const active of ["send", "received", "postman"] as const) {
-    const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
-      scope: "global", tab: active, enabled: true, filter: "", onFilter() {}, onSwitch() {},
+  const panel = (active: "send" | "received" | "postman", data = setup) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
+      scope: "global", tab: initialTab(data.channels, active), enabled: true, filter: "", onFilter() {}, onSwitch() {},
       modules: { scope, loading: false, error: "", canInspect: true, refresh() {}, revision: 1,
         configuration: { scope, effective_modules: ["einvoicing"], selected_modules: ["einvoicing"],
           available_modules: ["einvoicing"], modules: [], accounting_currency: "EUR", data_access_requests: [] } },
-      postman: { profile: "global", channels, providers: [provider], formats: [], mappings: [], presets: [setup],
+      postman: { profile: "global", ...data,
         showInvoices() {}, verified() {}, async saved() {} },
     })));
+  for (const active of ["send", "received", "postman"] as const) {
+    const html = panel(active);
     const triggers = html.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
     assert.equal(triggers.length, 3);
     for (const trigger of triggers.slice(0, 2)) assert.doesNotMatch(trigger, /\sdisabled=|aria-disabled="true"/);
@@ -122,6 +148,41 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
     const action = active === "send" ? "einvoicing-send-heading" : active === "received" ? "einvoicing-receive" : "postman-change-key";
     assert.ok(html.includes(translate(action)), action);
     assert.ok(!html.includes(translate("postman-connect-first")));
-    assert.doesNotMatch(html, />\s*Apply\b|type="password"/);
+    assert.ok(!html.includes(translate("postman-setup")));
+    assert.ok(!html.includes(">" + translate("postman-connect") + "<"));
+    assert.doesNotMatch(html, /type="password"/);
+    assert.equal(html.includes(translate("postman-lookup-id")), active === "send");
+    assert.equal(html.includes(translate("postman-lookup-recipient")), active === "send");
   }
+  const panels = ["postman-credit", "postman-movements", "postman-monthly", "postman-notifications"];
+  for (const label of panels) assert.ok(panel("postman").includes(translate(label)));
+  account.may_lookup_participant = false;
+  account.may_read_account = false;
+  const limited = await loadSetup("global", false);
+  for (const label of panels) assert.ok(!panel("postman", limited).includes(translate(label)));
+  for (const label of ["postman-lookup-id", "postman-lookup-recipient"]) assert.ok(!panel("send", limited).includes(translate(label)));
+  const draft = channelForSave({ ...activeChannel, credentials: {}, name: "Renamed" }, "");
+  const outcome = await saveChannel(draft, Change.Rename, channels, {
+    current: () => true, put: einvoicingApi.einvoicingPutChannel,
+    confirm: async () => assert.fail("A rename never switches accounts"),
+  });
+  assert.equal(saves, 1);
+  assert.ok(outcome && "Saved" in outcome);
+  const reloaded = await loadSetup("global", false);
+  const renamed = currentChannel(reloaded.channels);
+  assert.ok(renamed && renamed.name === "Renamed" && renamed.account?.id === account.id);
+  assert.ok(storedCredential(renamed, renamed, "api_key") && canTestChannel(renamed));
+  assert.equal(initialTab(reloaded.channels), "send");
+  assert.doesNotMatch(panel("postman", reloaded), /type="password"/);
+});
+
+test("customer lookup distinguishes receiving, unregistered and unknown results", () => {
+  const { LookupResult } = loadSource("modules/einvoicing/postman/ParticipantLookup") as typeof import("./ParticipantLookup");
+  const result = { peppol_id: "0245:2020123456", registered: true, receives_invoices: true, access_point: "Postman X",
+    country: null, name: null, host: null, registered_on: null, peppol_certificate: null, checked_at: "" };
+  const renderResult = (input: ComponentProps<typeof LookupResult>["result"]) =>
+    renderToStaticMarkup(createElement(LookupResult, { result: input }));
+  assert.match(renderResult(result), /text-success-text.*Postman X/);
+  assert.match(renderResult({ ...result, registered: false, receives_invoices: false }), /text-destructive-text.*Not registered/);
+  assert.match(renderResult({ ...result, registered: null, receives_invoices: null }), /text-muted-foreground/);
 });

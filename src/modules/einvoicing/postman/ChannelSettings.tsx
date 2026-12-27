@@ -49,7 +49,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const [history, setHistory] = useState(() => new Map<string, Account>());
   const [historyError, setHistoryError] = useState("");
   useEffect(() => {
-    if (!expanded || !admin) return;
+    if (!expanded) return;
     let active = true;
     setHistoryError("");
     void einvoicingApi.einvoicingChannels(profile, true).then(items => {
@@ -59,7 +59,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       setHistory(totals);
     }).catch(cause => { if (active) setHistoryError(translateError(cause)); });
     return () => { active = false; };
-  }, [expanded, admin, profile, channels]);
+  }, [expanded, profile, channels]);
   const previous = channels.filter(item => item !== channel && (item.endpoint || item.account?.until));
   const confirm = useConfirm();
   const [editor, setEditor] = useState<Change>();
@@ -143,12 +143,12 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         <Identity channel={channel} providers={providers} test={test} />
         {test && <bdi>{[test.company_name, test.company_id].filter(Boolean).join(" · ")}</bdi>}
         {channel.participant_id && <bdi>{tr("einvoicing-participant")} {channel.participant_id}</bdi>}
-        {!mode && channel.capabilities?.includes(ProviderCapability.Credit) && <>
+        {!mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Credit) && <>
           <AccountPanel key={channel.account?.id + "-credit"} channel={channel} section={Section.Credit} manager={admin} />
           <AccountPanel key={channel.account?.id + "-movements"} channel={channel} section={Section.Movements} />
           <AccountPanel key={channel.account?.id + "-monthly"} channel={channel} section={Section.Monthly} />
         </>}
-        {!mode && channel.capabilities?.includes(ProviderCapability.Notifications) &&
+        {!mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Notifications) &&
           <AccountPanel key={channel.account?.id + "-notifications"} channel={channel} section={Section.Notifications} />}
         {!mode && <SandboxInbox key={channel.account?.id} channel={channel} manager={admin} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
@@ -172,7 +172,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       {historyError && <ErrorAlert>{historyError}</ErrorAlert>}
       <div className="mt-2 divide-y rounded-md border">
         {previous.map(item => {
-          const totals = admin && item.account ? history.get(item.account.id) : undefined;
+          const totals = item.account ? history.get(item.account.id) : undefined;
           return <div key={item.name} className="flex flex-wrap items-center gap-2 p-3">
             <div className="mr-auto grid gap-1">
               <Identity channel={item} providers={providers} />

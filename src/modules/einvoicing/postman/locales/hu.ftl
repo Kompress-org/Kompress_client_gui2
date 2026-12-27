@@ -271,3 +271,7 @@ postman-similar-short = Hasonló bizonylat · { $number }. Folytatás előtt ell
 
 postman-link-field = { $table }, rekordazonosító { $id } · { $column }
 postman-invalid-selection = Válasszon érvényes kapcsolati műveletet, és adja meg a várakozó számlák kezelésének módját.
+postman-not-registered = A vevő nincs regisztrálva
+postman-cannot-receive = A vevő nem tud elektronikus számlát fogadni
+postman-can-receive = A vevő tud elektronikus számlát fogadni
+postman-can-receive-via = A vevő tud elektronikus számlát fogadni. Digitális postása { $name }.

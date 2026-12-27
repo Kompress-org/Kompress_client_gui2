@@ -277,3 +277,7 @@ postman-similar-short = Podobný doklad { $number }. Pred pokračovaním ho skon
 
 postman-link-field = { $table }, záznam č. { $id } · { $column }
 postman-invalid-selection = Vyberte platnú akciu pre pripojenie a spôsob spracovania čakajúcich faktúr.
+postman-not-registered = Odberateľ nie je registrovaný
+postman-cannot-receive = Odberateľ nemôže prijímať eFaktúry
+postman-can-receive = Odberateľ môže prijímať eFaktúry
+postman-can-receive-via = Odberateľ môže prijímať eFaktúry. Jeho digitálny poštár je { $name }.
