@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
-import { canTestChannel, changeKey, connectChannel, connectionReadiness, sameTestTarget, saveChannel, storedCredential, testConnection, type ChannelActions } from "./setup.ts";
+import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
 
 const sapi: Channel = {
   ...emptyChannel("global"), name: "test", endpoint: "https://example.invalid/sapi",
@@ -29,142 +29,54 @@ test("postman setup requires entered or genuinely stored credentials for both co
   assert.ok(canTestChannel(sapi));
 });
 
-test("postman setup requires a key to save discovery and credentials to enable SAPI", () => {
-  const blocked = { canSave: false, canSaveAndTest: false };
-  const ready = { canSave: true, canSaveAndTest: true };
-  const offline = { canSave: true, canSaveAndTest: false };
-  const copied = { ...native, credentials: {} };
-  assert.deepEqual(connectionReadiness(copied, copied), blocked);
-  assert.deepEqual(connectionReadiness(copied, { ...copied, credentials: { api_key: "  " } }), blocked);
-  assert.deepEqual(connectionReadiness(copied, { ...copied, credentials: { api_key: "example" } }), ready);
-  assert.deepEqual(connectionReadiness(native, copied), ready);
-  const enabled = { ...copied, disabled: false, participant_id: "9925:BE123" };
-  assert.deepEqual(connectionReadiness(native, enabled), ready);
-  const partial = { ...sapi, credentials: { client_id: "" } };
-  const active = { ...partial, disabled: false };
-  assert.deepEqual(connectionReadiness(partial, partial), offline);
-  assert.deepEqual(connectionReadiness(partial, active), blocked);
-  assert.deepEqual(connectionReadiness(partial, { ...active, credentials: { client_secret: "test" } }), ready);
-  assert.deepEqual(connectionReadiness(sapi, active), ready);
+const current = {
+  ...native, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890",
+  account: { id: "1", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null },
+};
+const previous = { ...current, disabled: true, name: "Former", account: { ...current.account, id: "2" } };
+
+test("one existing sandbox account is current regardless of name or order", () => {
+  assert.equal(currentChannel([previous, current]), current);
+  assert.equal(currentChannel([current]), current);
+  assert.equal(currentChannel([previous]), undefined);
+  assert.equal(currentChannel([current, { ...previous, disabled: false }]), undefined);
 });
 
-const id = "0245:1234567890";
-const entered = { ...native, credentials: { api_key: "example" } };
-
-const account = { environment: ProviderEnvironment.Sandbox, company_name: "Example", company_id: "123",
-  participant_id: id, token_seconds: 0, inbox_readable: true };
-
-function scenario() {
-  const writes: Channel[] = [];
-  const actions: ChannelActions = {
-    current: () => true,
-    put: async (draft, connect) => {
-      assert.equal(draft.profile_name, "global");
-      if (draft.credentials.api_key) assert.ok(connect);
-      writes.push(draft);
-      const channel = { ...draft, participant_id: draft.participant_id || id, credentials: { api_key: "" } };
-      return { channel, result: connect ? { ...account, participant_id: channel.participant_id } : null };
-    },
-    test: async () => assert.fail("Connect must not retest after committing"),
-  };
-  return { actions, writes };
-}
-
-test("Connect requests verification and sends the key once", async () => {
-  const { actions, writes } = scenario();
-  const checked = await connectChannel(entered, actions);
-  assert.deepEqual(writes, [entered]);
-  assert.deepEqual(checked, { channel: { ...native, participant_id: id }, result: account });
-});
-
-test("Connect keeps a verified key when the provider omits the ID", async () => {
-  const { actions } = scenario();
-  const checked = await connectChannel(entered, { ...actions, put: async () => ({
-    channel: native, result: { ...account, participant_id: "", inbox_readable: false },
-  }) });
-  assert.ok(checked && !checked.channel.participant_id);
-  assert.ok(storedCredential(checked.channel, { ...checked.channel, participant_id: id }, "api_key"));
-});
-
-test("rejected first, replacement and added keys never trigger a fallback write", async () => {
-  const { actions } = scenario();
-  const attempts: boolean[] = [];
-  actions.put = async (_, connect) => {
-    attempts.push(connect);
-    throw new Error("refused");
-  };
-  const existing = { ...native, participant_id: id, disabled: false };
-  await assert.rejects(connectChannel(entered, actions), /refused/);
-  await assert.rejects(changeKey({ ...entered, participant_id: id }, existing, account, actions), /refused/);
-  await assert.rejects(connectChannel({ ...entered, name: "New" }, actions), /refused/);
-  await assert.rejects(saveChannel(entered, actions), /refused/);
-  assert.deepEqual(attempts, [true, true, true, true]);
-  assert.deepEqual(existing, { ...native, participant_id: id, disabled: false });
-});
-
-test("Connect discards stale replies and stops on a session change", async () => {
-  for (const change of [{ profile_name: "other" }, { name: "other" }, { participant_id: "changed" },
-    { protocol: Protocol.SapiSk }, { endpoint: "https://other.invalid" }, { credentials: {} }]) {
-    const { actions } = scenario();
-    const result = await connectChannel(entered, { ...actions, put: async () =>
-      ({ channel: { ...native, participant_id: id, ...change }, result: account }) });
-    assert.equal(result, undefined);
+test("a failed final receive switches only after an explicit decision and keeps the key", async () => {
+  const draft = { ...native, name: "New", credentials: { api_key: "example" } };
+  for (const allow of [false, true]) {
+    const attempts: Waiting[] = [];
+    const result = await saveChannel(draft, Change.Connect, [previous, current], {
+      current: () => true,
+      put: async (input, change, expected, waiting) => {
+        assert.equal(input, draft);
+        assert.equal(change, Change.Connect);
+        assert.deepEqual(expected, ["1"]);
+        attempts.push(waiting);
+        return waiting === Waiting.Fetch ? { state: "Waiting" } : { state: "Saved", channel: native, result: null };
+      },
+      confirm: async () => allow,
+    });
+    assert.deepEqual(attempts, allow ? [Waiting.Fetch, Waiting.SwitchAnyway] : [Waiting.Fetch]);
+    assert.equal(result?.state, allow ? "Saved" : undefined);
   }
-  const { actions, writes } = scenario();
+});
+
+test("Use again needs no new key and stops when the session changes", async () => {
   let active = true;
-  const cancelled = { ...actions, current: () => active, put: async (...args: Parameters<ChannelActions["put"]>) => {
-    active = false;
-    return actions.put(...args);
-  } };
-  assert.equal(await connectChannel(entered, cancelled), undefined);
-  assert.equal(await connectChannel(entered, cancelled), undefined);
-  assert.equal(await testConnection(native, cancelled), undefined);
-  assert.equal(writes.length, 1);
-});
-
-test("a saved key survives ID discovery, correction, reload and switching on and off", async () => {
-  const { actions, writes } = scenario();
-  const discovered = await connectChannel(entered, actions);
-  assert.ok(discovered);
-  let channel = discovered.channel;
-  for (const disabled of [true, false, true]) {
-    const draft = { ...channel, disabled, participant_id: "0245:1234567891", credentials: {} };
-    assert.ok(storedCredential(channel, draft, "api_key"));
-    assert.ok(canTestChannel(channel, draft));
-    const saved = await saveChannel(draft, actions);
-    assert.ok(saved && canTestChannel(saved.channel));
-    channel = { ...saved.channel };
-  }
-  assert.equal(writes.filter(item => item.credentials.api_key).length, 1);
-});
-
-test("an unchanged save keeps the verified company and environment", async () => {
-  const { actions } = scenario();
-  for (const disabled of [true, false]) {
-    const channel = { ...native, participant_id: id, disabled };
-    const previous = { channel, result: account };
-    assert.deepEqual(await saveChannel(channel, actions, previous), previous);
-    const updated = await saveChannel({ ...channel, participant_id: "0245:1234567891" }, actions, previous);
-    assert.equal(updated?.result, null);
-  }
-});
-
-test("postman setup accepts ASCII case changes for the same participant only", () => {
-  const saved = { ...native, participant_id: "9925:BE123" };
-  assert.ok(sameTestTarget(saved, { ...saved, participant_id: "9925:be123" }));
-  assert.ok(!sameTestTarget(saved, { ...saved, participant_id: "9925:BE124" }));
-  assert.ok(!sameTestTarget({ ...saved, participant_id: "9925:Á" }, { ...saved, participant_id: "9925:á" }));
-});
-
-test("Change key restores only an already confirmed active account", async () => {
-  const active = { ...native, participant_id: id, disabled: false };
-  for (const environment of [ProviderEnvironment.Sandbox, ProviderEnvironment.Production]) {
-    const { actions, writes } = scenario();
-    const changed = await changeKey({ ...active, credentials: entered.credentials }, active, { ...account, environment }, actions);
-    const same = environment === ProviderEnvironment.Sandbox;
-    assert.equal(changed?.channel.disabled, !same);
-    assert.ok(writes[0].disabled);
-    assert.equal(writes.length, same ? 2 : 1);
-    if (same) assert.deepEqual(writes[1], active);
-  }
+  let calls = 0;
+  const result = await saveChannel(previous, Change.UseAgain, [current, previous], {
+    current: () => active,
+    put: async (input, change, expected) => {
+      calls++;
+      assert.equal(change, Change.UseAgain);
+      assert.equal(input.account?.id, "2");
+      assert.deepEqual(expected, ["1"]);
+      assert.equal(input.credentials.api_key, "");
+      return { state: "Waiting" };
+    },
+    confirm: async () => { active = false; return true; },
+  });
+  assert.equal(calls, 1);
+  assert.equal(result, undefined);
 });

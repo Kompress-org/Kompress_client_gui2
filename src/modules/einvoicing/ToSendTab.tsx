@@ -10,7 +10,7 @@ import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal"
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { DeliveryStatus, DraftKind, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
+import { DocumentSource, DeliveryStatus, DraftKind, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
@@ -20,15 +20,16 @@ import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending, statusLabel } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
-import { transferState } from "./postman/model";
+import { ProviderEnvironment, transferState } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Advanced } from "./Advanced";
-import { ChannelPicker } from "./ChannelPicker";
-import { canExchange, canTestChannel } from "./postman/setup";
+import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
+import { currentChannel as currentPostman } from "./postman/setup";
+import { OriginalXml } from "./postman/OriginalXml";
 
 function DeliveryResult({ delivery }: { delivery: Delivery }) {
   const state = transferState(delivery);
@@ -54,12 +55,14 @@ function useInvoiceAction() {
   return { busy, error, setError, run };
 }
 
-function DeliveryEntry({ profile, delivery, open, toggle, disabled, createDraft, onRecovered }: {
-  profile: string; delivery: Delivery; open: boolean; toggle: () => void; disabled: boolean;
+function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, onRecovered }: {
+  profile: string; delivery: Delivery; open: boolean; toggle: () => void; channel?: Channel;
   createDraft: (delivery: Delivery, kind: DraftKind) => Promise<void>; onRecovered: () => Promise<void>;
 }) {
   const { busy, error, run } = useInvoiceAction();
   return <div className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
+    <PostmanName name={delivery.channel} channel={channel} environment={delivery.status === DeliveryStatus.Tested
+      ? ProviderEnvironment.Sandbox : delivery.tracking?.environment || undefined} />
     <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
     <DeliveryResult delivery={delivery} />
     {busy && <LoadingStatus label={tr("common-loading")} />}
@@ -76,17 +79,19 @@ function DeliveryEntry({ profile, delivery, open, toggle, disabled, createDraft,
       ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
       : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
-    <DeliveryRecovery profile={profile} delivery={delivery} busy={busy} disabled={disabled}
+    <OriginalXml source={DocumentSource.Delivery} profile={profile} item={delivery} />
+    <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
       run={work => run(async () => { await work(); await onRecovered(); })} />
   </div>;
 }
 
-export function ToSendTab({ profile, channels, mappings, revision }: {
+export function ToSendTab({ profile, channels, mappings, revision, filter, onFilter, openPostman }: HistoryFilter & {
+  openPostman: () => void;
   profile: string; channels: Channel[]; mappings: XmlMappingSummary[]; revision: number;
 }) {
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
-  const [selectedName, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
+  const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [message, setMessage] = useState("");
   const { busy, error, setError, run: runDocument } = useInvoiceAction();
@@ -104,6 +109,8 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
     await runDocument(work);
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
+    const route = channels.find(item => item.name === delivery.channel);
+    const sourceTable = mappings.find(item => item.name === route?.mapping)?.table_name;
     if (creatingDraft.current.has(delivery.id) || !sourceTable) return;
     creatingDraft.current.add(delivery.id);
     try {
@@ -120,19 +127,18 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
     } finally { creatingDraft.current.delete(delivery.id); }
   }
 
-  const selected = channels.find(item => item.name === selectedName) ?? channels[0];
-  const channel = selected.name;
-  const enabled = canExchange(selected);
+  const selected = currentPostman(channels);
+  const channel = selected?.name ?? "";
   const currentChannel = useRef(selected);
   useLayoutEffect(() => {
     currentChannel.current = selected;
     setCheck(null); setTracked(undefined); setSubmitted(undefined);
   }, [selected]);
-  const sourceTable = mappings.find(item => item.name === selected.mapping)?.table_name;
+  const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
   useEffect(() => {
     setFiles(undefined);
-    if (!sourceTable) return;
+    if (!selected || !sourceTable) return;
     let active = true;
     const names = [selected.mapping, ...selected.layouts.map(layout => layout.mapping)];
     void Promise.all(names.map(name => einvoicingApi.xmlMapping(profile, name))).then(details => {
@@ -147,23 +153,23 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
   const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
   const reloadDeliveries = useCallback(async () => {
-    if (!alive.current || currentChannel.current.name !== channel) return;
+    if (!alive.current || currentChannel.current !== selected) return;
     const read = ++deliveryRead.current;
     setRefreshing(true); setDeliveryError("");
     try {
-      const next = await einvoicingApi.einvoicingDeliveries(profile, channel);
+      const next = await einvoicingApi.einvoicingDeliveries(profile, "");
       if (read === deliveryRead.current) setDeliveries(next);
     } catch (cause) {
       if (read === deliveryRead.current) setDeliveryError(translateError(cause));
     } finally { if (read === deliveryRead.current) setRefreshing(false); }
-  }, [profile, channel]);
+  }, [profile, selected]);
   useEffect(() => {
     setDeliveries([]);
-    if (profile && channel) void reloadDeliveries();
+    if (profile) void reloadDeliveries();
     return () => { deliveryRead.current++; };
   }, [profile, channel, reloadDeliveries]);
   useEffect(() => {
-    if (!profile || !channel) return;
+    if (!profile) return;
     return onRecordChanges((_activeProfile, rows) => {
       if (!rows || (sourceTable && rows.has(sourceTable) && (!deliveries.length ||
         deliveries.some(item => affectsRecord(rows, sourceTable, item.record_id))))) {
@@ -174,12 +180,12 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
   }, [profile, channel, sourceTable, deliveries, reloadDeliveries]);
   useEffect(() => {
     if (check?.delivery_state !== RecordDelivery.Waiting) return;
-    const latest = deliveries.find(item => item.record_id === recordId.trim() && !item.retried);
+    const latest = deliveries.find(item => item.channel === channel && item.record_id === recordId.trim() && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
-  }, [check, deliveries, recordId]);
+  }, [check, deliveries, recordId, channel]);
   const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Frozen);
   const handedOver = deliveries.find(item => item.id === submitted);
-  const { canSend, showProviderCheck, editableDraft } = checkActions(check, enabled);
+  const { canSend, showProviderCheck, editableDraft } = checkActions(check, !!selected);
 
   const record = () => {
     const id = Number(recordId.trim());
@@ -208,9 +214,10 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
   async function sendDocument() {
     if (!check || !canSend) return;
     const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
-    if (!alive.current || currentChannel.current.name !== channel) return;
+    if (!alive.current || currentChannel.current !== selected) return;
     setCheck(sent.delivery || currentChannel.current !== selected ? null : sent.check);
     const delivery = sent.delivery;
+    if (delivery) onFilter("");
     if (delivery?.status === DeliveryStatus.Submitted) {
       setSubmitted(delivery.id);
       setDeliveries(items => [delivery, ...items.filter(item => item.id !== delivery.id)]);
@@ -236,10 +243,12 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
-    <section className="grid min-w-0 grid-cols-1 gap-2">
+    {!selected ? <Button variant="link" className="justify-self-start px-0" onClick={openPostman}>
+      {tr("postman-connect-first")}
+    </Button> : <section className="grid min-w-0 grid-cols-1 gap-2">
       <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
       <div className="flex flex-wrap items-end gap-3">
-        <ChannelPicker channels={channels} channel={channel} disabled={busy} onChange={setChannel} />
+        <PostmanName name={channel} channel={selected} />
         <label className="grid min-w-0 max-w-36 gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
         {attachment && <>
           <input ref={picker} type="file" hidden
@@ -259,7 +268,6 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
         {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
       </div>
       {busy && <LoadingStatus label={tr("common-loading")} />}
-      {!enabled && <FeedbackAlert>{tr(canTestChannel(selected) ? "postman-disable-help" : "postman-disconnected")}</FeedbackAlert>}
       {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
       {check && <div className="grid min-w-0 grid-cols-1 gap-2">
         {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
@@ -276,24 +284,25 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
           ? <OfficialReport report={check.official_validation} context="current" />
           : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
       </div>}
-    </section>
+    </section>}
 
-    {channel && <section className="grid min-w-0 grid-cols-1 gap-2">
+    {channels.length > 0 && <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
+        <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} />
         <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={reloadDeliveries} />
       </div>
       {deliveryError && <ErrorAlert>{deliveryError}</ErrorAlert>}
-      {!refreshing && !deliveryError && deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
-      {deliveries.map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
+      {!refreshing && !deliveryError && !deliveries.some(item => !filter || item.channel === filter) && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
+      {deliveries.filter(item => !filter || item.channel === filter).map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
         open={tracked === delivery.id} toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
-        disabled={!enabled} createDraft={createDraft} onRecovered={async () => {
+        channel={channels.find(item => item.name === delivery.channel)} createDraft={createDraft} onRecovered={async () => {
           if (currentChannel.current === selected) setCheck(null);
           await reloadDeliveries();
         }} />)}
     </section>}
 
-    <Advanced>
+    {selected && <Advanced>
       {xmlExport.busy && <LoadingStatus label={tr("common-loading")} />}
       {xmlExport.error && <ErrorAlert>{xmlExport.error}</ErrorAlert>}
       {check?.xml ? <Collapsible className="min-w-0">
@@ -311,6 +320,6 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
         onClick={() => xmlExport.run(() => exportXml(selected.name, check.xml))}>{tr("einvoicing-export-xml")}</Button>
         : mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
         {mappings.map(mapping => <Button key={mapping.name} className="h-auto max-w-full whitespace-normal" size="sm" variant="outline" disabled={xmlExport.busy} onClick={() => xmlExport.run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}
-    </Advanced>
+    </Advanced>}
   </div>;
 }
