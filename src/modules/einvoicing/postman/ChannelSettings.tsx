@@ -5,6 +5,7 @@ import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connectio
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr } from "@/i18n";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -43,6 +44,7 @@ function TestResult({ result, channel }: { result: ChannelTest; channel: Channel
 }
 
 export function ChannelSettings({ profile, channels, formats, mappings, providers, busy, run, reload }: Setup) {
+  const confirm = useConfirm();
   const admin = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [editing, setEditing] = useState<Channel>();
   const [tested, setTested] = useState<{ channel: Channel; result: ChannelTest }>();
@@ -74,6 +76,25 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
     });
   }
 
+  async function deleteChannel(name: string) {
+    if (!current() || !await confirm({
+      title: tr("postman-delete-title", { name }),
+      description: tr("postman-delete-description", { profile }),
+      children: <div className="space-y-2 text-sm">
+        <p>{tr("postman-delete-preset", { setups: tr("einvoicing-presets") })}</p>
+        <p>{tr("postman-delete-history")}</p>
+      </div>,
+      confirmLabel: tr("einvoicing-channel-delete"),
+      destructive: true,
+    })) return;
+    change(async () => {
+      await einvoicingApi.einvoicingDeleteChannel(profile, name);
+      if (!current()) return;
+      setTested(undefined);
+      await reload(undefined, current);
+    });
+  }
+
   return <section className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-center gap-3">
       <h2 className="mr-auto text-lg font-semibold">{tr("postman-title")}</h2>
@@ -101,12 +122,8 @@ export function ChannelSettings({ profile, channels, formats, mappings, provider
             onClick={() => change(() => { setTested(undefined); return testConnection(item, actions); })}>{tr("einvoicing-test")}</Button>
           <Button size="sm" variant="outline" disabled={busy || !!editing}
             onClick={() => setEditing(item)}>{tr("einvoicing-channel-edit")}</Button>
-          <Button size="sm" variant="outline" disabled={busy || !!editing} onClick={() => change(async () => {
-            await einvoicingApi.einvoicingDeleteChannel(profile, item.name);
-            if (!current()) return;
-            setTested(undefined);
-            await reload(undefined, current);
-          })}>{tr("einvoicing-channel-delete")}</Button>
+          <Button size="sm" variant="outline" disabled={busy || !!editing}
+            onClick={() => deleteChannel(item.name)}>{tr("einvoicing-channel-delete")}</Button>
         </div>}
         {admin && result && <TestResult result={result} channel={item} />}
         {admin && result?.participant_id && discovering(item) && <Button size="sm" disabled={busy || !!editing}
