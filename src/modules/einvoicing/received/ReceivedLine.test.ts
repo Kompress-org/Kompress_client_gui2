@@ -53,6 +53,20 @@ test("one receipt shows the supplier and warnings and keeps references under det
   assert.doesNotMatch(render(item, false), /Answer to the supplier|Answer by|Answers|Accept|Dispute|Reject/);
 });
 
+test("received rows keep the amount together and put warnings below the actions", () => {
+  const item = receipt();
+  item.total = { amount: "12345.67", currency: "EUR" };
+  const html = render(item, true);
+  assert.match(html, /grid-cols-2[^"]*@4xl:grid-cols-subgrid/);
+  assert.match(html, /<span class="[^"]*whitespace-nowrap[^"]*">12345\.67 EUR<\/span>/);
+  assert.match(html, /<time [^>]*whitespace-nowrap/);
+  const actions = html.indexOf("Invoice details and actions");
+  assert.ok(actions > html.indexOf("Open PDF"));
+  const below = html.slice(actions);
+  assert.match(below, /<\/button><\/div><div class="col-span-full [^"]*">.*IBAN changed/s);
+  assert.doesNotMatch(render({ ...item, warnings: [] }, true), /IBAN changed|First invoice/);
+});
+
 test("received details expose download history and keep proof and identifiers under Advanced", () => {
   const item = receipt();
   item.unfilled_links = [{ table: "received_invoices", row_id: "60", link_column: "Seller", reason: 1 }];

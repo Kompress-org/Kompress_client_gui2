@@ -26,13 +26,13 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const attention = warnings.length > 0 || !item.settled || several || item.import_error;
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
-    <div className="relative col-span-full grid min-h-12 min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 py-2 @5xl:grid-cols-subgrid">
+    <div className="relative col-span-full grid min-h-12 min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 py-2 @4xl:grid-cols-subgrid">
       <div className="grid min-w-0">
         <bdi className="font-medium [overflow-wrap:anywhere]" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
         <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
       </div>
-      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @5xl:pr-0" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
-      <span className="min-w-0 tabular-nums [overflow-wrap:anywhere] @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
+      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @4xl:pr-0" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
+      <span className="min-w-0 overflow-x-auto whitespace-nowrap tabular-nums @4xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="whitespace-nowrap text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
       <div className="grid min-w-0 justify-items-start gap-1 self-start">
         {review && <span className="text-xs text-muted-foreground">{tr("connect-review-ours")}</span>}
@@ -44,18 +44,18 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
           <AnswerDialog profile={profile} item={item} mayAnswer={mayAnswer} update={update} />
         </>}
       </div>
-      <div className={attention ? "col-span-full grid min-w-0 gap-1 @5xl:col-span-1 @5xl:max-w-52 @7xl:max-w-64" : "hidden @5xl:block"}>
-        {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
-        {!item.settled && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("einvoicing-unsettled")}</span>}
-        {several && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("postman-several")}</span>}
-        {item.import_error && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{translateError(item.import_error)}</span>}
-      </div>
-      <div className="justify-self-start">
+      <div className="col-span-full justify-self-start @4xl:col-span-1">
         <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
       </div>
-      <Button variant="ghost" size="icon" className="absolute top-1 right-0 @5xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
+      <Button variant="ghost" size="icon" className="absolute top-1 right-0 @4xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
         onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
     </div>
+    {attention && <div className="col-span-full grid min-w-0 grid-cols-1 gap-1 pb-2">
+      {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
+      {!item.settled && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("einvoicing-unsettled")}</span>}
+      {several && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("postman-several")}</span>}
+      {item.import_error && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{translateError(item.import_error)}</span>}
+    </div>}
     {expanded && <ReceivedDetails profile={profile} item={item} channel={channel}>{children}</ReceivedDetails>}
   </article>;
 }
