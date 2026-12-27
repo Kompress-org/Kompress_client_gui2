@@ -29,7 +29,7 @@ export type OpeningMapping = {
   copy: Column[]; card_start_date: Column; receipt: Table; receipt_card: Column; receipt_quantity: Column;
   receipt_cost: Column; receipt_start_date: Column; year_label: Column; year_prefix: string;
 };
-export enum OpeningState { Unspecified, Add, Correct, Negative, Reserved, Occupied, Broken, SourceNegative, InvalidCost }
+export enum OpeningState { Unspecified, Add, Correct, Negative, Reserved, Occupied, Broken, SourceNegative, InvalidCost, MissingNumber, AverageRequired }
 export type OpeningRequest = { profile: string; period: number; connection: string };
 export type OpeningLine = {
   source_row: number; number: string; goods: string; batch: string; quantity: string; cost?: Money | null;
@@ -37,7 +37,7 @@ export type OpeningLine = {
 };
 export type OpeningReview = {
   previous_profile: string; date: string; label: string; corrections: boolean;
-  lines: OpeningLine[]; total?: Money | null; digest: string;
+  lines: OpeningLine[]; left_out: number; total?: Money | null; digest: string;
 };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }

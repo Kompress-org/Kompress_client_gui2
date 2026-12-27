@@ -72,5 +72,11 @@ connect-opening-occupied = This number is in use. Choose another number.
 connect-opening-broken = Restore the missing card or receipt, or relink the receipt.
 connect-opening-source-negative = Correct the negative quantity in the previous year.
 connect-opening-invalid-cost = Enter a purchase price of zero or more in the previous year.
+connect-opening-missing-number = Enter a card number in the previous year.
+connect-opening-average-required = The receipt has changed. Recalculate the average cost manually.
+connect-opening-left-out = Left out, 0 pieces: { $count ->
+    [one] 1 card
+   *[other] { $count } cards
+    }
 connect-opening-selected = Selected cards: { $count }
 connect-opening-total = Cards: { $count } · Total: { $amount } { $currency }

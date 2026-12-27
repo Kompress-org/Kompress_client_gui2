@@ -49,7 +49,7 @@ export function SetupPanel({ profile }: { profile: string }) {
 
   const load = useCallback(() => run(async current => {
     const list = await connectApi.list(profile);
-    if (current()) setConnections(list.connections.filter(item => !item.opening));
+    if (current()) setConnections(list.connections);
   }), [profile, run]);
 
   useEffect(() => {
@@ -134,11 +134,11 @@ export function SetupPanel({ profile }: { profile: string }) {
       {connections.map(item => <div key={item.name} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
         <div className="mr-auto min-w-0 flex-[1_1_10rem] break-words">
           <h3 className="font-medium">{item.name}</h3>
-          <p className="text-sm text-muted-foreground">{item.source.name} → {item.groups.map(g => g.label).join(", ")}</p>
+          <p className="text-sm text-muted-foreground">{item.source.name} → {item.opening?.receipt.name ?? item.groups.map(g => g.label).join(", ")}</p>
         </div>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => open(item, true)}>
+        {!item.opening && <Button size="sm" variant="outline" disabled={busy} onClick={() => open(item, true)}>
           {tr(editable ? "gui-edit" : "gui-open")}
-        </Button>
+        </Button>}
         {editable && <Button size="sm" variant="ghost" disabled={busy} onClick={() => remove(item)}>
           <Trash2 />{tr("connect-setup-delete")}
         </Button>}

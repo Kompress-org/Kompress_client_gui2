@@ -13,6 +13,8 @@ const reasons: Partial<Record<OpeningState, string>> = {
   [OpeningState.Broken]: "connect-opening-broken",
   [OpeningState.SourceNegative]: "connect-opening-source-negative",
   [OpeningState.InvalidCost]: "connect-opening-invalid-cost",
+  [OpeningState.MissingNumber]: "connect-opening-missing-number",
+  [OpeningState.AverageRequired]: "connect-opening-average-required",
 };
 
 export function StockOpening({ profile, period }: { profile: string; period: string }) {
@@ -120,6 +122,9 @@ function OpeningButton({ request, multiple }: { request: OpeningRequest; multipl
           ? tr("connect-opening-selected", { count: selected.length })
           : tr("connect-opening-total", { count: review.lines.length, amount: review.total?.amount ?? "", currency: review.total?.currency ?? "" })}</p>
       </>}
+      {!review.corrections && review.left_out > 0 && <p className="text-right text-sm text-muted-foreground">
+        {tr("connect-opening-left-out", { count: review.left_out })}
+      </p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" disabled={busy} onClick={() => setReview(undefined)}>{tr("common-cancel")}</Button>
         {!!review.lines.length && <Button disabled={busy || (review.corrections && !selected.length)} onClick={() => void save()}>{tr("common-save")}</Button>}
