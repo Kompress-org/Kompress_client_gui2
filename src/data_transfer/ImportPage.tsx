@@ -433,7 +433,9 @@ export default function ImportPage() {
   const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
   const failureProblem = progress?.problem;
-  const failureTitle = failureProblem?.calculatedCheck ? translateError(failureProblem.calculatedCheck) : failureProblem?.title;
+  const failureTitle = failureProblem?.calculatedCheck
+    ? translateError(failureProblem.calculatedCheck)
+    : failureProblem && translateSystemMessage(failureProblem.title);
   const failureFields = new Set(failureProblem?.emptyInputs);
   if (!failureFields.size && failureProblem?.column) failureFields.add(failureProblem.column);
   const failureFile = [

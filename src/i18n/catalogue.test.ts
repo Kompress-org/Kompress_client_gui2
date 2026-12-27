@@ -258,21 +258,62 @@ test("blueprint review localizes both COPIED recommendations with the server's s
   }
 });
 
-test("stored and structured calculated failures use the same translated sentences", () => {
-  const catalogue = (language: string) => readFileSync(resolve(sourceRoot, "../../server/locales", language, "main.ftl"), "utf8");
+function desktopServerMessages(language: typeof languages[number]) {
+  const catalogue = (locale: typeof languages[number]) => {
+    const server = readFileSync(resolve(sourceRoot, "../../server/locales", locale, "main.ftl"), "utf8");
+    const messages = readFileSync(resolve(root, locale, "messages.ftl"), "utf8");
+    const app = readFileSync(resolve(sourceRoot, "../../kompress-app/locales", locale, "messages.ftl"), "utf8");
+    const desktop = readFileSync(resolve(root, locale, "main.ftl"), "utf8");
+    const validation = readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", locale + ".ftl"), "utf8");
+    return { plain: [desktop, validation, messages, server, app].join("\n"), templates: [server, messages, app].join("\n") };
+  };
   const english = catalogue("en");
+  const bundle = new FluentBundle(language, { useIsolating: false });
+  bundle.addResource(new FluentResource(catalogue(language).plain));
+  const format = (key: string, args?: Record<string, import("@fluent/bundle").FluentVariable>) => {
+    const pattern = bundle.getMessage(key)?.value;
+    assert.ok(pattern, key);
+    const errors: Error[] = [];
+    const value = bundle.formatPattern(pattern, args, errors);
+    assert.deepEqual(errors, [], key);
+    return value;
+  };
+  return { format, ...serverMessages(english.plain, english.templates, format) };
+}
+
+test("desktop translations leave column, table and record names unchanged", () => {
+  const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("Review"), "Skontrolovať");
+  assert.equal(translateSystemMessage("Name"), "Názov");
+  const args = { caption: "Review", number: "4", table: "Name", text: "", detail2: "\nNot filled in: Name.",
+    detail1: "Review in Name is not one of the allowed options." };
+  assert.equal(format("server-calculated-record", translateMessageArgs(args, 0)),
+    "Zmenu nemožno uložiť pre záznam „Review“ (č. 4) v tabuľke Name.\nReview v tabuľke Name nepatrí medzi povolené možnosti.\nNevyplnené: Name.");
+  assert.equal(translateSystemMessage("Name in Review is too long. Maximum length: 10 characters."),
+    "Name v tabuľke Review je príliš dlhé, povolených je najviac 10 znakov.");
+  assert.equal(translateMessageArgs({
+    detail1: "A calculated value in Review is not one of the allowed options.", columnLabelKey: "server-calculated-value",
+  }, 0).detail1, "Vypočítaná hodnota v tabuľke Review nepatrí medzi povolené možnosti.");
+});
+
+test("ordinary import rule titles use the desktop language", () => {
+  const { translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("value is not an allowed option"), "hodnota nie je povolená možnosť");
+  assert.equal(translateSystemMessage("value is too long"), "hodnota je príliš dlhá");
+  assert.equal(translateSystemMessage("value is required"), "hodnota je povinná");
+});
+
+test("calculation details name the output and translate the original reason", () => {
+  const { translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("In table basket: Script execution failed for 'total': Cannot combine different currencies in 'item.price'."),
+    "V tabuľke basket: Vykonanie skriptu pre „total“ zlyhalo: V stĺpci 'item.price' nemožno kombinovať rôzne meny.");
+  assert.equal(translateSystemMessage("Name in Review is outside the allowed range.\nnumber too large to fit in target type"),
+    "Name v tabuľke Review je mimo povoleného rozsahu.\nčíslo je pre cieľový typ príliš veľké");
+});
+
+test("stored and structured calculated failures use the same translated sentences", () => {
   for (const language of languages) {
-    const bundle = new FluentBundle(language, { useIsolating: false });
-    bundle.addResource(new FluentResource(catalogue(language)));
-    const format = (key: string, args?: Record<string, import("@fluent/bundle").FluentVariable>) => {
-      const pattern = bundle.getMessage(key)?.value;
-      assert.ok(pattern, key);
-      const errors: Error[] = [];
-      const value = bundle.formatPattern(pattern, args, errors);
-      assert.deepEqual(errors, [], key);
-      return value;
-    };
-    const { translateMessageArgs, translateSystemMessage } = serverMessages(english, english, format);
+    const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages(language);
     const reason = "Meno in Customers is too long. Maximum length: 10 characters.";
     const hidden = "This column is not on the form. Contact an administrator.";
     const option = "Meno in Customers is not one of the allowed options.";

@@ -31,12 +31,12 @@ export function serverMessages(plain: string, templates: string, translate: (key
   function translateMessageArgs(args: TranslationArgs, depth: number): TranslationArgs {
     return Object.fromEntries(Object.entries(args).map(([name, value]) => [name,
       typeof value === "string" && /^(detail\d*|label\d*|unit)$/.test(name)
-        ? translateSystemMessage(value, depth + 1)
+        ? translateSystemMessage(value, depth + 1, name === "detail1" ? args.columnLabelKey : undefined)
         : value,
     ]));
   }
 
-  function translateSystemMessage(message: string, depth = 0): string {
+  function translateSystemMessage(message: string, depth = 0, columnLabelKey?: FluentVariable): string {
     if (depth > 8) return message;
     const multiline = message.includes("\n");
     const key = serverMessageKeys.get(message);
@@ -44,7 +44,11 @@ export function serverMessages(plain: string, templates: string, translate: (key
     for (const template of serverMessagePatterns) {
       if (multiline && !template.multiline) continue;
       const match = template.pattern.exec(message);
-      if (match) return translate(template.key, translateMessageArgs(Object.fromEntries(template.variables.map((name, index) => [name, match[index + 1]])), depth));
+      if (!match) continue;
+      const args = Object.fromEntries(template.variables.map((name, index) => [name, match[index + 1]]));
+      // Only a withheld name has a system label. Public names are literal.
+      if (typeof columnLabelKey === "string" && "column" in args) args.column = translate(columnLabelKey);
+      return translate(template.key, translateMessageArgs(args, depth));
     }
     if (multiline) return message.split("\n").map((line) => translateSystemMessage(line, depth + 1)).join("\n");
     return message;
