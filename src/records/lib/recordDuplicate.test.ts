@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
-import { markManualValue, pendingValueModes, resetValueOverride } from "./computedScripts.ts";
-import { duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta } from "./recordDuplicate.ts";
+import { calendarToday } from "../../shared/temporal/temporalCalendar.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
+import { markManualValue, pendingValueModes, recordSaveInputs, resetValueOverride } from "./computedScripts.ts";
+
+const {
+  duplicateCarryFields, duplicateCounts, duplicateInputs, duplicateRecordForm, duplicateRequestSource, initialDuplicateOptions, movementDelta,
+} = loadSource("records/lib/recordDuplicate") as typeof import("./recordDuplicate.ts");
 
 function field(partial: Partial<FieldDefinition> & { dataKey: string }): FieldDefinition {
   return {
@@ -53,6 +58,57 @@ function makeForm(fields: FieldDefinition[], values: string[]): FormStateShape {
     childReferenceFields: new Set(),
   };
 }
+
+test("duplicate uses the last number and sends today's date and explicit empty date and text", () => {
+  const source = makeForm([
+    field({ dataKey: "order" }), field({ dataKey: "invoice" }),
+    field({ dataKey: "issued", dataType: "date" }), field({ dataKey: "due", dataType: "date" }),
+    field({ dataKey: "delivery" }), field({ dataKey: "customer" }), field({ dataKey: "note" }),
+  ], ["1508", "1508", "2017-01-02", "2017-01-16", "D12", "9", "Chairs"]);
+  source.userTimezone = "Europe/Bratislava";
+  source.stickyValues = { note: "Other" };
+  source.carry.effective = [{ destination: { kind: "this" }, fields: {
+    order: { rule: "increment", source: "order" }, invoice: { rule: "increment", source: "order" },
+    issued: { rule: "today" }, due: { rule: "clear" }, delivery: { rule: "clear" },
+    customer: { rule: "copy", source: "order" }, note: { rule: "sticky" },
+  } }];
+
+  const draft = duplicateRecordForm(source, true, { order: "1720", invoice: "9000" });
+  const inputs = () => duplicateInputs(draft, recordSaveInputs(draft, draft.baselineValues, () => false));
+  assert.deepEqual(inputs(), {
+    order: "1721", invoice: "1721", issued: calendarToday(source.userTimezone),
+    due: "", delivery: "", customer: "9", note: "Chairs",
+  });
+  draft.values[0] = "1722";
+  draft.values[3] = "2027-01-02";
+  assert.equal(inputs().order, "1722");
+  assert.equal(inputs().due, "2027-01-02");
+  assert.deepEqual(source.values, source.baselineValues);
+});
+
+test("locked, computed and child rules do not require a last record or change the copy", () => {
+  const source = makeForm([
+    field({ dataKey: "parent" }), field({ dataKey: "total", isComputed: true }), field({ dataKey: "note" }),
+  ], ["42", "15", "Keep"]);
+  source.activeFilter = { freeQuery: "", lockedValues: { parent: "7" } };
+  source.carry.effective = [
+    { destination: { kind: "this" }, fields: {
+      parent: { rule: "increment", source: "parent" }, total: { rule: "increment", source: "total" },
+    } },
+    { destination: { kind: "child", table: "lines", link_column: "parent" }, fields: { note: { rule: "clear" } } },
+  ];
+  assert.deepEqual(duplicateCarryFields(source), {});
+  assert.deepEqual(duplicateRecordForm(source).values, ["7", "", "Keep"]);
+});
+
+test("without a next number the copy sends an empty one instead of the copied number", () => {
+  const source = makeForm([field({ dataKey: "number" })], ["1508"]);
+  source.carry.effective = [{ destination: { kind: "this" }, fields: { number: { rule: "increment", source: "number" } } }];
+  for (const lastRow of [{}, { number: "1720A" }]) {
+    const draft = duplicateRecordForm(source, true, lastRow);
+    assert.deepEqual(duplicateInputs(draft, recordSaveInputs(draft, draft.baselineValues, () => false)), { number: "" });
+  }
+});
 
 test("duplicating a suspended row keeps the link IDs and requests fresh LOOKUP labels", () => {
   const source = makeForm([
