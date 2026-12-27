@@ -82,6 +82,8 @@ test("switching to manual review omits seal writes without losing edits before s
   const draft: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates: [], follow: false,
     conditions: [], groups: [group("goods", [sealed])] };
   const original = structuredClone(draft);
+  assert.equal(connectionForSave({ ...draft, seal_source: true }).seal_source, false);
+  assert.equal(connectionForSave({ ...draft, follow: true, seal_source: true }).seal_source, true);
   assert.deepEqual(connectionForSave(draft).groups[0].targets, [{ ...item, on_seal: [], seal_date: null }]);
   assert.deepEqual(draft, original);
   assert.deepEqual(connectionForSave({ ...draft, follow: true }).groups, original.groups);
