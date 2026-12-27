@@ -48,6 +48,23 @@ test("IBAN advice comes first and new warning codes keep their text in both view
   }
 });
 
+test("unknown provider codes use the same severity in the received row and before Allow", () => {
+  for (const severity of [0, 1] as const) {
+    for (const inline of [true, false]) {
+      const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
+        profile: "global", inline, compact: inline, warnings: [
+          { kind: { ProviderWarning: { code: 0, severity, unknown_code: "future_code", message: "Verify the supplier" } } },
+        ],
+      })));
+      assert.ok(html.includes("Verify the supplier"));
+      assert.equal(html.includes("future_code"), !inline);
+      for (const marker of ["text-red-800", "dark:text-red-200", "border-red-600", "dark:bg-red-950", "lucide-triangle-alert"]) {
+        assert.equal(html.includes(marker), severity === 1, marker);
+      }
+    }
+  }
+});
+
 test("rejection is advice before Allow", () => {
   const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
     profile: "global", warnings: [{ kind: { RejectedDocument: {} } }],

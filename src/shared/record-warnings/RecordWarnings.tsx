@@ -42,14 +42,18 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       const notice = warning.kind?.ProviderWarning;
       if (notice) {
         const urgent = notice.severity === Severity.Warning;
-        if (inline && notice.code === Code.Unknown) {
-          return <p key={"notice-" + index}>{tr("postman-message")} · <bdi>{advisory(notice, true)}</bdi></p>;
-        }
-        return <details key={"notice-" + index} open={!compact} className={urgent
+        const className = urgent
           ? "min-w-0 rounded border-l-2 border-red-600 bg-red-50 px-2 py-1 text-sm text-red-800 [overflow-wrap:anywhere] dark:border-red-400 dark:bg-red-950 dark:text-red-200"
-          : "min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"}>
+          : "min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]";
+        const icon = urgent && <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />;
+        if (inline && notice.code === Code.Unknown) {
+          return <p key={"notice-" + index} className={className}>
+            {icon}<span className={urgent ? "font-semibold" : undefined}>{tr("postman-message")}</span> · <bdi>{advisory(notice, true)}</bdi>
+          </p>;
+        }
+        return <details key={"notice-" + index} open={!compact} className={className}>
           <summary className={urgent ? "cursor-pointer font-semibold" : "cursor-pointer"}>
-            {urgent && <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />}{advisory(notice)}
+            {icon}{advisory(notice)}
           </summary>
           {notice.message && <p className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{notice.message}</bdi></p>}
         </details>;
