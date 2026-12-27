@@ -18,12 +18,12 @@ import { recordsApi } from "@/records/api";
 import { attachDocument, attachmentLimitMiB, sharedAttachmentTarget } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
-import { archivePending, statusLabel } from "./delivery";
+import { archivePending } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
 import { beforeSending, displayAmount, refusalAdvice } from "./postman/AccountPanel";
-import { ProviderCapability, ProviderEnvironment, transferState } from "./postman/model";
+import { ProviderCapability, ProviderEnvironment } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
-import { DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
+import { DeliveryResult, DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -33,18 +33,6 @@ import { currentChannel as currentPostman } from "./postman/setup";
 import { ParticipantLookup } from "./postman/ParticipantLookup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
-
-function DeliveryResult({ delivery }: { delivery: Delivery }) {
-  const state = transferState(delivery);
-  const info = deliveryInfo(state, false);
-  const label = state === RecordDelivery.Unknown || delivery.status === DeliveryStatus.Pending
-    ? statusLabel(delivery.status) : info?.label;
-  return <div className={info?.tone === "warning" ? "text-warning-text" : ""}>
-    {label && tr(label)}
-    {info?.notice && (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) &&
-      <p>{tr(info.notice)}</p>}
-  </div>;
-}
 
 function useInvoiceAction() {
   const [busy, setBusy] = useState(false);
@@ -74,13 +62,6 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
       onClick={() => run(() => createDraft(delivery, kind))}>
       {tr(kind === DraftKind.CreditNote ? "einvoicing-new-credit" : "einvoicing-new-correction")}
     </Button>)}
-    {delivery.provider_document_id && <span className="min-w-0 [overflow-wrap:anywhere]">
-      {tr("delivery-provider-id")} <bdi>{delivery.provider_document_id}</bdi>
-    </span>}
-    {delivery.response && (delivery.tracking || delivery.status === DeliveryStatus.Accepted
-      || delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted
-      ? <details className="min-w-0 text-muted-foreground"><summary>{tr("postman-message")}</summary><bdi className="whitespace-pre-wrap break-words">{delivery.response}</bdi></details>
-      : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
     <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
     <OriginalDocument source={DocumentSource.Delivery} profile={profile} item={delivery} />
@@ -251,7 +232,8 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
     if (delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Tested) return;
     if (delivery.status !== DeliveryStatus.Accepted) {
-      setError(tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
+      setError(delivery.submission_advice ? translateError(delivery.submission_advice)
+        : tr(delivery.status === DeliveryStatus.Rejected ? "einvoicing-not-accepted" : "einvoicing-unconfirmed-sent",
         { status: String(delivery.http_status), response: delivery.response && translateError(delivery.response) }));
     }
   }

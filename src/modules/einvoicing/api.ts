@@ -39,6 +39,7 @@ export type Check = {
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 export type Delivery = {
+  receiver_not_in_peppol: boolean; submission_advice: string;
   billing: {
     plan: string | null; price: Amount | null; balance: Amount | null;
     used: number | null; remaining: number | null; replayed: boolean;

@@ -7,16 +7,37 @@ import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { einvoicingApi, type Delivery } from "../api";
+import { deliveryInfo, RecordDelivery } from "@/records/lib/lifecycle";
+import { DeliveryStatus, statusLabel } from "../delivery";
 import { EvidenceFile } from "./EvidenceFile";
 import {
   environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
-  TransferStatus, type DeliveryEvidence, type DeliveryTracking,
+  TransferStatus, transferState, type DeliveryEvidence, type DeliveryTracking,
 } from "./model";
 
 export function submissionMessage(delivery: Delivery, archiveId: string | null) {
   const message = archiveId ? tr("einvoicing-sent-archived", { id: archiveId }) : tr("einvoicing-sent");
   return delivery.protocol === Protocol.Ipostar
     ? tr(environmentLabels[delivery.tracking?.environment ?? ProviderEnvironment.Unspecified] ?? "postman-environment-unknown") + " · " + message : message;
+}
+
+export function DeliveryResult({ delivery }: { delivery: Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response"> }) {
+  const { status, tracking, submission_advice: advice } = delivery;
+  const state = transferState(delivery);
+  const info = deliveryInfo(state, false);
+  const label = state === RecordDelivery.Unknown || status === DeliveryStatus.Pending
+    ? statusLabel(status) : info?.label;
+  const providerReason = tracking?.transfer === TransferStatus.Failed ? tracking.failure
+    : tracking?.mls === MlsStatus.Rejected ? tracking.mls_reason : "";
+  const problem = status === DeliveryStatus.Rejected || state === RecordDelivery.Unknown;
+  return <div className={info?.tone === "warning" ? "min-w-0 text-warning-text" : "min-w-0"}>
+    {problem && advice ? translateError(advice) : label && tr(label)}
+    {problem && !advice && !tracking && delivery.response && <p><bdi>{translateError(delivery.response)}</bdi></p>}
+    {delivery.receiver_not_in_peppol && <p className="text-destructive-text">{tr("postman-receiver-not-registered")}</p>}
+    {providerReason && <p className="text-destructive-text">{tr("postman-message")} · <bdi>{providerReason}</bdi></p>}
+    {tracking?.transfer === TransferStatus.Issued && tracking.failure && <p>{translateError(tracking.failure)}</p>}
+    {status === DeliveryStatus.Accepted && info?.notice && <p>{tr(info.notice)}</p>}
+  </div>;
 }
 
 function TransferSummary({ status }: { status: DeliveryTracking }) {
@@ -58,12 +79,16 @@ export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
 }) {
   const { tracking } = delivery;
   const evidence = delivery.protocol === Protocol.Ipostar && (!!tracking || !!delivery.provider_document_id);
-  if (!evidence && !delivery.http_status) return null;
+  if (!evidence && !delivery.http_status && !delivery.provider_document_id && !delivery.response) return null;
   return <div className="grid min-w-0 basis-full gap-2">
     <Button className="justify-self-start" variant="outline" size="sm" aria-expanded={open} onClick={toggle}>
       <ChevronDown className={open ? "rotate-180" : ""} />{tr("postman-detail")}
     </Button>
     {open && <div className="grid min-w-0 gap-2 border-t pt-2">
+      {delivery.provider_document_id && <span>{tr("delivery-provider-id")} <bdi>{delivery.provider_document_id}</bdi></span>}
+      {delivery.response && (delivery.submission_advice || tracking || delivery.status === DeliveryStatus.Accepted ||
+        delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted) &&
+        <p className="whitespace-pre-wrap break-words">{tr("postman-message")} · <bdi>{delivery.response}</bdi></p>}
       {delivery.billing && <BillingDetails billing={delivery.billing} />}
       {!!delivery.http_status && <span>HTTP {delivery.http_status}</span>}
       {tracking && <TransferSummary status={tracking} />}

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
@@ -73,9 +75,38 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
   assert.equal(transferLabel({ ...delivery, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   const failed = { ...sent, transfer: TransferStatus.Failed };
   assert.equal(transferLabel({ ...delivery, tracking: failed }), "einvoicing-undelivered");
-  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: failed }), "einvoicing-tested");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: failed }), "einvoicing-undelivered");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: sent }), "einvoicing-delivered");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   assert.equal(transferLabel({ status: DeliveryStatus.Submitted, tracking: null }), "einvoicing-waiting");
   assert.equal(transferLabel({ status: DeliveryStatus.Accepted, tracking: null }), "einvoicing-accepted");
+});
+
+test("delivery results show the Peppol warning and both failure reasons without opening details", () => {
+  const { DeliveryResult } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  for (const sandbox of [true, false]) {
+    const status = sandbox ? DeliveryStatus.Tested : DeliveryStatus.Accepted;
+    const tracking: DeliveryTracking = {
+      transfer: TransferStatus.Sent, environment: sandbox ? ProviderEnvironment.Sandbox : ProviderEnvironment.Production,
+      mls: MlsStatus.Unspecified, failure: "", mls_reason: "", mls_at: "", synced_at: "2026-02-02T09:00:00Z",
+      receipt_received: null, has_evidence: false, has_receipt: false,
+    };
+    const delivery = { status, tracking, receiver_not_in_peppol: false, submission_advice: "", response: "" };
+    const render = (row: typeof delivery) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: row }));
+    assert.ok(render(delivery).includes(translate("einvoicing-delivered")));
+    const refused = render({ ...delivery, tracking: { ...tracking, mls: MlsStatus.Rejected, mls_reason: "Unsupported document" } });
+    assert.ok(refused.includes(translate("einvoicing-receiver-refused")) && refused.includes("Unsupported document"));
+    const failed = render({ ...delivery, receiver_not_in_peppol: true,
+      tracking: { ...tracking, transfer: TransferStatus.Failed, failure: "Unknown recipient" } });
+    assert.ok(failed.includes(translate("postman-receiver-not-registered")));
+    assert.ok(failed.includes(translate("einvoicing-undelivered")) && failed.includes("Unknown recipient"));
+    assert.doesNotMatch(failed + refused, /<details/);
+    const queued = renderToStaticMarkup(createElement(DeliveryResult, { delivery: { ...delivery,
+      status: DeliveryStatus.Submitted, tracking: { ...tracking, transfer: TransferStatus.Queued }, receiver_not_in_peppol: true,
+    } }));
+    assert.ok(queued.includes(translate("postman-receiver-not-registered")));
+  }
 });
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {

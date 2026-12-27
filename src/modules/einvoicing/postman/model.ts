@@ -145,14 +145,13 @@ export function channelForSave(draft: Channel, headers: string): Channel {
 }
 
 export function transferState(delivery: Pick<Delivery, "status" | "tracking">) {
-  if (delivery.status === DeliveryStatus.Accepted) {
+  if (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) {
     if (delivery.tracking?.transfer === TransferStatus.Failed) return RecordDelivery.Undelivered;
     if (delivery.tracking?.mls === MlsStatus.Rejected) return RecordDelivery.ReceiverRefused;
     if (delivery.tracking?.transfer === TransferStatus.Sent) return RecordDelivery.Delivered;
-    return RecordDelivery.Accepted;
+    return delivery.status === DeliveryStatus.Tested ? RecordDelivery.Tested : RecordDelivery.Accepted;
   }
   if (delivery.status === DeliveryStatus.Submitted) return RecordDelivery.Waiting;
-  if (delivery.status === DeliveryStatus.Tested) return RecordDelivery.Tested;
   if (delivery.status === DeliveryStatus.Rejected) return RecordDelivery.Refused;
   if (delivery.status === DeliveryStatus.Pending) return RecordDelivery.Waiting;
   return RecordDelivery.Unknown;
