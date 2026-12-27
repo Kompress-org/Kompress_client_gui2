@@ -4940,6 +4940,8 @@ posting-template-issue-incomplete = Fill in the account of every line and the ra
 modules-xml = XML
 einvoicing-title = E-invoicing
 einvoicing-presets = Ready-made setups
+einvoicing-sk-title = Slovak eFaktúra
+einvoicing-sk-description = Set up sending and receiving electronic invoices in Slovakia.
 einvoicing-preset-apply = Apply
 einvoicing-preset-blocked = Review the existing tables and mappings before applying this setup.
 einvoicing-channels = Channels
@@ -5014,7 +5016,10 @@ einvoicing-test-ok = Signed in for { $seconds } seconds.
 einvoicing-test-inbox = Inbox access confirmed. Signed in for { $seconds } seconds.
 einvoicing-received = Received documents
 einvoicing-receive = Receive now
-einvoicing-received-count = { $count } new documents received.
+einvoicing-received-count = { $count ->
+    [one] One new document received.
+   *[other] { $count } new documents received.
+}
 einvoicing-receive-failed = { $id } stays waiting at the access point: { $error }
 einvoicing-no-received = Nothing received yet.
 einvoicing-new-credit = New credit note

@@ -51,7 +51,7 @@ function Inbox({ profile, channel, disabled }: {
       if (fetchNew) {
         const result = await einvoicingApi.einvoicingReceive(profile, channel);
         if (sequence.current !== request) return;
-        setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) })
+        setMessage(tr("einvoicing-received-count", { count: result.documents.length })
           + (result.has_more ? " " + tr("postman-more") : ""));
         setError(result.failures.map(failure => tr("einvoicing-receive-failed", {
           id: failure.provider_document_id, error: translateError(failure.error),

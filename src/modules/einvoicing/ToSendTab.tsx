@@ -10,7 +10,7 @@ import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal"
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { DeliveryStatus, DraftKind, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, DraftKind, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
@@ -36,7 +36,7 @@ function DeliveryResult({ delivery }: { delivery: Delivery }) {
   const label = state === RecordDelivery.Unknown || delivery.status === DeliveryStatus.Pending
     ? statusLabel(delivery.status) : info?.label;
   return <div className={info?.tone === "warning" ? "text-warning-text" : ""}>
-    {label && tr(label)} {delivery.http_status || ""}
+    {label && tr(label)}
     {info?.notice && (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) &&
       <p>{tr(info.notice)}</p>}
   </div>;
@@ -68,13 +68,14 @@ function DeliveryEntry({ profile, delivery, open, toggle, disabled, createDraft,
       onClick={() => run(() => createDraft(delivery, kind))}>
       {tr(kind === DraftKind.CreditNote ? "einvoicing-new-credit" : "einvoicing-new-correction")}
     </Button>)}
-    {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
-    {delivery.response && (delivery.tracking
+    {delivery.provider_document_id && <span className="min-w-0 [overflow-wrap:anywhere]">
+      {tr("delivery-provider-id")} <bdi>{delivery.provider_document_id}</bdi>
+    </span>}
+    {delivery.response && (delivery.tracking || delivery.status === DeliveryStatus.Accepted
+      || delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted
       ? <details className="min-w-0 text-muted-foreground"><summary>{tr("einvoicing-response")}</summary><bdi className="break-words">{translateError(delivery.response)}</bdi></details>
       : <bdi className="break-words text-muted-foreground max-sm:basis-full">{translateError(delivery.response)}</bdi>)}
-    {delivery.protocol === Protocol.Ipostar && <DeliveryTrackingPanel
-      profile={profile} delivery={delivery} open={open}
-      toggle={toggle} />}
+    <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy} disabled={disabled}
       run={work => run(async () => { await work(); await onRecovered(); })} />
   </div>;
