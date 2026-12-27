@@ -21,6 +21,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { DeliveryStatus, DraftKind, Protocol, RowFreezeState, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type XmlMappingSummary } from "./api";
 import { CheckFindings } from "./CheckFindings";
+import { PresetList } from "./PresetList";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
@@ -65,7 +66,11 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [tracked, setTracked] = useState<string>();
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  const [error, setError] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(""); const [message, setMessage] = useState("");
+  const [running, setRunning] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [applyingPreset, setApplyingPreset] = useState<string>();
+  const busy = running || loading || modules.loading;
   const navigate = useNavigate();
   const draftKeys = useRef(new Map<string, string>());
   const creatingDraft = useRef(false);
@@ -73,9 +78,9 @@ function EinvoicingScope({ profile }: { profile: string }) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<unknown>) {
-    setBusy(true); setError(""); setMessage(""); setSubmitted(undefined);
+    setRunning(true); setError(""); setMessage(""); setSubmitted(undefined);
     try { await work(); } catch (cause) { if (alive.current) setError(translateError(cause)); }
-    finally { if (alive.current) setBusy(false); }
+    finally { if (alive.current) setRunning(false); }
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
     if (creatingDraft.current || !sourceTable) return;
@@ -104,12 +109,19 @@ function EinvoicingScope({ profile }: { profile: string }) {
     return channels.find(item => item.name === preferredChannel);
   }
   useEffect(() => {
-    if (!blocked) void run(load);
-    else void run(async () => {
+    if (modules.loading) return;
+    let active = true;
+    async function refresh() {
+      if (!blocked) return load(undefined, () => active);
       const available = await einvoicingApi.einvoicingPresets();
-      if (alive.current) setPresets(available);
-    });
-  }, [profile, blocked, modules.revision]);
+      if (active) setPresets(available);
+    }
+    setLoading(true);
+    setError("");
+    void refresh().catch(cause => { if (active) setError(translateError(cause)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [profile, blocked, modules.loading, modules.revision]);
   const selected = channels.find(item => item.name === channel);
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
@@ -162,13 +174,20 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const handedOver = deliveries.find(item => item.id === submitted);
   const { canSend, showProviderCheck, editableDraft } = checkActions(check, selected?.disabled === false);
 
-  // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
-    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
+    setApplyingPreset(preset.name);
+    try { await run(() => importPreset(preset)); }
+    finally { if (alive.current) setApplyingPreset(undefined); }
+  }
+
+  // A preset is a profile blueprint: tables, XML mapping, format and channel.
+  async function importPreset(preset: Preset) {
+    const plan = await workspaceApi.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json, keep_existing_tables: [] });
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
-    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    await workspaceApi.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256, keep_existing_tables: [] });
     invalidateModuleConfiguration();
-    if (!blocked) await load();
+    if (!alive.current) return;
+    setPresets(items => items.filter(item => item.name !== preset.name));
     setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
   const record = () => {
@@ -232,16 +251,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
-    <div className="grid gap-6 max-sm:grid-cols-1">
-      <section className="grid gap-2 max-sm:grid-cols-1">
-        <h2 className="text-lg font-semibold">{tr("einvoicing-presets")}</h2>
-        {presets.map(preset => <div key={preset.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-          <div className="min-w-0 flex-1"><p className="font-medium">{preset.name}</p><p className="text-sm text-muted-foreground">{preset.description}</p></div>
-          <Button size="sm" disabled={busy} onClick={() => run(() => applyPreset(preset))}>{tr("einvoicing-preset-apply")}</Button>
-        </div>)}
-      </section>
-
-    </div>
+    <PresetList presets={presets} channels={channels} busy={busy} applyingPreset={applyingPreset} onApply={applyPreset} />
     {!blocked && <div className="grid gap-6 max-sm:grid-cols-1">
       <ChannelSettings profile={profile} channels={channels} providers={providers} formats={formats}
         mappings={mappings} busy={busy} run={run} reload={load} />
