@@ -19,16 +19,16 @@ export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; Provider
   | { ProviderWarning: ProviderWarning; SimilarDocument?: never; RejectedDocument?: never }
   | { RejectedDocument: Record<string, never>; SimilarDocument?: never; ProviderWarning?: never } | null };
 
-function advisory(warning: ProviderWarning) {
+function advisory(warning: ProviderWarning, inline?: boolean) {
   switch (warning.code) {
     case Code.IbanChanged: return "IBAN changed. Check with the supplier before paying.";
     case Code.SenderMismatch: return "The sender differs from the supplier.";
     case Code.NewSupplier: return "First invoice from this supplier.";
-    default: return warning.unknown_code || "Provider warning";
+    default: return (inline ? warning.message : warning.unknown_code) || "Provider warning";
   }
 }
 
-export function RecordWarnings({ profile, warnings, compact }: { profile: string; warnings: RecordWarning[]; compact?: boolean }) {
+export function RecordWarnings({ profile, warnings, compact, inline }: { profile: string; warnings: RecordWarning[]; compact?: boolean; inline?: boolean }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const navigate = useNavigate();
   function open(other: SimilarDocument) {
@@ -41,6 +41,9 @@ export function RecordWarnings({ profile, warnings, compact }: { profile: string
       const notice = warning.kind?.ProviderWarning;
       if (notice) {
         const urgent = notice.code === Code.IbanChanged || notice.code === Code.SenderMismatch;
+        if (inline && notice.code === Code.Unknown) {
+          return <p key={"notice-" + index}><bdi>{advisory(notice, true)}</bdi></p>;
+        }
         return <details key={"notice-" + index} open={!compact} className="min-w-0 text-sm [overflow-wrap:anywhere]">
           <summary className={urgent ? "cursor-pointer font-semibold text-warning-text" : "cursor-pointer text-muted-foreground"}>
             {advisory(notice)}
@@ -55,6 +58,10 @@ export function RecordWarnings({ profile, warnings, compact }: { profile: string
       }
       const other = warning.kind?.SimilarDocument;
       if (!other) return null;
+      if (inline) return <button type="button" key={other.record_id}
+        className="text-left text-warning-text underline underline-offset-2" onClick={() => open(other)}>
+        Similar document <bdi>{other.number}</bdi>. Check before continuing.
+      </button>;
       return <FeedbackAlert key={other.record_id} tone="warning" descriptionClassName="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 flex-1 basis-60">
           {tr("record-similar-document", { number: other.number })}

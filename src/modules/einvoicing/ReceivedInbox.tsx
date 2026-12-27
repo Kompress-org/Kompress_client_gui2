@@ -6,8 +6,6 @@ import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
 import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
-import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalXml } from "./postman/OriginalXml";
@@ -15,9 +13,8 @@ import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel } from "./postman/setup";
-import { DocumentSource, einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
-import { AnswerDialog } from "./answers/AnswerDialog";
-import { ProviderCapability } from "./postman/model";
+import { DocumentSource, einvoicingApi, type Channel, type ReceivedDocument } from "./api";
+import { ReceivedLine } from "./received/ReceivedLine";
 
 export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFilter & { profile: string; channels: Channel[] }) {
   const current = currentChannel(channels);
@@ -105,35 +102,25 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {busy && <LoadingStatus label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
-    {entries.length > 0 && <div className="divide-y rounded-lg border">
-      {entries.map(item => <div key={item.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
-        <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
-          <PostmanName name={item.channel} channel={channels.find(entry => entry.name === item.channel)} />
-          <p className="font-semibold"><bdi>{item.document_id || item.provider_document_id}</bdi></p>
-          <p className="text-muted-foreground"><bdi>{item.sender_participant_id}</bdi></p>
-        </div>
-        <span className="text-xs text-muted-foreground">{formatLocalDateTime(item.received_at)}</span>
-        {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
-        {item.answer_summary && channels.find(entry => entry.name === item.channel)?.capabilities?.includes(ProviderCapability.InvoiceAnswers) &&
-          <AnswerDialog profile={profile} item={item} mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
-            row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary, provider_approval: view.decision.approval } : row))} />}
-        {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
-          {tr(item.settled ? "inbox-import-again" : "postman-finish")}
-        </Button>}
-        {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
-          {tr("gui-open-record")} #{item.record_id}
-        </Button>}
-        {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
-        <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channels.find(entry => entry.name === item.channel)} />
-        <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
-        {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
-        {item.warnings.length > 0 && <RecordWarnings compact profile={profile} warnings={item.warnings} />}
-        {item.unfilled_links.map(link => <div key={JSON.stringify([link.table, link.row_id, link.link_column])} className="w-full text-warning-text">
-          {tr(link.reason === XmlLinkMiss.Several ? "inbox-many-matches" : "inbox-no-match",
-            { field: link.table + " #" + link.row_id + " · " + link.link_column })}
-        </div>)}
-        {item.import_error && <div className="w-full"><ErrorAlert>{translateError(item.import_error)}</ErrorAlert></div>}
-      </div>)}
+    {entries.length > 0 && <div className="min-w-0 overflow-x-auto rounded-lg border">
+      <div className="grid min-w-[48rem] grid-cols-[minmax(7rem,1.4fr)_minmax(6rem,1fr)_max-content_max-content_minmax(5rem,0.8fr)_minmax(10rem,1.4fr)_auto_auto] gap-x-3 divide-y px-3">
+        {entries.map(item => {
+          const channel = channels.find(entry => entry.name === item.channel);
+          return <ReceivedLine key={JSON.stringify([profile, item.channel, item.id])} profile={profile} item={item} channel={channel}
+            mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
+              row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary, provider_approval: view.decision.approval } : row))}>
+            {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
+              {tr(item.settled ? "inbox-import-again" : "postman-finish")}
+            </Button>}
+            {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
+              {tr("gui-open-record")} #{item.record_id}
+            </Button>}
+            {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
+            <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
+            <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
+          </ReceivedLine>;
+        })}
+      </div>
     </div>}
     {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy}
       onClick={() => refresh(older)}>{tr("gui-load-more")}</Button>}
