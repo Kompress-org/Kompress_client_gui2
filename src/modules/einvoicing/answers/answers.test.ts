@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { Answers } from "./model";
 
-const { choices, combined, ready, Reason, reasons, Status, Delivery, View, summaryText } =
+const { choices, combined, ready, Reason, reasons, Status, Delivery, HistoryRead, View, summaryText } =
   loadSource("modules/einvoicing/answers/model") as typeof import("./model");
 const { Confirmation, History } = loadSource("modules/einvoicing/answers/AnswerDialog.tsx") as typeof import("./AnswerDialog");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
@@ -28,7 +28,7 @@ test("only permitted answers appear and writes never replay", () => {
 
 test("confirmation and history distinguish the decision from dispatch", () => {
   const view: Answers = {
-    allowed: [Status.Rejected], revision: "a", state: View.Current, history_unreadable: true, can_resolve: false,
+    allowed: [Status.Rejected], revision: "a", state: View.Current, history_read: HistoryRead.Incomplete, can_resolve: false,
     decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "Check quantity" },
     summary: { environment: 2, latest: null, answer_by: "2026-12-04" },
     history: [{ answer: { status: Status.Rejected, reason_code: Reason.Quantity, reason: "Only two arrived." },
@@ -38,6 +38,8 @@ test("confirmation and history distinguish the decision from dispatch", () => {
   const rendered = renderToStaticMarkup(createElement(History, { view }));
   for (const text of ["Anna", "Check quantity", "Only two arrived.", "Contact them another way", "history could not be read",
     "Please also contact the supplier directly."]) assert.ok(rendered.includes(text));
+  const forbidden = renderToStaticMarkup(createElement(History, { view: { ...view, history_read: HistoryRead.Forbidden } }));
+  assert.match(forbidden, /does not have permission/);
   const preview = renderToStaticMarkup(createElement(Confirmation, { view, status: Status.Rejected, cancel() {}, send() {} }));
   assert.match(preview, /cannot be taken back/);
   assert.match(preview, /also rejects/);

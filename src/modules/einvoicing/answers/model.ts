@@ -13,6 +13,8 @@ export const Delivery = {
   Unknown: 9, Forbidden: 10, Invalid: 11, Conflict: 12, BadRequest: 13, RateLimited: 14, Unauthorized: 15, NotFound: 16,
 } as const;
 export type Delivery = typeof Delivery[keyof typeof Delivery];
+export const HistoryRead = { Unspecified: 0, Complete: 1, Incomplete: 2, Forbidden: 3 } as const;
+export type HistoryRead = typeof HistoryRead[keyof typeof HistoryRead];
 export const Finding = { Sent: 1, NotSent: 2 } as const;
 export type Finding = typeof Finding[keyof typeof Finding];
 export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8 } as const;
@@ -27,7 +29,7 @@ export type Entry = {
 export type AnswerSummary = { latest: Entry | null; answer_by: string; environment: ProviderEnvironment };
 export type Answers = {
   summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
-  state: View; history_unreadable: boolean; can_resolve: boolean;
+  state: View; history_read: HistoryRead; can_resolve: boolean;
 };
 
 export const actions: Record<Status, string> = {

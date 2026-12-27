@@ -12,7 +12,7 @@ import { amountOf } from "@/shared/utils/money";
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderEnvironment } from "../postman/model";
 import {
-  actions, answerText, choices, combined, Finding, needsReason, notices, ready, Reason, reasons,
+  actions, answerText, choices, combined, Finding, HistoryRead, needsReason, notices, ready, Reason, reasons,
   rejected, resultText, Status, summaryText, type Answer, type Answers, type Decision,
 } from "./model";
 
@@ -27,10 +27,15 @@ function Approval({ decision }: { decision: Decision }) {
   </div>;
 }
 
+function sameDecision(a: Decision, b: Decision) {
+  return a.approval === b.approval && a.decided_by === b.decided_by && a.decided_at === b.decided_at && a.note === b.note;
+}
+
 export function History({ view }: { view: Answers }) {
   return <div className="grid min-w-0 gap-2">
     <Approval decision={view.decision} />
-    {view.history_unreadable && <p>iPoštár's history could not be read</p>}
+    {view.history_read === HistoryRead.Incomplete && <p>iPoštár's history could not be read</p>}
+    {view.history_read === HistoryRead.Forbidden && <p>This key does not have permission to read iPoštár’s history.</p>}
     {notices[view.state] && <p role="status">{notices[view.state]}</p>}
     {view.history.length > 0 && <ol className="divide-y border-y">
       {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
@@ -42,7 +47,7 @@ export function History({ view }: { view: Answers }) {
         {entry.retry_after_seconds != null && <p>Wait {entry.retry_after_seconds} seconds before trying again.</p>}
         {entry.answer.reason_code && <p>{reasons[entry.answer.reason_code]}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
-        {entry.saved_decision && <Approval decision={entry.saved_decision} />}
+        {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} />}
         {entry.resolution && <p>Checked on iPoštár’s website by <bdi>{entry.resolution.recorded_by}</bdi> · {formatLocalDateTime(entry.resolution.recorded_at, "minute")}
           {" · "}{entry.resolution.finding === Finding.Sent ? "It was sent" : "It was not sent"}</p>}
       </li>)}
@@ -69,7 +74,8 @@ export function Confirmation({ view, status, cancel, send }: {
   const both = combined(view.decision.approval, status);
   const test = view.summary.environment === ProviderEnvironment.Sandbox;
   const partial = code === Reason.PartialPayment;
-  const answer = { status, reason_code: code, reason: text.trim() };
+  const implicitOther = !needsReason(status) && !code && !!text.trim();
+  const answer = { status, reason_code: implicitOther ? Reason.Other : code, reason: text.trim() };
   return <section className="grid gap-3">
     <h3 className="font-semibold">{test ? "Test answer" : "Answer to the supplier"}</h3>
     <p>{partial ? "We have initiated a partial payment. More will follow." : descriptions[status]}</p>
@@ -77,7 +83,7 @@ export function Confirmation({ view, status, cancel, send }: {
       <label className="grid gap-1">{needsReason(status) ? "Reason" : "Reason (optional)"}
         <select className="min-w-0 rounded-md border bg-background p-2" value={code ?? ""}
           onChange={event => setCode(Object.values(Reason).find(value => String(value) === event.target.value) ?? null)}>
-          <option value="">{needsReason(status) ? "Choose a reason" : "No reason"}</option>
+          <option value="">{needsReason(status) ? "Choose a reason" : implicitOther ? "Other (from message)" : "No reason"}</option>
           {Object.values(Reason).filter(value => value !== Reason.PartialPayment || status === Status.Paid)
             .map(value => <option key={value} value={value}>{reasons[value]}</option>)}
         </select>
@@ -145,6 +151,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     }
   }
 
+  const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument);
   const { main, more } = choices(view?.allowed ?? []);
   function button(status: Status) {
     return <Button key={status} variant={status === Status.Accepted ? "default" : "outline"}
@@ -162,11 +169,11 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     </DialogTrigger>
     <DialogContent className="min-w-0 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader>
-        <DialogTitle>Invoice <bdi>{item.document_id}</bdi> · <bdi>{item.supplier_name}</bdi></DialogTitle>
+        <DialogTitle>Invoice <bdi>{item.document_id || "Number unavailable"}</bdi> · <bdi>{item.supplier_name || "Supplier unavailable"}</bdi></DialogTitle>
         <DialogDescription>{item.total && <>{amountOf(item.total)} {item.total.currency} · </>}<bdi>{item.channel}</bdi>
           {view?.summary.environment === ProviderEnvironment.Sandbox && " · Test only"}</DialogDescription>
       </DialogHeader>
-      {item.warnings.length > 0 && <RecordWarnings profile={profile} warnings={item.warnings} />}
+      {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {busy && <p role="status">Contacting the postman…</p>}
       {view && <History view={view} />}
