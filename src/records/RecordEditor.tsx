@@ -2837,6 +2837,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       return;
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    if (buffer.kept.some((kept) => kept.row.kind === "new")) {
+      setError(tr("record-duplicate-new-draft"));
+      return;
+    }
     const needsLast = Object.values(duplicateCarryFields(current)).some((mapping) => mapping.rule === "increment");
     const generation = needsLast ? ++loadGenerationRef.current : loadGenerationRef.current;
     let next: FormStateShape;
