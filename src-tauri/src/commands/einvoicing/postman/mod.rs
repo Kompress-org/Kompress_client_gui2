@@ -44,7 +44,7 @@ pub async fn einvoicing_pdf(
     if file.pdf.len() > 16 * 1024 * 1024 || !file.pdf.starts_with(b"%PDF-")
         || !matches!(file.source(), api::PdfSource::Embedded | api::PdfSource::Generated)
     {
-        return Err("The PDF could not be opened. Try another source.".into());
+        return Err(serde_json::json!({ "i18n_key": "server-postman-pdf-unreadable" }).to_string());
     }
     // Binary IPC keeps a large file out of JSON. The first byte is the actual PdfSource.
     let mut buffer = Vec::with_capacity(file.pdf.len() + 1);

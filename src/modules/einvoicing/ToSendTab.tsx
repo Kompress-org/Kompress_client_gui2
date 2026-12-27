@@ -234,7 +234,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     setCheck(sent.delivery || currentChannel.current !== selected ? null : sent.check);
     const delivery = sent.delivery;
     const report = delivery?.billing;
-    setBilling([report?.plan, report?.balance && "Credit at submission · " + displayAmount(report.balance)]
+    setBilling([report?.plan, report?.balance && tr("postman-submission-balance", { amount: displayAmount(report.balance) })]
       .filter(Boolean).join(" · "));
     if (delivery) {
       onFilter("");

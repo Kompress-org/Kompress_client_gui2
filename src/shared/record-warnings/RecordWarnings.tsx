@@ -21,10 +21,10 @@ export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; Provider
 
 function advisory(warning: ProviderWarning, inline?: boolean) {
   switch (warning.code) {
-    case Code.IbanChanged: return "IBAN changed. Check with the supplier before paying.";
-    case Code.SenderMismatch: return "The sender differs from the supplier.";
-    case Code.NewSupplier: return "First invoice from this supplier.";
-    default: return (inline ? warning.message : warning.unknown_code) || "Provider warning";
+    case Code.IbanChanged: return tr("postman-iban-changed");
+    case Code.SenderMismatch: return tr("postman-sender-differs");
+    case Code.NewSupplier: return tr("postman-new-supplier");
+    default: return (inline ? warning.message : warning.unknown_code) || tr("postman-provider-warning");
   }
 }
 
