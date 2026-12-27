@@ -31,6 +31,7 @@ import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
 import { semanticKindFor } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
+import { linkScope } from "@/records/linkScope/linkScope";
 import type { FieldValidation } from "@/records/lib/validation";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
@@ -434,6 +435,7 @@ export function RecordFormFields({
                           profile={profile}
                           targetTable={f.def.linkTargetTable!}
                           displayColumns={f.def.linkDisplayColumns ?? []}
+                          scope={linkScope(form, f.def.dataKey)}
                           selected={!!f.value}
                           selectedDisplay={f.linkDisplay ?? ""}
                           onClearSelection={() => onUpdateField(f.def.dataKey, "")}

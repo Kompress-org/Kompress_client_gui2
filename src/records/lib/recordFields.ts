@@ -79,6 +79,8 @@ export function buildRecordFieldDefinitions(
       ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
       : undefined;
     const linkDisplayColumns: string[] = linkTargetDetail?.row_display_columns ?? linkTargetDetail?.rowDisplayColumns ?? [];
+    const linkTargetLinks = (linkTargetDetail?.columns ?? []).flatMap((target: any) =>
+      target.link_target && !target.linked_value ? [{ column: target.name, table: target.link_target }] : []);
     const isComputedScript = computedTargets.has(column.name);
     const overridableScript = !isComputedScript && overridableTargets.has(column.name);
     // `generated` means a compound logical type created this physical column
@@ -113,6 +115,7 @@ export function buildRecordFieldDefinitions(
       ...(column.currency_column ? { currencyColumn: column.currency_column } : {}),
       currencyChoice: !isComputed && column.currency_choice === true,
       linkTargetTable,
+      ...(linkTargetLinks.length ? { linkTargetLinks } : {}),
       ...(linkedValue ? { linkedValue } : {}),
       ...(isLink ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });

@@ -64,6 +64,7 @@ import {
   hasUnsavedChangesBeyondFilterLock,
 } from "@/records/lib/state";
 import { type FormTableScript, clearDependentScriptFields, isStrictScript } from "@/records/lib/scripts";
+import { clearLinksOutsideScope } from "@/records/linkScope/linkScope";
 import { fieldSummaryInfo } from "@/records/lib/fieldInfo";
 import { useComputedScripts } from "@/records/lib/useComputedScripts";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
@@ -1889,7 +1890,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     }
     markManualValue(next, fieldIndex);
     if (!id) applyLinkHydration(next, fieldIndex, displayValues);
-    clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
+    for (const index of [fieldIndex, ...clearLinksOutsideScope(next, fieldIndex)]) {
+      clearDependentScriptFields(next, index, tableScriptsRef.current);
+    }
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);

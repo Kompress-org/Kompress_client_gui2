@@ -41,6 +41,8 @@ export type FieldDefinition = {
   /** Target of an overridable script. */
   overridableScript?: boolean;
   linkTargetTable?: string;
+  /** The links the linked table's own rows hold. */
+  linkTargetLinks?: { column: string; table: string }[];
   linkDisplayColumns?: string[];
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };
