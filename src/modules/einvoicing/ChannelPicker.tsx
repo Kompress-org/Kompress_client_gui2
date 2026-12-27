@@ -9,8 +9,8 @@ export function PostmanName({ name, channel, environment = channel?.account?.env
   name: string; channel?: Channel; environment?: ProviderEnvironment;
 }) {
   return <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-    <bdi className="font-semibold">{name}</bdi>
-    <Badge variant="outline" className={environment === ProviderEnvironment.Production ? "" : "text-warning-text"}>
+    <bdi className="min-w-0 font-semibold [overflow-wrap:anywhere]">{name}</bdi>
+    <Badge variant="outline" className={environment === ProviderEnvironment.Production ? "bg-background" : "bg-background text-warning-text"}>
       {tr(environmentLabels[environment])}
     </Badge>
   </span>;
@@ -20,7 +20,7 @@ export function ChannelPicker({ channels, filter, disabled, onFilter }: HistoryF
   channels: Channel[]; disabled?: boolean;
 }) {
   if (channels.length < 2) return null;
-  return <label className="grid min-w-0 max-w-full gap-1 text-sm">{tr("postman-title")}
+  return <label className="grid min-w-0 max-w-full gap-1 text-sm">{tr("postman-filter-history")}
     <select className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2"
       value={filter} disabled={disabled} onChange={event => onFilter(event.target.value)}>
       <option value="">{tr("postman-all")}</option>

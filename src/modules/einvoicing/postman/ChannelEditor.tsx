@@ -12,10 +12,15 @@ import {
   capabilityLabels, channelForSave, credentialFields, emptyChannel, knownProvider, Protocol,
   selectProvider, type Channel, type Provider,
 } from "./model";
-import { canTestChannel, Change, storedCredential } from "./setup";
+import { activeChannels, canTestChannel, Change, storedCredential } from "./setup";
 import type { SetupPreset } from "../presets";
 
 const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2";
+
+export function rejectionMessage(reason: string, connected?: string) {
+  const detail = translateSystemMessage(reason);
+  return connected ? detail + " " + tr("postman-stays", { name: connected }) : detail;
+}
 
 export function ProviderHint({ provider }: { provider?: Provider }) {
   if (!provider) return null;
@@ -41,6 +46,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const participantId = useId();
   const connecting = mode === Change.Connect;
   const rename = mode === Change.Rename;
+  const connectLabel = activeChannels(channels).length ? "postman-switch" : "postman-connect";
   const [preset, setPreset] = useState<SetupPreset | undefined>(presets[0]);
   function suggested(provider?: Provider) {
     if (!provider) return "";
@@ -151,7 +157,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
           {advanced}
         </Advanced></div>}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="submit" disabled={!ready}>{tr(rename ? "postman-rename" : connecting ? "postman-connect" : "postman-change-key")}</Button>
+        <Button type="submit" disabled={!ready}>{tr(rename ? "postman-rename" : connecting ? connectLabel : "postman-change-key")}</Button>
         {cancel && <Button type="button" variant="outline" onClick={cancel}>{tr("einvoicing-channel-cancel")}</Button>}
         {status && <LoadingStatus label={status} />}
       </div>

@@ -62,6 +62,18 @@ test("a failed final receive switches only after an explicit decision and keeps 
   }
 });
 
+test("a rejected key never offers to switch anyway", async () => {
+  const draft = { ...native, name: "New", credentials: { api_key: "refused" } };
+  const rejected = { state: "Rejected", reason: "Invalid API key." } as const;
+  const result = await saveChannel(draft, Change.Connect, [current], {
+    current: () => true,
+    put: async () => rejected,
+    confirm: async () => assert.fail("A key error is not an inbox failure"),
+  });
+  assert.equal(result, rejected);
+  assert.equal(draft.credentials.api_key, "refused");
+});
+
 test("Use again needs no new key and stops when the session changes", async () => {
   let active = true;
   let calls = 0;

@@ -95,8 +95,10 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
       <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")}</h2>
       <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
       <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
-      {current && canImport && <PostmanName name={current.name} channel={current} />}
-      {current && canImport && <Button size="sm" disabled={busy} onClick={() => refresh("0", true)}>{tr("einvoicing-receive")}</Button>}
+      {current && canImport && <Button size="sm" className="h-auto min-h-8 max-w-full flex-wrap whitespace-normal py-1"
+        disabled={busy} onClick={() => refresh("0", true)}>
+        {tr("einvoicing-receive")} · <PostmanName name={current.name} channel={current} />
+      </Button>}
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}

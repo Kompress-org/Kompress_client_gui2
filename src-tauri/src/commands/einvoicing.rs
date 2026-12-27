@@ -99,10 +99,14 @@ pub struct ListedChannel {
 pub async fn einvoicing_list_channels(
     state: State<'_, AppState>,
     payload: api::ListChannelsRequest,
+    history: bool,
 ) -> Result<Vec<ListedChannel>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
+    if history {
+        request.metadata_mut().insert("kompress-postman-history", tonic::metadata::MetadataValue::from_static("1"));
+    }
     let response = service.list_channels(request).await.map_err(command_error)?;
     let accounts = response.metadata().get_all_bin("kompress-account-bin").iter()
         .map(|value| Account::decode(value.to_bytes().map_err(command_error)?).map_err(command_error))
@@ -120,6 +124,7 @@ pub enum SavedChannel {
     Saved { channel: api::Channel, result: Option<api::TestChannelResponse> },
     Waiting,
     Participant,
+    Rejected { reason: String },
 }
 
 #[tauri::command]
@@ -145,6 +150,9 @@ pub async fn einvoicing_put_channel(
     let response = match service.put_channel(request).await {
         Err(status) if status.metadata().contains_key("kompress-inbox-pending") => return Ok(SavedChannel::Waiting),
         Err(status) if status.metadata().contains_key("kompress-participant-required") => return Ok(SavedChannel::Participant),
+        Err(status) if status.code() == tonic::Code::FailedPrecondition => {
+            return Ok(SavedChannel::Rejected { reason: status.message().into() });
+        }
         result => result.map_err(command_error)?,
     };
     let result = response.metadata().get_bin("kompress-channel-test-bin")
@@ -190,15 +198,22 @@ pub async fn einvoicing_send(
 pub async fn einvoicing_list_deliveries(
     state: State<'_, AppState>,
     payload: api::ListDeliveriesRequest,
+    before_id: String,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
-        .list_deliveries(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    if before_id != "0" {
+        let cursor = positive_id(&before_id)?.to_string().parse().map_err(command_error)?;
+        request.metadata_mut().insert("kompress-before-delivery", cursor);
+    }
+    let response = service.list_deliveries(request).await.map_err(command_error)?;
+    let next = response.metadata().get("kompress-next-delivery")
+        .map(|value| positive_id(value.to_str().map_err(command_error)?))
+        .transpose()?.unwrap_or_default();
+    let mut page = json_with_string_ids(response.into_inner())?;
+    page["next_before_id"] = next.to_string().into();
+    Ok(page)
 }
 
 #[tauri::command]

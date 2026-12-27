@@ -12,8 +12,8 @@ import { Advanced } from "../Advanced";
 import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset } from "../presets";
-import { ChannelEditor, ProviderHint } from "./ChannelEditor";
-import { knownProvider, Protocol, type Channel, type ChannelTest, type Provider } from "./model";
+import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
+import { knownProvider, Protocol, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
@@ -29,10 +29,12 @@ type Settings = Setup & {
 
 function Identity({ channel, providers, test }: { channel: Channel; providers: Provider[]; test?: ChannelTest }) {
   const provider = knownProvider(providers, channel);
+  const name = provider?.name ?? (channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK");
   return <div className="flex flex-wrap items-center gap-2">
     <PostmanName name={channel.name} channel={channel} environment={test?.environment || undefined} />
     <span className="inline-flex items-center gap-1 text-muted-foreground">
-      {provider?.name ?? (channel.protocol === Protocol.Ipostar ? "iPoštár" : "SAPI-SK")}<ProviderHint provider={provider} />
+      {name.toLowerCase() !== channel.name.toLowerCase() && name}
+      <ProviderHint provider={provider} />
     </span>
   </div>;
 }
@@ -41,7 +43,22 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const { profile, channels, providers, showInvoices } = setup;
   const admin = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const channel = currentChannel(channels);
-  const previous = channels.filter(item => item !== channel && (item.endpoint || item.account?.first_document));
+  const [expanded, setExpanded] = useState(false);
+  const [history, setHistory] = useState(() => new Map<string, Account>());
+  const [historyError, setHistoryError] = useState("");
+  useEffect(() => {
+    if (!expanded || !admin) return;
+    let active = true;
+    setHistoryError("");
+    void einvoicingApi.einvoicingChannels(profile, true).then(items => {
+      if (!active) return;
+      const totals = new Map<string, Account>();
+      for (const item of items) if (item.account) totals.set(item.account.id, item.account);
+      setHistory(totals);
+    }).catch(cause => { if (active) setHistoryError(translateError(cause)); });
+    return () => { active = false; };
+  }, [expanded, admin, profile, channels]);
+  const previous = channels.filter(item => item !== channel && (item.endpoint || item.account?.until));
   const confirm = useConfirm();
   const [editor, setEditor] = useState<Change>();
   const [needsId, setNeedsId] = useState(false);
@@ -104,6 +121,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       });
       if (!response || !current()) return;
       if (response.state === "Participant") return setNeedsId(true);
+      if (response.state === "Rejected") return setError(rejectionMessage(response.reason, switching ? channel?.name : undefined));
       if (response.state !== "Saved") throw new Error(tr("postman-changed"));
       const result = response.result ?? test;
       if (result) verified(response.channel.name, result);
@@ -139,21 +157,25 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       </FeedbackAlert>}
       {advanced && mode !== Change.Connect && <Advanced>{advanced}</Advanced>}
     </Card>
-    {previous.length > 0 && <details>
+    {previous.length > 0 && <details onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">{tr("postman-previous", { count: previous.length })}</summary>
+      {historyError && <ErrorAlert>{historyError}</ErrorAlert>}
       <div className="mt-2 divide-y rounded-md border">
-        {previous.map(item => <div key={item.name} className="flex flex-wrap items-center gap-2 p-3">
-          <div className="mr-auto grid gap-1">
-            <Identity channel={item} providers={providers} />
-            {item.account?.first_document && <span>{tr("postman-first", { date: formatLocalDateTime(item.account.first_document) })}</span>}
-            {item.account?.until && <span>{tr("postman-until", { date: formatLocalDateTime(item.account.until) })}</span>}
-            {item.account?.sent != null && item.account.received != null &&
-              <span>{tr("postman-counts", { sent: item.account.sent, received: item.account.received })}</span>}
-          </div>
-          <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
-          {admin && canTestChannel(item) && <Button size="sm" variant="outline" disabled={!!status}
-            onClick={() => submit(item, Change.UseAgain)}>{tr("postman-reuse")}</Button>}
-        </div>)}
+        {previous.map(item => {
+          const totals = admin && item.account ? history.get(item.account.id) : undefined;
+          return <div key={item.name} className="flex flex-wrap items-center gap-2 p-3">
+            <div className="mr-auto grid gap-1">
+              <Identity channel={item} providers={providers} />
+              {totals?.first_document && <span>{tr("postman-first", { date: formatLocalDateTime(totals.first_document) })}</span>}
+              {item.account?.until && <span>{tr("postman-until", { date: formatLocalDateTime(item.account.until) })}</span>}
+              {totals?.sent != null && totals.received != null &&
+                <span>{tr("postman-counts", { sent: totals.sent, received: totals.received })}</span>}
+            </div>
+            <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
+            {admin && canTestChannel(item) && <Button size="sm" variant="outline" disabled={!!status}
+              onClick={() => submit(item, Change.UseAgain)}>{tr("postman-reuse")}</Button>}
+          </div>;
+        })}
       </div>
     </details>}
   </section>;
