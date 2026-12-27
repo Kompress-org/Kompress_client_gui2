@@ -42,11 +42,11 @@ pub async fn einvoicing_pdf(
         .map_err(command_error)?;
     let file = service.get_invoice_pdf(request).await.map_err(command_error)?.into_inner();
     if file.pdf.len() > 16 * 1024 * 1024 || !file.pdf.starts_with(b"%PDF-")
-        || !matches!(file.source(), api::PdfSource::Embedded | api::PdfSource::Generated)
+        || file.source() == api::PdfSource::Unspecified || file.source != preference
     {
         return Err(serde_json::json!({ "i18n_key": "server-postman-pdf-unreadable" }).to_string());
     }
-    // Binary IPC keeps a large file out of JSON. The first byte is the actual PdfSource.
+    // Binary IPC keeps a large file out of JSON. The first byte is the requested PdfSource.
     let mut buffer = Vec::with_capacity(file.pdf.len() + 1);
     buffer.push(file.source as u8);
     buffer.extend(file.pdf);

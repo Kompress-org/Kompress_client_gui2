@@ -12,7 +12,7 @@ import { ProviderCapability } from "./model";
 
 const Source = { Auto: 1, Embedded: 2, Generated: 3 } as const;
 type Source = typeof Source[keyof typeof Source];
-type FileView = { bytes: Uint8Array<ArrayBuffer>; label: string; url: string };
+type FileView = { bytes: Uint8Array<ArrayBuffer>; label?: string; url: string };
 
 export function InvoicePdf({ source, profile, item, channel }: {
   source: DocumentSource; profile: string; item: { id: string; channel: string; provider_document_id: string }; channel?: Channel;
@@ -35,7 +35,8 @@ export function InvoicePdf({ source, profile, item, channel }: {
       });
       if (current !== request.current) return;
       const bytes = new Uint8Array(result, 1);
-      const label = new Uint8Array(result)[0] === Source.Generated ? "postman-generated"
+      const mode = new Uint8Array(result)[0];
+      const label = mode === Source.Auto ? undefined : mode === Source.Generated ? "postman-generated"
         : source === DocumentSource.Inbox ? "postman-supplier-pdf" : "postman-own-pdf";
       setFile({ bytes, label, url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })) });
     } catch (cause) { if (current === request.current) setError(translateError(cause)); }
@@ -61,7 +62,7 @@ export function InvoicePdf({ source, profile, item, channel }: {
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {file && <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {tr(file.label)}
+            {file.label && tr(file.label)}
             <Button size="sm" onClick={() => download(file)}>{tr("print-invoice-save-pdf")}</Button>
           </div>
           <object data={file.url} type="application/pdf" aria-label={tr("postman-pdf")} className="h-[60dvh] w-full">
