@@ -75,7 +75,7 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, fol
         </div>
         <div className="col-start-2 row-start-1 flex @md:col-start-4">
           {findOnly && <Button variant="ghost" size="icon-sm" title={tr("connect-setup-find-only")}
-            aria-label={tr("connect-setup-find-only")} onClick={() => findOnly({ column: pair.column, value: pair.value })}><Search /></Button>}
+            aria-label={tr("connect-setup-find-only")} onClick={() => findOnly(pair)}><Search /></Button>}
           <Remove onClick={() => {
             setExpanded(undefined);
             onChange(pairs.filter((_, n) => n !== i));

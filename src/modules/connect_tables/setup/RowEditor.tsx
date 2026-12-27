@@ -69,7 +69,7 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
               <Pairs table={table} fields={fields} pairs={pairs} follow={connection.follow && target.can_create} onChange={pairs => update({ pairs })}
                 findOnly={pair => update({
                   pairs: pairs.filter(item => item !== pair),
-                  find: [...target.find, { pairs: matchByName([pair], allFields.map(f => f.column)), only_when: [] }],
+                  find: [...target.find, { pairs: matchByName([{ column: pair.column, value: pair.value }], allFields.map(f => f.column)), only_when: [] }],
                 })} />
             </section>
             <details className="rounded-lg border">

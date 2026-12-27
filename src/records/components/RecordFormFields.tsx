@@ -19,7 +19,7 @@ import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
-import { acceptsOverride, hasManualValue } from "@/records/lib/computedScripts";
+import { acceptsOverride, hasManualValue, valueOverridesFromResponse } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
@@ -837,8 +837,7 @@ function PostingMode({ profile, id, posting, busy, reset }: {
       .then(async ({ hits, total_count }) => {
         if (total_count !== 1 || hits.length !== 1) return;
         const row = await recordsApi.getRecord(profile, posting.table, hits[0].id);
-        const overrides = row.row?.value_overrides ?? row.value_overrides ?? [];
-        if (current) setManual(overrides.some((v: { column: string }) => v.column === posting.value));
+        if (current) setManual(hasManualValue(valueOverridesFromResponse(row)[posting.value]));
       }).catch(() => { if (current) setManual(undefined); });
     return () => { current = false; };
   }, [profile, id, posting, busy]);

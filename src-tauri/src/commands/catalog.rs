@@ -130,6 +130,20 @@ mod tests {
         }));
         let available = |sources: &[TableDetail]| enum_posting(sources, "Orders", "State").is_some();
         assert!(!available(&[]));
+        let mut calculated = writer.clone();
+        calculated.scripts.push(common::proto::kompress::table_definition::ScriptInfo {
+            target_column: "Choice".into(), ..Default::default()
+        });
+        assert!(!available(std::slice::from_ref(&calculated)));
+        let behavior = calculated.column_behaviors.entry("Choice".into()).or_default();
+        behavior.overridable_script = true;
+        behavior.posting_options.push(common::proto::kompress::table_definition::PostingOption {
+            state: "sent".into(), value: "Delivered".into(), reserved: true,
+        });
+        let posting = enum_posting(&[calculated], "Orders", "State").unwrap();
+        assert_eq!(posting["overridable"], true);
+        assert_eq!(posting["choices"][0]["reserved"], true);
+        assert_eq!(posting["choices"][0]["value"], "Delivered");
         writer.columns[0].unique = false;
         assert!(!available(std::slice::from_ref(&writer)));
         writer.name = "Other".into();
