@@ -13,6 +13,7 @@ export type PhysicalColumn = {
 };
 
 export type NewPhysicalColumn = {
+  link_conditions?: import("../api").LinkCondition[];
   name: string;
   field_type: string;
   link_mode?: LinkMode;
@@ -65,7 +66,7 @@ export function nonnegativeLedgerColumns(columns: ReadonlyArray<{
 export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
-    : { name: column.name, field_type: column.field_type, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
+    : { name: column.name, field_type: column.field_type, link_conditions: column.link_conditions, ...(column.link_mode !== undefined ? { link_mode: column.link_mode } : {}), quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
         currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
         ...(column.accounting ? { accounting: column.accounting } : {}),
         ...(column.exchange_rate ? { exchange_rate: column.exchange_rate } : {}),
