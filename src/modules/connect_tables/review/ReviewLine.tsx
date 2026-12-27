@@ -9,6 +9,7 @@ import { answerQuestion, sourceSummary } from "./answers";
 import { LinkedRecords } from "./LinkedRecords";
 import { QuestionInput } from "./QuestionInput";
 import { RecordButton } from "./RecordButton";
+import { groupHeading } from "./sourceState";
 import { TargetRows } from "./TargetRows";
 import { cellText, rowLabel } from "./values";
 
@@ -19,7 +20,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
   const choiceName = useId();
   const [details, setDetails] = useState(false);
   const main = group.targets.find(target => target.key === group.main)!;
-  const heading = group.label || main.label || main.table.name;
+  const heading = groupHeading(group, main);
   const { title, visible, rest } = sourceSummary(group, row.source);
   const waiting = row.state === RowState.Waiting;
   const choices = [
