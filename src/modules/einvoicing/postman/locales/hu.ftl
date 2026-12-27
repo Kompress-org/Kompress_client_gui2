@@ -262,8 +262,8 @@ postman-document-type = Bizonylattípus · { $id }
 postman-process-id = Folyamat · { $id }
 postman-similar-id = Hasonló rekord azonosítója · { $id }
 postman-warning-code = Figyelmeztetés kódja · { $code }
-postman-rejected-short = A bizonylatot elutasították.
-postman-rejected-review = A bizonylatot elutasították. Engedélyezés előtt ellenőrizze.
+postman-rejected-short = A bizonylathoz elutasítást rögzítettek.
+postman-rejected-review = A bizonylathoz elutasítást rögzítettek. Engedélyezés előtt ellenőrizze a bizonylatot.
 postman-similar-short = Hasonló bizonylat · { $number }. Folytatás előtt ellenőrizze.
 
 postman-link-field = { $table }, rekordazonosító { $id } · { $column }

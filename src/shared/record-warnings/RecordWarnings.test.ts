@@ -70,6 +70,6 @@ test("rejection is advice before Allow", () => {
     profile: "global", warnings: [{ kind: { RejectedDocument: {} } }],
   })));
   assert.match(html, /dark:text-amber-200/);
-  assert.match(html, /This document was rejected. Review it before allowing it/);
-  assert.doesNotMatch(html, /disabled=/);
+  assert.match(html, /A rejection was recorded for this document\. Review it before allowing it\./);
+  assert.doesNotMatch(html, /disabled=|\b(?:sent|delivered|received by the supplier)\b/i);
 });
