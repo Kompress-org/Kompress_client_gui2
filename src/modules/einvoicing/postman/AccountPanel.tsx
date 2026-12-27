@@ -8,9 +8,9 @@ import { Input } from "@/shared/ui/input";
 import { amountOf, type Money } from "@/shared/utils/money";
 import { accountTarget, ProviderCapability, type Channel } from "./model";
 
-export const Section = { Credit: 1, Movements: 2, Monthly: 3 } as const;
+export const Section = { Credit: 1, Movements: 2, Monthly: 3, Notifications: 4 } as const;
 type Section = typeof Section[keyof typeof Section];
-const labels: Record<Section, string> = { 1: "Credit", 2: "Credit movements", 3: "Monthly usage" };
+const labels: Record<Section, string> = { 1: "Credit", 2: "Credit movements", 3: "Monthly usage", 4: "Notifications" };
 
 type Amount = { value: { Money: Money } | { MissingCurrency: string } | { MissingCurrencyCents: string } };
 type Entry = {

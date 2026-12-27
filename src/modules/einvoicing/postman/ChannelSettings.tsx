@@ -147,6 +147,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
           <AccountPanel key={channel.account?.id + "-movements"} channel={channel} section={Section.Movements} />
           <AccountPanel key={channel.account?.id + "-monthly"} channel={channel} section={Section.Monthly} />
         </>}
+        {!mode && channel.capabilities?.includes(ProviderCapability.Notifications) &&
+          <AccountPanel key={channel.account?.id + "-notifications"} channel={channel} section={Section.Notifications} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.Rename)}>{tr("postman-rename")}</Button>
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.ChangeKey)}>{tr("postman-change-key")}</Button>
