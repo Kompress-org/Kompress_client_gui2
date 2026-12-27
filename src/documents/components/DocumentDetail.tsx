@@ -130,7 +130,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const canApplyTemplate = canEdit && actions.applyTemplate;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
-  const createLabel = tr("documents-finalize");
+  const createLabel = tr(doc?.issue_closure ? "documents-finalize-close" : "documents-finalize");
   const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
@@ -180,7 +180,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     if (!doc || changing) return;
     if (action === "finalize" || action === "discard_draft" || action === "archive") {
       const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
-      const description = action === "finalize" ? tr("documents-finalize-warning")
+      const description = action === "finalize" ? tr(doc.issue_closure ? "documents-close-warning" : "documents-finalize-warning")
         : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
       if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
@@ -196,6 +196,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       } else {
         const { document } = await documentsApi.changeState(
           action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
+          action === "finalize" ? doc.issue_closure : undefined,
         );
         if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
       }

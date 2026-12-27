@@ -124,12 +124,27 @@ mod tests {
         let mut details = serde_json::json!({ "tables": tables });
         add_column_kinds(&tables, &mut details).unwrap();
         let state = &details["tables"][0]["columns"][0];
+        assert_eq!(state["final_options"], serde_json::json!(["sent"]));
         assert_eq!(state["enum_options"], serde_json::json!(["open", "ready", "sent"]));
         assert_eq!(state["enum_posting"], serde_json::json!({
             "table": "Decisions", "link": "Order", "value": "Choice", "date": "Day"
         }));
         let available = |sources: &[TableDetail]| enum_posting(sources, "Orders", "State").is_some();
         assert!(!available(&[]));
+        let mut calculated = writer.clone();
+        calculated.scripts.push(common::proto::kompress::table_definition::ScriptInfo {
+            target_column: "Choice".into(), ..Default::default()
+        });
+        assert!(!available(std::slice::from_ref(&calculated)));
+        let behavior = calculated.column_behaviors.entry("Choice".into()).or_default();
+        behavior.overridable_script = true;
+        behavior.posting_options.push(common::proto::kompress::table_definition::PostingOption {
+            state: "sent".into(), value: "Delivered".into(), reserved: true,
+        });
+        let posting = enum_posting(&[calculated], "Orders", "State").unwrap();
+        assert_eq!(posting["overridable"], true);
+        assert_eq!(posting["choices"][0]["reserved"], true);
+        assert_eq!(posting["choices"][0]["value"], "Delivered");
         writer.columns[0].unique = false;
         assert!(!available(std::slice::from_ref(&writer)));
         writer.name = "Other".into();
@@ -251,6 +266,8 @@ fn add_column_kind(
         .into();
     if let Some(options) = field_type.as_ref().and_then(common::field_type::FieldType::enum_ledger_options) {
         value["enum_options"] = serde_json::json!(options.as_slice());
+        value["final_options"] = serde_json::json!(options.as_slice().iter()
+            .filter(|option| options.is_final(option)).collect::<Vec<_>>());
     }
     Ok(())
 }
@@ -433,19 +450,27 @@ fn enum_posting(
     let (table, source, link, date_name) = found?;
     let date = table.columns.iter().find(|c| &c.name == date_name)?;
     let inputs = [link, source, date];
+    let behavior = table.column_behaviors.get(&source.name);
+    let overridable = behavior.is_some_and(|b| b.overridable_script);
     if table.table_kind != ManagedTableKind::Dynamic as i32 || table.global || !link.unique
         || FieldType::parse(&source.field_type).ok()? != FieldType::Text
         || FieldType::parse(&date.field_type).ok()? != FieldType::Date
         || table.columns.iter().any(|c| c.required && !inputs.iter().any(|input| input.name == c.name))
-        || table.scripts.iter().any(|s| inputs.iter().any(|input| input.name == s.target_column))
+        || table.scripts.iter().any(|s| inputs.iter().any(|input| input.name == s.target_column
+            && !(overridable && input.name == source.name)))
         || inputs.iter().any(|c| c.linked_value.is_some()
             || table.column_behaviors.get(&c.name).is_some_and(|b| b.read_only))
     {
         return None;
     }
-    Some(serde_json::json!({
+    let mut posting = serde_json::json!({
         "table": table.name, "link": link.name, "value": source.name, "date": date.name,
-    }))
+    });
+    if let Some(behavior) = behavior {
+        posting["overridable"] = overridable.into();
+        posting["choices"] = serde_json::json!(behavior.posting_options);
+    }
+    Some(posting)
 }
 
 /// Names the table each linked value is copied from, as `source_table` beside

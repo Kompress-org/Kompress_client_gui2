@@ -168,6 +168,8 @@ pub async fn apply_invoice_template_table(
     detach: bool,
     tables: serde_json::Value,
     field_bindings: serde_json::Value,
+    issue_closure: Option<common::proto::kompress::document_data::IssueClosure>,
+    clear_issue_closure: bool,
 ) -> Result<serde_json::Value, String> {
     let template_version_id = template_version_id
         .trim()
@@ -194,6 +196,8 @@ pub async fn apply_invoice_template_table(
         detach,
         tables,
         field_bindings,
+        issue_closure,
+        clear_issue_closure,
         template_version_id,
     };
     let response = client

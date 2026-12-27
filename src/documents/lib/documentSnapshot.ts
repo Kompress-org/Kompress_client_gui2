@@ -15,6 +15,7 @@ export type DocumentSource = {
   } | null;
 };
 export type DocumentSnapshot = {
+  issue_closure?: import("../api").IssueClosure;
   document_id: string;
   state: typeof DocumentState[keyof typeof DocumentState];
   template_version_id: string;

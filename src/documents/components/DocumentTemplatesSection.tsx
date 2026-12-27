@@ -22,7 +22,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables } from "@/documents/lib/invoiceHydration";
-import { invoiceTemplatesFromResponse, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
 import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/components/TextTemplateTables";
@@ -60,6 +60,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [postingTables, setPostingTables] = useState<Parameters<typeof closingPostings>[0]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
@@ -327,7 +328,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setImportedTemplateFields([]);
       setTemplateCompilerVersion("");
       setTemplateSampleJson("");
-      setSelectedCatalogueTemplateName("");
+      setSelectedCatalogueTemplateName(target.templateName);
       clearTemplatePreview();
       await loadInvoiceCatalogue();
       if (rootTable) ws.setSelectedTable(rootTable, profile);
@@ -387,6 +388,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setColumnTypeMeta(typeMeta);
       setColumnTypeGroups(typeGroups);
       setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
+      setPostingTables(details.tables ?? []);
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
@@ -557,6 +559,18 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
                 </Button>
               )}
             </div>
+            {selectedEnabled && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateVersionId, selectedEnabled.issueClosure, postingTables.length])}
+              template={selectedEnabled} busy={busy} choices={closingPostings(postingTables, selectedEnabled.inputTableName)}
+              save={async rule => {
+                if (!profile) return;
+                setBusy(true); setError(""); setOk("");
+                try {
+                  await documentsApi.applyInvoiceTemplateTable(profile, selectedEnabled.templateName, selectedEnabled.templateVersionId, [], [], { issueClosure: rule });
+                  session?.invalidateAll();
+                  await loadInvoiceCatalogue();
+                  setOk(tr("documents-close-saved"));
+                } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+              }} />}
             {selectedCatalogueTemplate && (
               <div className="flex flex-wrap gap-1.5 text-xs">
                 <Badge variant={selectedEnabled ? "default" : "outline"}>
@@ -842,4 +856,51 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       />
     </div>
   );
+}
+
+function ClosingRule({ template, choices, busy, save }: {
+  template: InvoiceTemplateSummary; choices: PostingChoice[]; busy: boolean;
+  save: (rule: NonNullable<InvoiceTemplateSummary["issueClosure"]> | null) => Promise<void>;
+}) {
+  const saved = template.issueClosure;
+  const [selected, setSelected] = useState(() => saved ? String(choices.findIndex(c =>
+    c.state_column === saved.state_column && c.posting_table === saved.posting_table &&
+    c.posting_column === saved.posting_column && c.link_column === saved.link_column)) : "");
+  const [when, setWhen] = useState(saved?.when_state ?? "");
+  const [final, setFinal] = useState(saved?.final_state ?? "");
+  const posting = selected === "" ? undefined : choices[Number(selected)];
+  const valid = posting?.states.includes(when) && posting.finals.includes(final);
+  return <fieldset disabled={busy} className="flex flex-wrap items-end gap-3 rounded-md border p-3 text-sm">
+    <legend>{tr("documents-close-rule")}</legend>
+    <label className="grid gap-1">{tr("documents-close-posting")}
+      <select className="rounded border bg-background p-2" value={selected} onChange={event => {
+        setSelected(event.target.value); setWhen(""); setFinal("");
+      }}>
+        <option value="">{tr("documents-close-none")}</option>
+        {selected === "-1" && saved && <option value="-1" disabled>{saved.posting_table}.{saved.posting_column}</option>}
+        {choices.map((choice, i) => <option key={i} value={String(i)}>
+          {choice.posting_table}.{choice.posting_column} ({choice.link_column}) → {template.inputTableName}.{choice.state_column}
+        </option>)}
+      </select>
+    </label>
+    {posting && <>
+      <label className="grid gap-1">{tr("documents-close-when")}
+        <select className="rounded border bg-background p-2" value={when} onChange={event => setWhen(event.target.value)}>
+          <option value="" disabled>…</option>
+          {posting.states.map(value => <option key={value} value={value}>{posting.labels?.[value] ?? value}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1">{tr("documents-close-final")}
+        <select className="rounded border bg-background p-2" value={final} onChange={event => setFinal(event.target.value)}>
+          <option value="" disabled>…</option>
+          {posting.finals.map(value => <option key={value} value={value}>{posting.labels?.[value] ?? value}</option>)}
+        </select>
+      </label>
+    </>}
+    {choices.length === 0 && <p className="text-muted-foreground">{tr("documents-close-needs-posting", { table: template.inputTableName })}</p>}
+    <Button size="sm" disabled={selected === "" ? !saved : !valid} onClick={() => void save(posting ? {
+      posting_table: posting.posting_table, posting_column: posting.posting_column, link_column: posting.link_column,
+      state_column: posting.state_column, when_state: when, final_state: final,
+    } : null)}>{tr("common-save")}</Button>
+  </fieldset>;
 }
