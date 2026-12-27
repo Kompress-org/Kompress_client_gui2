@@ -42,12 +42,12 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
 
 function BillingDetails({ billing }: { billing: NonNullable<Delivery["billing"]> }) {
   return <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
-    {billing.plan && <span>Plan · <bdi>{billing.plan}</bdi></span>}
-    {billing.price && <span>Price · {displayAmount(billing.price)}</span>}
-    {billing.used != null && <span>Used · {billing.used}</span>}
-    {billing.remaining != null && <span>Remaining · {billing.remaining}</span>}
-    {billing.balance && <span>Credit at submission · {displayAmount(billing.balance)}</span>}
-    {billing.replayed && <span>These figures come from the original submission.</span>}
+    {billing.plan && <span><bdi>{tr("postman-plan", { name: billing.plan })}</bdi></span>}
+    {billing.price && <span>{tr("postman-price", { amount: displayAmount(billing.price) })}</span>}
+    {billing.used != null && <span>{tr("postman-used", { count: billing.used })}</span>}
+    {billing.remaining != null && <span>{tr("postman-remaining", { count: billing.remaining })}</span>}
+    {billing.balance && <span>{tr("postman-submission-balance", { amount: displayAmount(billing.balance) })}</span>}
+    {billing.replayed && <span>{tr("postman-original-billing")}</span>}
   </div>;
 }
 

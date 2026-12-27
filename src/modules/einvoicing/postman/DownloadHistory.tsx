@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { translateError } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
@@ -25,15 +25,15 @@ export function DownloadHistory({ profile, item }: { profile: string; item: { id
   }
   return <section className="grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]">
     <Button className="justify-self-start" size="sm" variant="outline" disabled={busy} onClick={load}>
-      {busy ? "Loading…" : "Download history"}
+      {tr(busy ? "common-loading" : "postman-downloads")}
     </Button>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {history && <>
-      <p>Opening a preview here leaves the postman’s read and download status unchanged.</p>
-      {history.read != null && <span>Last reported as read on the account? {history.read ? "Yes" : "No"}</span>}
-      {history.downloaded != null && <span>Last reported as downloaded by this key? {history.downloaded ? "Yes" : "No"}</span>}
-      {history.incomplete && <p>Some details could not be read.</p>}
-      {!history.incomplete && !history.downloads.length && <p>No downloads recorded.</p>}
+      <p>{tr("postman-preview-status")}</p>
+      {history.read != null && <span>{tr("postman-read", { answer: tr(history.read ? "common-yes" : "common-no") })}</span>}
+      {history.downloaded != null && <span>{tr("postman-downloaded", { answer: tr(history.downloaded ? "common-yes" : "common-no") })}</span>}
+      {history.incomplete && <p>{tr("postman-incomplete")}</p>}
+      {!history.incomplete && !history.downloads.length && <p>{tr("postman-no-downloads")}</p>}
       <ol className="max-h-44 overflow-auto">
         {history.downloads.map((row, i) => <li key={i}>
           <bdi>{[row.at && formatLocalDateTime(row.at), row.source, row.actor].filter(Boolean).join(" · ")}</bdi>

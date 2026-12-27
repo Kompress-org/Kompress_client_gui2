@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
@@ -78,7 +79,8 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   const keys = new Set<string>();
-  for (const path of ["model.ts", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
+  for (const path of ["model.ts", "AccountPanel.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "ParticipantLookup.tsx",
+    "SandboxInbox.tsx", "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
     "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -88,11 +90,20 @@ test("postman locales cover every feature label and preserve Fluent arguments", 
   for (const locale of ["en", "sk", "cs", "hu"]) {
     const source = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /[;—–]/);
-    const lines = [...source.matchAll(/^(postman-[a-z0-9-]+) = (.+)$/gm)];
+    const lines = [...source.matchAll(/^(postman-[a-z0-9-]+) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
+    const bundle = new FluentBundle(locale, { useIsolating: false });
+    assert.deepEqual(bundle.addResource(new FluentResource(source)), [], locale);
     assert.equal(lines.length, keys.size, locale);
     assert.deepEqual(new Set(lines.map(match => match[1])), keys, locale);
     for (const [, key, value] of lines) {
-      const args = [...value.matchAll(/\$[a-z]+/g)].map(match => match[0]).sort();
+      const args = [...new Set(value.match(/\$[a-zA-Z0-9_-]+/g))].sort();
+      const pattern = bundle.getMessage(key)?.value;
+      assert.ok(pattern, `${locale}.${key}`);
+      for (const count of [1, 3, 10]) {
+        const errors: Error[] = [];
+        bundle.formatPattern(pattern, Object.fromEntries(args.map(arg => [arg.slice(1), count])), errors);
+        assert.deepEqual(errors, [], `${locale}.${key}`);
+      }
       if (locale === "en") variables.set(key, args);
       else assert.deepEqual(args, variables.get(key), `${locale}.${key}`);
     }
