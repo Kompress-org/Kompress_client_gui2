@@ -42,7 +42,7 @@ export type ReviewTarget = { key: string; row: number; display: string; needs_ch
   candidates: { row: number; display: string }[]; cells: ReviewCell[] };
 export type Question = { key: string; label: string; field_type: string; value?: CellValue | null; missing: boolean };
 export type ReviewRow = { group: string; source_row: number; state: RowState; choice: Choice;
-  source: { name: string; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
+  source: { name: string; in_display?: boolean; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
 export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string; other_year?: OtherYear | null;
   warnings: RecordWarning[] };
 export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
