@@ -21,7 +21,7 @@ type Entry = {
   low_credit: boolean | null; exhausted: boolean | null;
 };
 type Page = {
-  entries: Entry[]; incomplete: boolean;
+  entries: Entry[]; incomplete: boolean; has_more: boolean;
   last_submission_balance: Amount | null; last_submitted_at: string | null;
 };
 
@@ -117,7 +117,8 @@ export function AccountPanel({ channel, section, manager = false }: { channel: C
       Credit at last reported send ({formatLocalDateTime(page.last_submitted_at)}) · {displayAmount(page.last_submission_balance)}
     </p>}
     {page?.incomplete && <p>Some details could not be read.</p>}
-    {page && !page.incomplete && !page.entries.length && <p>No entries.</p>}
+    {page?.has_more && <p>Only the first page is shown. Open your postman account for more entries.</p>}
+    {page && !page.incomplete && !page.has_more && !page.entries.length && <p>No entries.</p>}
     <ul className="max-h-80 divide-y overflow-auto">
       {page?.entries.map((entry, index) => <EntryDetails key={index} entry={entry} />)}
     </ul>
