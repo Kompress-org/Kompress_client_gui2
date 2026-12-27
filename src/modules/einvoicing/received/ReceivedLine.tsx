@@ -10,9 +10,9 @@ import { AnswerDialog } from "../answers/AnswerDialog";
 import type { Answers } from "../answers/model";
 import { ProviderCapability } from "../postman/model";
 
-export function ReceivedLine({ profile, item, channel, mayAnswer, update, children }: {
+export function ReceivedLine({ profile, item, channel, showPostman, review, mayAnswer, update, children }: {
   profile: string; item: ReceivedDocument; channel?: Pick<Channel, "capabilities">; mayAnswer: boolean;
-  update: (view: Answers) => void; children?: ReactNode;
+  showPostman: boolean; review: ReactNode; update: (view: Answers) => void; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [expanded, setExpanded] = useState(false);
@@ -22,27 +22,34 @@ export function ReceivedLine({ profile, item, channel, mayAnswer, update, childr
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const attention = warnings.length > 0 || !item.settled || several || item.import_error;
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
-    <div className="col-span-full grid min-h-12 grid-cols-subgrid items-center py-1">
+    <div className="relative col-span-full grid min-h-12 grid-cols-subgrid items-center gap-y-1 py-2 pr-9 @5xl:pr-0">
       <bdi className="truncate font-medium" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
       <bdi className="truncate" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
-      <span className="text-right tabular-nums">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
+      <span className="tabular-nums @5xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
-      <bdi className="truncate text-muted-foreground" title={item.channel}>{item.channel}</bdi>
-      <div className="min-w-0">
-        {answers && <AnswerDialog profile={profile} item={item} mayAnswer={mayAnswer} update={update} />}
+      <div className="grid min-w-0 justify-items-start gap-1 self-start">
+        {review && <span className="text-xs text-muted-foreground">{tr("connect-review-ours")}</span>}
+        {review}
       </div>
-      <div className={attention ? "grid max-w-64 min-w-36 gap-1" : ""}>
+      <div className="min-w-0 self-start">
+        {answers && <>
+          <span className="block text-xs text-muted-foreground">{tr("postman-supplier-answer")}</span>
+          <AnswerDialog profile={profile} item={item} mayAnswer={mayAnswer} update={update} />
+        </>}
+      </div>
+      <div className={attention ? "col-span-full grid min-w-0 gap-1 @5xl:col-span-1 @5xl:max-w-52 @7xl:max-w-64" : "hidden @5xl:block"}>
         {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
         {!item.settled && <span className="text-warning-text">{tr("einvoicing-unsettled")}</span>}
         {several && <span className="text-warning-text">{tr("postman-several")}</span>}
         {item.import_error && <span className="text-warning-text">{translateError(item.import_error)}</span>}
       </div>
-      <Button variant="ghost" size="icon" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
+      <Button variant="ghost" size="icon" className="absolute top-1 right-0 @5xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
         onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
     </div>
     {expanded && <div className="col-span-full grid gap-3 pb-3">
       <div className="flex flex-wrap items-center gap-2">{children}</div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+        {showPostman && <bdi>{tr("postman-access-point", { name: item.channel })}</bdi>}
         <span>{tr("postman-inbox-id", { id: item.id })}</span>
         <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>
         {item.sender_participant_id && <span><bdi>{tr("postman-sender-id", { id: item.sender_participant_id })}</bdi></span>}

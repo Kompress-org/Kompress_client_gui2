@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../shared/test/loadSource.ts";
 
@@ -35,7 +36,8 @@ test("switching from global to a year opens the received invoice review in that 
   const workspace = loadSource("workspace/store") as typeof import("../../workspace/store");
   const modules = loadSource("workspace/useModuleConfiguration") as typeof import("../../workspace/useModuleConfiguration");
   const connections = loadSource("modules/connect_tables/review/useConnections") as typeof import("../connect_tables/review/useConnections");
-  const { useReviewNames, ReviewButtons } = loadSource("modules/connect_tables/review/ReviewButtons") as typeof import("../connect_tables/review/ReviewButtons");
+  const { useReviewConnections } = loadSource("modules/connect_tables/review/useSourceReviews") as typeof import("../connect_tables/review/useSourceReviews");
+  const { ReviewButtons } = loadSource("modules/connect_tables/review/ReviewButtons") as typeof import("../connect_tables/review/ReviewButtons");
   let selectedProfile = "global";
   t.mock.method(workspace, "useWorkspace", (select: (state: { selectedProfile: string }) => string) => select({ selectedProfile }));
   t.mock.method(modules, "useModuleTree", () => tree);
@@ -44,13 +46,22 @@ test("switching from global to a year opens the received invoice review in that 
     { name: connection, source: { global: true, name: "received_invoices" } },
     { name: "Local", source: { global: false, name: "received_invoices" } },
   ] } : {});
-  const reviews = () => useReviewNames(modulePageProfile("/einvoicing", tree, selectedProfile), "received_invoices", true);
+  function reviews() {
+    let matches: ReturnType<typeof useReviewConnections> = [];
+    renderToStaticMarkup(createElement(function Sources() {
+      matches = useReviewConnections(modulePageProfile("/einvoicing", tree, selectedProfile), "received_invoices", true);
+      return null;
+    }));
+    return matches.map(connection => ({ connection, states: new Map([["42", { kind: "waiting" as const }]]) }));
+  }
   assert.deepEqual(reviews(), []);
   selectedProfile = "rok_2027";
   let route = "";
-  const buttons = ReviewButtons({ names: reviews(), source: "42", onOpen: path => { route = path; } });
+  const buttons = ReviewButtons({ reviews: reviews(), source: "42", onOpen: path => { route = path; } });
   assert.equal(buttons.length, 1);
-  assert.ok(renderToStaticMarkup(buttons[0]).includes(connection));
+  assert.equal(buttons[0].props.title, connection);
+  assert.ok(buttons[0].props["aria-label"].includes(connection));
+  assert.doesNotMatch(renderToStaticMarkup(buttons[0]), />Príjem tovaru</);
   buttons[0].props.onClick();
   const [path, query] = route.split("?");
   assert.equal(path, "/connect-tables");

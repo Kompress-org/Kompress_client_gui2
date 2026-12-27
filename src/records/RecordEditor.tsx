@@ -16,7 +16,8 @@ import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface,
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
 import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
-import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
+import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
+import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -509,7 +510,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     : dirty;
   const duplicateReview = useDuplicateReview(profile, isActive && viewMode !== "grid" && !!form?.duplicateSource);
   const actionId = viewingSavedVersion || viewMode === "grid" ? "" : recordId;
-  const reviews = useReviewNames(profile, table, isActive && !!actionId && !filterEntry);
+  const reviewIds = useMemo(() => isActive && actionId && !filterEntry ? [actionId] : [],
+    [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
+  const reviews = useSourceReviews(profile, table, reviewIds);
   const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
@@ -2780,8 +2783,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     void leaveRecord(recordDocumentRoute(profile, table, id, viewingSavedVersion ? savedVersion : null));
   }
 
-  async function leaveRecord(path: string | number) {
+  async function leaveRecord(path: string | number | (() => void)) {
     if (!await confirmDiscardUnsavedChanges()) return;
+    if (typeof path === "function") return path();
     if (typeof path === "number") nav(path); else nav(path);
   }
 
@@ -3572,8 +3576,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         <section className="record-fields-pane">
           {desktopForm && topBar}
           {desktopForm && deliveryNotice}
-          {!!reviews.length && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
-            <ReviewButtons names={reviews} source={actionId} disabled={busy} onOpen={leaveRecord} />
+          {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
+            <ReviewButtons reviews={reviews} source={actionId} disabled={busy} onOpen={nav} onLeave={leaveRecord} />
           </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}

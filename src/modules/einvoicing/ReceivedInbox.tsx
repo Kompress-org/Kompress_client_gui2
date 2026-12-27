@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
-import { ReviewButtons, useReviewNames } from "@/modules/connect_tables/review/ReviewButtons";
+import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
+import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { InvoicePdf } from "./postman/InvoicePdf";
@@ -16,14 +17,18 @@ import { currentChannel } from "./postman/setup";
 import { DocumentSource, einvoicingApi, type Channel, type ReceivedDocument } from "./api";
 import { ReceivedLine } from "./received/ReceivedLine";
 
-export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFilter & { profile: string; channels: Channel[] }) {
+export function ReceivedInbox({ profile, active, channels, filter, onFilter }: HistoryFilter & { profile: string; active: boolean; channels: Channel[] }) {
   const current = currentChannel(channels);
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
   const [entries, setEntries] = useState<ReceivedDocument[]>([]);
-  const reviews = useReviewNames(profile, "received_invoices", read && entries.some(item => item.record_id));
+  // Allow can change the links without changing any of the inbox record IDs.
+  const recordDataRevision = useWorkspace(state => state.recordDataRevision);
+  const reviewIds = useMemo(() => active && read ? entries.flatMap(item => item.record_id ?? []) : [],
+    [active, read, entries, recordDataRevision]);
+  const reviews = useSourceReviews(profile, "received_invoices", reviewIds);
   const [older, setOlder] = useState("0");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -102,20 +107,23 @@ export function ReceivedInbox({ profile, channels, filter, onFilter }: HistoryFi
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {busy && <LoadingStatus label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
-    {entries.length > 0 && <div className="min-w-0 overflow-x-auto rounded-lg border">
-      <div className="grid min-w-[48rem] grid-cols-[minmax(7rem,1.4fr)_minmax(6rem,1fr)_max-content_max-content_minmax(5rem,0.8fr)_minmax(10rem,1.4fr)_auto_auto] gap-x-3 divide-y px-3">
+    {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
+      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @5xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_max-content_minmax(0,1.4fr)_minmax(0,1.4fr)_auto_auto]">
         {entries.map(item => {
           const channel = channels.find(entry => entry.name === item.channel);
+          const source = item.record_id;
           return <ReceivedLine key={JSON.stringify([profile, item.channel, item.id])} profile={profile} item={item} channel={channel}
+            showPostman={channels.length > 1}
+            review={source && reviews.some(({ states }) => states.has(source)) &&
+              <ReviewButtons reviews={reviews} source={source} onOpen={navigate} />}
             mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
               row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary, provider_approval: view.decision.approval } : row))}>
             {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
               {tr(item.settled ? "inbox-import-again" : "postman-finish")}
             </Button>}
-            {item.record_id && <Button variant="link" size="sm" onClick={() => openRecord(item.record_id!)}>
-              {tr("gui-open-record")} #{item.record_id}
+            {source && <Button variant="link" size="sm" onClick={() => openRecord(source)}>
+              {tr("gui-open-record")} #{source}
             </Button>}
-            {item.record_id && <ReviewButtons names={reviews} source={item.record_id} onOpen={navigate} />}
             <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
             <OriginalXml source={DocumentSource.Inbox} profile={profile} item={item} />
           </ReceivedLine>;

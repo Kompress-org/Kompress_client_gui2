@@ -166,7 +166,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     if (visible) void load();
   }}>
     <DialogTrigger asChild>
-      <Button size="sm" variant="link" className="h-auto min-w-0 justify-start whitespace-normal px-0 text-left font-normal text-foreground">
+      <Button size="sm" variant="link" className="h-auto min-w-0 max-w-full justify-start whitespace-normal px-0 text-left font-normal text-foreground">
         <span>{item.answer_summary && summaryText(item.answer_summary, item.provider_approval) || tr("postman-answers")}</span><ChevronRight />
       </Button>
     </DialogTrigger>

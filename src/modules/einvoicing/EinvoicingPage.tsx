@@ -116,7 +116,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
         {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => setTab(Tab.Postman)} mappings={setup.mappings} revision={modules.revision} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
-        {unlocked && <ReceivedInbox profile={profile} channels={accounts} {...history} />}
+        {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Postman)}>
         <DigitalPostmanTab {...setup} profile={profile} report={report} verified={(name, test) => {

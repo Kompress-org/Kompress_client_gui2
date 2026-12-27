@@ -21,7 +21,7 @@ export function useDocuments(profile: string, connection: string, source: number
     let active = true;
     setError("");
     setPage(undefined);
-    void connectApi.sources(profile, connection, !all, pages.at(-1), 25).then(result => {
+    void connectApi.sources(profile, connection, { waiting_only: !all, before: pages.at(-1), limit: 25 }).then(result => {
       if (!active) return;
       setPage(result);
       if (advanceFrom.current) {
