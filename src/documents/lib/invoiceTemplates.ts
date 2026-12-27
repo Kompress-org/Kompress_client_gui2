@@ -1,4 +1,4 @@
-import type { InvoiceTemplateFormat, TextPdfLayout } from "@/documents/api";
+import type { InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;
@@ -12,6 +12,7 @@ export type InvoiceTemplateSummary = {
   createdAt: string;
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
+  existingTables?: TextTemplateAttachment;
 };
 
 // A design may show fewer fields than the profile binds, but never an unbound one.
@@ -39,6 +40,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
       sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
+      ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
       boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
     }];

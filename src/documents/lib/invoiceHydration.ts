@@ -1,3 +1,6 @@
+import { canonicalTableName } from "../../tables/lib/tableNames.ts";
+import type { TextTemplateAttachment } from "../api";
+
 export type TextSourceTable = {
   name: string;
   profileName?: string;
@@ -22,6 +25,87 @@ export function pathSegments(fieldPath: string): string[] {
   return segments;
 }
 
+export function collectionScopes(fieldPath: string): string[] {
+  const scopes: string[] = [];
+  const prefix: string[] = [];
+  for (const segment of pathSegments(fieldPath)) {
+    prefix.push(segment);
+    if (segment.endsWith("[]")) scopes.push(prefix.join("."));
+  }
+  return scopes;
+}
+
+export function fieldScope(fieldPath: string): string {
+  return collectionScopes(fieldPath).at(-1) ?? "";
+}
+
+export function parentScope(scope: string): string | null {
+  if (!scope) return null;
+  return collectionScopes(scope.slice(0, -2)).at(-1) ?? "";
+}
+
+export type ExistingTextTables = {
+  kind: "existing";
+  root: string;
+  lists: { scope: string; table: string; parent: string; links: string[] }[];
+};
+
+type TableMatch = ExistingTextTables
+  | { kind: "unknown"; path: string }
+  | { kind: "mixed"; path: string; table: string }
+  | { kind: "noParent"; scope: string }
+  | { kind: "noLink"; scope: string; table: string; parent: string };
+
+export function matchTextTemplateTables(fields: string[], profile: string, tables: TextSourceTable[], collections: string[] = []): TableMatch {
+  const scopes = new Map<string, TextSourceTable>();
+  for (const path of fields) {
+    const scope = fieldScope(path);
+    const relative = scope ? path.slice(scope.length + 1) : path;
+    const [name, column] = pathSegments(relative);
+    const previous = scopes.get(scope);
+    if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
+    const table = tables.find((item) => item.name === name && item.profileName === profile);
+    if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
+      return { kind: "unknown", path };
+    }
+    scopes.set(scope, table);
+  }
+  const root = scopes.get("");
+  if (!root) return { kind: "noParent", scope: scopes.keys().next().value ?? "" };
+  const unbound = collections.find((scope) => !scopes.has(scope));
+  if (unbound) return { kind: "unknown", path: unbound };
+  const lists: ExistingTextTables["lists"] = [];
+  for (const [scope, table] of scopes) {
+    if (!scope) continue;
+    const parent = scopes.get(parentScope(scope) ?? "");
+    if (!parent) return { kind: "noParent", scope };
+    const links = table.columns.filter((column) => column.linkTarget &&
+      canonicalTableName(column.linkTarget) === canonicalTableName(parent.name)).map((column) => column.name);
+    if (!links.length) return { kind: "noLink", scope, table: table.name, parent: parent.name };
+    lists.push({ scope, table: table.name, parent: parent.name, links });
+  }
+  return { kind: "existing", root: root.name, lists };
+}
+
+export function textTemplateAttachment(match: ExistingTextTables, choices: Record<string, string>, saved?: TextTemplateAttachment): TextTemplateAttachment | undefined {
+  if (saved && !matchesSavedTables(match, saved)) return;
+  const lists: TextTemplateAttachment["lists"] = [];
+  for (const { scope, table, links } of match.lists) {
+    const previous = saved?.lists.find((list) => list.collection_path === scope);
+    const link = previous?.parent_link ?? (links.length === 1 ? links[0] : choices[scope]);
+    if (!links.includes(link)) return;
+    lists.push({ collection_path: scope, table_name: table, parent_link: link });
+  }
+  return { root_table: match.root, lists };
+}
+
+export function matchesSavedTables(match: ExistingTextTables, saved: TextTemplateAttachment): boolean {
+  return match.root === saved.root_table && match.lists.every(({ scope, table, links }) => {
+    const previous = saved.lists.find((list) => list.collection_path === scope);
+    return !previous || (previous.table_name === table && links.includes(previous.parent_link));
+  });
+}
+
 export function textColumnCompletion(tables: TextSourceTable[], partial: string) {
   const root = tables.find((candidate) => partial.startsWith(candidate.name + "."));
   if (!root) return null;
@@ -38,15 +122,17 @@ export function textColumnCompletion(tables: TextSourceTable[], partial: string)
   }
 }
 
-export function textSourceRoute(tables: TextSourceTable[], relative: string) {
+export function textSourceRoute(tables: TextSourceTable[], relative: string, profile?: string) {
   const [name, ...columns] = pathSegments(relative);
-  const root = tables.find((candidate) => candidate.name === name);
+  const root = tables.find((candidate) => candidate.name === name && (!profile || candidate.profileName === profile));
   if (!root || columns.length < 2) return null;
   let table: TextSourceTable = root;
   const steps: Array<{ column: string; target: TextSourceTable }> = [];
   for (const column of columns.slice(0, -1)) {
-    const link = table.columns.find((candidate) => candidate.name === column);
-    const target = tables.find((candidate) => candidate.name === link?.linkTarget);
+    const link = table.columns.find((candidate) => candidate.name === column)?.linkTarget;
+    if (!link) return { kind: "invalid" as const };
+    const targets = tables.filter((candidate) => canonicalTableName(candidate.name) === canonicalTableName(link));
+    const target = targets.find((candidate) => candidate.profileName === table.profileName) ?? targets[0];
     if (!target) return { kind: "invalid" as const };
     steps.push({ column, target });
     table = target;

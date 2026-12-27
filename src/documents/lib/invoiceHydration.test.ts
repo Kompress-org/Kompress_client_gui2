@@ -1,10 +1,76 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInvoiceRenderFunction, linkedParentPath, pathSegments, textColumnCompletion, textColumnPath, textSourceRoute } from "./invoiceHydration.ts";
+import { hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);
   assert.equal(hasInvoiceRenderFunction("#let invoice = (number: 1)"), false);
+});
+
+const column = (name: string, linkTarget?: string) => ({ name, fieldType: linkTarget ? `link(${linkTarget})` : "text", linkTarget });
+const orders = { profileName: "shop", name: "Zakazka", columns: [column("C.Faktury"), column("Odberatel", "Adresar")] };
+const goods = { profileName: "shop", name: "Tovar", columns: [column("PocetMJ"), column("C.Karty", "Karta")] };
+const fields = ['Zakazka."C.Faktury"', "items[].Tovar.PocetMJ"];
+
+test("both invoice layouts use the same order, goods and rates including shared linked fields", () => {
+  const tables = [
+    orders, { ...goods, columns: [...goods.columns, column("C.Zakazky", "Zakazka")] },
+    { profileName: "shop", name: "DPH_zakazky", columns: [column("Zakazka", "Zakazka"), column("Sadzba")] },
+    { profileName: "global", name: "Adresar", columns: [column("Nazov"), column("Stat")] },
+    { profileName: "shop", name: "Karta", columns: [column("Tovar"), column("C.Karty")] },
+  ];
+  const domestic = [...fields, "Zakazka.Odberatel.Nazov", 'items[].Tovar."C.Karty".Tovar',
+    'items[].Tovar."C.Karty"."C.Karty"', "rates[].DPH_zakazky.Sadzba"];
+  for (const layout of [domestic, [...domestic, "Zakazka.Odberatel.Stat"]]) {
+    const match = matchTextTemplateTables(layout, "shop", tables);
+    assert.equal(match.kind, "existing");
+    assert.deepEqual(textTemplateAttachment(match, {}), {
+      root_table: "Zakazka",
+      lists: [
+        { collection_path: "items[]", table_name: "Tovar", parent_link: "C.Zakazky" },
+        { collection_path: "rates[]", table_name: "DPH_zakazky", parent_link: "Zakazka" },
+      ],
+    });
+  }
+});
+
+test("a list without a link names both tables and the affected list", () => {
+  assert.deepEqual(matchTextTemplateTables(fields, "shop", [orders, goods]),
+    { kind: "noLink", scope: "items[]", table: "Tovar", parent: "Zakazka" });
+});
+
+test("two links require a choice for each list even when both read the same table", () => {
+  const lines = { ...goods, columns: [...goods.columns, column("First", "Zakazka"), column("Last", "Zakazka")] };
+  const match = matchTextTemplateTables([...fields, "other[].Tovar.PocetMJ"], "shop", [orders, lines]);
+  assert.equal(match.kind, "existing");
+  assert.equal(textTemplateAttachment(match, {}), undefined);
+  assert.equal(textTemplateAttachment(match, { "items[]": "First", "other[]": "C.Karty" }), undefined);
+  assert.deepEqual(textTemplateAttachment(match, { "items[]": "First", "other[]": "Last" })?.lists.map((list) => list.parent_link),
+    ["First", "Last"]);
+});
+
+test("unrelated names and invalid linked fields keep the new tables path available", () => {
+  assert.deepEqual(matchTextTemplateTables([fields[0]], "shop", [orders], ["items[]"]),
+    { kind: "unknown", path: "items[]" });
+  assert.deepEqual(matchTextTemplateTables([fields[0], "Tovar.PocetMJ"], "shop", [orders, goods]),
+    { kind: "mixed", path: "Tovar.PocetMJ", table: "Zakazka" });
+  const path = "Zakazka.Odberatel.Unknown";
+  assert.deepEqual(matchTextTemplateTables([path], "shop", [orders, { name: "Adresar", profileName: "global", columns: [column("Name")] }]),
+    { kind: "unknown", path });
+});
+
+test("a replacement file keeps its saved link and cannot redirect a list", () => {
+  const lines = { ...goods, columns: [...goods.columns, column("A", "Zakazka"), column("B", "Zakazka")] };
+  const match = matchTextTemplateTables([...fields, 'items[].Tovar."C.Karty"', "added[].Tovar.PocetMJ"], "shop", [orders, lines]);
+  assert.equal(match.kind, "existing");
+  const list = { collection_path: "items[]", table_name: "Tovar", parent_link: "B" };
+  const saved = { root_table: "Zakazka", lists: [list] };
+  assert.ok(matchesSavedTables(match, saved));
+  assert.equal(textTemplateAttachment(match, {}, saved), undefined);
+  assert.deepEqual(textTemplateAttachment(match, { "items[]": "A", "added[]": "A" }, saved)?.lists,
+    [list, { ...list, collection_path: "added[]", parent_link: "A" }]);
+  assert.ok(!matchesSavedTables(match, { ...saved, lists: [{ ...list, table_name: "Other" }] }));
+  assert.ok(!matchesSavedTables(match, { ...saved, lists: [{ ...list, parent_link: "Missing" }] }));
 });
 
 test("linked completion follows only declared targets and quotes each selected name", () => {

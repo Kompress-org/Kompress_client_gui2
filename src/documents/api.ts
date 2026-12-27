@@ -1,6 +1,11 @@
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
+export type TextTemplateAttachment = {
+  root_table: string;
+  lists: { collection_path: string; table_name: string; parent_link: string }[];
+};
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -67,8 +72,9 @@ export const documentsApi = {
     }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
-  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>
-    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings }),
+  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[],
+    { existingTables, detach = false }: { existingTables?: TextTemplateAttachment; detach?: boolean } = {}) =>
+    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, existingTables, detach }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderTextPdf: (text: string, layout: TextPdfLayout | null) =>
