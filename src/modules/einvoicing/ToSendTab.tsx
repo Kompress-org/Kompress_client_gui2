@@ -98,6 +98,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   const xmlExport = useInvoiceAction();
   const [refreshing, setRefreshing] = useState(false);
   const [deliveryError, setDeliveryError] = useState("");
+  const [older, setOlder] = useState("0");
   const navigate = useNavigate();
   const draftKeys = useRef(new Map<string, string>());
   const creatingDraft = useRef(new Set<string>());
@@ -152,19 +153,24 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   const attachment = files && files.channel === selected ? files.target : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
-  const reloadDeliveries = useCallback(async () => {
-    if (!alive.current || currentChannel.current !== selected) return;
+  const historyFilter = useRef(filter);
+  useLayoutEffect(() => { historyFilter.current = filter; }, [filter]);
+  const reloadDeliveries = useCallback(async (before = "0") => {
+    if (!alive.current || currentChannel.current !== selected || historyFilter.current !== filter) return;
     const read = ++deliveryRead.current;
     setRefreshing(true); setDeliveryError("");
     try {
-      const next = await einvoicingApi.einvoicingDeliveries(profile, "");
-      if (read === deliveryRead.current) setDeliveries(next);
+      const page = await einvoicingApi.einvoicingDeliveries(profile, filter, before);
+      if (read !== deliveryRead.current) return;
+      setDeliveries(items => before === "0" ? page.deliveries : [...items, ...page.deliveries]);
+      setOlder(page.next_before_id);
     } catch (cause) {
       if (read === deliveryRead.current) setDeliveryError(translateError(cause));
     } finally { if (read === deliveryRead.current) setRefreshing(false); }
-  }, [profile, selected]);
+  }, [profile, selected, filter]);
   useEffect(() => {
     setDeliveries([]);
+    setOlder("0");
     if (profile) void reloadDeliveries();
     return () => { deliveryRead.current++; };
   }, [profile, channel, reloadDeliveries]);
@@ -225,7 +231,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
       setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
     }
-    await reloadDeliveries();
+    if (!delivery || !filter) await reloadDeliveries();
     if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
     if (delivery.status === DeliveryStatus.Submitted || delivery.status === DeliveryStatus.Tested) return;
     if (delivery.status !== DeliveryStatus.Accepted) {
@@ -289,17 +295,19 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     {channels.length > 0 && <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
-        <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} />
-        <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={reloadDeliveries} />
+        <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={refreshing} />
+        <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={() => reloadDeliveries()} />
       </div>
       {deliveryError && <ErrorAlert>{deliveryError}</ErrorAlert>}
-      {!refreshing && !deliveryError && !deliveries.some(item => !filter || item.channel === filter) && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
-      {deliveries.filter(item => !filter || item.channel === filter).map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
+      {!refreshing && !deliveryError && deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
+      {deliveries.map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
         open={tracked === delivery.id} toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
         channel={channels.find(item => item.name === delivery.channel)} createDraft={createDraft} onRecovered={async () => {
           if (currentChannel.current === selected) setCheck(null);
           await reloadDeliveries();
         }} />)}
+      {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={refreshing}
+        onClick={() => reloadDeliveries(older)}>{tr("gui-load-more")}</Button>}
     </section>}
 
     {selected && <Advanced>

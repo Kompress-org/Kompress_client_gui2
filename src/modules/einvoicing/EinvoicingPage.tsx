@@ -76,7 +76,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
   }, [profile, blocked, modules.loading, modules.revision]);
 
   const unlocked = !blocked;
-  const accounts = setup?.channels.filter(item => item.endpoint || item.account?.first_document) ?? [];
+  const accounts = setup?.channels.filter(item => item.endpoint || item.account?.until) ?? [];
   const history = {
     filter: accounts.some(item => item.name === filter) ? filter : "",
     onFilter: setFilter,

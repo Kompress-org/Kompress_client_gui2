@@ -72,14 +72,17 @@ export const einvoicingApi = {
     invoke<{ import: XmlImport | null; xml: string }>("xml_get_import", { payload: { profile_name, id } }).then(r => r.xml),
   xmlReviseImport: (profile_name: string, id: number) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
-  einvoicingChannels: (profile_name: string) => invoke<Channel[]>("einvoicing_list_channels", { payload: { profile_name } }),
+  einvoicingChannels: (profile_name: string, history = false) =>
+    invoke<Channel[]>("einvoicing_list_channels", { payload: { profile_name }, history }),
   einvoicingPutChannel: ({ account, ...channel }: Channel, change: Change, expected: string[], waiting: Waiting) =>
     invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, change, target: account?.id ?? null, expected, waiting }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
-  einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
-    invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  einvoicingDeliveries: (profile_name: string, channel: string, beforeId: string) =>
+    invoke<{ deliveries: Delivery[]; next_before_id: string }>("einvoicing_list_deliveries", {
+      payload: { profile_name, channel, record_id: 0 }, beforeId,
+    }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
