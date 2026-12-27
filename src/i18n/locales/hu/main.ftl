@@ -5402,6 +5402,7 @@ record-tab-open-table = Tábla megnyitása
 record-view-split = Osztott
 record-view-switcher = Rekord elrendezése
 record-command-duplicate = Duplikálás
+record-duplicate-new-draft = Duplikálás előtt mentse vagy vesse el a táblázatban megkezdett új rekordot.
 record-duplicated-notice = Duplikálva új piszkozatba
 record-more-actions = További rekordműveletek
 record-jump-input-label = Ugrás a rekordszámra
