@@ -43,3 +43,11 @@ test("IBAN advice comes first and new warning codes keep their text in both view
     assert.equal(html.includes("open=\"\""), !compact);
   }
 });
+
+test("rejection is advice before Allow", () => {
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
+    profile: "global", warnings: [{ kind: { RejectedDocument: {} } }],
+  })));
+  assert.match(html, /This document was rejected. Review it before allowing it/);
+  assert.doesNotMatch(html, /disabled=/);
+});

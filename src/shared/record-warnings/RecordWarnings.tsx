@@ -15,8 +15,9 @@ type SimilarDocument = {
 };
 const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
 type ProviderWarning = { code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
-export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never }
-  | { ProviderWarning: ProviderWarning; SimilarDocument?: never } | null };
+export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never; RejectedDocument?: never }
+  | { ProviderWarning: ProviderWarning; SimilarDocument?: never; RejectedDocument?: never }
+  | { RejectedDocument: Record<string, never>; SimilarDocument?: never; ProviderWarning?: never } | null };
 
 function advisory(warning: ProviderWarning) {
   switch (warning.code) {
@@ -46,6 +47,11 @@ export function RecordWarnings({ profile, warnings, compact }: { profile: string
           </summary>
           <p className="whitespace-pre-wrap"><bdi>{notice.message}</bdi></p>
         </details>;
+      }
+      if (warning.kind?.RejectedDocument) {
+        return <p key={"rejected-" + index} className="text-sm font-medium text-warning-text">
+          This document was rejected.{!compact && " Review it before allowing it."}
+        </p>;
       }
       const other = warning.kind?.SimilarDocument;
       if (!other) return null;
