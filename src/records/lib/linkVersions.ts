@@ -1,8 +1,9 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { isCompanyTable } from "./companies.ts";
 import { acceptsScriptOverride, applyCopiedValue, hasManualValue } from "./computedScripts.ts";
+import { normalizeLinkStatus } from "./linkedRowInfo.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
-import { applyLinkHydration, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
+import { applyLinkHydration, isSuspendedLookupLink, recomputeUnsavedChanges, type FieldDefinition, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
@@ -34,16 +35,28 @@ function frozenProjection(state: FormStateShape, index: number) {
     && (source.mode ?? LinkMode.Lookup) === LinkMode.Lookup;
 }
 
+function projectedValue(value: string | undefined, projection?: FieldDefinition["linkedValue"]): string {
+  const text = String(value ?? "");
+  const aliases = projection?.optionAliases;
+  return aliases && Object.hasOwn(aliases, text) ? aliases[text] : text;
+}
+
 export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>, refreshCopies = false): void {
   const linkIndex = state.fields.findIndex((field) => field.dataKey === linkColumn);
   const sameRow = !!state.id && linkIndex >= 0 && state.values[linkIndex] === state.baselineValues?.[linkIndex];
+  const restricted = sameRow && normalizeLinkStatus(state.resolvedLinks?.[linkColumn]?.status) === "restricted";
   state.fields.forEach((field, index) => {
     const source = field.linkedValue;
     if (source?.linkColumn === linkColumn && Object.hasOwn(data, source.sourceColumn)) {
       if (frozenProjection(state, index)) return;
       // Each copy can point at a different version from its parent link.
       if (sameRow && !refreshCopies && (source.mode === LinkMode.Copied || source.overridable)) return;
-      const copied = String(data[source.sourceColumn] ?? "");
+      // Restricted links supply display columns without the source's option metadata.
+      if (restricted && !refreshCopies) {
+        state.values[index] = state.baselineValues[index];
+        return;
+      }
+      const copied = projectedValue(data[source.sourceColumn], source);
       if (source.overridable && applyCopiedValue(state, index, copied)) return;
       state.values[index] = copied;
     }
@@ -171,14 +184,14 @@ export function newerLinkedValues(state: FormStateShape) {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
-    if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
+    if (normalizeLinkStatus(link.status) !== "superseded") return [];
     const values = new Map<string, { column: string; saved: string; latest: string }>();
-    const compare = (source: string, label = source, copy?: string) => {
+    const compare = (source: string, label = source, copy?: string, projection?: FieldDefinition["linkedValue"]) => {
       if (!Object.hasOwn(link.newer!.data, source)) return;
       values.set(label, {
         column: label,
-        saved: copy ?? link.saved!.data[source] ?? "",
-        latest: link.newer!.data[source] ?? "",
+        saved: copy ?? projectedValue(link.saved!.data[source], projection),
+        latest: projectedValue(link.newer!.data[source], projection),
       });
     };
     for (const column of field.linkDisplayColumns ?? []) compare(column);
@@ -188,7 +201,7 @@ export function newerLinkedValues(state: FormStateShape) {
       // Two independent fields can copy the same source column at different versions.
       if (projection.mode === LinkMode.Copied || projection.overridable) {
         const saved = state.valueOverrides?.[candidate.dataKey]?.savedExpected ?? state.baselineValues?.[i];
-        compare(projection.sourceColumn, candidate.dataKey, saved);
+        compare(projection.sourceColumn, candidate.dataKey, saved, projection);
       } else {
         compare(projection.sourceColumn);
       }

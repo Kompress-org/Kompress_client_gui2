@@ -31,10 +31,13 @@ export function buildRecordFieldDefinitions(
   const projections = new Map<string, NonNullable<FieldDefinition["linkedValue"]>>();
   for (const column of tableDetail?.columns ?? []) {
     const linked = column.linked_value;
-    if (linked) projections.set(column.name, {
+    if (!linked) continue;
+    const optionAliases = columnBehaviors[column.name]?.linked_option_aliases;
+    projections.set(column.name, {
       linkColumn: linked.link_column, sourceColumn: linked.source_column,
       ...(linked.mode != null ? { mode: linked.mode } : {}),
       ...(linked.overridable ? { overridable: true } : {}),
+      ...(optionAliases && Object.keys(optionAliases).length ? { optionAliases } : {}),
     });
   }
 

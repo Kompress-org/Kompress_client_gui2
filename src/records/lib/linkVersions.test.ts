@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
+import { CompanyDirectory, companyFieldDirectory } from "./companies.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 // `state.ts` imports the i18n directory, which only the Vite-style loader resolves.
 const { createEmptyFormState, pendingLinkHydrations, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
+const { buildRecordFieldDefinitions } = loadSource("records/lib/recordFields") as typeof import("./recordFields.ts");
+const { createFieldPresenter } = loadSource("records/lib/fieldPresentation") as typeof import("./fieldPresentation.ts");
+const { resetValueOverride } = loadSource("records/lib/computedScripts") as typeof import("./computedScripts.ts");
 const {
   acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
   mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks,
@@ -71,6 +75,77 @@ test("saved links hydrate from their saved version and expose the latest separat
   }]);
 });
 
+test("saved and newly selected links use the destination option label and keep validation active", () => {
+  const columns = [
+    { name: "Odberatel", link_target: "adresar", link_mode: 0 },
+    { name: "Firma", link_target: "company_directory", link_mode: 0,
+      linked_value: { link_column: "Odberatel", source_column: "Company", mode: 0 } },
+    { name: "Firma source", field_type: "company_source", data_type: "TEXT",
+      linked_value: { link_column: "Odberatel", source_column: "Register", mode: 0 } },
+  ];
+  const details = { tables: [{ name: "Zakazka", columns, column_behaviors: {
+    "Firma source": {
+      generated_from: "Firma",
+      linked_option_aliases: { sk: "Slovakia (RPO)", ARES: "Czechia (ARES)" },
+      company_source_options: [
+        { directory: CompanyDirectory.Sk, value: "Slovakia (RPO)" },
+        { directory: CompanyDirectory.Cz, value: "Czechia (ARES)" },
+      ],
+    },
+  } }] };
+  const fields = buildRecordFieldDefinitions(columns, details, "Zakazka");
+  const state = createEmptyFormState("billing", "Zakazka", fields);
+  state.id = "9";
+  state.values = ["42", "10", "Slovakia (RPO)"];
+  state.baselineValues = [...state.values];
+  const saved = { version: "1", data: { Company: "10", Register: "sk" }, row_display_values: ["First company"] };
+  state.resolvedLinks = { Odberatel: { id: "42", status: 0, saved } };
+  const present = createFieldPresenter({
+    fieldValidations: [null, null, { data_key: "Firma source", required: true, locked: true,
+      allowed_values: { values: ["Slovakia (RPO)", "Czechia (ARES)"], allow_empty: false, case_insensitive: false } }],
+    timezone: "Europe/Bratislava", phoneCountry: "SK", currencyCodes: [],
+  });
+  const view = () => present(fields[2], 2, state.values[2], undefined, {
+    modified: false, filterLocked: false, isComputedScript: false,
+  });
+
+  hydrateSavedLinks(state);
+  assert.equal(view().displayValue, "Slovakia (RPO)");
+  assert.equal(companyFieldDirectory(state, "Firma"), CompanyDirectory.Sk);
+  assert.equal(view().diagnosticLevel, "");
+  assert.equal(saved.data.Register, "sk");
+
+  setFieldValue(state, 0, "43", true);
+  assert.equal(applyHydratedLinkResponse(state, 0, "43", { data: { Company: "11", Register: "ARES" } }), true);
+  assert.equal(view().displayValue, "Czechia (ARES)");
+  assert.equal(companyFieldDirectory(state, "Firma"), CompanyDirectory.Cz);
+  assert.equal(view().diagnosticLevel, "");
+  assert.equal(state.hydratedLinkData?.Odberatel.data.Register, "ARES");
+
+  for (const invalid of ["Unknown", "toString", ""]) {
+    applyLinkedSourceValues(state, "Odberatel", { Register: invalid });
+    assert.equal(state.values[2], invalid);
+    assert.equal(view().diagnosticLevel, "error");
+  }
+});
+
+test("copy previews and override resets use the destination label without replacing manual edits", () => {
+  const state = form();
+  state.fields[2].linkedValue = {
+    linkColumn: "primary.link", sourceColumn: "address.v2", mode: 1, overridable: true,
+    optionAliases: { "Old address": "Local A", "New address2": "Local B" },
+  };
+  state.values[2] = "Manual";
+  state.valueOverrides = { primary_address: { intent: "omitted", baseline: "manual", savedExpected: "Local A" } };
+  assert.deepEqual(newerLinkedValues(state)[0].values[1], {
+    column: "primary_address", saved: "Local A", latest: "Local B",
+  });
+  applyLinkedSourceValues(state, "primary.link", state.resolvedLinks!["primary.link"].newer!.data, true);
+  assert.equal(state.values[2], "Manual");
+  resetValueOverride(state, 2);
+  assert.equal(state.values[2], "Local B");
+});
+
 test("selecting a different FK row updates only that link's projected fields", () => {
   const state = form();
   state.values[0] = "43";
@@ -95,6 +170,20 @@ test("restricted and unavailable links never fall back to latest-row hydration",
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Visible name");
   assert.equal(state.values[2], "Old address");
+});
+
+test("restricted link display columns preserve the saved destination label", () => {
+  const state = form();
+  state.id = "9";
+  state.values[2] = "Local label";
+  state.baselineValues = [...state.values];
+  state.resolvedLinks!["primary.link"] = {
+    id: "42", status: 4,
+    saved: { version: "1", data: { "address.v2": "Source label" }, row_display_values: ["Source label"] },
+  };
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "Source label");
+  assert.equal(state.values[2], "Local label");
 });
 
 test("navigation reads resolve nested responses and clear missing link metadata", () => {

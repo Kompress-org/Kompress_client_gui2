@@ -46,7 +46,13 @@ export type FieldDefinition = {
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string; profile: string };
   /** `overridable`: a COPIED value the row may override, editable like an overridable script target. */
-  linkedValue?: { linkColumn: string; sourceColumn: string; mode?: LinkMode; overridable?: boolean };
+  linkedValue?: {
+    linkColumn: string;
+    sourceColumn: string;
+    mode?: LinkMode;
+    overridable?: boolean;
+    optionAliases?: Readonly<Record<string, string>>;
+  };
   /** The currency a fixed money column is in. No column holds it; it is only shown. */
   fixedCurrency?: string;
   /** A read-only source currency field with no stored column. */
