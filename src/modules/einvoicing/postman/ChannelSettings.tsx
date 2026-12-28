@@ -9,7 +9,7 @@ import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
-import { saveReviewedChannel } from "../confirmations";
+import { accountSelection, saveReviewedChannel } from "../confirmations";
 import { Advanced } from "../Advanced";
 import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
@@ -76,7 +76,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const activated = !!channel?.account?.activated;
   const mode = !channel && editor !== Change.GoLive ? Change.Connect : editor ?? (activated ? Change.GoLive : undefined);
   const live = mode === Change.GoLive ? sandbox ?? channel : undefined;
-  const guard = useActionGuard(profile, admin, channels, providers, setup.presets, mode, live, needsId);
+  const guard = useActionGuard(profile, admin, accountSelection(channels), mode, live?.account?.id, needsId);
 
   /** A refusal may have shown the server that a sandbox account now sends for real. The page then offers that step. */
   async function offerGoLive(refused: Channel) {
@@ -94,7 +94,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       setStatus(tr(label));
       try { await work(valid); }
       catch (cause) {
-        if (!valid()) return;
+        if (!current()) return;
         setError(translateRefusal(cause));
         if (asked) await offerGoLive(asked);
       }
@@ -131,7 +131,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     void run("msg-working", async valid => {
       const switching = activeChannels(channels).some(item => item.account?.id !== draft.account?.id);
       const response = await saveReviewedChannel(draft, change, channels, providers, {
-        current: valid, put: einvoicingApi.einvoicingPutChannel, confirm, preset,
+        current, reviewed: valid, put: einvoicingApi.einvoicingPutChannel, confirm, preset,
         prepare: async () => {
           setError("");
           setShowReport(false);
@@ -139,7 +139,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
           if (valid()) setStatus(tr(switching ? "postman-switching" : label));
         },
       });
-      if (!response || !valid()) return;
+      if (!response || !current()) return;
       if ("ParticipantRequired" in response) return setNeedsId(true);
       if ("Rejected" in response) {
         setError(rejectionMessage(response.Rejected.reason, switching ? channel?.name : undefined));

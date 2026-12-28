@@ -21,7 +21,8 @@ import { useConnection } from "@/connection_management/store";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type Connection, type Registry } from "./api";
-import { isAndroidPlatform, isSshEndpoint } from "./errors";
+import { isAndroidPlatform } from "./errors";
+import { ConnectionRemovalDialog } from "./ConnectionRemovalDialog";
 import { ConnectionErrorSummary, ServerEditorForm } from "./ServerEditorForm";
 import { isStartupDefault, ServerPicker, StatusDot, useServerProbes } from "./ServerPicker";
 
@@ -258,13 +259,8 @@ function ConnectionSettings({ embedded, authenticated }: { embedded: boolean; au
       {error && <ErrorAlert>{error}</ErrorAlert>}
     </ConfirmDialog>
 
-    <ConfirmDialog open={forgetting !== null} onOpenChange={(open) => { if (!open) setForgetting(null); }} title={uiMessage("connection-remove", { name: forgetting?.name ?? "" })}
-      description={uiMessage("ui-message-a340f0bee58a")} confirmLabel={uiMessage("bank-remove")} destructive busy={busy}
-      disabled={disabled || !forgetting || !registry?.connections.includes(forgetting)}
-      onConfirm={() => { if (forgetting) void run(async () => { await api.remove(forgetting.id); setForgetting(null); await reload(); if (!useConnection.getState().active) connection.setStatus("choose"); }); }}>
-      {forgetting && isSshEndpoint(forgetting.endpoint) && <p className="text-sm">{uiMessage("impact-ssh-forget")}</p>}
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-    </ConfirmDialog>
+    <ConnectionRemovalDialog target={forgetting} registry={registry} busy={busy} disabled={disabled}
+      error={error} close={() => setForgetting(null)} run={run} reload={reload} />
   </PageLayout>;
   return authenticated ? page : <PageViewport standalone>{page}</PageViewport>;
 }

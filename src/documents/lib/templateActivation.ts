@@ -2,7 +2,7 @@ import type { TextTemplateAttachment } from "@/documents/api";
 import type { translate } from "@/i18n";
 import { requestConfirm } from "../../shared/utils/confirmService.ts";
 
-export async function activateDocumentTemplate<T>(t: typeof translate, target: {
+export async function activateDocumentTemplate<T extends { success: boolean }>(t: typeof translate, target: {
   profile: string;
   name: string;
   version: string;
@@ -11,6 +11,9 @@ export async function activateDocumentTemplate<T>(t: typeof translate, target: {
   attachment?: TextTemplateAttachment;
   replacing?: boolean;
   current: () => boolean;
+  profileCurrent: () => boolean;
+  sessionCurrent: () => boolean;
+  invalidate: () => void;
   publish?: () => Promise<string>;
   apply: (versionId: string) => Promise<T>;
 }): Promise<T | null> {
@@ -32,9 +35,12 @@ export async function activateDocumentTemplate<T>(t: typeof translate, target: {
     confirmLabel: action,
     tone: "warning",
   });
-  if (!approved || !target.current()) return null;
+  if (!approved || !target.current() || !target.profileCurrent()) return null;
   const id = target.publish ? await target.publish() : target.versionId;
-  if (!target.current()) return null;
+  // Once publication starts, leaving the page must not strand the new version.
+  if (!target.profileCurrent()) return null;
   if (!validVersion(id)) throw new Error(t("print-invoice-template-version-missing"));
-  return target.apply(id);
+  const result = await target.apply(id);
+  if (result.success && target.sessionCurrent()) target.invalidate();
+  return target.current() ? result : null;
 }

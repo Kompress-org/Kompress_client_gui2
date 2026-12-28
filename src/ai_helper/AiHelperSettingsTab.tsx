@@ -13,7 +13,8 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
-import { aiSettingsConfirmation, removeKeyConfirmation } from "./settingsConfirmation";
+import { reviewAiSave, removeKeyConfirmation } from "./settingsConfirmation";
+import { hasReplacementKey } from "./savedKeyDestination";
 import { useAiHelper } from "./store";
 
 type TestOutcome = { result: ConnectionTestResult } | { error: string };
@@ -22,7 +23,6 @@ type TestOutcome = { result: ConnectionTestResult } | { error: string };
 export function AiHelperSettingsTab() {
   const { t } = useTranslation();
   const [presets, setPresets] = useState<AiProviderPreset[]>([]);
-  const [savedConfig, setSavedConfig] = useState<AiHelperConfig | null>(null);
   const [draft, setDraft] = useState<AiHelperConfig | null>(null);
   const [hasKey, setHasKey] = useState(false);
   const [apiKey, setApiKey] = useState("");
@@ -30,7 +30,7 @@ export function AiHelperSettingsTab() {
   const [test, setTest] = useState<TestOutcome | null>(null);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "test" | "models" | "key">("");
-  const guard = useGuardedAction(draft, savedConfig, apiKey, busy);
+  const guard = useGuardedAction(draft, presets, apiKey, busy);
   // Key status answers can arrive after the user picked yet another provider.
   const providerRef = useRef<AiProviderKind | null>(null);
 
@@ -40,7 +40,6 @@ export function AiHelperSettingsTab() {
       if (!current) return;
       providerRef.current = view.config.provider;
       setPresets(list);
-      setSavedConfig(view.config);
       setDraft(view.config);
       setHasKey(view.has_api_key);
     }).catch((error) => { if (current) setLoadError(translateError(error)); });
@@ -48,7 +47,7 @@ export function AiHelperSettingsTab() {
   }, []);
 
   if (loadError) return <ErrorAlert>{loadError}</ErrorAlert>;
-  if (!draft || !savedConfig) return <LoadingStatus label={t("app-loading")} />;
+  if (!draft) return <LoadingStatus label={t("app-loading")} />;
 
   const preset = presets.find((item) => item.kind === draft.provider);
   const keyRequired = preset?.requires_api_key ?? true;
@@ -78,17 +77,23 @@ export function AiHelperSettingsTab() {
 
   const applyView = (view: { config: AiHelperConfig; has_api_key: boolean }) => {
     providerRef.current = view.config.provider;
-    setSavedConfig(view.config);
     setDraft(view.config);
     setHasKey(view.has_api_key);
     setApiKey("");
     void useAiHelper.getState().refreshStatus();
   };
 
-  const save = () => guard(aiSettingsConfirmation(savedConfig, draft, preset, !!apiKey), async () => {
+  const save = () => guard(async current => {
+    try {
+      return await reviewAiSave(draft, presets, apiKey, aiHelperApi, current);
+    } catch (error) {
+      if (current()) toast.error(translateError(error));
+      return false;
+    }
+  }, async () => {
     setBusy("save");
     try {
-      applyView(await aiHelperApi.aiHelperSaveConfig(draft, apiKey || null, false));
+      applyView(await aiHelperApi.aiHelperSaveConfig(draft, hasReplacementKey(apiKey) ? apiKey : null, false));
       toast.success(t("ai-helper-saved"));
     } catch (error) {
       toast.error(translateError(error));

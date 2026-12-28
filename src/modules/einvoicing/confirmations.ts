@@ -47,14 +47,28 @@ export function channelConfirmation(draft: Channel, change: Change, channels: Ch
   };
 }
 
+// Opening Postman from another tab reloads the same accounts. History totals
+// and order do not change the selection sent to the server.
+export function accountSelection(channels: Channel[]) {
+  return JSON.stringify(channels.map(item => [
+    item.account?.id, item.name, item.protocol, item.endpoint, item.participant_id, item.disabled,
+    item.account?.environment, item.account?.activated, item.format, item.mapping,
+  ]).sort(([a], [b]) => String(a).localeCompare(String(b))));
+}
+
 export async function saveReviewedChannel(draft: Channel, change: Change, channels: Channel[], providers: Provider[], actions: {
   current: () => boolean;
+  reviewed: () => boolean;
   put: typeof einvoicingApi.einvoicingPutChannel;
   confirm: (request: ConfirmRequest) => Promise<boolean>;
   preset?: SetupPreset;
   prepare: () => Promise<void>;
 }) {
+  function requireReviewedSelection() {
+    if (!actions.reviewed()) throw new Error(tr("postman-changed"));
+  }
   if (!actions.current()) return;
+  requireReviewedSelection();
   if (activeChannels(channels).some(item => !item.account?.id)
     || (change !== Change.Connect && !channels.some(item => item.account?.id && item.account.id === draft.account?.id))) {
     throw new Error(tr("postman-changed"));
@@ -62,14 +76,38 @@ export async function saveReviewedChannel(draft: Channel, change: Change, channe
   const review = channelConfirmation(draft, change, channels, providers, actions.preset);
   if (review && !await actions.confirm(review)) return;
   if (!actions.current()) return;
+  requireReviewedSelection();
   await actions.prepare();
+  // A completed write may itself change the active account. Only the session
+  // governs its outcome. Revalidate the selection before each further write.
   return saveChannel(draft, change, channels, {
-    current: actions.current, put: actions.put,
-    confirm: () => actions.confirm({
-      title: tr("postman-waiting-title"), description: tr("postman-waiting"),
-      confirmLabel: tr("postman-anyway"),
-    }),
+    current: actions.current,
+    put: (...args) => {
+      requireReviewedSelection();
+      return actions.put(...args);
+    },
+    confirm: () => {
+      requireReviewedSelection();
+      return actions.confirm({
+        title: tr("postman-waiting-title"), description: tr("postman-waiting"),
+        confirmLabel: tr("postman-anyway"),
+      });
+    },
   });
+}
+
+export function deliveryReviewFields(delivery: Pick<Delivery, "id" | "record_id" | "channel" | "protocol" | "document_sha256"
+  | "status" | "can_reconcile" | "retried" | "reconciliation" | "submission_origin" | "submission_key">) {
+  return [delivery.id, delivery.record_id, delivery.channel, delivery.protocol, delivery.document_sha256,
+    delivery.status, delivery.can_reconcile, delivery.retried, !!delivery.reconciliation, delivery.submission_origin, delivery.submission_key];
+}
+
+export async function approveDelivery(request: ConfirmRequest, current: () => boolean,
+  confirm: (request: ConfirmRequest) => Promise<boolean>, notify: (message: string) => void) {
+  if (!await confirm(request)) return false;
+  if (current()) return true;
+  notify(tr("impact-access-delivery-changed"));
+  return false;
 }
 
 export function deliveryConfirmation(delivery: Pick<Delivery, "channel" | "record_id" | "id" | "protocol">,

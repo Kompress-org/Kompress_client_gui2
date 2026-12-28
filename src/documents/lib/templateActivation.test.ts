@@ -7,7 +7,8 @@ afterEach(() => registerInteractionDialogHandler(null));
 const t = (key: string, args?: object) => [key, ...Object.values(args ?? {})].join(" ");
 const target = {
   name: "Receipt", profile: "Office", version: "v2", versionId: "9007199254740993",
-  tables: [], current: () => true, apply: async (id: string) => id,
+  tables: [], current: () => true, sessionCurrent: () => true, profileCurrent: () => true, invalidate: () => {},
+  apply: async (id: string) => ({ success: true, id }),
 };
 
 test("declining template activation prevents registration and application on new and existing layouts", async () => {
@@ -33,17 +34,17 @@ test("publishing and activating mapped tables uses one decision before either wr
   await activateDocumentTemplate(t, {
     ...target, tables: ["Receipts", "Items"], versionId: "",
     publish: async () => { events.push("publish"); return "42"; },
-    apply: async id => { events.push("apply " + id); },
+    apply: async id => { events.push("apply " + id); return { success: true }; },
   });
   assert.deepEqual(events, ["review", "publish", "apply 42"]);
 });
 
 test("switching layouts uses the reviewed version and stops if the profile changes during publication", async () => {
   registerInteractionDialogHandler(async () => "confirm");
-  assert.equal(await activateDocumentTemplate(t, target), target.versionId);
+  assert.equal((await activateDocumentTemplate(t, target))?.id, target.versionId);
   let current = true;
   assert.equal(await activateDocumentTemplate(t, {
-    ...target, current: () => current, publish: async () => { current = false; return "43"; },
+    ...target, profileCurrent: () => current, publish: async () => { current = false; return "43"; },
     apply: async () => assert.fail(),
   }), null);
 });
@@ -63,10 +64,43 @@ test("attached layouts identify the existing root and selected links before publ
       await activateDocumentTemplate(t, {
         ...target, attachment, replacing: publishing,
         publish: publishing ? async () => { events.push("publish"); return "42"; } : undefined,
-        apply: async id => { events.push("apply " + id); },
+        apply: async id => { events.push("apply " + id); return { success: true }; },
       });
       assert.deepEqual(events, choice !== "confirm" ? ["review"] : publishing
         ? ["review", "publish", "apply 42"] : ["review", "apply " + target.versionId]);
+    }
+  }
+});
+
+test("leaving after approval completes template activation and invalidates the session without updating the page", async () => {
+  registerInteractionDialogHandler(async () => "confirm");
+  for (const leave of ["publish", "apply"]) {
+    let mounted = true;
+    const events: string[] = [];
+    const result = await activateDocumentTemplate(t, {
+      ...target, current: () => mounted,
+      publish: async () => { events.push("publish"); mounted = leave !== "publish"; return "43"; },
+      apply: async id => { events.push("apply " + id); mounted = false; return { success: true }; },
+      invalidate: () => events.push("invalidate"),
+    });
+    assert.equal(result, null);
+    assert.deepEqual(events, ["publish", "apply 43", "invalidate"]);
+  }
+});
+
+test("late template results invalidate only the session that successfully applied the change", async () => {
+  registerInteractionDialogHandler(async () => "confirm");
+  for (const success of [true, false]) {
+    for (const sameSession of [true, false]) {
+      let session = true;
+      let profile = true;
+      let invalidated = 0;
+      await activateDocumentTemplate(t, {
+        ...target, current: () => profile, profileCurrent: () => profile, sessionCurrent: () => session,
+        apply: async () => { profile = false; session = sameSession; return { success }; },
+        invalidate: () => invalidated++,
+      });
+      assert.equal(invalidated, success && sameSession ? 1 : 0);
     }
   }
 });

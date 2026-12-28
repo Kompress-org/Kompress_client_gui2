@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { toast } from "sonner";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -7,7 +9,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Delivery } from "./api";
 import { archivePending, DeliveryResolution, mayReconcile, statusLabel } from "./delivery";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
-import { deliveryConfirmation } from "./confirmations";
+import { approveDelivery, deliveryConfirmation, deliveryReviewFields } from "./confirmations";
 
 export function DeliveryRecovery({ profile, delivery, busy, run }: {
   profile: string; delivery: Delivery; busy: boolean;
@@ -20,7 +22,7 @@ export function DeliveryRecovery({ profile, delivery, busy, run }: {
   const decision = delivery.reconciliation;
   const needsId = resolution === DeliveryResolution.Accepted;
   const canSave = !busy && resolution && evidence.trim() && (!needsId || providerId.trim());
-  const guard = useGuardedAction(profile, delivery, busy, resolution, providerId, evidence);
+  const guard = useGuardedAction(profile, ...deliveryReviewFields(delivery), busy, resolution, providerId, evidence);
 
   return <>
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
@@ -53,7 +55,8 @@ export function DeliveryRecovery({ profile, delivery, busy, run }: {
         <Button className="justify-self-start" size="sm" disabled={!canSave}
           onClick={() => {
             if (!canSave || !resolution || !mayReconcile(delivery)) return;
-            void guard(deliveryConfirmation(delivery, resolution), () =>
+            const review = deliveryConfirmation(delivery, resolution);
+            void guard(current => approveDelivery(review, current, requestConfirm, toast.error), () =>
               run(() => einvoicingApi.reconcileDelivery(profile, delivery, resolution, evidence.trim(), providerId.trim())));
           }}>
           {tr("delivery-confirm")}

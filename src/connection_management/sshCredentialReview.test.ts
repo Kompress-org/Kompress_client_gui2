@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { credentialChange, remainingCredentialChange, reviewSshChange } from "./sshCredentialReview.ts";
+import { connectionRemovalReview, credentialChange, remainingCredentialChange, reviewSshChange } from "./sshCredentialReview.ts";
 import { runGuardedAction } from "../shared/utils/guardedAction.ts";
 
 test("saving, offline saving and trusting a retry review stored SSH credentials before any write", async () => {
@@ -47,5 +47,16 @@ test("retry and offline save skip persisted SSH changes and recheck credentials 
         return false;
       }), false);
     }
+  }
+});
+
+test("both connection removal routes warn for SSH and reject a changed or managed target", () => {
+  const target = { id: "1", name: "Books", server_id: null, endpoint: "ssh://example.invalid",
+    last_connected_at: null, remembered_username: null, managed: false };
+  assert.deepEqual(connectionRemovalReview(target, [{ ...target }]), { current: true, ssh: true });
+  const direct = { ...target, endpoint: "https://example.invalid" };
+  assert.deepEqual(connectionRemovalReview(direct, [direct]), { current: true, ssh: false });
+  for (const connections of [undefined, [], [direct], [{ ...target, managed: true }], [{ ...target, id: "2" }]]) {
+    assert.equal(connectionRemovalReview(target, connections).current, false);
   }
 });

@@ -70,6 +70,13 @@ function waitForSavingBuffers(): boolean {
   return false;
 }
 
+/** Also used when the page includes the discard warning in an action dialog. */
+export function preparePageChange(): boolean {
+  if (!waitForSavingBuffers()) return false;
+  persistRecordBuffers();
+  return true;
+}
+
 /** Leaving a page. Open record buffers stay open and keep their unsaved entries. */
 export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
   if (!await confirmLeaveUnsavedChanges(dirtyOverride)) return false;
@@ -114,7 +121,6 @@ export function discardWorkspaceChanges(): void {
 
 /** Review draft loss in the same dialog as the action that would cause it. */
 export function preparePageReview(): "blocked" | "dirty" | "clean" {
-  if (!waitForSavingBuffers()) return "blocked";
-  persistRecordBuffers();
+  if (!preparePageChange()) return "blocked";
   return pageHasUnsavedChanges() ? "dirty" : "clean";
 }

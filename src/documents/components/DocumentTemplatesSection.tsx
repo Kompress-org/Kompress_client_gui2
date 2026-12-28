@@ -23,6 +23,7 @@ import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
 import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
@@ -126,6 +127,11 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
     () => templateCatalogue.find((candidate) => candidate.templateName === selectedCatalogueTemplateName),
     [templateCatalogue, selectedCatalogueTemplateName],
   );
+  const page = useMemo(() => ({ active: true }), [session, profile, pageMode]);
+  useEffect(() => {
+    page.active = true;
+    return () => { page.active = false; };
+  }, [page]);
   const activationBusy = busy || templateCatalogueLoading;
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
@@ -182,7 +188,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setTemplateCatalogueLoading(false);
       return;
     }
-    const current = () => session?.isCurrent() && useWorkspace.getState().selectedProfile === profile;
+    const current = () => page.active && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
     setTemplateCatalogueLoading(true);
     setTemplateCatalogueError("");
     try {
@@ -304,7 +310,10 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       templateVersionId: "", candidate: true, fieldPaths: importedTemplateFields, versionLabel: tr("invoice-mapping-new-version"),
     } : templateMapping;
     if (activationBusy || !target) return;
-    const current = () => isCurrent() && session?.isCurrent() === true && useWorkspace.getState().selectedProfile === profile;
+    const generation = currentGeneration();
+    const sessionCurrent = () => session?.isCurrent() === true && isCurrentGeneration(generation);
+    const profileCurrent = () => sessionCurrent() && !isSwitching() && useWorkspace.getState().selectedProfile === profile;
+    const current = () => isCurrent() && profileCurrent();
     if (!current()) return;
     if (target.candidate) {
       if (mode === "published" || !target.templateName || !templateSource || (mapping.existingTables && conflict)) {
@@ -338,17 +347,19 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
         tables: mapping.tables.map(table => table.definition.table_name),
         attachment: mapping.existingTables ?? editing?.existingTables ?? (layout && selectedEnabled?.existingTables),
         replacing: !!(layout || updating || (inputTableName && active)),
-        current, publish,
+        current, profileCurrent, sessionCurrent, publish,
+        invalidate: () => {
+          session?.invalidateAll();
+          useWorkspace.getState().bumpSchemaRevision();
+        },
         apply: id => documentsApi.applyInvoiceTemplateTable(profile, target.templateName, id, mapping.tables, mapping.fieldBindings,
           { existingTables: mapping.existingTables }),
       });
       if (response === null || !current()) return;
-      if (!response?.success) throw new Error(tr("msg-the-template-was-refused"));
-      session?.invalidateAll();
-      useWorkspace.getState().bumpSchemaRevision();
+      if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
       if (layout) {
         await loadInvoiceCatalogue();
-        setOk(tr("invoice-template-updated"));
+        if (page.active && profileCurrent()) setOk(tr("invoice-template-updated"));
         return;
       }
       if (inputTableName) {
@@ -366,7 +377,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
         setEditing(undefined);
         clearTemplatePreview();
         await loadInvoiceCatalogue();
-        setOk(tr("invoice-template-updated"));
+        if (page.active && profileCurrent()) setOk(tr("invoice-template-updated"));
         return;
       }
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
@@ -383,11 +394,11 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setSelectedCatalogueTemplateName(target.templateName);
       clearTemplatePreview();
       await loadInvoiceCatalogue();
-      if (rootTable && session?.isCurrent() && useWorkspace.getState().selectedProfile === profile) ws.setSelectedTable(rootTable, profile);
+      if (rootTable && page.active && profileCurrent()) ws.setSelectedTable(rootTable, profile);
     } catch (cause: any) {
-      throw new Error(translateError(cause));
+      if (current()) throw new Error(translateError(cause));
     } finally {
-      setBusy(false);
+      if (page.active) setBusy(false);
     }
   }
 
@@ -462,7 +473,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   useEffect(() => {
     void loadInvoiceCatalogue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, documentFormat, session]);
+  }, [profile, documentFormat, session, page]);
 
   useEffect(() => {
     documentsApi.getTypstStatus().then((status) => {

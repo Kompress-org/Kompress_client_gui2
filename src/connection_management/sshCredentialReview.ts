@@ -1,4 +1,11 @@
-import type { SshTunnelAuthKind } from "./api";
+import type { Connection, SshTunnelAuthKind } from "./api";
+import { isSshEndpoint } from "./errors.ts";
+
+export function connectionRemovalReview(target: Connection, connections: Connection[] | undefined) {
+  const current = !!connections?.some(item => !item.managed && item.id === target.id && item.server_id === target.server_id
+    && item.name === target.name && item.endpoint === target.endpoint);
+  return { current, ssh: isSshEndpoint(target.endpoint) };
+}
 
 export type CredentialChange = "clear" | "replace" | null;
 export type ConnectionSave = "test" | "offline" | "retry";
