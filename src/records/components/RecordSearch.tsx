@@ -625,7 +625,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">
                     {[
                       table.profile,
-                      tableCurrent === index && tableRowCount !== null ? `${tr("record-search-rows")}: ${tableRowCount}` : "",
                       table.linksTo.length ? `${tr("record-search-links-to")}: ${table.linksTo.join(", ")}` : "",
                     ].filter(Boolean).join(" · ")}
                   </span>
@@ -694,11 +693,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </div>
             )}
             {/* Phones have no preview pane: the selected table's newest rows fold under the list instead. */}
-            {!tableLoading && selectedTable && sampleRows && sampleRows.length > 0 && (
-              <details className="group shrink-0 rounded-md border text-sm md:hidden">
+            {!tableLoading && selectedTable && selectedTableKey && (sampleRows?.length ? (
+              <details key={selectedTableKey} className="group shrink-0 rounded-md border text-sm md:hidden">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 active:bg-accent [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
                   <span className="min-w-0 flex-1 truncate">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
+                  {tableRowCount !== null && <span className="shrink-0 text-xs text-muted-foreground">{tr("record-search-rows")}: {tableRowCount}</span>}
                 </summary>
                 <div className="max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t">
                   {sampleRows.map((hit, index) => {
@@ -717,7 +717,16 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   })}
                 </div>
               </details>
-            )}
+            ) : (
+              <div className="shrink-0 rounded-md border text-sm md:hidden" aria-busy={sampleRows === undefined}>
+                <div className="flex min-h-11 items-center gap-2 px-3">
+                  <span className="min-w-0 flex-1 truncate pl-6">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {sampleRows === null ? tr("ui-unavailable") : `${tr("record-search-rows")}: ${tableRowCount ?? "…"}`}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ) : (
