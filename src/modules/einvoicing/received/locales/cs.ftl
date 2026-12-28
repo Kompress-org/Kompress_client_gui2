@@ -47,7 +47,7 @@ received-label-supplier = nový dodavatel
 received-label-other = poznámka pošťáka
 
 received-import = Importovat
-received-finish-import = Dokončit import
+received-check = Zkontrolovat
 received-show-import = Zobrazit import
 received-open-record = Otevřít v tabulce přijatých faktur
 received-approve = Schválit

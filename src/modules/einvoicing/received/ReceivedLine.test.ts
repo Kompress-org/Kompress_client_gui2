@@ -17,7 +17,7 @@ const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temp
 
 const { InvoiceAnswers, Pdf, Evidence, ReceivedEnvelope } = ProviderCapability;
 const channel = { ...emptyChannel("global"), name: "Previous postman", capabilities: [InvoiceAnswers, Pdf] };
-const actions = { open() {}, saveXml() {}, decide() {}, importAgain() {} };
+const actions = { open() {}, saveXml() {}, importAgain() {} };
 const button = (label: string) => new RegExp(`<button[^>]*>(?:<svg.*?</svg>)?${label}</button>`);
 const bill = { table: { id: 3, name: "Bill", global: false }, row: 25, display: "BILL-4" };
 function taken(linked: number, takenBy = ""): Taken {
@@ -29,7 +29,7 @@ function taken(linked: number, takenBy = ""): Taken {
 function render(item: ReceivedDocument, props: Partial<Parameters<typeof ReceivedLine>[0]> = {}) {
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ReceivedLine, {
     item, profile: "global", channel, reviewing: false, view: InboxView.All, today: "2026-12-28", selected: false, select() {},
-    mayAnswer: true, busy: false, actions, ...props,
+    mayImport: true, busy: false, actions, ...props,
   })));
 }
 
@@ -58,11 +58,11 @@ test("an overdue invoice says so and a paid state is never claimed", () => {
   assert.ok(render(item, { taken: taken(2) }).includes("Overdue"));
 });
 
-test("the main button imports, finishes or leads to the bill", () => {
+test("the one button opens the import or leads to the bill", () => {
   const approved = receipt({ provider_approval: 2 });
   assert.match(render(approved, { taken: taken(0) }), button("Import"));
   const partial = render(approved, { taken: taken(2) });
-  assert.match(partial, button("Finish import"));
+  assert.match(partial, button("Import"));
   assert.ok(partial.includes("Partly imported, 2 of 4"));
   const done = render(approved, { taken: taken(4) });
   assert.ok(done.includes(">Bill BILL-4</bdi>") && done.includes(">Imported</span>"));
@@ -98,20 +98,17 @@ test("nothing is claimed about the import while it is still being read", () => {
   assert.ok(render(receipt(), { reviewing: true }).includes(">To approve</span>"));
 });
 
-test("approve and reject are offered only for a document waiting for it and only to who may decide", () => {
-  const html = render(receipt());
-  assert.match(html, button("Approve"));
-  assert.match(html, button("Reject"));
-  for (const other of [render(receipt(), { mayAnswer: false }), render(receipt(), { channel: { ...channel, capabilities: [Pdf] } }),
-    render(receipt({ provider_approval: 2 })), render(receipt({ provider_approval: 3 })), render(receipt({ provider_approval: 0, answer_summary: null }))]) {
-    assert.doesNotMatch(other, button("Approve"));
-    assert.doesNotMatch(other, button("Reject"));
+test("a decision is made on the page of the invoice, the row only leads there", () => {
+  for (const view of Object.values(InboxView)) for (const label of ["Approve", "Reject"]) assert.doesNotMatch(render(receipt(), { view }), button(label));
+  const check = (item: ReceivedDocument, props = {}) => render(item, { view: InboxView.ToApprove, ...props });
+  assert.match(check(receipt()), button("Check"));
+  assert.doesNotMatch(check(receipt()), button("Import"));
+  // Who came to approve goes there also from an imported one, from one with a problem and before the import is known.
+  for (const html of [check(receipt(), { taken: taken(4) }), check(receipt({ record_id: null, import_error: "No table" })), check(receipt(), { reviewing: true })]) {
+    assert.match(html, button("Check"));
+    assert.doesNotMatch(html, /BILL-4/);
   }
-  // Where the person came to approve, that is the main button. Elsewhere it is the import.
-  const variant = (view: Parameters<typeof ReceivedLine>[0]["view"], label: string) =>
-    new RegExp(`data-variant="(\\w+)"[^>]*>${label}</button>`).exec(render(receipt(), { view }))![1];
-  assert.deepEqual([variant(InboxView.ToApprove, "Approve"), variant(InboxView.ToApprove, "Import")], ["default", "outline"]);
-  assert.deepEqual([variant(InboxView.All, "Approve"), variant(InboxView.All, "Import")], ["outline", "default"]);
+  assert.doesNotMatch(render(receipt()), button("Check"));
 });
 
 test("a problem shows its reason and the way out of it", () => {
@@ -125,7 +122,7 @@ test("a problem shows its reason and the way out of it", () => {
   const refused = receipt({ record_id: null, import_error: "No table", provider_approval: 2 });
   assert.match(render(refused), button(translate("inbox-import-again")));
   assert.match(render({ ...refused, settled: false }), button(translate("postman-finish")));
-  assert.doesNotMatch(render(refused, { mayAnswer: false }), button(translate("inbox-import-again")));
+  assert.doesNotMatch(render(refused, { mayImport: false }), button(translate("inbox-import-again")));
 });
 
 test("without a PDF the readable invoice is offered in its place", () => {

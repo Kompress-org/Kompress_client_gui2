@@ -47,7 +47,7 @@ received-label-supplier = new supplier
 received-label-other = postman’s note
 
 received-import = Import
-received-finish-import = Finish import
+received-check = Check
 received-show-import = Show the import
 received-open-record = Open in the received invoices table
 received-approve = Approve

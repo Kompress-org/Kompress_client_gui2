@@ -14,12 +14,11 @@ import { Advanced } from "../Advanced";
 import { OriginalDocument } from "../postman/OriginalDocument";
 import { CopyKind, CopyState, InboxView, OriginalFile, ReceivedKind, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
 import { summaryText } from "../answers/model";
-import { Act } from "../answers/offers";
 import { ProviderCapability } from "../postman/model";
 import { ReceivedFiles } from "./ReceivedFiles";
 import { RowLabels, StateText } from "./RowState";
 import { storedName } from "./saving";
-import { hasProblem, importRoute, isImported, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, yearOf, type Taken } from "./state";
+import { hasProblem, importRoute, isImported, isOverdue, isRejected, offersAnswers, pdfAccess, PdfAccess, rowState, yearOf, type Taken } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
@@ -28,7 +27,6 @@ const kinds: Partial<Record<ReceivedKind, string>> = {
 export type RowActions = {
   open: (route: string) => void;
   saveXml: () => void;
-  decide: (act: Act) => void;
   importAgain: () => void;
 };
 
@@ -42,9 +40,9 @@ export function supplierName(item: ReceivedDocument) {
 }
 
 /** With `reviewing` it is still being read how far the document is in the person's own tables. */
-export function ReceivedLine({ profile, item, channel, taken, reviewing, view, today, selected, select, mayAnswer, busy, actions, details }: {
+export function ReceivedLine({ profile, item, channel, taken, reviewing, view, today, selected, select, mayImport, busy, actions, details }: {
   profile: string; item: ReceivedDocument; channel?: Channel; taken?: Taken; reviewing: boolean; view: InboxView; today: string;
-  selected: boolean; select: (selected: boolean) => void; mayAnswer: boolean; busy: boolean; actions: RowActions; details?: ReactNode;
+  selected: boolean; select: (selected: boolean) => void; mayImport: boolean; busy: boolean; actions: RowActions; details?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [expanded, setExpanded] = useState(false);
@@ -56,9 +54,7 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
   const overdue = isOverdue(item, today, unknown || isImported(taken));
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const reasons = [item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled"), several && tr("postman-several")].filter(Boolean);
-  const approving = mayAnswer && waitsForApproval(item) && offersAnswers(item, channel);
-  // Where the person came to approve, that is the main thing to do.
-  const approveFirst = approving && view === InboxView.ToApprove;
+  const deciding = view === InboxView.ToApprove;
   const hasPdf = pdfAccess(item, channel) !== PdfAccess.None;
   const openPage = () => actions.open(importRoute(item, yearOf(taken)));
   // The narrow row is a card. In the wide one every part has its own column of the list.
@@ -87,10 +83,6 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
         {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateText state={state} />}
-        {approving && <div className="flex gap-1">
-          <Button size="xs" variant={approveFirst ? "default" : "outline"} disabled={busy} onClick={() => actions.decide(Act.Approve)}>{tr("received-approve")}</Button>
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => actions.decide(Act.Reject)}>{tr("postman-reject")}</Button>
-        </div>}
       </div>
       <div className="ml-auto flex items-center gap-2 @4xl:contents">
         <div className="flex justify-end @4xl:col-start-6 @4xl:row-start-1">
@@ -102,7 +94,7 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
           </>}
         </div>
         <div className="grid min-w-0 @4xl:col-start-7 @4xl:row-start-1 @4xl:min-w-38">
-          {!unknown && <MainAction item={item} taken={taken} secondary={approveFirst || state.kind === "rejected"} mayImport={mayAnswer} busy={busy} actions={actions} />}
+          {(deciding || !unknown) && <MainAction {...{ item, taken, deciding, mayImport, busy, actions }} />}
         </div>
         <Button variant="ghost" size="icon-sm" className="@4xl:col-start-8 @4xl:row-start-1" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
           title={tr("postman-invoice-details")} onClick={() => setExpanded(!expanded)}>
@@ -117,19 +109,21 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
   </li>;
 }
 
-/** The one button that goes on with the document. An imported one leads to our record instead. */
-function MainAction({ item, taken, secondary, mayImport, busy, actions }: {
-  item: ReceivedDocument; taken?: Taken; secondary: boolean; mayImport: boolean; busy: boolean; actions: RowActions;
+/**
+ * The one button of a row. It opens the page of the invoice, where the person sees what is imported or decided. An imported one
+ * leads to our record instead, and one that did not arrive whole is brought here again.
+ */
+function MainAction({ item, taken, deciding, mayImport, busy, actions }: {
+  item: ReceivedDocument; taken?: Taken; deciding: boolean; mayImport: boolean; busy: boolean; actions: RowActions;
 }) {
+  const openPage = () => actions.open(importRoute(item, yearOf(taken)));
+  if (deciding) return <Button size="sm" onClick={openPage}>{tr("received-check")}</Button>;
   if (hasProblem(item) && !item.record_id) return mayImport && <Button size="sm" disabled={busy} onClick={actions.importAgain}>
     {tr(item.not_fetched ? "postman-fetch-again" : item.settled ? "inbox-import-again" : "postman-finish")}
   </Button>;
   const state = taken?.state;
-  const begun = state?.kind === "partial";
-  if (state?.kind === "takenBy") return <Button size="sm" variant="link" className="px-0"
-    onClick={() => actions.open(importRoute(item, state.year))}>{tr("received-show-import")}</Button>;
-  if (state?.kind !== "done") return <Button size="sm" variant={secondary ? "outline" : "default"}
-    onClick={() => actions.open(importRoute(item, yearOf(taken)))}>{tr(begun ? "received-finish-import" : "received-import")}</Button>;
+  if (state?.kind === "takenBy") return <Button size="sm" variant="link" className="px-0" onClick={openPage}>{tr("received-show-import")}</Button>;
+  if (state?.kind !== "done") return <Button size="sm" variant={isRejected(item) ? "outline" : "default"} onClick={openPage}>{tr("received-import")}</Button>;
   const { profile, groups } = taken!.connection;
   const [record] = state.records;
   const label = () => {
@@ -138,7 +132,7 @@ function MainAction({ item, taken, secondary, mayImport, busy, actions }: {
     return record.display === item.document_id ? heading : `${heading} ${rowLabel(record.display, record.row)}`;
   };
   return <Button size="sm" variant="link" className="h-auto min-h-8 max-w-48 px-0 whitespace-normal [overflow-wrap:anywhere]"
-    onClick={() => record ? openRecord(profile, record.table, record.row, actions.open) : actions.open(importRoute(item))}>
+    onClick={() => record ? openRecord(profile, record.table, record.row, actions.open) : openPage()}>
     <bdi>{record ? label() : tr("received-show-import")}</bdi>{record && <ExternalLink aria-hidden />}
   </Button>;
 }

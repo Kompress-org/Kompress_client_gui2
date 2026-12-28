@@ -3,17 +3,20 @@ import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import type { ReceivedDocument } from "../../api";
-import { AnswerDialog } from "../../answers/AnswerDialogs";
 import { AnswersSection } from "../../answers/AnswerHistory";
+import { ApproveInvoice } from "../../answers/ApproveInvoice";
 import { sideOf, type Finding } from "../../answers/model";
 import { Act, approvalOf, offers } from "../../answers/offers";
 import { isFinished, outcomeText } from "../../answers/outcome";
+import { RejectInvoice } from "../../answers/RejectInvoice";
 import type { AnswersOf } from "../../answers/useAnswers";
 import type { InvoiceFacts } from "../../answers/useInvoiceFacts";
 import { ProviderApproval } from "../../postman/model";
 import { SaveFiles } from "./SaveFiles";
 
-/** What can be done with the invoice besides the import: the decision, a message to the supplier and its files. */
+const dialogs = { [Act.Approve]: ApproveInvoice, [Act.Reject]: RejectInvoice };
+
+/** What can be done with the invoice besides the import: the decision and its files. */
 export function InvoiceActions({ profile, item, imported, mayAnswer, answers, facts, record, act, setAct }: {
   profile: string; item: ReceivedDocument; imported: boolean; mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; record?: ReactNode;
   /** The open dialog. The import can open the approval too. */
@@ -21,6 +24,7 @@ export function InvoiceActions({ profile, item, imported, mayAnswer, answers, fa
 }) {
   const [said, setSaid] = useState<{ text: string; tone: "success" | "warning" }>();
   const side = sideOf(item);
+  const Dialog = act && dialogs[act];
   const approval = approvalOf(item, answers.view);
   const labels: Record<Act, string> = {
     [Act.Approve]: tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
@@ -40,6 +44,6 @@ export function InvoiceActions({ profile, item, imported, mayAnswer, answers, fa
     </div>
     {said && <FeedbackAlert tone={said.tone}>{said.text}</FeedbackAlert>}
     <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={!!facts.details?.asksResponse} record={find} />
-    {act && <AnswerDialog key={act} {...{ act, profile, item, imported, answers, facts, record }} done={text => { setSaid({ text, tone: "success" }); setAct(undefined); }} onClose={() => setAct(undefined)} />}
+    {Dialog && <Dialog key={act} {...{ profile, item, imported, answers, facts, record }} done={text => { setSaid({ text, tone: "success" }); setAct(undefined); }} onClose={() => setAct(undefined)} />}
   </section>;
 }

@@ -47,7 +47,7 @@ received-label-supplier = új szállító
 received-label-other = a postás megjegyzése
 
 received-import = Importálás
-received-finish-import = Importálás befejezése
+received-check = Ellenőrzés
 received-show-import = Importálás megjelenítése
 received-open-record = Megnyitás a beérkezett számlák táblájában
 received-approve = Jóváhagyás
