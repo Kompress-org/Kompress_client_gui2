@@ -175,6 +175,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     setError("");
     try {
       await connectionsApi.selectUnauthenticated(server.id);
+      conn.setActive(server);
       closePicker();
       await openSavedConnection({
         connect: connectionsApi.retry,
