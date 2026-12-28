@@ -2142,6 +2142,7 @@ settings-tab-connection = Připojení
 settings-security-devices = Zařízení
 settings-security-authenticator = Autentizátor
 settings-security-ssh = SSH klíče
+security-registered-keys = Registrované klíče
 
 settings-tab-language = Jazyk
 

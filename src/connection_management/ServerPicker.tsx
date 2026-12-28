@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
@@ -244,7 +245,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     {loadError && <>
       <ConnectionErrorSummary raw={loadError} />
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={disabled} onClick={() => void run(reload)}>{uiMessage("msg-retry")}</Button>
+        <RefreshButton loading={loading} disabled={disabled} onRefresh={() => run(reload)} />
         {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
       </div>
     </>}

@@ -260,7 +260,7 @@ function ErrorBrowser() {
               <Button type="button" variant="outline" disabled={loading} onClick={resetFilters}>
                 {t("errors-reset")}
               </Button>
-              <RefreshButton label={t("gui-refresh")} loading={loading} onRefresh={() => setReload((value) => value + 1)} />
+              <RefreshButton loading={loading} onRefresh={() => setReload((value) => value + 1)} />
             </div>
           </form>
         </CardContent>

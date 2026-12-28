@@ -151,7 +151,7 @@ export function LocalValidatorSettingsPanel() {
     <CardHeader>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle>{tr("validator-local")}</CardTitle>
-        <RefreshButton label={tr("common-refresh")} loading={busy === "loading"} disabled={!!busy}
+        <RefreshButton loading={busy === "loading"} disabled={!!busy}
           onRefresh={async () => { if (await confirmUnsavedChanges(dirty)) await load(); }} />
       </div>
       <CardDescription>{tr("validator-scope")}</CardDescription>

@@ -192,7 +192,7 @@ export default function HomePage() {
               <Badge variant="secondary">{profileOptions.length} {tr("msg-profile-s-2")}</Badge>
             )}
             <div className="ml-auto">
-              <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={() => loadProfiles(true)} />
+              <RefreshButton loading={loading} onRefresh={() => loadProfiles(true)} />
             </div>
           </div>
         </CardHeader>
@@ -213,7 +213,7 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-auto">
-                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={() => loadProfiles(true)} />
+                <RefreshButton loading={loading} onRefresh={() => loadProfiles(true)} />
                 <Button
                   size="sm"
                   onClick={async () => {

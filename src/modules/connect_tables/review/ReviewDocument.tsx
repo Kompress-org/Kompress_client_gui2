@@ -5,6 +5,7 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { RowState } from "../api";
 import { ReviewLine } from "./ReviewLine";
@@ -63,7 +64,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       {writeError && <ErrorAlert>{writeError}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={refresh}>{tr("common-retry")}</Button>
+          <RefreshButton onRefresh={refresh} />
           {undo && <Button variant="outline" size="sm" onClick={undo}>{tr("connect-review-undo")}</Button>}
         </div>
       </ErrorAlert>}

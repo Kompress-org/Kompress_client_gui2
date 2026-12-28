@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen, RefreshCw } from "lucide-react";
+import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { documentsApi } from "@/documents/api";
@@ -16,6 +16,7 @@ import { recordsApi } from "@/records/api";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
+import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -179,7 +180,7 @@ export default function DocumentsPage() {
   const listActions = (
     <>
       <DropdownMenuItem disabled={locked || list.busy || !profile} onSelect={() => setRefresh((n) => n + 1)}>
-        <RefreshCw />{tr("gui-refresh")}
+        <RefreshIcon busy={list.busy} />{tr("common-refresh")}
       </DropdownMenuItem>
       <DropdownMenuItem disabled={locked} onSelect={() => {
         const next = new URLSearchParams(params);

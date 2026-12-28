@@ -317,7 +317,7 @@ export default function RatesPage() {
               ))}
             </div>
           )}
-          <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
+          <RefreshButton loading={busy} onRefresh={load} />
         </CardContent>
       </Card>
 
@@ -329,7 +329,7 @@ export default function RatesPage() {
               <Button variant="outline" disabled={!profile} onClick={() => void openCurrencySources()}>
                 {tr("rates-edit-currency-sources")}
               </Button>
-              <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
+              <RefreshButton loading={busy} onRefresh={load} />
             </div>
           </div>
           {accountingCurrency && (

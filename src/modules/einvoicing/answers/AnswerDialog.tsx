@@ -5,6 +5,7 @@ import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
@@ -260,7 +261,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
                 <div className="mt-2 flex flex-wrap gap-2">{more.map(button)}</div>
               </details>}
             </div>)}
-        {!choice && <Button variant="ghost" size="sm" className="justify-self-end" onClick={() => load()}>{tr("postman-refresh-answers")}</Button>}
+        {!choice && <RefreshButton className="justify-self-end" disabled={busy} onRefresh={() => load()} />}
       </fieldset>
     </DialogContent>
   </Dialog>;

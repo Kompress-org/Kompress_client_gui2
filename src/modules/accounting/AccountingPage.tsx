@@ -53,7 +53,7 @@ import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { useGuideScreen } from "@/app/guideContext";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
-import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
@@ -386,7 +386,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t("accounting-title")}<Hint id="accounting-workspace-help" /></h1>
       {selectedPeriod && <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} />}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center gap-1">
         {selectedPeriod && (posting || catalog) && <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="sm">{t("accounting-records-menu")}<ChevronDown aria-hidden className="size-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -394,12 +394,12 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             {catalog && <DropdownMenuItem onSelect={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: shownTab })}>{t("accounting-open-catalog-records")}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>}
-        <Button variant="ghost" size="icon" aria-label={t("common-refresh")} title={t("common-refresh")} aria-busy={profilePending || busy} disabled={profilePending || busy} onClick={() => setRevision((value) => value + 1)}><RefreshIcon busy={profilePending || busy} /></Button>
+        <RefreshButton loading={profilePending} disabled={profilePending || busy} onRefresh={() => setRevision((value) => value + 1)} />
       </div>
     </div>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
-    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
+    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? null : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
       {!selectedPeriod ? <div className="space-y-3"><NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /><HiddenChip entries={hiddenSections} /></div> : <>
       <SectionSwitcher
         value={shownTab}
@@ -582,7 +582,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
                 <DisclosureTrigger className="cursor-pointer font-medium">{t("conversion-provider-evidence")}</DisclosureTrigger><DisclosureContent>
                 <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs">{revaluationPreview}</pre>
               </DisclosureContent></Disclosure>}
-              <RefreshButton label={t("accounting-fx-refresh")} loading={previewLoading || busy} onRefresh={() => setPreviewAttempt((attempt) => attempt + 1)} />
+              <RefreshButton loading={previewLoading || busy} onRefresh={() => setPreviewAttempt((attempt) => attempt + 1)} />
             </div>
           )}
           {confirmAction?.kind === "reopen" && <p className="text-sm">{t("accounting-fx-reopen-explanation")}</p>}

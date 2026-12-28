@@ -17,6 +17,7 @@ import type { CompanyUpdates } from "@/records/useCompanyUpdates";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { formatFieldValue } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -80,7 +81,7 @@ export function CompanyReview({ updates, close }: { updates: CompanyUpdates; clo
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="outline" disabled={busy} onClick={close}>{tr("common-back")}</Button>
       <h1 className="mr-auto text-lg font-semibold">{tr("registry-review-count", { count: updates.count })}</h1>
-      <Button variant="outline" disabled={busy || updates.loading} onClick={updates.refresh}>{tr("common-refresh")}</Button>
+      <RefreshButton loading={updates.loading} disabled={busy || updates.loading} onRefresh={updates.refresh} />
     </div>
     {updates.errors.map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}
     {updates.loading && <LoadingStatus label={tr("common-loading")} />}

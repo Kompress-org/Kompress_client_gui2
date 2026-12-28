@@ -21,6 +21,7 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Hint } from "@/shared/ui/hint";
@@ -229,7 +230,10 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     <fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm">{t("single-entry-profile")}<select className={selectClass} value={profile} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) navigate(`/accounting?profile=${encodeURIComponent(value)}`); }); }}>{profiles.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
       <label className="grid gap-1 text-sm">{t("single-entry-period")}<select className={selectClass} value={period?.id ?? periodId} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setPeriodId(value); } }); }}><option value="" disabled>{t("single-entry-select")}</option>{loadedProfile?.workspace.periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)} · {t(`single-entry-period-state-${value.state}`)}</option>)}</select></label>
-      <Button variant="outline" onClick={() => { void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); changed(); } }); }}>{t("single-entry-refresh")}</Button>
+      <RefreshButton loading={pending} onRefresh={async () => {
+        if (!await confirmDiscardUnsavedChanges()) return;
+        setEditor(null); setComparatives(false); changed();
+      }} />
       {may("periods", "insert") && <Button variant="outline" onClick={() => void edit({ kind: "period" })}>{t("single-entry-editor-period")}</Button>}
       <Button variant="outline" disabled={!period} onClick={() => void preview()}>{t("single-entry-preview")}</Button>
     </fieldset>

@@ -1,7 +1,8 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, RotateCw, Settings2 } from "lucide-react";
+import { Check, LoaderCircle, Settings2 } from "lucide-react";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { Input } from "@/shared/ui/input";
@@ -87,33 +88,32 @@ export function AgentSelector({ value, onChange, disabled = false, id, autoLoad 
     </Select>
   );
   const errorLine = error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive-text">{error}</p>;
-  const loadLabel = busy ? uiMessage("ui-message-c902f01addd5") : result ? uiMessage("login-ssh-refresh-keys") : uiMessage("ui-message-5049238293f8");
+  const refreshKeys = <RefreshButton loading={busy} disabled={disabled || busy} onRefresh={load} />;
 
-  if (compact) return <div className="min-w-0 space-y-2">
+  if (compact) return <div id={id} role="group" aria-label={uiMessage("ui-message-911699c76d4a")} className="min-w-0 space-y-2">
     <Label htmlFor={`${id}-key`} className="h-auto whitespace-normal break-words leading-normal">{uiMessage("ui-message-911699c76d4a")}</Label>
-    <div className="flex min-w-0 gap-2">
-      {keySelect("min-w-0 flex-1 [&_[data-slot=select-value]]:truncate", busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-68bb8fb8bfd3"))}
-      <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={disabled || busy}
-        aria-label={loadLabel} title={loadLabel} onClick={() => void load()}>
-        <RotateCw aria-hidden="true" className={busy ? "animate-spin motion-reduce:animate-none" : undefined} />
-      </Button>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={disabled}
-            aria-label={uiMessage("ui-message-4e1396dc5b30")} title={uiMessage("ui-message-4e1396dc5b30")}><Settings2 aria-hidden="true" /></Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-2">
-          {result && <p id={`${id}-agent-status`} className="break-all text-xs text-muted-foreground">
-            {value.agent.socket ? uiMessage("security-ssh-connected") : uiMessage("security-ssh-auto")}: <span className="font-mono">{result.socket}</span>
-          </p>}
-          {socketField}
-        </PopoverContent>
-      </Popover>
+    <div className="flex min-w-0 flex-wrap gap-2">
+      {keySelect("min-w-0 flex-[1_1_7rem] [&_[data-slot=select-value]]:truncate", busy ? uiMessage("ui-message-c902f01addd5") : uiMessage("ui-message-68bb8fb8bfd3"))}
+      <div className="flex items-center gap-2">
+        {refreshKeys}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={disabled}
+              aria-label={uiMessage("ui-message-4e1396dc5b30")} title={uiMessage("ui-message-4e1396dc5b30")}><Settings2 aria-hidden="true" /></Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-2">
+            {result && <p id={`${id}-agent-status`} className="break-all text-xs text-muted-foreground">
+              {value.agent.socket ? uiMessage("security-ssh-connected") : uiMessage("security-ssh-auto")}: <span className="font-mono">{result.socket}</span>
+            </p>}
+            {socketField}
+          </PopoverContent>
+        </Popover>
+      </div>
     </div>
     {errorLine}
   </div>;
 
-  return <div className="space-y-2">
+  return <div id={id} role="group" aria-label={uiMessage("ui-message-911699c76d4a")} className="space-y-2">
     {autoLoading && busy && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
       {uiMessage("login-ssh-loading-auto")}
@@ -131,7 +131,7 @@ export function AgentSelector({ value, onChange, disabled = false, id, autoLoad 
         {socketField}
       </div>
     </details>
-    <div className="flex items-center gap-1.5"><Button type="button" variant="outline" className="max-sm:h-auto max-sm:min-h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:whitespace-normal" disabled={disabled || busy} onClick={() => void load()}>{loadLabel}</Button><Hint id="ui-message-43bda8f52653" /></div>
+    <div className="flex items-center gap-1.5">{refreshKeys}<Hint id="ui-message-43bda8f52653" /></div>
     <Label htmlFor={`${id}-key`}>{uiMessage("ui-message-911699c76d4a")}</Label>
     {keySelect("w-full min-w-0 [&_[data-slot=select-value]]:truncate", uiMessage("ui-message-68bb8fb8bfd3"))}
     {errorLine}

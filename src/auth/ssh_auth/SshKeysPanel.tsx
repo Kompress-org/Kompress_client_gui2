@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { authRecoveryEvent } from "@/shared/api/transport";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { advanceGeneration } from "@/connection_management/context";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -47,7 +48,10 @@ export function SshKeysPanel() {
         await refresh();
       })}>{uiMessage("ui-message-f9364a4d10e7")}</Button>
       <div className="space-y-2 border-t pt-4">
-        <Button variant="outline" className="max-sm:min-h-10 max-sm:w-full" disabled={busy} onClick={() => void run(refresh)}>{uiMessage("ui-message-e4dd1bc3a725")}</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-medium">{uiMessage("security-registered-keys")}</h3>
+          <RefreshButton disabled={busy} onRefresh={() => run(refresh)} />
+        </div>
         {loaded && !keys.length && <p>{uiMessage("ui-message-e56bc5a16678")}</p>}
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
           <p className="max-sm:break-words">{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
