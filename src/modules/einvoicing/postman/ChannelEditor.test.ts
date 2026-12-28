@@ -103,7 +103,7 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
       case "xml_list_mappings": return { mappings: [{ name: preset.mapping, table_name: "issued", root_element: "Invoice" }] };
       case "einvoicing_list_presets": return { presets: [{ name: preset.name, blueprint_json }] };
       case "einvoicing_list_providers": return { providers: [{ ...provider, capabilities: [
-        ProviderCapability.ParticipantLookup, ProviderCapability.Credit, ProviderCapability.Notifications,
+        ProviderCapability.ParticipantLookup, ProviderCapability.Credit,
       ] }] };
       case "einvoicing_put_channel": {
         assert.equal(args.change, Change.Rename);
@@ -145,22 +145,19 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
     assert.ok(html.includes(translate("postman-to-send")) && html.includes(translate("postman-received")));
     assert.match(html, /ipostar-test/);
     assert.ok(html.includes(translate("postman-sandbox")));
-    const action = active === "send" ? "einvoicing-send-heading" : active === "received" ? "einvoicing-receive" : "postman-change-key";
+    const action = active === "send" ? "einvoicing-send-heading" : active === "received" ? "einvoicing-received" : "postman-change-key";
     assert.ok(html.includes(translate(action)), action);
     assert.ok(!html.includes(translate("postman-connect-first")));
     assert.ok(!html.includes(translate("postman-setup")));
     assert.ok(!html.includes(">" + translate("postman-connect") + "<"));
     assert.doesNotMatch(html, /type="password"/);
-    assert.equal(html.includes(translate("postman-lookup-id")), active === "send");
-    assert.equal(html.includes(translate("postman-lookup-recipient")), active === "send");
+    if (active !== "postman") assert.equal(html.split(">" + translate("common-refresh") + "</button>").length, 2, "one Refresh");
   }
-  const panels = ["postman-credit", "postman-movements", "postman-monthly", "postman-notifications"];
-  for (const label of panels) assert.ok(panel("postman").includes(">" + translate(label) + "</summary>"));
+  assert.ok(panel("postman").includes(translate("postman-threshold-label")));
   account.may_lookup_participant = false;
   account.may_read_account = false;
   const limited = await loadSetup("global", false);
-  for (const label of panels) assert.ok(!panel("postman", limited).includes(">" + translate(label) + "</summary>"));
-  for (const label of ["postman-lookup-id", "postman-lookup-recipient"]) assert.ok(!panel("send", limited).includes(translate(label)));
+  assert.ok(!panel("postman", limited).includes(translate("postman-threshold-label")));
   const draft = channelForSave({ ...activeChannel, credentials: {}, name: "Renamed" }, "");
   const outcome = await saveChannel(draft, Change.Rename, channels, {
     current: () => true, put: einvoicingApi.einvoicingPutChannel,
@@ -174,35 +171,4 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   assert.ok(storedCredential(renamed, renamed, "api_key") && canTestChannel(renamed));
   assert.equal(initialTab(reloaded.channels), "send");
   assert.doesNotMatch(panel("postman", reloaded), /type="password"/);
-});
-
-test("customer lookup distinguishes receiving, unregistered and unknown results", () => {
-  const { LookupResult } = loadSource("modules/einvoicing/postman/ParticipantLookup") as typeof import("./ParticipantLookup");
-  const result = { peppol_id: "0245:2020123456", registered: true, receives_invoices: true, access_point: "Postman X",
-    country: null, name: null, host: null, registered_on: null, peppol_certificate: null, checked_at: "" };
-  const renderResult = (input: Extract<ComponentProps<typeof LookupResult>, { result: unknown }>["result"]) =>
-    renderToStaticMarkup(createElement(LookupResult, { result: input }));
-  assert.match(renderResult(result), /dark:text-green-300.*Postman X/);
-  assert.match(renderResult({ ...result, registered: false, receives_invoices: false }), /dark:text-red-300.*Not registered/);
-  for (const [registered, receives_invoices] of [[null, null], [null, true], [true, null]] as const) {
-    const html = renderResult({ ...result, registered, receives_invoices });
-    assert.match(html, /text-muted-foreground/);
-    assert.doesNotMatch(html, /text-green|try again later/i);
-  }
-  assert.match(renderResult({ ...result, registered: false }), /text-red-300/);
-  assert.match(renderResult({ ...result, receives_invoices: false }), /text-red-300/);
-});
-
-test("customer lookup shows input and address errors directly and reserves retry advice for outages", () => {
-  const { LookupResult } = loadSource("modules/einvoicing/postman/ParticipantLookup") as typeof import("./ParticipantLookup");
-  for (const message_key of ["server-postman-lookup-id", "server-postman-addresses"]) {
-    const html = renderToStaticMarkup(createElement(LookupResult, { error: { kind: "grpc", code: 3, message_key } }));
-    assert.ok(html.includes(translate(message_key)));
-    assert.doesNotMatch(html, /Advanced|try again later|text-green/i);
-  }
-  const outage = renderToStaticMarkup(createElement(LookupResult, {
-    error: { kind: "grpc", code: 14, message_key: "server-postman-lookup-unknown", args: { detail: "HTTP 503" } },
-  }));
-  assert.match(outage, /try again later.*HTTP 503/);
-  assert.doesNotMatch(outage, /text-green|text-red/);
 });

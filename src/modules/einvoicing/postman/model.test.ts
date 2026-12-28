@@ -112,8 +112,8 @@ test("delivery results show the Peppol warning and both failure reasons without 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   assert.deepEqual(Object.keys(capabilityLabels).map(Number), Object.values(ProviderCapability));
   const keys = new Set<string>();
-  for (const path of ["model.ts", "OriginalDocument.tsx", "AccountPanel.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "ParticipantLookup.tsx",
-    "SandboxInbox.tsx", "../answers/AnswerDialog.tsx", "../answers/model.ts", "../received/ReceivedLine.tsx",
+  for (const path of ["model.ts", "OriginalDocument.tsx", "CreditThreshold.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "../AttachFile.tsx", "../prepared/PreparedInvoices.tsx",
+    "SandboxInbox.tsx", "../answers/AnswerDialog.tsx", "../answers/model.ts", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx",
     "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
     "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {

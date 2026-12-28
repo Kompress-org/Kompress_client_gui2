@@ -9,19 +9,18 @@ import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
 import { DocumentSource, DeliveryStatus, DraftKind, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
+import { AttachFile } from "./AttachFile";
 import { CheckFindings } from "./CheckFindings";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
 import { recordsApi } from "@/records/api";
-import { attachDocument, attachmentLimitMiB, sharedAttachmentTarget } from "./attachments";
+import { attachDocument, documentLimitMB, sharedAttachmentTarget } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
-import { beforeSending, displayAmount, refusalAdvice } from "./postman/AccountPanel";
-import { ProviderCapability, ProviderEnvironment } from "./postman/model";
+import { ProviderEnvironment } from "./postman/model";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { DeliveryResult, DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -30,9 +29,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 import { Advanced } from "./Advanced";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel as currentPostman } from "./postman/setup";
-import { ParticipantLookup } from "./postman/ParticipantLookup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
+import { PreparedInvoices, usePreparedInvoices } from "./prepared/PreparedInvoices";
 
 function useInvoiceAction() {
   const [busy, setBusy] = useState(false);
@@ -54,7 +53,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
   return <div className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
     <PostmanName name={delivery.channel} channel={channel} environment={delivery.status === DeliveryStatus.Tested
       ? ProviderEnvironment.Sandbox : delivery.tracking?.environment || undefined} />
-    <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
+    <span>{formatLocalDateTime(delivery.created_at)}</span><bdi>{delivery.number || "#" + delivery.record_id}</bdi>
     <DeliveryResult delivery={delivery} />
     {busy && <LoadingStatus label={tr("common-loading")} />}
     {error && <ErrorAlert className="basis-full">{error}</ErrorAlert>}
@@ -62,7 +61,8 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
       onClick={() => run(() => createDraft(delivery, kind))}>
       {tr(kind === DraftKind.CreditNote ? "einvoicing-new-credit" : "einvoicing-new-correction")}
     </Button>)}
-    <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle} />
+    <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle}
+      mayReadAccount={channel?.account?.may_read_account} />
     <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
     <OriginalDocument source={DocumentSource.Delivery} profile={profile} item={delivery} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
@@ -70,12 +70,10 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
   </div>;
 }
 
-export function ToSendTab({ profile, channels, mappings, revision, filter, onFilter, openPostman }: HistoryFilter & {
+export function ToSendTab({ profile, channels, mappings, filter, onFilter, openPostman }: HistoryFilter & {
   openPostman: () => void;
-  profile: string; channels: Channel[]; mappings: XmlMappingSummary[]; revision: number;
+  profile: string; channels: Channel[]; mappings: XmlMappingSummary[];
 }) {
-  const [billing, setBilling] = useState("");
-  const [credit, setCredit] = useState("");
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
   const [recordId, setRecordId] = useState("");
@@ -93,7 +91,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function run(work: () => Promise<unknown>) {
-    setMessage(""); setBilling(""); setSubmitted(undefined);
+    setMessage(""); setSubmitted(undefined);
     await runDocument(work);
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
@@ -120,9 +118,15 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   const currentChannel = useRef(selected);
   useLayoutEffect(() => {
     currentChannel.current = selected;
-    setCredit(""); setBilling("");
     setCheck(null); setTracked(undefined); setSubmitted(undefined);
   }, [selected]);
+  const prepared = usePreparedInvoices(profile, selected);
+  const loadPrepared = prepared.load;
+  const chosen = prepared.invoices.find(item => item.record_id === recordId);
+  function choose(record: string) {
+    setRecordId(record);
+    setCheck(null); setError(""); setMessage(""); setSubmitted(undefined);
+  }
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
   useEffect(() => {
@@ -139,7 +143,6 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     return () => { active = false; };
   }, [profile, selected, sourceTable]);
   const attachment = files && files.channel === selected ? files.target : undefined;
-  const picker = useRef<HTMLInputElement>(null);
   const deliveryRead = useRef(0);
   const historyFilter = useRef(filter);
   useLayoutEffect(() => { historyFilter.current = filter; }, [filter]);
@@ -165,32 +168,27 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
   useEffect(() => {
     if (!profile) return;
     return onRecordChanges((_activeProfile, rows) => {
+      if (!rows || (sourceTable && rows.has(sourceTable))) void loadPrepared();
       if (!rows || (sourceTable && rows.has(sourceTable) && (!deliveries.length ||
         deliveries.some(item => affectsRecord(rows, sourceTable, item.record_id))))) {
         void reloadDeliveries();
       }
       return false;
     });
-  }, [profile, channel, sourceTable, deliveries, reloadDeliveries]);
+  }, [profile, channel, sourceTable, deliveries, reloadDeliveries, loadPrepared]);
   useEffect(() => {
     if (check?.delivery_state !== RecordDelivery.Waiting) return;
-    const latest = deliveries.find(item => item.channel === channel && item.record_id === recordId.trim() && !item.retried);
+    const latest = deliveries.find(item => item.channel === channel && item.record_id === recordId && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId, channel]);
   const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Frozen);
-  const creditNotice = selected?.capabilities?.includes(ProviderCapability.Credit)
-    ? credit || refusalAdvice(deliveries.find(item => item.channel === channel)?.http_status) : "";
   const handedOver = deliveries.find(item => item.id === submitted);
   const { canSend, showProviderCheck, editableDraft } = checkActions(check, !!selected);
 
-  const record = () => {
-    const id = Number(recordId.trim());
-    if (!Number.isSafeInteger(id) || id <= 0) throw new Error(tr("einvoicing-record-invalid"));
-    return id;
-  };
-  async function attach(input: HTMLInputElement, file: File) {
-    if (!attachment || busy || (check && check.freeze_state !== RowFreezeState.Open)) return;
-    const result = await attachDocument(attachment, record(), file, () => alive.current && picker.current === input,
+  const record = Number(recordId);
+  async function attach(file: File, description: string) {
+    if (!attachment || busy) return;
+    const result = await attachDocument(attachment, record, file, description, () => alive.current && currentChannel.current === selected,
       (table, data) => {
         setCheck(null);
         return recordsApi.createRecord(profile, table, data);
@@ -199,28 +197,32 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
       useWorkspace.getState().bumpRecordDataRevision();
       setMessage(tr(result, { name: file.name }));
     } else if (result) {
-      setError(tr(result, { limit: attachmentLimitMiB }));
+      setError(tr(result, { limit: documentLimitMB }));
     }
   }
   async function checkDocument() {
     setCheck(null);
-    const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
-    const advice = selected && currentChannel.current === selected ? await beforeSending(selected) : "";
-    if (currentChannel.current === selected) { setCredit(advice); setCheck(result); }
+    const result = await einvoicingApi.einvoicingCheck(profile, channel, record);
+    if (currentChannel.current === selected) setCheck(result);
   }
   async function sendDocument() {
     if (!check || !canSend) return;
-    const sent = await einvoicingApi.einvoicingSend(profile, channel, record(), check.xml_sha256);
-    if (!alive.current || currentChannel.current !== selected) return;
-    setCheck(sent.delivery || currentChannel.current !== selected ? null : sent.check);
-    const delivery = sent.delivery;
-    const report = selected?.account?.may_read_account ? delivery?.billing : null;
-    setBilling([report?.plan, report?.balance && tr("postman-submission-balance", { amount: displayAmount(report.balance) })]
-      .filter(Boolean).join(" · "));
-    if (delivery) {
-      onFilter("");
-      if (selected?.capabilities?.includes(ProviderCapability.Credit)) setCredit(refusalAdvice(delivery.http_status));
+    let sent;
+    try { sent = await einvoicingApi.einvoicingSend(profile, channel, record, check.xml_sha256); }
+    catch (cause) {
+      // Nothing else than what was checked goes out. The person looks at the changed invoice again.
+      if (alive.current && currentChannel.current === selected) {
+        setCheck(null);
+        void loadPrepared();
+        void reloadDeliveries();
+      }
+      throw cause;
     }
+    if (!alive.current || currentChannel.current !== selected) return;
+    setCheck(sent.delivery ? null : sent.check);
+    void loadPrepared();
+    const delivery = sent.delivery;
+    if (delivery) onFilter("");
     if (delivery?.status === DeliveryStatus.Submitted) {
       setSubmitted(delivery.id);
       setDeliveries(items => [delivery, ...items.filter(item => item.id !== delivery.id)]);
@@ -238,67 +240,71 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
     }
   }
   async function exportXml(mapping: string, checkedXml?: string) {
-    const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record());
-    const path = await save({ defaultPath: `${mapping}-${recordId.trim()}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
+    const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record);
+    const path = await save({ defaultPath: `${mapping}-${recordId}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
     if (path) { await writeTextFile(path, xml); toast.success(tr("einvoicing-xml-saved")); }
   }
 
-  return <div className="grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]">
+  const results = <>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
-    {billing && <p className="text-sm text-muted-foreground"><bdi>{billing}</bdi></p>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
-    {!selected ? <Button variant="link" className="justify-self-start px-0" onClick={openPostman}>
-      {tr("postman-connect-first")}
-    </Button> : <section className="grid min-w-0 grid-cols-1 gap-2">
-      <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
-      <ParticipantLookup key={selected.account?.id} channel={selected} />
-      {creditNotice && <FeedbackAlert tone="warning">{creditNotice}</FeedbackAlert>}
-      <div className="flex flex-wrap items-end gap-3">
+  </>;
+
+  return <div className="grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]">
+    {!selected ? <>
+      {results}
+      <Button variant="link" className="justify-self-start px-0" onClick={openPostman}>{tr("postman-connect-first")}</Button>
+    </> : <section className="grid min-w-0 grid-cols-1 gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         <PostmanName name={channel} channel={selected} />
-        <label className="grid min-w-0 max-w-36 gap-1 text-sm">{tr("einvoicing-record")}<Input inputMode="numeric" value={recordId} disabled={busy} onChange={e => { setRecordId(e.target.value); setCheck(null); }} /></label>
-        {attachment && <>
-          <input ref={picker} type="file" hidden
-            key={JSON.stringify([channel, selected.mapping, sourceTable, recordId, revision])}
-            onChange={event => {
-              const input = event.currentTarget;
-              const file = input.files?.[0];
-              input.value = "";
-              if (file) void run(() => attach(input, file));
-            }} />
-          <Button variant="outline" disabled={busy || !recordId.trim() || (!!check && check.freeze_state !== RowFreezeState.Open)}
-            onClick={() => picker.current?.click()}>{tr("postman-attach")}</Button>
-        </>}
-        <ParticipantLookup key={JSON.stringify([selected.account?.id, recordId, revision])} channel={selected} record={recordId} />
-        <Button variant="outline" disabled={busy || !channel} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
-        <Button disabled={busy || !canSend}
-          onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
-        {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
+        <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={prepared.loading || refreshing}
+          onRefresh={() => Promise.all([loadPrepared(), reloadDeliveries()])} />
       </div>
-      {busy && <LoadingStatus label={tr("common-loading")} />}
-      {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
-      {check && <div className="grid min-w-0 grid-cols-1 gap-2">
-        {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
-          {tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
-          {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
-        </FeedbackAlert>}
-        {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
-          : canSend && <FeedbackAlert tone="success">{tr("einvoicing-checked-locked")}</FeedbackAlert>}
-        {editableDraft && <FeedbackAlert>{tr("einvoicing-check-editable")}</FeedbackAlert>}
-        {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
-        {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
-        <CheckFindings check={check} />
-        {check.official_validation
-          ? <OfficialReport report={check.official_validation} context="current" />
-          : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
-      </div>}
+      {!chosen && results}
+      {prepared.error && <ErrorAlert>{prepared.error}</ErrorAlert>}
+      {!prepared.loading && !prepared.error && !prepared.invoices.length &&
+        <p className="text-sm text-muted-foreground">{tr("postman-nothing-to-send")}</p>}
+      {prepared.invoices.length > 0 && <PreparedInvoices channel={selected} invoices={prepared.invoices}
+        chosen={recordId} disabled={busy} onChoose={choose}>
+        {results}
+        <div className="flex flex-wrap items-end gap-3">
+          {attachment && <AttachFile described={!!attachment.description}
+            disabled={busy || (!!check && check.freeze_state !== RowFreezeState.Open)}
+            onAttach={(file, description) => run(() => attach(file, description))} />}
+          <Button variant="outline" disabled={busy} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
+          <Button disabled={busy || !canSend}
+            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+          {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
+        </div>
+        {busy && <LoadingStatus label={tr("common-loading")} />}
+        {check && <div className="grid min-w-0 grid-cols-1 gap-2">
+          {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
+            {tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
+            {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
+          </FeedbackAlert>}
+          {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
+            : canSend && <FeedbackAlert tone="success">{tr(editableDraft ? "einvoicing-check-ready" : "einvoicing-checked-locked")}</FeedbackAlert>}
+          {editableDraft && !canSend && <FeedbackAlert tone="warning">{tr("einvoicing-check-editable")}</FeedbackAlert>}
+          {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
+          {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
+          {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
+          <CheckFindings check={check} />
+          {check.official_validation
+            ? <OfficialReport report={check.official_validation} context="current" />
+            : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
+        </div>}
+      </PreparedInvoices>}
+      {prepared.older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={prepared.loading}
+        onClick={() => loadPrepared(prepared.older)}>{tr("gui-load-more")}</Button>}
     </section>}
 
     {channels.length > 0 && <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
         <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={refreshing} />
-        <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={() => reloadDeliveries()} />
+        {!selected && <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={() => reloadDeliveries()} />}
       </div>
       {deliveryError && <ErrorAlert>{deliveryError}</ErrorAlert>}
       {!refreshing && !deliveryError && deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
@@ -306,6 +312,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
         open={tracked === delivery.id} toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
         channel={channels.find(item => item.name === delivery.channel)} createDraft={createDraft} onRecovered={async () => {
           if (currentChannel.current === selected) setCheck(null);
+          void loadPrepared();
           await reloadDeliveries();
         }} />)}
       {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={refreshing}
@@ -329,7 +336,7 @@ export function ToSendTab({ profile, channels, mappings, revision, filter, onFil
       {selected.layouts.length ? check?.xml && <Button size="sm" className="justify-self-start" variant="outline" disabled={xmlExport.busy}
         onClick={() => xmlExport.run(() => exportXml(selected.name, check.xml))}>{tr("einvoicing-export-xml")}</Button>
         : mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
-        {mappings.map(mapping => <Button key={mapping.name} className="h-auto max-w-full whitespace-normal" size="sm" variant="outline" disabled={xmlExport.busy} onClick={() => xmlExport.run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}
+        {mappings.map(mapping => <Button key={mapping.name} className="h-auto max-w-full whitespace-normal" size="sm" variant="outline" disabled={xmlExport.busy || !chosen} onClick={() => xmlExport.run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}
     </Advanced>}
   </div>;
 }

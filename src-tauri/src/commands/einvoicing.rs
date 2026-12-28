@@ -109,6 +109,23 @@ pub async fn einvoicing_put_channel(
 }
 
 #[tauri::command]
+pub async fn einvoicing_list_prepared(
+    state: State<'_, AppState>,
+    profile_name: String,
+    channel: String,
+    before_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListPreparedInvoicesRequest {
+        profile_name, channel,
+        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_check(
     state: State<'_, AppState>,
     payload: api::CheckDocumentRequest,

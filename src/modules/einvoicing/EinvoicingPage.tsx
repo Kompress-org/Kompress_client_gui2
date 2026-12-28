@@ -143,7 +143,7 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
       ]}>
       <TabsContent {...panel(Tab.Send)}>
-        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => onSwitch(Tab.Postman)} mappings={postman.mappings} revision={modules.revision} />}
+        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => onSwitch(Tab.Postman)} mappings={postman.mappings} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
         {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} />}

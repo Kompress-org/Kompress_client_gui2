@@ -72,9 +72,9 @@ impl AccountTarget {
 pub async fn einvoicing_lookup(
     state: State<'_, AppState>,
     account: AccountTarget,
-    target: api::lookup_participant_request::Target,
+    participant_id: String,
 ) -> Result<api::Participant, String> {
-    let payload = api::LookupParticipantRequest { account: Some(account.account()?), target: Some(target) };
+    let payload = api::LookupParticipantRequest { account: Some(account.account()?), participant_id };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

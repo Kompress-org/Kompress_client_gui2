@@ -425,6 +425,7 @@ pub fn run() {
             commands::einvoicing::einvoicing_list_formats,
             commands::einvoicing::einvoicing_list_channels,
             commands::einvoicing::einvoicing_put_channel,
+            commands::einvoicing::einvoicing_list_prepared,
             commands::einvoicing::einvoicing_check,
             commands::einvoicing::einvoicing_send,
             commands::einvoicing::einvoicing_list_deliveries,

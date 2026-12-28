@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSource } from "../../../shared/test/loadSource.ts";
+import type { PreparedInvoice } from "../api";
+import type { Customer } from "./customer";
+
+const { PreparedLine } = loadSource("modules/einvoicing/prepared/PreparedInvoices") as typeof import("./PreparedInvoices");
+const { checkCustomer, customer, customerOf, CustomerState, mayCheckCustomers } =
+  loadSource("modules/einvoicing/prepared/customer") as typeof import("./customer");
+const { emptyChannel, ProviderCapability, ProviderEnvironment } =
+  loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
+const { CheckFindings } = loadSource("modules/einvoicing/CheckFindings") as typeof import("../CheckFindings");
+const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+const { formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
+
+const invoice: PreparedInvoice = {
+  record_id: "9007199254740993", number: "27101", customer: "Northwind", total: { amount: "1200.50", currency: "EUR" },
+  issue_date: "2027-01-05", recipient_participant_id: "0245:1234567890",
+};
+const channel = {
+  ...emptyChannel("global"), name: "ipostar-test", capabilities: [ProviderCapability.ParticipantLookup],
+  account: { id: "7", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null,
+    may_lookup_participant: true, may_read_account: false },
+};
+const line = (state?: Customer, open = false) => renderToStaticMarkup(createElement(PreparedLine, {
+  invoice, customer: state, open, disabled: false, onChoose() {}, children: "Check and Send",
+}));
+
+test("a prepared invoice is recognized without its record ID and opens Check and Send", () => {
+  const html = line();
+  for (const text of ["27101", "Northwind", "1200.50 EUR", formatTemporal("2027-01-05")]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /9007199254740993|Check and Send/);
+  assert.match(line(undefined, true), /aria-expanded="true".*Check and Send/s);
+});
+
+test("only a customer who cannot receive stands out and sending stays possible", () => {
+  const reachable = customerOf({ registered: true, receives_invoices: true, access_point: "Postman X" });
+  const quiet = line(reachable);
+  assert.match(quiet, /<svg[^>]*aria-label="[^"]*Postman X/);
+  assert.doesNotMatch(quiet, /role="alert"/);
+  const unregistered = line(customerOf({ registered: false, receives_invoices: null, access_point: null }), true);
+  assert.ok(unregistered.includes(translate("postman-not-registered", { name: "Northwind" })));
+  assert.match(unregistered, /role="alert".*Check and Send/s);
+  const closed = customerOf({ registered: true, receives_invoices: false, access_point: null });
+  assert.equal(closed.state, CustomerState.CannotReceive);
+  // The register did not answer. That never means the customer is missing from it.
+  for (const answer of [{ registered: null, receives_invoices: null }, { registered: true, receives_invoices: null }]) {
+    const html = line(customerOf({ ...answer, access_point: null }));
+    assert.ok(html.includes(translate("postman-customer-unknown", { name: "Northwind" })));
+    assert.doesNotMatch(html, /not registered|<svg[^>]*aria-label/);
+  }
+});
+
+test("each customer is asked once an hour and again after five minutes without an answer", async t => {
+  const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  const asked: string[] = [];
+  t.mock.method(transport, "invoke", async (command: string, args: Record<string, unknown>) => {
+    assert.equal(command, "einvoicing_lookup");
+    assert.deepEqual(args.account, { profile_name: "global", channel: "ipostar-test", channel_id: "7" });
+    asked.push(args.participantId as string);
+    if (args.participantId === "0245:1") return { registered: true, receives_invoices: true, access_point: null };
+    if (args.participantId === "0245:2") return { registered: null, receives_invoices: null, access_point: null };
+    throw { kind: "grpc", code: 3, message_key: "server-postman-lookup-id" };
+  });
+  const askAll = () => Promise.all(["0245:1", "0245:1", "0245:2", "wrong"].map(id => checkCustomer(channel, id)));
+  await askAll();
+  assert.deepEqual(asked, ["0245:1", "0245:2", "wrong"]);
+  assert.equal(customer(channel, "0245:1")?.state, CustomerState.Reachable);
+  assert.ok(customer(channel, "wrong")?.error.includes(translate("server-postman-lookup-id")));
+  now += 6 * 60_000;
+  await askAll();
+  assert.deepEqual(asked.slice(3), ["0245:2", "wrong"]);
+  now += 60 * 60_000;
+  await askAll();
+  assert.deepEqual(asked.slice(5), ["0245:1", "0245:2", "wrong"]);
+  assert.ok(mayCheckCustomers(channel));
+  assert.ok(!mayCheckCustomers({ ...channel, account: { ...channel.account, may_lookup_participant: false } }));
+});
+
+test("a finding names the problem and keeps its XML path under Advanced", () => {
+  const html = renderToStaticMarkup(createElement(CheckFindings, { check: { provider_findings_omitted: 0, issues: [
+    { severity: 1, path: "cac:AccountingCustomerParty/cac:Party/cbc:EndpointID", message: "Northwind has no address" },
+  ] } }));
+  const advanced = html.indexOf(translate("postman-advanced"));
+  assert.ok(html.indexOf("Northwind has no address") < advanced && html.indexOf("cbc:EndpointID") > advanced);
+  assert.match(html, /aria-expanded="false"/);
+});
