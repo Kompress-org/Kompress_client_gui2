@@ -3,6 +3,7 @@ import { ChevronDown, CircleCheck } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { einvoicingApi, type Channel, type PreparedInvoice } from "../api";
@@ -48,6 +49,19 @@ export function usePreparedInvoices(profile: string, channel?: Channel) {
     return () => { sequence.current++; };
   }, [load]);
   return { invoices, older, loading, error, load };
+}
+
+/** Send can not be taken back, so it first names the document, the customer and the total. */
+export function sendConfirmation({ number, customer, total }: PreparedInvoice, sandbox: boolean): ConfirmRequest {
+  const amount = total && tr("postman-money", { amount: amountOf(total), currency: total.currency });
+  return {
+    title: tr("postman-confirm-send", { number }),
+    description: <>
+      <bdi className="block font-medium text-foreground">{[customer, amount].filter(Boolean).join(" · ")}</bdi>
+      {tr(sandbox ? "postman-confirm-send-test" : "postman-confirm-send-help")}
+    </>,
+    confirmLabel: tr("einvoicing-send"),
+  };
 }
 
 /** Says only what stands in the way. A customer who can receive gets a quiet mark beside the name. */

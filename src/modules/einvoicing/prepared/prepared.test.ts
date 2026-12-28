@@ -6,7 +6,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { PreparedInvoice } from "../api";
 import type { Customer } from "./customer";
 
-const { PreparedLine } = loadSource("modules/einvoicing/prepared/PreparedInvoices") as typeof import("./PreparedInvoices");
+const { PreparedLine, sendConfirmation } = loadSource("modules/einvoicing/prepared/PreparedInvoices") as typeof import("./PreparedInvoices");
 const { accountProblem, checkCustomer, customer, customerOf, CustomerState, forgetAccountProblem, mayCheckCustomers } =
   loadSource("modules/einvoicing/prepared/customer") as typeof import("./customer");
 const { emptyChannel, ProblemKind, ProviderCapability, ProviderEnvironment } =
@@ -65,6 +65,16 @@ test("nothing is issued in the sandbox and an unreadable invoice keeps its line"
     { ...invoice, customer: "", total: null, issue_date: "", recipient_participant_id: "", unreadable: true });
   assert.ok(broken.includes("27101") && broken.includes(translate("postman-unreadable")));
   assert.match(broken, /Check and Send/);
+});
+
+test("Send first names the document, the customer and the total and says what it means", () => {
+  const real = sendConfirmation(invoice, false);
+  assert.equal(real.title, translate("postman-confirm-send", { number: "27101" }));
+  assert.equal(real.confirmLabel, translate("einvoicing-send"));
+  const html = renderToStaticMarkup(real.description);
+  assert.ok(html.includes("Northwind · 1200.50 EUR") && html.includes(translate("postman-confirm-send-help")));
+  const tried = renderToStaticMarkup(sendConfirmation(invoice, true).description);
+  assert.ok(tried.includes(translate("postman-confirm-send-test")) && !tried.includes(translate("postman-confirm-send-help")));
 });
 
 test("a problem of the account stops the questions and is forgotten with its connection", async t => {

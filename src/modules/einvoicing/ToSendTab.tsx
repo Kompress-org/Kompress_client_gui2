@@ -5,6 +5,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { useWorkspace } from "@/workspace/store";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -20,7 +21,7 @@ import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
-import { deliveryEnvironment, type PostmanProblem } from "./postman/model";
+import { deliveryEnvironment, ProviderEnvironment, type PostmanProblem } from "./postman/model";
 import { activatedProblem, ProblemNotice } from "./postman/ProblemNotice";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { DeliveryResult, DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
@@ -32,7 +33,7 @@ import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker"
 import { currentChannel as currentPostman } from "./postman/setup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
-import { PreparedInvoices, usePreparedInvoices } from "./prepared/PreparedInvoices";
+import { PreparedInvoices, sendConfirmation, usePreparedInvoices } from "./prepared/PreparedInvoices";
 import { forgetAccountProblem } from "./prepared/customer";
 
 function useInvoiceAction() {
@@ -248,6 +249,12 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
         { status: String(delivery.http_status), response: delivery.response && translateError(delivery.response) }));
     }
   }
+  async function confirmSend() {
+    if (!chosen || !selected) return;
+    const sandbox = selected.account?.environment === ProviderEnvironment.Sandbox;
+    if (!await requestConfirm(sendConfirmation(chosen, sandbox))) return;
+    if (alive.current && currentChannel.current === selected) await run(sendDocument);
+  }
   async function exportXml(mapping: string, checkedXml?: string) {
     const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record);
     const path = await save({ defaultPath: `${mapping}-${recordId}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
@@ -289,7 +296,7 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
             onAttach={(file, description) => run(() => attach(file, description))} />}
           <Button variant="outline" disabled={busy} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
           <Button disabled={busy || !canSend}
-            onClick={() => run(sendDocument)}>{tr("einvoicing-send")}</Button>
+            onClick={() => void confirmSend()}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
         {busy && <LoadingStatus label={tr("common-loading")} />}
