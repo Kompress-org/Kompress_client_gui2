@@ -65,7 +65,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
-  const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
+  // Names also go on through the tables of modules. New tables are mapped to the profile's own.
+  const [linkedTables, setLinkedTables] = useState<InvoiceSourceTable[]>([]);
+  const invoiceSourceTables = useMemo(() => linkedTables.filter((table) => !table.linkOnly), [linkedTables]);
   // A profile uses one document provider; its templates are in that format.
   const documentFormat: InvoiceTemplateFormat | null = modules.configuration?.effective_modules.includes("documents_text")
     ? "text"
@@ -128,12 +130,12 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
   const catalogueMatch = useMemo(() => mode === "published" && !selectedEnabled
-    ? publishedTextTables(selectedCatalogueTemplate, profile, invoiceSourceTables) : null,
-    [mode, selectedEnabled, selectedCatalogueTemplate, profile, invoiceSourceTables]);
+    ? publishedTextTables(selectedCatalogueTemplate, profile, linkedTables) : null,
+    [mode, selectedEnabled, selectedCatalogueTemplate, profile, linkedTables]);
   const updating = templateMapping?.candidate && enabledTemplate(templateMapping.templateName);
   const match = useMemo(() => documentFormat === "text" && (mode === "import" || editing?.existingTables) && templatePath && !textOutline.problem && importedTemplateFields.length
-    ? matchTextTemplateTables(importedTemplateFields, profile, invoiceSourceTables, textOutline.tags.filter((tag) => tag.kind === "open").map((tag) => tag.path)) : null,
-    [documentFormat, mode, editing, templatePath, textOutline, importedTemplateFields, profile, invoiceSourceTables]);
+    ? matchTextTemplateTables(importedTemplateFields, profile, linkedTables, textOutline.tags.filter((tag) => tag.kind === "open").map((tag) => tag.path)) : null,
+    [documentFormat, mode, editing, templatePath, textOutline, importedTemplateFields, profile, linkedTables]);
   const existing = !createTables && match?.kind === "existing" ? match : null;
   const active = enabledTemplate(templateName);
   const attached = active?.existingTables;
@@ -394,9 +396,10 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setColumnTypeGroups(typeGroups);
       setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
       setPostingTables(details.tables ?? []);
-      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
+      setLinkedTables((details.tables ?? []).map((candidate: any) => ({
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
+        linkOnly: parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.Dynamic,
         rowDisplay: candidate.row_display_columns ?? [],
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
@@ -661,7 +664,8 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
                 positions={positions}
                 values={values}
                 onOutline={setTextOutline}
-                tables={invoiceSourceTables}
+                tables={linkedTables}
+                attachment={editing?.existingTables}
                 onChange={(source) => { setTemplateSource(source); setCreateTables(true); setImportedTemplateFields([]); clearTemplatePreview(); }}
                 onFieldsChange={setImportedTemplateFields}
                 onSampleChange={setTemplateSampleJson}

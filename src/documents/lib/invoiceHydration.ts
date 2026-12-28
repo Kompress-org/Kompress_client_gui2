@@ -4,6 +4,8 @@ import type { TextTemplateAttachment } from "../api";
 export type TextSourceTable = {
   name: string;
   profileName?: string;
+  // A module's own table. A name can go on through it, but not start there.
+  linkOnly?: boolean;
   rowDisplay?: string[];
   columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string } }>;
 };
@@ -64,7 +66,7 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     const scope = fieldScope(path);
     const relative = scope ? path.slice(scope.length + 1) : path;
     const [name, column] = pathSegments(relative);
-    const table = tables.find((item) => item.name === name && item.profileName === profile);
+    const table = tables.find((item) => item.name === name && item.profileName === profile && !item.linkOnly);
     if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
       return { kind: "unknown", path };
     }
@@ -83,12 +85,16 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     if (!scope) continue;
     const parent = scopes.get(parentScope(scope) ?? "");
     if (!parent) return { kind: "noParent", scope };
-    const links = table.columns.filter((column) => column.linkTarget &&
-      canonicalTableName(column.linkTarget) === canonicalTableName(parent.name)).map((column) => column.name);
+    const links = linksTo(table, parent);
     if (!links.length) return { kind: "noLink", scope, table: table.name, parent: parent.name };
     lists.push({ scope, table: table.name, parent: parent.name, links });
   }
   return { kind: "existing", root: root.name, lists };
+}
+
+function linksTo(table: TextSourceTable, parent: TextSourceTable) {
+  return table.columns.filter((column) => column.linkTarget &&
+    canonicalTableName(column.linkTarget) === canonicalTableName(parent.name)).map((column) => column.name);
 }
 
 export function textTemplateAttachment(match: ExistingTextTables, choices: Record<string, string>, saved?: TextTemplateAttachment): TextTemplateAttachment | undefined {
@@ -110,16 +116,43 @@ export function matchesSavedTables(match: ExistingTextTables, saved: TextTemplat
   });
 }
 
-export function textColumnCompletion(tables: TextSourceTable[], partial: string) {
-  const root = tables.find((candidate) => partial.startsWith(candidate.name + "."));
+// The tables a name can start from. An attached template reads one table outside
+// its lists, where the scope is empty, and one in each list.
+export function startTables(tables: TextSourceTable[], profile: string, attachment?: TextTemplateAttachment, scope = ""): TextSourceTable[] {
+  const start = tables.filter((table) => !table.linkOnly);
+  if (!attachment) return start;
+  const own = start.filter((table) => table.profileName === profile);
+  const name = scope ? attachment.lists.find((list) => list.collection_path === scope)?.table_name : attachment.root_table;
+  if (name) return own.filter((table) => table.name === name);
+  const parents = startTables(tables, profile, attachment, parentScope(scope) ?? "");
+  return own.filter((table) => parents.some((parent) => linksTo(table, parent).length));
+}
+
+// Whether a template attached to these tables can read this name.
+export function attachableField(tables: TextSourceTable[], profile: string, start: TextSourceTable[], relative: string): boolean {
+  return start.some((table) => table.name === pathSegments(relative)[0])
+    && matchTextTemplateTables([relative], profile, tables).kind === "existing";
+}
+
+export function textColumnCompletion(tables: TextSourceTable[], partial: string, start = tables) {
+  const root = start.find((candidate) => partial.startsWith(candidate.name + "."));
   if (!root) return null;
   let table: TextSourceTable = root;
   let prefix = table.name;
   while (true) {
     const link = table.columns.find((column) =>
       column.linkTarget && partial.startsWith(textColumnPath(prefix, column.name) + "."));
-    if (!link) return { table, prefix };
-    const target = tables.find((candidate) => candidate.name === link.linkTarget);
+    if (!link) {
+      const columns = [];
+      for (const column of table.columns) {
+        const path = textColumnPath(prefix, column.name);
+        // A link alone prints only a number, so its name has to go on.
+        if (!column.linkTarget) columns.push({ name: column.name, path, target: "" });
+        else if (linkedTable(tables, table, column.name)) columns.push({ name: column.name + ".", path: path + ".", target: column.linkTarget });
+      }
+      return { table, prefix, columns };
+    }
+    const target = linkedTable(tables, table, link.name);
     if (!target) return null;
     prefix = textColumnPath(prefix, link.name);
     table = target;
@@ -154,7 +187,7 @@ function columnBehindLink(tables: TextSourceTable[], relative: string, root: Tex
 
 export function textSourceRoute(tables: TextSourceTable[], relative: string, profile?: string) {
   const [name, ...columns] = pathSegments(relative);
-  const root = tables.find((candidate) => candidate.name === name && (!profile || candidate.profileName === profile));
+  const root = tables.find((candidate) => candidate.name === name && !candidate.linkOnly && (!profile || candidate.profileName === profile));
   if (!root || columns.length < 2) return null;
   let table: TextSourceTable = root;
   const steps: Array<{ column: string; target: TextSourceTable }> = [];

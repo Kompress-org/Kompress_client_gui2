@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachableField, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);
@@ -76,6 +76,38 @@ test("a field that is only a link names the column to use instead", () => {
     assert.deepEqual(matchTextTemplateTables([...fields, field], "shop", tables), { kind: "link", path, use });
   }
   assert.equal(matchTextTemplateTables([...fields, "items[].Tovar.Tovar"], "shop", tables).kind, "existing");
+});
+
+test("a name goes on after a shown link and through a module table, but does not start there", () => {
+  const shown = { ...column("Firma", "register"), linkedValue: { link_column: "Odberatel", source_column: "Firma" } };
+  const tables = [
+    { ...orders, columns: [...orders.columns, shown, column("Lost", "Missing")] },
+    { ...goods, columns: [...goods.columns, column("C.Zakazky", "Zakazka")] },
+    { profileName: "global", name: "Adresar", columns: [column("Nazov"), column("Firma", "register")] },
+    { profileName: "global", name: "register", linkOnly: true, columns: [column("name"), column("country", "countries")] },
+    { profileName: "global", name: "countries", linkOnly: true, columns: [column("code")] },
+  ];
+  for (const path of ["Zakazka.Firma.name", "Zakazka.Firma.country.code", "Zakazka.Odberatel.Firma.name", "items[].Tovar.\"C.Zakazky\".Firma.name"]) {
+    assert.equal(matchTextTemplateTables([...fields, path], "shop", tables).kind, "existing", path);
+  }
+  for (const path of ["register.name", "Zakazka.Firma.missing", "Zakazka.Lost.name"]) {
+    assert.deepEqual(matchTextTemplateTables([...fields, path], "shop", tables), { kind: "unknown", path });
+  }
+  assert.deepEqual(matchTextTemplateTables([...fields, "Zakazka.Firma.country"], "shop", tables),
+    { kind: "link", path: "Zakazka.Firma.country", use: "" });
+
+  // Every finished name the editor offers can be attached. A link is offered only with a dot after it.
+  assert.deepEqual(textColumnCompletion(tables, "Zakazka.")?.columns.map((item) => item.name), ["C.Faktury", "Odberatel.", "Firma."]);
+  assert.deepEqual(textColumnCompletion(tables, "Zakazka.Firma.country.")?.columns, [{ name: "code", path: "Zakazka.Firma.country.code", target: "" }]);
+  const attachment = { root_table: "Zakazka", lists: [{ collection_path: "items[]", table_name: "Tovar", parent_link: "C.Zakazky" }] };
+  const starts = (list: string) => startTables(tables, "shop", attachment, list).map((table) => table.name);
+  assert.deepEqual(starts(""), ["Zakazka"]);
+  assert.deepEqual(starts("items[]"), ["Tovar"]);
+  assert.deepEqual(starts("added[]"), ["Tovar"]);
+  assert.deepEqual(startTables(tables, "shop").map((table) => table.name), ["Zakazka", "Tovar", "Adresar"]);
+  const start = startTables(tables, "shop", attachment);
+  assert.ok(attachableField(tables, "shop", start, "Zakazka.Firma.name"));
+  for (const path of ["Zakazka.Firma", "Tovar.PocetMJ", "poznamka"]) assert.ok(!attachableField(tables, "shop", start, path));
 });
 
 test("unrelated names and invalid linked fields keep the new tables path available", () => {
