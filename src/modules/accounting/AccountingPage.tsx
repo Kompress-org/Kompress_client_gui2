@@ -181,10 +181,14 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   useEffect(() => () => { predecessorSequence.current++; }, []);
   const [predecessorOptions, setPredecessorOptions] = useState<AccountingPeriod[]>([]);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
-  const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
-  const [revaluationRows, setRevaluationRows] = useState<Revaluation[]>([]);
+  const [revaluation, setRevaluation] = useState<{ action: ConfirmAction; attempt: number; preview: string; rows: Revaluation[] }>();
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const closeAction = confirmAction?.kind === "close" && confirmAction.period.profile_name === profile && confirmAction.period.id === selectedPeriodId ? confirmAction : null;
+  const displayed = revaluation?.action === closeAction ? revaluation : undefined;
+  const revaluationPreview = displayed?.preview ?? null;
+  const revaluationRows = displayed?.rows ?? [];
+  const confirmedPreview = displayed?.attempt === previewAttempt ? displayed.preview : null;
   const periodEndPreview = accountingPeriodEnd(Number(periodType), periodStart, periodEnd);
   const periodFormValid = periodEndPreview !== null;
 
@@ -242,21 +246,20 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
 
   useEffect(() => {
     let cancelled = false;
-    setRevaluationPreview(null);
-    setRevaluationRows([]);
-    if (confirmAction?.kind !== "close") { setPreviewLoading(false); return; }
+    if (!closeAction) { setRevaluation(undefined); setPreviewLoading(false); return; }
     setPreviewLoading(true);
     setError("");
-    void accountingApi.listPeriodBalances(confirmAction.period.id, true).then((result) => {
+    void accountingApi.listPeriodBalances(closeAction.period.id, true).then((result) => {
       if (cancelled) return;
       const rows: Revaluation[] = JSON.parse(result.revaluation_preview);
       if (!Array.isArray(rows)) throw new Error("Invalid revaluation preview");
       rows.forEach(revaluationEntries);
-      setRevaluationRows(rows);
-      setRevaluationPreview(result.revaluation_preview);
-    }).catch((cause) => { if (!cancelled) setError(accountingError(cause)); }).finally(() => { if (!cancelled) setPreviewLoading(false); });
+      setRevaluation({ action: closeAction, attempt: previewAttempt, preview: result.revaluation_preview, rows });
+    }).catch((cause) => {
+      if (!cancelled) { setRevaluation(undefined); setError(accountingError(cause)); }
+    }).finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
-  }, [confirmAction, previewAttempt]);
+  }, [closeAction, previewAttempt]);
 
   async function openConfigure() {
     const sequence = ++predecessorSequence.current;
@@ -295,8 +298,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     setBusy(true); setError("");
     try {
       if (confirmAction.kind === "close") {
-        if (revaluationPreview === null) return;
-        await accountingApi.closeAccountingPeriod(confirmAction.period.id, revaluationPreview);
+        if (confirmedPreview === null || previewLoading) return;
+        await accountingApi.closeAccountingPeriod(confirmAction.period.id, confirmedPreview);
         setNotice(t("accounting-period-closed"));
       } else if (confirmAction.kind === "reopen") {
         const { id } = confirmAction.period;
@@ -545,7 +548,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         confirmLabel={confirmation.button}
         destructive={confirmAction?.kind === "approve"}
         busy={busy}
-        disabled={confirmAction?.kind === "close" && revaluationPreview === null}
+        disabled={confirmAction?.kind === "close" && (confirmedPreview === null || previewLoading)}
         onConfirm={() => void performConfirmedAction()}
       >
           {confirmAction?.kind === "close" && (
