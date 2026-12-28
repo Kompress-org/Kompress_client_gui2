@@ -334,7 +334,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
         {way === Way.OnlyPdf && chosen && <PrintInvoice key={recordId} profile={profile} target={{ Record: recordId }} number={chosen.number}
           templates={chosen.templates} year={chosen.source_profile} busy={busy} run={run} openTemplates={openTemplates}
           confirm={() => requestConfirm(onlyPdfConfirmation(chosen))}
-          onRefused={() => { void loadPrepared(); void loadPrinted(); }}
+          onRefused={() => { void loadPrepared(); void loadPrinted(); void reloadDeliveries(); }}
           onIssued={document => {
             void loadPrepared(); void loadPrinted();
             choose("");

@@ -29,7 +29,7 @@ import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/comp
 import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
-import { invoiceTables } from "@/modules/einvoicing/printed/tables";
+import { invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { toast } from "sonner";
 import { uiText } from "@/shared/utils/uiText";
@@ -373,9 +373,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
     const isCurrent = () => !cancelled && session.isCurrent();
     setBusy(true); setError("");
     // Other tables stay available without the invoices.
-    const invoices = session.profileTree.fetch().then(invoiceTables).catch((cause) => {
+    const invoices = session.profileTree.fetch().then(invoiceTables).catch((cause): InvoiceTables => {
       if (isCurrent()) setError(translateError(cause));
-      return { profile: "", names: [] as string[] };
+      return { profile: "", main: [], lists: [] };
     });
     void Promise.all([session.profileDetails(profile).fetch(), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
       if (!isCurrent()) return;
@@ -413,7 +413,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
         linkOnly: parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.Dynamic,
-        issued: candidate.profile_name === issued.profile && issued.names.includes(String(candidate.name)),
+        issued: candidate.profile_name !== issued.profile ? undefined
+          : issued.main.includes(String(candidate.name)) ? "main" as const
+          : issued.lists.includes(String(candidate.name)) ? "list" as const : undefined,
         rowDisplay: candidate.row_display_columns ?? [],
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),

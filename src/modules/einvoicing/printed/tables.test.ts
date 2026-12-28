@@ -15,10 +15,11 @@ test("a year sees the shared invoice tables of every layout, but only with the r
     return { table_name: "einvoices", nodes: [{ repeat_table: "" }, { repeat_table: args.payload.name === "Credit" ? "einvoice_vat" : "einvoice_lines" }] };
   });
   const tree = (modules: string[]) => ({ shared_profile_name: "global", enabled_modules: { global: { module_ids: modules } } });
-  assert.deepEqual(await invoiceTables(tree(["einvoicing"])), { profile: "global", names: ["einvoices", "einvoice_lines", "einvoices", "einvoice_vat"] });
-  assert.deepEqual((await invoiceTables(tree([]))).names, []);
+  assert.deepEqual(await invoiceTables(tree(["einvoicing"])), { profile: "global", main: ["einvoices", "einvoices"], lists: ["einvoice_lines", "einvoice_vat"] });
+  const nothing = { profile: "global", main: [], lists: [] };
+  assert.deepEqual(await invoiceTables(tree([])), nothing);
   refusal = JSON.stringify({ kind: "grpc", code: 7 });
-  assert.deepEqual((await invoiceTables(tree(["einvoicing"]))).names, []);
+  assert.deepEqual(await invoiceTables(tree(["einvoicing"])), nothing);
   refusal = JSON.stringify({ kind: "grpc", code: 14 });
   await assert.rejects(invoiceTables(tree(["einvoicing"])), cause => cause === refusal);
 });

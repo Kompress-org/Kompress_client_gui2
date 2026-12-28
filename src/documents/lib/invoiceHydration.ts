@@ -7,7 +7,8 @@ export type TextSourceTable = {
   // A module's own table. A name can go on through it, but not start there.
   linkOnly?: boolean;
   // A shared table that its module issues documents from, so a name can start there too.
-  issued?: boolean;
+  // The document belongs to a main table, a list only repeats inside it.
+  issued?: "main" | "list";
   rowDisplay?: string[];
   columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string } }>;
 };
@@ -78,6 +79,7 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
       return { kind: "unknown", path };
     }
+    if (table.issued && (table.issued === "list") !== Boolean(scope)) return { kind: "unknown", path };
     const previous = scopes.get(scope);
     if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
     const use = columnBehindLink(tables, relative, table);

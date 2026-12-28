@@ -111,11 +111,11 @@ test("a name goes on after a shown link and through a module table, but does not
 });
 
 test("a year attaches its text to the shared invoice tables, other shared tables stay closed", () => {
-  const shared = (name: string, links: ReturnType<typeof column>[], issued = true) =>
+  const shared = (name: string, links: ReturnType<typeof column>[], issued?: "main" | "list") =>
     ({ profileName: "global", name, issued, columns: [column("Name"), ...links] });
   const tables = [
-    shared("einvoices", [column("Seller", "einvoice_adresar")]), shared("einvoice_lines", [column("Invoice", "einvoices")]),
-    shared("einvoice_line_properties", [column("Line", "einvoice_lines")]), shared("einvoice_adresar", [], false), orders,
+    shared("einvoices", [column("Seller", "einvoice_adresar")], "main"), shared("einvoice_lines", [column("Invoice", "einvoices")], "list"),
+    shared("einvoice_line_properties", [column("Line", "einvoice_lines")], "list"), shared("einvoice_adresar", []), orders,
   ];
   const paths = ["einvoices.Seller.Name", "items[].einvoice_lines.Name", "items[].properties[].einvoice_line_properties.Name"];
   const match = matchTextTemplateTables(paths, "shop", tables);
@@ -127,6 +127,10 @@ test("a year attaches its text to the shared invoice tables, other shared tables
   ] });
   assert.deepEqual(startTables(tables, "shop", attachment, "items[]").map((table) => table.name), ["einvoice_lines"]);
   assert.deepEqual(matchTextTemplateTables(["einvoice_adresar.Name"], "shop", tables), { kind: "unknown", path: "einvoice_adresar.Name" });
+  // A document belongs to the invoice, never to one of its lines.
+  for (const path of ["einvoice_lines.Name", "items[].einvoices.Name"]) {
+    assert.deepEqual(matchTextTemplateTables([path], "shop", tables), { kind: "unknown", path });
+  }
   // The year's own table comes first.
   const own = { profileName: "shop", name: "einvoices", columns: [column("Mine")] };
   assert.equal(matchTextTemplateTables(["einvoices.Mine"], "shop", [...tables, own]).kind, "existing");
