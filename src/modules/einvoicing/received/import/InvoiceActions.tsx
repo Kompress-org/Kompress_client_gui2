@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/button";
 import type { ReceivedDocument } from "../../api";
 import { AnswersSection } from "../../answers/AnswerHistory";
 import { ApproveInvoice } from "../../answers/ApproveInvoice";
-import { isGone, sideOf, type Finding } from "../../answers/model";
+import { isGone, wordsOf, type Finding } from "../../answers/model";
 import { Act, approvalOf, offers } from "../../answers/offers";
 import { isFinished, outcomeText } from "../../answers/outcome";
 import { RejectInvoice } from "../../answers/RejectInvoice";
@@ -23,18 +23,18 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   act: Act | undefined; setAct: (act?: Act) => void;
 }) {
   const [said, setSaid] = useState<{ text: string; tone: "success" | "warning" }>();
-  const side = sideOf(item);
+  const words = wordsOf(item);
   const Dialog = act && dialogs[act];
   const approval = approvalOf(item, answers.view);
   const labels: Record<Act, string> = {
     // Once it is decided so, only the message is left.
-    [Act.Approve]: tr(approval === ProviderApproval.Approved ? "answer-tell" : approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve", { side }),
-    [Act.Reject]: tr(approval === ProviderApproval.Rejected ? "answer-tell" : approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject", { side }),
+    [Act.Approve]: tr(approval === ProviderApproval.Approved ? "answer-tell" : approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve", words),
+    [Act.Reject]: tr(approval === ProviderApproval.Rejected ? "answer-tell" : approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject", words),
   };
   async function find(finding: Finding) {
     setSaid(undefined);
     const outcome = await answers.record(finding);
-    if (outcome) setSaid({ text: outcomeText(outcome, side), tone: isFinished(outcome) ? "success" : "warning" });
+    if (outcome) setSaid({ text: outcomeText(outcome, words), tone: isFinished(outcome) ? "success" : "warning" });
   }
   return <section className="grid min-w-0 gap-3">
     <div className="flex min-w-0 flex-wrap items-center gap-2">

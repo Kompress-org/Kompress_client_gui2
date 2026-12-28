@@ -94,8 +94,14 @@ received-import-write = Beírás a táblákba
 received-import-write-again = Még semmi sem került beírásra. Olvassa el a figyelmeztetést, majd válassza újra a Beírás a táblákba gombot.
 received-import-way = A beírás módja
 received-import-not-approved = Ez a számla még nincs jóváhagyva. Ettől még beírhatja a tábláiba.
-received-import-approve-too = A számla jóváhagyása is
-received-import-approve-verified = Az új számlát ellenőriztem, a számla jóváhagyása is
+received-import-approve-too = { $kind ->
+    [credit] A jóváíró számla jóváhagyása is
+   *[invoice] A számla jóváhagyása is
+    }
+received-import-approve-verified = { $kind ->
+    [credit] Az új bankszámlát ellenőriztem, a jóváíró számla jóváhagyása is
+   *[invoice] Az új bankszámlát ellenőriztem, a számla jóváhagyása is
+    }
 received-import-not-compared = a bankszámla még nincs összehasonlítva
 received-import-compare-failed = A bankszámlát nem sikerült összehasonlítani a szállító korábbi számláival.
 received-import-writing = A számla beírása a tábláiba még tart. Ha most kilép, jóváhagyás nélkül maradhat.

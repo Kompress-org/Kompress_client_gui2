@@ -1,8 +1,8 @@
 received-read-broken = Originál této faktury nelze přečíst. Je poškozený nebo to není elektronická faktura.
 received-read-invoice = Faktura
-received-read-credit-note = Opravný daňový doklad
+received-read-credit-note = Dobropis
 received-read-self-billing = Faktura vystavená odběratelem
-received-read-self-credit = Opravný daňový doklad vystavený odběratelem
+received-read-self-credit = Dobropis vystavený odběratelem
 received-read-self-debit = Vrubopis vystavený odběratelem
 received-read-debit-note = Vrubopis
 received-read-corrected = Opravná faktura
@@ -94,8 +94,14 @@ received-import-write = Zapsat do tabulek
 received-import-write-again = Zatím se nic nezapsalo. Přečtěte si upozornění a znovu zvolte Zapsat do tabulek.
 received-import-way = Způsob zápisu
 received-import-not-approved = Tato faktura ještě není schválená. Do tabulek ji můžete zapsat i tak.
-received-import-approve-too = Zároveň schválit fakturu
-received-import-approve-verified = Nový účet je ověřený, zároveň schválit fakturu
+received-import-approve-too = { $kind ->
+    [credit] Zároveň schválit dobropis
+   *[invoice] Zároveň schválit fakturu
+    }
+received-import-approve-verified = { $kind ->
+    [credit] Nový účet je ověřený, zároveň schválit dobropis
+   *[invoice] Nový účet je ověřený, zároveň schválit fakturu
+    }
 received-import-not-compared = účet ještě není porovnaný
 received-import-compare-failed = Účet se nepodařilo porovnat s dřívějšími fakturami tohoto dodavatele.
 received-import-writing = Faktura se ještě zapisuje do vašich tabulek. Pokud teď odejdete, může zůstat neschválená.

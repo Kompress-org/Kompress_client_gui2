@@ -48,6 +48,7 @@ answer-iban-help = Call the supplier on a number you already know, not the one o
 answer-iban-list = Open the list of accounts
 answer-iban-verified = I have verified the new account
 answer-iban-note = New account verified: { $iban }
+answer-iban-seen = The supplier may also read that you have verified the new account.
 
 answer-reject-title = { $kind ->
     [credit] Reject credit note { $number }
@@ -74,15 +75,24 @@ answer-reject-silent = { $side ->
     }
 answer-reject-accepted = { $side ->
     [customer] You already told the customer that you accept it. Contact them directly.
-   *[supplier] You already told the supplier that you accept it. Contact them directly.
+   *[supplier] { $kind ->
+        [credit] You already told the supplier that you accept it. Contact them directly.
+       *[invoice] You already told the supplier that you accept it. Contact them directly.
+    }
     }
 
 answer-missing-reason = Choose a reason first.
 answer-missing-message = Write the explanation first.
 answer-missing-verified = Verify the new account first.
 
-answer-decision-approved = Approved.
-answer-decision-rejected = Rejected.
+answer-decision-approved = { $kind ->
+    [credit] Approved.
+   *[invoice] Approved.
+    }
+answer-decision-rejected = { $kind ->
+    [credit] Rejected.
+   *[invoice] Rejected.
+    }
 answer-end-untold = { $side ->
     [customer] The customer was not told.
    *[supplier] The supplier was not told.
@@ -101,8 +111,8 @@ answer-end-unsupported = { $side ->
    *[supplier] This supplier cannot receive answers through Peppol, so they do not know yet. Contact them another way.
     }
 answer-end-not-peppol = { $side ->
-    [customer] This invoice did not arrive through Peppol. Contact the customer another way.
-   *[supplier] This invoice did not arrive through Peppol. Contact the supplier another way.
+    [customer] This document did not arrive through Peppol. Contact the customer another way.
+   *[supplier] This document did not arrive through Peppol. Contact the supplier another way.
     }
 answer-end-not-sent = The message was not sent.
 answer-end-unknown = It is not known whether the message went out. Check it on iPoštár’s website.
@@ -122,8 +132,14 @@ answer-statement-rejected = { $kind ->
    *[invoice] We reject invoice { $number }.
     }
 
-answer-change-approved = Change to approved
-answer-change-rejected = Change to rejected
+answer-change-approved = { $kind ->
+    [credit] Change to approved
+   *[invoice] Change to approved
+    }
+answer-change-rejected = { $kind ->
+    [credit] Change to rejected
+   *[invoice] Change to rejected
+    }
 answer-section = { $side ->
     [customer] Answers to the customer
    *[supplier] Answers to the supplier

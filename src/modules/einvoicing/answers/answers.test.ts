@@ -106,7 +106,8 @@ test("without an approval at the account accepting is a message too, and a chang
   const plain = prepareApproval(inbox, undefined, { account: null, details: null }, { tell: false, verified: false });
   assert.ok(plain.told && !plain.decides && !plain.missing);
   assert.deepEqual(plain.request, { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: true, approvalNote: "" });
-  assert.equal(prepareApproval(inbox, undefined, { account, details: null }, { verified: false }).missing, tr("answer-missing-verified"));
+  const changed = prepareApproval(inbox, undefined, { account, details: null }, { verified: false });
+  assert.deepEqual([changed.missing, changed.seen], [tr("answer-missing-verified"), false]);
 });
 
 test("what iPoštár does not have any more is decided with us and says so", () => {
@@ -164,6 +165,7 @@ test("approving tells nobody by itself and a changed account needs its tick", ()
   assert.equal(prepareApproval(receipt(), answers(), changed, input).missing, tr("answer-missing-verified"));
   const verified = prepareApproval(receipt(), answers(), changed, { ...input, verified: true });
   assert.equal(verified.missing, undefined);
+  assert.ok(!verified.seen && prepareApproval(receipt(), answers(), changed, { tell: true, verified: true }).seen, "the supplier may read it too");
   assert.equal(verified.request.approvalNote, "New account verified: SK3112000000198742637541");
   assert.equal(approvalNote(null), "");
   const paper = prepareApproval(receipt({ sender_participant_id: "" }), answers(), asks, { ...input, tell: true });
@@ -285,4 +287,28 @@ test("the two dialogs hold only what the decision needs", t => {
   const reject = renderToStaticMarkup(createElement(RejectInvoice, props));
   assert.deepEqual([reject.match(/<textarea/g)!.length, reject.match(/role="combobox"/g)!.length], [1, 1]);
   assert.ok(copy!.startsWith("We reject invoice INV-4."));
+});
+
+/** The texts of the dialogs and of the page as one person reads them. */
+function reader(locale: string) {
+  const bundle = new FluentBundle(locale, { useIsolating: false });
+  for (const path of [`./locales/${locale}.ftl`, `../received/import/locales/${locale}.ftl`]) bundle.addResource(new FluentResource(readFileSync(new URL(path, import.meta.url), "utf8")));
+  return (key: string, kind: string) => bundle.formatPattern(bundle.getMessage(key)!.value!, { kind, side: "supplier", iban: "SK31" });
+}
+
+test("in Hungarian a bank account is never called only “számla”, which is also an invoice", () => {
+  const say = reader("hu");
+  for (const key of ["answer-iban-changed", "answer-iban-verified", "answer-missing-verified", "answer-iban-note", "answer-iban-not-ours", "answer-iban-list", "answer-iban-help", "answer-iban-seen",
+    "received-import-approve-verified", "received-import-not-compared", "received-import-compare-failed"]) for (const kind of ["invoice", "credit"]) assert.match(say(key, kind), /bankszámlá|bankszámla/i, key);
+});
+
+test("a credit note is not spoken of as an invoice", () => {
+  const say = reader("sk");
+  for (const [key, invoice, credit] of [["answer-decision-approved", "Schválená.", "Schválený."], ["answer-decision-rejected", "Odmietnutá.", "Odmietnutý."],
+    ["answer-change-approved", "Zmeniť na schválenú", "Zmeniť na schválený"], ["answer-change-rejected", "Zmeniť na odmietnutú", "Zmeniť na odmietnutý"],
+    ["answer-reject-accepted", "Dodávateľovi ste už oznámili, že ju prijímate. Kontaktujte ho priamo.", "Dodávateľovi ste už oznámili, že ho prijímate. Kontaktujte ho priamo."],
+    ["received-import-approve-too", "Zároveň schváliť faktúru", "Zároveň schváliť dobropis"], ["received-import-approve-verified", "Nový účet je overený, zároveň schváliť faktúru", "Nový účet je overený, zároveň schváliť dobropis"]]) {
+    assert.deepEqual([say(key, "invoice"), say(key, "credit")], [invoice, credit], key);
+  }
+  assert.doesNotMatch(say("answer-end-not-peppol", "credit"), /faktúra/i);
 });

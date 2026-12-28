@@ -94,8 +94,14 @@ received-import-write = Zapísať do tabuliek
 received-import-write-again = Zatiaľ sa nič nezapísalo. Prečítajte si upozornenie a znova vyberte Zapísať do tabuliek.
 received-import-way = Spôsob zápisu
 received-import-not-approved = Táto faktúra ešte nie je schválená. Do tabuliek ju môžete zapísať aj tak.
-received-import-approve-too = Zároveň schváliť faktúru
-received-import-approve-verified = Nový účet je overený, zároveň schváliť faktúru
+received-import-approve-too = { $kind ->
+    [credit] Zároveň schváliť dobropis
+   *[invoice] Zároveň schváliť faktúru
+    }
+received-import-approve-verified = { $kind ->
+    [credit] Nový účet je overený, zároveň schváliť dobropis
+   *[invoice] Nový účet je overený, zároveň schváliť faktúru
+    }
 received-import-not-compared = účet ešte nie je porovnaný
 received-import-compare-failed = Účet sa nepodarilo porovnať so skoršími faktúrami tohto dodávateľa.
 received-import-writing = Faktúra sa ešte zapisuje do vašich tabuliek. Ak teraz odídete, môže zostať neschválená.

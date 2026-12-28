@@ -8,7 +8,7 @@ received-view-approve = Na schválenie
 received-view-rejected = Odmietnuté
 received-view-problem = Problémy
 received-view-all = Všetky
-received-only-new-missing = Chýbajú iba nové faktúry. Všetko, čo už prišlo, je tu aj so súbormi.
+received-only-new-missing = Chýbajú iba nové faktúry. Všetko, čo už prišlo, je tu. PDF, ktoré ešte nie je uložené, príde neskôr.
 received-shown = Zobrazené { $shown } z { $total }
 
 received-empty-match = Tomuto filtru nič nezodpovedá.

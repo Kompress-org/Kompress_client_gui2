@@ -94,8 +94,14 @@ received-import-write = Write to tables
 received-import-write-again = Nothing was written yet. Read the warning and choose Write to tables again.
 received-import-way = Way of writing
 received-import-not-approved = This invoice is not approved yet. You can write it into your tables anyway.
-received-import-approve-too = Approve the invoice too
-received-import-approve-verified = I have verified the new account, approve the invoice too
+received-import-approve-too = { $kind ->
+    [credit] Approve the credit note too
+   *[invoice] Approve the invoice too
+    }
+received-import-approve-verified = { $kind ->
+    [credit] I have verified the new account, approve the credit note too
+   *[invoice] I have verified the new account, approve the invoice too
+    }
 received-import-not-compared = the account has not been compared yet
 received-import-compare-failed = The account could not be compared with earlier invoices from this supplier.
 received-import-writing = The invoice is still being written into your tables. If you leave now, it may stay unapproved.

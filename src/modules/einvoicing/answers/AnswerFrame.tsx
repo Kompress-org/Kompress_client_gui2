@@ -7,12 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/shared/ui/label";
 import { Textarea } from "@/shared/ui/textarea";
 import { cn } from "@/shared/utils/utils";
-import { ReceivedKind, type ReceivedDocument } from "../api";
+import type { ReceivedDocument } from "../api";
 import { ProviderEnvironment } from "../postman/model";
 import { FindingPanel } from "./AnswerHistory";
 import { Work } from "./exchange";
 import { ChangedAccount, CopyButton, InvoiceFacts } from "./InvoiceFacts";
-import { Delivery, noteLimit, notices, openEntry, sideOf, stoppedBefore, View, type Submission } from "./model";
+import { Delivery, noteLimit, notices, openEntry, stoppedBefore, View, wordsOf, type Submission } from "./model";
 import { isCurrent, permits } from "./offers";
 import { End, isFinished, needsContact, outcomeOf, outcomeText, type Outcome } from "./outcome";
 import { isChecking, type AnswersOf } from "./useAnswers";
@@ -24,8 +24,7 @@ export type AnswerDialogProps = {
   done: (text: string) => void; onClose: () => void;
 };
 
-export const titleArgs = (item: ReceivedDocument) =>
-  ({ number: item.document_id || tr("postman-no-number"), kind: item.kind === ReceivedKind.CreditNote ? "credit" : "invoice" });
+export const titleArgs = (item: ReceivedDocument) => ({ ...wordsOf(item), number: item.document_id || tr("postman-no-number") });
 
 /** Sends what the person confirmed and keeps how it ended until the next try. */
 function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "answers" | "done">) {
@@ -33,7 +32,7 @@ function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "a
   async function run(work: Promise<Outcome | undefined>) {
     setOutcome(undefined);
     const result = await work;
-    if (result && isFinished(result)) done(outcomeText(result, sideOf(item)));
+    if (result && isFinished(result)) done(outcomeText(result, wordsOf(item)));
     else setOutcome(result);
   }
   return { outcome, setOutcome, run, busy: answers.work === Work.Sending };
@@ -65,7 +64,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   const { profile, item, answers, facts, done, onClose } = props;
   const { view, work, error, current, read, send, record } = answers;
   const { outcome, setOutcome, run, busy } = useConfirm(props);
-  const side = sideOf(item);
+  const words = wordsOf(item);
   const checking = isChecking(answers) || !!waiting;
   const contact = outcome && needsContact(outcome);
   const open = view && openEntry(view);
@@ -86,7 +85,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
     if (!uncertain || !now || stoppedBefore(now)) return;
     // The decision may have gone through after all.
     const found = view && outcomeOf(view, now, request);
-    if (found && isFinished(found)) done(outcomeText(found, side));
+    if (found && isFinished(found)) done(outcomeText(found, words));
     else setOutcome(found);
   }
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
@@ -98,7 +97,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
         <DialogTitle className="leading-snug"><bdi>{title}</bdi></DialogTitle>
         <DialogDescription>{help}</DialogDescription>
       </DialogHeader>
-      {test && <FeedbackAlert tone="warning">{tr("answer-test", { side })}</FeedbackAlert>}
+      {test && <FeedbackAlert tone="warning">{tr("answer-test", words)}</FeedbackAlert>}
       <InvoiceFacts profile={profile} item={item} account={facts.account}>
         {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
       </InvoiceFacts>
@@ -109,7 +108,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
           {error && <ErrorAlert>{error}</ErrorAlert>}
           {facts.error && facts.error !== error && <ErrorAlert>{facts.error}</ErrorAlert>}
           {!work && stopped ? <Stopped answers={answers} />
-            : outcome && <FeedbackAlert tone="warning">{outcomeText(outcome, side)}</FeedbackAlert>}
+            : outcome && <FeedbackAlert tone="warning">{outcomeText(outcome, words)}</FeedbackAlert>}
           {view && unknown && <fieldset disabled={!!work} className="min-w-0 rounded-md border p-3">
             <FindingPanel view={view} record={finding => run(record(finding))} /></fieldset>}
         </div>
@@ -143,7 +142,7 @@ function Handover({ outcome, copy, item, facts }: AnswerDialogProps & { outcome:
   const doubtful = !!facts.account || item.warnings.some(({ kind }) => kind?.ProviderWarning?.code === Code.SenderMismatch || kind?.ProviderWarning?.code === Code.IbanChanged);
   const contact = facts.details?.contact ?? [];
   return <div className="grid min-w-0 gap-3" aria-live="polite">
-    <FeedbackAlert tone="warning">{outcomeText(outcome, sideOf(item))}</FeedbackAlert>
+    <FeedbackAlert tone="warning">{outcomeText(outcome, wordsOf(item))}</FeedbackAlert>
     {copy && <><Quote label={tr("answer-finished")}>{copy}</Quote><CopyButton text={copy} label="answer-copy" /></>}
     {doubtful ? <p className="font-medium">{tr("answer-contact-known")}</p>
       : contact.length > 0 && <div><p className="text-muted-foreground">{tr("answer-contact")}</p>

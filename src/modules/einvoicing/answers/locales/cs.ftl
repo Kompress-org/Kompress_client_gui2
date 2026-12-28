@@ -48,6 +48,7 @@ answer-iban-help = Zavolejte dodavateli na číslo, které už znáte, ne na č�
 answer-iban-list = Otevřít seznam účtů
 answer-iban-verified = Nový účet je ověřený
 answer-iban-note = Nový účet ověřen: { $iban }
+answer-iban-seen = Dodavatel si může přečíst i to, že jste nový účet ověřili.
 
 answer-reject-title = { $kind ->
     [credit] Odmítnout dobropis { $number }
@@ -74,15 +75,24 @@ answer-reject-silent = { $side ->
     }
 answer-reject-accepted = { $side ->
     [customer] Odběrateli jste už oznámili, že ji přijímáte. Kontaktujte ho přímo.
-   *[supplier] Dodavateli jste už oznámili, že ji přijímáte. Kontaktujte ho přímo.
+   *[supplier] { $kind ->
+        [credit] Dodavateli jste už oznámili, že ho přijímáte. Kontaktujte ho přímo.
+       *[invoice] Dodavateli jste už oznámili, že ji přijímáte. Kontaktujte ho přímo.
+    }
     }
 
 answer-missing-reason = Nejdřív vyberte důvod.
 answer-missing-message = Nejdřív napište vysvětlení.
 answer-missing-verified = Nejdřív ověřte nový účet.
 
-answer-decision-approved = Schválena.
-answer-decision-rejected = Odmítnuta.
+answer-decision-approved = { $kind ->
+    [credit] Schválen.
+   *[invoice] Schválena.
+    }
+answer-decision-rejected = { $kind ->
+    [credit] Odmítnut.
+   *[invoice] Odmítnuta.
+    }
 answer-end-untold = { $side ->
     [customer] Odběrateli se nic neodeslalo.
    *[supplier] Dodavateli se nic neodeslalo.
@@ -101,8 +111,8 @@ answer-end-unsupported = { $side ->
    *[supplier] Tento dodavatel nemůže přijímat odpovědi přes Peppol, proto o tom ještě neví. Kontaktujte ho jinak.
     }
 answer-end-not-peppol = { $side ->
-    [customer] Tato faktura nepřišla přes Peppol. Kontaktujte odběratele jinak.
-   *[supplier] Tato faktura nepřišla přes Peppol. Kontaktujte dodavatele jinak.
+    [customer] Tento doklad nepřišel přes Peppol. Kontaktujte odběratele jinak.
+   *[supplier] Tento doklad nepřišel přes Peppol. Kontaktujte dodavatele jinak.
     }
 answer-end-not-sent = Zpráva se neodeslala.
 answer-end-unknown = Není známo, zda se zpráva odeslala. Ověřte to na webu služby iPoštár.
@@ -122,8 +132,14 @@ answer-statement-rejected = { $kind ->
    *[invoice] Odmítáme fakturu { $number }.
     }
 
-answer-change-approved = Změnit na schválenou
-answer-change-rejected = Změnit na odmítnutou
+answer-change-approved = { $kind ->
+    [credit] Změnit na schválený
+   *[invoice] Změnit na schválenou
+    }
+answer-change-rejected = { $kind ->
+    [credit] Změnit na odmítnutý
+   *[invoice] Změnit na odmítnutou
+    }
 answer-section = { $side ->
     [customer] Odpovědi odběrateli
    *[supplier] Odpovědi dodavateli

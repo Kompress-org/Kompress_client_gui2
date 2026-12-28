@@ -6,7 +6,7 @@ import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import { Button } from "@/shared/ui/button";
 import { approvalNote } from "../../answers/decisions";
 import { Tick } from "../../answers/InvoiceFacts";
-import { sideOf } from "../../answers/model";
+import { wordsOf } from "../../answers/model";
 import { End, outcomeText } from "../../answers/outcome";
 import type { AnswersOf } from "../../answers/useAnswers";
 import type { InvoiceFacts } from "../../answers/useInvoiceFacts";
@@ -61,7 +61,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
       else setEnded({ kind: "held" });
     },
     tick: offered ? <Tick checked={ticked} disabled={!facts.settled || saving} onChange={ticked => setTick({ doubt, ticked })} className="font-medium">
-      {tr(doubt === Doubt.Account ? "received-import-approve-verified" : "received-import-approve-too")}
+      {tr(doubt === Doubt.Account ? "received-import-approve-verified" : "received-import-approve-too", wordsOf(item))}
       {!facts.settled && <span className="font-normal"> · {tr("received-import-not-compared")}</span>}
     </Tick> : undefined,
     result: ended && <Result ended={ended} item={item} again={again} open={open} />,
@@ -70,7 +70,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
 
 export function Result({ ended, item, again, open }: { ended: Ended; item: ReceivedDocument; again: () => void; open: () => void }): ReactNode {
   if (ended.kind === "running") return <LoadingStatus label={tr("received-import-approving")} />;
-  if (ended.kind === "approved") return <FeedbackAlert tone="success">{outcomeText({ end: End.Untold, decision: ProviderApproval.Approved }, sideOf(item))}</FeedbackAlert>;
+  if (ended.kind === "approved") return <FeedbackAlert tone="success">{outcomeText({ end: End.Untold, decision: ProviderApproval.Approved }, wordsOf(item))}</FeedbackAlert>;
   const held = ended.kind === "held";
   // Somebody approved it in its dialog meanwhile.
   if (item.provider_approval === ProviderApproval.Approved) return null;

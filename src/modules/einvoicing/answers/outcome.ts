@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, Finding, openEntry, results, Status, stoppedBefore, View, wentOut, type Answers, type Entry, type Side, type Submission } from "./model";
+import { Delivery, Finding, openEntry, results, Status, stoppedBefore, View, wentOut, type Answers, type Entry, type Submission, type Words } from "./model";
 
 /** How a confirmed decision or message ended. */
 export const End = {
@@ -82,11 +82,11 @@ const texts: Record<End, string> = {
 const explained: Delivery[] = [Delivery.Unavailable, Delivery.Invalid, Delivery.BadRequest, Delivery.RateLimited];
 const refused: Delivery[] = [Delivery.Forbidden, Delivery.Unauthorized, Delivery.NotFound];
 
-export function outcomeText({ end, decision, entry }: Outcome, side: Side) {
+export function outcomeText({ end, decision, entry }: Outcome, words: Words) {
   const reason = end === End.NotSent && entry && !entry.resolution ? entry.delivery : undefined;
   const parts = [
-    decision ? tr(decisions[decision]!) : "",
-    reason && explained.includes(reason) ? tr(results[reason]) : tr(texts[end], { side }),
+    decision ? tr(decisions[decision]!, words) : "",
+    reason && explained.includes(reason) ? tr(results[reason]) : tr(texts[end], words),
     reason && refused.includes(reason) ? tr(results[reason]) : "",
   ];
   return parts.filter(Boolean).join(" ");

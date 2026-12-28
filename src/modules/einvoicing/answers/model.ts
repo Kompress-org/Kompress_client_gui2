@@ -178,4 +178,7 @@ export function rejected(view: Answers) {
 /** On a self-billed document we are the supplier. */
 export type Side = "supplier" | "customer";
 export const sideOf = ({ kind }: Pick<ReceivedDocument, "kind">): Side => kind === ReceivedKind.SelfBilling ? "customer" : "supplier";
+/** What a text needs to speak of the document and of the other company. */
+export type Words = { side: Side; kind: "invoice" | "credit" };
+export const wordsOf = (item: Pick<ReceivedDocument, "kind">): Words => ({ side: sideOf(item), kind: item.kind === ReceivedKind.CreditNote ? "credit" : "invoice" });
 export const noteLimit = 300;

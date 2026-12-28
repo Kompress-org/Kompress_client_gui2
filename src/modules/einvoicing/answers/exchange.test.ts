@@ -18,6 +18,7 @@ const answers = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answe
   decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 const target = { profile_name: "global", channel: "One", id: "7" };
+const words = { side: "supplier", kind: "invoice" } as const;
 const quiet = submission(true, Status.Accepted, false, "", null, "");
 const loud = submission(true, Status.Accepted, true, "", null, "");
 const rejection = submission(true, Status.Rejected, true, "", 7, "Too much");
@@ -50,7 +51,7 @@ test("a decision without a message is saved and says that nobody was told", asyn
   const { asked, outcome, updates, state } = await confirm([answers(1)], [answers(2)]);
   assert.deepEqual(asked, ["read", "send"]);
   assert.deepEqual(outcome, { end: End.Untold, decision: 2 });
-  assert.equal(outcomeText(outcome!, "supplier"), "Approved. The supplier was not told.");
+  assert.equal(outcomeText(outcome!, words), "Approved. The supplier was not told.");
   assert.ok(isFinished(outcome!) && updates.length === 2 && !state.work && !state.error);
 });
 
@@ -64,18 +65,18 @@ test("every end of a message keeps the saved decision apart from it", () => {
     [Delivery.Sandbox, "Rejected. Test only, nothing went to the supplier.", true, false],
     [Delivery.Queued, "Rejected. The message is waiting at iPoštár and will be sent by itself.", true, false],
     [Delivery.NotSupported, "Rejected. This supplier cannot receive answers through Peppol, so they do not know yet. Contact them another way.", false, true],
-    [Delivery.NotPeppol, "Rejected. This invoice did not arrive through Peppol. Contact the supplier another way.", false, true],
+    [Delivery.NotPeppol, "Rejected. This document did not arrive through Peppol. Contact the supplier another way.", false, true],
     [Delivery.Failed, "Rejected. The message was not sent.", false, false],
     [Delivery.Invalid, "Rejected. Not sent. The answer did not pass Peppol validation.", false, false],
     [Delivery.Unknown, "Rejected. It is not known whether the message went out. Check it on iPoštár’s website.", false, false],
   ];
   for (const [delivery, text, finished, contact] of texts) {
     const outcome = end(delivery);
-    assert.deepEqual([outcomeText(outcome, "supplier"), isFinished(outcome), needsContact(outcome)], [text, finished, contact]);
+    assert.deepEqual([outcomeText(outcome, words), isFinished(outcome), needsContact(outcome)], [text, finished, contact]);
   }
-  assert.equal(outcomeText(end(Delivery.Forbidden), "supplier"), `Rejected. The message was not sent. ${tr("postman-answer-forbidden")}`);
+  assert.equal(outcomeText(end(Delivery.Forbidden), words), `Rejected. The message was not sent. ${tr("postman-answer-forbidden")}`);
   // A question decides nothing.
-  assert.equal(outcomeText(end(Delivery.Sent, question, answers(1)), "customer"), "The customer has been told.");
+  assert.equal(outcomeText(end(Delivery.Sent, question, answers(1)), { ...words, side: "customer" }), "The customer has been told.");
   // The answer listed by the postman is not the one that was just sent.
   assert.equal(outcomeOf(before, answers(1, { history: [entry(Status.Rejected, Delivery.Sent, { from_postman: true })] }), rejection), undefined);
 });
@@ -99,7 +100,7 @@ test("a postman that can not be asked first changes nothing and keeps the reques
   const { asked, outcome, state } = await confirm([answers(1)], [answers(1, { state: View.Offline, allowed: [], can_decide: false, problem })], rejection);
   assert.deepEqual(asked, ["read", "send"]);
   assert.deepEqual([outcome!.end, isFinished(outcome!)], [End.Stopped, false]);
-  assert.equal(outcomeText(outcome!, "supplier"), "The postman cannot be reached. Nothing was saved or sent.");
+  assert.equal(outcomeText(outcome!, words), "The postman cannot be reached. Nothing was saved or sent.");
   assert.equal(state.view!.problem, problem);
 });
 
@@ -113,7 +114,7 @@ test("a decision about a document iPoštár does not have any more is saved, a m
   }
   const told = await confirm([answers(1)], [gone(1, { answer: rejection.answer })], rejection);
   assert.deepEqual([told.outcome!.end, told.outcome!.decision], [End.NotSent, 0]);
-  assert.equal(outcomeText(told.outcome!, "supplier"), `The message was not sent. ${tr("postman-answer-missing")}`);
+  assert.equal(outcomeText(told.outcome!, words), `The message was not sent. ${tr("postman-answer-missing")}`);
   // Without the right it stays an invoice that can not be decided.
   assert.equal((await confirm([answers(1)], [answers(1, { state: View.NotFound, allowed: [], can_decide: false })])).outcome!.end, End.Stopped);
 });
@@ -191,7 +192,7 @@ test("what a person found on the postman’s website closes the open message", a
     return exchange.record(finding);
   };
   const sent = await found(Finding.Sent, Delivery.Sent);
-  assert.equal(outcomeText(sent!, "supplier"), "Rejected. The supplier has been told.");
+  assert.equal(outcomeText(sent!, words), "Rejected. The supplier has been told.");
   const missing = await found(Finding.NotSent, Delivery.NotSent);
-  assert.equal(outcomeText(missing!, "supplier"), "Rejected. The message was not sent.");
+  assert.equal(outcomeText(missing!, words), "Rejected. The message was not sent.");
 });

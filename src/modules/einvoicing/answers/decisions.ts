@@ -2,7 +2,7 @@ import { translate as tr } from "@/i18n";
 import type { ReceivedDocument } from "../api";
 import type { AccountChange } from "./accounts";
 import {
-  codeOf, Delivery, DoubtfulIban, isGone, openEntry, Reason, requestText, sentences, Status, subjectText, submission, wentOut, type Answers, type Side, type Subject, type Submission,
+  codeOf, Delivery, DoubtfulIban, isGone, openEntry, Reason, requestText, sentences, Status, subjectText, submission, wentOut, type Answers, type Subject, type Submission, type Words,
 } from "./model";
 import { cameThroughPeppol, isCurrent, maySend, savesDecision } from "./offers";
 import type { Details } from "./useInvoiceFacts";
@@ -19,13 +19,16 @@ export type Approving = { tell?: boolean; verified: boolean };
  * there is. A changed account needs its tick.
  */
 export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, { account, details }: { account: AccountChange | null; details: Details | null },
-  { tell, verified }: Approving): Prepared & { silence: Silence; decides: boolean; canTell: boolean; told: boolean } {
+  { tell, verified }: Approving): Prepared & { silence: Silence; decides: boolean; canTell: boolean; told: boolean; seen: boolean } {
   const silence = silenceOf(item, view, Status.Accepted);
   const canTell = !silence && maySend(item, view, Status.Accepted);
   const decides = savesDecision(item, view);
   const told = !decides || (canTell && (tell ?? !!details?.asksResponse));
   return {
-    silence, decides, canTell, told, request: submission(decides, Status.Accepted, told, approvalNote(account), null, ""),
+    silence, decides, canTell, told,
+    // iPoštár may pass the note about the checked account on together with the message.
+    seen: told && decides && !!account,
+    request: submission(decides, Status.Accepted, told, approvalNote(account), null, ""),
     missing: account && !verified ? tr("answer-missing-verified") : undefined,
   };
 }
@@ -37,8 +40,8 @@ const silenceTexts = {
   [Silence.AlreadyAccepted]: "answer-reject-accepted", [Silence.NotPeppol]: "answer-end-not-peppol", [Silence.AlreadyAnswered]: "answer-only-decision",
   [Silence.Gone]: "answer-gone",
 };
-export function silenceText(silence: Exclude<Silence, "">, decides: boolean, args: { side: Side; kind: string }) {
-  return tr(!decides && silence === Silence.AlreadyAnswered ? "answer-nothing-left" : silenceTexts[silence], args);
+export function silenceText(silence: Exclude<Silence, "">, decides: boolean, words: Words) {
+  return tr(!decides && silence === Silence.AlreadyAnswered ? "answer-nothing-left" : silenceTexts[silence], words);
 }
 function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: Status): Silence {
   if (isCurrent(view) && isGone(view)) return Silence.Gone;

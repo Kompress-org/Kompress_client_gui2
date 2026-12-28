@@ -8,7 +8,7 @@ received-view-approve = To approve
 received-view-rejected = Rejected
 received-view-problem = Problems
 received-view-all = All
-received-only-new-missing = Only new invoices are missing. Everything received so far is here, with its files.
+received-only-new-missing = Only new invoices are missing. Everything received so far is here. A PDF that is not saved yet will come later.
 received-shown = Shown { $shown } of { $total }
 
 received-empty-match = Nothing matches this filter.

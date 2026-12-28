@@ -8,7 +8,7 @@ received-view-approve = Jóváhagyandó
 received-view-rejected = Elutasított
 received-view-problem = Problémás
 received-view-all = Összes
-received-only-new-missing = Csak az új számlák hiányoznak. Minden, ami már megérkezett, itt van a fájlokkal együtt.
+received-only-new-missing = Csak az új számlák hiányoznak. Minden, ami már megérkezett, itt van. A még el nem mentett PDF később érkezik meg.
 received-shown = Megjelenítve { $shown } / { $total }
 
 received-empty-match = Ennek a szűrőnek semmi sem felel meg.

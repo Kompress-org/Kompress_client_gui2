@@ -43,11 +43,12 @@ answer-iban-source = { $number } számla, { $date }
 answer-iban-now = Ezen a számlán
 answer-iban-since = már a(z) { $number } számlán is, { $date }
 answer-iban-none = Nincs IBAN
-answer-iban-not-ours = A saját számláinkban nincs meg a korábbi számla.
-answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító számlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.
-answer-iban-list = A számlák listájának megnyitása
-answer-iban-verified = Az új számlát ellenőriztem
-answer-iban-note = Az új számla ellenőrizve: { $iban }
+answer-iban-not-ours = A saját számláinkban nincs meg a korábbi bankszámla.
+answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító bankszámlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.
+answer-iban-list = A bankszámlák listájának megnyitása
+answer-iban-verified = Az új bankszámlát ellenőriztem
+answer-iban-note = Az új bankszámla ellenőrizve: { $iban }
+answer-iban-seen = A szállító azt is olvashatja, hogy az új bankszámlát ellenőrizte.
 
 answer-reject-title = { $kind ->
     [credit] { $number } jóváíró számla elutasítása
@@ -74,15 +75,24 @@ answer-reject-silent = { $side ->
     }
 answer-reject-accepted = { $side ->
     [customer] A vevővel már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
-   *[supplier] A szállítóval már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
+   *[supplier] { $kind ->
+        [credit] A szállítóval már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
+       *[invoice] A szállítóval már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
+    }
     }
 
 answer-missing-reason = Előbb válasszon indokot.
 answer-missing-message = Előbb írja meg a magyarázatot.
-answer-missing-verified = Előbb ellenőrizze az új számlát.
+answer-missing-verified = Előbb ellenőrizze az új bankszámlát.
 
-answer-decision-approved = Jóváhagyva.
-answer-decision-rejected = Elutasítva.
+answer-decision-approved = { $kind ->
+    [credit] Jóváhagyva.
+   *[invoice] Jóváhagyva.
+    }
+answer-decision-rejected = { $kind ->
+    [credit] Elutasítva.
+   *[invoice] Elutasítva.
+    }
 answer-end-untold = { $side ->
     [customer] A vevő nem kapott értesítést.
    *[supplier] A szállító nem kapott értesítést.
@@ -101,8 +111,8 @@ answer-end-unsupported = { $side ->
    *[supplier] Ez a szállító nem tud választ fogadni a Peppolon keresztül, ezért még nem tud róla. Értesítse más módon.
     }
 answer-end-not-peppol = { $side ->
-    [customer] Ez a számla nem a Peppolon keresztül érkezett. Értesítse a vevőt más módon.
-   *[supplier] Ez a számla nem a Peppolon keresztül érkezett. Értesítse a szállítót más módon.
+    [customer] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a vevőt más módon.
+   *[supplier] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a szállítót más módon.
     }
 answer-end-not-sent = Az üzenet nem ment el.
 answer-end-unknown = Nem ismert, hogy az üzenet elment-e. Ellenőrizze az iPoštár webhelyén.
@@ -122,8 +132,14 @@ answer-statement-rejected = { $kind ->
    *[invoice] A(z) { $number } számlát elutasítjuk.
     }
 
-answer-change-approved = Módosítás jóváhagyottra
-answer-change-rejected = Módosítás elutasítottra
+answer-change-approved = { $kind ->
+    [credit] Módosítás jóváhagyottra
+   *[invoice] Módosítás jóváhagyottra
+    }
+answer-change-rejected = { $kind ->
+    [credit] Módosítás elutasítottra
+   *[invoice] Módosítás elutasítottra
+    }
 answer-section = { $side ->
     [customer] Válaszok a vevőnek
    *[supplier] Válaszok a szállítónak
