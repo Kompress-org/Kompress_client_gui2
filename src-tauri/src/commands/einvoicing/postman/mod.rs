@@ -33,20 +33,23 @@ pub async fn einvoicing_pdf(
         super::DocumentSource::Inbox => Document::InboxId(id),
         super::DocumentSource::Delivery => Document::DeliveryId(id),
     };
+    let preference = api::PdfSource::try_from(preference).map_err(command_error)?;
     let payload = api::GetInvoicePdfRequest {
         profile_name: target.profile_name, channel: target.channel, document: Some(document),
-        source: api::PdfSource::try_from(preference).map_err(command_error)? as i32,
+        source: preference.into(),
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     let file = service.get_invoice_pdf(request).await.map_err(command_error)?.into_inner();
     if file.pdf.len() > 16 * 1024 * 1024 || !file.pdf.starts_with(b"%PDF-")
-        || file.source() == api::PdfSource::Unspecified || file.source != preference
+        || file.source() == api::PdfSource::Unspecified
+        // A kept copy also knows which one it is when any would do.
+        || (preference != api::PdfSource::Auto && file.source() != preference)
     {
         return Err(serde_json::json!({ "i18n_key": "server-postman-pdf-unreadable" }).to_string());
     }
-    // Binary IPC keeps a large file out of JSON. The first byte is the requested PdfSource.
+    // Binary IPC keeps a large file out of JSON. The first byte is its PdfSource.
     let mut buffer = Vec::with_capacity(file.pdf.len() + 1);
     buffer.push(file.source as u8);
     buffer.extend(file.pdf);

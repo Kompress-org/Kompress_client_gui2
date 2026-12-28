@@ -15,7 +15,7 @@ import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker"
 import type { PostmanProblem } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
 import { currentChannel } from "./postman/setup";
-import { einvoicingApi, type Channel, type ReceivedDocument } from "./api";
+import { einvoicingApi, InboxView, type Channel, type ReceivedDocument } from "./api";
 import { ReceivedLine } from "./received/ReceivedLine";
 
 export function ReceivedInbox({ profile, active, channels, filter, onFilter, openPostman }: HistoryFilter & {
@@ -63,7 +63,8 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter, ope
       const rows: ReceivedDocument[] = [];
       let cursor = before;
       do {
-        const page = await einvoicingApi.einvoicingReceived(profile, filter, cursor);
+        const page = await einvoicingApi.einvoicingReceived({ profile_name: profile, channel: filter, before_id: cursor,
+          text: "", received_from: "", received_to: "", view: InboxView.All, review: null });
         if (sequence.current !== request) return;
         if (cursor === "0") setProblem(page.problem ?? stopped);
         rows.push(...page.documents);

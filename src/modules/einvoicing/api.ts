@@ -72,6 +72,21 @@ export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
 export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
 export const OriginalFile = { ...DocumentSource, Evidence: "Evidence", Envelope: "Envelope" } as const;
 export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
+/** As declared in einvoicing.proto. */
+export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3 } as const;
+export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
+export const CopyKind = { Unspecified: 0, Pdf: 1, Envelope: 2 } as const;
+export type CopyKind = typeof CopyKind[keyof typeof CopyKind];
+/** `Waiting` is not copied yet, the server keeps trying. `Unavailable` is not at the postman any more. */
+export const CopyState = { Unspecified: 0, Saved: 1, Waiting: 2, Unavailable: 3 } as const;
+export type CopyState = typeof CopyState[keyof typeof CopyState];
+export const PdfSource = { Auto: 1, Embedded: 2, Generated: 3 } as const;
+export type PdfSource = typeof PdfSource[keyof typeof PdfSource];
+/** `All` also holds what is imported already. `ToImport` needs a `ReviewScope`. */
+export const InboxView = { All: 0, ToImport: 1, ToApprove: 2, Rejected: 3, Problem: 4 } as const;
+export type InboxView = typeof InboxView[keyof typeof InboxView];
+/** The connection of Connect tables that takes received invoices into the person's own tables. */
+export type ReviewScope = { profile: string; connection: string };
 export type ReceivedDocument = {
   supplier_name: string; total: import("@/shared/utils/money").Money | null;
   answer_summary: import("./answers/model").AnswerSummary | null;
@@ -82,11 +97,25 @@ export type ReceivedDocument = {
   record_id: string | null; import_error: string;
   /** The postman has it, but the document itself could not be fetched. `import_error` says why. */
   not_fetched: boolean;
+  kind: ReceivedKind;
+  /** Civil dates from the stored XML. Empty when the document names none. */
+  issue_date: string; due_date: string;
+  /** Where the supplier wants the money, as written in the stored XML. */
+  ibans: string[];
+  /** Our own copies of what the postman can also show. A saved one opens without the postman. */
+  copies: { kind: CopyKind; state: CopyState }[];
   warnings: RecordWarning[];
   unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
-/** One page of received documents; `next_before_id` 0 means there are no older ones. The first page says why nothing arrives. */
-export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string; problem: PostmanProblem | null };
+/** An empty text, date or channel leaves that part of the filter open. The dates are whole days of receipt, both included. */
+export type ReceivedQuery = {
+  profile_name: string; channel: string; before_id: string;
+  text: string; received_from: string; received_to: string; view: InboxView; review: ReviewScope | null;
+};
+/** How many documents each view holds for the same text, dates and channel. `to_import` is known only with a `ReviewScope`. */
+export type InboxCounts = { all: number; to_approve: number; rejected: number; problem: number; to_import: number | null };
+/** One page of received documents; `next_before_id` 0 means there are no older ones. Only the first page has the counts and says why nothing arrives. */
+export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string; problem: PostmanProblem | null; counts: InboxCounts | null };
 export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number; problem: PostmanProblem | null };
 
 export const einvoicingApi = {
@@ -135,10 +164,13 @@ export const einvoicingApi = {
   createDraft: (profileName: string, target: InvoiceTarget, kind: DraftKind, operationId: string) =>
     invoke<{ record_id: string }>("einvoicing_create_draft", { profileName, target, kind, operationId }),
   einvoicingReceive: (profile_name: string, channel: string) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel } }),
-  einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
-    invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
+  einvoicingReceived: (query: ReceivedQuery) => invoke<ReceivedPage>("einvoicing_list_received", { query }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
   originalFile: (source: OriginalFile, target: { profile_name: string; channel: string; id: string }) =>
     invoke<string>("einvoicing_get_received", { source, target }),
+  invoicePdf: async (source: DocumentSource, target: { profile_name: string; channel: string; id: string }, preference: PdfSource = PdfSource.Auto) => {
+    const result = await invoke<ArrayBuffer>("einvoicing_pdf", { source, preference, target });
+    return { source: new Uint8Array(result)[0] as PdfSource, bytes: new Uint8Array(result, 1) };
+  },
 };
