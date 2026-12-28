@@ -303,9 +303,9 @@ describe("login connection recovery", () => {
       await expect($("[role='alert']")).toHaveText(expect.stringContaining("Invalid connection settings"));
       await expect($("p=Loading saved servers…")).not.toBeDisplayed();
       await expect($("button=Detect local server")).toBeEnabled();
-      await expect($("button=Retry")).toBeEnabled();
+      await expect($("button=Refresh")).toBeEnabled();
       const calls = await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.listCalls);
-      await $("button=Retry").click();
+      await $("button=Refresh").click();
       await browser.waitUntil(async () => (await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.listCalls)) > calls);
       await $("button=Repair connection history").click();
       const dialog = $('[role="dialog"]');

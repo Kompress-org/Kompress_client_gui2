@@ -1,7 +1,7 @@
 type LoginInvoke = (command: string, args?: Record<string, unknown>, options?: unknown) => Promise<unknown>;
 type LoginWindow = Window & {
   __TAURI_INTERNALS__: { invoke: LoginInvoke };
-  loginStability: { original: LoginInvoke; release?: () => void };
+  loginStability: { original: LoginInvoke; release?: () => void; connection?: "offline" | "pending"; listError?: boolean };
 };
 
 const submit = '#login-form button[type="submit"]';
@@ -27,12 +27,20 @@ describe("login layout", () => {
         server_id: null, last_connected_at: null, remembered_username: null, managed: false };
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
         if (command === "connect_saved") {
-          if (args?.intent === "startup") {
+          if (target.loginStability.connection === "offline") return { state: "unavailable", connection, message: "Connection refused" };
+          if (args?.intent === "startup" || target.loginStability.connection === "pending") {
             await new Promise<void>(resolve => { target.loginStability.release = resolve; });
             delete target.loginStability.release;
+            delete target.loginStability.connection;
           }
           return { state: "sign_in", connection, session_error: null };
         }
+        if (command === "connections") {
+          if (target.loginStability.listError) throw "Invalid connection settings";
+          return { version: 1, connections: [connection], default_connection: null, startup: "ask" };
+        }
+        if (command === "active_connection") return connection;
+        if (command === "test_saved_connection") return;
         if (command === "security_settings") return { allow_persistent_sign_in: true };
         if (command === "login") throw "Test sign-in rejected";
         return original(command, args, options);
@@ -70,5 +78,35 @@ describe("login layout", () => {
       await expect($('#login-form [role="alert"]')).toBeDisplayed();
       if (retry) expect(await loginGeometry()).toEqual(before);
     }
+  });
+
+  it("refreshes a failed connection in place without clearing credentials", async () => {
+    await $("#login-password").setValue("layout-password");
+    await browser.execute(() => {
+      (window as LoginWindow).loginStability.connection = "offline";
+      window.dispatchEvent(new Event("focus"));
+    });
+    const refresh = $("button=Refresh connection");
+    await refresh.waitForEnabled();
+    await expect($(submit)).toBeDisabled();
+    await browser.execute(() => { (window as LoginWindow).loginStability.connection = "pending"; });
+    await refresh.click();
+    await expect(refresh).toHaveAttribute("aria-busy", "true");
+    await expect(refresh).toBeDisabled();
+    await browser.execute(() => (window as LoginWindow).loginStability.release!());
+    await $(submit).waitForEnabled();
+    await expect(refresh).not.toBeDisplayed();
+    await expect($("#login-identifier")).toHaveValue("layout-user");
+    await expect($("#login-password")).toHaveValue("layout-password");
+  });
+
+  it("refreshes the saved server list after a load error", async () => {
+    await browser.execute(() => { (window as LoginWindow).loginStability.listError = true; });
+    await $("button=Switch server").click();
+    const refresh = $("button=Refresh");
+    await expect(refresh).toHaveAttribute("aria-busy", "false");
+    await browser.execute(() => { (window as LoginWindow).loginStability.listError = false; });
+    await refresh.click();
+    await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("Layout test"));
   });
 });
