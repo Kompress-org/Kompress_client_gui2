@@ -1,0 +1,15 @@
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:b="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <b:ID>DB-27-3</b:ID>
+  <b:IssueDate>2027-04-02</b:IssueDate>
+  <b:CreditNoteTypeCode>381</b:CreditNoteTypeCode>
+  <b:DocumentCurrencyCode>CZK</b:DocumentCurrencyCode>
+  <a:BillingReference><a:InvoiceDocumentReference><b:ID>FA-27-114</b:ID><b:IssueDate>2027-03-01</b:IssueDate></a:InvoiceDocumentReference></a:BillingReference>
+  <a:AccountingSupplierParty><a:Party><a:PartyLegalEntity><b:RegistrationName>Testovací dodavatel</b:RegistrationName></a:PartyLegalEntity></a:Party></a:AccountingSupplierParty>
+  <a:PaymentMeans><b:PaymentMeansCode>30</b:PaymentMeansCode><b:PaymentDueDate>2027-04-16</b:PaymentDueDate></a:PaymentMeans>
+  <a:TaxTotal><b:TaxAmount currencyID="CZK">105.00</b:TaxAmount></a:TaxTotal>
+  <a:LegalMonetaryTotal><b:PayableAmount currencyID="CZK">605.00</b:PayableAmount></a:LegalMonetaryTotal>
+  <a:CreditNoteLine>
+    <b:ID>1</b:ID><b:CreditedQuantity unitCode="HUR">1.5</b:CreditedQuantity><b:LineExtensionAmount currencyID="CZK">500.00</b:LineExtensionAmount>
+    <a:Item><b:Name>Montáž</b:Name></a:Item>
+  </a:CreditNoteLine>
+</CreditNote>
