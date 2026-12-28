@@ -825,11 +825,6 @@ export default function SettingsPage() {
                   <CardTitle className="flex items-center gap-1.5">{t("settings-change-password")}<Hint id="settings-change-password-description" /></CardTitle>
                 </CardHeader>
                 <CardContent className="max-w-md space-y-3">
-                  {pwError && (
-                    <ErrorAlert descriptionClassName="break-words">{pwError}</ErrorAlert>
-                  )}
-                  {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
-                  )}
                   <form onSubmit={submitPassword} className="space-y-3">
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5"><Label htmlFor="settings-current-password">{t("field-current-password")}</Label><Hint id="ui-message-fd84ee69c266" /></div>
@@ -856,9 +851,13 @@ export default function SettingsPage() {
                       />
                     </div>
                     <Button type="submit" className="max-sm:min-h-11 max-sm:w-full" disabled={pwBusy}>
-                      {pwBusy ? t("common-saving") : t("settings-change-password")}
+                      <PendingLabel pending={pwBusy} label={t("settings-change-password")} pendingLabel={t("common-saving")} />
                     </Button>
                   </form>
+                  <div className="min-h-14 space-y-3">
+                    {pwError && <ErrorAlert descriptionClassName="break-words">{pwError}</ErrorAlert>}
+                    {pwOk && <FeedbackAlert tone="success">{pwOk}</FeedbackAlert>}
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
