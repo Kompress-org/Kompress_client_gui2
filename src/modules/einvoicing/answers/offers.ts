@@ -58,10 +58,13 @@ function mayDecide(item: Document, view?: Answers) {
   return !(latest?.delivery === Delivery.Unknown && !latest.from_postman);
 }
 
-/** Our last message says `status`, but it did not get out. A supplier who takes no answers has to hear it another way. */
+/**
+ * Our last message says `status`, but it did not get out. A supplier who takes no answers has to hear it another way. A decision kept
+ * only with us can be told once iPoštár shows the document again.
+ */
 function failedToTell(item: Document, view: Answers | undefined, status: Status) {
   const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman);
-  return last?.answer.status === status && !wentOut(last) && !isKeptHere(last) && last.delivery !== Delivery.NotSupported;
+  return last?.answer.status === status && !wentOut(last) && (!isKeptHere(last) || isCurrent(view)) && last.delivery !== Delivery.NotSupported;
 }
 
 /**

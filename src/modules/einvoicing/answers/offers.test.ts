@@ -64,6 +64,20 @@ test("a decision whose message failed can be told later", () => {
   assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.Failed, { from_postman: true })), true), [Approve]);
 });
 
+test("a decision kept only here can be told once iPoštár shows the document again", () => {
+  const kept = (approval: 2 | 3) => entry(approval === 2 ? Status.Accepted : Status.Rejected, Delivery.NotFound,
+    { saved_decision: { approval, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "" } });
+  assert.deepEqual(offers(document(3, kept(3)), true, view(3, { history: [kept(3)] })), [Reject, Approve]);
+  assert.deepEqual(offers(document(2, kept(2)), true, view(2, { state: View.LimitedHistory, history: [kept(2)] })), [Approve, Reject]);
+  // Until iPoštár was asked, and as long as it does not have the document, nobody can be told.
+  for (const changes of [undefined, { state: View.Offline, allowed: [], can_decide: false }, { state: View.NotFound, allowed: [] }]) {
+    assert.deepEqual(offers(document(3, kept(3)), true, changes && view(3, { ...changes, history: [kept(3)] })), [Approve]);
+  }
+  // The supplier knows it, or only the other decision was kept here.
+  assert.deepEqual(offers(document(3, kept(3)), true, view(3, { allowed: [], history: [entry(Status.Rejected), kept(3)] })), [Approve]);
+  assert.deepEqual(offers(document(3, kept(2)), true, view(3, { history: [kept(2)] })), [Approve]);
+});
+
 test("a document iPoštár does not have any more is decided only here", () => {
   const gone = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}) => view(approval, { state: View.NotFound, allowed: [], can_decide: true, ...changes });
   assert.deepEqual(offers(document(1), true, gone(1)), [Approve, Reject]);
