@@ -14,12 +14,14 @@ type Props = {
   returnFocusRef: RefObject<HTMLButtonElement | null>;
 };
 
+export const fullscreenDialogClassName = "flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-none data-[state=open]:animate-none data-[state=closed]:animate-none max-md:h-[var(--visual-viewport-height,100dvh)] max-md:max-h-[var(--visual-viewport-height,100dvh)]";
+
 export function FullscreenView({ open, onOpenChange, title, description, actions, children, returnFocusRef }: Props) {
   const { t } = useTranslation();
   const descriptionId = useId();
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent showCloseButton={false}
-      className="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-none data-[state=open]:animate-none data-[state=closed]:animate-none max-md:h-[var(--visual-viewport-height,100dvh)] max-md:max-h-[var(--visual-viewport-height,100dvh)]"
+      className={fullscreenDialogClassName}
       aria-describedby={description ? descriptionId : undefined}
       onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}>
       <header className="flex max-h-[35dvh] shrink-0 flex-wrap items-start gap-3 overflow-auto border-b px-4 py-3 max-sm:gap-2 max-sm:px-3 max-sm:py-2">
