@@ -71,7 +71,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
 
 type Column = {
   enum_posting?: { choices?: { state: string; value: string }[] };
-  name: string; enum_options?: string[]; final_options?: string[]; link_target?: string; unique?: boolean;
+  name: string; enum_options?: string[]; final_options?: string[]; link_target?: string | null; unique?: boolean;
   ledger_postings?: { target_column: string; link_column: string; date_column: string }[];
 };
 
