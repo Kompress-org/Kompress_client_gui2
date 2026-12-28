@@ -57,3 +57,4 @@ connect-review-linked = Átvéve
 connect-review-written = Létrehozva { $created } · Módosítva { $updated }
 connect-review-next = Következő bizonylat
 connect-review-ready = Minden készen áll a mentésre.
+connect-review-held = Még semmi sem lett elmentve. Olvassa el a figyelmeztetést, majd válassza újra az Engedélyezés gombot.

@@ -136,6 +136,7 @@ postman-iban-changed = IBAN se změnil. Před úhradou si ho ověřte u dodavate
 postman-sender-differs = Odesílatel se neshoduje s dodavatelem.
 postman-new-supplier = První faktura od tohoto dodavatele.
 postman-provider-warning = Upozornění poskytovatele
+postman-warnings-unchecked = Upozornění digitálního pošťáka se teď nepodařilo ověřit. Před úhradou si sami ověřte IBAN dodavatele.
 
 postman-answer-received = Přijatá
 postman-answer-process = Zpracovává se

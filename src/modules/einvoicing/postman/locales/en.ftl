@@ -135,6 +135,7 @@ postman-iban-changed = IBAN changed. Check with the supplier before paying.
 postman-sender-differs = The sender differs from the supplier.
 postman-new-supplier = First invoice from this supplier.
 postman-provider-warning = Provider warning
+postman-warnings-unchecked = The digital postman’s warnings could not be checked just now. Check the supplier’s IBAN yourself before paying.
 
 postman-answer-received = Received
 postman-answer-process = In process

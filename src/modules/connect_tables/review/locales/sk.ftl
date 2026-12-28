@@ -57,3 +57,4 @@ connect-review-linked = Prevzaté
 connect-review-written = Vytvorené { $created } · Upravené { $updated }
 connect-review-next = Ďalší doklad
 connect-review-ready = Všetko je pripravené na zápis.
+connect-review-held = Zatiaľ sa nič neuložilo. Prečítajte si upozornenie a znova vyberte Povoliť.

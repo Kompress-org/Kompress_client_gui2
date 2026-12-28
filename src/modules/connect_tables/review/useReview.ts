@@ -6,6 +6,7 @@ import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { fieldsOf, type Field } from "../setup/tables";
 import { CellState, Choice, connectApi, type Answer, type Connection, type Review, type ReviewRequest, type ReviewRow, type Table } from "../api";
 import { answerFor, withAnswer } from "./answers";
+import { hasNew, unchecked } from "./recheck";
 import type { Receipt } from "./useDocuments";
 
 export type DocumentProps = {
@@ -28,6 +29,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
   const [previewError, setPreviewError] = useState("");
   const [writeError, setWriteError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [held, setHeld] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -70,6 +72,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
 
   function change(answer: Answer) {
     setWriteError("");
+    setHeld(false);
     setRequest(current => ({ ...current, answers: withAnswer(current.answers, answer) }));
   }
 
@@ -82,10 +85,23 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
   }
 
   async function allow() {
-    if (!canAllow || !review) return;
+    if (!canAllow || !shown || !review) return;
     setSaving(true);
     setWriteError("");
+    setHeld(false);
     try {
+      // A postman can find a changed bank account only after the invoice arrived. It is asked once more,
+      // and the person reads what is new before anything is written.
+      if (!unchecked(review.warnings)) {
+        const { warnings } = await connectApi.preview({ ...request, recheck_warnings: true });
+        if (hasNew(review.warnings, warnings)) {
+          if (!alive.current) return;
+          setShown({ ...shown, review: { ...review, warnings } });
+          setHeld(true);
+          setSaving(false);
+          return;
+        }
+      }
       const result = await connectApi.allow(request, review.digest);
       session?.invalidateCounts();
       useWorkspace.getState().bumpRecordDataRevision();
@@ -128,5 +144,5 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
 
   const undo = shown && shown.request.answers !== request.answers ? () => setRequest({ ...shown.request }) : undefined;
   const missing = lines.filter(line => line.problem);
-  return { review, lines, fields: fields.current, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
+  return { review, lines, fields: fields.current, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
 }

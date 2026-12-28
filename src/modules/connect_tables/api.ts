@@ -37,7 +37,7 @@ export type Source = { id: number; display: string; rows: number; linked: number
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number; after?: CellValue | null }[];
   typed?: { target: string; column: number; value: CellValue }[] };
-export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[] };
+export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[]; recheck_warnings?: boolean };
 export type ReviewCell = { column: Column; state: CellState; before?: CellValue | null; after?: CellValue | null;
   before_display: string; after_display: string; accepted: boolean; missing: boolean;
   unrounded?: CellValue | null };

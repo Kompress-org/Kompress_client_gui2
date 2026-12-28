@@ -134,6 +134,7 @@ postman-iban-changed = Az IBAN megváltozott. Fizetés előtt egyeztesse a szál
 postman-sender-differs = A feladó nem egyezik meg a szállítóval.
 postman-new-supplier = Ez az első számla ettől a szállítótól.
 postman-provider-warning = Szolgáltatói figyelmeztetés
+postman-warnings-unchecked = A digitális postás figyelmeztetéseit most nem sikerült ellenőrizni. Fizetés előtt saját maga ellenőrizze a szállító bankszámláját.
 
 postman-answer-received = Átvéve
 postman-answer-process = Feldolgozás alatt
