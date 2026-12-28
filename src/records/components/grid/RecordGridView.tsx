@@ -1504,7 +1504,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         >
           <SlidersHorizontal />
           {" "}
-          {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
+          <GridButtonLabel label={tr("record-grid-comfortable")} activeLabel={tr("record-grid-compact")} active={density === "compact"} />
         </Button>
         <Button
           size="sm"
