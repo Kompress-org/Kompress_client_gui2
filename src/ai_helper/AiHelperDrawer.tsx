@@ -64,6 +64,7 @@ export function AiHelperDrawer() {
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
 
   useKeymapModes(["ins"], open, { text: true });
 
@@ -86,15 +87,17 @@ export function AiHelperDrawer() {
   }, []);
 
   useEffect(() => {
+    followLatest.current = true;
     if (open) void useAiHelper.getState().refreshStatus();
   }, [open]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, activeTools]);
+    if (open && followLatest.current) endRef.current?.scrollIntoView({ block: "end" });
+  }, [open, messages, activeTools]);
 
   const send = (text: string) => {
     if (!text.trim() || streaming) return;
+    followLatest.current = true;
     setInput("");
     void useAiHelper.getState().send(text, language);
   };
@@ -149,7 +152,11 @@ export function AiHelperDrawer() {
           <Onboarding onConfigure={() => void openSettings()} />
         ) : (
           <>
-            <ScrollArea className="min-h-0 flex-1">
+            <ScrollArea className="min-h-0 flex-1" onScrollCapture={({ target }) => {
+              if (target instanceof HTMLElement && target.dataset.slot === "scroll-area-viewport") {
+                followLatest.current = target.scrollHeight - target.clientHeight - target.scrollTop <= 24;
+              }
+            }}>
               <div className="space-y-4 p-4 max-sm:px-3">
                 {messages.length === 0 ? (
                   <div className="space-y-3">
