@@ -14,6 +14,8 @@ pub(super) const DEFAULT_CONFIG: &str = include_str!("../../../default_config.to
 const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
+/// Size of records as a percentage of the rest of the app, from 100 to 200.
+const DEFAULT_RECORD_SIZE: i64 = 100;
 const DEFAULT_GPU_RENDERER: bool = true;
 /// Magnifier zoom as a percentage, from 125 to 400.
 const DEFAULT_MAGNIFIER_ZOOM: i64 = 125;
@@ -53,6 +55,7 @@ pub struct ColorsSettings {
 pub struct GuiSettings {
     pub font_family: String,
     pub font_size: i64,
+    pub record_size: i64,
     pub gpu_renderer: bool,
     pub magnifier_zoom: i64,
     pub magnifier_follow_cursor: bool,
@@ -84,6 +87,7 @@ fn defaults(source: &'static str) -> SettingsResponse {
         gui: GuiSettings {
             font_family: String::new(),
             font_size: DEFAULT_FONT_SIZE,
+            record_size: DEFAULT_RECORD_SIZE,
             gpu_renderer: DEFAULT_GPU_RENDERER,
             magnifier_zoom: DEFAULT_MAGNIFIER_ZOOM,
             magnifier_follow_cursor: DEFAULT_MAGNIFIER_FOLLOW_CURSOR,
@@ -238,6 +242,15 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> SettingsRe
         font_size,
         DEFAULT_FONT_SIZE,
         &DEFAULT_FONT_SIZE.to_string(),
+    );
+    let record_size = read_integer(doc, &[("gui", "record_size")], DEFAULT_RECORD_SIZE, 100..=200);
+    result.gui.record_size = checked(
+        doc,
+        &mut issues,
+        "gui.record_size",
+        record_size,
+        DEFAULT_RECORD_SIZE,
+        &DEFAULT_RECORD_SIZE.to_string(),
     );
     let gpu_renderer = read_boolean(doc, &[("gui", "use_gpu_renderer")], DEFAULT_GPU_RENDERER);
     result.gui.gpu_renderer = checked(
@@ -501,6 +514,15 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
                     .ok_or_else(|| invalid_patch_type(key, "an integer from 10 to 24"))?;
                 if !(10..=24).contains(&number) {
                     return Err(invalid_patch_type(key, "an integer from 10 to 24"));
+                }
+                toml_edit::value(number)
+            }
+            "gui.record_size" => {
+                let number = value
+                    .as_i64()
+                    .ok_or_else(|| invalid_patch_type(key, "an integer from 100 to 200"))?;
+                if !(100..=200).contains(&number) {
+                    return Err(invalid_patch_type(key, "an integer from 100 to 200"));
                 }
                 toml_edit::value(number)
             }
@@ -979,6 +1001,26 @@ grpc_endpoint = "ftp://example.test"
         assert_eq!(result.gui.magnifier_zoom, super::DEFAULT_MAGNIFIER_ZOOM);
         assert_eq!(result.issues[0].path.as_deref(), Some("gui.magnifier_zoom"));
         assert!(result.issues[0].message.contains("from 125 to 400"));
+    }
+
+    #[test]
+    fn record_size_round_trips_apart_from_the_font_size() {
+        let mut doc = DocumentMut::new();
+        assert_eq!(settings_from_document(&doc, "config").gui.record_size, super::DEFAULT_RECORD_SIZE);
+        apply_settings_patch(&mut doc, &json!({"gui.record_size": 150})).unwrap();
+        let reloaded: DocumentMut = doc.to_string().parse().unwrap();
+        let result = settings_from_document(&reloaded, "config");
+        assert_eq!(result.gui.record_size, 150);
+        assert_eq!(result.gui.font_size, super::DEFAULT_FONT_SIZE);
+        assert!(result.issues.is_empty());
+
+        assert!(apply_settings_patch(&mut doc, &json!({"gui.record_size": 90})).is_err());
+        assert!(apply_settings_patch(&mut doc, &json!({"gui.record_size": 210})).is_err());
+
+        let doc: DocumentMut = "[gui]\nrecord_size = 300\n".parse().unwrap();
+        let result = settings_from_document(&doc, "config");
+        assert_eq!(result.gui.record_size, super::DEFAULT_RECORD_SIZE);
+        assert_eq!(result.issues[0].path.as_deref(), Some("gui.record_size"));
     }
 
     #[test]

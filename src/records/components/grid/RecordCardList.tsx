@@ -47,7 +47,7 @@ export function RecordCardList({ items, openedId, loading, emptyLabel, countLabe
       {items.length === 0 ? (
         <p className="px-1 py-8 text-center text-sm text-muted-foreground">{loading ? tr("app-loading") : emptyLabel}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="record-scaled flex flex-col gap-2">
           {items.map((item) => (
             <li key={item.key}>
               <button
