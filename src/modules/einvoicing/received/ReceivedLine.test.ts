@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedDocument } from "../api";
@@ -19,7 +19,7 @@ function receipt(): ReceivedDocument {
     supplier_name: "Northwind", total: { amount: "12.50", currency: "EUR" }, received_at: "2026-12-24T11:00:00Z",
     document_id: "INV-4", channel: "Previous postman", id: "98765", provider_document_id: "privateId",
     sender_participant_id: "senderId", receiver_participant_id: "receiverId", document_type_id: "urn:spec", process_id: "urn:process",
-    provider_approval: 1, settled: true, archive_id: "98766", record_id: "98767", import_error: "",
+    provider_approval: 1, settled: true, archive_id: "98766", record_id: "98767", import_error: "", not_fetched: false,
     unfilled_links: [{ table: "places", row_id: "98768", link_column: "place", reason: 1 }],
     answer_summary: { environment: 2, latest: null, answer_by: "2026-12-29" },
     warnings: [
@@ -30,13 +30,13 @@ function receipt(): ReceivedDocument {
   };
 }
 
-function render(item: ReceivedDocument, available: boolean, reviews: SourceReview[] = []) {
+function render(item: ReceivedDocument, available: boolean, reviews: SourceReview[] = [], retry?: ReactNode) {
   const review = item.record_id && reviews.length > 0 && createElement(ReviewButtons, {
     reviews, source: item.record_id, onOpen() {},
   });
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ReceivedLine, {
     item, profile: "global", channel: { ...emptyChannel("global"), capabilities: available ? [ProviderCapability.InvoiceAnswers, ProviderCapability.Pdf] : [] },
-    review, mayAnswer: false, update() {},
+    review, retry, mayAnswer: false, update() {},
   })));
 }
 
@@ -83,6 +83,32 @@ test("received details expose download history and keep proof and identifiers un
   }
   const other = renderToStaticMarkup(createElement(ReceivedDetails, { item, profile: "global" }));
   assert.doesNotMatch(other, /Read and download status|Transfer evidence|Original envelope/);
+});
+
+test("a document that could not be fetched has its own line with the reason and Try again", () => {
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  const reason = translate("server-receipt-size");
+  const html = render({ ...receipt(), not_fetched: true, supplier_name: "", document_id: "", total: null, answer_summary: null,
+    archive_id: null, record_id: null, import_error: reason, unfilled_links: [], warnings: [], provider_document_id: "812" },
+    true, [], translate("postman-fetch-again"));
+  for (const text of ["senderId", translate("postman-provider-id", { id: "812" }), reason, translate("postman-fetch-again")]) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.doesNotMatch(html, /Open PDF|Answer to the supplier/);
+});
+
+test("a problem of the postman says since when, why and what to do", () => {
+  const { ProblemNotice } = loadSource("modules/einvoicing/postman/ProblemNotice") as typeof import("../postman/ProblemNotice");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  const [since, until] = ["2026-12-28T08:00:00Z", "2026-12-28T09:30:00Z"];
+  const problem = { kind: 4, since, until, message: translate("server-postman-why-limit")
+    + "\n" + translate("server-postman-wait-until", { until }) } as const;
+  const notice = (props = {}) => renderToStaticMarkup(createElement(ProblemNotice, { problem, openPostman() {}, ...props }));
+  const stopped = notice({ stopped: "postman-receiving-stopped" });
+  assert.ok(stopped.includes(translate("postman-receiving-stopped", { date: formatLocalDateTime(since, "minute") })));
+  assert.ok(stopped.includes(translate("server-postman-wait-until", { until: formatLocalDateTime(until, "minute") })));
+  assert.ok(!stopped.includes(until) && !stopped.includes(translate("postman-go-live")));
+  assert.ok(notice({ problem: { ...problem, kind: 6 } }).includes(translate("postman-go-live")));
 });
 
 test("waiting, partial and finished reviews stay visible with invoice details closed", () => {

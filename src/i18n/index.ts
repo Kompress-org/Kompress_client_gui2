@@ -1,5 +1,6 @@
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import { useCallback, useSyncExternalStore } from "react";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import enSource from "./locales/en/main.ftl?raw";
 import skSource from "./locales/sk/main.ftl?raw";
 import csSource from "./locales/cs/main.ftl?raw";
@@ -327,8 +328,9 @@ function translateRawError(message: string): string | null {
 
 function translateMessageArgs(args: TranslationArgs, depth: number): TranslationArgs {
   return Object.fromEntries(Object.entries(args).map(([name, value]) => [name,
-    typeof value === "string" && /^(detail\d*|label\d*)$/.test(name)
-      ? translateSystemMessage(value, depth + 1)
+    typeof value !== "string" ? value
+      : /^(detail\d*|label\d*)$/.test(name) ? translateSystemMessage(value, depth + 1)
+      : name === "until" ? formatLocalDateTime(value, "minute")
       : value,
   ]));
 }
@@ -386,6 +388,12 @@ export function translateError(error: unknown): string {
   const raw = typeof value?.message === "string" ? value.message : typeof error === "string" ? error : error instanceof Error ? error.message : "";
   if (raw.trim()) return translateRawError(raw.trim()) ?? raw;
   return translate("error-unknown");
+}
+
+/** A refusal in its own words. The general sentence about the current state would only blame our server. */
+export function translateRefusal(error: unknown): string {
+  const value = errorRecord(error);
+  return translateError(value?.kind === "grpc" && value.code === 9 ? { ...value, kind: undefined } : error);
 }
 
 function subscribe(listener: () => void) {

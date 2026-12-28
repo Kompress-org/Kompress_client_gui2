@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -12,11 +12,15 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
+import type { PostmanProblem } from "./postman/model";
+import { ProblemNotice } from "./postman/ProblemNotice";
 import { currentChannel } from "./postman/setup";
 import { einvoicingApi, type Channel, type ReceivedDocument } from "./api";
 import { ReceivedLine } from "./received/ReceivedLine";
 
-export function ReceivedInbox({ profile, active, channels, filter, onFilter }: HistoryFilter & { profile: string; active: boolean; channels: Channel[] }) {
+export function ReceivedInbox({ profile, active, channels, filter, onFilter, openPostman }: HistoryFilter & {
+  profile: string; active: boolean; channels: Channel[]; openPostman: () => void;
+}) {
   const current = currentChannel(channels);
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
@@ -31,6 +35,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
   const [older, setOlder] = useState("0");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState<PostmanProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
   const receiving = useRef(false);
@@ -40,14 +45,18 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
     setBusy(true);
     if (!keepRows) { setError(""); setMessage(""); }
     try {
+      let stopped: PostmanProblem | null = null;
       if (fetchNew && current) {
         receiving.current = true;
         const result = await einvoicingApi.einvoicingReceive(profile, current.name)
           .finally(() => { receiving.current = false; });
         if (sequence.current !== request) return;
-        setMessage(tr("einvoicing-received-count", { count: result.received_count })
-          + (result.has_more ? " " + tr("postman-more") : ""));
-        setError([result.warning_notice && translateError(result.warning_notice), ...result.failures.map(failure => tr("einvoicing-receive-failed", {
+        stopped = result.problem;
+        if (!stopped || result.received_count) setMessage(tr("einvoicing-received-count", { count: result.received_count })
+          + (result.has_more && !stopped ? " " + tr("postman-more") : ""));
+        // A problem of one document only is already told by the notice above the list.
+        const failures = stopped && !stopped.kind ? result.failures.slice(1) : result.failures;
+        setError([result.warning_notice && translateError(result.warning_notice), ...failures.map(failure => tr("einvoicing-receive-failed", {
           id: failure.provider_document_id, error: translateError(failure.error),
         }))].filter(Boolean).join("\n"));
       }
@@ -56,26 +65,28 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
       do {
         const page = await einvoicingApi.einvoicingReceived(profile, filter, cursor);
         if (sequence.current !== request) return;
+        if (cursor === "0") setProblem(page.problem ?? stopped);
         rows.push(...page.documents);
         cursor = page.next_before_id;
       } while (cursor !== "0" && rows.length < keepRows);
       setEntries(current => before === "0" ? rows : [...current, ...rows]);
       setOlder(cursor);
     } catch (cause) {
-      if (sequence.current === request) setError(previous => [previous, translateError(cause)].filter(Boolean).join("\n"));
+      if (sequence.current === request) setError(previous => [previous, translateRefusal(cause)].filter(Boolean).join("\n"));
     } finally { if (sequence.current === request) setBusy(false); }
   }, [profile, current, filter]);
   useEffect(() => {
     setEntries([]);
     setOlder("0");
+    setProblem(null);
     if (read) void refresh();
     return () => { sequence.current++; };
   }, [refresh, read]);
-  // Invoices also arrive by themselves. Refresh reloads the list on its own.
+  // Invoices, and what the postman says about them, also arrive by themselves. Refresh reloads the list on its own.
   useEffect(() => {
     if (!read) return;
     return onRecordChanges((_activeProfile, rows) => {
-      if (!receiving.current && (!rows || rows.has("received_invoices"))) void refresh("0", false, Math.max(entries.length, 1));
+      if (!receiving.current && (!rows || rows.has("e_inbox") || rows.has("received_invoices"))) void refresh("0", false, Math.max(entries.length, 1));
       return false;
     });
   }, [read, refresh, entries.length]);
@@ -92,7 +103,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
       if (updated.record_id) await refresh("0", false, entries.length);
       else setEntries(rows => rows.map(row => row.id === id ? updated : row));
     } catch (cause) {
-      if (sequence.current === request) setError(translateError(cause));
+      if (sequence.current === request) setError(translateRefusal(cause));
     } finally { if (sequence.current === request) setBusy(false); }
   }
 
@@ -109,23 +120,25 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
       <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
       <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={busy} onRefresh={() => refresh("0", canImport)} />
     </div>
+    {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman} />}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {busy && <LoadingStatus label={tr("common-loading")} />}
-    {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
+    {!error && !problem && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
       <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_fit-content(13rem)_max-content_minmax(0,1.25fr)_minmax(8.5rem,1.65fr)_auto_auto]">
         {entries.map(item => {
           const channel = channels.find(entry => entry.name === item.channel);
           const source = item.record_id;
+          const again = canImport && !source && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
+            {tr(item.not_fetched ? "postman-fetch-again" : item.settled ? "inbox-import-again" : "postman-finish")}
+          </Button>;
           return <ReceivedLine key={JSON.stringify([profile, item.channel, item.id])} profile={profile} item={item} channel={channel}
             review={source && reviews.some(({ states }) => states.has(source)) &&
               <ReviewButtons reviews={reviews} source={source} onOpen={navigate} />}
-            mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
-              row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary, provider_approval: view.decision.approval } : row))}>
-            {canImport && !item.record_id && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
-              {tr(item.settled ? "inbox-import-again" : "postman-finish")}
-            </Button>}
+            retry={item.not_fetched && again} mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
+              row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary } : row))}>
+            {!item.not_fetched && again}
             {source && <Button variant="link" size="sm" onClick={() => openRecord(source)}>
               {tr("gui-open-record")} #{source}
             </Button>}

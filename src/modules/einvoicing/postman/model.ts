@@ -16,11 +16,18 @@ export type MlsStatus = typeof MlsStatus[keyof typeof MlsStatus];
 export const ProviderApproval = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3 } as const;
 export type ProviderApproval = typeof ProviderApproval[keyof typeof ProviderApproval];
 
+export const ProblemKind = { Unspecified: 0, Key: 1, Credit: 2, Access: 3, Wait: 4, NoAnswer: 5, Activated: 6 } as const;
+export type ProblemKind = typeof ProblemKind[keyof typeof ProblemKind];
+/** What a failed question to a postman means. Only the work in the background knows `since`. */
+export type PostmanProblem = { kind: ProblemKind; message: string; until: string; since: string };
+
 export type ChannelLayout = { type_codes: string[]; format: string; mapping: string };
 export type Account = {
   id: string; environment: ProviderEnvironment; first_document: string; until: string;
   sent: number | null; received: number | null;
   may_lookup_participant: boolean; may_read_account: boolean;
+  /** A sandbox account that now sends for real. It has to be connected once more. */
+  activated: boolean;
 };
 export type Channel = {
   account?: Account;

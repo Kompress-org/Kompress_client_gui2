@@ -15,9 +15,10 @@ import { AnswerDialog } from "../answers/AnswerDialog";
 import type { Answers } from "../answers/model";
 import { ProviderCapability } from "../postman/model";
 
-export function ReceivedLine({ profile, item, channel, review, mayAnswer, update, children }: {
+/** `retry` stands beside the reason of a document that could not be fetched. */
+export function ReceivedLine({ profile, item, channel, review, retry, mayAnswer, update, children }: {
   profile: string; item: ReceivedDocument; channel?: Channel; mayAnswer: boolean;
-  review: ReactNode; update: (view: Answers) => void; children?: ReactNode;
+  review: ReactNode; retry?: ReactNode; update: (view: Answers) => void; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [expanded, setExpanded] = useState(false);
@@ -29,10 +30,12 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
     <div className="relative col-span-full grid min-h-12 min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 py-2 @4xl:grid-cols-subgrid">
       <div className="grid min-w-0">
-        <bdi className="font-medium [overflow-wrap:anywhere]" title={item.supplier_name}>{item.supplier_name || tr("postman-no-supplier")}</bdi>
+        <bdi className="font-medium [overflow-wrap:anywhere]" title={item.supplier_name}>{item.supplier_name
+          || (item.not_fetched && item.sender_participant_id) || tr("postman-no-supplier")}</bdi>
         <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
       </div>
-      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @4xl:pr-0" title={item.document_id}>{item.document_id || tr("postman-no-number")}</bdi>
+      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @4xl:pr-0" title={item.document_id}>{item.document_id
+        || (item.not_fetched ? tr("postman-provider-id", { id: item.provider_document_id }) : tr("postman-no-number"))}</bdi>
       <span className="min-w-0 overflow-x-auto whitespace-nowrap tabular-nums @4xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
       <time dateTime={item.received_at} className="whitespace-nowrap text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
       <div className="grid min-w-0 justify-items-start gap-1 self-start">
@@ -46,7 +49,7 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
         </>}
       </div>
       <div className="col-span-full justify-self-start @4xl:col-span-1">
-        <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />
+        {!item.not_fetched && <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />}
       </div>
       <Button variant="ghost" size="icon" className="absolute top-1 right-0 @4xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
         onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
@@ -56,6 +59,7 @@ export function ReceivedLine({ profile, item, channel, review, mayAnswer, update
       {!item.settled && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("einvoicing-unsettled")}</span>}
       {several && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("postman-several")}</span>}
       {item.import_error && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{translateError(item.import_error)}</span>}
+      {retry && <div>{retry}</div>}
     </div>}
     {expanded && <ReceivedDetails profile={profile} item={item} channel={channel}>{children}</ReceivedDetails>}
   </article>;
@@ -68,18 +72,18 @@ export function ReceivedDetails({ profile, item, channel, children }: {
   return <div className="col-span-full grid min-w-0 grid-cols-1 gap-3 pb-3 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
       {children}
-      {item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
+      {!item.not_fetched && item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
         <DownloadHistory profile={profile} item={item} />}
     </div>
-    <ReceivedFiles profile={profile} item={item} />
+    {!item.not_fetched && <ReceivedFiles profile={profile} item={item} />}
     <Advanced>
-      <div className="flex flex-wrap items-center gap-2">
+      {!item.not_fetched && <div className="flex flex-wrap items-center gap-2">
         <OriginalDocument source={OriginalFile.Inbox} profile={profile} item={item} />
         {capabilities.includes(ProviderCapability.Evidence) &&
           <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} />}
         {item.provider_document_id && capabilities.includes(ProviderCapability.ReceivedEnvelope) &&
           <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} />}
-      </div>
+      </div>}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
         <span>{tr("postman-inbox-id", { id: item.id })}</span>
         <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>

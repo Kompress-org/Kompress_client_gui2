@@ -6,7 +6,7 @@ import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
+import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, PostmanProblem, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
 
@@ -41,6 +41,8 @@ export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 export type PreparedInvoice = {
   record_id: string; number: string; customer: string; total: import("@/shared/utils/money").Money | null;
   issue_date: string; recipient_participant_id: string;
+  /** The record can not be written as XML. Only its number is known. */
+  unreadable: boolean;
 };
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
@@ -52,7 +54,8 @@ export type Delivery = {
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
+/** With a `problem` nothing was handed over and the checked invoice can be sent again. */
+export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null; problem: PostmanProblem | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
@@ -68,12 +71,14 @@ export type ReceivedDocument = {
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
+  /** The postman has it, but the document itself could not be fetched. `import_error` says why. */
+  not_fetched: boolean;
   warnings: RecordWarning[];
   unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
-/** One page of received documents; `next_before_id` 0 means there are no older ones. */
-export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
-export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number };
+/** One page of received documents; `next_before_id` 0 means there are no older ones. The first page says why nothing arrives. */
+export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string; problem: PostmanProblem | null };
+export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number; problem: PostmanProblem | null };
 
 export const einvoicingApi = {
   xmlMapping: (profile_name: string, name: string) => invoke<XmlMapping>("xml_get_mapping", { payload: { profile_name, name } }),
@@ -100,7 +105,7 @@ export const einvoicingApi = {
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
   einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
-    invoke<{ deliveries: Delivery[]; next_before_id: string }>("einvoicing_list_deliveries", {
+    invoke<{ deliveries: Delivery[]; next_before_id: string; problem: PostmanProblem | null }>("einvoicing_list_deliveries", {
       profileName, channel, beforeId,
     }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
