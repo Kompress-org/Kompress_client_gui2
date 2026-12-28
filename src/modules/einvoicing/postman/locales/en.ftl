@@ -207,8 +207,6 @@ postman-confirm-queued = iPoštár is still trying to send the answer “{ $answ
 postman-was-sent = It was sent
 postman-was-not-sent = It was not sent
 
-postman-several = Several records match. Check the details.
-postman-invoice-details = Invoice details and actions
 postman-files = Files in the invoice
 postman-file-unreadable = This file is damaged and cannot be opened.
 postman-inbox-id = Inbox #{ $id }

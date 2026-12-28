@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { einvoicingApi, OriginalFile } from "../api";
 import { embeddedFiles, type EmbeddedFile } from "./files";
 
-/** The files inside one received invoice, read when its details open. */
+/** The files inside one received invoice. */
 export function ReceivedFiles({ profile, item: { id, channel } }: { profile: string; item: { id: string; channel: string } }) {
   const [files, setFiles] = useState<EmbeddedFile[]>([]);
   const [error, setError] = useState("");

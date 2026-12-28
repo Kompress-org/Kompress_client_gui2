@@ -34,6 +34,7 @@ import { InvoiceSide } from "./InvoiceSide";
 import { NotReady } from "./NotReady";
 import { chosenReview, readiness, type Review } from "./readiness";
 import { sourceName } from "./sourceNames";
+import { SupportDetails } from "./SupportDetails";
 import { useReceived, type Target } from "./useReceived";
 import { useReviews } from "./useReviews";
 import { Written } from "./Written";
@@ -69,11 +70,11 @@ function ImportScope({ scope, profile, enabled }: Scope) {
     </PageHeaderRow>
     {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
       : !read ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>
-      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} asked={params.get("year") ?? ""} pdf={params.get("view") === "pdf"} choice={{ name, choose }} back={back} />}
+      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} asked={params.get("year") ?? ""} choice={{ name, choose }} back={back} />}
   </PageLayout>;
 }
 
-function InvoiceImport({ profile, target, asked, pdf, choice, back }: { profile: string; target: Target; asked: string; pdf: boolean; choice: Choice; back: () => void }) {
+function InvoiceImport({ profile, target, asked, choice, back }: { profile: string; target: Target; asked: string; choice: Choice; back: () => void }) {
   const mayImport = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
   const selected = useWorkspace(state => state.selectedProfile);
   // The year of this one invoice, until another one is chosen for the whole program.
@@ -99,7 +100,7 @@ function InvoiceImport({ profile, target, asked, pdf, choice, back }: { profile:
       record={state.kind === "ready" ? state.reviews.map(ownRecord).find(Boolean) : undefined} />}
     <div className={cn("grid min-w-0 grid-cols-1 gap-6", original && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
       {original && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">
-        <InvoiceSide profile={profile} item={item} pdf={pdf} />
+        <InvoiceSide profile={profile} item={item} />
       </div>}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         {year !== selected && <FeedbackAlert>{tr("received-import-other-year", { year, selected })}</FeedbackAlert>}
@@ -111,6 +112,7 @@ function InvoiceImport({ profile, target, asked, pdf, choice, back }: { profile:
           : !error && <LoadingStatus label={tr("common-loading")} />}
       </div>
     </div>
+    {item && <SupportDetails profile={profile} item={item} />}
   </div>;
 }
 

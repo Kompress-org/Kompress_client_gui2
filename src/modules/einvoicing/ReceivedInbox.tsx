@@ -18,14 +18,12 @@ import { useWorkspace } from "@/workspace/store";
 import { PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { ProviderEnvironment } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
-import { saveOriginal, StoredFile } from "./postman/saveOriginal";
 import { currentChannel } from "./postman/setup";
 import { einvoicingApi, InboxView, type Channel, type ReceivedDocument, type ReviewScope } from "./api";
 import { BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
 import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
 import { ReceivedLine } from "./received/ReceivedLine";
-import { savingProblem, storedName } from "./received/saving";
 import { rowKey, takenOf } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
@@ -98,10 +96,6 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     useInbox.setState({ place: { rows: entries.length, top: viewport()?.scrollTop ?? 0 } });
     navigate(route);
   }
-  function openInboxRecord(id: string) {
-    if (useWorkspace.getState().openExactRecord(profile, "received_invoices", id)) leave("/record?view=form");
-    else list.setError(tr("msg-cannot-open-the-selected-record"));
-  }
   async function importAgain({ channel, id }: ReceivedDocument) {
     setBusy(true);
     list.setError("");
@@ -111,12 +105,6 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
       await reload();
     } catch (cause) { list.setError(translateRefusal(cause)); }
     finally { setBusy(false); }
-  }
-  async function saveXml(item: ReceivedDocument) {
-    list.setError("");
-    try {
-      await saveOriginal(StoredFile.Inbox, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, StoredFile.Inbox));
-    } catch (cause) { list.setError(savingProblem(cause)); }
   }
   async function saveSelected() {
     const results = await files.save(chosen);
@@ -156,7 +144,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
               {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
             </div>}
           </Placeholder> : <div className="@container min-w-0 rounded-lg border">
-            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(13.5rem)_max-content_max-content_auto]">
+            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(13.5rem)_max-content]">
               <li className="col-span-full grid min-h-12 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-t-lg bg-muted px-3 py-2 @4xl:grid-cols-subgrid">
                 <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
                   onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
@@ -170,12 +158,10 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
               {entries.map(item => {
                 const key = rowKey(item);
                 const source = item.record_id;
-                return <ReceivedLine key={key} profile={profile} item={item} channel={channelOf(item)} taken={takenOf(item, reviews)}
+                return <ReceivedLine key={key} profile={profile} item={item} taken={takenOf(item, reviews)}
                   reviewing={!!source && isUnread(source)} view={view} today={today} selected={selected.has(key)} mayImport={canImport} busy={working}
                   select={value => setSelected(previous => { const next = new Set(previous); if (value) next.add(key); else next.delete(key); return next; })}
-                  actions={{
-                    open: leave, importAgain: () => importAgain(item), saveXml: () => saveXml(item),
-                  }} details={source && <Button variant="link" size="sm" className="px-0" onClick={() => openInboxRecord(source)}>{tr("received-open-record")}</Button>} />;
+                  actions={{ open: leave, importAgain: () => importAgain(item) }} />;
               })}
             </ul>
           </div>}

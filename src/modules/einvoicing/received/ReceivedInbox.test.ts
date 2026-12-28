@@ -75,7 +75,7 @@ test("the postman can be chosen only when there are more and all connections cou
 test("an unreachable postman or a failed refresh leaves the invoices on the screen", t => {
   const problem = { kind: 5, message: "No answer", until: "", since: "2026-12-28T08:00:00Z" } as const;
   const html = page(t, { entries: [receipt()], view: InboxView.All, problem, listError: "The server is busy", outdated: true, older: "9" });
-  for (const text of ["No answer", translate("received-only-new-missing"), "The server is busy", "Northwind", "Show the PDF", "Load more"]) assert.ok(html.includes(text), text);
+  for (const text of ["No answer", translate("received-only-new-missing"), "The server is busy", "Northwind", "Load more"]) assert.ok(html.includes(text), text);
 });
 
 test("an empty list says whether the filter is the reason and offers to clear it", t => {

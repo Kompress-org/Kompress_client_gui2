@@ -28,7 +28,7 @@ export function StateText({ state }: { state: RowState }) {
 }
 
 const labelClass: Record<Label, string> = {
-  [Label.IbanChanged]: danger, [Label.SenderDiffers]: danger, [Label.Similar]: warning, [Label.NewSupplier]: notice, [Label.Other]: notice,
+  [Label.IbanChanged]: danger, [Label.SenderDiffers]: danger, [Label.Similar]: warning, [Label.NewSupplier]: notice,
 };
 
 /** Short labels of what the postman or our own check noticed. Each one opens its explanation. */

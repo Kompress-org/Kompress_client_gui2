@@ -119,6 +119,8 @@ received-import-open-setup = Open the setup
 received-import-ask-import = You do not have the right to import received documents. Ask your administrator for it.
 received-import-ask-module = Ask your administrator to switch them on.
 received-import-ask-setup = Ask your administrator to set it up or to give you access.
+received-import-support = Details for support
+received-import-postman = Postman { $name }
 
 received-source-number = { $kind ->
     [credit] Credit note number

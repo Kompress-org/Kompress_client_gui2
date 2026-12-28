@@ -208,8 +208,6 @@ postman-confirm-queued = iPoštár se ještě pokouší odeslat odpověď „{ $
 postman-was-sent = Odpověď byla odeslána
 postman-was-not-sent = Odpověď nebyla odeslána
 
-postman-several = Odpovídá více záznamů. Zkontrolujte podrobnosti.
-postman-invoice-details = Podrobnosti a možnosti faktury
 postman-files = Soubory ve faktuře
 postman-file-unreadable = Soubor je poškozený a nelze ho otevřít.
 postman-inbox-id = Záznam ve schránce č. { $id }

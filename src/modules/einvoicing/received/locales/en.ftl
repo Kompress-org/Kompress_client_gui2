@@ -44,26 +44,12 @@ received-label-iban = changed IBAN
 received-label-sender = different sender
 received-label-similar = possible duplicate
 received-label-supplier = new supplier
-received-label-other = postman’s note
 
 received-import = Import
 received-check = Check
 received-show-import = Show the import
 received-open-record = Open in the received invoices table
 received-approve = Approve
-
-received-show-pdf = Show the PDF
-received-show-readable = Show the invoice
-received-pdf-waiting = The PDF is not saved here yet. It will be fetched by itself.
-received-pdf-missing = There is no PDF of this invoice at the postman. The original XML is saved here and the readable view is made from it.
-received-envelope-waiting = The original envelope is not saved here yet. It will be fetched by itself.
-received-envelope-missing = The postman does not have the original envelope any more.
-
-received-fact-received = Received on
-received-fact-issued = Issued on
-received-fact-due = Due date
-received-fact-iban = Supplier’s IBAN
-received-fact-postman = Postman
 
 received-select = Select { $document }
 received-select-all = Select all shown invoices

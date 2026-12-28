@@ -44,26 +44,12 @@ received-label-iban = zmenený IBAN
 received-label-sender = iný odosielateľ
 received-label-similar = možný duplikát
 received-label-supplier = nový dodávateľ
-received-label-other = poznámka poštára
 
 received-import = Importovať
 received-check = Skontrolovať
 received-show-import = Zobraziť import
 received-open-record = Otvoriť v tabuľke prijatých faktúr
 received-approve = Schváliť
-
-received-show-pdf = Zobraziť PDF
-received-show-readable = Zobraziť faktúru
-received-pdf-waiting = PDF tu ešte nie je uložené. Stiahne sa samo.
-received-pdf-missing = Poštár nemá PDF tejto faktúry. Pôvodné XML je uložené tu a čitateľný náhľad sa vytvára z neho.
-received-envelope-waiting = Pôvodná obálka tu ešte nie je uložená. Stiahne sa sama.
-received-envelope-missing = Poštár už pôvodnú obálku nemá.
-
-received-fact-received = Prijaté
-received-fact-issued = Vystavené
-received-fact-due = Dátum splatnosti
-received-fact-iban = IBAN dodávateľa
-received-fact-postman = Poštár
 
 received-select = Vybrať { $document }
 received-select-all = Vybrať všetky zobrazené faktúry

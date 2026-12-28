@@ -44,26 +44,12 @@ received-label-iban = megváltozott IBAN
 received-label-sender = más feladó
 received-label-similar = lehetséges másolat
 received-label-supplier = új szállító
-received-label-other = a postás megjegyzése
 
 received-import = Importálás
 received-check = Ellenőrzés
 received-show-import = Importálás megjelenítése
 received-open-record = Megnyitás a beérkezett számlák táblájában
 received-approve = Jóváhagyás
-
-received-show-pdf = PDF megjelenítése
-received-show-readable = Számla megjelenítése
-received-pdf-waiting = A PDF még nincs itt elmentve. Magától letöltődik.
-received-pdf-missing = A postásnál nincs PDF ehhez a számlához. Az eredeti XML itt van elmentve, és ebből készül az olvasható nézet.
-received-envelope-waiting = Az eredeti boríték még nincs itt elmentve. Magától letöltődik.
-received-envelope-missing = A postásnál már nincs meg az eredeti boríték.
-
-received-fact-received = Beérkezett
-received-fact-issued = Kiállítva
-received-fact-due = Fizetési határidő
-received-fact-iban = A szállító IBAN-száma
-received-fact-postman = Postás
 
 received-select = Kijelölés · { $document }
 received-select-all = Az összes megjelenített számla kijelölése

@@ -119,6 +119,8 @@ received-import-open-setup = Otevřít nastavení
 received-import-ask-import = Nemáte oprávnění importovat přijaté doklady. Požádejte o něj správce.
 received-import-ask-module = Požádejte správce, aby je zapnul.
 received-import-ask-setup = Požádejte správce, aby to nastavil nebo vám dal přístup.
+received-import-support = Údaje pro podporu
+received-import-postman = Pošťák { $name }
 
 received-source-number = { $kind ->
     [credit] Číslo dobropisu

@@ -206,8 +206,6 @@ postman-confirm-queued = Az iPoštár még próbálja elküldeni ezt a választ:
 postman-was-sent = A választ elküldték
 postman-was-not-sent = A választ nem küldték el
 
-postman-several = Több rekord is megfelel. Ellenőrizze a részleteket.
-postman-invoice-details = Számla részletei és műveletei
 postman-files = A számlában lévő fájlok
 postman-file-unreadable = A fájl sérült, nem nyitható meg.
 postman-inbox-id = Beérkezett tétel azonosítója · { $id }

@@ -9,11 +9,13 @@ import type { Connection } from "../../../connect_tables/api";
 import type { AccountChange } from "../../answers/accounts";
 import type { Answers } from "../../answers/model";
 import type { ReceivedDocument } from "../../api";
+import { providerWarning, receipt, similarWarning } from "../testDocument.ts";
 
 const require = createRequire(import.meta.url);
 const { MemoryRouter } = require("react-router-dom") as typeof import("react-router-dom");
 const { InvoiceHeader } = loadSource("modules/einvoicing/received/import/InvoiceHeader") as typeof import("./InvoiceHeader");
 const { Written } = loadSource("modules/einvoicing/received/import/Written") as typeof import("./Written");
+const { SupportDetails } = loadSource("modules/einvoicing/received/import/SupportDetails") as typeof import("./SupportDetails");
 const documents = loadSource("modules/connect_tables/review/ReviewDocument") as typeof import("../../../connect_tables/review/ReviewDocument");
 const reviewing = loadSource("modules/connect_tables/review/useReview") as typeof import("../../../connect_tables/review/useReview");
 const { shippedColumns, sourceName } = loadSource("modules/einvoicing/received/import/sourceNames") as typeof import("./sourceNames");
@@ -132,4 +134,17 @@ test("a shipped column gets a readable name on the import page and any other kee
   assert.ok(own.includes(">Seller name</dt>") && own.includes("adresar"));
   const readable = line({ sourceName: column => sourceName(column, 1) });
   assert.ok(readable.includes(">Supplier’s name</dt>") && !readable.includes("Seller name") && readable.includes("adresar"));
+});
+
+test("identifiers and several matches stay in one closed line at the end of the page", () => {
+  const support = (change: Partial<ReceivedDocument> = {}) => markup(createElement(SupportDetails, { profile: "global", item: receipt(change) }));
+  const html = support({ warnings: [similarWarning, providerWarning(0)] });
+  assert.match(html, /^<details class="[^"]*"><summary/);
+  for (const text of [tr("received-import-support"), tr("received-import-postman", { name: "Previous postman" }), "98765", "privateId", "senderId", "receiverId", "urn:spec", "urn:process",
+    tr("legal-archive-stored", { id: "98766" }), tr("postman-similar-id", { id: "98769" }), "NEW_CODE"]) assert.ok(html.includes(text), text);
+  assert.ok(!html.includes(tr("received-open-record")));
+  const link = (reason: 1 | 2) => ({ table: "received_invoices", row_id: "60", link_column: "Seller", reason });
+  const several = support({ unfilled_links: [link(2)] });
+  assert.ok(several.includes(tr("inbox-many-matches", { field: tr("postman-link-field", { table: "received_invoices", id: "60", column: "Seller" }) })) && several.includes(tr("received-open-record")));
+  assert.ok(!support({ unfilled_links: [link(1)] }).includes("Seller"));
 });

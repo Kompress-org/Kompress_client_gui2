@@ -9,15 +9,12 @@ import type { Taken } from "./state";
 import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
-const { ReceivedLine, ReceivedDetails } = loadSource("modules/einvoicing/received/ReceivedLine") as typeof import("./ReceivedLine");
+const { ReceivedLine } = loadSource("modules/einvoicing/received/ReceivedLine") as typeof import("./ReceivedLine");
 const { InboxView } = loadSource("modules/einvoicing/api") as typeof import("../api");
 const { sourceState } = loadSource("modules/connect_tables/review/sourceState") as typeof import("../../connect_tables/review/sourceState");
-const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 
-const { InvoiceAnswers, Pdf, Evidence, ReceivedEnvelope } = ProviderCapability;
-const channel = { ...emptyChannel("global"), name: "Previous postman", capabilities: [InvoiceAnswers, Pdf] };
-const actions = { open() {}, saveXml() {}, importAgain() {} };
+const actions = { open() {}, importAgain() {} };
 const button = (label: string) => new RegExp(`<button[^>]*>(?:<svg.*?</svg>)?${label}</button>`);
 const bill = { table: { id: 3, name: "Bill", global: false }, row: 25, display: "BILL-4" };
 function taken(linked: number, takenBy = ""): Taken {
@@ -28,21 +25,22 @@ function taken(linked: number, takenBy = ""): Taken {
 }
 function render(item: ReceivedDocument, props: Partial<Parameters<typeof ReceivedLine>[0]> = {}) {
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ReceivedLine, {
-    item, profile: "global", channel, reviewing: false, view: InboxView.All, today: "2026-12-28", selected: false, select() {},
+    item, profile: "global", reviewing: false, view: InboxView.All, today: "2026-12-28", selected: false, select() {},
     mayImport: true, busy: false, actions, ...props,
   })));
 }
 
-test("a row tells the supplier, the number, the dates, the amount and one state and keeps references under details", () => {
-  const item = receipt({ warnings: [providerWarning(2), similarWarning, providerWarning(1, "Verify")], kind: 2 });
+test("a row tells the supplier, the number, the dates, the amount and one state and has one button", () => {
+  const item = receipt({ warnings: [providerWarning(2), similarWarning, providerWarning(1, "Verify"), providerWarning(0, "Reference")], kind: 2 });
   const html = render(item);
   for (const text of ["Northwind", "INV-4", "Credit note", formatLocalDateTime(item.received_at, "date"), `Due ${formatTemporal(item.due_date)}`, "12.50 EUR",
-    ">To approve</span>", "changed IBAN", "possible duplicate", "new supplier", "Show the PDF", "Save the original XML", "Invoice details and actions"]) {
+    ">To approve</span>", "changed IBAN", "possible duplicate", "new supplier"]) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(html.indexOf("changed IBAN") < html.indexOf("possible duplicate"));
-  assert.match(html, /aria-expanded="false"[^>]*aria-label="Invoice details and actions"/);
-  assert.doesNotMatch(html, /9876|privateId|senderId|receiverId|urn:|SK31|Verify|Previous postman/);
+  // The name, the number, the three labels with an explanation and the one button of the row.
+  assert.equal(html.match(/<button(?![^>]*role="checkbox")/g)!.length, 6);
+  assert.doesNotMatch(html, /9876|privateId|senderId|receiverId|urn:|SK31|Verify|Reference|Previous postman|PDF|XML|aria-expanded="true"/);
   assert.match(html, /<span class="[^"]*whitespace-nowrap[^"]*">12\.50 EUR<\/span>/);
 });
 
@@ -118,52 +116,15 @@ test("a problem shows its reason and the way out of it", () => {
     record_id: null, import_error: reason, provider_document_id: "812", kind: 0, due_date: "", ibans: [], copies: [] }));
   for (const text of [translate("postman-no-supplier"), "Peppol ID senderId", reason, ">Problem</span>"]) assert.ok(missing.includes(text), text);
   assert.match(missing, button(translate("postman-fetch-again")));
-  assert.doesNotMatch(missing, /Show the PDF|Save the original XML|>Import<|>Approve</);
+  assert.doesNotMatch(missing, />Import</);
   const refused = receipt({ record_id: null, import_error: "No table", provider_approval: 2 });
   assert.match(render(refused), button(translate("inbox-import-again")));
   assert.match(render({ ...refused, settled: false }), button(translate("postman-finish")));
   assert.doesNotMatch(render(refused, { mayImport: false }), button(translate("inbox-import-again")));
 });
 
-test("without a PDF the readable invoice is offered in its place", () => {
-  const html = render(receipt({ copies: [{ kind: 1, state: 3 }] }));
-  assert.ok(html.includes("Show the invoice"));
-  assert.doesNotMatch(html, /Show the PDF/);
-  // A saved one needs neither the postman nor its capability.
-  assert.ok(render(receipt(), { channel: undefined }).includes("Show the PDF"));
-});
-
 test("the supplier and the number open the page of the invoice", () => {
   assert.match(render(receipt()), /<button type="button"[^>]*><bdi[^>]*>Northwind<\/bdi><\/button>.*<button type="button"[^>]*><bdi>INV-4<\/bdi><\/button>/);
-});
-
-const details = (item: ReceivedDocument, props = {}) => renderToStaticMarkup(createElement(MemoryRouter, {},
-  createElement(ReceivedDetails, { item, profile: "global", actions, ...props })));
-
-test("details explain the warnings, show the IBAN and keep proof and identifiers under Advanced", () => {
-  const item = receipt({ warnings: [providerWarning(1, "Verify")], unfilled_links: [{ table: "received_invoices", row_id: "60", link_column: "Seller", reason: 1 }] });
-  const all = { ...channel, disabled: true, capabilities: [InvoiceAnswers, Evidence, ReceivedEnvelope] };
-  const html = details(item, { channel: all });
-  assert.doesNotMatch(html, /No match|received_invoices|Seller/);
-  const advanced = html.indexOf("Advanced");
-  for (const text of ["IBAN changed", "Verify", "SK3112000000198742637541", formatTemporal(item.issue_date), "Previous postman", "Answer to the supplier", "nothing sent yet"]) {
-    assert.ok(html.includes(text) && html.indexOf(text) < advanced, text);
-  }
-  assert.doesNotMatch(html, /Answer by|Read and download/);
-  for (const text of ["Save the proof of transfer", "Save the original envelope", "urn:spec", "urn:process"]) assert.ok(html.indexOf(text) > advanced, text);
-  const bare = details({ ...item, copies: [] });
-  assert.doesNotMatch(bare, /Save the proof|Save the original envelope|Answer to the supplier/);
-  // A saved envelope stays within reach when the postman is gone.
-  assert.ok(details(item).includes("Save the original envelope"));
-});
-
-test("a file that is not saved yet or is gone for good is told in the details and not as an error", () => {
-  const waiting = details(receipt({ copies: [{ kind: 1, state: 2 }, { kind: 2, state: 2 }] }));
-  assert.ok(waiting.includes("The PDF is not saved here yet") && waiting.includes("The original envelope is not saved here yet"));
-  const gone = details(receipt({ copies: [{ kind: 1, state: 3 }, { kind: 2, state: 3 }] }), { channel: { ...channel, capabilities: [ReceivedEnvelope] } });
-  assert.ok(gone.includes("There is no PDF of this invoice") && gone.includes("does not have the original envelope any more"));
-  assert.doesNotMatch(gone, /Save the original envelope|role="alert"/);
-  assert.doesNotMatch(details(receipt()), /not saved here|no PDF/);
 });
 
 test("a problem of the postman says since when, why and what to do", () => {

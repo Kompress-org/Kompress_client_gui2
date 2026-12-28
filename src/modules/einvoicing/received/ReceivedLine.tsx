@@ -1,34 +1,23 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronDown, ExternalLink, Eye } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { ExternalLink } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordHeading } from "@/modules/connect_tables/review/sourceState";
 import { openRecord } from "@/modules/connect_tables/review/RecordButton";
 import { rowLabel } from "@/modules/connect_tables/review/values";
-import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
-import { Advanced } from "../Advanced";
-import { OriginalDocument } from "../postman/OriginalDocument";
-import { CopyKind, CopyState, InboxView, OriginalFile, ReceivedKind, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
-import { summaryText } from "../answers/model";
-import { ProviderCapability } from "../postman/model";
-import { ReceivedFiles } from "./ReceivedFiles";
+import { InboxView, ReceivedKind, type ReceivedDocument } from "../api";
 import { RowLabels, StateText } from "./RowState";
-import { storedName } from "./saving";
-import { hasProblem, importRoute, isImported, isOverdue, isRejected, offersAnswers, pdfAccess, PdfAccess, rowState, yearOf, type Taken } from "./state";
+import { hasProblem, importRoute, isImported, isOverdue, isRejected, rowState, yearOf, type Taken } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
 };
 
-export type RowActions = {
-  open: (route: string) => void;
-  saveXml: () => void;
-  importAgain: () => void;
-};
+export type RowActions = { open: (route: string) => void; importAgain: () => void };
 
 /** Of a document that is not here yet only the electronic address of the sender is known. */
 export function documentName(item: ReceivedDocument) {
@@ -40,22 +29,19 @@ export function supplierName(item: ReceivedDocument) {
 }
 
 /** With `reviewing` it is still being read how far the document is in the person's own tables. */
-export function ReceivedLine({ profile, item, channel, taken, reviewing, view, today, selected, select, mayImport, busy, actions, details }: {
-  profile: string; item: ReceivedDocument; channel?: Channel; taken?: Taken; reviewing: boolean; view: InboxView; today: string;
-  selected: boolean; select: (selected: boolean) => void; mayImport: boolean; busy: boolean; actions: RowActions; details?: ReactNode;
+export function ReceivedLine({ profile, item, taken, reviewing, view, today, selected, select, mayImport, busy, actions }: {
+  profile: string; item: ReceivedDocument; taken?: Taken; reviewing: boolean; view: InboxView; today: string;
+  selected: boolean; select: (selected: boolean) => void; mayImport: boolean; busy: boolean; actions: RowActions;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const [expanded, setExpanded] = useState(false);
   const kind = kinds[item.kind];
   const state = rowState(item, taken);
   const unknown = reviewing && !taken;
   // The state itself names the year only when nothing more pressing stands there.
   const otherYear = state.kind !== "import" && state.kind !== "imported" && yearOf(taken);
   const overdue = isOverdue(item, today, unknown || isImported(taken));
-  const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
-  const reasons = [item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled"), several && tr("postman-several")].filter(Boolean);
+  const reason = item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled");
   const deciding = view === InboxView.ToApprove;
-  const hasPdf = pdfAccess(item, channel) !== PdfAccess.None;
   const openPage = () => actions.open(importRoute(item, yearOf(taken)));
   // The narrow row is a card. In the wide one every part has its own column of the list.
   return <li className={cn("col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-3 py-2.5 @4xl:grid-cols-subgrid @4xl:items-center",
@@ -84,28 +70,11 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
         {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateText state={state} />}
       </div>
-      <div className="ml-auto flex items-center gap-2 @4xl:contents">
-        <div className="flex justify-end @4xl:col-start-6 @4xl:row-start-1">
-          {!item.not_fetched && <>
-            <Button size="sm" variant="ghost" className="px-1.5" title={tr(hasPdf ? "received-show-pdf" : "received-show-readable")}
-              aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, yearOf(taken), hasPdf))}>{hasPdf ? "PDF" : <Eye />}</Button>
-            <Button size="sm" variant="ghost" className="px-1.5" title={tr("postman-save-xml")} aria-label={tr("postman-save-xml")}
-              onClick={actions.saveXml}>XML</Button>
-          </>}
-        </div>
-        <div className="grid min-w-0 @4xl:col-start-7 @4xl:row-start-1 @4xl:min-w-38">
-          {(deciding || !unknown) && <MainAction {...{ item, taken, deciding, mayImport, busy, actions }} />}
-        </div>
-        <Button variant="ghost" size="icon-sm" className="@4xl:col-start-8 @4xl:row-start-1" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
-          title={tr("postman-invoice-details")} onClick={() => setExpanded(!expanded)}>
-          <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
-        </Button>
+      <div className="ml-auto grid min-w-0 @4xl:col-start-6 @4xl:row-start-1 @4xl:min-w-38">
+        {(deciding || !unknown) && <MainAction {...{ item, taken, deciding, mayImport, busy, actions }} />}
       </div>
     </div>
-    {reasons.length > 0 && <div className="col-span-2 col-start-2 grid gap-1 text-warning-text [overflow-wrap:anywhere] @4xl:col-end-[-1]">
-      {reasons.map((reason, index) => <p key={index}>{reason}</p>)}
-    </div>}
-    {expanded && <ReceivedDetails profile={profile} item={item} channel={channel} actions={actions} imported={taken?.state.kind === "done"}>{details}</ReceivedDetails>}
+    {reason && <p className="col-span-2 col-start-2 text-warning-text @4xl:col-end-[-1]">{reason}</p>}
   </li>;
 }
 
@@ -135,75 +104,4 @@ function MainAction({ item, taken, deciding, mayImport, busy, actions }: {
     onClick={() => record ? openRecord(profile, record.table, record.row, actions.open) : openPage()}>
     <bdi>{record ? label() : tr("received-show-import")}</bdi>{record && <ExternalLink aria-hidden />}
   </Button>;
-}
-
-const copyNotes = {
-  [CopyKind.Pdf]: { [CopyState.Waiting]: "received-pdf-waiting", [CopyState.Unavailable]: "received-pdf-missing" },
-  [CopyKind.Envelope]: { [CopyState.Waiting]: "received-envelope-waiting", [CopyState.Unavailable]: "received-envelope-missing" },
-};
-
-function copyNote(item: ReceivedDocument, kind: keyof typeof copyNotes) {
-  const state = item.copies.find(copy => copy.kind === kind)?.state;
-  return state === CopyState.Waiting || state === CopyState.Unavailable ? tr(copyNotes[kind][state]) : "";
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{tr(label)}</dt><dd>{children}</dd></div>;
-}
-
-export function ReceivedDetails({ profile, item, channel, actions, imported, children }: {
-  profile: string; item: ReceivedDocument; channel?: Channel; actions: RowActions; imported?: boolean; children?: ReactNode;
-}) {
-  const capabilities = channel?.capabilities ?? [];
-  const answers = offersAnswers(item, channel) && item.answer_summary;
-  // A rejection is already told by the state and the answer.
-  const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument);
-  const pdfNote = copyNote(item, CopyKind.Pdf);
-  const envelopeNote = copyNote(item, CopyKind.Envelope);
-  const envelope = item.copies.some(({ kind, state }) => kind === CopyKind.Envelope && state === CopyState.Saved)
-    || !envelopeNote && !!item.provider_document_id && capabilities.includes(ProviderCapability.ReceivedEnvelope);
-  return <div className="col-span-full grid min-w-0 grid-cols-1 gap-3 rounded-md border bg-background p-3 text-foreground [overflow-wrap:anywhere]">
-    {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
-    <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2">
-      <Fact label="received-fact-received">{formatLocalDateTime(item.received_at, "minute")}</Fact>
-      {item.issue_date && <Fact label="received-fact-issued">{formatTemporal(item.issue_date)}</Fact>}
-      {item.due_date && <Fact label="received-fact-due">{formatTemporal(item.due_date)}</Fact>}
-      {item.ibans.length > 0 && <Fact label="received-fact-iban">{item.ibans.map(iban => <bdi key={iban} className="block">{iban}</bdi>)}</Fact>}
-      <Fact label="received-fact-postman"><bdi>{item.channel}</bdi></Fact>
-      {answers && <Fact label="postman-supplier-answer">{summaryText(answers, item.provider_approval) || tr("answer-section-none")}</Fact>}
-    </dl>
-    {pdfNote && <p className="text-muted-foreground">{pdfNote}</p>}
-    <div className="flex flex-wrap items-center gap-2 empty:hidden">
-      {imported && <Button size="sm" variant="outline" onClick={() => actions.open(importRoute(item))}>{tr("received-show-import")}</Button>}
-      {children}
-    </div>
-    {!item.not_fetched && <ReceivedFiles profile={profile} item={item} />}
-    <Advanced>
-      {!item.not_fetched && <div className="flex flex-wrap items-center gap-2 empty:hidden">
-        {capabilities.includes(ProviderCapability.Evidence) &&
-          <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} name={storedName(item, OriginalFile.Evidence)} />}
-        {envelope && <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} name={storedName(item, OriginalFile.Envelope)} />}
-      </div>}
-      {envelopeNote && <p className="text-muted-foreground">{envelopeNote}</p>}
-      <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
-        <span>{tr("postman-inbox-id", { id: item.id })}</span>
-        <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>
-        {item.sender_participant_id && <span><bdi>{tr("postman-sender-id", { id: item.sender_participant_id })}</bdi></span>}
-        {item.receiver_participant_id && <span><bdi>{tr("postman-receiver-id", { id: item.receiver_participant_id })}</bdi></span>}
-        {item.document_type_id && <span><bdi>{tr("postman-document-type", { id: item.document_type_id })}</bdi></span>}
-        {item.process_id && <span><bdi>{tr("postman-process-id", { id: item.process_id })}</bdi></span>}
-        {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
-        {item.warnings.map((warning, index) => {
-          const other = warning.kind?.SimilarDocument;
-          if (other) return <span key={index}>{tr("postman-similar-id", { id: String(other.record_id) })}</span>;
-          const key = warning.kind?.ProviderWarning?.unknown_code;
-          return key && <span key={index}><bdi>{tr("postman-warning-code", { code: key })}</bdi></span>;
-        })}
-      </div>
-      {item.unfilled_links.filter(link => link.reason === XmlLinkMiss.Several).map(link =>
-        <div key={JSON.stringify([link.table, link.row_id, link.link_column])}>
-          {tr("inbox-many-matches", { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}
-        </div>)}
-    </Advanced>
-  </div>;
 }

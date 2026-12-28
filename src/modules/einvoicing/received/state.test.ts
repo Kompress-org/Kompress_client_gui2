@@ -71,10 +71,11 @@ test("an imported invoice is never called overdue, because its payment is follow
 });
 
 test("labels put the changed IBAN first, join the same ones and leave the rejection to the state", () => {
-  const item = receipt({ warnings: [providerWarning(2), similarWarning, similarWarning, rejection, providerWarning(0), providerWarning(3), providerWarning(1)] });
+  const item = receipt({ warnings: [providerWarning(2), similarWarning, similarWarning, rejection, providerWarning(3), providerWarning(1)] });
   assert.deepEqual(labels(item).map(({ label, warnings }) => [label, warnings.length]),
-    [["iban", 1], ["sender", 1], ["similar", 2], ["supplier", 1], ["other", 1]]);
-  assert.deepEqual(labels(receipt({ warnings: [rejection] })), []);
+    [["iban", 1], ["sender", 1], ["similar", 2], ["supplier", 1]]);
+  // Any other note of the postman is read on the page.
+  assert.deepEqual(labels(receipt({ warnings: [rejection, providerWarning(0, "Reference")] })), []);
 });
 
 test("a saved PDF opens without the postman and one that is gone is not asked for", () => {
@@ -93,5 +94,4 @@ test("the import page gets the postman and the document whatever the postman is 
   assert.equal(path, "/einvoicing/import");
   assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { channel: "Môj & iný?", id: "7" });
   assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, "2027").split("?")[1]).get("year"), "2027");
-  assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, "", true).split("?")[1]).get("view"), "pdf");
 });

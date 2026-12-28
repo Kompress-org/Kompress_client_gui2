@@ -51,10 +51,6 @@ export function holds(view: InboxView, item: ReceivedDocument) {
   }
 }
 
-export function offersAnswers(item: ReceivedDocument, channel?: Channel) {
-  return !!item.answer_summary && !!channel?.capabilities?.includes(ProviderCapability.InvoiceAnswers);
-}
-
 /** A connection that still waits for the document speaks first. Missing when none of them takes it. */
 export function takenOf(item: ReceivedDocument, reviews: SourceReview[]): Taken | undefined {
   const found = reviews.flatMap(({ connection, states }): Taken[] => {
@@ -88,10 +84,10 @@ export function isOverdue(item: ReceivedDocument, today: string, imported: boole
   return !imported && !!item.due_date && item.due_date < today && item.kind !== ReceivedKind.CreditNote && !isRejected(item);
 }
 
-export const Label = { IbanChanged: "iban", SenderDiffers: "sender", Similar: "similar", NewSupplier: "supplier", Other: "other" } as const;
+export const Label = { IbanChanged: "iban", SenderDiffers: "sender", Similar: "similar", NewSupplier: "supplier" } as const;
 export type Label = typeof Label[keyof typeof Label];
 
-/** The short labels of a row, the most serious first, each with the warnings that explain it. */
+/** The short labels of a row, the most serious first, each with the warnings that explain it. Any other note stands on the page. */
 export function labels(item: ReceivedDocument) {
   const found = new Map<Label, ReceivedDocument["warnings"]>(Object.values(Label).map(label => [label, []]));
   for (const warning of item.warnings) {
@@ -100,8 +96,6 @@ export function labels(item: ReceivedDocument) {
     else if (code === Code.SenderMismatch) found.get(Label.SenderDiffers)!.push(warning);
     else if (code === Code.NewSupplier) found.get(Label.NewSupplier)!.push(warning);
     else if (warning.kind?.SimilarDocument) found.get(Label.Similar)!.push(warning);
-    // A rejection is already the state of the row.
-    else if (!warning.kind?.RejectedDocument) found.get(Label.Other)!.push(warning);
   }
   return [...found].filter(([, warnings]) => warnings.length).map(([label, warnings]) => ({ label, warnings }));
 }
@@ -123,7 +117,7 @@ export function yearOf(taken?: Taken) {
   return taken && (taken.state.kind === "takenBy" || taken.state.kind === "waiting") && taken.state.year || "";
 }
 
-/** The page of one invoice. With `year` it is opened there without leaving the year the person works in, with `pdf` at its PDF. */
-export function importRoute({ channel, id }: { channel: string; id: string }, year = "", pdf = false) {
-  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...year && { year }, ...pdf && { view: "pdf" } })}`;
+/** The page of one invoice. With `year` it is opened there without leaving the year the person works in. */
+export function importRoute({ channel, id }: { channel: string; id: string }, year = "") {
+  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...year && { year } })}`;
 }
