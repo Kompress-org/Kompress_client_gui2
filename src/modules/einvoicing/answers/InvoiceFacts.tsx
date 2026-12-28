@@ -1,8 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, TriangleAlert } from "lucide-react";
-import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
-import { todayDateString } from "@/records/lib/behaviour";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -10,7 +8,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../api";
-import { isOverdue, kindLabels } from "../received/state";
+import { kindLabels } from "../received/state";
 import { plainIban, type AccountChange } from "./accounts";
 import { sideOf } from "./model";
 
@@ -83,12 +81,10 @@ export function Tick({ checked, onChange, disabled, className, children }: {
 }
 
 /** What the person decides about: who wants how much, until when and where. It stands on top of every dialog. */
-export function InvoiceFacts({ profile, item, imported, account, children }: {
-  profile: string; item: ReceivedDocument; imported: boolean; account: AccountChange | null; children?: ReactNode;
+export function InvoiceFacts({ profile, item, account, children }: {
+  profile: string; item: ReceivedDocument; account: AccountChange | null; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const today = todayDateString(useAuth(state => state.timezone));
-  const overdue = isOverdue(item, today, imported);
   const party = sideOf(item) === "customer" ? "received-read-customer" : "received-read-supplier";
   const isNew = (warning: ReceivedDocument["warnings"][number]) => warning.kind?.ProviderWarning?.code === Code.NewSupplier;
   // The changed account has its own block, and a rejection is already the state of the invoice.
@@ -104,8 +100,7 @@ export function InvoiceFacts({ profile, item, imported, account, children }: {
       <div className="text-right">
         <dt className="sr-only">{tr("received-import-amount")}</dt>
         {item.total && <dd className="font-semibold whitespace-nowrap tabular-nums">{tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</dd>}
-        {item.due_date && <dd className={cn("whitespace-nowrap tabular-nums", overdue && "font-medium text-destructive-text")}>
-          {tr(overdue ? "received-overdue" : "received-due", { date: formatTemporal(item.due_date) })}</dd>}
+        {item.due_date && <dd className="whitespace-nowrap tabular-nums">{tr("received-due", { date: formatTemporal(item.due_date) })}</dd>}
       </div>
       {!account && item.ibans.length > 0 && <div className="col-span-2 min-w-0">
         <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}</dd>

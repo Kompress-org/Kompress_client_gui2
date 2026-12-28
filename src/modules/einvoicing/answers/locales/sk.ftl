@@ -8,12 +8,7 @@ answer-tell = { $side ->
     [customer] Oznámiť odberateľovi
    *[supplier] Oznámiť dodávateľovi
     }
-answer-note = Poznámka pre nás
-answer-note-seen = { $side ->
-    [customer] Poznámka, môže ju vidieť aj odberateľ
-   *[supplier] Poznámka, môže ju vidieť aj dodávateľ
-    }
-answer-message = Správa
+answer-explanation = Vysvetlenie
 answer-only-decision = { $side ->
     [customer] Uložiť možno iba vaše rozhodnutie. To, čo ste odberateľovi oznámili skôr, zostáva v platnosti.
    *[supplier] Uložiť možno iba vaše rozhodnutie. To, čo ste dodávateľovi oznámili skôr, zostáva v platnosti.
@@ -59,34 +54,24 @@ answer-reject-help = { $kind ->
     }
     }
 answer-reason-iban = Nesprávny alebo neoverený IBAN
-answer-wanted = Čo žiadate
-answer-wanted-corrected = Dobropis a opravenú faktúru
-answer-wanted-corrected-text = Prosíme o zrušenie faktúry dobropisom a o novú opravenú faktúru.
-answer-wanted-credit = Iba dobropis
-answer-wanted-credit-text = Prosíme o zrušenie faktúry dobropisom.
-answer-wanted-part = Dobropis na časť
-answer-wanted-part-text = Prosíme o dobropis na nesprávnu časť.
-answer-wanted-refund = Vrátenie peňazí
-answer-wanted-refund-text = Prosíme o vrátenie uhradenej sumy.
-answer-wanted-document = Opravený doklad
-answer-wanted-document-text = Prosíme o opravený doklad.
-answer-wanted-nothing = Nič
+answer-wanted-corrected = Prosíme o zrušenie faktúry dobropisom a o novú opravenú faktúru.
+answer-wanted-credit = Prosíme o zrušenie faktúry dobropisom.
+answer-wanted-document = Prosíme o opravený doklad.
 answer-preview = { $side ->
     [customer] Odberateľ si prečíta
    *[supplier] Dodávateľ si prečíta
     }
 answer-reject-silent = { $side ->
-    [customer] Odberateľ sa to nedozvie. Dajte mu vedieť inak.
-   *[supplier] Dodávateľ sa to nedozvie. Dajte mu vedieť inak.
+    [customer] Dôvod zostane pri vašom rozhodnutí. Odberateľ sa to nedozvie, preto mu dajte vedieť inak.
+   *[supplier] Dôvod zostane pri vašom rozhodnutí. Dodávateľ sa to nedozvie, preto mu dajte vedieť inak.
     }
 answer-reject-accepted = { $side ->
     [customer] Odberateľovi ste už oznámili, že ju prijímate. Kontaktujte ho priamo.
    *[supplier] Dodávateľovi ste už oznámili, že ju prijímate. Kontaktujte ho priamo.
     }
-answer-record-stays = Váš záznam v tabuľkách zostane.
 
 answer-missing-reason = Najprv vyberte dôvod.
-answer-missing-message = Najprv napíšte správu.
+answer-missing-message = Najprv napíšte vysvetlenie.
 answer-missing-verified = Najprv overte nový účet.
 
 answer-decision-approved = Schválená.
@@ -125,13 +110,6 @@ answer-copy-short = Kopírovať
 answer-copied = Skopírované
 answer-contact = Kontakt z faktúry
 answer-contact-known = Použite kontakt, ktorý už poznáte, nie ten z tejto faktúry.
-answer-statement-accepted = { $pays ->
-    [no] Schvaľujeme { $kind ->
-        [credit] dobropis { $number }
-       *[invoice] faktúru { $number }
-    }.
-   *[yes] Schvaľujeme faktúru { $number } a uhradíme ju v lehote splatnosti.
-    }
 answer-statement-rejected = { $kind ->
     [credit] Odmietame dobropis { $number }.
    *[invoice] Odmietame faktúru { $number }.

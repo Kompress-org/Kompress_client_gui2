@@ -9,9 +9,8 @@ import type { Answers, Entry, Submission } from "./model";
 import { receipt } from "../received/testDocument.ts";
 
 const model = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { codeOf, combined, defaultWanted, Delivery, DoubtfulIban, finishedMessage, HistoryRead, Reason, reasons, Status, subjects,
-  summaryText, View, Wanted, wantedChoices } = model;
-const { AnswersSection, FindingPanel, History, approvalLine } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
+const { codeOf, combined, Delivery, DoubtfulIban, HistoryRead, Reason, reasons, requestText, sentences, Status, subjects, summaryText, View } = model;
+const { AnswersSection, FindingPanel, History, approvalLine, decisionNote } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
 const { approvalNote, prepareApproval, prepareRejection, Silence } =
   loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../i18n");
@@ -48,59 +47,62 @@ test("whatever a person fills in meets the rules of Peppol or can not be sent ye
     else assert.deepEqual([request.answer.reason_code, request.answer.reason], [null, ""]);
   };
   for (const document of [item, inbox]) for (const text of ["", "  ", "Only two arrived"]) for (const subject of [undefined, ...subjects]) {
-    for (const tell of [true, false]) for (const wanted of [undefined, ...Object.values(Wanted)]) {
-      check(prepareRejection(document, undefined, null, { tell, note: "for us", subject, wanted, text }));
-    }
+    for (const tell of [true, false]) for (const kind of [1, 2, 3] as const) check(prepareRejection({ ...document, kind }, undefined, null, { tell, subject, text }));
   }
-  assert.ok(sent > 200);
+  assert.ok(sent > 100);
 });
 
-test("reasons that mean nothing wrong or a partial payment are never offered for a rejection", () => {
+test("a rejection offers the reasons of iPoštár's own page, and every other one can still be read", () => {
   assert.equal(Object.keys(reasons).length, 14);
-  assert.deepEqual(new Set(subjects.map(codeOf)), new Set(Object.values(Reason).filter(code => code !== Reason.NoIssue && code !== Reason.PartialPayment)));
+  const never: number[] = [Reason.NoIssue, Reason.PartialPayment, Reason.FinanceTerms];
+  assert.deepEqual(new Set(subjects.map(codeOf)), new Set(Object.values(Reason).filter(code => !never.includes(code))));
   assert.equal(subjects.at(-1), Reason.Other);
   assert.equal(codeOf(DoubtfulIban), Reason.Other);
 });
 
 test("a rejection asks for what the kind and the reason need, in one readable message", () => {
-  assert.equal(defaultWanted(1, null), Wanted.Corrected);
-  assert.equal(defaultWanted(1, Reason.UnknownRecipient), Wanted.Credit);
-  assert.equal(defaultWanted(1, Reason.UnrecognizedTransaction), Wanted.Credit);
-  assert.equal(defaultWanted(2, Reason.UnknownRecipient), Wanted.Document);
-  assert.ok(!wantedChoices(2).includes(Wanted.Corrected) && wantedChoices(1).includes(Wanted.Part));
-  assert.equal(finishedMessage(Reason.Price, " Agreed was 10 EUR ", Wanted.Corrected),
-    "Agreed was 10 EUR. Please cancel the invoice with a credit note and send a corrected one.");
-  assert.equal(finishedMessage(DoubtfulIban, "", Wanted.Nothing), "Incorrect or unverified IBAN.");
-  assert.equal(finishedMessage(Reason.Other, "Why twice?", Wanted.Nothing), "Why twice?");
+  const corrected = "Please cancel the invoice with a credit note and send a corrected one.", credit = "Please cancel the invoice with a credit note.", document = "Please send a corrected document.";
+  assert.deepEqual([null, Reason.Price, DoubtfulIban, Reason.UnknownRecipient, Reason.UnrecognizedTransaction].map(subject => requestText(1, subject as typeof Reason.Price)),
+    [corrected, corrected, corrected, credit, credit]);
+  assert.deepEqual([null, Reason.UnknownRecipient].map(subject => requestText(2, subject)), [document, document]);
+  assert.equal(sentences(" Agreed was 10 EUR ", "", "Why twice?"), "Agreed was 10 EUR. Why twice?");
 });
 
-test("a rejection tells the supplier by default, needs a reason and never sends a note for us", () => {
-  const start = { tell: true, note: "Boss said no", text: "" };
+test("a rejection tells the supplier by default, needs a reason and shows exactly what they read", () => {
+  const start = { tell: true, text: "" };
   const empty = prepareRejection(receipt(), undefined, null, start);
-  assert.ok(empty.told && empty.subject === null && empty.missing === tr("answer-missing-reason"));
+  assert.ok(empty.told && empty.subject === null && empty.missing === tr("answer-missing-reason") && empty.words === "");
   const other = prepareRejection(receipt(), undefined, null, { ...start, subject: Reason.Other });
   assert.equal(other.missing, tr("answer-missing-message"));
-  const price = prepareRejection(receipt(), undefined, null, { ...start, subject: Reason.Price });
-  assert.equal(price.missing, undefined);
-  assert.deepEqual(price.request, { answer: { status: Status.Rejected, reason_code: Reason.Price, reason: price.message }, notifySupplier: true, approvalNote: "" });
+  const price = prepareRejection(receipt(), undefined, null, { tell: true, subject: Reason.Price, text: "Agreed was 10 EUR" });
+  const message = "Agreed was 10 EUR. Please cancel the invoice with a credit note and send a corrected one.";
+  assert.deepEqual([price.missing, price.words], [undefined, `Incorrect price. ${message}`]);
+  assert.deepEqual(price.request, { answer: { status: Status.Rejected, reason_code: Reason.Price, reason: message }, notifySupplier: true, approvalNote: "" });
   // A changed account is the reason already.
   const iban = prepareRejection(receipt(), undefined, account, start);
-  assert.ok(iban.subject === DoubtfulIban && !iban.missing && iban.message.startsWith("Incorrect or unverified IBAN. Please cancel"));
+  assert.ok(iban.subject === DoubtfulIban && !iban.missing && iban.request.answer.reason.startsWith("Incorrect or unverified IBAN. Please cancel"));
+  assert.equal(iban.words, iban.request.answer.reason);
   // The person can still say that it is about something else.
   assert.equal(prepareRejection(receipt(), undefined, account, { ...start, subject: Reason.Price }).subject, Reason.Price);
-  const silent = prepareRejection(receipt(), undefined, null, { ...start, tell: false, subject: Reason.Price, text: "Too much" });
-  assert.deepEqual(silent.request, { answer: { status: Status.Rejected, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "Boss said no" });
-  assert.equal(silent.missing, undefined);
+});
+
+test("a rejection nobody is told about keeps the reason and the text with the decision", () => {
+  const silent = (input: Parameters<typeof prepareRejection>[3], change: typeof account | null = null) => prepareRejection(receipt(), undefined, change, input);
+  const price = silent({ tell: false, subject: Reason.Price, text: "Too much" });
+  assert.deepEqual(price.request, { answer: { status: Status.Rejected, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "Incorrect price. Too much." });
+  assert.equal(silent({ tell: false, text: "" }, account).request.approvalNote, "Incorrect or unverified IBAN.");
+  const nothing = silent({ tell: false, text: "" });
+  assert.deepEqual([nothing.missing, nothing.request.approvalNote], [undefined, ""]);
 });
 
 test("without an approval at the account a rejection is only a message", () => {
-  const alone = prepareRejection(receipt({ provider_approval: 0 }), undefined, null, { tell: false, note: "x", subject: Reason.Price, text: "" });
+  const alone = prepareRejection(receipt({ provider_approval: 0 }), undefined, null, { tell: false, subject: Reason.Price, text: "" });
   assert.ok(!alone.decides && alone.told && alone.request.notifySupplier && alone.request.approvalNote === "");
 });
 
 test("a supplier who heard that we accept is not told of a rejection any more", () => {
   const told = (status: Entry["answer"]["status"], view?: Answers) => prepareRejection(receipt({ provider_approval: 2,
-    answer_summary: { environment: 2, latest: entry(status, Delivery.Sent), answer_by: "" } }), view, null, { tell: true, note: "", text: "" });
+    answer_summary: { environment: 2, latest: entry(status, Delivery.Sent), answer_by: "" } }), view, null, { tell: true, text: "" });
   assert.deepEqual([told(Status.Accepted).silence, told(Status.Accepted).told], [Silence.AlreadyAccepted, false]);
   assert.equal(told(Status.Paid).silence, Silence.AlreadyAccepted);
   assert.equal(told(Status.Rejected).silence, Silence.AlreadyAnswered);
@@ -115,10 +117,10 @@ test("a supplier who heard that we accept is not told of a rejection any more", 
 
 test("approving tells nobody by itself and a changed account needs its tick", () => {
   const known = { account: null, details: null };
-  const input = { note: " Checked ", verified: false };
+  const input = { verified: false };
   const plain = prepareApproval(receipt(), answers(), known, input);
   assert.deepEqual([plain.canTell, plain.told, plain.missing], [true, false, undefined]);
-  assert.deepEqual(plain.request, { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "Checked" });
+  assert.deepEqual(plain.request, { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "" });
   assert.ok(prepareApproval(receipt(), answers(), known, { ...input, tell: true }).request.notifySupplier);
   // Only the sender of a “billing with response” invoice asks for an answer.
   const asks = { account: null, details: { vatId: "", contact: [], asksResponse: true } };
@@ -127,8 +129,8 @@ test("approving tells nobody by itself and a changed account needs its tick", ()
   assert.equal(prepareApproval(receipt(), answers(), changed, input).missing, tr("answer-missing-verified"));
   const verified = prepareApproval(receipt(), answers(), changed, { ...input, verified: true });
   assert.equal(verified.missing, undefined);
-  assert.equal(verified.request.approvalNote, "New account verified: SK3112000000198742637541\nChecked");
-  assert.equal(approvalNote(null, ""), "");
+  assert.equal(verified.request.approvalNote, "New account verified: SK3112000000198742637541");
+  assert.equal(approvalNote(null), "");
   const paper = prepareApproval(receipt({ sender_participant_id: "" }), answers(), asks, { ...input, tell: true });
   assert.deepEqual([paper.silence, paper.told, paper.request.notifySupplier], [Silence.NotPeppol, false, false]);
   assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), known, input).silence, Silence.AlreadyAnswered);
@@ -186,6 +188,9 @@ test("the history says who decided, what was sent and why some of it may be miss
   const once = render({ decision: { ...view.decision, note: sent.answer.reason } });
   assert.equal(once.split(sent.answer.reason).length, 2);
   assert.equal(approvalLine(receipt({ provider_approval: 3 }), view), `${tr("postman-review-rejected")} · Anna · ${formatLocalDateTime("2026-12-01T10:00:00Z", "minute")}`);
+  // The page says why, unless a message to the supplier already does.
+  assert.deepEqual([decisionNote(receipt({ provider_approval: 3 }), view), decisionNote(receipt())], ["Check quantity", ""]);
+  assert.equal(decisionNote(receipt({ provider_approval: 3 }), { ...view, decision: { ...view.decision, note: sent.answer.reason } }), "");
   assert.equal(approvalLine(receipt({ provider_approval: 2 })), tr("postman-review-approved"));
   assert.equal(approvalLine(receipt({ provider_approval: 0 })), "");
 });
@@ -229,4 +234,21 @@ test("the texts stand in four languages without a semicolon or a dash and nobody
       say("supplier");
     }
   }
+});
+
+test("the two dialogs hold only what the decision needs", t => {
+  const frame = loadSource("modules/einvoicing/answers/AnswerFrame") as typeof import("./AnswerFrame");
+  const { ApproveInvoice } = loadSource("modules/einvoicing/answers/ApproveInvoice") as typeof import("./ApproveInvoice");
+  const { RejectInvoice } = loadSource("modules/einvoicing/answers/RejectInvoice") as typeof import("./RejectInvoice");
+  // A dialog is drawn only in a browser, its content does not need one.
+  let copy: string | undefined;
+  t.mock.method(frame, "AnswerFrame", (props: Parameters<typeof frame.AnswerFrame>[0]) => { copy = props.copy; return createElement("div", {}, props.children); });
+  const props = { profile: "global", item: receipt(), facts: { details: null, account: null, settled: true, error: "", retry() {} }, done() {}, onClose() {},
+    answers: { view: answers(), work: "" as const, error: "", current: () => ({ work: "" as const, error: "" }), read: async () => {}, send: async () => undefined, record: async () => undefined } };
+  const approve = renderToStaticMarkup(createElement(ApproveInvoice, props));
+  assert.ok(approve.includes(tr("answer-approve-tell", { side: "supplier", pays: "yes" })) && copy === undefined);
+  assert.doesNotMatch(approve, /<textarea|role="combobox"/);
+  const reject = renderToStaticMarkup(createElement(RejectInvoice, props));
+  assert.deepEqual([reject.match(/<textarea/g)!.length, reject.match(/role="combobox"/g)!.length], [1, 1]);
+  assert.ok(copy!.startsWith("We reject invoice INV-4."));
 });

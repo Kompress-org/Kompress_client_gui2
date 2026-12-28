@@ -20,10 +20,6 @@ import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
 
 export type AnswerDialogProps = {
   profile: string; item: ReceivedDocument; answers: AnswersOf; facts: Facts;
-  /** Its payment is followed in the person's own tables from then on. */
-  imported: boolean;
-  /** The way to our own record when the document is already in the person's tables. */
-  record?: ReactNode;
   /** Everything went well. The text is shown above the list or on the page. */
   done: (text: string) => void; onClose: () => void;
 };
@@ -62,11 +58,11 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   blocked?: string;
   /** The changed account with its tick. */
   changed?: ReactNode;
-  /** The message to hand over another way. */
-  copy: string;
+  /** The message to hand over another way, when the supplier has to learn about it. */
+  copy?: string;
   children?: ReactNode;
 }) {
-  const { profile, item, imported, answers, facts, done, onClose } = props;
+  const { profile, item, answers, facts, done, onClose } = props;
   const { view, work, error, current, read, send, record } = answers;
   const { outcome, setOutcome, run, busy } = useConfirm(props);
   const side = sideOf(item);
@@ -102,7 +98,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
         <DialogDescription>{help}</DialogDescription>
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", { side })}</FeedbackAlert>}
-      <InvoiceFacts profile={profile} item={item} imported={imported} account={facts.account}>
+      <InvoiceFacts profile={profile} item={item} account={facts.account}>
         {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
       </InvoiceFacts>
       {contact ? <Handover outcome={outcome} copy={copy} {...props} /> : <>
@@ -140,15 +136,14 @@ function Stopped({ answers: { view } }: { answers: AnswersOf }) {
   </FeedbackAlert>;
 }
 
-/** The supplier can not be told through Peppol. The finished message and a way to reach them. */
-function Handover({ outcome, copy, item, facts }: AnswerDialogProps & { outcome: Outcome; copy: string }) {
+/** The supplier can not be told through Peppol. The finished message, if they need one, and a way to reach them. */
+function Handover({ outcome, copy, item, facts }: AnswerDialogProps & { outcome: Outcome; copy?: string }) {
   // Whoever changed the account or sent the invoice under another name may have written the contact too.
   const doubtful = !!facts.account || item.warnings.some(({ kind }) => kind?.ProviderWarning?.code === Code.SenderMismatch || kind?.ProviderWarning?.code === Code.IbanChanged);
   const contact = facts.details?.contact ?? [];
   return <div className="grid min-w-0 gap-3" aria-live="polite">
     <FeedbackAlert tone="warning">{outcomeText(outcome, sideOf(item))}</FeedbackAlert>
-    <Quote label={tr("answer-finished")}>{copy}</Quote>
-    <CopyButton text={copy} label="answer-copy" />
+    {copy && <><Quote label={tr("answer-finished")}>{copy}</Quote><CopyButton text={copy} label="answer-copy" /></>}
     {doubtful ? <p className="font-medium">{tr("answer-contact-known")}</p>
       : contact.length > 0 && <div><p className="text-muted-foreground">{tr("answer-contact")}</p>
         {contact.map((line, index) => <p key={index} className="select-all"><bdi>{line}</bdi></p>)}</div>}

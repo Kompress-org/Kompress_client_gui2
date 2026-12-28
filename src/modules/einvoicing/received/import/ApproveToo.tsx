@@ -33,7 +33,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
   /** `verified` when the tick said that the new account was checked. */
   async function approve(verified: boolean) {
     setEnded({ kind: "running" });
-    const problem = await approveImported(answers, approvalNote(verified ? facts.account ?? { ibans: item.ibans } : null, ""));
+    const problem = await approveImported(answers, approvalNote(verified ? facts.account ?? { ibans: item.ibans } : null));
     setEnded(problem ? { kind: "failed", problem, verified } : { kind: "approved" });
   }
   function again() {

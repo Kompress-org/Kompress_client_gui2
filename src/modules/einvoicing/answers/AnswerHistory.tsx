@@ -94,6 +94,12 @@ export function decidedBy(item: ReceivedDocument, view?: Answers) {
   return [decided_by, decided_at && formatLocalDateTime(decided_at, "minute")].filter(Boolean).join(" · ");
 }
 
+/** Why it was decided so, unless a message to the supplier says the same below. */
+export function decisionNote(item: ReceivedDocument, view?: Answers) {
+  const note = view && view.decision.approval === approvalOf(item, view) ? view.decision.note : "";
+  return view?.history.some(entry => entry.answer.reason === note) ? "" : note;
+}
+
 /** The state of approval in one line. */
 export function approvalLine(item: ReceivedDocument, view?: Answers) {
   const approval = approvalOf(item, view);

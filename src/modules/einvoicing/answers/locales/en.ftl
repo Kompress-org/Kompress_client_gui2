@@ -8,12 +8,7 @@ answer-tell = { $side ->
     [customer] Tell the customer
    *[supplier] Tell the supplier
     }
-answer-note = Note for us
-answer-note-seen = { $side ->
-    [customer] Note, the customer may see it too
-   *[supplier] Note, the supplier may see it too
-    }
-answer-message = Message
+answer-explanation = Explanation
 answer-only-decision = { $side ->
     [customer] Only your decision can be saved. What you told the customer earlier stays valid.
    *[supplier] Only your decision can be saved. What you told the supplier earlier stays valid.
@@ -59,34 +54,24 @@ answer-reject-help = { $kind ->
     }
     }
 answer-reason-iban = Incorrect or unverified IBAN
-answer-wanted = What you ask for
-answer-wanted-corrected = Credit note and a corrected invoice
-answer-wanted-corrected-text = Please cancel the invoice with a credit note and send a corrected one.
-answer-wanted-credit = Credit note only
-answer-wanted-credit-text = Please cancel the invoice with a credit note.
-answer-wanted-part = Credit note for a part
-answer-wanted-part-text = Please send a credit note for the wrong part.
-answer-wanted-refund = Return of the money
-answer-wanted-refund-text = Please return the amount we have paid.
-answer-wanted-document = Corrected document
-answer-wanted-document-text = Please send a corrected document.
-answer-wanted-nothing = Nothing
+answer-wanted-corrected = Please cancel the invoice with a credit note and send a corrected one.
+answer-wanted-credit = Please cancel the invoice with a credit note.
+answer-wanted-document = Please send a corrected document.
 answer-preview = { $side ->
     [customer] The customer will read
    *[supplier] The supplier will read
     }
 answer-reject-silent = { $side ->
-    [customer] The customer will not know. Tell them another way.
-   *[supplier] The supplier will not know. Tell them another way.
+    [customer] The reason stays with your decision. The customer will not know, so tell them another way.
+   *[supplier] The reason stays with your decision. The supplier will not know, so tell them another way.
     }
 answer-reject-accepted = { $side ->
     [customer] You already told the customer that you accept it. Contact them directly.
    *[supplier] You already told the supplier that you accept it. Contact them directly.
     }
-answer-record-stays = Your record stays in your tables.
 
 answer-missing-reason = Choose a reason first.
-answer-missing-message = Write the message first.
+answer-missing-message = Write the explanation first.
 answer-missing-verified = Verify the new account first.
 
 answer-decision-approved = Approved.
@@ -125,13 +110,6 @@ answer-copy-short = Copy
 answer-copied = Copied
 answer-contact = Contact from the invoice
 answer-contact-known = Use a contact you already know, not the one on this invoice.
-answer-statement-accepted = { $pays ->
-    [no] We approve { $kind ->
-        [credit] credit note { $number }
-       *[invoice] invoice { $number }
-    }.
-   *[yes] We approve invoice { $number } and will pay it when due.
-    }
 answer-statement-rejected = { $kind ->
     [credit] We reject credit note { $number }.
    *[invoice] We reject invoice { $number }.

@@ -5,7 +5,7 @@ import { todayDateString } from "@/records/lib/behaviour";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { amountOf } from "@/shared/utils/money";
-import { decidedBy } from "../../answers/AnswerHistory";
+import { decidedBy, decisionNote } from "../../answers/AnswerHistory";
 import { ChangedAccount, ibanInFours } from "../../answers/InvoiceFacts";
 import type { Answers } from "../../answers/model";
 import { approvalOf } from "../../answers/offers";
@@ -30,7 +30,9 @@ export function InvoiceHeader({ profile, item, imported, view, facts: { account,
   const approval = isRejected(item) ? approvals[ProviderApproval.Rejected] : approvals[approvalOf(item, view)];
   const overdue = isOverdue(item, todayDateString(useAuth(state => state.timezone)), imported);
   // A rejection the supplier already got stays the state, whatever was decided later.
-  const decided = approval === approvals[approvalOf(item, view)] && decidedBy(item, view);
+  const present = approval === approvals[approvalOf(item, view)];
+  const decided = present && decidedBy(item, view);
+  const note = present && decisionNote(item, view);
   return <section className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
     <div>
       <h2 className="text-lg font-semibold"><bdi>{supplierName(item)}</bdi></h2>
@@ -48,6 +50,7 @@ export function InvoiceHeader({ profile, item, imported, view, facts: { account,
       <Field label="received-import-approval">{approval && <span className="flex flex-wrap items-baseline gap-x-2">
         <StateText state={{ kind: approval }} />{decided && <bdi className="text-muted-foreground">{decided}</bdi>}</span>}</Field>
     </dl>
+    {note && <p className="whitespace-pre-wrap"><bdi>{note}</bdi></p>}
     {account && <ChangedAccount item={item} account={account} help={{ vatId: details?.vatId }} />}
     {warnings.length > 0 && <RecordWarnings inline profile={profile} warnings={warnings} />}
   </section>;

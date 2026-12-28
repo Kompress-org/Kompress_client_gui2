@@ -70,9 +70,9 @@ test("an overdue invoice is marked until it is imported", () => {
 });
 
 test("the state of approval says who decided once the postman told it", () => {
-  const view = { state: 1, decision: { approval: 2, decided_by: "Anna", decided_at: "2027-01-07T10:00:00Z", note: "" } } as unknown as Answers;
+  const view = { state: 1, history: [], decision: { approval: 2, decided_by: "Anna", decided_at: "2027-01-07T10:00:00Z", note: "New account verified: SK31" } } as unknown as Answers;
   const html = header({ provider_approval: 2 }, null, view);
-  assert.ok(html.includes(tr("received-state-approved")) && html.includes(`Anna · ${formatLocalDateTime("2027-01-07T10:00:00Z", "minute")}`));
+  assert.ok(html.includes(tr("received-state-approved")) && html.includes(`Anna · ${formatLocalDateTime("2027-01-07T10:00:00Z", "minute")}`) && html.includes(view.decision.note));
 });
 
 const table = (id: number, name: string) => ({ id, name, global: false });

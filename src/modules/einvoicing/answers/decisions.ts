@@ -3,7 +3,7 @@ import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
 import type { AccountChange } from "./accounts";
 import {
-  codeOf, defaultWanted, Delivery, DoubtfulIban, finishedMessage, openEntry, Reason, Status, submission, type Answers, type Subject, type Submission, type Wanted,
+  codeOf, Delivery, DoubtfulIban, openEntry, Reason, requestText, sentences, Status, subjectText, submission, type Answers, type Subject, type Submission,
 } from "./model";
 import { approvalOf, cameThroughPeppol, isCurrent, maySend, wentOut } from "./offers";
 import type { Details } from "./useInvoiceFacts";
@@ -12,20 +12,18 @@ import type { Details } from "./useInvoiceFacts";
 export type Prepared = { request: Submission; missing?: string };
 
 /** The tick about the account is kept with the decision as its note. */
-export function approvalNote(account: AccountChange | null, note: string) {
-  return [account && tr("answer-iban-note", { iban: account.ibans.join(", ") }), note.trim()].filter(Boolean).join("\n");
-}
+export const approvalNote = (account: AccountChange | null) => account ? tr("answer-iban-note", { iban: account.ibans.join(", ") }) : "";
 
-export type Approving = { tell?: boolean; note: string; verified: boolean };
+export type Approving = { tell?: boolean; verified: boolean };
 /** Approving tells nobody unless the person or the kind of invoice asks for it. A changed account needs its tick. */
 export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, { account, details }: { account: AccountChange | null; details: Details | null },
-  { tell, note, verified }: Approving): Prepared & { silence: Silence; canTell: boolean; told: boolean } {
+  { tell, verified }: Approving): Prepared & { silence: Silence; canTell: boolean; told: boolean } {
   const approval = approvalOf(item, view);
   const silence = silenceOf(item, view, Status.Accepted);
   const canTell = !silence && maySend(item, view, Status.Accepted);
   const told = canTell && (tell ?? !!details?.asksResponse);
   return {
-    silence, canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account, note), null, ""),
+    silence, canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account), null, ""),
     missing: account && !verified ? tr("answer-missing-verified") : undefined,
   };
 }
@@ -41,8 +39,11 @@ function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: St
   return status === Status.Rejected && (said.includes(Status.Accepted) || said.includes(Status.Paid)) ? Silence.AlreadyAccepted : Silence.AlreadyAnswered;
 }
 
-export type Rejecting = { tell: boolean; note: string; subject?: Subject; wanted?: Wanted; text: string };
-/** Rejecting tells the supplier unless the person says no. What was typed for us never gets into the message. */
+export type Rejecting = { tell: boolean; subject?: Subject; text: string };
+/**
+ * Rejecting tells the supplier unless the person says no. `words` are what the supplier reads. A rejection nobody is told about keeps
+ * the reason and the text with the decision instead.
+ */
 export function prepareRejection(item: ReceivedDocument, view: Answers | undefined, account: AccountChange | null, input: Rejecting) {
   const approval = approvalOf(item, view);
   const silence = silenceOf(item, view, Status.Rejected);
@@ -50,15 +51,13 @@ export function prepareRejection(item: ReceivedDocument, view: Answers | undefin
   const decides = approval !== ProviderApproval.Unspecified;
   const told = !decides || (silence === Silence.Possible && input.tell);
   const subject = input.subject ?? (account ? DoubtfulIban : null);
-  const wanted = input.wanted ?? defaultWanted(item.kind, subject);
-  const message = finishedMessage(subject, input.text, wanted);
-  const request = submission(approval, Status.Rejected, told, input.note, subject && codeOf(subject), message);
+  // The code already says every other reason, the doubtful account goes as a sentence.
+  const doubt = subject === DoubtfulIban ? subjectText(subject) : "";
+  const reason = subject && subject !== DoubtfulIban && subject !== Reason.Other ? subjectText(subject) : "";
+  const message = sentences(doubt, input.text, told ? requestText(item.kind, subject) : "");
+  const words = subject || input.text.trim() ? sentences(reason, message) : "";
+  const request = submission(approval, Status.Rejected, told, words, subject && codeOf(subject), message);
   const missing = !told ? undefined : !subject ? tr("answer-missing-reason")
     : subject === Reason.Other && !input.text.trim() ? tr("answer-missing-message") : undefined;
-  return { silence, decides, told, subject, wanted, message, request, missing };
-}
-
-/** What a person can paste into an e-mail when Peppol does not reach the supplier. */
-export function handoverText(statement: string, reason: string, message: string) {
-  return [statement, reason && `${tr("postman-answer-reason")}: ${reason}.`, message].filter(Boolean).join(" ");
+  return { silence, decides, told, subject, words, request, missing };
 }

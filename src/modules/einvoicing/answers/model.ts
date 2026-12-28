@@ -125,31 +125,26 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
 
 /** What a rejection is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
 export const DoubtfulIban = "iban";
-export type Subject = Exclude<Reason, typeof Reason.NoIssue | typeof Reason.PartialPayment> | typeof DoubtfulIban;
+export type Subject = Exclude<Reason, typeof Reason.NoIssue | typeof Reason.PartialPayment | typeof Reason.FinanceTerms> | typeof DoubtfulIban;
+/** The reasons iPoštár's own page offers. Any other one can still come from an older answer. */
 export const subjects: Subject[] = [
-  Reason.Reference, Reason.Price, Reason.Quantity, Reason.Items, Reason.Delivery, Reason.Quality, Reason.PaymentTerms, Reason.FinanceTerms,
+  Reason.Reference, Reason.Price, Reason.Quantity, Reason.Items, Reason.Delivery, Reason.Quality, Reason.PaymentTerms,
   Reason.LegalInformation, Reason.UnknownRecipient, Reason.UnrecognizedTransaction, DoubtfulIban, Reason.Other,
 ];
 export const subjectText = (subject: Subject) => tr(subject === DoubtfulIban ? "answer-reason-iban" : reasons[subject]);
 export const codeOf = (subject: Subject) => subject === DoubtfulIban ? Reason.Other : subject;
 
-/** What a rejection asks the supplier for. iPoštár takes no code for it, so it is a sentence of the message. */
-export const Wanted = { Corrected: "corrected", Credit: "credit", Part: "part", Refund: "refund", Document: "document", Nothing: "nothing" } as const;
-export type Wanted = typeof Wanted[keyof typeof Wanted];
-
-/** Nobody issues a credit note for a credit note. */
-export function wantedChoices(kind: ReceivedKind): Wanted[] {
-  return kind === ReceivedKind.CreditNote ? [Wanted.Document, Wanted.Refund, Wanted.Nothing] : Object.values(Wanted);
-}
-export function defaultWanted(kind: ReceivedKind, subject: Subject | null): Wanted {
-  if (kind === ReceivedKind.CreditNote) return Wanted.Document;
-  return subject === Reason.UnknownRecipient || subject === Reason.UnrecognizedTransaction ? Wanted.Credit : Wanted.Corrected;
+/** What a rejection asks the supplier for. iPoštár takes no code for it, so it is the last sentence of the message. */
+export function requestText(kind: ReceivedKind, subject: Subject | null) {
+  // Nobody issues a credit note for a credit note.
+  if (kind === ReceivedKind.CreditNote) return tr("answer-wanted-document");
+  // Whoever did not buy anything does not want a corrected invoice.
+  return tr(subject === Reason.UnknownRecipient || subject === Reason.UnrecognizedTransaction ? "answer-wanted-credit" : "answer-wanted-corrected");
 }
 
-/** The message as the supplier gets it, in one piece. */
-export function finishedMessage(subject: Subject | null, text: string, wanted: Wanted = Wanted.Nothing) {
-  return [subject === DoubtfulIban ? tr("answer-reason-iban") : "", text, wanted === Wanted.Nothing ? "" : tr(`answer-wanted-${wanted}-text`)]
-    .map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
+/** Several sentences in one piece. */
+export function sentences(...parts: string[]) {
+  return parts.map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
 }
 
 export function combined(approval: ProviderApproval, status: Status) {

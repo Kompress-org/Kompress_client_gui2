@@ -8,12 +8,7 @@ answer-tell = { $side ->
     [customer] A vevő értesítése
    *[supplier] A szállító értesítése
     }
-answer-note = Megjegyzés magunknak
-answer-note-seen = { $side ->
-    [customer] Megjegyzés, a vevő is láthatja
-   *[supplier] Megjegyzés, a szállító is láthatja
-    }
-answer-message = Üzenet
+answer-explanation = Magyarázat
 answer-only-decision = { $side ->
     [customer] Csak a saját döntése menthető. Amit korábban közölt a vevővel, érvényben marad.
    *[supplier] Csak a saját döntése menthető. Amit korábban közölt a szállítóval, érvényben marad.
@@ -59,34 +54,24 @@ answer-reject-help = { $kind ->
     }
     }
 answer-reason-iban = Hibás vagy nem ellenőrzött IBAN
-answer-wanted = Mit kér
-answer-wanted-corrected = Jóváíró számlát és javított számlát
-answer-wanted-corrected-text = Kérjük, törölje a számlát jóváíró számlával, és küldjön egy javítottat.
-answer-wanted-credit = Csak jóváíró számlát
-answer-wanted-credit-text = Kérjük, törölje a számlát jóváíró számlával.
-answer-wanted-part = Jóváíró számlát egy részről
-answer-wanted-part-text = Kérünk jóváíró számlát a hibás részről.
-answer-wanted-refund = A pénz visszatérítését
-answer-wanted-refund-text = Kérjük, térítse vissza a kifizetett összeget.
-answer-wanted-document = Javított bizonylatot
-answer-wanted-document-text = Kérjük, küldjön javított bizonylatot.
-answer-wanted-nothing = Semmit
+answer-wanted-corrected = Kérjük, törölje a számlát jóváíró számlával, és küldjön egy javítottat.
+answer-wanted-credit = Kérjük, törölje a számlát jóváíró számlával.
+answer-wanted-document = Kérjük, küldjön javított bizonylatot.
 answer-preview = { $side ->
     [customer] A vevő ezt olvassa majd
    *[supplier] A szállító ezt olvassa majd
     }
 answer-reject-silent = { $side ->
-    [customer] A vevő erről nem fog tudni. Értesítse más módon.
-   *[supplier] A szállító erről nem fog tudni. Értesítse más módon.
+    [customer] Az indok a döntése mellett marad. A vevő erről nem fog tudni, ezért értesítse más módon.
+   *[supplier] Az indok a döntése mellett marad. A szállító erről nem fog tudni, ezért értesítse más módon.
     }
 answer-reject-accepted = { $side ->
     [customer] A vevővel már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
    *[supplier] A szállítóval már közölte, hogy elfogadja. Forduljon hozzá közvetlenül.
     }
-answer-record-stays = A bejegyzése a tábláiban marad.
 
 answer-missing-reason = Előbb válasszon indokot.
-answer-missing-message = Előbb írja meg az üzenetet.
+answer-missing-message = Előbb írja meg a magyarázatot.
 answer-missing-verified = Előbb ellenőrizze az új számlát.
 
 answer-decision-approved = Jóváhagyva.
@@ -125,13 +110,6 @@ answer-copy-short = Másolás
 answer-copied = Másolva
 answer-contact = Kapcsolat a számláról
 answer-contact-known = Már ismert elérhetőséget használjon, ne azt, amelyik ezen a számlán szerepel.
-answer-statement-accepted = { $pays ->
-    [no] Jóváhagyjuk: { $kind ->
-        [credit] { $number } jóváíró számla
-       *[invoice] { $number } számla
-    }.
-   *[yes] A(z) { $number } számlát jóváhagyjuk és határidőre kifizetjük.
-    }
 answer-statement-rejected = { $kind ->
     [credit] A(z) { $number } jóváíró számlát elutasítjuk.
    *[invoice] A(z) { $number } számlát elutasítjuk.
