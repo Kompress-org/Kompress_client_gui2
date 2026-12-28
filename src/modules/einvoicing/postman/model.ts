@@ -150,6 +150,11 @@ export function channelForSave(draft: Channel, headers: string): Channel {
   };
 }
 
+export function deliveryEnvironment(delivery: Pick<Delivery, "status" | "tracking">): ProviderEnvironment {
+  return delivery.status === DeliveryStatus.Tested ? ProviderEnvironment.Sandbox
+    : delivery.tracking?.environment ?? ProviderEnvironment.Unspecified;
+}
+
 export function transferState(delivery: Pick<Delivery, "status" | "tracking">) {
   if (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) {
     if (delivery.tracking?.transfer === TransferStatus.Failed) return RecordDelivery.Undelivered;

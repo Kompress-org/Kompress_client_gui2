@@ -99,13 +99,32 @@ test("delivery results show the Peppol warning and both failure reasons without 
     assert.ok(refused.includes(translate("einvoicing-receiver-refused")) && refused.includes("Unsupported document"));
     const failed = render({ ...delivery, receiver_not_in_peppol: true,
       tracking: { ...tracking, transfer: TransferStatus.Failed, failure: "Unknown recipient" } });
-    assert.ok(failed.includes(translate("postman-receiver-not-registered")));
-    assert.ok(failed.includes(translate("einvoicing-undelivered")) && failed.includes("Unknown recipient"));
+    // Nothing is ever issued in the sandbox.
+    const missing = translate(sandbox ? "postman-receiver-not-registered-test" : "postman-receiver-not-registered");
+    assert.ok(failed.includes(missing) && failed.includes("Unknown recipient"));
+    assert.ok(failed.includes(translate(sandbox ? "einvoicing-not-delivered" : "einvoicing-undelivered")));
+    if (sandbox) assert.doesNotMatch(failed, /issued/i);
     assert.doesNotMatch(failed + refused, /<details/);
     const queued = renderToStaticMarkup(createElement(DeliveryResult, { delivery: { ...delivery,
       status: DeliveryStatus.Submitted, tracking: { ...tracking, transfer: TransferStatus.Queued }, receiver_not_in_peppol: true,
     } }));
-    assert.ok(queued.includes(translate("postman-receiver-not-registered")));
+    assert.ok(queued.includes(missing));
+  }
+});
+
+test("a lost answer is never called failed and sends nobody to the provider first", () => {
+  const { DeliveryResult } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  const render = (submission_advice: string) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: {
+    status: DeliveryStatus.Failed, tracking: null, receiver_not_in_peppol: false, submission_advice, response: "Provider unavailable",
+  } }));
+  const advice = translate("server-postman-uncertain");
+  assert.ok(render(advice).includes(advice));
+  assert.ok(!render(advice).includes(translate("einvoicing-verify-outcome")));
+  // Without a safe repeat only a person can find out.
+  assert.ok(render("").includes(translate("einvoicing-uncertain")) && render("").includes(translate("einvoicing-verify-outcome")));
+  for (const html of [render(advice), render("")]) {
+    assert.ok(!html.includes(translate("einvoicing-failed")) && !html.includes("Provider unavailable"));
   }
 });
 

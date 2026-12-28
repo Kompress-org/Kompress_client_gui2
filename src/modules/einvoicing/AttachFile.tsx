@@ -6,7 +6,7 @@ import { attachmentExtensions } from "./attachments";
 
 /** Picks one file, then asks for a description when the invoice can carry it. */
 export function AttachFile({ described, disabled, onAttach }: {
-  described: boolean; disabled: boolean; onAttach: (file: File, description: string) => Promise<unknown>;
+  described: boolean; disabled: boolean; onAttach: (file: File, description: string) => Promise<boolean | undefined>;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
@@ -21,7 +21,8 @@ export function AttachFile({ described, disabled, onAttach }: {
     {!file ? <Button variant="outline" disabled={disabled} onClick={() => picker.current?.click()}>{tr("postman-attach")}</Button>
       : <form className="flex min-w-0 basis-full flex-wrap items-end gap-2 text-sm" onSubmit={event => {
         event.preventDefault();
-        void onAttach(file, description).then(() => setFile(undefined));
+        // After a failure the file and its description stay for another try.
+        void onAttach(file, description).then(added => { if (added) setFile(undefined); });
       }}>
         <bdi className="min-w-0 self-center font-medium">{file.name}</bdi>
         {described && <label className="grid min-w-0 gap-1">{tr("postman-attachment-description")}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -16,7 +16,7 @@ export function DownloadHistory({ profile, item }: { profile: string; item: { id
       setHistory(await invoke<History>("einvoicing_download_history", {
         target: { profile_name: profile, channel: item.channel, id: item.id },
       }));
-    } catch (cause) { setError(translateError(cause)); }
+    } catch (cause) { setError(translateRefusal(cause)); }
     finally { setBusy(false); }
   }
   return <section className="grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]">

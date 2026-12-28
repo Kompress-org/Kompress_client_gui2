@@ -14,7 +14,8 @@ test("a manual unlock is offered only for the record's own lock", () => {
   assert.equal(availableActions({ ...locked, manual: true }).includes("unlock"), true);
   assert.deepEqual(availableActions({ ...locked, manual: true, inherited: true }), []);
   for (const deliveryState of Object.values(RecordDelivery)) {
-    const canUnlock = deliveryState === RecordDelivery.None || deliveryState === RecordDelivery.Refused || deliveryState === RecordDelivery.Tested;
+    const canUnlock = ([RecordDelivery.None, RecordDelivery.Refused, RecordDelivery.NotSent, RecordDelivery.Tested] as RecordDelivery[])
+      .includes(deliveryState);
     assert.equal(availableActions({ ...locked, manual: true, deliveryState }).includes("unlock"), canUnlock);
   }
   assert.ok(restricted({ ...row, inherited: true }));
@@ -43,5 +44,8 @@ test("delivery badges distinguish issued failures from attempts that can be corr
     assert.deepEqual(deliveryInfo(state, true), { label, tone: "warning", notice });
   }
   assert.equal(deliveryInfo(RecordDelivery.Refused, false)?.notice, undefined);
+  // The invoice is fine. Nothing asks for a correction, an unlock or a look at the provider.
+  assert.deepEqual(deliveryInfo(RecordDelivery.NotSent, true), { label: "einvoicing-not-sent", tone: "warning" });
+  assert.deepEqual(deliveryInfo(RecordDelivery.SendAgain, true), { label: "einvoicing-uncertain", tone: "warning" });
   assert.equal(deliveryInfo(RecordDelivery.Undelivered, false)?.notice, "einvoicing-give-xml");
 });

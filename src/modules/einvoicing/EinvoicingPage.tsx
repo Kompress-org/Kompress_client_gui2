@@ -130,6 +130,12 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
   const { profile } = postman;
   const accounts = postman.channels.filter(item => item.endpoint || item.account?.until);
   const history = { filter: accounts.some(item => item.name === filter) ? filter : "", onFilter };
+  function openPostman() {
+    onSwitch(Tab.Postman);
+    // Send or Received may already know more about the account than the loaded setup. If it
+    // cannot be loaded, the page still shows the last one and its own test finds out the same.
+    void postman.saved().catch(() => {});
+  }
   // Keep a visited panel mounted so switching tabs never interrupts a save or loses a draft.
   const panel = (value: Tab) => ({
     value, forceMount: visited.includes(value) ? true as const : undefined,
@@ -143,10 +149,10 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
       ]}>
       <TabsContent {...panel(Tab.Send)}>
-        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={() => onSwitch(Tab.Postman)} mappings={postman.mappings} />}
+        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
-        {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={() => onSwitch(Tab.Postman)} />}
+        {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Postman)}>
         <DigitalPostmanTab {...postman} />

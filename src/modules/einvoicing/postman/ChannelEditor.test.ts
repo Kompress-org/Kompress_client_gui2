@@ -91,7 +91,7 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   t.mock.method(modules, "useModuleTree", () => undefined);
   const channel = { ...saved, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890" };
   const account = { id: "9007199254740993", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null,
-    may_lookup_participant: true, may_read_account: true };
+    may_lookup_participant: true, may_read_account: true, activated: false };
   const blueprint_json = JSON.stringify({ profile: { einvoicing: { channels: [preset] } } });
   let saves = 0;
   t.mock.method(transport, "invoke", async (command: string, args: Record<string, unknown>) => {

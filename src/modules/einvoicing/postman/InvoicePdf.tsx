@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -39,7 +39,7 @@ export function InvoicePdf({ source, profile, item, channel }: {
       const label = mode === Source.Auto ? undefined : mode === Source.Generated ? "postman-generated"
         : source === DocumentSource.Inbox ? "postman-supplier-pdf" : "postman-own-pdf";
       setFile({ bytes, label, url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })) });
-    } catch (cause) { if (current === request.current) setError(translateError(cause)); }
+    } catch (cause) { if (current === request.current) setError(translateRefusal(cause)); }
     finally { if (current === request.current) setBusy(false); }
   }
 
@@ -48,7 +48,7 @@ export function InvoicePdf({ source, profile, item, channel }: {
       const defaultPath = tr(source === DocumentSource.Inbox ? "postman-pdf-inbox-file" : "postman-pdf-outbox-file", { id: item.id });
       const path = await save({ defaultPath, filters: [{ name: tr("postman-pdf-filter"), extensions: ["pdf"] }] });
       if (path) await writeFile(path, view.bytes);
-    } catch (cause) { setError(translateError(cause)); }
+    } catch (cause) { setError(translateRefusal(cause)); }
   }
 
   return <>

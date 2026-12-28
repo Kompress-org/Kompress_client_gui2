@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -19,7 +19,7 @@ export function OriginalDocument({ source, profile, item }: {
     setError("");
     try {
       setContent(await einvoicingApi.originalFile(source, { profile_name: profile, channel: item.channel, id: item.id }));
-    } catch (cause) { setError(translateError(cause)); }
+    } catch (cause) { setError(translateRefusal(cause)); }
     finally { setBusy(false); }
   }
   return <>

@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
-import { accountTarget, ProviderCapability, type Channel } from "../postman/model";
+import { accountTarget, ProblemKind, ProviderCapability, type Channel, type PostmanProblem } from "../postman/model";
 
 export const CustomerState = { Reachable: 1, NotRegistered: 2, CannotReceive: 3, Unknown: 4 } as const;
 export type CustomerState = typeof CustomerState[keyof typeof CustomerState];
-type Participant = { registered: boolean | null; receives_invoices: boolean | null; access_point: string | null };
-/** `error` replaces the plain sentence when the question itself was refused. */
+type Participant = {
+  registered: boolean | null; receives_invoices: boolean | null; access_point: string | null; problem: PostmanProblem | null;
+};
+/** `error` replaces the plain sentence when this customer can not be asked about, for example with a wrong ID. */
 export type Customer = { state: CustomerState; postman: string; error: string };
 
-export function customerOf({ registered, receives_invoices, access_point }: Participant): Customer {
+export function customerOf({ registered, receives_invoices, access_point }: Omit<Participant, "problem">): Customer {
   const state = registered === false ? CustomerState.NotRegistered
     : receives_invoices === false ? CustomerState.CannotReceive
       : registered && receives_invoices ? CustomerState.Reachable : CustomerState.Unknown;
@@ -27,18 +29,41 @@ const entries = new Map<string, Entry>();
 // The register is the same for every account of one environment.
 const keyOf = (channel: Channel, participant: string) => JSON.stringify([channel.account?.environment, participant]);
 
+// A refused key, missing credit or a wait stops every question at once. A new key
+// or another connection is loaded as a new channel, so nothing old stays with it.
+const stopped = new WeakMap<Channel, { problem: PostmanProblem; until: number }>();
+
+export function accountProblem(channel: Channel) {
+  const stop = stopped.get(channel);
+  return stop && stop.until > Date.now() ? stop.problem : undefined;
+}
+
+export function forgetAccountProblem(channel: Channel) {
+  stopped.delete(channel);
+}
+
+function ofCustomer(cause: unknown) {
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === 3;
+}
+
 /** Asks at most once per customer while the answer is valid. */
 export async function checkCustomer(channel: Channel, participant: string) {
+  if (accountProblem(channel)) return;
   const key = keyOf(channel, participant);
   const entry = entries.get(key) ?? { until: 0 };
   entries.set(key, entry);
   if (entry.until > Date.now()) return;
   entry.request ??= invoke<Participant>("einvoicing_lookup", { account: accountTarget(channel), participantId: participant })
-    .then(customerOf, (cause): Customer => ({ state: CustomerState.Unknown, postman: "", error: translateError(cause) }))
+    .then(answer => {
+      const { problem } = answer;
+      if (!problem || problem.kind === ProblemKind.NoAnswer) return customerOf(answer);
+      stopped.set(channel, { problem, until: problem.until ? Date.parse(problem.until) : Date.now() + 5 * minute });
+    }, (cause): Customer => ({ state: CustomerState.Unknown, postman: "", error: ofCustomer(cause) ? translateError(cause) : "" }))
     .then(customer => {
+      entry.request = undefined;
+      if (!customer) return;
       entry.customer = customer;
       entry.until = Date.now() + keepFor(customer);
-      entry.request = undefined;
     });
   await entry.request;
 }
@@ -48,7 +73,7 @@ export function customer(channel: Channel, participant: string) {
 }
 
 export function mayCheckCustomers(channel?: Channel) {
-  return !!channel?.account?.may_lookup_participant && !!channel.capabilities?.includes(ProviderCapability.ParticipantLookup);
+  return !!channel?.account?.may_lookup_participant && !channel.account.activated && !!channel.capabilities?.includes(ProviderCapability.ParticipantLookup);
 }
 
 /** Checks the customers of the shown invoices one after another. Every new list looks for expired answers. */
@@ -63,9 +88,13 @@ export function useCustomers(channel: Channel, invoices: { recipient_participant
         await checkCustomer(channel, id);
         if (!active) return;
         answered(count => count + 1);
+        if (accountProblem(channel)) return;
       }
     })();
     return () => { active = false; };
   }, [channel, invoices, allowed]);
-  return (id: string) => allowed && id ? customer(channel, id) : undefined;
+  return {
+    problem: allowed ? accountProblem(channel) : undefined,
+    customerOf: (id: string) => allowed && id ? customer(channel, id) : undefined,
+  };
 }

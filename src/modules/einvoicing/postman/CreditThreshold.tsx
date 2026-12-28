@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +17,7 @@ export function CreditThreshold({ channel }: { channel: Channel }) {
     try {
       await invoke("einvoicing_set_threshold", { account: accountTarget(channel), pct: Number(pct) });
       setSaved(true);
-    } catch (cause) { setError(translateError(cause)); }
+    } catch (cause) { setError(translateRefusal(cause)); }
     finally { setBusy(false); }
   }
   return <form className="grid min-w-0 gap-2 text-sm" onSubmit={event => { event.preventDefault(); void save(); }}>

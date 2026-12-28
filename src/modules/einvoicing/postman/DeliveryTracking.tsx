@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -10,7 +10,7 @@ import { deliveryInfo, RecordDelivery } from "@/records/lib/lifecycle";
 import { DeliveryStatus, statusLabel } from "../delivery";
 import { EvidenceFile } from "./EvidenceFile";
 import {
-  environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
+  deliveryEnvironment, environmentLabels, mlsLabels, MlsStatus, Protocol, ProviderEnvironment, transferLabels,
   TransferStatus, transferState, type DeliveryEvidence, type DeliveryTracking,
 } from "./model";
 
@@ -20,19 +20,30 @@ export function submissionMessage(delivery: Delivery, archiveId: string | null) 
     ? tr(environmentLabels[delivery.tracking?.environment ?? ProviderEnvironment.Unspecified] ?? "postman-environment-unknown") + " · " + message : message;
 }
 
-export function DeliveryResult({ delivery }: { delivery: Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response"> }) {
+type Outcome = Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response">;
+
+/** A refusal without a known reason. Any other response stays in the details. */
+function onlyResponse({ status, submission_advice, tracking, response }: Outcome) {
+  return status === DeliveryStatus.Rejected && !submission_advice && !tracking && !!response;
+}
+
+export function DeliveryResult({ delivery }: { delivery: Outcome }) {
   const { status, tracking, submission_advice: advice } = delivery;
   const state = transferState(delivery);
   const info = deliveryInfo(state, false);
-  const label = state === RecordDelivery.Unknown || status === DeliveryStatus.Pending
-    ? statusLabel(status) : info?.label;
+  // Nothing is ever issued in the sandbox.
+  const sandbox = deliveryEnvironment(delivery) === ProviderEnvironment.Sandbox;
+  const label = state === RecordDelivery.Unknown || status === DeliveryStatus.Pending ? statusLabel(status)
+    : sandbox && state === RecordDelivery.Undelivered ? "einvoicing-not-delivered" : info?.label;
   const providerReason = tracking?.transfer === TransferStatus.Failed ? tracking.failure
     : tracking?.mls === MlsStatus.Rejected ? tracking.mls_reason : "";
-  const problem = status === DeliveryStatus.Rejected || state === RecordDelivery.Unknown;
   return <div className={info?.tone === "warning" ? "min-w-0 text-warning-text" : "min-w-0"}>
-    {problem && advice ? translateError(advice) : label && tr(label)}
-    {problem && !advice && !tracking && delivery.response && <p><bdi>{translateError(delivery.response)}</bdi></p>}
-    {delivery.receiver_not_in_peppol && <p className="text-destructive-text">{tr("postman-receiver-not-registered")}</p>}
+    {advice ? translateError(advice) : label && tr(label)}
+    {onlyResponse(delivery) && <p><bdi>{translateError(delivery.response)}</bdi></p>}
+    {state === RecordDelivery.Unknown && !advice && info?.notice && <p>{tr(info.notice)}</p>}
+    {delivery.receiver_not_in_peppol && <p className="text-destructive-text">
+      {tr(sandbox ? "postman-receiver-not-registered-test" : "postman-receiver-not-registered")}
+    </p>}
     {providerReason && <p className="text-destructive-text">{tr("postman-message")} · <bdi>{providerReason}</bdi></p>}
     {tracking?.transfer === TransferStatus.Issued && tracking.failure && <p>{translateError(tracking.failure)}</p>}
     {status === DeliveryStatus.Accepted && info?.notice && <p>{tr(info.notice)}</p>}
@@ -40,12 +51,13 @@ export function DeliveryResult({ delivery }: { delivery: Pick<Delivery, "status"
 }
 
 function TransferSummary({ status }: { status: DeliveryTracking }) {
+  const sandbox = status.environment === ProviderEnvironment.Sandbox;
   return <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-    <Badge variant="outline" className={status.environment === ProviderEnvironment.Sandbox ? "text-warning-text" : ""}>
+    <Badge variant="outline" className={sandbox ? "text-warning-text" : ""}>
       {tr(environmentLabels[status.environment] ?? "postman-environment-unknown")}
     </Badge>
     <span className={status.transfer === TransferStatus.Failed ? "text-destructive-text" : ""}>
-      AS4 · {tr(transferLabels[status.transfer] ?? "postman-unknown")}
+      AS4 · {tr(sandbox && status.transfer === TransferStatus.Issued ? "postman-stored" : transferLabels[status.transfer] ?? "postman-unknown")}
     </span>
     <span className={status.mls === MlsStatus.Rejected ? "text-destructive-text" : ""}>
       MLS · {tr(mlsLabels[status.mls] ?? "postman-unknown")}
@@ -86,9 +98,10 @@ export function DeliveryTrackingPanel({ profile, delivery, open, toggle, mayRead
     </Button>
     {open && <div className="grid min-w-0 gap-2 border-t pt-2">
       {delivery.provider_document_id && <span>{tr("delivery-provider-id")} <bdi>{delivery.provider_document_id}</bdi></span>}
-      {delivery.response && (delivery.submission_advice || tracking || delivery.status === DeliveryStatus.Accepted ||
-        delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted) &&
-        <p className="whitespace-pre-wrap break-words">{tr("postman-message")} · <bdi>{delivery.response}</bdi></p>}
+      {delivery.response && !onlyResponse(delivery) && <p className="whitespace-pre-wrap break-words">
+        {/* Without an HTTP answer these are the words of our own program. */}
+        {delivery.http_status ? <>{tr("postman-message")} · <bdi>{delivery.response}</bdi></> : translateSystemMessage(delivery.response)}
+      </p>}
       {mayReadAccount && delivery.billing && <BillingDetails billing={delivery.billing} />}
       {!!delivery.http_status && <span>HTTP {delivery.http_status}</span>}
       {tracking && <TransferSummary status={tracking} />}

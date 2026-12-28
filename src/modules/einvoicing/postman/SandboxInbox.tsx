@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -33,7 +33,7 @@ export function SandboxInbox({ channel, manager }: { channel: Channel; manager: 
       const result = await invoke<Receipt>("einvoicing_sandbox_invoice", { account: accountTarget(channel), source });
       setReceipt(result); setRecord(""); setFile(undefined);
       if (picker.current) picker.current.value = "";
-    } catch (cause) { setError(cause instanceof TypeError ? tr("postman-test-encoding") : translateError(cause)); }
+    } catch (cause) { setError(cause instanceof TypeError ? tr("postman-test-encoding") : translateRefusal(cause)); }
     finally { setBusy(false); }
   }
 

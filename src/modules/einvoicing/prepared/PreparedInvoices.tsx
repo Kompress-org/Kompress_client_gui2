@@ -6,6 +6,8 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/tempo
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { einvoicingApi, type Channel, type PreparedInvoice } from "../api";
+import { ProviderEnvironment, type ProblemKind } from "../postman/model";
+import { ProblemNotice } from "../postman/ProblemNotice";
 import { CustomerState, useCustomers, type Customer } from "./customer";
 
 /** The unsent invoices of one postman, newest first. */
@@ -49,18 +51,20 @@ export function usePreparedInvoices(profile: string, channel?: Channel) {
 }
 
 /** Says only what stands in the way. A customer who can receive gets a quiet mark beside the name. */
-export function CustomerNote({ name, customer }: { name: string; customer?: Customer }) {
+export function CustomerNote({ name, customer, sandbox }: { name: string; customer?: Customer; sandbox: boolean }) {
   if (!customer || customer.state === CustomerState.Reachable) return null;
   if (customer.state === CustomerState.Unknown) return <p className="whitespace-pre-line text-muted-foreground">
     <bdi>{customer.error || tr("postman-customer-unknown", { name })}</bdi>
   </p>;
   return <FeedbackAlert tone="warning">
-    <bdi>{tr(customer.state === CustomerState.NotRegistered ? "postman-not-registered" : "postman-cannot-receive", { name })}</bdi>
+    <bdi>{tr(customer.state === CustomerState.NotRegistered
+      ? sandbox ? "postman-not-registered-test" : "postman-not-registered"
+      : sandbox ? "postman-cannot-receive-test" : "postman-cannot-receive", { name })}</bdi>
   </FeedbackAlert>;
 }
 
-export function PreparedLine({ invoice, customer, open, disabled, onChoose, children }: {
-  invoice: PreparedInvoice; customer?: Customer; open: boolean; disabled: boolean; onChoose: () => void; children?: ReactNode;
+export function PreparedLine({ invoice, customer, sandbox, open, disabled, onChoose, children }: {
+  invoice: PreparedInvoice; customer?: Customer; sandbox: boolean; open: boolean; disabled: boolean; onChoose: () => void; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const { total } = invoice;
@@ -83,22 +87,28 @@ export function PreparedLine({ invoice, customer, open, disabled, onChoose, chil
       </span>
     </button>
     <div className="col-span-full empty:hidden">
-      <CustomerNote name={invoice.customer || invoice.recipient_participant_id} customer={customer} />
+      {invoice.unreadable ? <FeedbackAlert tone="warning">{tr("postman-unreadable")}</FeedbackAlert>
+        : <CustomerNote name={invoice.customer || invoice.recipient_participant_id} customer={customer} sandbox={sandbox} />}
     </div>
     {open && <div className="col-span-full grid min-w-0 grid-cols-1 gap-2 pb-2">{children}</div>}
   </article>;
 }
 
-export function PreparedInvoices({ channel, invoices, chosen, disabled, onChoose, children }: {
+/** `said` is the problem an answer to Send already shows. */
+export function PreparedInvoices({ channel, invoices, chosen, disabled, onChoose, said, openPostman, children }: {
   channel: Channel; invoices: PreparedInvoice[]; chosen: string; disabled: boolean;
-  onChoose: (record: string) => void; children: ReactNode;
+  onChoose: (record: string) => void; said?: ProblemKind; openPostman: () => void; children: ReactNode;
 }) {
-  const customerOf = useCustomers(channel, invoices);
-  return <div className="@container min-w-0 rounded-lg border">
-    <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_max-content_max-content]">
-      {invoices.map(invoice => <PreparedLine key={invoice.record_id} invoice={invoice} disabled={disabled}
-        customer={customerOf(invoice.recipient_participant_id)} open={chosen === invoice.record_id}
-        onChoose={() => onChoose(chosen === invoice.record_id ? "" : invoice.record_id)}>{children}</PreparedLine>)}
+  const { problem, customerOf } = useCustomers(channel, invoices);
+  return <>
+    {problem && problem.kind !== said && <ProblemNotice problem={problem} openPostman={openPostman} />}
+    <div className="@container min-w-0 rounded-lg border">
+      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_max-content_max-content]">
+        {invoices.map(invoice => <PreparedLine key={invoice.record_id} invoice={invoice} disabled={disabled}
+          customer={customerOf(invoice.recipient_participant_id)} sandbox={channel.account?.environment === ProviderEnvironment.Sandbox}
+          open={chosen === invoice.record_id}
+          onChoose={() => onChoose(chosen === invoice.record_id ? "" : invoice.record_id)}>{children}</PreparedLine>)}
+      </div>
     </div>
-  </div>;
+  </>;
 }

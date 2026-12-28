@@ -5,7 +5,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { useWorkspace } from "@/workspace/store";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -20,7 +20,8 @@ import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending } from "./delivery";
 import { RecordDelivery, deliveryInfo } from "@/records/lib/lifecycle";
-import { ProviderEnvironment } from "./postman/model";
+import { deliveryEnvironment, type PostmanProblem } from "./postman/model";
+import { activatedProblem, ProblemNotice } from "./postman/ProblemNotice";
 import { DeliveryRecovery } from "./DeliveryRecovery";
 import { DeliveryResult, DeliveryTrackingPanel, submissionMessage } from "./postman/DeliveryTracking";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -32,14 +33,15 @@ import { currentChannel as currentPostman } from "./postman/setup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
 import { PreparedInvoices, usePreparedInvoices } from "./prepared/PreparedInvoices";
+import { forgetAccountProblem } from "./prepared/customer";
 
 function useInvoiceAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(work: () => Promise<unknown>) {
+  async function run<T>(work: () => Promise<T>) {
     setBusy(true); setError("");
-    try { await work(); }
-    catch (cause) { setError(translateError(cause)); }
+    try { return await work(); }
+    catch (cause) { setError(translateRefusal(cause)); }
     finally { setBusy(false); }
   }
   return { busy, error, setError, run };
@@ -51,8 +53,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
 }) {
   const { busy, error, run } = useInvoiceAction();
   return <div className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
-    <PostmanName name={delivery.channel} channel={channel} environment={delivery.status === DeliveryStatus.Tested
-      ? ProviderEnvironment.Sandbox : delivery.tracking?.environment || undefined} />
+    <PostmanName name={delivery.channel} channel={channel} environment={deliveryEnvironment(delivery) || undefined} />
     <span>{formatLocalDateTime(delivery.created_at)}</span><bdi>{delivery.number || "#" + delivery.record_id}</bdi>
     <DeliveryResult delivery={delivery} />
     {busy && <LoadingStatus label={tr("common-loading")} />}
@@ -79,6 +80,8 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState<PostmanProblem | null>(null);
+  const [following, setFollowing] = useState<PostmanProblem | null>(null);
   const { busy, error, setError, run: runDocument } = useInvoiceAction();
   const xmlExport = useInvoiceAction();
   const [refreshing, setRefreshing] = useState(false);
@@ -90,9 +93,9 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  async function run(work: () => Promise<unknown>) {
-    setMessage(""); setSubmitted(undefined);
-    await runDocument(work);
+  function run<T>(work: () => Promise<T>) {
+    setMessage(""); setSubmitted(undefined); setProblem(null);
+    return runDocument(work);
   }
   async function createDraft(delivery: Delivery, kind: DraftKind) {
     const route = channels.find(item => item.name === delivery.channel);
@@ -118,14 +121,14 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   const currentChannel = useRef(selected);
   useLayoutEffect(() => {
     currentChannel.current = selected;
-    setCheck(null); setTracked(undefined); setSubmitted(undefined);
+    setCheck(null); setTracked(undefined); setSubmitted(undefined); setProblem(null);
   }, [selected]);
   const prepared = usePreparedInvoices(profile, selected);
   const loadPrepared = prepared.load;
   const chosen = prepared.invoices.find(item => item.record_id === recordId);
   function choose(record: string) {
     setRecordId(record);
-    setCheck(null); setError(""); setMessage(""); setSubmitted(undefined);
+    setCheck(null); setError(""); setMessage(""); setSubmitted(undefined); setProblem(null);
   }
   const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
@@ -154,13 +157,14 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
       const page = await einvoicingApi.einvoicingDeliveries(profile, filter, before);
       if (read !== deliveryRead.current) return;
       setDeliveries(items => before === "0" ? page.deliveries : [...items, ...page.deliveries]);
+      if (before === "0") setFollowing(page.problem);
       setOlder(page.next_before_id);
     } catch (cause) {
       if (read === deliveryRead.current) setDeliveryError(translateError(cause));
     } finally { if (read === deliveryRead.current) setRefreshing(false); }
   }, [profile, selected, filter]);
   useEffect(() => {
-    setDeliveries([]);
+    setDeliveries([]); setFollowing(null);
     setOlder("0");
     if (profile) void reloadDeliveries();
     return () => { deliveryRead.current++; };
@@ -181,6 +185,8 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     const latest = deliveries.find(item => item.channel === channel && item.record_id === recordId && !item.retried);
     if (latest && latest.status !== DeliveryStatus.Submitted && latest.status !== DeliveryStatus.Pending) setCheck(null);
   }, [check, deliveries, recordId, channel]);
+  // Its reason says everything, and the invoice itself needs no change.
+  const again = check?.delivery_state === RecordDelivery.SendAgain || check?.delivery_state === RecordDelivery.NotSent;
   const checkedDelivery = check && deliveryInfo(check.delivery_state, check.freeze_state === RowFreezeState.Frozen);
   const handedOver = deliveries.find(item => item.id === submitted);
   const { canSend, showProviderCheck, editableDraft } = checkActions(check, !!selected);
@@ -196,6 +202,7 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     if (result === "postman-attachment-added") {
       useWorkspace.getState().bumpRecordDataRevision();
       setMessage(tr(result, { name: file.name }));
+      return true;
     } else if (result) {
       setError(tr(result, { limit: documentLimitMB }));
     }
@@ -220,6 +227,8 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     }
     if (!alive.current || currentChannel.current !== selected) return;
     setCheck(sent.delivery ? null : sent.check);
+    // Nothing went out because of the account or the connection. The same click works again later.
+    if (sent.problem) { setProblem(sent.problem); return; }
     void loadPrepared();
     const delivery = sent.delivery;
     if (delivery) onFilter("");
@@ -247,6 +256,7 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
 
   const results = <>
     {error && <ErrorAlert>{error}</ErrorAlert>}
+    {problem && <ProblemNotice problem={problem} openPostman={openPostman} />}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {handedOver?.status === DeliveryStatus.Submitted && <FeedbackAlert>{tr("einvoicing-submitted")}</FeedbackAlert>}
   </>;
@@ -260,14 +270,18 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         <PostmanName name={channel} channel={selected} />
         <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={prepared.loading || refreshing}
-          onRefresh={() => Promise.all([loadPrepared(), reloadDeliveries()])} />
+          onRefresh={() => {
+            forgetAccountProblem(selected);
+            return Promise.all([loadPrepared(), reloadDeliveries()]);
+          }} />
       </div>
       {!chosen && results}
+      {selected.account?.activated && !problem && <ProblemNotice problem={activatedProblem()} openPostman={openPostman} />}
       {prepared.error && <ErrorAlert>{prepared.error}</ErrorAlert>}
       {!prepared.loading && !prepared.error && !prepared.invoices.length &&
         <p className="text-sm text-muted-foreground">{tr("postman-nothing-to-send")}</p>}
       {prepared.invoices.length > 0 && <PreparedInvoices channel={selected} invoices={prepared.invoices}
-        chosen={recordId} disabled={busy} onChoose={choose}>
+        chosen={recordId} disabled={busy} onChoose={choose} said={problem?.kind} openPostman={openPostman}>
         {results}
         <div className="flex flex-wrap items-end gap-3">
           {attachment && <AttachFile described={!!attachment.description}
@@ -281,11 +295,11 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
         {busy && <LoadingStatus label={tr("common-loading")} />}
         {check && <div className="grid min-w-0 grid-cols-1 gap-2">
           {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
-            {tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
+            {!(again && check.delivery_reason) && tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
             {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
           </FeedbackAlert>}
           {check.freeze_state === RowFreezeState.Sealed ? <FeedbackAlert>{tr("row-sealed")}</FeedbackAlert>
-            : canSend && <FeedbackAlert tone="success">{tr(editableDraft ? "einvoicing-check-ready" : "einvoicing-checked-locked")}</FeedbackAlert>}
+            : canSend && (editableDraft || !again) && <FeedbackAlert tone="success">{tr(editableDraft ? "einvoicing-check-ready" : "einvoicing-checked-locked")}</FeedbackAlert>}
           {editableDraft && !canSend && <FeedbackAlert tone="warning">{tr("einvoicing-check-editable")}</FeedbackAlert>}
           {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
@@ -306,6 +320,7 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
         <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={refreshing} />
         {!selected && <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={() => reloadDeliveries()} />}
       </div>
+      {following && <ProblemNotice problem={following} stopped="postman-following-stopped" openPostman={openPostman} />}
       {deliveryError && <ErrorAlert>{deliveryError}</ErrorAlert>}
       {!refreshing && !deliveryError && deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
       {deliveries.map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
