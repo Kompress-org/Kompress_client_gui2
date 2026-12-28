@@ -3,9 +3,11 @@ import { useAuth } from "@/auth/store";
 import { canEditPosting, type EnumPosting } from "@/records/enumPosting/save";
 import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
+import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
+import { filledBy } from "@/modules/connect_tables/automatic_fields/filledBy";
+import { useFollowingConnections } from "@/modules/connect_tables/automatic_fields/useFollowingConnections";
 import { revaluationChoices } from "@/modules/exchange_rates/revaluation";
 import { CatalogReferenceInput } from "@/modules/pricing/components/CatalogReferenceInput";
 import { PriceDecisionDetails } from "@/modules/pricing/components/PriceFieldTools";
@@ -169,6 +171,7 @@ export function RecordFormFields({
   // What was last typed into each link field, so Pick… searches for it like the list's own last row does.
   const permissions = useAuth(state => state.permissions);
   const typedLinkQueries = useRef<Record<string, string>>({});
+  const following = useFollowingConnections(tabActive && !isPhone && form.fields.some((field) => field.childReference));
 
   return (
     fieldViews.length === 0 ? (
@@ -210,6 +213,9 @@ export function RecordFormFields({
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
             const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
+            const filling = !isPhone && f.def.childReference ? filledBy(following, f.def.childReference) : [];
+            const automaticMark = filling.length > 0
+              && <ValueMark icon={Zap} title={tr("record-filled-by", { names: filling.join(", ") })}>{tr("record-posted-automatically")}</ValueMark>;
             const validation = fieldValidations[f.index];
             const requiredBy = validation?.required_by ?? [];
             const isRequired = Boolean(validation?.required);
@@ -396,7 +402,7 @@ export function RecordFormFields({
                       </SelectContent>
                     </Select>
                   ) : choices && (posting || editingField) ? (
-                    <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-y-1">
                     <Select
                       value={`choice:${f.value}`}
                       disabled={!!posting && (busy || closed)}
@@ -408,7 +414,7 @@ export function RecordFormFields({
                         else onUpdateField(f.def.dataKey, option);
                       }}
                     >
-                      <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus={!posting} data-record-field-editor>
+                      <SelectTrigger className={`min-w-0 ${isPhone ? "w-full" : "flex-1 basis-32"}`} aria-label={f.def.originalDisplayName} autoFocus={!posting} data-record-field-editor>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
@@ -417,7 +423,7 @@ export function RecordFormFields({
                       </SelectContent>
                     </Select>
                     {posting?.overridable && form.id && !closed && (
-                      <PostingMode key={JSON.stringify([profile, form.id, posting.table, posting.value])} profile={profile} id={form.id} posting={posting} busy={busy}
+                      <PostingMode key={JSON.stringify([profile, form.id, posting.table, posting.value])} profile={profile} id={form.id} posting={posting} busy={busy} isPhone={isPhone}
                         reset={() => onPostOption(f, null)} />
                     )}
                     </div>
@@ -572,7 +578,7 @@ export function RecordFormFields({
                   ) : viewingSavedVersion && f.def.childReference && !f.value ? (
                     <span className="text-sm text-muted-foreground">{tr("ui-unavailable")}</span>
                   ) : !isPhone && (f.def.isLink || (f.def.childReference && form.id)) ? (
-                    <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
                       {(f.linkDisplay || f.value || f.def.childReference) ? (
                         <button
                           type="button"
@@ -610,9 +616,10 @@ export function RecordFormFields({
                           </Button>
                         </div>
                       )}
+                      {automaticMark}
                     </div>
                   ) : (
-                    <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
+                    <div className={(f.def.isLink || f.def.childReference) && !automaticMark ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
                         className="record-field-text relative min-w-0 flex-1 truncate text-sm"
                         data-never-cut={neverCut || undefined}
@@ -620,12 +627,8 @@ export function RecordFormFields({
                       >
                         {middleCut ? <MiddleEllipsis text={f.displayValue} /> : canvasText ?? (f.def.isAccountNumber && f.value ? <AccountNumber value={f.value} /> : form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (isEmptyEditableOnPhone ? <span className="record-field-placeholder text-muted-foreground">{f.def.originalDisplayName}</span> : (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))))}
                       </div>
-                      {showCalculation && (
-                        <span className="record-calculated" title={fieldTag.title} aria-label={tr("record-calculated")}>
-                          <SquareFunction className="size-3.5 shrink-0" aria-hidden />
-                          <span>{tr("record-calculated")}</span>
-                        </span>
-                      )}
+                      {showCalculation && <ValueMark icon={SquareFunction} title={fieldTag.title}>{tr("record-calculated")}</ValueMark>}
+                      {automaticMark}
                       {(f.def.isLink || (f.def.childReference && form.id)) && (
                         <Button
                           type="button"
@@ -837,8 +840,18 @@ export function RecordFieldDetails({
   );
 }
 
-function PostingMode({ profile, id, posting, busy, reset }: {
-  profile: string; id: string; posting: EnumPosting; busy: boolean; reset: () => void;
+/** Says at the end of a row that the program fills the value in, not the person. */
+function ValueMark({ icon: Icon, title, children }: { icon: LucideIcon; title?: string; children: string }) {
+  return (
+    <span className="record-calculated" title={title} aria-label={children}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+function PostingMode({ profile, id, posting, busy, isPhone, reset }: {
+  profile: string; id: string; posting: EnumPosting; busy: boolean; isPhone: boolean; reset: () => void;
 }) {
   const [manual, setManual] = useState<boolean>();
   useEffect(() => {
@@ -855,7 +868,8 @@ function PostingMode({ profile, id, posting, busy, reset }: {
     return () => { current = false; };
   }, [profile, id, posting, busy]);
   if (manual === undefined) return null;
-  return <span className="flex items-center gap-1 text-xs">
+  if (!manual && !isPhone) return <ValueMark icon={Zap}>{tr("record-posted-automatically")}</ValueMark>;
+  return <span className={isPhone ? "flex items-center gap-1 text-xs" : "ml-2 flex flex-wrap items-center gap-1.5 text-xs"}>
     {tr(manual ? "record-posted-manually" : "record-posted-automatically")}
     {manual && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reset}>{tr("record-post-reset")}</Button>}
   </span>;
