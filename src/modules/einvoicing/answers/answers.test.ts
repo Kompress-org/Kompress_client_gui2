@@ -7,7 +7,9 @@ import type { Answers } from "./model";
 
 const { choices, combined, ready, submission, Reason, reasons, Status, Delivery, HistoryRead, View, summaryText } =
   loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { Confirmation, History } = loadSource("modules/einvoicing/answers/AnswerDialog.tsx") as typeof import("./AnswerDialog");
+const { Confirmation, FindingPanel, History } = loadSource("modules/einvoicing/answers/AnswerDialog.tsx") as typeof import("./AnswerDialog");
+const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+const { formatLocalDateTime } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 
 test("only permitted answers appear and writes never replay", () => {
@@ -49,9 +51,46 @@ test("a private decision never forwards a note and a sentence supplies Other", (
   assert.ok(submission(0, Status.Rejected, false, "", Reason.Price, "").notifySupplier);
 });
 
+test("a waiting answer can be closed by hand and a refused decision says so", () => {
+  const entry = (delivery: Answers["history"][number]["delivery"], status: Answers["allowed"][number], created_at: string) => ({
+    answer: { status, reason_code: null, reason: "" }, created_at, delivery, saved_decision: null, resolution: null,
+    retry_after_seconds: null as number | null,
+  });
+  const queued = entry(Delivery.Queued, Status.Rejected, "2026-12-01T10:00:00Z");
+  const view: Answers = {
+    allowed: [], can_decide: false, revision: "a", state: View.Current, history_read: HistoryRead.Complete, can_resolve: true, problem: null,
+    decision: { approval: 1, decided_at: "", decided_by: "", note: "" },
+    summary: { environment: 2, latest: null, answer_by: "" }, history: [queued],
+  };
+  const panel = (props: Answers) => renderToStaticMarkup(createElement(FindingPanel, { view: props, record() {} }));
+  const waiting = panel(view);
+  assert.ok(waiting.includes(translate("postman-confirm-queued", {
+    answer: "Rejected", date: formatLocalDateTime(queued.created_at, "minute"),
+  })));
+  assert.ok(waiting.includes(translate("postman-was-sent")) && waiting.includes(translate("postman-was-not-sent")));
+  // An uncertain answer comes first, even when a later one waits.
+  const unknown = entry(Delivery.Unknown, Status.Disputed, "2026-11-30T10:00:00Z");
+  assert.match(panel({ ...view, history: [unknown, queued] }), /“Disputed”/);
+  assert.equal(panel({ ...view, can_resolve: false }), "");
+
+  const history = (props: Partial<Answers>) => renderToStaticMarkup(createElement(History, { view: { ...view, ...props } }));
+  const problem = { kind: 4, message: translate("server-postman-why-limit"), until: "", since: "" } as const;
+  const unsaved = history({ state: View.DecisionNotSaved, problem });
+  for (const text of ["postman-decision-not-saved", "server-postman-why-limit", "postman-review-pending"]) {
+    assert.ok(unsaved.includes(translate(text)), text);
+  }
+  assert.ok(!unsaved.includes(translate("postman-answer-changed")));
+  assert.ok(history({ state: View.DecisionUncertain }).includes(translate("postman-decision-uncertain")));
+  // Our own pause stopped this answer. It never left.
+  const paused = history({ history: [{ ...entry(Delivery.RateLimited, Status.Accepted, "2026-12-01T10:00:00Z"), retry_after_seconds: 90 }] });
+  assert.ok(paused.includes(translate("postman-answer-limited")));
+  assert.ok(paused.includes(translate("postman-answer-wait", { date: formatLocalDateTime("2026-12-01T10:02:00Z", "minute") })));
+  assert.ok(!paused.includes(translate("postman-answer-unknown")));
+});
+
 test("confirmation and history distinguish the decision from dispatch", () => {
   const view: Answers = {
-    allowed: [Status.Rejected, Status.Disputed], can_decide: true, revision: "a", state: View.LimitedHistory, history_read: HistoryRead.Incomplete, can_resolve: false,
+    allowed: [Status.Rejected, Status.Disputed], can_decide: true, revision: "a", state: View.LimitedHistory, history_read: HistoryRead.Incomplete, can_resolve: false, problem: null,
     decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "Check quantity" },
     summary: { environment: 2, latest: null, answer_by: "2026-12-04" },
     history: [{ answer: { status: Status.Rejected, reason_code: Reason.Quantity, reason: "Only two arrived." },
@@ -59,7 +98,7 @@ test("confirmation and history distinguish the decision from dispatch", () => {
       resolution: null }],
   };
   const rendered = renderToStaticMarkup(createElement(History, { view }));
-  for (const text of ["Anna", "Check quantity", "Only two arrived.", "Contact them another way", "history could not be read",
+  for (const text of ["Anna", "Check quantity", "Only two arrived.", "Contact them another way", translate("postman-history-incomplete"),
     "Please also contact the supplier directly."]) assert.ok(rendered.includes(text));
   const forbidden = renderToStaticMarkup(createElement(History, { view: { ...view, history_read: HistoryRead.Forbidden } }));
   assert.match(forbidden, /does not have permission/);

@@ -161,7 +161,7 @@ postman-reason-finance = Nesprávné podmínky financování
 postman-reason-other = Jiný důvod
 postman-answer-forbidden = Tento klíč nemá ve službě iPoštár potřebné oprávnění. Požádejte majitele účtu o přístup.
 postman-answer-changed = Faktura se změnila. Před odpovědí ji znovu zkontrolujte.
-postman-answer-limited = Příliš mnoho požadavků. Počkejte a obnovte údaje.
+postman-answer-limited = Neodesláno. V krátké době bylo příliš mnoho požadavků.
 postman-answer-unauthorized = Požádejte majitele účtu, aby znovu připojil tohoto digitálního pošťáka.
 postman-answer-missing = Digitální pošťák tuto fakturu nenašel.
 postman-answer-offline = Digitální pošťák není dostupný. Zobrazují se uložené odpovědi.
@@ -181,15 +181,11 @@ postman-answer-by = Odpovězte do { $date }
 
 postman-decided-by = Rozhodl uživatel { $name }
 postman-decided-at = Datum rozhodnutí · { $date }
-postman-history-incomplete = Historii odpovědí ve službě iPoštár se nepodařilo načíst.
+postman-history-incomplete = Odpovědi odeslané z webu služby iPoštár se zde nezobrazují.
 postman-history-forbidden = Tento klíč nemá oprávnění ke čtení historie odpovědí ve službě iPoštár.
 postman-history-not-offered = iPoštár neposkytuje historii odpovědí k této faktuře. Zobrazují se uložené odpovědi.
 postman-history-temporary = Odpovědi ve službě iPoštár se nepodařilo ověřit. Počkejte a zkuste to znovu.
-postman-answer-wait = { $seconds ->
-    [one] Zkuste to znovu za { $seconds } sekundu.
-    [few] Zkuste to znovu za { $seconds } sekundy.
-   *[other] Zkuste to znovu za { $seconds } sekund.
-    }
+postman-answer-wait = Zkuste to znovu po { $date }.
 postman-found-sent = Podle kontroly na webu služby iPoštár byla odpověď odeslána. Kontrolu provedl uživatel { $name } dne { $date }.
 postman-found-not-sent = Podle kontroly na webu služby iPoštár odpověď nebyla odeslána. Kontrolu provedl uživatel { $name } dne { $date }.
 postman-contact-directly = Kontaktujte dodavatele také přímo.
@@ -224,11 +220,15 @@ postman-reason-or-text = Vyberte důvod nebo jej popište ve zprávě.
 postman-private-decision = Rozhodnutí se uloží ve službě iPoštár a dodavateli se nic neodešle.
 postman-save-decision = Uložit „{ $action }“
 postman-saved-private = Rozhodnutí je uloženo. Dodavateli se nic neodeslalo.
+postman-decision-not-saved = Rozhodnutí se neuložilo.
+postman-decision-uncertain = Není jisté, zda se rozhodnutí uložilo. Zvolte Obnovit odpovědi a zkontrolujte stav.
+postman-saved-answers = Zobrazují se uložené odpovědi.
 postman-answers = Odpovědi
 postman-invoice-caption = Faktura { $number } · { $supplier }
 postman-no-number = Číslo není k dispozici
 postman-no-supplier = Dodavatel není znám
-postman-confirm-finding = Ověřte odpověď na webu služby iPoštár. Zaznamenejte výsledek bez opětovného odeslání.
+postman-confirm-finding = Ověřte odpověď „{ $answer }“ z { $date } na webu služby iPoštár. Zaznamenejte výsledek bez opětovného odeslání.
+postman-confirm-queued = iPoštár se ještě pokouší odeslat odpověď „{ $answer }“ z { $date }. Pokud už na jeho webu vidíte, jak to dopadlo, zaznamenejte to zde.
 postman-was-sent = Odpověď byla odeslána
 postman-was-not-sent = Odpověď nebyla odeslána
 postman-more-answers = Další odpovědi

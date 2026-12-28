@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
@@ -11,9 +11,10 @@ import { Textarea } from "@/shared/ui/textarea";
 import { amountOf } from "@/shared/utils/money";
 import type { ReceivedDocument } from "../api";
 import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
+import { ProblemNotice } from "../postman/ProblemNotice";
 import {
-  actions, answerText, choices, combined, Finding, HistoryRead, matchesDecision, needsReason, notices, ready, Reason, reasons,
-  rejected, resultText, Status, submission, summaryText, View, type Submission, type Answers, type Decision,
+  actions, answerText, choices, combined, Delivery, Finding, HistoryRead, matchesDecision, needsReason, notices, openEntry, ready, Reason, reasons,
+  rejected, resultText, Status, stoppedBefore, submission, summaryText, View, type Submission, type Answers, type Decision,
 } from "./model";
 
 function DatedText({ text, date, value }: { text: string; date: string; value: string }) {
@@ -38,15 +39,19 @@ function sameDecision(a: Decision, b: Decision) {
 }
 
 export function History({ view }: { view: Answers }) {
+  const decided = view.state === View.DecisionNotSaved || view.state === View.DecisionUncertain;
+  const notice = view.problem && !decided ? "postman-saved-answers"
+    : view.history_read === HistoryRead.TemporaryFailure && view.state !== View.Unauthorized && !decided
+      ? "postman-history-temporary" : notices[view.state];
   return <div className="grid min-w-0 gap-2">
+    {decided && <p role="status">{tr(notice)}</p>}
+    {view.problem && <ProblemNotice problem={view.problem} />}
     <Approval decision={view.decision} omitNote={view.history.some(entry =>
       matchesDecision(view.decision.approval, entry.answer.status) && entry.answer.reason === view.decision.note)} />
-    {view.history_read === HistoryRead.Incomplete && <p>{tr("postman-history-incomplete")}</p>}
+    {view.history_read === HistoryRead.Incomplete && <p className="text-muted-foreground">{tr("postman-history-incomplete")}</p>}
     {view.history_read === HistoryRead.Forbidden && <p>{tr("postman-history-forbidden")}</p>}
     {view.history_read === HistoryRead.NotOffered && <p>{tr("postman-history-not-offered")}</p>}
-    {view.history_read === HistoryRead.TemporaryFailure && view.state !== View.Unauthorized
-      ? <p role="status">{tr("postman-history-temporary")}</p>
-      : notices[view.state] && <p role="status">{tr(notices[view.state])}</p>}
+    {!decided && notice && <p role="status">{tr(notice)}</p>}
     {view.history.length > 0 && <ol className="divide-y border-y">
       {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
         <div className="flex flex-wrap justify-between gap-x-3">
@@ -54,7 +59,6 @@ export function History({ view }: { view: Answers }) {
           <time className="whitespace-nowrap text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
         </div>
         <p>{resultText(entry, view.summary.environment)}</p>
-        {entry.retry_after_seconds != null && <p>{tr("postman-answer-wait", { seconds: entry.retry_after_seconds })}</p>}
         {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
         {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} omitNote={entry.saved_decision.note === entry.answer.reason} />}
@@ -142,6 +146,20 @@ function AnswerLabel({ item }: { item: ReceivedDocument }) {
   return <span>{summary && date ? <DatedText text={label} date={date} value={summary.answer_by} /> : label}</span>;
 }
 
+export function FindingPanel({ view, record }: { view: Answers; record: (finding: Finding) => void }) {
+  const entry = openEntry(view);
+  if (!entry) return null;
+  return <div className="grid gap-2">
+    <p>{tr(entry.delivery === Delivery.Queued ? "postman-confirm-queued" : "postman-confirm-finding", {
+      answer: answerText(entry.answer), date: formatLocalDateTime(entry.created_at, "minute"),
+    })}</p>
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" onClick={() => record(Finding.Sent)}>{tr("postman-was-sent")}</Button>
+      <Button variant="outline" onClick={() => record(Finding.NotSent)}>{tr("postman-was-not-sent")}</Button>
+    </div>
+  </div>;
+}
+
 type Operation = Submission | { finding: Finding };
 export function AnswerDialog({ profile, item, mayAnswer, update }: {
   profile: string; item: ReceivedDocument; mayAnswer: boolean; update: (view: Answers) => void;
@@ -152,7 +170,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   const [choice, setChoice] = useState<Status>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [savedPrivate, setSavedPrivate] = useState(false);
+  const [outcome, setOutcome] = useState("");
   const sequence = useRef(0);
   const pending = useRef(false);
   useEffect(() => () => { sequence.current++; }, []);
@@ -163,7 +181,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     const request = ++sequence.current;
     pending.current = true;
     setBusy(true);
-    setSavedPrivate(false);
+    setOutcome("");
     setError("");
     setChoice(undefined);
     const read = () => invoke<Answers>("einvoicing_get_answers", { target });
@@ -173,11 +191,15 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
         try {
           const command = "answer" in operation ? "einvoicing_send_answer" : "einvoicing_resolve_answer";
           result = await invoke<Answers>(command, { target, revision: view.revision, ...operation });
-          if (sequence.current === request && "answer" in operation && !operation.notifySupplier &&
-              (result.state === View.Current || result.state === View.LimitedHistory)) setSavedPrivate(true);
+          if (sequence.current === request && "answer" in operation) {
+            if (stoppedBefore(result)) setOutcome(operation.notifySupplier ? "postman-answer-not-sent" : "postman-decision-not-saved");
+            else if (!operation.notifySupplier && (result.state === View.Current || result.state === View.LimitedHistory)) {
+              setOutcome("postman-saved-private");
+            }
+          }
         } catch (cause) {
           if (sequence.current !== request) return;
-          setError(translateError(cause));
+          setError(translateRefusal(cause));
           // Never replay a write, even if the desktop lost the server's reply.
           result = await read();
         }
@@ -187,7 +209,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
       update(result);
     } catch (cause) {
       if (sequence.current === request) {
-        setError(translateError(cause));
+        setError(translateRefusal(cause));
         setView(previous => previous && { ...previous, allowed: [], can_resolve: false, can_decide: false });
       }
     } finally {
@@ -224,16 +246,10 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
       {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {busy && <p role="status">{tr("postman-contacting")}</p>}
-      {savedPrivate && !choice && <p role="status">{tr("postman-saved-private")}</p>}
+      {outcome && !choice && <p role="status">{tr(outcome)}</p>}
       {view && <History view={view} />}
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
-        {view && mayAnswer && view.can_resolve && <div className="grid gap-2">
-          <p>{tr("postman-confirm-finding")}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => load({ finding: Finding.Sent })}>{tr("postman-was-sent")}</Button>
-            <Button variant="outline" onClick={() => load({ finding: Finding.NotSent })}>{tr("postman-was-not-sent")}</Button>
-          </div>
-        </div>}
+        {view && mayAnswer && <FindingPanel view={view} record={finding => load({ finding })} />}
         {view && mayAnswer && (choice
           ? <Confirmation view={view} status={choice} cancel={() => setChoice(undefined)} send={request => load(request)} />
           : <div className="flex flex-wrap gap-2">

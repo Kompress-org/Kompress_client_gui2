@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
-import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
-import { formatTemporal } from "@/shared/temporal/temporal";
+import { approvalLabels, ProviderApproval, ProviderEnvironment, type PostmanProblem } from "../postman/model";
+import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 
 export const Status = { Received: 1, InProcess: 2, Disputed: 3, Conditional: 4, Rejected: 5, Accepted: 6, Paid: 7 } as const;
 export type Status = typeof Status[keyof typeof Status];
@@ -18,7 +18,8 @@ export const HistoryRead = { Unspecified: 0, Complete: 1, Incomplete: 2, Forbidd
 export type HistoryRead = typeof HistoryRead[keyof typeof HistoryRead];
 export const Finding = { Sent: 1, NotSent: 2 } as const;
 export type Finding = typeof Finding[keyof typeof Finding];
-export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8, LimitedHistory: 9 } as const;
+export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8, LimitedHistory: 9,
+  DecisionNotSaved: 10, DecisionUncertain: 11 } as const;
 export type View = typeof View[keyof typeof View];
 export type Answer = { status: Status; reason_code: Reason | null; reason: string };
 export type Decision = { approval: ProviderApproval; decided_by: string; decided_at: string; note: string };
@@ -31,6 +32,8 @@ export type AnswerSummary = { latest: Entry | null; answer_by: string; environme
 export type Answers = {
   summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
   state: View; history_read: HistoryRead; can_resolve: boolean; can_decide: boolean;
+  /** Why the postman could not be asked or refused the decision. */
+  problem: PostmanProblem | null;
 };
 
 export const actions: Record<Status, string> = {
@@ -52,13 +55,13 @@ export const reasons: Record<Reason, string> = {
 };
 const forbidden = "postman-answer-forbidden";
 const changed = "postman-answer-changed";
-const limited = "postman-answer-limited";
 const unauthorized = "postman-answer-unauthorized";
 const missing = "postman-answer-missing";
 export const notices: Record<View, string> = {
   [View.Current]: "", [View.LimitedHistory]: "", [View.Changed]: changed, [View.Offline]: "postman-answer-offline",
   [View.Forbidden]: forbidden, [View.Incomplete]: "postman-answer-incomplete",
-  [View.Unauthorized]: unauthorized, [View.NotFound]: missing, [View.RateLimited]: limited,
+  [View.Unauthorized]: unauthorized, [View.NotFound]: missing, [View.RateLimited]: "postman-history-temporary",
+  [View.DecisionNotSaved]: "postman-decision-not-saved", [View.DecisionUncertain]: "postman-decision-uncertain",
 };
 export const results: Record<Delivery, string> = {
   [Delivery.Sent]: "postman-answer-sent", [Delivery.Queued]: "postman-answer-queued", [Delivery.Sandbox]: "postman-test-only",
@@ -68,13 +71,35 @@ export const results: Record<Delivery, string> = {
   [Delivery.NotSent]: "postman-answer-not-sent", [Delivery.Unknown]: "postman-answer-unknown", [Delivery.Forbidden]: forbidden,
   [Delivery.Invalid]: "postman-answer-invalid", [Delivery.Conflict]: changed,
   [Delivery.BadRequest]: "postman-answer-bad-request",
-  [Delivery.RateLimited]: limited, [Delivery.Unauthorized]: unauthorized, [Delivery.NotFound]: missing,
+  [Delivery.RateLimited]: "postman-answer-limited", [Delivery.Unauthorized]: unauthorized, [Delivery.NotFound]: missing,
 };
 
 export function resultText(entry: Entry, environment: ProviderEnvironment) {
-  const result = tr(results[entry.delivery]);
-  return environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox
-    ? [tr("postman-test-only"), result].join(" · ") : result;
+  return [
+    environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox && tr("postman-test-only"),
+    tr(results[entry.delivery]), waitText(entry),
+  ].filter(Boolean).join(" · ");
+}
+
+/** The end of the pause in whole minutes, so an old entry stays true. */
+function waitText(entry: Entry) {
+  if (entry.retry_after_seconds == null) return "";
+  const minute = 60_000;
+  const until = Math.ceil((Date.parse(entry.created_at) + entry.retry_after_seconds * 1000) / minute) * minute;
+  return tr("postman-answer-wait", { date: formatLocalDateTime(until, "minute") });
+}
+
+/** The answer a person can close by hand: an uncertain one, or else the newest still waiting at iPoštár. */
+export function openEntry(view: Answers) {
+  if (!view.can_resolve) return undefined;
+  const newest = [...view.history].reverse();
+  return newest.find(entry => entry.delivery === Delivery.Unknown) ?? newest.find(entry => entry.delivery === Delivery.Queued);
+}
+
+/** The postman could not be asked first, so nothing the person confirmed was sent or saved. */
+export function stoppedBefore(view: Answers) {
+  return view.state === View.Offline || view.state === View.Forbidden || view.state === View.Incomplete
+    || view.state === View.Unauthorized || view.state === View.NotFound || view.state === View.RateLimited;
 }
 
 export function matchesDecision(approval: ProviderApproval, status: Status) {

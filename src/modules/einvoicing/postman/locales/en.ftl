@@ -160,7 +160,7 @@ postman-reason-finance = Incorrect financing terms
 postman-reason-other = Other
 postman-answer-forbidden = This key does not have permission at iPoštár. Ask the account owner for access.
 postman-answer-changed = The invoice changed. Review it again before answering.
-postman-answer-limited = Too many requests. Please wait and refresh.
+postman-answer-limited = Not sent. Too many requests were made in a short time.
 postman-answer-unauthorized = Ask the account owner to reconnect this postman.
 postman-answer-missing = The postman could not find this invoice.
 postman-answer-offline = The postman is unavailable. Showing saved answers.
@@ -180,14 +180,11 @@ postman-answer-by = Answer by { $date }
 
 postman-decided-by = Decided by { $name }
 postman-decided-at = Decision date · { $date }
-postman-history-incomplete = iPoštár's history could not be read.
+postman-history-incomplete = Answers sent from iPoštár’s website are not shown here.
 postman-history-forbidden = This key does not have permission to read iPoštár’s history.
 postman-history-not-offered = iPoštár does not offer a history for this invoice. Showing saved answers.
 postman-history-temporary = iPoštár could not be checked. Please wait and try again.
-postman-answer-wait = { $seconds ->
-    [one] Wait { $seconds } second before trying again.
-   *[other] Wait { $seconds } seconds before trying again.
-    }
+postman-answer-wait = Try again after { $date }.
 postman-found-sent = Checked on iPoštár’s website by { $name } on { $date }. The answer was sent.
 postman-found-not-sent = Checked on iPoštár’s website by { $name } on { $date }. The answer was not sent.
 postman-contact-directly = Please also contact the supplier directly.
@@ -222,11 +219,15 @@ postman-reason-or-text = Choose a reason or explain it in the message.
 postman-private-decision = The decision is saved at iPoštár without sending a message to the supplier.
 postman-save-decision = Save “{ $action }”
 postman-saved-private = The decision was saved without telling the supplier.
+postman-decision-not-saved = The decision was not saved.
+postman-decision-uncertain = It is not certain whether the decision was saved. Choose Refresh answers and check the state.
+postman-saved-answers = Showing saved answers.
 postman-answers = Answers
 postman-invoice-caption = Invoice { $number } · { $supplier }
 postman-no-number = Number unavailable
 postman-no-supplier = Supplier unavailable
-postman-confirm-finding = Check this answer on iPoštár’s website. Record what you found without sending it again.
+postman-confirm-finding = Check the answer “{ $answer }” from { $date } on iPoštár’s website. Record what you found without sending it again.
+postman-confirm-queued = iPoštár is still trying to send the answer “{ $answer }” from { $date }. If its website already shows how it ended, record it here.
 postman-was-sent = It was sent
 postman-was-not-sent = It was not sent
 postman-more-answers = More answers
