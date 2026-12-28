@@ -4225,6 +4225,7 @@ registry-field-terminated-on = Dátum zániku
 registry-field-headquarters-address = Sídlo
 registry-field-registration-authority = Registračný orgán
 companies-search = Hľadať podľa názvu spoločnosti alebo IČO
+companies-recent = Nedávne spoločnosti
 companies-manual = Manuálne
 companies-create-manual = Vytvoriť manuálnu spoločnosť
 companies-verifying = Overovanie spoločnosti…

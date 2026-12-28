@@ -13,6 +13,10 @@ import { moduleScope } from "@/modules/shared/modules";
 import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion, type CompanySelection } from "@/records/lib/companies";
 import { translate as tr, translateError } from "@/i18n";
 import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
+import { recentCompanies, visitedCompanyIds } from "@/records/recentCompanies/recentCompanies";
+import { useWorkspace } from "@/workspace/store";
+
+const NO_COMPANIES: CompanySuggestion[] = [];
 
 export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
@@ -38,6 +42,12 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const module = COMPANY_DIRECTORY_MODULE;
   const blocked = !active || moduleUnavailable(modules, module);
   const placeholder = tr("companies-search");
+  // The server searches from two characters on. Until then the recent companies are offered.
+  const searching = (query?.trim().length ?? 0) >= 2;
+  const [recent, setRecent] = useState(NO_COMPANIES);
+  const offered = searching ? NO_COMPANIES : recent;
+  // Changes when a company is created or opened in another tab, which also makes an earlier search outdated.
+  const visited = useWorkspace((state) => visitedCompanyIds(state.recentRecords, profile, state.selectedProfile).join(" "));
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [highlighted, setHighlighted] = useState(-1);
   const [busy, setBusy] = useState(false);
@@ -53,14 +63,23 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   selectRef.current = onSelect;
   const listId = useId();
 
+  useEffect(() => {
+    if (blocked) return;
+    let cancelled = false;
+    void recentCompanies(profile, directory, visited.split(" ").filter(Boolean))
+      .catch(() => NO_COMPANIES)
+      .then((companies) => { if (!cancelled) setRecent(companies); });
+    return () => { cancelled = true; };
+  }, [profile, directory, visited, blocked]);
+
   useLayoutEffect(() => {
     const request = ++sequence.current;
     setVerifying(false);
     setBusy(false);
     setMessage("");
     setHighlighted(-1);
-    if (blocked || !query?.trim()) {
-      setSuggestions([]);
+    if (blocked || !query || !searching) {
+      setSuggestions(blocked ? NO_COMPANIES : rankCompanySuggestions(offered, query ?? ""));
       return;
     }
     setBusy(true);
@@ -85,7 +104,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     const timer = window.setTimeout(search, 300);
     searchNow.current = search;
     return () => { window.clearTimeout(timer); searchNow.current = undefined; sequence.current += 1; };
-  }, [profile, directory, query, blocked]);
+  }, [profile, directory, query, blocked, offered, visited]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
@@ -105,7 +124,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         setOpen(true);
       } else {
         selectRef.current(result);
-        setSuggestions([]);
+        setSuggestions(recent);
+        setHighlighted(-1);
         setMessage("");
         setOpen(false);
       }
@@ -160,7 +180,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
           event.preventDefault(); event.stopPropagation();
           setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
         } else if (current < 0) {
-          if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
+          // Enter on the recent companies leaves the field, as nothing was searched.
+          if (searching && completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
         } else if (completionAction === "select" || completionAction === "command_autocomplete") {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[current]);
@@ -177,7 +198,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   >
     {problem}
     <ModuleNotice state={modules} module={module} />
-    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
+    {!searching && suggestions.length > 0 && <div className="px-2 text-xs font-medium text-muted-foreground">{tr("companies-recent")}</div>}
+    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr(searching ? "modules-company-directory" : "companies-recent")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -202,7 +224,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     <div className="text-xs text-muted-foreground"><CompanyAttribution sources={[...new Set(suggestions.map((company) => company.key.source))]} /></div>
     <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
       <Button type="button" variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
-      {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
+      {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (searching && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
     </div>
   </PopoverContent></Popover>;
 }

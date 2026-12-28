@@ -3910,6 +3910,7 @@ registry-field-terminated-on = Megszűnés dátuma
 registry-field-headquarters-address = Székhely
 registry-field-registration-authority = Nyilvántartó hatóság
 companies-search = Keresés cégnév vagy nyilvántartási szám alapján
+companies-recent = Legutóbbi cégek
 companies-manual = Kézi
 companies-create-manual = Cég kézi létrehozása
 companies-verifying = Cég ellenőrzése…
