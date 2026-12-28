@@ -10,7 +10,7 @@ import { dataTransferApi, type ImportDateFormat, type ImportDestinationColumn, t
 import { validationApi } from "@/validation/api";
 import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { permitsTable } from "@/auth/authz";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import type { FieldValidation } from "@/records/lib/validation";
@@ -433,6 +433,11 @@ export default function ImportPage() {
   const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
   const failureProblem = progress?.problem;
+  const failureTitle = failureProblem?.calculatedCheck
+    ? translateError(failureProblem.calculatedCheck)
+    : failureProblem && translateSystemMessage(failureProblem.title);
+  const failureFields = new Set(failureProblem?.emptyInputs);
+  if (!failureFields.size && failureProblem?.column) failureFields.add(failureProblem.column);
   const failureFile = [
     progress?.csvRow != null ? `${tr("import-problem-row")} ${progress.csvRow}` : "",
     failureProblem?.column ? `${tr("import-problem-column")} ${failureProblem.column}` : "",
@@ -451,9 +456,9 @@ export default function ImportPage() {
     <>
             <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
             <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-xs">
-              <span className="text-destructive-text">{failureLabels[0].padEnd(failureLabelWidth)}{failureProblem?.title ?? ""}</span>
+              <span className="text-destructive-text">{failureLabels[0].padEnd(failureLabelWidth)}{failureTitle ?? ""}</span>
               {failureFile && `\n  ${failureLabels[1].padEnd(failureLabelWidth - 2)}${failureFile}`}
-              {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${failureProblem.database}`}
+              {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${translateSystemMessage(failureProblem.database)}`}
               {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}
               {failureProblem?.databaseSource && failureProblem.databaseRow && <>{"  "}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button></>}
               {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => navigate(`/logic?${new URLSearchParams({ profile, table: progress.tableName, column: failureProblem.column ?? "" })}`)}>{tr("import-problem-open-script")}</Button></>}
@@ -464,14 +469,14 @@ export default function ImportPage() {
                 {input.row && <>{"  "}</>}
                 {input.row && <Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => openProblemRow(input.row!)}>{tr("import-problem-open")}</Button>}
               </Fragment>)}
-              {failureProblem?.help && `\n  ${failureLabels[3].padEnd(failureLabelWidth - 2)}${failureProblem.help}`}
+              {failureProblem?.help && `\n  ${failureLabels[3].padEnd(failureLabelWidth - 2)}${translateSystemMessage(failureProblem.help)}`}
             </pre>
             {progress.failedData?.length > 0 && (
               <div>
                 <p className="font-medium">{tr("import-failed-row-data")}</p>
                 <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {progress.failedData.map((field) => (
-                    <div key={field.column} className={`grid min-w-0 grid-cols-subgrid sm:col-span-2${field.column === failureProblem?.column ? " bg-destructive-surface text-destructive-surface-foreground" : ""}`}>
+                    <div key={field.column} className={`grid min-w-0 grid-cols-subgrid sm:col-span-2${failureFields.has(field.column) ? " bg-destructive-surface text-destructive-surface-foreground" : ""}`}>
                       <dt className="font-mono text-xs">{field.column}</dt>
                       <dd className="break-all font-mono text-xs">
                         {field.value || tr("invoice-review-empty")}
