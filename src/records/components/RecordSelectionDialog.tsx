@@ -24,6 +24,7 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
   const [selection, setSelection] = useState(selected);
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [page, setPage] = useState(0);
+  const [displayedPage, setDisplayedPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,16 +35,20 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
   }, [open, selected]);
 
   useEffect(() => {
+    setRows([]);
+    setTotal(0);
+    setDisplayedPage(0);
+  }, [open, profile, table]);
+
+  useEffect(() => {
     const request = ++generation.current;
     if (!open || !table) return;
     setBusy(true);
     setError("");
-    setRows([]);
     void (async () => {
       try {
         const count = await recordsApi.getRecordCount(profile, table);
         if (generation.current !== request) return;
-        setTotal(count);
         const results = await Promise.allSettled(Array.from({ length: Math.max(0, Math.min(PAGE_SIZE, count - page * PAGE_SIZE)) },
           (_, index) => recordsApi.getRecordAtPosition(profile, table, page * PAGE_SIZE + index + 1)));
         if (generation.current !== request) return;
@@ -56,9 +61,15 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
           if (!id) throw new Error(tr("admin-reindex-page-changed"));
           if (!loaded.some((candidate) => candidate.id === id)) loaded.push({ id, data });
         }
+        setTotal(count);
+        setDisplayedPage(page);
         setRows(loaded);
       } catch (cause) {
-        if (generation.current === request) setError(translateError(cause));
+        if (generation.current === request) {
+          setRows([]);
+          setDisplayedPage(page);
+          setError(translateError(cause));
+        }
       } finally {
         if (generation.current === request) setBusy(false);
       }
@@ -79,7 +90,7 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-5xl">
+    <DialogContent className="flex h-[85dvh] flex-col sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{profile} / {table} · {description}</DialogDescription>
@@ -89,8 +100,8 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
         <Button variant="ghost" disabled={!selectionCount} onClick={() => setSelection({})}>{tr("admin-reindex-clear-selection")}</Button>
       </div>
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      <div className="min-h-48 overflow-auto rounded-md border">
-        {busy ? <LoadingStatus className="min-h-48 justify-center" label={tr("msg-working")} /> : <Table>
+      <div key={displayedPage} className="min-h-48 flex-1 overflow-auto rounded-md border" aria-busy={busy} inert={busy && rows.length > 0}>
+        {busy && !rows.length ? <LoadingStatus className="min-h-48 justify-center" label={tr("msg-working")} /> : <Table>
           <TableHeader><TableRow>
             <TableHead className="w-10"><Checkbox aria-label={tr("admin-reindex-select-page")} checked={allSelected ? true : rows.some((row) => row.id in selection) ? "indeterminate" : false} disabled={!rows.length} onCheckedChange={(checked) => setSelection((current) => {
               const next = { ...current };
@@ -112,7 +123,10 @@ export function RecordSelectionDialog({ open, onOpenChange, profile, table, sele
       </div>
       <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
         <Button variant="outline" disabled={busy || page === 0} onClick={() => setPage((current) => current - 1)}>{tr("admin-reindex-previous-page")}</Button>
-        <span className={uiText.help}>{tr("admin-reindex-page", { page: page + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>
+        <span className={uiText.help} role="status">
+          {busy && <span className="sr-only">{tr("msg-working")}</span>}
+          <span aria-hidden={busy}>{tr("admin-reindex-page", { page: displayedPage + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>
+        </span>
         <Button variant="outline" disabled={busy || (page + 1) * PAGE_SIZE >= total} onClick={() => setPage((current) => current + 1)}>{tr("admin-reindex-next-page")}</Button>
       </div>
       <DialogFooter>

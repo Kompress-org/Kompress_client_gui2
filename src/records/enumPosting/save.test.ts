@@ -106,6 +106,15 @@ test("a changed state refuses both an exception and a return to automatic", asyn
   assert.deepEqual(changed.calls.map(call => call[0]), ["search", "reload"]);
 });
 
+test("a record without its followed posting asks to be saved once first", async () => {
+  const { calls, api, update } = fixture([]);
+  for (const option of ["s", null]) {
+    await assert.rejects(saveEnumPosting(api, update, "Year", "Orders", id, shown, displayed,
+      { ...posting, overridable: true }, option), { i18n_key: "record-save-before-state" });
+  }
+  assert.deepEqual(calls.map(call => call[0]), ["search", "reload", "search", "reload"]);
+});
+
 test("the posting menu needs writer access and offers words and automatic without the final state", () => {
   const read = { object: "data:Year/Decisions", action: "read" };
   assert.equal(canEditPosting([read], "Year", posting), false);

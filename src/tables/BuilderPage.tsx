@@ -480,9 +480,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
             created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
         }
-        setOwnerLink(null);
-        setUniqueGroups([]);
-        setColumns([]); setGeneratedAliases({}); setGeneratedIndexes([]); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
+        setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
@@ -535,7 +533,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
-    <PageLayout data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
+    <PageLayout data-dirty={!!blueprintSource && createdTable === null && (columns.length > 0 || !!tableName)}>
       <PageHeader
         title={tr("builder-create-table")}
         hint={["builder-create-description", !!blueprintSource && "blueprint-create-scope"]}
@@ -1227,7 +1225,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       <MessageDialog
         open={createdTable !== null}
         onOpenChange={(open) => {
-          if (!open) setCreatedTable(null);
+          if (open || createdTable === null) return;
+          setCreatedTable(null);
+          setOwnerLink(null);
+          setUniqueGroups([]);
+          setColumns([]);
+          setGeneratedAliases({});
+          setGeneratedIndexes([]);
+          setRowDisplayColumns([]);
+          setTableName("");
         }}
         title={(
           <span className="flex items-center gap-2">

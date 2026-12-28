@@ -11,19 +11,28 @@ export function useDocuments(profile: string, connection: string, source: number
   const [, setParams] = useSearchParams();
   const [all, setAll] = useState(false);
   const [pages, setPages] = useState<number[]>([]);
-  const [page, setPage] = useState<Page>();
-  const [error, setError] = useState("");
+  const before = pages.at(-1);
+  const scope = JSON.stringify([profile, connection, all, before]);
+  const [result, setResult] = useState<{ scope: string; page?: Page; error?: string }>();
+  const [refreshing, setRefreshing] = useState(false);
+  const page = result?.scope === scope ? result.page : undefined;
+  const error = result?.scope === scope ? result.error : undefined;
   const [receipt, setReceipt] = useState<Receipt>();
   const advanceFrom = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (source) return;
+    if (source) {
+      setResult(undefined);
+      setRefreshing(false);
+      return;
+    }
     let active = true;
-    setError("");
-    setPage(undefined);
-    void connectApi.sources(profile, connection, { waiting_only: !all, before: pages.at(-1), limit: 25 }).then(result => {
+    setRefreshing(true);
+    setResult(current => current?.scope === scope && current.page ? current : undefined);
+    void connectApi.sources(profile, connection, { waiting_only: !all, before, limit: 25 }).then(result => {
       if (!active) return;
-      setPage(result);
+      setResult({ scope, page: result });
+      setRefreshing(false);
       if (advanceFrom.current) {
         const next = result.sources.find(item => item.id !== advanceFrom.current);
         advanceFrom.current = undefined;
@@ -32,11 +41,12 @@ export function useDocuments(profile: string, connection: string, source: number
     }, cause => {
       if (active) {
         advanceFrom.current = undefined;
-        setError(translateError(cause));
+        setResult({ scope, error: translateError(cause) });
+        setRefreshing(false);
       }
     });
     return () => { active = false; };
-  }, [profile, connection, source, all, pages, setParams]);
+  }, [profile, connection, source, all, pages, before, scope, setParams]);
 
   function showAll(value: boolean) {
     advanceFrom.current = undefined;
@@ -61,10 +71,10 @@ export function useDocuments(profile: string, connection: string, source: number
   }
 
   return {
-    all, showAll, page, error, receipt, allowed, open,
+    all, showAll, page, scope, refreshing, error, receipt, allowed, open,
     dismiss: () => setReceipt(undefined),
     back: () => setParams({ connection }),
-    refresh: () => setPages([...pages]),
+    refresh: () => { setRefreshing(true); setPages([...pages]); },
     hasNewer: pages.length > 0,
     newer: () => setPages(pages.slice(0, -1)),
     older: () => { if (page?.next_before) setPages([...pages, page.next_before]); },

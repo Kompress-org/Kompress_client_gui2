@@ -51,7 +51,7 @@ export async function saveEnumPosting(
     throw { i18n_key: "record-changed-after-load" };
   }
   // A followed posting belongs to the saved record. Never create a competing manual row.
-  if (!hit && posting.overridable) throw { i18n_key: "record-changed-after-load" };
+  if (!hit && posting.overridable) throw { i18n_key: "record-save-before-state" };
   const value = choice?.value ?? option;
   const data = posting.overridable
     ? { [posting.value]: option === null ? { mode: "automatic" } : { mode: "manual", value } }

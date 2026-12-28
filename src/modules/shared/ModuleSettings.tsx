@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { PendingLabel } from "@/shared/ui/pending-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Input } from "@/shared/ui/input";
@@ -157,7 +158,9 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
         </div>
         {configuration.available_modules.length === 0 && <p className={uiText.help}>{tr("modules-none-available")}</p>}
         <div className="flex items-center gap-2 max-sm:flex-wrap">
-          <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
+          <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>
+            <PendingLabel pending={saving} label={tr("modules-save")} pendingLabel={tr("msg-working")} />
+          </Button>
           <Hint id="modules-save-hint" />
           <RefreshButton label={tr("msg-refresh")} loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
         </div>
