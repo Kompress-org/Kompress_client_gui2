@@ -112,7 +112,8 @@ test("each customer is asked once an hour and again after five minutes without a
     asked.push(args.participantId as string);
     if (args.participantId === "0245:1") return { registered: true, receives_invoices: true, access_point: null, problem: null };
     if (args.participantId === "0245:2") return { registered: null, receives_invoices: null, access_point: null, problem: null };
-    throw { kind: "grpc", code: 3, message_key: "server-postman-lookup-id" };
+    // Tauri hands over a refusal as text.
+    throw JSON.stringify({ kind: "grpc", code: 3, message_key: "server-postman-lookup-id" });
   });
   const askAll = () => Promise.all(["0245:1", "0245:1", "0245:2", "wrong"].map(id => checkCustomer(channel, id)));
   await askAll();

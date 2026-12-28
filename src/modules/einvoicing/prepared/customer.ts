@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { accountTarget, ProblemKind, ProviderCapability, type Channel, type PostmanProblem } from "../postman/model";
@@ -43,7 +44,7 @@ export function forgetAccountProblem(channel: Channel) {
 }
 
 function ofCustomer(cause: unknown) {
-  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === 3;
+  return grpcErrorCode(cause) === ConnectionErrorCode.InvalidArgument;
 }
 
 /** Asks at most once per customer while the answer is valid. */
