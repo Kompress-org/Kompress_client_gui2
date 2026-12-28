@@ -171,11 +171,11 @@ test("a lost answer is never called failed and sends nobody to the provider firs
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
   assert.deepEqual(Object.keys(capabilityLabels).map(Number), Object.values(ProviderCapability));
   const keys = new Set<string>();
-  for (const path of ["model.ts", "OriginalDocument.tsx", "CreditThreshold.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "../AttachFile.tsx", "../prepared/PreparedInvoices.tsx",
-    "SandboxInbox.tsx", "../answers/AnswerDialog.tsx", "../answers/model.ts", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx", "../received/useReceivedList.ts",
+  for (const path of ["model.ts", "saveOriginal.ts", "CreditThreshold.tsx", "InvoicePdf.tsx", "../AttachFile.tsx", "../prepared/PreparedInvoices.tsx",
+    "SandboxInbox.tsx", "../answers/AnswerFrame.tsx", "../answers/AnswerHistory.tsx", "../answers/RejectInvoice.tsx", "../answers/model.ts", "../answers/outcome.ts", "../received/BulkActions.tsx", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx", "../received/useReceivedList.ts",
     "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "ProblemNotice.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx", "../InvoiceTablesTab.tsx", "../useInvoiceSetup.ts",
-    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
+    "../attachments.ts", "../confirmations.ts", "../prepared/customer.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"((?:server-)?postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }

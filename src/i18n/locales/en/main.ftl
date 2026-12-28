@@ -5319,7 +5319,6 @@ inbox-many-matches = Several matches for { $field }.
 record-similar-document = You already have another document numbered { $number } from this seller. Check it before you continue.
 record-similar-received = Received on { $date }.
 record-similar-total = Total { $amount } { $currency }.
-inbox-original = Original XML
 inbox-prior = Prior invoice
 einvoicing-unsettled = Waiting to finish.
 einvoicing-xml-saved = XML saved to a file. The system archives the sent XML when the provider accepts the invoice.

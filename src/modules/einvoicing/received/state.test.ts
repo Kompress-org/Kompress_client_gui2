@@ -83,4 +83,5 @@ test("the import page gets the postman and the document whatever the postman is 
   const [path, query] = importRoute({ channel: "Môj & iný?", id: "7" }).split("?");
   assert.equal(path, "/einvoicing/import");
   assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { channel: "Môj & iný?", id: "7" });
+  assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, true).split("?")[1]).get("view"), "pdf");
 });

@@ -15,9 +15,9 @@ const { sourceState } = loadSource("modules/connect_tables/review/sourceState") 
 const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 
-const { InvoiceAnswers, Pdf, Evidence, ReceivedEnvelope, DownloadHistory } = ProviderCapability;
+const { InvoiceAnswers, Pdf, Evidence, ReceivedEnvelope } = ProviderCapability;
 const channel = { ...emptyChannel("global"), name: "Previous postman", capabilities: [InvoiceAnswers, Pdf] };
-const actions = { open() {}, view() {}, answer() {}, importAgain() {} };
+const actions = { open() {}, saveXml() {}, decide() {}, importAgain() {} };
 const button = (label: string) => new RegExp(`<button[^>]*>(?:<svg.*?</svg>)?${label}</button>`);
 const bill = { table: { id: 3, name: "Bill", global: false }, row: 25, display: "BILL-4" };
 function taken(linked: number, takenBy = ""): Taken {
@@ -37,7 +37,7 @@ test("a row tells the supplier, the number, the dates, the amount and one state 
   const item = receipt({ warnings: [providerWarning(2), similarWarning, providerWarning(1, "Verify")], kind: 2 });
   const html = render(item);
   for (const text of ["Northwind", "INV-4", "Credit note", formatLocalDateTime(item.received_at, "date"), `Due ${formatTemporal(item.due_date)}`, "12.50 EUR",
-    ">To approve</span>", "changed IBAN", "possible duplicate", "new supplier", "Show the PDF", "Show the original XML", "Invoice details and actions"]) {
+    ">To approve</span>", "changed IBAN", "possible duplicate", "new supplier", "Show the PDF", "Save the original XML", "Invoice details and actions"]) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(html.indexOf("changed IBAN") < html.indexOf("possible duplicate"));
@@ -104,7 +104,7 @@ test("a problem shows its reason and the way out of it", () => {
     record_id: null, import_error: reason, provider_document_id: "812", kind: 0, due_date: "", ibans: [], copies: [] }));
   for (const text of ["senderId", translate("postman-provider-id", { id: "812" }), reason, ">Problem</span>"]) assert.ok(missing.includes(text), text);
   assert.match(missing, button(translate("postman-fetch-again")));
-  assert.doesNotMatch(missing, /Show the PDF|Show the original XML|>Import<|>Approve</);
+  assert.doesNotMatch(missing, /Show the PDF|Save the original XML|>Import<|>Approve</);
   const refused = receipt({ record_id: null, import_error: "No table", provider_approval: 2 });
   assert.match(render(refused), button(translate("inbox-import-again")));
   assert.match(render({ ...refused, settled: false }), button(translate("postman-finish")));
@@ -119,24 +119,39 @@ test("without a PDF the readable invoice is offered in its place", () => {
   assert.ok(render(receipt(), { channel: undefined }).includes("Show the PDF"));
 });
 
+test("a question that went out leaves the row waiting for the supplier", () => {
+  const latest = { answer: { status: 3, reason_code: 14, reason: "Why?" }, created_at: "2026-12-26T10:00:00Z", delivery: 1, saved_decision: null, resolution: null,
+    retry_after_seconds: null, from_postman: false } as const;
+  const asked = receipt({ answer_summary: { environment: 2, latest, answer_by: "" } });
+  const html = render(asked);
+  assert.ok(html.includes(">To approve</span>") && html.includes(">waiting for the supplier</span>"));
+  assert.match(html, button("Approve"));
+  assert.ok(render({ ...asked, kind: 3 }).includes(">waiting for the customer</span>"));
+  assert.doesNotMatch(render({ ...asked, provider_approval: 2 }) + render(receipt()), /waiting for the/);
+});
+
+test("the supplier and the number open the page of the invoice", () => {
+  assert.match(render(receipt()), /<button type="button"[^>]*><bdi class="font-medium">Northwind<\/bdi><span[^>]*><bdi>INV-4<\/bdi><\/span><\/button>/);
+});
+
 const details = (item: ReceivedDocument, props = {}) => renderToStaticMarkup(createElement(MemoryRouter, {},
   createElement(ReceivedDetails, { item, profile: "global", actions, ...props })));
 
 test("details explain the warnings, show the IBAN and keep proof and identifiers under Advanced", () => {
   const item = receipt({ warnings: [providerWarning(1, "Verify")], unfilled_links: [{ table: "received_invoices", row_id: "60", link_column: "Seller", reason: 1 }] });
-  const all = { ...channel, disabled: true, capabilities: [InvoiceAnswers, Evidence, ReceivedEnvelope, DownloadHistory] };
+  const all = { ...channel, disabled: true, capabilities: [InvoiceAnswers, Evidence, ReceivedEnvelope] };
   const html = details(item, { channel: all });
   assert.doesNotMatch(html, /No match|received_invoices|Seller/);
   const advanced = html.indexOf("Advanced");
-  for (const text of ["IBAN changed", "Verify", "SK3112000000198742637541", formatTemporal(item.issue_date), "Previous postman", "Answer by ", "Read and download status"]) {
+  for (const text of ["IBAN changed", "Verify", "SK3112000000198742637541", formatTemporal(item.issue_date), "Previous postman", "Answer to the supplier", "nothing sent yet"]) {
     assert.ok(html.includes(text) && html.indexOf(text) < advanced, text);
   }
-  assert.match(html, /Answer by <time class="whitespace-nowrap"/);
-  for (const text of ["Transfer evidence", "Original envelope (SBDH)", "urn:spec", "urn:process"]) assert.ok(html.indexOf(text) > advanced, text);
+  assert.doesNotMatch(html, /Answer by|Read and download/);
+  for (const text of ["Save the proof of transfer", "Save the original envelope", "urn:spec", "urn:process"]) assert.ok(html.indexOf(text) > advanced, text);
   const bare = details({ ...item, copies: [] });
-  assert.doesNotMatch(bare, /Read and download status|Transfer evidence|Original envelope|Answer by/);
+  assert.doesNotMatch(bare, /Save the proof|Save the original envelope|Answer to the supplier/);
   // A saved envelope stays within reach when the postman is gone.
-  assert.ok(details(item).includes("Original envelope (SBDH)"));
+  assert.ok(details(item).includes("Save the original envelope"));
 });
 
 test("a file that is not saved yet or is gone for good is told in the details and not as an error", () => {
@@ -144,7 +159,7 @@ test("a file that is not saved yet or is gone for good is told in the details an
   assert.ok(waiting.includes("The PDF is not saved here yet") && waiting.includes("The original envelope is not saved here yet"));
   const gone = details(receipt({ copies: [{ kind: 1, state: 3 }, { kind: 2, state: 3 }] }), { channel: { ...channel, capabilities: [ReceivedEnvelope] } });
   assert.ok(gone.includes("There is no PDF of this invoice") && gone.includes("does not have the original envelope any more"));
-  assert.doesNotMatch(gone, /Original envelope \(SBDH\)|role="alert"/);
+  assert.doesNotMatch(gone, /Save the original envelope|role="alert"/);
   assert.doesNotMatch(details(receipt()), /not saved here|no PDF/);
 });
 

@@ -51,10 +51,6 @@ received-iban = IBAN dodávateľa · { $iban }
 
 received-show-pdf = Zobraziť PDF
 received-show-readable = Zobraziť faktúru
-received-show-xml = Zobraziť pôvodné XML
-received-readable = Čitateľný náhľad
-received-pdf-failed = PDF sa teraz nedá zobraziť. Toto je faktúra vytvorená z pôvodného XML.
-received-pdf-none = Poštár nemá PDF tejto faktúry. Toto je faktúra vytvorená z pôvodného XML.
 received-pdf-waiting = PDF tu ešte nie je uložené. Stiahne sa samo.
 received-pdf-missing = Poštár nemá PDF tejto faktúry. Pôvodné XML je uložené tu a čitateľný náhľad sa vytvára z neho.
 received-envelope-waiting = Pôvodná obálka tu ešte nie je uložená. Stiahne sa sama.

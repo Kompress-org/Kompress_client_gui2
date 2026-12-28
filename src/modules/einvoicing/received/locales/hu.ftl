@@ -51,10 +51,6 @@ received-iban = A szállító IBAN-száma · { $iban }
 
 received-show-pdf = PDF megjelenítése
 received-show-readable = Számla megjelenítése
-received-show-xml = Eredeti XML megjelenítése
-received-readable = Olvasható nézet
-received-pdf-failed = A PDF most nem jeleníthető meg. Ez a számla az eredeti XML alapján készült.
-received-pdf-none = A postásnál nincs PDF ehhez a számlához. Ez a számla az eredeti XML alapján készült.
 received-pdf-waiting = A PDF még nincs itt elmentve. Magától letöltődik.
 received-pdf-missing = A postásnál nincs PDF ehhez a számlához. Az eredeti XML itt van elmentve, és ebből készül az olvasható nézet.
 received-envelope-waiting = Az eredeti boríték még nincs itt elmentve. Magától letöltődik.

@@ -5015,7 +5015,6 @@ inbox-many-matches = A(z) { $field } mezőhöz több találat van.
 record-similar-document = Ettől az eladótól már van egy másik bizonylata ugyanezzel a számmal ({ $number }). Folytatás előtt ellenőrizze.
 record-similar-received = Beérkezett { $date }.
 record-similar-total = Összesen { $amount } { $currency }.
-inbox-original = Eredeti XML
 inbox-prior = Korábbi számla
 einvoicing-unsettled = Befejezésre vár.
 einvoicing-xml-saved = Az XML mentése fájlba megtörtént. A rendszer akkor archiválja az elküldött XML-t, amikor a szolgáltató átveszi a számlát.

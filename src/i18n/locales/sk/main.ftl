@@ -5334,7 +5334,6 @@ inbox-many-matches = Pre pole { $field } sa našlo viac zhôd.
 record-similar-document = Od tohto predávajúceho už máte ďalší doklad s číslom { $number }. Skôr ako budete pokračovať, skontrolujte ho.
 record-similar-received = Dátum prijatia { $date }.
 record-similar-total = Spolu { $amount } { $currency }.
-inbox-original = Pôvodné XML
 inbox-prior = Predchádzajúca faktúra
 einvoicing-unsettled = Čaká na dokončenie.
 einvoicing-xml-saved = XML je uložené v súbore. Systém archivuje odoslané XML, keď poskytovateľ prijme faktúru.

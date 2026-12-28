@@ -19,7 +19,7 @@ export type VatRow = Vat & { base?: Money; amount?: Money; reason: string };
 export type Payment = { way: string; reference: string; account: string; holder: string; bank: string; mandate: string; payer: string };
 export type Total = { label: string; amount: Money; payable?: boolean };
 export type Invoice = {
-  title: string; number: string; dates: Dated[]; references: Reference[]; parties: Party[]; lines: Line[];
+  title: string; number: string; /** The business process the sender follows. */ profile: string; dates: Dated[]; references: Reference[]; parties: Party[]; lines: Line[];
   adjustments: Adjustment[]; vat: VatRow[]; totals: Total[]; payments: Payment[]; terms: string[]; notes: string[];
 };
 
@@ -191,7 +191,7 @@ export function readInvoice(xml: string): Invoice | undefined {
   const recipient = text(part(delivery, "DeliveryParty/PartyName"), "Name");
   return {
     title: titles.get(text(root, "InvoiceTypeCode") || text(root, "CreditNoteTypeCode")) ?? document.title,
-    number: text(root, "ID"),
+    number: text(root, "ID"), profile: text(root, "ProfileID"),
     dates: [
       ...dated("received-read-issued", text(root, "IssueDate")),
       ...dated("received-read-due", text(root, "DueDate") || parts(root, "PaymentMeans").flatMap(node => texts(node, "PaymentDueDate"))[0] || ""),

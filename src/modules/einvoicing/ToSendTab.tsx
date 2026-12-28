@@ -66,7 +66,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle}
       mayReadAccount={channel?.account?.may_read_account} />
     {children}
-    <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
+    <InvoicePdf profile={profile} item={delivery} channel={channel} />
     <OriginalDocument source={DocumentSource.Delivery} profile={profile} item={delivery} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
       run={work => run(async () => { await work(); await onRecovered(); })} />

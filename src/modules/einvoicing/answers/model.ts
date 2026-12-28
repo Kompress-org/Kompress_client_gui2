@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { approvalLabels, ProviderApproval, ProviderEnvironment, type PostmanProblem } from "../postman/model";
-import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
+import { ReceivedKind, type ReceivedDocument } from "../api";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 
 export const Status = { Received: 1, InProcess: 2, Disputed: 3, Conditional: 4, Rejected: 5, Accepted: 6, Paid: 7 } as const;
 export type Status = typeof Status[keyof typeof Status];
@@ -38,12 +39,11 @@ export type Answers = {
   problem: PostmanProblem | null;
 };
 
-export const actions: Record<Status, string> = {
-  [Status.Received]: "postman-answer-received", [Status.InProcess]: "postman-answer-process", [Status.Disputed]: "postman-dispute",
-  [Status.Conditional]: "postman-answer-conditional", [Status.Rejected]: "postman-reject",
-  [Status.Accepted]: "postman-accept", [Status.Paid]: "postman-answer-paid",
+const statuses: Record<Status, string> = {
+  [Status.Received]: "postman-answer-received", [Status.InProcess]: "postman-answer-process", [Status.Disputed]: "postman-answer-disputed",
+  [Status.Conditional]: "postman-answer-conditional", [Status.Rejected]: "postman-answer-rejected",
+  [Status.Accepted]: "postman-answer-accepted", [Status.Paid]: "postman-answer-paid",
 };
-const statuses = { ...actions, [Status.Disputed]: "postman-answer-disputed", [Status.Rejected]: "postman-answer-rejected", [Status.Accepted]: "postman-answer-accepted" };
 export function answerText(answer: Answer) {
   return tr(answer.reason_code === Reason.PartialPayment ? "postman-answer-partial" : statuses[answer.status]);
 }
@@ -120,27 +120,68 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
     parts.push(resultText(entry, summary.environment));
   }
   if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push(tr("postman-test-only"));
-  if (summary.answer_by && entry?.delivery !== Delivery.Queued && entry?.delivery !== Delivery.Unknown) {
-    parts.push(tr("postman-answer-by", { date: formatTemporal(summary.answer_by) }));
-  }
   return parts.join(" · ");
 }
 
-export function choices(allowed: Status[], canDecide = false) {
-  const main: Status[] = [Status.Accepted, Status.Disputed, Status.Rejected];
-  if (allowed.length === 1 && allowed[0] === Status.Paid) main.push(Status.Paid);
-  return {
-    main: main.filter(status => allowed.includes(status) || (canDecide && (status === Status.Accepted || status === Status.Rejected))),
-    more: allowed.filter(status => !main.includes(status)),
-  };
+/** What a rejection, a question or a condition is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
+export const DoubtfulIban = "iban";
+export type Subject = Exclude<Reason, typeof Reason.NoIssue | typeof Reason.PartialPayment> | typeof DoubtfulIban;
+export const subjects: Subject[] = [
+  Reason.Reference, Reason.Price, Reason.Quantity, Reason.Items, Reason.Delivery, Reason.Quality, Reason.PaymentTerms, Reason.FinanceTerms,
+  Reason.LegalInformation, Reason.UnknownRecipient, Reason.UnrecognizedTransaction, DoubtfulIban, Reason.Other,
+];
+export const subjectText = (subject: Subject) => tr(subject === DoubtfulIban ? "answer-reason-iban" : reasons[subject]);
+export const codeOf = (subject: Subject) => subject === DoubtfulIban ? Reason.Other : subject;
+
+/** What a rejection asks the supplier for. iPoštár takes no code for it, so it is a sentence of the message. */
+export const Wanted = { Corrected: "corrected", Credit: "credit", Part: "part", Refund: "refund", Document: "document", Nothing: "nothing" } as const;
+export type Wanted = typeof Wanted[keyof typeof Wanted];
+
+/** Nobody issues a credit note for a credit note. */
+export function wantedChoices(kind: ReceivedKind): Wanted[] {
+  return kind === ReceivedKind.CreditNote ? [Wanted.Document, Wanted.Refund, Wanted.Nothing] : Object.values(Wanted);
+}
+export function defaultWanted(kind: ReceivedKind, subject: Subject | null): Wanted {
+  if (kind === ReceivedKind.CreditNote) return Wanted.Document;
+  return subject === Reason.UnknownRecipient || subject === Reason.UnrecognizedTransaction ? Wanted.Credit : Wanted.Corrected;
+}
+
+/** The message as the supplier gets it, in one piece. */
+export function finishedMessage(subject: Subject | null, text: string, wanted: Wanted = Wanted.Nothing) {
+  return [subject === DoubtfulIban ? tr("answer-reason-iban") : "", text, wanted === Wanted.Nothing ? "" : tr(`answer-wanted-${wanted}-text`)]
+    .map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
+}
+
+/** The messages without a button of their own. */
+export const Telling = { Received: "received", InProcess: "process", Accepted: "accepted", Conditional: "conditional", Paid: "paid", PartlyPaid: "partly" } as const;
+export type Telling = typeof Telling[keyof typeof Telling];
+export const tellingStatus: Record<Telling, Status> = {
+  [Telling.Received]: Status.Received, [Telling.InProcess]: Status.InProcess, [Telling.Accepted]: Status.Accepted,
+  [Telling.Conditional]: Status.Conditional, [Telling.Paid]: Status.Paid, [Telling.PartlyPaid]: Status.Paid,
+};
+
+/** Accepting needs the approval first and paying can not come before it. On a self-billed document the customer pays us. */
+export function tellings(may: (status: Status) => boolean, approval: ProviderApproval, kind: ReceivedKind): Telling[] {
+  const approved = approval === ProviderApproval.Approved || approval === ProviderApproval.Unspecified;
+  return Object.values(Telling).filter(telling => may(tellingStatus[telling]) && (
+    telling === Telling.Accepted ? approved
+      : telling === Telling.Paid ? approved && kind !== ReceivedKind.SelfBilling
+      : telling === Telling.PartlyPaid ? approved && kind !== ReceivedKind.SelfBilling && kind !== ReceivedKind.CreditNote
+      : true));
+}
+export function defaultTelling(choices: Telling[], approval: ProviderApproval): Telling | undefined {
+  return approval === ProviderApproval.Approved && choices.includes(Telling.Accepted) ? Telling.Accepted : choices[0];
 }
 
 export function needsReason(status: Status) {
   return status === Status.Disputed || status === Status.Rejected || status === Status.Conditional;
 }
-export function ready(answer: Answer) {
-  if (answer.reason_code === Reason.PartialPayment) return answer.status === Status.Paid && !!answer.reason.trim();
-  return !needsReason(answer.status) || answer.reason_code !== null || !!answer.reason.trim();
+/** The checking rules T111 of Peppol, and a text with Other, which Peppol only recommends. */
+export function ready({ status, reason_code, reason }: Answer) {
+  const text = !!reason.trim();
+  if (reason_code === Reason.PartialPayment) return status === Status.Paid && text;
+  if (reason_code === Reason.Other && !text) return false;
+  return !needsReason(status) || (reason_code !== null && reason_code !== Reason.NoIssue);
 }
 
 export function combined(approval: ProviderApproval, status: Status) {
@@ -156,7 +197,8 @@ export function submission(approval: ProviderApproval, status: Status, notify: b
   const privateNote = decision && (!notifySupplier || status === Status.Accepted);
   // A note entered before ticking “tell the supplier” is never copied into a rejection message.
   const reason = privateNote ? "" : text.trim();
-  const reason_code = privateNote ? null : code ?? (reason ? Reason.Other : null);
+  // “No problem” only carries the text of an answer that needs no reason.
+  const reason_code = privateNote ? null : code ?? (!reason ? null : needsReason(status) ? Reason.Other : Reason.NoIssue);
   return { answer: { status, reason_code, reason }, notifySupplier, approvalNote: privateNote ? note.trim() : "" };
 }
 
@@ -165,3 +207,8 @@ export function rejected(view: Answers) {
     view.history.some(entry => entry.answer.status === Status.Rejected &&
       (entry.delivery === Delivery.Sent || entry.delivery === Delivery.Sandbox || entry.delivery === Delivery.Queued));
 }
+
+/** On a self-billed document we are the supplier. */
+export type Side = "supplier" | "customer";
+export const sideOf = ({ kind }: Pick<ReceivedDocument, "kind">): Side => kind === ReceivedKind.SelfBilling ? "customer" : "supplier";
+export const noteLimit = 300;

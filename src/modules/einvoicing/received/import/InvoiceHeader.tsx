@@ -7,11 +7,6 @@ import { cn } from "@/shared/utils/utils";
 import { ReceivedKind, type ReceivedDocument } from "../../api";
 import { approvalLabels, ProviderApproval } from "../../postman/model";
 
-export const kindLabels: Record<ReceivedKind, string> = {
-  [ReceivedKind.Unspecified]: "received-read-invoice", [ReceivedKind.Invoice]: "received-read-invoice",
-  [ReceivedKind.CreditNote]: "received-read-credit-note", [ReceivedKind.SelfBilling]: "received-read-self-billing",
-};
-
 /** Who wants how much, until when and where. A changed bank account stands out at the account itself and in the warning below. */
 export function InvoiceHeader({ profile, item }: { profile: string; item: ReceivedDocument }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);

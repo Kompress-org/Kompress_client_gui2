@@ -11,15 +11,15 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { Advanced } from "../Advanced";
-import { DownloadHistory } from "../postman/DownloadHistory";
 import { OriginalDocument } from "../postman/OriginalDocument";
 import { CopyKind, CopyState, InboxView, OriginalFile, ReceivedKind, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
-import { AnswerButton } from "../answers/AnswerDialog";
-import { Status } from "../answers/model";
+import { summaryText } from "../answers/model";
+import { Act } from "../answers/offers";
 import { ProviderCapability } from "../postman/model";
 import { ReceivedFiles } from "./ReceivedFiles";
 import { RowLabels, StateBadge } from "./RowState";
-import { hasProblem, importRoute, isOverdue, offersAnswers, Page, pdfAccess, PdfAccess, rowState, waitsForApproval, type Taken } from "./state";
+import { storedName } from "./saving";
+import { hasProblem, importRoute, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, type Taken } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
@@ -27,8 +27,8 @@ const kinds: Partial<Record<ReceivedKind, string>> = {
 
 export type RowActions = {
   open: (route: string) => void;
-  view: (page: Page) => void;
-  answer: (first?: Status) => void;
+  saveXml: () => void;
+  decide: (act: Act) => void;
   importAgain: () => void;
 };
 
@@ -62,8 +62,11 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
     <Checkbox className="mt-0.5 @4xl:mt-0" checked={selected} onCheckedChange={value => select(value === true)}
       aria-label={tr("received-select", { document: `${supplierName(item)} ${documentName(item)}` })} />
     <div className="grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]">
-      <bdi className="font-medium">{supplierName(item)}</bdi>
-      <span className="text-muted-foreground"><bdi>{documentName(item)}</bdi>{kind && ` · ${tr(kind)}`}</span>
+      <button type="button" className="grid min-w-0 cursor-pointer justify-items-start gap-1 rounded-sm text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+        onClick={() => actions.open(importRoute(item))}>
+        <bdi className="font-medium">{supplierName(item)}</bdi>
+        <span className="text-muted-foreground"><bdi>{documentName(item)}</bdi>{kind && ` · ${tr(kind)}`}</span>
+      </button>
       <span className="flex min-w-0 flex-wrap gap-1 empty:hidden"><RowLabels profile={profile} item={item} /></span>
     </div>
     <div className="col-start-2 row-start-2 grid tabular-nums @4xl:col-auto @4xl:row-auto">
@@ -78,17 +81,17 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
     <div className="col-start-3 row-start-2 grid justify-items-end gap-1 @4xl:col-auto @4xl:row-auto @4xl:justify-items-start">
       {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateBadge state={state} />}
       {approving && <div className="flex flex-wrap gap-1">
-        <Button size="xs" variant={approveFirst ? "default" : "outline"} disabled={busy} onClick={() => actions.answer(Status.Accepted)}>{tr("received-approve")}</Button>
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => actions.answer(Status.Rejected)}>{tr("postman-reject")}</Button>
+        <Button size="xs" variant={approveFirst ? "default" : "outline"} disabled={busy} onClick={() => actions.decide(Act.Approve)}>{tr("received-approve")}</Button>
+        <Button size="xs" variant="outline" disabled={busy} onClick={() => actions.decide(Act.Reject)}>{tr("postman-reject")}</Button>
       </div>}
     </div>
     <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-2 @4xl:contents">
       <div className="flex">
         {!item.not_fetched && <>
           <Button size="icon-sm" variant="ghost" title={tr(hasPdf ? "received-show-pdf" : "received-show-readable")}
-            aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.view(Page.Pdf)}><FileText /></Button>
-          <Button size="icon-sm" variant="ghost" title={tr("received-show-xml")} aria-label={tr("received-show-xml")}
-            onClick={() => actions.view(Page.Xml)}><FileCode /></Button>
+            aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, hasPdf))}><FileText /></Button>
+          <Button size="icon-sm" variant="ghost" title={tr("postman-save-xml")} aria-label={tr("postman-save-xml")}
+            onClick={actions.saveXml}><FileCode /></Button>
         </>}
       </div>
       <div className="flex min-w-0 justify-start">
@@ -144,7 +147,7 @@ export function ReceivedDetails({ profile, item, channel, actions, imported, chi
   profile: string; item: ReceivedDocument; channel?: Channel; actions: RowActions; imported?: boolean; children?: ReactNode;
 }) {
   const capabilities = channel?.capabilities ?? [];
-  const answers = offersAnswers(item, channel);
+  const answers = offersAnswers(item, channel) && item.answer_summary;
   // A rejection is already told by the state and the answer.
   const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument);
   const pdfNote = copyNote(item, CopyKind.Pdf);
@@ -159,21 +162,19 @@ export function ReceivedDetails({ profile, item, channel, actions, imported, chi
       {item.due_date && <Fact label="received-fact-due">{formatTemporal(item.due_date)}</Fact>}
       {item.ibans.length > 0 && <Fact label="received-fact-iban">{item.ibans.map(iban => <bdi key={iban} className="block">{iban}</bdi>)}</Fact>}
       <Fact label="received-fact-postman"><bdi>{item.channel}</bdi></Fact>
-      {answers && <Fact label="postman-supplier-answer"><AnswerButton item={item} onOpen={() => actions.answer()} /></Fact>}
+      {answers && <Fact label="postman-supplier-answer">{summaryText(answers, item.provider_approval) || tr("answer-section-none")}</Fact>}
     </dl>
     {pdfNote && <p className="text-muted-foreground">{pdfNote}</p>}
     <div className="flex flex-wrap items-center gap-2 empty:hidden">
       {imported && <Button size="sm" variant="outline" onClick={() => actions.open(importRoute(item))}>{tr("received-show-import")}</Button>}
       {children}
-      {!item.not_fetched && item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
-        <DownloadHistory profile={profile} item={item} />}
     </div>
     {!item.not_fetched && <ReceivedFiles profile={profile} item={item} />}
     <Advanced>
       {!item.not_fetched && <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {capabilities.includes(ProviderCapability.Evidence) &&
-          <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} />}
-        {envelope && <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} />}
+          <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} name={storedName(item, OriginalFile.Evidence)} />}
+        {envelope && <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} name={storedName(item, OriginalFile.Envelope)} />}
       </div>}
       {envelopeNote && <p className="text-muted-foreground">{envelopeNote}</p>}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">

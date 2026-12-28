@@ -51,10 +51,6 @@ received-iban = Supplier’s IBAN · { $iban }
 
 received-show-pdf = Show the PDF
 received-show-readable = Show the invoice
-received-show-xml = Show the original XML
-received-readable = Readable view
-received-pdf-failed = The PDF cannot be shown right now. This is the invoice made from the original XML.
-received-pdf-none = There is no PDF of this invoice at the postman. This is the invoice made from the original XML.
 received-pdf-waiting = The PDF is not saved here yet. It will be fetched by itself.
 received-pdf-missing = There is no PDF of this invoice at the postman. The original XML is saved here and the readable view is made from it.
 received-envelope-waiting = The original envelope is not saved here yet. It will be fetched by itself.

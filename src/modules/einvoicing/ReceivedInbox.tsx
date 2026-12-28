@@ -18,16 +18,19 @@ import { useWorkspace } from "@/workspace/store";
 import { PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { ProviderEnvironment } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
+import { saveOriginal, StoredFile } from "./postman/saveOriginal";
 import { currentChannel } from "./postman/setup";
-import { AnswerDialog } from "./answers/AnswerDialog";
-import type { Answers, Status } from "./answers/model";
+import { RowDialog } from "./answers/AnswerDialogs";
+import type { Answers } from "./answers/model";
+import type { Act } from "./answers/offers";
 import { einvoicingApi, InboxView, type Channel, type ReceivedDocument, type ReviewScope } from "./api";
 import { ApproveDialog, BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
-import { DocumentView } from "./received/DocumentView";
 import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
-import { ReceivedLine } from "./received/ReceivedLine";
-import { offersAnswers, rowKey, takenOf, type Page } from "./received/state";
+import { ownRecord } from "./received/OwnRecord";
+import { documentName, ReceivedLine } from "./received/ReceivedLine";
+import { storedName } from "./received/saving";
+import { offersAnswers, rowKey, takenOf } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
 const views = [
@@ -39,7 +42,7 @@ const views = [
 ];
 const columns = ["received-column-supplier", "received-column-dates", "received-column-amount", "received-column-state"];
 
-type Opened = { item: ReceivedDocument } & ({ page: Page } | { first?: Status });
+type Opened = { item: ReceivedDocument; act: Act };
 
 /** What was read about the rows last stays until the newer states are here, so that a refresh does not take them away. */
 function useRowReviews(connections: Connection[], ids: string[]) {
@@ -80,6 +83,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<Opened>();
+  const [answered, setAnswered] = useState("");
   const [approving, setApproving] = useState(false);
   const [busy, setBusy] = useState(false);
   const channelOf = (item: ReceivedDocument) => channels.find(entry => entry.name === item.channel);
@@ -106,7 +110,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     if (useWorkspace.getState().openExactRecord(profile, "received_invoices", id)) leave("/record?view=form");
     else list.setError(tr("msg-cannot-open-the-selected-record"));
   }
-  function answered(item: ReceivedDocument, answers: Answers) {
+  function update(item: ReceivedDocument, answers: Answers) {
     list.update({ ...item, answer_summary: answers.summary, provider_approval: answers.decision.approval || item.provider_approval });
   }
   async function importAgain({ channel, id }: ReceivedDocument) {
@@ -118,6 +122,12 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
       await reload();
     } catch (cause) { list.setError(translateRefusal(cause)); }
     finally { setBusy(false); }
+  }
+  async function saveXml(item: ReceivedDocument) {
+    list.setError("");
+    try {
+      await saveOriginal(StoredFile.Inbox, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, StoredFile.Inbox));
+    } catch (cause) { list.setError(translateRefusal(cause)); }
   }
   async function startApproving() {
     setBusy(true);
@@ -143,11 +153,11 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     <div className="flex flex-wrap items-center gap-3">
       <h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
       {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
-      <RefreshButton className="ml-auto" loading={list.receiving} onRefresh={() => list.refresh(canImport)} />
+      <RefreshButton className="ml-auto" loading={list.receiving} onRefresh={() => { setAnswered(""); return list.refresh(canImport); }} />
     </div>
     <FilterBar channels={channels} filter={channel} onFilter={onFilter} connections={setup.connections} connection={connection?.name ?? ""} />
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman}>{tr("received-only-new-missing")}</ProblemNotice>}
-    {list.message && <FeedbackAlert tone="success">{list.message}</FeedbackAlert>}
+    {[list.message, answered].filter(Boolean).map((message, index) => <FeedbackAlert key={index} tone="success">{message}</FeedbackAlert>)}
     {[list.listError, list.error, files.error].filter(Boolean).map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}
     {files.saving && <LoadingStatus label={files.progress} />}
     {files.saved && <SavingResult {...files.saved} dismiss={files.dismiss} />}
@@ -181,8 +191,8 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
                   reviewing={!!source && isUnread(source)} view={view} today={today} selected={selected.has(key)} mayAnswer={canImport} busy={working}
                   select={value => setSelected(previous => { const next = new Set(previous); if (value) next.add(key); else next.delete(key); return next; })}
                   actions={{
-                    open: leave, importAgain: () => importAgain(item),
-                    view: page => setOpened({ item, page }), answer: first => setOpened({ item, first }),
+                    open: leave, importAgain: () => importAgain(item), saveXml: () => saveXml(item),
+                    decide: act => { setAnswered(""); setOpened({ item, act }); },
                   }} details={source && <Button variant="link" size="sm" onClick={() => openInboxRecord(source)}>{tr("gui-open-record")} #{source}</Button>} />;
               })}
             </ul>
@@ -193,11 +203,10 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
           </div>}
         </TabsContent>
       </Tabs>}
-    {opened && live && ("page" in opened
-      ? <DocumentView key={rowKey(live)} profile={profile} item={live} channel={channelOf(live)} page={opened.page} onClose={() => setOpened(undefined)} />
-      : <AnswerDialog key={rowKey(live)} profile={profile} item={live} mayAnswer={canImport} first={opened.first}
-          update={answers => answered(live, answers)} onClose={() => { setOpened(undefined); void reload(); }} />)}
-    {approving && <ApproveDialog profile={profile} items={chosen} channelOf={channelOf} update={answered}
+    {opened && live && <RowDialog key={rowKey(live)} profile={profile} item={live} act={opened.act} record={ownRecord(takenOf(live, reviews))}
+      update={answers => update(live, answers)} done={text => { setAnswered(`${documentName(live)} · ${text}`); setOpened(undefined); void reload(); }}
+      onClose={() => { setOpened(undefined); void reload(); }} />}
+    {approving && <ApproveDialog profile={profile} items={chosen} channelOf={channelOf} update={update}
       onDone={results => { keepSelected(results, ({ error }) => !!error); void reload(); }} onClose={() => setApproving(false)} />}
   </section>;
 }

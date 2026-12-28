@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { ProfileSelector } from "@/workspace/ProfileSelector";
 import { useWorkspace } from "@/workspace/store";
 import type { ReceivedDocument } from "../../api";
-import { kindLabels } from "./InvoiceHeader";
+import { kindLabels } from "../state";
 import type { Obstacle } from "./readiness";
 
 /** One sentence about what is missing and one way to solve it. Who may not solve it is told whom to ask. */

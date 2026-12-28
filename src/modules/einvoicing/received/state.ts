@@ -5,6 +5,11 @@ import { Code } from "@/shared/record-warnings/RecordWarnings";
 import { CopyKind, CopyState, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderCapability } from "../postman/model";
 
+export const kindLabels: Record<ReceivedKind, string> = {
+  [ReceivedKind.Unspecified]: "received-read-invoice", [ReceivedKind.Invoice]: "received-read-invoice",
+  [ReceivedKind.CreditNote]: "received-read-credit-note", [ReceivedKind.SelfBilling]: "received-read-self-billing",
+};
+
 /** What a person has to know about a received document. Only the first that applies is shown. */
 export type RowState =
   | { kind: "problem" }
@@ -96,10 +101,7 @@ export function pdfAccess(item: ReceivedDocument, channel?: Channel): PdfAccess 
   return copy === CopyState.Waiting || channel?.capabilities?.includes(ProviderCapability.Pdf) ? PdfAccess.Ask : PdfAccess.None;
 }
 
-/** How a received document can be looked at. */
-export const Page = { Pdf: "pdf", Readable: "readable", Xml: "xml" } as const;
-export type Page = typeof Page[keyof typeof Page];
-
-export function importRoute({ channel, id }: { channel: string; id: string }) {
-  return `/einvoicing/import?${new URLSearchParams({ channel, id })}`;
+/** The page of one invoice. `pdf` opens it at the PDF. */
+export function importRoute({ channel, id }: { channel: string; id: string }, pdf = false) {
+  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...pdf && { view: "pdf" } })}`;
 }

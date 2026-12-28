@@ -1,39 +1,27 @@
 import { useState } from "react";
+import { FileDown } from "lucide-react";
 import { translate as tr, translateRefusal } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { OriginalFile, einvoicingApi } from "../api";
-import { EvidenceFile } from "./EvidenceFile";
+import type { OriginalFile } from "../api";
+import { saveOriginal, storedFileLabels } from "./saveOriginal";
 
-export function OriginalDocument({ source, profile, item }: {
-  source: OriginalFile; profile: string; item: { id: string; channel: string };
+/** Saves the file as it is stored. */
+export function OriginalDocument({ source, profile, item, name = `${source}-${item.id}` }: {
+  source: OriginalFile; profile: string; item: { id: string; channel: string }; name?: string;
 }) {
-  const evidence = source === OriginalFile.Evidence;
-  const label = evidence ? "postman-evidence" : source === OriginalFile.Envelope ? "postman-envelope" : "inbox-original";
-  const [content, setContent] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function open() {
+  async function download() {
     setBusy(true);
     setError("");
     try {
-      setContent(await einvoicingApi.originalFile(source, { profile_name: profile, channel: item.channel, id: item.id }));
+      await saveOriginal(source, { profile_name: profile, channel: item.channel, id: item.id }, name);
     } catch (cause) { setError(translateRefusal(cause)); }
     finally { setBusy(false); }
   }
   return <>
-    <Button size="sm" variant="outline" disabled={busy} onClick={open}>{tr(label)}</Button>
+    <Button size="sm" variant="outline" disabled={busy} onClick={download}><FileDown />{tr(storedFileLabels[source])}</Button>
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {content !== undefined && <Dialog open onOpenChange={visible => { if (!visible) setContent(undefined); }}>
-      <DialogContent className="sm:max-w-4xl">
-        <DialogHeader><DialogTitle>{tr(label)} · <bdi>{item.channel}</bdi></DialogTitle></DialogHeader>
-        {content ? <>
-          <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-all text-xs">{content}</pre>
-          <EvidenceFile name={`${source}-${item.id}`} data={evidence ? content : new TextEncoder().encode(content)}
-            label={evidence ? "postman-json" : "einvoicing-export-xml"} />
-        </> : <p>{tr("postman-no-evidence")}</p>}
-      </DialogContent>
-    </Dialog>}
   </>;
 }

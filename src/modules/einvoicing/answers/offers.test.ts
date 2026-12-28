@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadSource } from "../../../shared/test/loadSource.ts";
+import type { ReceivedDocument } from "../api";
+import { providerWarning, receipt } from "../received/testDocument.ts";
+import type { Answers, Entry } from "./model";
+
+const { Delivery, Reason, Status, View } = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
+const { Act, cameThroughPeppol, maySend, offers, permits, waitsForSupplier } = loadSource("modules/einvoicing/answers/offers") as typeof import("./offers");
+const { accountChange } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
+const { ibanInFours } = loadSource("modules/einvoicing/answers/InvoiceFacts") as typeof import("./InvoiceFacts");
+const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
+
+const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"] = Delivery.Sent, changes: Partial<Entry> = {}): Entry => ({
+  answer: { status, reason_code: null, reason: "" }, created_at: "2026-12-01T10:00:00Z", delivery, saved_decision: null, resolution: null,
+  retry_after_seconds: null, from_postman: false, ...changes,
+});
+const { Approve, Ask, Reject, Tell } = Act;
+const document = (approval: 0 | 1 | 2 | 3, latest: Entry | null = null, changes: Partial<ReceivedDocument> = {}) =>
+  receipt({ provider_approval: approval, answer_summary: { environment: 2, latest, answer_by: "" }, ...changes });
+const view = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
+  allowed: Object.values(Status), can_decide: approval !== 0, revision: "r", state: View.Current, history_read: 1, can_resolve: false, problem: null,
+  decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
+});
+
+test("a document offers the buttons of its state in their order", () => {
+  assert.deepEqual(offers(document(1), true), [Approve, Ask, Reject, Tell]);
+  assert.deepEqual(offers(document(2), true), [Ask, Tell, Reject]);
+  assert.deepEqual(offers(document(3), true), [Approve]);
+  assert.deepEqual(offers(document(0), true), [Ask, Reject, Tell]);
+});
+
+test("without the right or without a postman that takes answers there is no button", () => {
+  assert.deepEqual(offers(document(1), false), []);
+  assert.deepEqual(offers(receipt({ answer_summary: null }), true), []);
+});
+
+test("what the supplier can not be told any more is not offered", () => {
+  assert.deepEqual(offers(document(2, entry(Status.Accepted)), true), [Tell, Reject]);
+  // Everything was said, only the decision can change.
+  assert.deepEqual(offers(document(2, entry(Status.Paid)), true), [Reject]);
+  assert.deepEqual(offers(document(0, entry(Status.Rejected)), true), []);
+  assert.deepEqual(offers(document(1, entry(Status.Disputed)), true), [Approve, Ask, Reject, Tell]);
+  // One that never left does not count.
+  assert.deepEqual(offers(document(1, entry(Status.Rejected, Delivery.Failed)), true), [Approve, Ask, Reject, Tell]);
+});
+
+test("a message whose end is not known holds every button until somebody finds out", () => {
+  assert.deepEqual(offers(document(1, entry(Status.Accepted, Delivery.Unknown)), true), []);
+  assert.deepEqual(offers(document(1), true, view(1, { allowed: [], can_decide: false, can_resolve: true })), []);
+});
+
+test("a document that did not come through Peppol can be decided but nobody is told", () => {
+  const paper = document(1, null, { sender_participant_id: "" });
+  assert.deepEqual(offers(paper, true), [Approve, Reject]);
+  assert.deepEqual(offers(document(2, entry(Status.Accepted, Delivery.NotPeppol)), true), [Reject]);
+  assert.deepEqual(offers(document(0, null, { sender_participant_id: "" }), true), []);
+  // A supplier who takes no answers now may take them later.
+  assert.ok(cameThroughPeppol(document(1, entry(Status.Received, Delivery.NotSupported))));
+});
+
+test("the state read at the postman counts more than our summary, unless it could not be read", () => {
+  assert.deepEqual(offers(document(1), true, view(2, { allowed: [Status.Paid] })), [Tell, Reject]);
+  assert.deepEqual(offers(document(1), true, view(1, { state: View.Offline, allowed: [], can_decide: false })), [Approve, Ask, Reject, Tell]);
+  const quiet = { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "" };
+  assert.ok(permits(view(1), quiet) && !permits(undefined, quiet) && !permits(view(1, { state: View.Offline }), quiet) && !permits(view(1, { can_decide: false }), quiet));
+  assert.ok(!permits(view(1, { allowed: [] }), { ...quiet, notifySupplier: true }));
+});
+
+test("a part of a payment may follow another one", () => {
+  const part = entry(Status.Paid, Delivery.Sent, { answer: { status: Status.Paid, reason_code: Reason.PartialPayment, reason: "Half" } });
+  assert.ok(maySend(document(2, part), undefined, Status.Paid) && !maySend(document(2, part), undefined, Status.Accepted));
+  assert.ok(!maySend(document(2, entry(Status.Paid)), undefined, Status.Paid));
+});
+
+test("after a question the row waits for the supplier until somebody decides", () => {
+  assert.ok(waitsForSupplier(document(1, entry(Status.Disputed))));
+  assert.ok(waitsForSupplier(document(1, entry(Status.Disputed, Delivery.Queued))) && waitsForSupplier(document(0, entry(Status.Disputed, Delivery.Sandbox))));
+  for (const other of [document(1), document(2, entry(Status.Disputed)), document(3, entry(Status.Disputed)), document(1, entry(Status.Disputed, Delivery.Failed)),
+    document(1, entry(Status.Received)), receipt({ answer_summary: null })]) assert.ok(!waitsForSupplier(other));
+});
+
+const OLD = "SK02 1200 0000 0098 7654 5671";
+const NEW = "SK3112000000198742637541";
+const earlier = (id: string, ibans: string[], changes: Partial<ReceivedDocument> = {}) =>
+  receipt({ id, ibans, document_id: `INV-${id}`, issue_date: "2026-11-01", provider_approval: 2, ...changes });
+
+test("the account until now comes from the newest invoice of the same supplier nobody had doubts about", async t => {
+  const asked: string[][] = [];
+  let pages: ReceivedDocument[][] = [];
+  t.mock.method(einvoicingApi, "einvoicingReceived", async (query: { text: string; channel: string; before_id: string }) => {
+    asked.push([query.text, query.channel, query.before_id]);
+    const documents = pages.shift() ?? [];
+    return { documents, next_before_id: pages.length ? documents.at(-1)!.id : "0", problem: null, counts: null };
+  });
+  const change = (documents: ReceivedDocument[][], item = receipt({ id: "90" })) => { pages = documents; asked.length = 0; return accountChange("global", item); };
+  const warned = receipt({ id: "90", warnings: [providerWarning(1, "…5671, …7541")] });
+
+  const found = { ibans: [NEW], before: { ibans: [OLD], number: "INV-5", date: "2026-11-01" } };
+  // Ours differ, although the postman has said nothing yet.
+  assert.deepEqual(await change([[earlier("5", [OLD])]]), found);
+  assert.deepEqual(asked, [["senderId", "", "90"]]);
+  assert.equal(await change([[earlier("5", ["sk31 1200 0000 1987 4263 7541"])]]), null);
+  // These prove nothing about the account.
+  const doubtful = [earlier("9", [OLD], { provider_approval: 3 }), earlier("8", [OLD], { provider_approval: 1 }), earlier("7", [OLD], { provider_approval: 0, warnings: [providerWarning(1)] }),
+    earlier("6", [OLD], { sender_participant_id: "other" }), earlier("5", [OLD], { supplier_name: "Southwind" }), earlier("4", [])];
+  assert.equal(await change([doubtful]), null);
+  assert.deepEqual(await change([doubtful], warned), { ibans: [NEW] });
+  // A changed account that somebody approved is the known one from then on.
+  assert.equal(await change([[earlier("9", [NEW], { warnings: [providerWarning(1)] }), earlier("5", [OLD])]]), null);
+  // The postman may mean an older one, also on the next page.
+  assert.deepEqual(await change([[earlier("9", [NEW])], [earlier("5", [OLD])]], warned), found);
+  assert.deepEqual(asked.map(([, , before]) => before), ["90", "9"]);
+  // Nothing is asked where nothing can be found.
+  assert.equal(await change([], receipt({ kind: 3, warnings: warned.warnings })), null);
+  assert.equal(await change([], receipt({ ibans: [] })), null);
+  assert.deepEqual(asked, []);
+});
+
+test("accounts are written in fours so that two of them can be compared", () => {
+  assert.equal(ibanInFours("sk3112000000198742637541"), "SK31 1200 0000 1987 4263 7541");
+});
