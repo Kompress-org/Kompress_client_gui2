@@ -40,6 +40,16 @@ test("an invoice can be accepted also where only a message does it", () => {
   assert.deepEqual(offers(document(2, null, { sender_participant_id: "" }), true, undefined, true), [Reject]);
 });
 
+test("a rejection the supplier waits for can be told, also when it was made without a word", () => {
+  assert.deepEqual(offers(document(3), true, undefined, true), [Reject, Approve]);
+  assert.deepEqual(offers(document(3), true, view(3), true), [Reject, Approve]);
+  // They know it, or a message can not reach them.
+  assert.deepEqual(offers(document(3, entry(Status.Rejected)), true, undefined, true), [Approve]);
+  assert.deepEqual(offers(document(3), true, view(3, { allowed: [] }), true), [Approve]);
+  assert.deepEqual(offers(document(3, null, { sender_participant_id: "" }), true, undefined, true), [Approve]);
+  assert.deepEqual(offers(document(3), true, view(3, { state: View.NotFound, allowed: [] }), true), [Approve]);
+});
+
 test("a decision whose message failed can be told later", () => {
   assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.RateLimited)), true), [Reject, Approve]);
   assert.deepEqual(offers(document(3), true, view(3, { history: [entry(Status.Received), entry(Status.Rejected, Delivery.Failed)] })), [Reject, Approve]);

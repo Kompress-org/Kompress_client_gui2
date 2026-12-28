@@ -76,7 +76,7 @@ export function offers(item: Document, mayAnswer: boolean, view?: Answers, asksR
   switch (approvalOf(item, view)) {
     case ProviderApproval.Pending: return decide ? [Act.Approve, Act.Reject] : [];
     case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) || untold(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
-    case ProviderApproval.Rejected: return !decide ? [] : untold(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
+    case ProviderApproval.Rejected: return !decide ? [] : asksResponse && may(Rejected) || untold(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
     // Without an approval at the account the message is the whole decision.
     case ProviderApproval.Unspecified: return savesDecision(item, view) ? [Act.Approve, Act.Reject] : [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
   }

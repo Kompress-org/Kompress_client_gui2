@@ -32,6 +32,9 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
     [Act.Approve]: tr(approval === ProviderApproval.Approved ? "answer-tell" : approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve", words),
     [Act.Reject]: tr(approval === ProviderApproval.Rejected ? "answer-tell" : approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject", words),
   };
+  // Whoever has to be answered gets the message about the decision that is already there.
+  const main = approval === ProviderApproval.Pending || asksResponse && approval === ProviderApproval.Approved ? Act.Approve
+    : asksResponse && approval === ProviderApproval.Rejected ? Act.Reject : undefined;
   async function find(finding: Finding) {
     setSaid(undefined);
     const outcome = await answers.record(finding);
@@ -40,7 +43,7 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   return <section className="grid min-w-0 gap-3">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {offers(item, mayAnswer, answers.view, asksResponse).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
-        variant={offer === Act.Approve && (approval === ProviderApproval.Pending || approval === ProviderApproval.Approved && asksResponse) ? "default" : "outline"}
+        variant={offer === main ? "default" : "outline"}
         onClick={() => { setSaid(undefined); setAct(offer); }}>{labels[offer]}</Button>)}
       <SaveFiles profile={profile} item={item} />
     </div>
