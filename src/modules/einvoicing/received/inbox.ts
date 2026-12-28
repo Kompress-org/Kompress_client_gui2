@@ -1,8 +1,7 @@
 import { create } from "zustand";
-import { connectApi } from "@/modules/connect_tables/api";
-import { sourceState } from "@/modules/connect_tables/review/sourceState";
 import { isCanonicalDate } from "@/shared/temporal/temporal";
 import { einvoicingApi, InboxView, type InboxCounts, type ReceivedDocument, type ReceivedQuery, type ReviewScope } from "../api";
+import { holds } from "./state";
 
 export type InboxFilter = { text: string; from: string; to: string };
 /** `rows` were loaded and `top` was the scroll place when the person left the list. */
@@ -15,15 +14,13 @@ type Inbox = {
   filter: InboxFilter;
   /** Missing until the list has looked whether something waits for the import. */
   view?: InboxView;
-  /** Which of several connections the person works with. */
-  connection: string;
   review: ReviewScope | null;
   /** Left by a page opened from the list and used up when the list opens again. */
   place?: Place;
 };
 
 export const emptyFilter: InboxFilter = { text: "", from: "", to: "" };
-const fresh: Inbox = { scope: "", profile: "", channel: "", filter: emptyFilter, view: undefined, connection: "", review: null, place: undefined };
+const fresh: Inbox = { scope: "", profile: "", channel: "", filter: emptyFilter, view: undefined, review: null, place: undefined };
 
 /** The view, the filter and the place in the received list, kept while another page is open. */
 export const useInbox = create<Inbox>(() => fresh);
@@ -73,7 +70,7 @@ export async function readPage(query: ReceivedQuery) {
     return await einvoicingApi.einvoicingReceived(query);
   } catch (cause) {
     if (!query.review || query.view === InboxView.ToImport) throw cause;
-    // Here the connection only adds one count. A connection deleted meanwhile must not hide the invoices.
+    // Here the connections only add one count. A connection deleted meanwhile must not hide the invoices.
     return einvoicingApi.einvoicingReceived({ ...query, review: null });
   }
 }
@@ -98,31 +95,18 @@ export function viewCount(view: InboxView, counts: InboxCounts | null) {
   }
 }
 
-/** The first of the documents that still waits in the review, in the order of the list. */
-async function firstWaiting(documents: ReceivedDocument[], { profile, connection }: ReviewScope) {
-  const ids = documents.flatMap(item => item.record_id ? Number(item.record_id) : []);
-  if (!ids.length) return undefined;
-  const { sources } = await connectApi.sources(profile, connection, { ids });
-  // As the server's TO_IMPORT, a document of another year does not wait here.
-  const waiting = new Set(sources.filter(source => !source.other_year && ["waiting", "partial"].includes(sourceState(source).kind))
-    .map(source => String(source.id)));
-  return documents.find(item => item.record_id && waiting.has(item.record_id));
-}
-
 /**
  * The next document to import after the current one, in the order, the view and the filter of the list.
- * It asks the server, so it also finds a document the list has not loaded yet and skips one imported meanwhile.
+ * The server says what waits, so it also finds a document the list has not loaded yet and skips one imported meanwhile.
  */
 export async function nextWaiting(current: { channel: string; id: string }): Promise<ReceivedDocument | undefined> {
   const inbox = useInbox.getState();
   const { review, view = InboxView.ToImport } = inbox;
   if (!inbox.profile || !review) return undefined;
-  // "All" holds everything, so the server can pick the waiting ones by itself.
-  const asked = view === InboxView.All ? InboxView.ToImport : view;
   let before = current.id;
   do {
-    const page = await einvoicingApi.einvoicingReceived(receivedQuery(inbox, asked, before));
-    const next = asked === InboxView.ToImport ? page.documents[0] : await firstWaiting(page.documents, review);
+    const page = await einvoicingApi.einvoicingReceived(receivedQuery(inbox, InboxView.ToImport, before));
+    const next = page.documents.find(item => holds(view, item));
     if (next) return next;
     before = page.next_before_id;
   } while (before !== "0");

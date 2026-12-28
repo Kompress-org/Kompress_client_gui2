@@ -4,7 +4,7 @@ import test, { beforeEach, type TestContext } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
-import type { Channel, InboxCounts, ReceivedDocument } from "../api";
+import type { Channel, InboxCounts, ReceivedDocument, ReviewScope } from "../api";
 import type { PostmanProblem } from "../postman/model";
 import type { SourceReview } from "../../connect_tables/review/useSourceReviews";
 import { receipt } from "./testDocument.ts";
@@ -26,6 +26,7 @@ const connection: SourceReview["connection"] = {
 };
 const channel = (name: string): Channel => ({ ...emptyChannel("global"), name, protocol: Protocol.Ipostar, endpoint: "https://postman.test", disabled: false,
   participant_id: "0245:1", credentials: { api_key: "" } });
+let asked: ReviewScope | null;
 const counts: InboxCounts = { all: 80, to_approve: 12, rejected: 0, problem: 3, to_import: 7 };
 
 function page(t: TestContext, { entries = [], view, connections = [connection], channels = [channel("One")], ...list }: {
@@ -35,7 +36,7 @@ function page(t: TestContext, { entries = [], view, connections = [connection], 
   t.mock.method(authz, "permitsTable", () => true);
   t.mock.method(reviews, "useReviewSetup", () => ({ connections, pending: false }));
   t.mock.method(reviews, "useReviewStates", () => connections.map(connection => ({ connection, states: new Map([["98767", { kind: "waiting" as const }]]) })));
-  t.mock.method(lists, "useReceivedList", () => ({
+  t.mock.method(lists, "useReceivedList", (options: Parameters<typeof lists.useReceivedList>[0]) => (asked = options.review, {
     entries, older: "0", counts, loaded: view !== undefined, outdated: false, problem: null, reading: false, receiving: false, listError: "", error: "",
     setError() {}, message: "", more: async () => {}, refresh: async () => {}, update() {}, reload: async () => {}, ...list,
   }));
@@ -65,9 +66,10 @@ test("without a connection there is no view of the import but every invoice stil
   assert.ok(html.includes("Shown 1 of 80") && html.includes(">Import</button>"));
 });
 
-test("a choice of postman or connection is offered only when there is one", t => {
+test("the postman can be chosen only when there are more and all connections count together", t => {
   const html = page(t, { view: InboxView.All, channels: [channel("One"), channel("Two")], connections: [connection, { ...connection, name: "Services" }] });
-  assert.ok(html.includes(translate("postman-filter-history")) && html.includes(translate("connect-review-connection")) && html.includes(">Services</option>"));
+  assert.ok(html.includes(translate("postman-filter-history")) && !html.includes("Services"));
+  assert.deepEqual(asked, { profile: "2026", connections: ["Purchases", "Services"] });
 });
 
 test("an unreachable postman or a failed refresh leaves the invoices on the screen", t => {

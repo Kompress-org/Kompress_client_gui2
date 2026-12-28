@@ -21,7 +21,7 @@ import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import type { ReceivedDocument } from "../../api";
 import { showReceived, useInvoiceScope } from "../../EinvoicingPage";
-import { nextWaiting, useInbox } from "../inbox";
+import { nextWaiting } from "../inbox";
 import { importRoute, isRejected, waitsForApproval } from "../state";
 import { InvoiceHeader } from "./InvoiceHeader";
 import { InvoiceSide } from "./InvoiceSide";
@@ -49,7 +49,7 @@ function ImportScope({ scope, profile, enabled }: Scope) {
   const modules = useModuleConfiguration(moduleScope(profile));
   const read = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "read"));
   // Kept here, so the next invoice goes the same way.
-  const [name, choose] = useState(() => useInbox.getState().connection);
+  const [name, choose] = useState("");
   async function back() {
     if (!await confirmDiscardUnsavedChanges()) return;
     showReceived(scope);

@@ -61,13 +61,12 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const today = todayDateString(useAuth(state => state.timezone));
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
-  const { filter, view: chosenView, connection: chosenName } = useInbox();
+  const { filter, view: chosenView } = useInbox();
 
   const setup = useReviewSetup(profile, "received_invoices", read);
-  const connection = setup.connections.find(({ name }) => name === chosenName) ?? setup.connections[0];
-  const connections = useMemo(() => connection ? [connection, ...setup.connections.filter(item => item !== connection)] : [], [connection, setup.connections]);
-  const review = useMemo<ReviewScope | null>(() => connection ? { profile: connection.profile, connection: connection.name } : null,
-    [connection?.profile, connection?.name]);
+  const { connections } = setup;
+  const review = useMemo<ReviewScope | null>(() => connections.length
+    ? { profile: connections[0].profile, connections: connections.map(({ name }) => name) } : null, [connections]);
   const list = useReceivedList({ profile, read, channel, current, review, pending: setup.pending });
   const { entries, counts, problem, reload } = list;
   useEffect(() => useInbox.setState({ channel, review }), [channel, review]);
@@ -145,7 +144,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
       {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
       <RefreshButton className="ml-auto" loading={list.receiving} onRefresh={() => list.refresh(canImport)} />
     </div>
-    <FilterBar channels={channels} filter={channel} onFilter={onFilter} connections={setup.connections} connection={connection?.name ?? ""} />
+    <FilterBar channels={channels} filter={channel} onFilter={onFilter} />
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman}>{tr("received-only-new-missing")}</ProblemNotice>}
     {list.message && <FeedbackAlert tone="success">{list.message}</FeedbackAlert>}
     {[list.listError, list.error, files.error].filter(Boolean).map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}

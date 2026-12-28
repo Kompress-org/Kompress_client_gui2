@@ -2,7 +2,7 @@ import type { Connection } from "@/modules/connect_tables/api";
 import type { SourceState } from "@/modules/connect_tables/review/sourceState";
 import type { SourceReview } from "@/modules/connect_tables/review/useSourceReviews";
 import { Code } from "@/shared/record-warnings/RecordWarnings";
-import { CopyKind, CopyState, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
+import { CopyKind, CopyState, InboxView, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderCapability } from "../postman/model";
 
 /** What a person has to know about a received document. Only the first that applies is shown. */
@@ -35,17 +35,27 @@ export function waitsForApproval(item: ReceivedDocument) {
   return !item.not_fetched && item.provider_approval === ProviderApproval.Pending && !isRejected(item);
 }
 
+/** Whether a view holds a document that waits for the import. */
+export function holds(view: InboxView, item: ReceivedDocument) {
+  switch (view) {
+    case InboxView.All: case InboxView.ToImport: return true;
+    case InboxView.ToApprove: return waitsForApproval(item);
+    case InboxView.Rejected: return isRejected(item);
+    case InboxView.Problem: return hasProblem(item);
+  }
+}
+
 export function offersAnswers(item: ReceivedDocument, channel?: Channel) {
   return !!item.answer_summary && !!channel?.capabilities?.includes(ProviderCapability.InvoiceAnswers);
 }
 
-/** `reviews` starts with the connection the person works with. Missing when none of them takes the document. */
+/** A connection that still waits for the document speaks first. Missing when none of them takes it. */
 export function takenOf(item: ReceivedDocument, reviews: SourceReview[]): Taken | undefined {
-  for (const { connection, states } of reviews) {
+  const found = reviews.flatMap(({ connection, states }): Taken[] => {
     const state = item.record_id ? states.get(item.record_id) : undefined;
-    if (state && state.kind !== "unavailable") return { connection, state };
-  }
-  return undefined;
+    return state && state.kind !== "unavailable" ? [{ connection, state }] : [];
+  });
+  return found.find(({ state }) => state.kind === "waiting" || state.kind === "partial") ?? found[0];
 }
 
 export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
