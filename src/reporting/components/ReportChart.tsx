@@ -27,6 +27,11 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
   const panelKey = JSON.stringify([panel, dataset]);
 
   useEffect(() => {
+    if (!embedded) return;
+    return () => { callbacks.current.onMinimumWidthChange?.(0); };
+  }, [panelKey, embedded]);
+
+  useEffect(() => {
     const host = frameRef.current;
     const container = containerRef.current;
     const palette = paletteRef.current;
@@ -93,7 +98,6 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
       themeObserver.disconnect();
       document.fonts.removeEventListener("loadingdone", schedule);
       instance?.dispose();
-      if (embedded) callbacks.current.onMinimumWidthChange?.(0);
     };
   }, [panelKey, result, language, dateOrder, embedded]);
 
