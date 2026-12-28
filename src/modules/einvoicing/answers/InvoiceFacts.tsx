@@ -116,7 +116,7 @@ export function InvoiceFacts({ profile, item, account, vouched, children }: Comp
         {item.due_date && <dd className="whitespace-nowrap tabular-nums">{tr("received-due", { date: formatTemporal(item.due_date) })}</dd>}
       </div>
       {!account && item.ibans.length > 0 && <div className="col-span-2 min-w-0">
-        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={vouched?.since} /></dd>
+        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={vouched?.since} className="block" /></dd>
       </div>}
     </dl>
     {account && children}
