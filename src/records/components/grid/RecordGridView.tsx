@@ -1162,7 +1162,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     });
   };
   const openableId = loading ? "" : selectedRow?.__id ?? "";
-  useEffect(() => onSelectedRecordChange(openableId), [onSelectedRecordChange, openableId]);
+  useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
   const keySaveRef = useRef(() => {});
