@@ -270,7 +270,10 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     <ServerEditorForm submitLabel={uiMessage("conn-connect-action")} onSaved={handleSaved} onDirtyChange={setEditorDirty} />
     {!isAndroidPlatform() && <div className="border-t pt-4">
       <Button type="button" variant="ghost" className="w-full text-muted-foreground" disabled={disabled} onClick={detectLocal}>
-        {busy && <Loader2 className="animate-spin" aria-hidden />}{uiMessage("ui-message-6b43437e6b59")}
+        <span className="relative inline-flex items-center">
+          {busy && <Loader2 className="absolute -start-5 animate-spin" aria-hidden />}
+          {uiMessage("ui-message-6b43437e6b59")}
+        </span>
       </Button>
     </div>}
     {statusLine}
