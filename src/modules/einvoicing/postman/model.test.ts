@@ -109,6 +109,9 @@ test("delivery results show the Peppol warning and both failure reasons without 
       status: DeliveryStatus.Submitted, tracking: { ...tracking, transfer: TransferStatus.Queued }, receiver_not_in_peppol: true,
     } }));
     assert.ok(queued.includes(missing));
+    // A customer who registered within the last hour gets the invoice in spite of the warning.
+    const arrived = render({ ...delivery, receiver_not_in_peppol: true });
+    assert.ok(arrived.includes(translate("einvoicing-delivered")) && !arrived.includes(missing));
   }
 });
 

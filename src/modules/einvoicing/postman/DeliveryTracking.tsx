@@ -41,7 +41,8 @@ export function DeliveryResult({ delivery }: { delivery: Outcome }) {
     {advice ? translateError(advice) : label && tr(label)}
     {onlyResponse(delivery) && <p><bdi>{translateError(delivery.response)}</bdi></p>}
     {state === RecordDelivery.Unknown && !advice && info?.notice && <p>{tr(info.notice)}</p>}
-    {delivery.receiver_not_in_peppol && <p className="text-destructive-text">
+    {/* The register can be an hour behind. Once the invoice has arrived, its warning is over. */}
+    {delivery.receiver_not_in_peppol && tracking?.transfer !== TransferStatus.Sent && <p className="text-destructive-text">
       {tr(sandbox ? "postman-receiver-not-registered-test" : "postman-receiver-not-registered")}
     </p>}
     {providerReason && <p className="text-destructive-text">{tr("postman-message")} · <bdi>{providerReason}</bdi></p>}
