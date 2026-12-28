@@ -502,6 +502,16 @@ export function RecordNavigation({
     if (/^[1-9]\d*$/.test(cleaned)) onJumpToRow(cleaned);
   }
 
+  const table = recordFilter && form.id ? tablePosition : null;
+  const position = (recordFilter ? filterPositionText : positionText)
+    + (table ? ` (${table.current > 0 ? table.current : "—"}/${table.total})` : "");
+  // Size the slot for the last position in each range, including the translated match count.
+  const largest = Math.max(form.currentPosition, form.totalCount);
+  const slot = !form.id || viewingSavedVersion ? position : recordFilter
+    ? tr("record-filter-position", { position: largest, count: form.totalCount })
+      + (table ? ` (${Math.max(table.current, table.total)}/${table.total})` : "")
+    : `${largest}/${form.totalCount}`;
+
   return (
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5">
       {fieldPosition && <span className="mr-3 hidden border-r pr-4 font-mono text-xs xl:inline">{fieldPosition}</span>}
@@ -533,43 +543,45 @@ export function RecordNavigation({
       >
         <ChevronLeft className="size-4" />
       </Button>
-      {jumpEditing ? (
-        <form onSubmit={submitJump} className="flex items-center">
-          <Input
-            type="text"
-            inputMode="numeric"
-            value={jumpValue}
-            onChange={(event) => setJumpValue(event.target.value)}
-            onBlur={() => { setJumpEditing(false); setJumpValue(""); }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setJumpEditing(false);
-                setJumpValue("");
-              }
+      <div className="relative grid max-w-full font-mono text-xs tabular-nums">
+        <span aria-hidden="true" className="invisible col-start-1 row-start-1 min-h-7 min-w-16 select-none px-1.5">{slot}</span>
+        {jumpEditing ? (
+          <form onSubmit={submitJump} className="absolute inset-0 flex items-center justify-center">
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={jumpValue}
+              onChange={(event) => setJumpValue(event.target.value)}
+              onBlur={() => { setJumpEditing(false); setJumpValue(""); }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setJumpEditing(false);
+                  setJumpValue("");
+                }
+              }}
+              autoFocus
+              aria-label={tr("record-jump-input-label")}
+              placeholder={form.id || "1"}
+              className="h-6 w-16 px-1.5 text-center font-mono text-xs"
+            />
+          </form>
+        ) : (
+          <button
+            type="button"
+            disabled={busy || viewingSavedVersion}
+            title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
+            aria-label={tr("record-command-go-to")}
+            onClick={() => {
+              setJumpValue(recordFilter && form.currentPosition > 0 ? String(form.currentPosition) : form.id || "");
+              setJumpEditing(true);
             }}
-            autoFocus
-            aria-label={tr("record-jump-input-label")}
-            placeholder={form.id || "1"}
-            className="h-6 w-16 px-1.5 text-center font-mono text-xs"
-          />
-        </form>
-      ) : (
-        <button
-          type="button"
-          disabled={busy || viewingSavedVersion}
-          title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
-          aria-label={tr("record-command-go-to")}
-          onClick={() => {
-            setJumpValue(recordFilter && form.currentPosition > 0 ? String(form.currentPosition) : form.id || "");
-            setJumpEditing(true);
-          }}
-          className="h-7 cursor-pointer rounded px-1.5 font-mono text-xs text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent"
-        >
-          {recordFilter ? filterPositionText : positionText}
-          {recordFilter && form.id && tablePosition ? ` (${tablePosition.current > 0 ? tablePosition.current : "—"}/${tablePosition.total})` : ""}
-        </button>
-      )}
+            className="col-start-1 row-start-1 min-h-7 cursor-pointer rounded px-1.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent"
+          >
+            {position}
+          </button>
+        )}
+      </div>
       <Button
         type="button"
         tabIndex={editing ? -1 : undefined}

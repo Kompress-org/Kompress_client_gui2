@@ -24,10 +24,16 @@ export function BankSelect({ label, value, options, onChange, optional = false, 
 function AccountPicker({ profile, table, selected, onSelect }: { profile: string; table: BankTable | undefined; selected: string; onSelect: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
+  const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
+  const match = options.find((option) => option.value === selected);
+  const [lastMatch, setLastMatch] = useState(match);
+  useEffect(() => {
+    if (match) setLastMatch(match);
+  }, [match]);
   useEffect(() => {
     let current = true;
-    setOptions([]); setError("");
+    setError("");
     if (!table) return;
     const timeout = setTimeout(() => {
       recordsApi.search(profile, table.name, query, [], 50, 0).then((response) => {
@@ -36,14 +42,16 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
           const assessment = assessSearchHit(hit);
           return assessment.kind === "current" ? [{ value: assessment.id, label: (Array.isArray(hit.row_display_values) ? hit.row_display_values.map(String).join(" · ") : "") || assessment.id }] : [];
         }));
-      }).catch((error) => { if (current) setError(translateError(error)); });
+      }).catch((error) => { if (current) setError(translateError(error)); })
+        .finally(() => { if (current) setPending(false); });
     }, 250);
     return () => { current = false; clearTimeout(timeout); };
-  }, [profile, table?.id, query]);
+  }, [profile, table?.id, table?.name, query]);
+  const fallback = lastMatch?.value === selected ? lastMatch : { value: selected, label: `${tr("bank-selected-record")} ${selected}` };
   return <div className="grid gap-2">
-    <Input aria-label={tr("bank-search-account")} placeholder={tr("bank-search-account")} value={query} onChange={(event) => setQuery(event.target.value)} />
-    <BankSelect label={tr("bank-account")} value={selected} options={selected && !options.some((option) => option.value === selected)
-      ? [{ value: selected, label: `${tr("bank-selected-record")} ${selected}` }, ...options] : options} onChange={onSelect} />
+    <Input aria-label={tr("bank-search-account")} placeholder={tr("bank-search-account")} value={query} onChange={(event) => { setPending(true); setQuery(event.target.value); }} />
+    <BankSelect label={tr("bank-account")} value={selected} disabled={pending || !!error}
+      options={selected && !match ? [fallback, ...options] : options} onChange={onSelect} />
     {error && <ErrorAlert>{error}</ErrorAlert>}
   </div>;
 }
@@ -61,6 +69,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || openingBalance !== amountOf(initial.ledger_opening_balance);
   const update = (patch: Partial<BankBinding>) => setDraft((draft) => ({ ...draft, ...patch }));
   const tableOptions = tables.map((table) => ({ value: table.id, label: table.name }));
+  const accountTable = tables.find((table) => table.id === draft.account_table_id);
   const columns = (tableId: string) => tables.find((table) => table.id === tableId)?.columns.map((column) => ({ value: column.id, label: `${column.name} (${column.field_type}${column.currency ? `, ${column.currency}` : ""})` })) ?? [];
   const updateSource = (index: number, patch: Partial<SourceBinding>) => update({ sources: draft.sources.map((source, i) => i === index ? { ...source, ...patch } : source) });
   const addSource = (kind: SourceKind) => update({ sources: [...draft.sources, { id: "", revision: "", kind, table_id: "", amount_column_id: "", date_column_id: "", reference_column_id: "",
@@ -72,7 +81,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
         <label className="grid gap-1 text-sm">{tr("bank-name")}<Input required maxLength={200} value={draft.name} onChange={(event) => update({ name: event.target.value })} /></label>
         <BankSelect label={tr("bank-bank")} value={String(draft.bank)} options={[...Object.entries(bankNames).map(([value, label]) => ({ value, label })), { value: String(Bank.Other), label: tr("bank-other") }]} onChange={(value) => update({ bank: Number(value) })} />
         <BankSelect label={tr("bank-account-table")} value={draft.account_table_id} options={tableOptions} onChange={(value) => update({ account_table_id: value, account_row_id: "", iban_column_id: "", currency_column_id: "", account_link_column_id: "" })} />
-        <AccountPicker profile={profile} table={tables.find((table) => table.id === draft.account_table_id)} selected={draft.account_row_id} onSelect={(account_row_id) => update({ account_row_id })} />
+        <AccountPicker key={JSON.stringify([profile, draft.account_table_id, accountTable?.name])} profile={profile} table={accountTable} selected={draft.account_row_id} onSelect={(account_row_id) => update({ account_row_id })} />
         <BankSelect label={tr("bank-linked-ledger-account")} optional value={draft.account_link_column_id} options={columns(draft.account_table_id)} onChange={(account_link_column_id) => update({ account_link_column_id })} />
         <BankSelect label="IBAN" value={draft.iban_column_id} options={columns(draft.account_table_id)} onChange={(iban_column_id) => update({ iban_column_id })} />
         <BankSelect label={tr("bank-currency")} value={draft.currency_column_id} options={columns(draft.account_table_id)} onChange={(currency_column_id) => update({ currency_column_id })} />

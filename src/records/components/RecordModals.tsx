@@ -241,6 +241,7 @@ export function RecordModals({
                           <Button
                             size="xs"
                             className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
+                            reserveBorder
                             variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"}
                             onClick={() => onSetConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}
                           >
@@ -249,6 +250,7 @@ export function RecordModals({
                           <Button
                             size="xs"
                             className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3"
+                            reserveBorder
                             variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"}
                             onClick={() => onSetConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}
                           >
