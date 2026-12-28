@@ -5,21 +5,22 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { PdfViewer } from "@/shared/pdf/PdfViewer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { CopyKind, CopyState, DocumentSource, einvoicingApi, OriginalFile, type ReceivedDocument } from "../../api";
+import { CopyKind, CopyState, DocumentSource, einvoicingApi, type ReceivedDocument } from "../../api";
 import { ReadableInvoice } from "../readable/ReadableInvoice";
 import { ReceivedFiles } from "../ReceivedFiles";
+import type { Original } from "./useOriginal";
 
 type Item = Pick<ReceivedDocument, "id" | "channel" | "copies">;
 const View = { Pdf: "pdf", Data: "data" } as const;
 type View = typeof View[keyof typeof View];
 
 /** The invoice as it came. A PDF kept with us is shown first. The page made from the XML always works. */
-export function InvoiceSide({ profile, item }: { profile: string; item: Item }) {
+export function InvoiceSide({ profile, item, original }: { profile: string; item: Item; original: Original }) {
   const copy = item.copies.find(({ kind }) => kind === CopyKind.Pdf)?.state;
   const [view, setView] = useState<View>(copy === CopyState.Saved ? View.Pdf : View.Data);
   // The PDF stays open behind the other view. One that is not kept yet is asked for only when somebody wants it.
   const [opened, setOpened] = useState(view === View.Pdf);
-  const readable = <Readable profile={profile} item={item} />;
+  const readable = <Readable {...original} />;
   function show(next: string) {
     setView(next === View.Pdf ? View.Pdf : View.Data);
     if (next === View.Pdf) setOpened(true);
@@ -39,22 +40,12 @@ export function InvoiceSide({ profile, item }: { profile: string; item: Item }) 
       {copy === CopyState.Unavailable && <p className="text-sm text-muted-foreground">{tr("received-import-no-pdf")}</p>}
       {readable}
     </>}
-    <div className="max-h-40 shrink-0 overflow-auto empty:hidden"><ReceivedFiles profile={profile} item={item} /></div>
+    <div className="max-h-40 shrink-0 overflow-auto empty:hidden">{original.xml !== undefined && <ReceivedFiles xml={original.xml} />}</div>
   </section>;
 }
 
-function Readable({ profile, item: { id, channel } }: { profile: string; item: Item }) {
-  const [xml, setXml] = useState<string>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setError("");
-    void einvoicingApi.originalFile(OriginalFile.Inbox, { profile_name: profile, channel, id }).then(xml => { if (active) setXml(xml); },
-      cause => { if (active) setError(translateRefusal(cause)); });
-    return () => { active = false; };
-  }, [profile, channel, id, attempt]);
-  if (error) return <ErrorAlert>{error}<RefreshButton onRefresh={() => setAttempt(value => value + 1)} /></ErrorAlert>;
+function Readable({ xml, error, retry }: Original) {
+  if (error) return <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>;
   if (xml === undefined) return <LoadingStatus label={tr("common-loading")} />;
   return <div tabIndex={0} className="max-h-[60dvh] min-h-0 min-w-0 overflow-auto rounded-lg border p-4 @5xl:max-h-none @5xl:flex-1">
     <ReadableInvoice xml={xml} />

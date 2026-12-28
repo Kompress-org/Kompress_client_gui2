@@ -1,24 +1,16 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import { einvoicingApi, OriginalFile } from "../api";
 import { embeddedFiles, type EmbeddedFile } from "./files";
 
 /** The files inside one received invoice. */
-export function ReceivedFiles({ profile, item: { id, channel } }: { profile: string; item: { id: string; channel: string } }) {
-  const [files, setFiles] = useState<EmbeddedFile[]>([]);
+export function ReceivedFiles({ xml }: { xml: string }) {
+  const files = useMemo(() => embeddedFiles(xml), [xml]);
   const [error, setError] = useState("");
-  useEffect(() => {
-    let current = true;
-    void einvoicingApi.originalFile(OriginalFile.Inbox, { profile_name: profile, channel, id })
-      .then(xml => { if (current) setFiles(embeddedFiles(xml)); })
-      .catch(cause => { if (current) setError(translateError(cause)); });
-    return () => { current = false; };
-  }, [profile, channel, id]);
   async function run(work: () => Promise<unknown>) {
     setError("");
     try { await work(); }

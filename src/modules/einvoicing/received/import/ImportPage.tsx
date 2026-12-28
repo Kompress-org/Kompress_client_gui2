@@ -34,6 +34,7 @@ import { NotReady } from "./NotReady";
 import { chosenReview, readiness, type Review } from "./readiness";
 import { sourceName } from "./sourceNames";
 import { SupportDetails } from "./SupportDetails";
+import { useOriginal } from "./useOriginal";
 import { useReceived, type Target } from "./useReceived";
 import { useReviews } from "./useReviews";
 import { Written } from "./Written";
@@ -89,20 +90,21 @@ function InvoiceImport({ profile, target, asked, choice, back, setWriting }: {
   const answers = useAnswers(profile, { ...target, answer_summary: item?.answer_summary }, view => {
     if (view.decision.approval !== item?.provider_approval || JSON.stringify(view.summary) !== JSON.stringify(item.answer_summary)) retry();
   });
-  const facts = useInvoiceFacts(profile, item);
+  // Without it there is nothing to show beside the reason.
+  const arrived = !!item && !item.not_fetched;
+  const original = useOriginal(profile, target, arrived);
+  const facts = useInvoiceFacts(profile, item, original);
   const [act, setAct] = useState<Act>();
   const state = readiness({ item, year: !!year && year !== profile, ...setup });
   // Until it is known, nothing is called overdue.
   const imported = state.kind === "loading" || state.kind === "taken" || state.kind === "ready" && state.reviews.some(isImported);
-  // Without the original there is nothing to show beside the reason.
-  const original = item && !item.not_fetched;
   return <div className="@container grid min-w-0 grid-cols-1 gap-4">
     {error && <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>}
     {item && <InvoiceHeader profile={profile} item={item} imported={imported} view={answers.view} facts={facts} />}
-    {original && <InvoiceActions {...{ profile, item, answers, facts, act, setAct }} mayAnswer={mayImport} />}
-    <div className={cn("grid min-w-0 grid-cols-1 gap-6", original && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
-      {original && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">
-        <InvoiceSide profile={profile} item={item} />
+    {arrived && <InvoiceActions {...{ profile, item, answers, facts, act, setAct }} mayAnswer={mayImport} />}
+    <div className={cn("grid min-w-0 grid-cols-1 gap-6", arrived && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
+      {arrived && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">
+        <InvoiceSide profile={profile} item={item} original={original} />
       </div>}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         {year !== selected && <FeedbackAlert>{tr("received-import-other-year", { year, selected })}</FeedbackAlert>}
