@@ -35,6 +35,10 @@ import receivedEn from "../modules/einvoicing/received/locales/en.ftl?raw";
 import receivedSk from "../modules/einvoicing/received/locales/sk.ftl?raw";
 import receivedCs from "../modules/einvoicing/received/locales/cs.ftl?raw";
 import receivedHu from "../modules/einvoicing/received/locales/hu.ftl?raw";
+import receivedImportEn from "../modules/einvoicing/received/import/locales/en.ftl?raw";
+import receivedImportSk from "../modules/einvoicing/received/import/locales/sk.ftl?raw";
+import receivedImportCs from "../modules/einvoicing/received/import/locales/cs.ftl?raw";
+import receivedImportHu from "../modules/einvoicing/received/import/locales/hu.ftl?raw";
 import salesEn from "../modules/sales/locales/en.ftl?raw";
 import salesSk from "../modules/sales/locales/sk.ftl?raw";
 import salesCs from "../modules/sales/locales/cs.ftl?raw";
@@ -60,10 +64,10 @@ export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
 const sources: Record<Language, string> = {
-  en: enSource + "\n" + localValidationEn + "\n" + postmanEn + "\n" + printedEn + "\n" + receivedEn + "\n" + connectSetupEn + "\n" + connectReviewEn + "\n" + salesEn + "\n" + tableFinderEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn,
-  sk: skSource + "\n" + localValidationSk + "\n" + postmanSk + "\n" + printedSk + "\n" + receivedSk + "\n" + connectSetupSk + "\n" + connectReviewSk + "\n" + salesSk + "\n" + tableFinderSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk,
-  cs: csSource + "\n" + localValidationCs + "\n" + postmanCs + "\n" + printedCs + "\n" + receivedCs + "\n" + connectSetupCs + "\n" + connectReviewCs + "\n" + salesCs + "\n" + tableFinderCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
-  hu: huSource + "\n" + localValidationHu + "\n" + postmanHu + "\n" + printedHu + "\n" + receivedHu + "\n" + connectSetupHu + "\n" + connectReviewHu + "\n" + salesHu + "\n" + tableFinderHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
+  en: enSource + "\n" + localValidationEn + "\n" + postmanEn + "\n" + printedEn + "\n" + receivedEn + "\n" + receivedImportEn + "\n" + connectSetupEn + "\n" + connectReviewEn + "\n" + salesEn + "\n" + tableFinderEn + "\n" + serverEn + "\n" + messagesEn + "\n" + hintsEn + "\n" + appMessagesEn,
+  sk: skSource + "\n" + localValidationSk + "\n" + postmanSk + "\n" + printedSk + "\n" + receivedSk + "\n" + receivedImportSk + "\n" + connectSetupSk + "\n" + connectReviewSk + "\n" + salesSk + "\n" + tableFinderSk + "\n" + serverSk + "\n" + messagesSk + "\n" + hintsSk + "\n" + appMessagesSk,
+  cs: csSource + "\n" + localValidationCs + "\n" + postmanCs + "\n" + printedCs + "\n" + receivedCs + "\n" + receivedImportCs + "\n" + connectSetupCs + "\n" + connectReviewCs + "\n" + salesCs + "\n" + tableFinderCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
+  hu: huSource + "\n" + localValidationHu + "\n" + postmanHu + "\n" + printedHu + "\n" + receivedHu + "\n" + receivedImportHu + "\n" + connectSetupHu + "\n" + connectReviewHu + "\n" + salesHu + "\n" + tableFinderHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
 };
 const { serverMessageKeys, translateMessageArgs, translateSystemMessage } = serverMessages(
   enSource + "\n" + localValidationEn + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn,

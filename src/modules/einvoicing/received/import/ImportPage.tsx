@@ -1,0 +1,146 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { permitsTable } from "@/auth/authz";
+import { useAuth } from "@/auth/store";
+import { translate as tr, useTranslation } from "@/i18n";
+import { ReviewDocument } from "@/modules/connect_tables/review/ReviewDocument";
+import type { Receipt } from "@/modules/connect_tables/review/useDocuments";
+import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
+import { moduleScope } from "@/modules/shared/modules";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { PageHeader } from "@/shared/layout/PageHeader";
+import { PageHeaderRow, PageLayout } from "@/shared/layout/PageLayout";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { Button } from "@/shared/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { cn } from "@/shared/utils/utils";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { useWorkspace } from "@/workspace/store";
+import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import type { ReceivedDocument } from "../../api";
+import { showReceived, useInvoiceScope } from "../../EinvoicingPage";
+import { nextWaiting, useInbox } from "../inbox";
+import { importRoute, isRejected, waitsForApproval } from "../state";
+import { InvoiceHeader } from "./InvoiceHeader";
+import { InvoiceSide } from "./InvoiceSide";
+import { NotReady } from "./NotReady";
+import { chosenReview, readiness, type Review } from "./readiness";
+import { useReceived, type Target } from "./useReceived";
+import { useReviews } from "./useReviews";
+import { Written } from "./Written";
+
+type Scope = NonNullable<ReturnType<typeof useInvoiceScope>>;
+type Choice = { name: string; choose: (name: string) => void };
+
+/** One received invoice beside what it becomes in the person's own tables. */
+export default function ReceivedImportPage() {
+  useTranslation();
+  const page = useInvoiceScope();
+  if (!page) return <PageLayout><LoadingStatus label={tr("common-loading")} /></PageLayout>;
+  return <ImportScope key={page.scope} {...page} />;
+}
+
+function ImportScope({ scope, profile, enabled }: Scope) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const target = { channel: params.get("channel") ?? "", id: params.get("id") ?? "" };
+  const modules = useModuleConfiguration(moduleScope(profile));
+  const read = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "read"));
+  // Kept here, so the next invoice goes the same way.
+  const [name, choose] = useState(() => useInbox.getState().connection);
+  async function back() {
+    if (!await confirmDiscardUnsavedChanges()) return;
+    showReceived(scope);
+    navigate("/einvoicing");
+  }
+  return <PageLayout>
+    <PageHeaderRow>
+      <PageHeader title={tr("received-import-title")} />
+      <Button variant="outline" size="sm" onClick={back}><ArrowLeft />{tr("received-import-back")}</Button>
+    </PageHeaderRow>
+    {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
+      : !read ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>
+      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} choice={{ name, choose }} back={back} />}
+  </PageLayout>;
+}
+
+function openYear(year: string) {
+  const workspace = useWorkspace.getState();
+  workspace.setSelectedProfile(year);
+  workspace.setSelectedTable("", "");
+}
+
+function InvoiceImport({ profile, target, choice, back }: { profile: string; target: Target; choice: Choice; back: () => void }) {
+  const mayImport = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
+  const year = useWorkspace(state => state.selectedProfile);
+  const { item, error, busy, retry, importAgain } = useReceived(profile, target);
+  const { error: reviewError, retry: readReviews, ...setup } = useReviews(year, item?.record_id);
+  const state = readiness({ item, year: !!year && year !== profile, ...setup });
+  // Without the original there is nothing to show beside the reason.
+  const original = item && !item.not_fetched;
+  return <div className="@container grid min-w-0 grid-cols-1 gap-4">
+    {error && <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>}
+    {item && <InvoiceHeader profile={profile} item={item} />}
+    <div className={cn("grid min-w-0 grid-cols-1 gap-6", original && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
+      {original && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">
+        <InvoiceSide profile={profile} item={item} />
+      </div>}
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4">
+        {state.kind === "ready" ? <IntoTables key={year} year={year} item={item!} reviews={state.reviews} choice={choice} back={back} />
+          : state.kind !== "loading" ? <NotReady obstacle={state} item={item ?? null} year={year} mayImport={mayImport} busy={busy}
+            importAgain={importAgain} openYear={openYear} back={back} />
+          : reviewError ? <ErrorAlert>{reviewError}<RefreshButton onRefresh={readReviews} /></ErrorAlert>
+          : !error && <LoadingStatus label={tr("common-loading")} />}
+      </div>
+    </div>
+  </div>;
+}
+
+function useNext({ channel, id }: Target, wanted: boolean) {
+  const [next, setNext] = useState<Target | null>();
+  useEffect(() => {
+    if (!wanted) return;
+    let active = true;
+    void nextWaiting({ channel, id }).then(found => { if (active) setNext(found ?? null); }, () => { if (active) setNext(null); });
+    return () => { active = false; };
+  }, [channel, id, wanted]);
+  return next;
+}
+
+/** The review of Connect tables without its own list. The page around it already says which invoice this is. */
+function IntoTables({ year, item, reviews, choice, back }: { year: string; item: ReceivedDocument; reviews: Review[]; choice: Choice; back: () => void }) {
+  const navigate = useNavigate();
+  const { connection, state } = chosenReview(reviews, choice.name);
+  const [written, setWritten] = useState<{ connection: string; receipt: Receipt }>();
+  const receipt = written?.connection === connection.name ? written.receipt : undefined;
+  const done = !!receipt || state.kind === "done";
+  const next = useNext(item, done);
+
+  return <>
+    <div className="grid gap-1">
+      <h2 className="text-lg font-semibold">{tr("received-import-into", { year })}</h2>
+      {!done && <p className="text-sm text-muted-foreground">{tr("received-import-help")}</p>}
+    </div>
+    {reviews.length > 1 && <Select value={connection.name} onValueChange={async name => {
+      if (await confirmDiscardUnsavedChanges()) choice.choose(name);
+    }}>
+      <SelectTrigger aria-label={tr("received-import-way")} className="min-w-0 max-w-full"><SelectValue /></SelectTrigger>
+      <SelectContent>{reviews.map(({ connection: { name } }) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+    </Select>}
+    {done && <Written year={year} receipt={receipt} records={state.kind === "done" ? state.records : []} next={next} back={back}
+      openNext={next => navigate(importRoute(next), { replace: true })} />}
+    {!receipt && <ReviewDocument key={connection.name} profile={year} connection={connection} source={Number(item.record_id)} openYear={openYear}
+      onAllowed={receipt => {
+        // The next way that still waits must not take the place of the summary.
+        choice.choose(connection.name);
+        setWritten({ connection: connection.name, receipt });
+      }}
+      notice={!done && waitsForApproval(item) && <FeedbackAlert tone="warning">{tr("received-import-not-approved")}</FeedbackAlert>}
+      confirmAllow={warnings => isRejected({ ...item, warnings: [...item.warnings, ...warnings] }) ? {
+        title: tr("received-import-confirm-rejected"), description: tr("received-import-confirm-rejected-help"),
+        confirmLabel: tr("connect-review-allow"), tone: "warning",
+      } : null} />}
+  </>;
+}

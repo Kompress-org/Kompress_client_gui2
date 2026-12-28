@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleHelp, FileText, Table2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -13,9 +13,10 @@ import { useReview, type DocumentProps } from "./useReview";
 import { rowLabel } from "./values";
 import { OpenYearButton, YearNote } from "./YearNote";
 
-export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean; openYear: (year: string) => void }) {
+/** Without `back` the page around it names the document and leads away. `notice` stands right above Allow. */
+export function ReviewDocument(props: DocumentProps & { back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const { profile, source, connection, back, next } = props;
+  const { profile, source, connection, back, next, notice } = props;
   const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
@@ -34,14 +35,14 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
   }
 
   return <div data-dirty={dirty || undefined} className="@container flex min-w-0 flex-col gap-3">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    {back && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button variant="outline" size="sm" disabled={saving} onClick={() => leave(back)}><ArrowLeft />{tr("connect-review-documents")}</Button>
       {review && <h2 className="min-w-0 flex-[1_1_16rem] text-lg font-semibold">
         {next && <>{tr("connect-review-next")} · </>}<bdi>{rowLabel(review.display, source)}</bdi>
       </h2>}
       <span className="ml-auto flex min-w-0 flex-wrap items-center gap-2"><Table2 className="size-4" />
         {connection.name}<ArrowRight className="size-4" />{profile}</span>
-    </div>
+    </div>}
     {review?.other_year && <FeedbackAlert descriptionClassName="flex flex-wrap items-center justify-between gap-2">
       <YearNote year={review.other_year} />
       {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={year => leave(() => props.openYear(year))} disabled={saving} />}
@@ -59,6 +60,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       })}
     </fieldset>}
     <div className="sticky bottom-0 z-20 mt-auto grid min-w-0 gap-2 border-t bg-background py-3 text-foreground">
+      {notice}
       {review && review.warnings.length > 0 && <RecordWarnings
         profile={connection.source.global ? "global" : profile} warnings={review.warnings} />}
       {writeError && <ErrorAlert>{writeError}</ErrorAlert>}
