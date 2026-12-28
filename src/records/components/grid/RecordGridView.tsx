@@ -211,6 +211,15 @@ function recordDataFromHit(hit: any): Record<string, unknown> {
   return raw?.data && typeof raw.data === "object" ? raw.data : raw;
 }
 
+function GridButtonLabel({ label, activeLabel, active }: { label: string; activeLabel: string; active: boolean }) {
+  return (
+    <span className="inline-grid justify-items-center">
+      <span className="col-start-1 row-start-1">{active ? activeLabel : label}</span>
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 select-none">{active ? label : activeLabel}</span>
+    </span>
+  );
+}
+
 /** Column name with its origin icon; the grid keeps its own sort and menu around it. */
 function RecordGridHeaderLabel({ displayName, tag }: CustomInnerHeaderProps & { tag?: FieldTagInfo | null }) {
   return (
@@ -1703,7 +1712,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             disabled={dirtyKeys.size === 0 || saving}
             onClick={() => void saveChanges()}
           >
-            {saving ? tr("record-grid-saving") : tr("record-grid-save-changes")}
+            <GridButtonLabel label={tr("record-grid-save-changes")} activeLabel={tr("record-grid-saving")} active={saving} />
           </Button>
         </div>
       </footer>
