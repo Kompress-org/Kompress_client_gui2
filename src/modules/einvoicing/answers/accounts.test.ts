@@ -126,7 +126,10 @@ test("a rejected invoice never vouches for its account, also when it is written 
   const { compare } = world(t);
   const inTables = { 2026: { 9: bill, 5: bill } };
   for (const changes of [{ provider_approval: Rejected }, { answer_summary: said(Status.Rejected, Delivery.Sent) }, { warnings: [{ kind: { RejectedDocument: {} } }] }] as Partial<ReceivedDocument>[]) {
-    assert.deepEqual(await compare([earlier("9", [NEW], changes), earlier("5", [OLD])], inTables), { vouched: null, account: { ibans: [NEW], before: old } });
+    // The supplier's own invoices are paid from the tables, whether somebody presses Approve or not.
+    for (const provider_approval of [Unspecified, Pending]) {
+      assert.deepEqual(await compare([earlier("9", [NEW], changes), earlier("5", [OLD], { provider_approval })], inTables), { vouched: null, account: { ibans: [NEW], before: old } });
+    }
   }
 });
 
