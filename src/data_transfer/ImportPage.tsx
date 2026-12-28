@@ -7,6 +7,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { dataTransferApi, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/data_transfer/api";
+import { ImportNotice } from "@/modules/connect_tables/import_notice/ImportNotice";
 import { validationApi } from "@/validation/api";
 import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -620,6 +621,7 @@ export default function ImportPage() {
               </div>
             </DisclosureContent></Disclosure>
           </div>
+          <ImportNotice profile={profile} table={table} />
           <div className="flex justify-between gap-2">
             <Button variant="ghost" onClick={() => navigate("/")}>{tr("common-cancel")}</Button>
             <Button

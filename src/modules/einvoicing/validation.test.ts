@@ -14,12 +14,18 @@ const issue = {
 test("a failed local check leaves the draft editable without a provider prompt", () => {
   const invalid = { ...draft, official_validation: { version: "3.0.22", issues: [issue] }, issues: [] };
   const unavailable = { ...draft, official_validation: null, issues: [{ severity: Severity.Error, message: "No report" }] };
-  for (const result of [invalid, unavailable, { ...draft, can_send: true }]) {
+  for (const result of [invalid, unavailable]) {
     assert.deepEqual(checkActions(result, true), { canSend: false, showProviderCheck: false, editableDraft: true });
   }
 });
 
-test("only a server-approved locked or sealed document can be sent", () => {
+test("an invoice that still follows its order can be sent and stays editable", () => {
+  const checked = { ...draft, can_send: true };
+  assert.deepEqual(checkActions(checked, true), { canSend: true, showProviderCheck: true, editableDraft: true });
+  assert.equal(checkActions(checked, false).canSend, false);
+});
+
+test("a locked or sealed document is sent only when the server approves it", () => {
   const blocked = { canSend: false, showProviderCheck: false, editableDraft: false };
   assert.deepEqual(checkActions(null, true), blocked);
   for (const freeze_state of [RowFreezeState.Frozen, RowFreezeState.Sealed]) {
@@ -28,7 +34,7 @@ test("only a server-approved locked or sealed document can be sent", () => {
     } };
     assert.deepEqual(checkActions(checked, true), { canSend: true, showProviderCheck: true, editableDraft: false });
     assert.deepEqual(checkActions({ ...checked, can_send: false }, true), blocked);
-    assert.deepEqual(checkActions({ ...checked, already_sent: true }, true), blocked);
+    assert.deepEqual(checkActions({ ...checked, can_send: false, already_sent: true }, true), blocked);
     assert.deepEqual(checkActions(checked, false), blocked);
   }
 });

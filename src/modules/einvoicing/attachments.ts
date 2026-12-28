@@ -7,38 +7,43 @@ export type XmlMappingNode = {
 };
 export type XmlMapping = XmlMappingSummary & { profile_name: string; namespaces: { prefix: string; uri: string }[]; nodes: XmlMappingNode[] };
 
-// Some webviews report a generic type or an archive type for spreadsheets.
-const fallbackTypes = new Map([
+// The formats iPoštár and Peppol accept inside an invoice.
+const attachmentTypes = new Map([
   ["pdf", "application/pdf"],
-  ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
-  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["png", "image/png"],
   ["jpg", "image/jpeg"],
   ["jpeg", "image/jpeg"],
-  ["png", "image/png"],
   ["csv", "text/csv"],
+  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
 ]);
+export const attachmentExtensions = [...attachmentTypes.keys()];
 
-function mediaType(file: Pick<File, "name" | "type">) {
-  const dot = file.name.lastIndexOf(".");
-  const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "";
-  const type = file.type.split(";", 1)[0].trim().toLowerCase();
-  if (!type || type === "application/octet-stream"
-    || (extension === "csv" && ["application/vnd.ms-excel", "text/plain", "application/csv"].includes(type))
-    || (["ods", "xlsx"].includes(extension) && ["application/zip", "application/x-zip-compressed"].includes(type))) {
-    return fallbackTypes.get(extension) ?? "application/octet-stream";
-  }
-  return type;
+export function attachmentExtension(mime: string) {
+  return attachmentExtensions.find(name => attachmentTypes.get(name) === mime);
 }
 
-// Keep an encoded row and metadata below the desktop TablesDataClient's
-// default 4 MiB response limit when a saved attachment is opened again.
-export const attachmentLimitMiB = 2;
+// Some webviews report a generic type or an archive type, then the extension decides.
+function mediaType(file: Pick<File, "name" | "type">) {
+  const type = file.type.split(";", 1)[0].trim().toLowerCase();
+  if ([...attachmentTypes.values()].includes(type)) return type;
+  const dot = file.name.lastIndexOf(".");
+  return dot > 0 ? attachmentTypes.get(file.name.slice(dot + 1).toLowerCase()) : undefined;
+}
+
+// The provider's only limit counts the finished XML and the server checks it there.
+// A file that exceeds it alone could never be sent.
+export const documentLimitMB = 5;
+
+export const ublNamespaces = {
+  aggregate: "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
+  basic: "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
+};
 
 export function attachmentTarget(mapping: XmlMapping) {
   if (!["Invoice", "CreditNote"].includes(mapping.root_element)) return;
   const namespaces = new Map(mapping.namespaces.map(({ prefix, uri }) => [prefix, uri]));
-  const aggregate = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
-  const basic = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+  const { aggregate, basic } = ublNamespaces;
   const path = (node: XmlMappingNode) => node.path.split("/").map(part => {
     if (part.startsWith("@")) return part;
     const colon = part.indexOf(":");
@@ -61,9 +66,11 @@ export function attachmentTarget(mapping: XmlMapping) {
   const content = field(file)?.column;
   const mime = field(file + "/@mimeCode")?.column;
   const filename = field(file + "/@filename")?.column;
+  const description = field(group + "/cbc:DocumentDescription")?.column;
   if (!parent || !document || !content || !mime || !filename) return;
-  if (new Set([parent.column, document, content, mime, filename]).size !== 5) return;
-  return { table: parent.repeat_table, parent: parent.column, document, content, mime, filename };
+  const columns = [parent.column, document, content, mime, filename, ...(description ? [description] : [])];
+  if (new Set(columns).size !== columns.length) return;
+  return { table: parent.repeat_table, parent: parent.column, document, content, mime, filename, description };
 }
 
 // A file can be added before Check determines the layout. All layouts
@@ -87,6 +94,7 @@ export async function attachDocument(
   target: NonNullable<ReturnType<typeof attachmentTarget>>,
   record: number,
   file: Pick<File, "name" | "type" | "size" | "arrayBuffer">,
+  description: string,
   current: () => boolean,
   insert: (table: string, data: Record<string, string>) => Promise<unknown>,
 ) {
@@ -94,7 +102,9 @@ export async function attachDocument(
   if (!file.name || file.name === "." || file.name === ".." || file.name.trim() !== file.name || /[/\\\p{Cc}]/u.test(file.name)) {
     return "postman-attachment-name";
   }
-  if (!file.size || file.size > attachmentLimitMiB * 1024 * 1024) return "postman-attachment-size";
+  const mime = mediaType(file);
+  if (!mime) return "postman-attachment-type";
+  if (!file.size || Math.ceil(file.size / 3) * 4 > documentLimitMB * 1_000_000) return "postman-attachment-size";
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!current()) return;
   if (bytes.length !== file.size) return "postman-attachment-size";
@@ -102,8 +112,9 @@ export async function attachDocument(
     [target.parent]: String(record),
     [target.document]: file.name,
     [target.filename]: file.name,
-    [target.mime]: mediaType(file),
+    [target.mime]: mime,
     [target.content]: base64(bytes),
+    ...(target.description && description.trim() ? { [target.description]: description.trim() } : {}),
   });
   return current() ? "postman-attachment-added" : undefined;
 }

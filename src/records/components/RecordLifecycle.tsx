@@ -153,7 +153,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
       </DropdownMenuContent>
     </DropdownMenu>
     {delivery && <Badge variant="outline" className={delivery.tone === "warning" ? "border-warning-text text-warning-text" : ""}>
-      {status?.deliveryState === RecordDelivery.Refused && tr("einvoicing-last-attempt") + " · "}
+      {(status?.deliveryState === RecordDelivery.Refused || status?.deliveryState === RecordDelivery.NotSent) && tr("einvoicing-last-attempt") + " · "}
       {tr(delivery.label)}
     </Badge>}
     {correcting && <LedgerCorrectionDialog profile={profile} table={table} id={id} onBusy={onBusy}

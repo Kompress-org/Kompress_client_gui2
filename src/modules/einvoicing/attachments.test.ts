@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachDocument, attachmentTarget, attachmentLimitMiB, sharedAttachmentTarget, XmlDirection, type XmlMapping } from "./attachments.ts";
+import { attachDocument, attachmentTarget, documentLimitMB, sharedAttachmentTarget, XmlDirection, type XmlMapping } from "./attachments.ts";
 
 const group = "cac:AdditionalDocumentReference";
 const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
@@ -13,7 +13,7 @@ const mapping: XmlMapping = {
   nodes: [
     { path: group, repeat_table: "einvoice_attachments", column: "Invoice", via_column: "", direction: XmlDirection.Export },
     ...[[group + "/cbc:ID", "Document ID"], [file, "Content"], [file + "/@mimeCode", "MIME type"],
-      [file + "/@filename", "File name"]].map(([path, column]) =>
+      [file + "/@filename", "File name"], [group + "/cbc:DocumentDescription", "Description"]].map(([path, column]) =>
       ({ path, column, via_column: "", repeat_table: "", direction: XmlDirection.Both })),
   ],
 };
@@ -25,21 +25,23 @@ test("attachments link to the selected saved mapping's source record and preserv
     const renamed = { ...mapping, table_name: "Documents", nodes: mapping.nodes.map(node =>
       node.repeat_table ? { ...node, repeat_table: table, column } : node) };
     const writes: unknown[] = [];
-    const result = await attachDocument(attachmentTarget(renamed)!, 42, file, () => true,
+    const result = await attachDocument(attachmentTarget(renamed)!, 42, file, " Delivery note ", () => true,
       async (target, row) => writes.push({ target, row }));
     assert.equal(result, "postman-attachment-added");
     assert.deepEqual(writes, [{ target: table, row: {
       [column]: "42", "Document ID": file.name, "File name": file.name, "MIME type": "application/pdf",
-      Content: Buffer.from(data).toString("base64"),
+      Content: Buffer.from(data).toString("base64"), Description: "Delivery note",
     } }]);
   }
 });
 
-test("the picker records file metadata and leaves permitted MIME types to the validators", async () => {
+test("only the six invoice formats can be attached and the description is optional", async () => {
+  const target = attachmentTarget({ ...mapping, nodes: mapping.nodes.filter(node => node.column !== "Description") })!;
   for (const [name, type, expected] of [
-    ["note.txt", "text/plain;charset=utf-8", "text/plain"],
-    ["receipt", "application/xml", "application/xml"],
-    ["data.unknown", "", "application/octet-stream"],
+    ["note.txt", "text/plain;charset=utf-8", ""],
+    ["receipt", "application/xml", ""],
+    ["data.unknown", "", ""],
+    ["bill.pdf", "application/pdf", "application/pdf"],
     ["data.CSV", "application/vnd.ms-excel", "text/csv"],
     ["list.xlsx", "application/zip", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
     ["list.ods", "", "application/vnd.oasis.opendocument.spreadsheet"],
@@ -47,19 +49,22 @@ test("the picker records file metadata and leaves permitted MIME types to the va
     ["scan.png", "image/png", "image/png"],
   ]) {
     const file = { name, type, size: 1, arrayBuffer: async () => new ArrayBuffer(1) };
-    const writes: string[] = [];
-    const result = await attachDocument(attachmentTarget(mapping)!, 42, file, () => true,
-      async (_, row) => writes.push(row["MIME type"]));
-    assert.equal(result, "postman-attachment-added");
-    assert.deepEqual(writes, [expected]);
+    for (const [place, description] of [[target, "Not mapped"], [attachmentTarget(mapping)!, " "]] as const) {
+      const writes: Record<string, string>[] = [];
+      const result = await attachDocument(place, 42, file, description, () => true, async (_, row) => writes.push(row));
+      assert.equal(result, expected ? "postman-attachment-added" : "postman-attachment-type");
+      assert.deepEqual(writes.map(row => row["MIME type"]), expected ? [expected] : []);
+      assert.ok(writes.every(row => !("Description" in row)));
+    }
   }
 });
 
 test("attachment size and name limits apply before the file is read", async () => {
   const fail = async () => assert.fail("unexpected read or write");
   const check = (name: string, size: number) => attachDocument(attachmentTarget(mapping)!, 1,
-    { name, type: "text/csv", size, arrayBuffer: fail }, () => true, fail);
-  for (const size of [0, attachmentLimitMiB * 1024 * 1024 + 1]) {
+    { name, type: "text/csv", size, arrayBuffer: fail }, "", () => true, fail);
+  // An encoded file grows by a third inside the XML.
+  for (const size of [0, documentLimitMB * 750_000 + 1]) {
     assert.equal(await check("test.csv", size), "postman-attachment-size");
   }
   for (const name of ["", ".", "..", " test.csv", "test.csv ", "../c.csv", "foo\\bar.png", "a\nb.jpg"]) {
@@ -71,7 +76,7 @@ test("changing the workspace or source while reading discards the attachment", a
   let current = true;
   const result = await attachDocument(attachmentTarget(mapping)!, 42, {
     name: "one.csv", type: "text/csv", size: 1, arrayBuffer: async () => { current = false; return new ArrayBuffer(1); },
-  }, () => current, async () => assert.fail("stale attachment write"));
+  }, "", () => current, async () => assert.fail("stale attachment write"));
   assert.equal(result, undefined);
 });
 
@@ -94,10 +99,13 @@ test("attachment fields follow mapping aliases and namespace URIs", () => {
   assert.equal(attachmentTarget({ ...mapping, namespaces: [] }), undefined);
   assert.equal(attachmentTarget({ ...mapping, nodes: [...mapping.nodes, ...mapping.nodes] }), undefined);
   for (const node of mapping.nodes) {
-    const changed = (fields: object) => ({ ...mapping, nodes: mapping.nodes.map(item => item === node ? { ...item, ...fields } : item) });
-    assert.equal(attachmentTarget(changed({ direction: XmlDirection.Import })), undefined);
-    assert.equal(attachmentTarget(changed({ via_column: "Original invoice" })), undefined);
-    assert.equal(attachmentTarget(changed({ column: "" })), undefined);
-    assert.equal(attachmentTarget(changed({ repeat_table: node.repeat_table ? "" : "Other" })), undefined);
+    const changed = (fields: object) => {
+      const target = attachmentTarget({ ...mapping, nodes: mapping.nodes.map(item => item === node ? { ...item, ...fields } : item) });
+      return node.column === "Description" ? target!.description : target;
+    };
+    assert.equal(changed({ direction: XmlDirection.Import }), undefined);
+    assert.equal(changed({ via_column: "Original invoice" }), undefined);
+    assert.equal(changed({ column: "" }), undefined);
+    assert.equal(changed({ repeat_table: node.repeat_table ? "" : "Other" }), undefined);
   }
 });

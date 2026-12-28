@@ -47,3 +47,26 @@ test("switching layouts uses the reviewed version and stops if the profile chang
     apply: async () => assert.fail(),
   }), null);
 });
+
+test("attached layouts identify the existing root and selected links before publishing or activating", async () => {
+  const attachment = { root_table: "Receipts", lists: [{ collection_path: "lines[]", table_name: "Items", parent_link: "receipt_id" }] };
+  for (const publishing of [false, true]) {
+    for (const choice of ["cancel", null, "confirm"]) {
+      const events: string[] = [];
+      registerInteractionDialogHandler(async dialog => {
+        events.push("review");
+        assert.match(String(dialog.description), /template-attach Receipts.*template-links 1 Items.receipt_id.*template-profile Office/);
+        assert.doesNotMatch(String(dialog.description), /template-tables/);
+        assert.equal(String(dialog.description).includes("template-replace"), publishing);
+        return choice;
+      });
+      await activateDocumentTemplate(t, {
+        ...target, attachment, replacing: publishing,
+        publish: publishing ? async () => { events.push("publish"); return "42"; } : undefined,
+        apply: async id => { events.push("apply " + id); },
+      });
+      assert.deepEqual(events, choice !== "confirm" ? ["review"] : publishing
+        ? ["review", "publish", "apply 42"] : ["review", "apply " + target.versionId]);
+    }
+  }
+});

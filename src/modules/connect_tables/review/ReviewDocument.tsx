@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleHelp, FileText, Table2
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { RowState } from "../api";
@@ -57,6 +58,8 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
       })}
     </fieldset>}
     <div className="sticky bottom-0 z-20 mt-auto grid min-w-0 gap-2 border-t bg-background py-3 text-foreground">
+      {review && review.warnings.length > 0 && <RecordWarnings
+        profile={connection.source.global ? "global" : profile} warnings={review.warnings} />}
       {writeError && <ErrorAlert>{writeError}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}
         <div className="flex flex-wrap gap-2">

@@ -6,7 +6,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
-export function EvidenceFile({ name, data, label }: { name: string; data: string | number[]; label: string }) {
+export function EvidenceFile({ name, data, label }: { name: string; data: string | number[] | Uint8Array; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function download() {
