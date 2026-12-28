@@ -12,6 +12,7 @@ import {
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
+import type { Delivery } from "../api";
 
 const native: Provider = {
   protocol: Protocol.Ipostar, name: "iPoštár", endpoint: ipostarEndpoint, documentation_url: "", description: "",
@@ -113,6 +114,42 @@ test("delivery results show the Peppol warning and both failure reasons without 
     const arrived = render({ ...delivery, receiver_not_in_peppol: true });
     assert.ok(arrived.includes(translate("einvoicing-delivered")) && !arrived.includes(missing));
   }
+});
+
+test("a registered customer goes from waiting to delivered and is only refused by an answer", () => {
+  const { DeliveryResult, DeliveryTrackingPanel } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  // Real sending. The other fields are those of the sandbox of 28 December 2026.
+  const step = (status: Delivery["status"], changes: Partial<DeliveryTracking>) => {
+    const tracking: DeliveryTracking = {
+      transfer: TransferStatus.Queued, environment: ProviderEnvironment.Production, mls: MlsStatus.Unspecified,
+      failure: "", mls_reason: "", mls_at: "", synced_at: "2027-01-05T10:00:07Z",
+      receipt_received: false, has_evidence: true, has_receipt: false, ...changes,
+    };
+    const delivery = { id: "3", protocol: Protocol.Ipostar, status, tracking, receiver_not_in_peppol: false,
+      submission_advice: "", response: "", http_status: 202, provider_document_id: "812" } as Delivery;
+    return renderToStaticMarkup(createElement(DeliveryResult, { delivery })) + renderToStaticMarkup(createElement(DeliveryTrackingPanel, {
+      profile: "global", delivery, open: true, toggle() {}, mayReadAccount: false,
+    }));
+  };
+  const labels = ["einvoicing-waiting", "einvoicing-delivered", "einvoicing-receiver-refused", "einvoicing-undelivered"];
+  const shows = (html: string, label: string, ...details: string[]) => {
+    assert.deepEqual(labels.filter(key => html.includes(">" + translate(key) + "<")), [label]);
+    for (const key of details) assert.ok(html.includes(translate(key)), key);
+    assert.doesNotMatch(html, /undefined|null/);
+  };
+  const { Submitted, Accepted } = DeliveryStatus;
+  shows(step(Submitted, {}), "einvoicing-waiting", "postman-queued", "postman-no-mls", "postman-as4-missing");
+  shows(step(Submitted, { transfer: TransferStatus.Sending }), "einvoicing-waiting", "postman-sending");
+  const sent = { transfer: TransferStatus.Sent, receipt_received: true, has_receipt: true };
+  // Some access points answer only when they refuse, so this can stay for good.
+  shows(step(Accepted, sent), "einvoicing-delivered", "postman-sent", "postman-no-mls", "postman-as4-received", "postman-scope");
+  shows(step(Accepted, { ...sent, mls: MlsStatus.Accepted, mls_at: "2027-01-08T10:00:06Z" }), "einvoicing-delivered", "postman-mls-accepted");
+  const refused = step(Accepted, { ...sent, mls: MlsStatus.Rejected, mls_reason: "Unknown buyer", mls_at: "2027-01-30T10:00:06Z" });
+  shows(refused, "einvoicing-receiver-refused", "einvoicing-correct-issued", "postman-as4-received");
+  const failed = step(Accepted, { transfer: TransferStatus.Failed, failure: "The access point did not answer" });
+  shows(failed, "einvoicing-undelivered", "einvoicing-give-xml", "postman-as4-missing");
+  assert.ok(refused.includes("Unknown buyer") && failed.includes("The access point did not answer"));
 });
 
 test("a lost answer is never called failed and sends nobody to the provider first", () => {

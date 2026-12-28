@@ -53,6 +53,37 @@ test("only a customer who cannot receive stands out and sending stays possible",
   }
 });
 
+test("the answers of 28 December 2026 are read as they came", async t => {
+  const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
+  // As the server hands them over. A company without a card has no name, and the server
+  // passes on a "no" of iPoštár only for Slovak customers.
+  const answers: Record<string, object> = {
+    "0245:2020123456": { registered: true, receives_invoices: true, access_point: "Postman X", problem: null },
+    "0245:2020123457": { registered: false, receives_invoices: false, access_point: null, problem: null },
+    "9925:be0123456789": { registered: null, receives_invoices: null, access_point: null, problem: null },
+  };
+  t.mock.method(transport, "invoke", async (_command: string, args: Record<string, unknown>) => {
+    const answer = answers[args.participantId as string];
+    if (answer) return answer;
+    throw JSON.stringify({ kind: "grpc", code: 3, message_key: "server-postman-lookup-id" });
+  });
+  const shown = async (id: string) => {
+    await checkCustomer(channel, id);
+    return line(customer(channel, id), false, false, { ...invoice, recipient_participant_id: id });
+  };
+  const registered = await shown("0245:2020123456");
+  assert.match(registered, /<svg[^>]*class="[^"]*text-green-800/);
+  assert.ok(registered.includes(`aria-label="${translate("postman-can-receive-via", { name: "Postman X" })}"`));
+  assert.doesNotMatch(registered, /role="alert"/);
+  assert.ok((await shown("0245:2020123457")).includes(translate("postman-not-registered", { name: "Northwind" })));
+  const foreign = await shown("9925:be0123456789");
+  assert.ok(foreign.includes(translate("postman-customer-unknown", { name: "Northwind" })));
+  // A mistyped tax number is a mistake to correct, not a customer to send to anyway.
+  const mistyped = await shown("0245:202012345");
+  assert.ok(mistyped.includes(translate("server-postman-lookup-id")));
+  for (const html of [foreign, mistyped]) assert.ok(!/role="alert"|text-green-800/.test(html) && !html.includes(translate("postman-not-registered", { name: "Northwind" })));
+});
+
 test("nothing is issued in the sandbox and an unreadable invoice keeps its line", () => {
   for (const [answer, issued, tried] of [
     [{ registered: false, receives_invoices: null }, "postman-not-registered", "postman-not-registered-test"],
