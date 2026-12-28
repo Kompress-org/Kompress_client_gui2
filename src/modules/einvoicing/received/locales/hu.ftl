@@ -80,6 +80,9 @@ received-saved = Mentett fájlok: { $files }. Mappa: { $folder }
 received-saved-without-pdf = Ezekhez a számlákhoz nincs PDF, ezért csak az XML lett mentve:
 received-not-saved = Ezek a fájlok nem lettek mentve:
 received-not-fetched = A bizonylatot még nem sikerült letölteni a postástól.
+received-disk-full = A lemez megtelt.
+received-folder-denied = Ebbe a mappába nem írhat.
+received-folder-gone = A mappa már nem létezik.
 
 received-approve-title = Kijelölt számlák jóváhagyása
 received-approve-ready = Jóváhagyásra kerül: { $count }

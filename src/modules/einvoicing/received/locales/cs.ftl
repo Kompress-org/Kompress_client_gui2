@@ -80,6 +80,9 @@ received-saved = Uložené soubory: { $files }. Složka: { $folder }
 received-saved-without-pdf = Tyto faktury nemají PDF, proto se uložilo jen XML:
 received-not-saved = Tyto soubory se neuložily:
 received-not-fetched = Doklad se od pošťáka ještě nepodařilo stáhnout.
+received-disk-full = Na disku není místo.
+received-folder-denied = Do této složky nemůžete zapisovat.
+received-folder-gone = Složka už neexistuje.
 
 received-approve-title = Schválit vybrané faktury
 received-approve-ready = Schválí se: { $count }

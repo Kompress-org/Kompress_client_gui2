@@ -80,6 +80,9 @@ received-saved = Uložené súbory: { $files }. Priečinok: { $folder }
 received-saved-without-pdf = Tieto faktúry nemajú PDF, preto sa uložilo iba XML:
 received-not-saved = Tieto súbory sa neuložili:
 received-not-fetched = Doklad sa od poštára ešte nepodarilo stiahnuť.
+received-disk-full = Na disku nie je miesto.
+received-folder-denied = Do tohto priečinka nemôžete zapisovať.
+received-folder-gone = Priečinok už neexistuje.
 
 received-approve-title = Schváliť vybrané faktúry
 received-approve-ready = Schvália sa: { $count }

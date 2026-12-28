@@ -69,7 +69,7 @@ test("one file that fails keeps the other ones and says why", async () => {
   assert.match(results[0].errors[0], /^PDF · /);
   assert.deepEqual(results[1].errors, []);
   const refused = await save([receipt()], { denied: true });
-  assert.deepEqual([refused.results[0].saved.length, refused.results[0].errors.length], [0, 2]);
+  assert.deepEqual([refused.results[0].saved, refused.results[0].errors], [[], ["PDF", "XML"].map(kind => `${kind} · ${translate("received-folder-denied")}`)]);
 });
 
 test("without a PDF only the XML is saved, and a document that never came is told", async () => {
