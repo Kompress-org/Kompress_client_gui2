@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Switch } from "@/shared/ui/switch";
 import { Advanced } from "../Advanced";
+import { disableChannelConfirmation } from "../confirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import { ChannelEditor, Editor, ProviderHint } from "./ChannelEditor";
 import {
@@ -80,6 +82,7 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const result = tested && sameTestTarget(tested.channel, channel) ? tested.result : undefined;
+  const guardToggle = useGuardedAction(profile, channel, admin, result, editor, status);
   const mounted = useRef(false);
   const running = useRef(false);
   useLayoutEffect(() => {
@@ -128,7 +131,7 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
   }, []);
 
   function submit(draft: Channel, connect: boolean) {
-    void run(connect ? "postman-connecting" : "common-saving", async () => {
+    return run(connect ? "postman-connecting" : "common-saving", async () => {
       const saved = editor === Editor.Key ? await changeKey(draft, channel, result, actions)
         : connect ? await connectChannel(draft, actions) : await saveChannel(draft, actions, tested);
       if (!current()) return;
@@ -144,21 +147,21 @@ function ChannelCard({ channel, admin, initial, finish, current: sessionCurrent,
   }
 
   async function toggle(enable: boolean) {
-    if (!current() || running.current) return;
+    if (!current() || running.current || !admin || enable !== channel.disabled) return;
     if (enable && native && !result) return;
-    if (enable && result?.environment === ProviderEnvironment.Production && !await confirm({
+    const review = !enable ? disableChannelConfirmation(channel) : result?.environment === ProviderEnvironment.Production ? {
       title: tr("postman-live-title"),
       description: tr("postman-live-confirm", { company: result.company_name || result.company_id, id: channel.participant_id }),
       confirmLabel: tr("postman-turn-on"),
-    })) return;
-    void run("common-saving", async () => {
+    } : null;
+    await guardToggle(review, () => run("common-saving", async () => {
       const saved = await saveChannel({ ...channel, disabled: !enable }, actions);
       if (!current()) return;
       if (!saved) return setError(tr("postman-changed"));
       updateChannel(name, saved.channel);
       setTested(result ? { channel: saved.channel, result } : undefined);
       setActivating(false);
-    });
+    }));
   }
 
   async function deleteChannel() {

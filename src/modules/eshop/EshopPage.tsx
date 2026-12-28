@@ -15,6 +15,8 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { shopConnectionConfirmation } from "./connectionConfirmation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { Hint } from "@/shared/ui/hint";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
@@ -39,6 +41,7 @@ function EshopScope({ profile }: { profile: string }) {
   const manage = canManage(auth.permissions, STRUCT_TABLE);
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => setToken("")), []);
+  const guardConnection = useGuardedAction(profile, workspace, endpoint, token, currency, busy, manage, blocked, modules.revision);
   async function run(work: () => Promise<void>) {
     if (running.current) return; running.current = true; sequence.current++; setBusy(true); setError(""); setMessage("");
     try { await work(); } catch (error) { if (alive.current) setError(translateError(error)); }
@@ -92,9 +95,12 @@ function EshopScope({ profile }: { profile: string }) {
         <label className="block">{tr("eshop-url")}<Input value={endpoint} onChange={event => setEndpoint(event.target.value)} placeholder="https://shop.example.com" /></label>
         <label className="block">{tr("eshop-token")}<Input type="password" value={token} autoComplete="new-password" onChange={event => setToken(event.target.value)} /></label>
         <label className="block">{tr("eshop-currency")}<Input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} placeholder="EUR" maxLength={3} /></label>
-        <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() => void run(async () => {
-          const saved = await eshopApi.eshopConnect(profile, endpoint, token, currency, workspace.revision); accept(saved); if (alive.current) setToken("");
-        })}>{tr("eshop-connect")}</Button>
+        <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() =>
+          void guardConnection(shopConnectionConfirmation(profile, workspace, endpoint, currency), () => run(async () => {
+            const saved = await eshopApi.eshopConnect(profile, endpoint, token, currency, workspace.revision);
+            accept(saved);
+            if (alive.current) setToken("");
+          }))}>{tr("eshop-connect")}</Button>
       </fieldset>}
       {workspace.credential_configured && <>
         <div className="flex flex-wrap gap-3">

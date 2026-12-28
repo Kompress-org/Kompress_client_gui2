@@ -15,7 +15,7 @@ type PreviewedMove = OwnerMovePreview & {
   labels?: { old: string[]; next: string[]; types: string[] };
 };
 
-function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
+export function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
     {moves.map(move => (

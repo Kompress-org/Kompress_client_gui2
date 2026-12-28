@@ -9,7 +9,9 @@ import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
 import { permitsTable } from "@/auth/authz";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, preparePageReview, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { settingsImpact, setupReview } from "@/modules/accounting/lib/ledgerConfirmation";
 import * as book from "@/modules/accounting/lib/singleEntryAccounting";
 import { addStandardLines, newLine, revaluationRule, sectionLines, standardCategories, standardClasses, standardLineId, standardLineLabel, standardLines, standardTransitLine, type BookEditor } from "@/modules/accounting/lib/singleEntryDrafts";
 import { SingleEntryEditor } from "@/modules/accounting/components/SingleEntryEditor";
@@ -76,6 +78,9 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const open = period?.state === book.PeriodState.Open;
   const may = (table: string, action: string) => permitsTable(auth.permissions, profile, `single_entry_${table}`, action);
   const canPost = may("postings", "insert");
+  const entryBlocked = editor?.kind === "obligation" ? !open || !may("obligations", editor.obligation ? "update" : "insert")
+    : (editor?.kind === "posting" || editor?.kind === "reverse" || editor?.kind === "revalue") && (!open || !canPost);
+  const guard = useGuardedAction(profile, session, auth.permissions, workspace, periodId, editor, comparatives, counting, reopen, reason, busy, section);
   const changed = () => { setPending(true); setRevision(value => value + 1); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => { setReopen(false); setReason(""); }), []);
@@ -158,19 +163,36 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const lineLabel = (id: string) => workspace.form_lines.find(line => line.id === id)?.label ?? id;
   const standardLabel = (key: number) => t(standardLineLabel(key));
   const missingLines = standardLines.filter(value => !standardLineId(workspace.form_lines, value.key, standardLabel));
+  function saveSetup(label: string, change: string, operation: () => Promise<unknown>) {
+    if (busy || !session?.isCurrent()) return;
+    const state = preparePageReview();
+    if (state === "blocked") return;
+    return guard(setupReview(label, change, state === "dirty"), () => save(operation));
+  }
+  function changeSettings(settings: book.Settings) {
+    const current = workspace.settings;
+    if (!current || !may("periods", "update")) return;
+    const impact = settingsImpact(profile, current, settings, lineLabel);
+    if (impact) return saveSetup(impact.label, impact.change, () => accountingApi.singleEntrySaveSettings({ profile_name: profile, settings }));
+  }
+  const setStandardTransit = workspace.settings && !workspace.settings.transit_line_id && may("periods", "update");
+  function addPreset(label: string, operation: () => Promise<unknown>) {
+    const change = setStandardTransit ? t("impact-ledger-standard-transit", { profile, line: standardLabel(standardTransitLine), count: missingLines.length }) : "";
+    return saveSetup(label, change, operation);
+  }
   /** Creates the missing standard lines under the user's language and selects the standard line of money in transit
    * when none is selected; returns the line of every standard key. */
   const addForm = async () => {
     const ids = await addStandardLines(workspace.form_lines, standardLabel, line => accountingApi.singleEntrySaveFormLine({ profile_name: profile, line }));
     const transit = ids.get(standardTransitLine);
-    if (workspace.settings && !workspace.settings.transit_line_id && transit && may("periods", "update")) {
+    if (workspace.settings && setStandardTransit && transit) {
       await accountingApi.singleEntrySaveSettings({ profile_name: profile, settings: { ...workspace.settings, transit_line_id: transit } });
     }
     return ids;
   };
   const missingStandard = standardCategories.filter(value => !workspace.categories.some(category => category.name === t(value.label)));
   /** Creates the standard set under the user's language, with the standard lines it feeds; existing names are kept. */
-  const addStandard = () => save(async () => {
+  const addStandard = () => addPreset(t("single-entry-add-standard-categories"), async () => {
     const lines = await addForm();
     for (const value of missingStandard) {
       await accountingApi.singleEntrySaveCategory({ profile_name: profile, category: { id: "", revision: "", name: t(value.label), kind: value.kind, line_id: value.line ? lines.get(value.line)! : "", archived: false } });
@@ -178,7 +200,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   });
   const missingClasses = standardClasses.filter(value => !workspace.classes.some(bookClass => bookClass.name === t(value.label)));
   /** Creates the standard classes under the user's language; advance classes keep their recorded valuation. */
-  const addClasses = () => save(async () => {
+  const addClasses = () => addPreset(t("single-entry-add-standard-classes"), async () => {
     const lines = await addForm();
     for (const value of missingClasses) {
       const created = await accountingApi.singleEntrySaveBookClass({ profile_name: profile, book_class: { id: "", revision: "", name: t(value.label), book: value.book, line_id: lines.get(value.line)!, archived: false } });
@@ -217,18 +239,16 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
       {workspace.settings && may("periods", "update") && <details className="rounded border p-3">
         <summary className="cursor-pointer font-medium">{t("single-entry-settings")}</summary>
         <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={workspace.settings.allow_reopening} onChange={event => {
-          const settings = { ...workspace.settings!, allow_reopening: event.target.checked };
-          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => accountingApi.singleEntrySaveSettings({ profile_name: profile, settings })); });
+          void changeSettings({ ...workspace.settings!, allow_reopening: event.target.checked });
         }} />{t("single-entry-allow-reopening")}</label>
         <p className="mt-2 text-sm text-muted-foreground">{t("single-entry-allow-reopening-help")}</p>
         <label className="mt-3 grid gap-1 text-sm">{t("single-entry-transit-line")}<select className={selectClass} disabled={busy} value={workspace.settings.transit_line_id} onChange={event => {
-          const settings = { ...workspace.settings!, transit_line_id: event.target.value };
-          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => accountingApi.singleEntrySaveSettings({ profile_name: profile, settings })); });
+          void changeSettings({ ...workspace.settings!, transit_line_id: event.target.value });
         }}><option value="">{t("single-entry-not-selected")}</option>
           {sectionLines(workspace.form_lines, [book.LineSection.Asset], workspace.settings.transit_line_id).map(line => <option key={line.id} value={line.id}>{line.label}</option>)}</select></label>
       </details>}
       {!period && <p>{t("single-entry-no-period")}</p>}
-      {editor && <SingleEntryEditor key={JSON.stringify(editor)} editor={editor} profile={profile} period={period} workspace={workspace} busy={busy} onSave={save} onCancel={() => setEditor(null)} />}
+      {editor && <SingleEntryEditor key={JSON.stringify(editor)} editor={editor} profile={profile} period={period} workspace={workspace} busy={busy} entryBlocked={entryBlocked} onSave={save} onCancel={() => setEditor(null)} />}
       {counting && period && <SingleEntryCountEditor profile={profile} period={period} items={workspace.register_items} currency={workspace.accounting_currency} busy={busy} onSave={save} onCancel={() => setCounting(false)} />}
       {comparatives && period && <SingleEntryComparativesEditor key={period.id} profile={profile} profiles={profiles} period={period} current={workspace.comparatives} lines={workspace.form_lines} currency={workspace.accounting_currency} busy={busy} onSave={save} onCancel={() => setComparatives(false)} />}
       <fieldset disabled={busy} className="space-y-4">
@@ -277,7 +297,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
         {section === "form" && <>
           <h2 className="flex items-center gap-1.5 font-semibold">{t("single-entry-section-form")}<Hint id="single-entry-form-help" /></h2>
           {actions(<>{may("form_lines", "insert") && <Button onClick={() => void edit({ kind: "line" })}>{t("single-entry-editor-line")}</Button>}
-            {may("form_lines", "insert") && missingLines.length > 0 && <Button variant="outline" onClick={() => void save(addForm)}>{t("single-entry-add-standard-form")}</Button>}</>)}
+            {may("form_lines", "insert") && missingLines.length > 0 && <Button variant="outline" onClick={() => void addPreset(t("single-entry-add-standard-form"), addForm)}>{t("single-entry-add-standard-form")}</Button>}</>)}
           <h2 className="font-semibold">{t("single-entry-income-expenses")}</h2>{formGrid(book.Statement.IncomeAndExpenses)}
           <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{formGrid(book.Statement.AssetsAndLiabilities)}
         </>}

@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { registerInteractionDialogHandler } from "../../shared/utils/confirmService.ts";
+import { activateDocumentTemplate } from "./templateActivation.ts";
+
+afterEach(() => registerInteractionDialogHandler(null));
+const t = (key: string, args?: object) => [key, ...Object.values(args ?? {})].join(" ");
+const target = {
+  name: "Receipt", profile: "Office", version: "v2", versionId: "9007199254740993",
+  tables: [], current: () => true, apply: async (id: string) => id,
+};
+
+test("declining template activation prevents registration and application on new and existing layouts", async () => {
+  const unexpected = async (): Promise<never> => assert.fail("Unexpected write");
+  for (const choice of ["cancel", null]) {
+    registerInteractionDialogHandler(async () => choice);
+    for (const publish of [undefined, unexpected]) {
+      for (const tables of [[], ["Receipts", "Items"]]) {
+        assert.equal(await activateDocumentTemplate(t, { ...target, tables, publish, apply: unexpected }), null);
+      }
+    }
+  }
+});
+
+test("publishing and activating mapped tables uses one decision before either write", async () => {
+  const events: string[] = [];
+  registerInteractionDialogHandler(async dialog => {
+    events.push("review");
+    assert.equal(dialog.title, "impact-report-template-publish · Receipt · v2");
+    assert.equal(dialog.description, "impact-report-template-library impact-report-template-tables 2 Receipts, Items impact-report-template-profile Office");
+    return "confirm";
+  });
+  await activateDocumentTemplate(t, {
+    ...target, tables: ["Receipts", "Items"], versionId: "",
+    publish: async () => { events.push("publish"); return "42"; },
+    apply: async id => { events.push("apply " + id); },
+  });
+  assert.deepEqual(events, ["review", "publish", "apply 42"]);
+});
+
+test("switching layouts uses the reviewed version and stops if the profile changes during publication", async () => {
+  registerInteractionDialogHandler(async () => "confirm");
+  assert.equal(await activateDocumentTemplate(t, target), target.versionId);
+  let current = true;
+  assert.equal(await activateDocumentTemplate(t, {
+    ...target, current: () => current, publish: async () => { current = false; return "43"; },
+    apply: async () => assert.fail(),
+  }), null);
+});

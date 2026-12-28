@@ -14,6 +14,8 @@ import {
   selectProvider, type Channel, type Provider,
 } from "./model";
 import { canExchange, connectionReadiness, storedCredential } from "./setup";
+import { channelEditConfirmation } from "../confirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 
 const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2";
 export const Editor = { Connect: 1, Edit: 2, Add: 3, Key: 4, Participant: 5 } as const;
@@ -34,7 +36,7 @@ export function ProviderHint({ provider }: { provider?: Provider }) {
 
 type EditorProps = Pick<Setup, "channels" | "formats" | "mappings" | "providers"> & {
   mode: Editor; saved: Channel; status: string; error: string;
-  submit: (channel: Channel, connect: boolean) => void; cancel: () => void;
+  submit: (channel: Channel, connect: boolean) => void | Promise<void>; cancel: () => void;
 };
 
 function headerLines(channel: Channel) {
@@ -50,6 +52,7 @@ export function ChannelEditor({ mode, saved, channels, formats, mappings, provid
     return saved.endpoint ? initial : selectProvider(initial, providers.find(item => item.protocol === Protocol.Ipostar));
   });
   const [headers, setHeaders] = useState(() => headerLines(saved));
+  const guard = useGuardedAction(saved, draft, headers, mode, status, channels);
   const native = draft.protocol === Protocol.Ipostar;
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
@@ -62,6 +65,11 @@ export function ChannelEditor({ mode, saved, channels, formats, mappings, provid
   const custom = mode === Editor.Add || mode === Editor.Edit;
   const connect = ready && canSaveAndTest && (!manual || !!draft.participant_id.trim())
     && (!keyOnly || fields.some(name => draft.credentials[name]?.trim()));
+  function save(test: boolean) {
+    if (status || (test ? !connect : !ready || !canSave)) return;
+    const channel = channelForSave(test ? { ...draft, disabled: true } : draft, headers);
+    void guard(channelEditConfirmation(saved, channel, keyOnly, test), () => submit(channel, test));
+  }
   const participant = <div className="grid min-w-0 gap-1">
     <div className="flex items-center gap-1">
       <label htmlFor={participantId}>{tr("einvoicing-participant")}</label>
@@ -92,7 +100,7 @@ export function ChannelEditor({ mode, saved, channels, formats, mappings, provid
 
   return <form className="min-w-0" onSubmit={event => {
     event.preventDefault();
-    if (connect && !status) submit(channelForSave({ ...draft, disabled: true }, headers), true);
+    save(true);
   }}>
     <fieldset disabled={!!status} className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
       {mode === Editor.Add && <label className="grid min-w-0 gap-1 sm:col-span-2">{tr("einvoicing-channel-name")}
@@ -146,7 +154,7 @@ export function ChannelEditor({ mode, saved, channels, formats, mappings, provid
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button type="submit" disabled={!connect}>{tr("postman-connect")}</Button>
         {custom && <Button type="button" variant="outline" disabled={!ready || !canSave}
-          onClick={() => submit(channelForSave(draft, headers), false)}>{tr("einvoicing-channel-save")}</Button>}
+          onClick={() => save(false)}>{tr("einvoicing-channel-save")}</Button>}
         {mode !== Editor.Connect && <Button type="button" variant="outline" onClick={cancel}>{tr("einvoicing-channel-cancel")}</Button>}
         {status && <LoadingStatus label={status} />}
       </div>

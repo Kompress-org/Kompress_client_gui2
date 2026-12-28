@@ -12,6 +12,8 @@ import { Switch } from "@/shared/ui/switch";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { aiSettingsConfirmation, removeKeyConfirmation } from "./settingsConfirmation";
 import { useAiHelper } from "./store";
 
 type TestOutcome = { result: ConnectionTestResult } | { error: string };
@@ -20,6 +22,7 @@ type TestOutcome = { result: ConnectionTestResult } | { error: string };
 export function AiHelperSettingsTab() {
   const { t } = useTranslation();
   const [presets, setPresets] = useState<AiProviderPreset[]>([]);
+  const [savedConfig, setSavedConfig] = useState<AiHelperConfig | null>(null);
   const [draft, setDraft] = useState<AiHelperConfig | null>(null);
   const [hasKey, setHasKey] = useState(false);
   const [apiKey, setApiKey] = useState("");
@@ -27,6 +30,7 @@ export function AiHelperSettingsTab() {
   const [test, setTest] = useState<TestOutcome | null>(null);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "test" | "models" | "key">("");
+  const guard = useGuardedAction(draft, savedConfig, apiKey, busy);
   // Key status answers can arrive after the user picked yet another provider.
   const providerRef = useRef<AiProviderKind | null>(null);
 
@@ -36,6 +40,7 @@ export function AiHelperSettingsTab() {
       if (!current) return;
       providerRef.current = view.config.provider;
       setPresets(list);
+      setSavedConfig(view.config);
       setDraft(view.config);
       setHasKey(view.has_api_key);
     }).catch((error) => { if (current) setLoadError(translateError(error)); });
@@ -43,7 +48,7 @@ export function AiHelperSettingsTab() {
   }, []);
 
   if (loadError) return <ErrorAlert>{loadError}</ErrorAlert>;
-  if (!draft) return <LoadingStatus label={t("app-loading")} />;
+  if (!draft || !savedConfig) return <LoadingStatus label={t("app-loading")} />;
 
   const preset = presets.find((item) => item.kind === draft.provider);
   const keyRequired = preset?.requires_api_key ?? true;
@@ -73,13 +78,14 @@ export function AiHelperSettingsTab() {
 
   const applyView = (view: { config: AiHelperConfig; has_api_key: boolean }) => {
     providerRef.current = view.config.provider;
+    setSavedConfig(view.config);
     setDraft(view.config);
     setHasKey(view.has_api_key);
     setApiKey("");
     void useAiHelper.getState().refreshStatus();
   };
 
-  const save = async () => {
+  const save = () => guard(aiSettingsConfirmation(savedConfig, draft, preset, !!apiKey), async () => {
     setBusy("save");
     try {
       applyView(await aiHelperApi.aiHelperSaveConfig(draft, apiKey || null, false));
@@ -87,9 +93,9 @@ export function AiHelperSettingsTab() {
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
-  const removeKey = async () => {
+  const removeKey = () => guard(removeKeyConfirmation(preset?.label || draft.provider), async () => {
     setBusy("key");
     try {
       await aiHelperApi.aiHelperDeleteApiKey(draft.provider);
@@ -101,7 +107,7 @@ export function AiHelperSettingsTab() {
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
   const testConnection = async () => {
     setBusy("test");
@@ -135,7 +141,7 @@ export function AiHelperSettingsTab() {
       <CardHeader className="max-sm:px-4">
         <CardTitle>{t("ai-helper-title")}</CardTitle>
       </CardHeader>
-      <CardContent className="max-w-xl space-y-5 max-sm:px-4">
+      <CardContent className="max-w-xl space-y-5 max-sm:px-4" inert={busy === "save" || busy === "key"}>
         <FeedbackAlert tone="info">{t("ai-helper-privacy")}</FeedbackAlert>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">

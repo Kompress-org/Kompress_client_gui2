@@ -7,6 +7,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { einvoicingApi, type Delivery } from "./api";
 import { Protocol } from "./postman/model";
 import { archivePending, DeliveryResolution, mayReconcile, statusLabel } from "./delivery";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { deliveryConfirmation } from "./confirmations";
 
 export function DeliveryRecovery({ profile, delivery, busy, disabled, run }: {
   profile: string; delivery: Delivery; busy: boolean; disabled: boolean;
@@ -20,6 +22,7 @@ export function DeliveryRecovery({ profile, delivery, busy, disabled, run }: {
   const needsId = resolution === DeliveryResolution.Accepted;
   const blocked = disabled && delivery.protocol === Protocol.Ipostar;
   const canSave = !busy && resolution && evidence.trim() && (!needsId || (!blocked && providerId.trim()));
+  const guard = useGuardedAction(profile, delivery, busy, disabled, resolution, providerId, evidence);
 
   return <>
     {delivery.retried && <span>{tr("delivery-retried")}</span>}
@@ -51,7 +54,11 @@ export function DeliveryRecovery({ profile, delivery, busy, disabled, run }: {
           <Textarea rows={2} maxLength={2000} disabled={busy} value={evidence} onChange={event => setEvidence(event.target.value)} />
         </label>
         <Button className="justify-self-start" size="sm" disabled={!canSave}
-          onClick={() => resolution && run(() => einvoicingApi.reconcileDelivery(profile, delivery, resolution, evidence.trim(), providerId.trim()))}>
+          onClick={() => {
+            if (!canSave || !resolution || !mayReconcile(delivery)) return;
+            void guard(deliveryConfirmation(delivery, resolution), () =>
+              run(() => einvoicingApi.reconcileDelivery(profile, delivery, resolution, evidence.trim(), providerId.trim())));
+          }}>
           {tr("delivery-confirm")}
         </Button>
       </div>

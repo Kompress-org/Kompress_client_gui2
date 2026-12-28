@@ -111,3 +111,10 @@ export function discardWorkspaceChanges(): void {
     recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),
   }));
 }
+
+/** Review draft loss in the same dialog as the action that would cause it. */
+export function preparePageReview(): "blocked" | "dirty" | "clean" {
+  if (!waitForSavingBuffers()) return "blocked";
+  persistRecordBuffers();
+  return pageHasUnsavedChanges() ? "dirty" : "clean";
+}

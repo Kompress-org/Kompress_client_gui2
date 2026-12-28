@@ -1,5 +1,7 @@
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { reportDeleteConfirmation } from "@/shared/utils/deleteConfirmation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { archiveConfirmation } from "@/reporting/lib/reportConfirmation";
 import { Label } from "@/shared/ui/label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -137,10 +139,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     catch (error) { if (alive.current) setError(translateError(error)); }
     finally { operation.current = false; if (alive.current) setWorking(false); }
   };
-  const archiveReport = (asset: AssetSummary) => void manageReport(async () => {
+  const guardArchive = useGuardedAction(profile, location.key, assets, libraryView, working);
+  const archiveReport = (asset: AssetSummary) => void guardArchive(archiveConfirmation(t, asset), () => manageReport(async () => {
     const updated = await reportingApi.setReportArchived({ profile_name: profile, asset_id: asset.id }, asset.draft_revision, !asset.archived);
     if (alive.current) setAssets((assets) => assets.map((entry) => entry.id === asset.id ? updated.summary : entry));
-  });
+  }));
   const deleteReport = () => {
     if (!deleteTarget || !deleteConfirmed) return;
     const asset = deleteTarget;

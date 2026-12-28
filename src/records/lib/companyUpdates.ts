@@ -1,6 +1,6 @@
 import type { CompanySource } from "./companies.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
-import type { OwnerMovePreview } from "./ownerMoves.ts";
+import { moveReviewStatus, type OwnerMovePreview } from "./ownerMoves.ts";
 
 export const CheckOutcome = { Changed: 1, Terminated: 2, NotFound: 3, Unavailable: 4 } as const;
 export const ApplyOutcome = { Applied: 1, Stale: 2, NotFound: 3, Unavailable: 4, Rejected: 5, Kept: 6 } as const;
@@ -35,9 +35,8 @@ type CompanyImpact = OwnerMovePreview & { id: string };
 export async function prepareCompanyApprovals(rows: readonly CompanyChange[], keepCurrent: boolean, review: {
   current: () => boolean;
   profiles: (rowId: string) => Promise<string[]>;
-  confirmProfiles: (profiles: string[]) => Promise<boolean>;
   preview: (proposal: string, profiles: string[]) => Promise<OwnerMovePreview>;
-  confirmImpacts: (previews: CompanyImpact[]) => Promise<boolean>;
+  confirm: (profiles: string[], previews: CompanyImpact[], status: ReturnType<typeof moveReviewStatus>) => Promise<boolean>;
 }): Promise<CompanyApproval[] | null> {
   if (!review.current() || !rows.length || !rows.every(canApprove)) return null;
   const approvals = await Promise.all(rows.map(async row => ({
@@ -45,7 +44,6 @@ export async function prepareCompanyApprovals(rows: readonly CompanyChange[], ke
     expected_affected_profiles: keepCurrent ? [] : await review.profiles(row.rowId),
   })));
   const profiles = [...new Set(approvals.flatMap(a => a.expected_affected_profiles))];
-  if (!review.current() || (profiles.length && !await review.confirmProfiles(profiles))) return null;
   const previews: CompanyImpact[] = [];
   for (const [index, row] of rows.entries()) {
     if (keepCurrent || !row.requiresImpactReview) continue;
@@ -55,7 +53,8 @@ export async function prepareCompanyApprovals(rows: readonly CompanyChange[], ke
     previews.push({ ...preview, id: row.rowId });
     approval.preview_token = preview.preview_token;
   }
-  if (!review.current() || (previews.length && !await review.confirmImpacts(previews))) return null;
+  const status = moveReviewStatus(previews);
+  if (!review.current() || !await review.confirm(profiles, previews, status) || status.blocked) return null;
   return review.current() ? approvals : null;
 }
 
