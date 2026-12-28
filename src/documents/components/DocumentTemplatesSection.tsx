@@ -402,7 +402,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setColumnTypeMeta(typeMeta);
       setColumnTypeGroups(typeGroups);
       setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
-      setPostingTables(details.tables ?? []);
+      setPostingTables((details.tables ?? []).map((candidate) => ({ ...candidate, columns: candidate.columns ?? [] })));
       setLinkedTables((details.tables ?? []).map((candidate: any) => ({
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
