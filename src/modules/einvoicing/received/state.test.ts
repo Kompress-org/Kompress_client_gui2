@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadSource } from "../../../shared/test/loadSource.ts";
+import type { SourceReview } from "../../connect_tables/review/useSourceReviews";
+import type { SourceState } from "../../connect_tables/review/sourceState";
+import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
+
+const { importRoute, isOverdue, labels, pdfAccess, rowState, takenOf, waitsForApproval } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
+const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
+
+const connection = (name: string): SourceReview["connection"] => ({
+  profile: "2026", name, revision: 1, source: { id: 2, name: "received_invoices", global: true }, conditions: [], groups: [], year_dates: [],
+});
+const review = (name: string, state?: SourceState | { kind: "unavailable" }): SourceReview =>
+  ({ connection: connection(name), states: new Map(state ? [["98767", state]] : []) });
+const rejection = { kind: { RejectedDocument: {} } };
+
+test("a row shows one state and a more pressing one comes first", () => {
+  const approved = receipt({ provider_approval: 2 });
+  const state = (item = approved, taken?: SourceState | { kind: "unavailable" }) => rowState(item, takenOf(item, taken ? [review("Purchases", taken)] : []));
+  assert.deepEqual(state(receipt({ not_fetched: true, provider_approval: 3 })), { kind: "problem" });
+  assert.deepEqual(state(receipt({ settled: false })), { kind: "problem" });
+  assert.deepEqual(state(receipt({ import_error: "No table", record_id: null })), { kind: "problem" });
+  assert.deepEqual(state(receipt({ provider_approval: 3 }), { kind: "waiting" }), { kind: "rejected" });
+  assert.deepEqual(state(receipt({ provider_approval: 1, warnings: [rejection] })), { kind: "rejected" });
+  assert.deepEqual(state(receipt(), { kind: "done", records: [] }), { kind: "approve" });
+  assert.deepEqual(state(approved, { kind: "waiting" }), { kind: "import" });
+  assert.deepEqual(state(approved, { kind: "partial", part: 2, total: 4, records: [] }), { kind: "partial", part: 2, total: 4 });
+  assert.deepEqual(state(approved, { kind: "done", records: [] }), { kind: "imported", year: "" });
+  assert.deepEqual(state(approved, { kind: "takenBy", year: "2025" }), { kind: "imported", year: "2025" });
+});
+
+test("without a connection, or when its answer is missing, nothing is claimed about the import", () => {
+  const approved = receipt({ provider_approval: 2 });
+  assert.deepEqual(rowState(approved), { kind: "approved" });
+  assert.deepEqual(rowState(receipt({ provider_approval: 0 })), { kind: "received" });
+  assert.equal(takenOf(approved, [review("Purchases", { kind: "unavailable" }), review("Services")]), undefined);
+  assert.equal(takenOf(receipt({ record_id: null }), [review("Purchases", { kind: "waiting" })]), undefined);
+});
+
+test("the connection the person works with speaks first and another one only when it takes the document", () => {
+  const item = receipt();
+  const done = { kind: "done", records: [] } as const;
+  assert.equal(takenOf(item, [review("Purchases", { kind: "waiting" }), review("Services", done)])!.connection.name, "Purchases");
+  assert.equal(takenOf(item, [review("Purchases"), review("Services", done)])!.connection.name, "Services");
+});
+
+test("only an undecided document that arrived whole waits for approval", () => {
+  assert.ok(waitsForApproval(receipt()));
+  for (const item of [receipt({ provider_approval: 0 }), receipt({ provider_approval: 2 }), receipt({ provider_approval: 3 }),
+    receipt({ not_fetched: true }), receipt({ warnings: [rejection] })]) assert.ok(!waitsForApproval(item));
+});
+
+test("an invoice is overdue from the day after its due date", () => {
+  const item = receipt({ due_date: "2026-12-28" });
+  assert.ok(!isOverdue(item, "2026-12-28"));
+  assert.ok(isOverdue(item, "2026-12-29"));
+  assert.ok(isOverdue({ ...item, kind: 3 }, "2027-01-01"));
+  assert.ok(!isOverdue(receipt({ due_date: "" }), "2027-01-01"));
+  assert.ok(!isOverdue({ ...item, kind: 2 }, "2027-01-01"), "a credit note is not paid");
+  assert.ok(!isOverdue({ ...item, provider_approval: 3 }, "2027-01-01"), "a rejected invoice is not paid");
+});
+
+test("labels put the changed IBAN first, join the same ones and leave the rejection to the state", () => {
+  const item = receipt({ warnings: [providerWarning(2), similarWarning, similarWarning, rejection, providerWarning(0), providerWarning(3), providerWarning(1)] });
+  assert.deepEqual(labels(item).map(({ label, warnings }) => [label, warnings.length]),
+    [["iban", 1], ["sender", 1], ["similar", 2], ["supplier", 1], ["other", 1]]);
+  assert.deepEqual(labels(receipt({ warnings: [rejection] })), []);
+});
+
+test("a saved PDF opens without the postman and one that is gone is not asked for", () => {
+  const able = { ...emptyChannel("global"), capabilities: [ProviderCapability.Pdf] };
+  const pdf = (state: 1 | 2 | 3) => receipt({ copies: [{ kind: 1, state }] });
+  assert.equal(pdfAccess(pdf(1)), "saved");
+  assert.equal(pdfAccess(pdf(2)), "ask");
+  assert.equal(pdfAccess(pdf(3), able), "none");
+  assert.equal(pdfAccess(receipt({ copies: [] }), able), "ask");
+  assert.equal(pdfAccess(receipt({ copies: [{ kind: 2, state: 1 }] })), "none");
+  assert.equal(pdfAccess(receipt({ not_fetched: true }), able), "none");
+});
+
+test("the import page gets the postman and the document whatever the postman is called", () => {
+  const [path, query] = importRoute({ channel: "Môj & iný?", id: "7" }).split("?");
+  assert.equal(path, "/einvoicing/import");
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { channel: "Môj & iný?", id: "7" });
+});

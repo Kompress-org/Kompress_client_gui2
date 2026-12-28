@@ -1,0 +1,105 @@
+import type { Connection } from "@/modules/connect_tables/api";
+import type { SourceState } from "@/modules/connect_tables/review/sourceState";
+import type { SourceReview } from "@/modules/connect_tables/review/useSourceReviews";
+import { Code } from "@/shared/record-warnings/RecordWarnings";
+import { CopyKind, CopyState, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
+import { ProviderApproval, ProviderCapability } from "../postman/model";
+
+/** What a person has to know about a received document. Only the first that applies is shown. */
+export type RowState =
+  | { kind: "problem" }
+  | { kind: "rejected" }
+  | { kind: "approve" }
+  | { kind: "import" }
+  | { kind: "partial"; part: number; total: number }
+  | { kind: "imported"; year: string }
+  /** Nothing waits for the person here, or no connection takes the document into the person's own tables. */
+  | { kind: "approved" }
+  | { kind: "received" };
+
+/** How far the document is in the person's own tables. */
+export type Taken = { connection: Connection; state: SourceState };
+
+export const rowKey = ({ channel, id }: { channel: string; id: string }) => JSON.stringify([channel, id]);
+
+/** Not fetched, not finished or refused by the received tables. As the server's `INBOX_VIEW_PROBLEM`. */
+export function hasProblem(item: ReceivedDocument) {
+  return item.not_fetched || !item.settled || !!item.import_error;
+}
+
+export function isRejected(item: ReceivedDocument) {
+  return item.provider_approval === ProviderApproval.Rejected || item.warnings.some(warning => warning.kind?.RejectedDocument);
+}
+
+export function waitsForApproval(item: ReceivedDocument) {
+  return !item.not_fetched && item.provider_approval === ProviderApproval.Pending && !isRejected(item);
+}
+
+export function offersAnswers(item: ReceivedDocument, channel?: Channel) {
+  return !!item.answer_summary && !!channel?.capabilities?.includes(ProviderCapability.InvoiceAnswers);
+}
+
+/** `reviews` starts with the connection the person works with. Missing when none of them takes the document. */
+export function takenOf(item: ReceivedDocument, reviews: SourceReview[]): Taken | undefined {
+  for (const { connection, states } of reviews) {
+    const state = item.record_id ? states.get(item.record_id) : undefined;
+    if (state && state.kind !== "unavailable") return { connection, state };
+  }
+  return undefined;
+}
+
+export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
+  if (hasProblem(item)) return { kind: "problem" };
+  if (isRejected(item)) return { kind: "rejected" };
+  if (waitsForApproval(item)) return { kind: "approve" };
+  switch (taken?.state.kind) {
+    case "waiting": return { kind: "import" };
+    case "partial": return { kind: "partial", part: taken.state.part, total: taken.state.total };
+    case "done": return { kind: "imported", year: "" };
+    case "takenBy": return { kind: "imported", year: taken.state.year };
+    case undefined: return { kind: item.provider_approval === ProviderApproval.Approved ? "approved" : "received" };
+  }
+}
+
+/** A credit note and a rejected invoice are not to be paid. Whether the others are paid is not known here. */
+export function isOverdue(item: ReceivedDocument, today: string) {
+  return !!item.due_date && item.due_date < today && item.kind !== ReceivedKind.CreditNote && !isRejected(item);
+}
+
+export const Label = { IbanChanged: "iban", SenderDiffers: "sender", Similar: "similar", NewSupplier: "supplier", Other: "other" } as const;
+export type Label = typeof Label[keyof typeof Label];
+
+/** The short labels of a row, the most serious first, each with the warnings that explain it. */
+export function labels(item: ReceivedDocument) {
+  const found = new Map<Label, ReceivedDocument["warnings"]>(Object.values(Label).map(label => [label, []]));
+  for (const warning of item.warnings) {
+    const code = warning.kind?.ProviderWarning?.code;
+    if (code === Code.IbanChanged) found.get(Label.IbanChanged)!.push(warning);
+    else if (code === Code.SenderMismatch) found.get(Label.SenderDiffers)!.push(warning);
+    else if (code === Code.NewSupplier) found.get(Label.NewSupplier)!.push(warning);
+    else if (warning.kind?.SimilarDocument) found.get(Label.Similar)!.push(warning);
+    // A rejection is already the state of the row.
+    else if (!warning.kind?.RejectedDocument) found.get(Label.Other)!.push(warning);
+  }
+  return [...found].filter(([, warnings]) => warnings.length).map(([label, warnings]) => ({ label, warnings }));
+}
+
+export const PdfAccess = { Saved: "saved", Ask: "ask", None: "none" } as const;
+export type PdfAccess = typeof PdfAccess[keyof typeof PdfAccess];
+
+/** A saved PDF opens without the postman. Otherwise it is asked, as long as it may have one. */
+export function pdfAccess(item: ReceivedDocument, channel?: Channel): PdfAccess {
+  if (item.not_fetched) return PdfAccess.None;
+  const copy = item.copies.find(({ kind }) => kind === CopyKind.Pdf)?.state;
+  if (copy === CopyState.Saved) return PdfAccess.Saved;
+  if (copy === CopyState.Unavailable) return PdfAccess.None;
+  return copy === CopyState.Waiting || channel?.capabilities?.includes(ProviderCapability.Pdf) ? PdfAccess.Ask : PdfAccess.None;
+}
+
+/** How a received document can be looked at. */
+export const Page = { Pdf: "pdf", Readable: "readable", Xml: "xml" } as const;
+export type Page = typeof Page[keyof typeof Page];
+
+export function importRoute({ channel, id }: { channel: string; id: string }) {
+  return `/einvoicing/import?${new URLSearchParams({ channel, id })}`;
+}

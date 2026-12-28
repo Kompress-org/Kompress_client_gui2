@@ -8,13 +8,20 @@ import { sourceState, type SourceState } from "./sourceState";
 import { useConnections } from "./useConnections";
 
 export function useReviewConnections(sourceProfile: string, table: string, active: boolean) {
+  return useReviewSetup(sourceProfile, table, active).connections;
+}
+
+/** `pending` until it is known whether the selected year takes these records at all. */
+export function useReviewSetup(sourceProfile: string, table: string, active: boolean) {
   const year = useWorkspace(state => state.selectedProfile);
   const tree = useModuleTree(year);
   const enabled = tree && enabledModulesInTree(tree, year).includes("connect_tables");
   const global = sourceProfile === workspaceSharedProfile(tree);
-  const { connections } = useConnections(active && enabled && (global || sourceProfile === year) ? year : "");
-  return useMemo(() => connections?.filter(({ source }) => source.global === global && source.name === table) ?? [],
+  const wanted = active && enabled && (global || sourceProfile === year);
+  const { connections, error } = useConnections(wanted ? year : "");
+  const matching = useMemo(() => connections?.filter(({ source }) => source.global === global && source.name === table) ?? [],
     [connections, global, table]);
+  return { connections: matching, pending: active && (!tree || !!wanted && !connections && !error) };
 }
 
 type States = Map<string, SourceState | { kind: "unavailable" }>;
@@ -43,7 +50,10 @@ async function loadStates(connection: Connection, ids: string[]): Promise<Source
 }
 
 export function useSourceReviews(sourceProfile: string, table: string, ids: string[]) {
-  const connections = useReviewConnections(sourceProfile, table, ids.length > 0);
+  return useReviewStates(useReviewConnections(sourceProfile, table, ids.length > 0), ids);
+}
+
+export function useReviewStates(connections: Connection[], ids: string[]) {
   const [result, setResult] = useState<{ connections: Connection[]; ids: string[]; reviews: SourceReview[] }>();
   useEffect(() => {
     if (!connections.length || !ids.length) return;
