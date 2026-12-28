@@ -37,7 +37,7 @@ import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import { catalogReferenceChoices } from "@/modules/pricing/lib/catalogReferences";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
-import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
 import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
@@ -1484,12 +1484,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
                 </Button>
               ))}
             </div>
-            <Button type="button" variant="outline" size="icon" className="ml-auto size-11 shrink-0"
-              aria-label={tr("record-grid-refresh")} title={tr("record-grid-refresh")} aria-busy={loading || saving}
-              disabled={loading || saving || dirtyKeys.size > 0}
-              onClick={() => void loadRows(query, true)}>
-              <RefreshIcon busy={loading || saving} />
-            </Button>
+            <RefreshButton className="ml-auto" loading={loading || saving}
+              disabled={loading || saving || dirtyKeys.size > 0} onRefresh={() => loadRows(query, true)} />
             <Button
               size="sm"
               className="h-11 shrink-0"
@@ -1734,7 +1730,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         <div className="ml-auto flex items-center gap-1.5 max-md:flex-wrap max-md:justify-end">
           {!isPhone && (
             <RefreshButton
-              label={tr("record-grid-refresh")}
               loading={loading || saving}
               disabled={dirtyKeys.size > 0}
               onRefresh={() => loadRows(query, true)}

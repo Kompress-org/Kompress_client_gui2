@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight, FileText, MoreHorizontal, Pencil, Plus, Search, Table2, Trash2 } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/shared/ui/command";
 import { Input } from "@/shared/ui/input";
@@ -97,6 +98,10 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
     if (phoneNav?.editing || (phoneNav?.kind !== "form-read" && phoneNav?.kind !== "form-unsaved")) setJumpOpen(false);
   }, [phoneNav?.editing, phoneNav?.kind]);
   const byId = (id: string) => commands.find((command) => command.id === id);
+  const refresh = byId("refresh");
+  const refreshButton = refresh && <RefreshButton key={refresh.id} loading={busy} title={refresh.keys}
+    blocked={refresh.blocked ? { reason: refresh.blocked, explain: () => onRun(refresh.id) } : undefined}
+    onRefresh={() => onRun(refresh.id)} />;
   // Keeps the field editor focused, so stepping between fields leaves the keyboard up.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
   const navButton = (id: string, label: string, icon: ReactNode, holdFocus = false) => {
@@ -187,14 +192,13 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
                 {navButton("last", tr("record-command-last"), <ChevronsRight className="size-4" />)}
               </div>
             )}
-            <div className="record-phone-actions">
+            <div className="record-phone-actions" data-read={phoneNav.kind === "form-read" || undefined}>
               {phoneNav.kind === "form-read" && (
                 <>
                   {phoneNav.canEdit && phoneActionButton("edit", { icon: <Pencil className="size-4 shrink-0" />, primary: true, grow: true })}
                   {phoneNav.canCreate && phoneActionButton("new", { icon: <Plus className="size-4 shrink-0" />, grow: true })}
-                  {!phoneNav.canEdit && !phoneNav.canCreate && phoneActionButton("refresh", { grow: true })}
+                  {refreshButton}
                   {!phoneNav.canEdit && !phoneNav.canCreate && phoneActionButton("view", { grow: true })}
-                  {(phoneNav.canEdit || phoneNav.canCreate) && phoneActionButton("refresh", { iconOnly: true })}
                   {phoneNav.canDelete && phoneActionButton("delete", { icon: <Trash2 className="size-4 shrink-0" />, iconOnly: true })}
                   {moreButton}
                 </>
@@ -252,7 +256,7 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
             <div className="record-bar-row contents">
             {!compactDesktop && (
               <div className="record-bar-commands contents">
-              {barCommands.map((command) => (
+              {barCommands.map((command) => command.id === "refresh" ? refreshButton : (
                 <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
                   {...blockedProps(command)} onClick={() => onRun(command.id)}>
                   {command.icon}

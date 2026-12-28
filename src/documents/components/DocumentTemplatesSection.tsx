@@ -658,7 +658,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-use-published-heading")}<Hint id="invoice-use-published-description" /></h3>
               <Badge variant="secondary">{templateCatalogue.length}</Badge>
-              <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={busy || !profile} onRefresh={loadInvoiceCatalogue} />
+              <RefreshButton className="ml-auto" loading={templateCatalogueLoading} disabled={busy || !profile} onRefresh={loadInvoiceCatalogue} />
             </div>
             {enabledTemplates.map((template) => template.lostFields && <FeedbackAlert key={template.templateName} tone="warning">
               {tr("text-template-lost-column", { name: template.templateName, fields: template.lostFields.join(", ").replaceAll("[]", "") })}

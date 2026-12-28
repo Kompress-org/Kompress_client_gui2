@@ -72,7 +72,7 @@ function InvoiceTablesCard({ profile, channels, preset, installation }: Omit<Pro
       </FeedbackAlert>}
       {!admin && state?.kind !== "ready" && <p>{tr("postman-tables-admin")}</p>}
       {admin && error && <ErrorAlert>{error}
-        <RefreshButton label={tr("common-refresh")} loading={false} disabled={installation.busy}
+        <RefreshButton disabled={installation.busy}
           onRefresh={() => setRevision(value => value + 1)} />
       </ErrorAlert>}
       {admin && !error && state?.kind === "missing" && <Button size="sm" className="self-start"

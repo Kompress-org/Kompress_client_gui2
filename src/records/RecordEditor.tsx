@@ -3833,6 +3833,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         onNoticesOpenChange={setNoticesOpen}
         barError={barError}
         pricingNotice={pricingNotice}
+        pricingLoading={pricing.setupLoading || pricing.previewLoading}
         onRefreshPricing={pricing.refresh}
         fxHelp={fxHelp}
         onAcceptLinkedVersion={(linkColumn, id, version) => { void acceptLinkedVersion(linkColumn, id, version); }}

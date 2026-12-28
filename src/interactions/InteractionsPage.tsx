@@ -330,7 +330,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          <RefreshButton label={tr("common-refresh")} loading={busy} disabled={saving}
+          <RefreshButton loading={busy} disabled={saving}
             onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />
           <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || baseline.table !== selectedTable || busy || saving}>
             <Save className="mr-1.5 size-4" />

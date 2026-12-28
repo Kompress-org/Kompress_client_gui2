@@ -294,6 +294,14 @@
     min-width: 0;
   }
 
+  .record-page .record-phone-actions[data-read] {
+    flex-wrap: wrap;
+  }
+
+  .record-page .record-phone-actions[data-read] .record-phone-grow {
+    flex-basis: auto;
+  }
+
   .record-page .record-phone-btn {
     justify-content: center;
     gap: 0.375rem;

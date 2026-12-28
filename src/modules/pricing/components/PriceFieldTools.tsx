@@ -8,6 +8,7 @@ import { ManualPricePolicy, MissingPricePolicy, PriceOrigin, PricingChoiceKind, 
   type PricingBinding, type PricingDecision, type PricingRecord, type PricingRule, type PricingConversion } from "@/modules/pricing/lib/pricing";
 import { priceColumn, pricingInputKey, type PricingRow } from "@/modules/pricing/lib/pricingState";
 import type { RecordPricingState } from "@/modules/pricing/hooks/useRecordPricing";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -68,7 +69,7 @@ export function PriceFieldTools({ label, pricing, binding, row, baseline, existi
         {preview?.suggested_price && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Suggestion)}>{tr("pricing-use-suggestion")}</Button>}
         {manualAllowed && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable || !amount} onClick={() => pricing.choose(binding, PricingChoiceKind.Manual)}>{tr("pricing-use-entered")}</Button>}
         {manualAllowed && existing && savedAmount && history.length > 0 && <Button type="button" size="sm" variant="outline" className="[@media(pointer:coarse)]:min-h-11" disabled={!actionable} onClick={() => pricing.choose(binding, PricingChoiceKind.Keep)}>{tr("pricing-keep-agreed")}</Button>}
-        <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || pricing.previewLoading} onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
+        <RefreshButton loading={pricing.previewLoading} disabled={disabled || pricing.previewLoading} onRefresh={pricing.refresh} />
       </div>
       {manualAllowed && <Input aria-label={tr("pricing-reason")} placeholder={tr(binding.require_manual_reason ? "pricing-reason-required" : "pricing-reason-optional")}
         disabled={disabled} value={pricing.reasons[binding.id] ?? ""} onChange={(event) => pricing.setReason(binding.id, event.target.value)} />}

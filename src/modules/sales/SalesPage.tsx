@@ -12,6 +12,7 @@ import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { type Setup, DocumentKind, businessSetupIssues, businessSetupWarnings } from "./contracts";
@@ -56,7 +57,7 @@ function SalesScope({ profile }: { profile: string }) {
       {!!setup.configuration_tables.length && <div className="space-y-3 rounded-md border p-4 max-sm:p-3">
         <div className="flex flex-wrap gap-2">
           {setup.configuration_tables.map(name => <Button key={name} variant="outline" className="max-sm:h-auto max-sm:whitespace-normal max-sm:text-left" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}{(name === "sales_rules" || setup.configuration_tables.length === 1) && <Hint id={["sales-setup-help", "sales-business-setup-help"]} />}</Button>)}
-          <Button variant="outline" onClick={() => void load()}>{tr("sales-refresh-setup")}</Button>
+          <RefreshButton onRefresh={load} />
         </div>
       </div>}
     </>}

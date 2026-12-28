@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, RefreshCw } from "lucide-react";
+import { ExternalLink, FileText } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
@@ -7,6 +7,7 @@ import { documentListStatus, filterDocumentsForRecord, type NormalizedRecordDocu
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 
@@ -60,25 +61,14 @@ export function RecordDocumentsPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
       {/* Generated documents list */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {tr("record-inspector-tab-documents")}
         </h3>
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
           {docs.length}
         </Badge>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="ml-auto size-6"
-          disabled={loadingDocs}
-          aria-label={tr("common-refresh")}
-          title={tr("common-refresh")}
-          onClick={() => void loadDocuments()}
-        >
-          <RefreshCw className={`size-3.5 ${loadingDocs ? "animate-spin" : ""}`} />
-        </Button>
+        <RefreshButton className="ml-auto" loading={loadingDocs} disabled={loadingDocs} onRefresh={loadDocuments} />
       </div>
 
       {docsError && (

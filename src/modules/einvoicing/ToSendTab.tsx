@@ -306,7 +306,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         {selected && <PostmanName name={channel} channel={selected} />}
-        <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={prepared.loading || refreshing}
+        <RefreshButton className="ml-auto" loading={prepared.loading || refreshing}
           onRefresh={() => {
             if (selected) forgetAccountProblem(selected);
             return Promise.all([loadPrepared(), loadPrinted(), reloadDeliveries()]);

@@ -28,9 +28,10 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { useInteractionDialog } from "@/shared/layout/ConfirmDialogProvider";
 import { InteractionDialog } from "@/shared/layout/InteractionDialog";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { DialogPortalContainer } from "@/shared/ui/dialog";
 import { useTranslation } from "@/i18n";
-import { Check, ChevronsUpDown, CircleAlert, Eye, EyeOff, LoaderCircle, Pencil, RotateCw, TriangleAlert } from "lucide-react";
+import { Check, ChevronsUpDown, CircleAlert, Eye, EyeOff, LoaderCircle, Pencil, TriangleAlert } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 
@@ -131,7 +132,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   }, [auth.busy, connectionBusy, connectionReady, secondFactor, serverKey]);
 
   // Re-check a reachable server when the window regains focus. Error and picker screens never
-  // refresh on their own, so they cannot change under the user's cursor; they offer Retry instead.
+  // refresh on their own, so they cannot change under the user's cursor.
   useEffect(() => {
     const id = conn.active?.id;
     if (!id || conn.status !== "ready" || conn.busy || conn.identityChange || secondFactor) return;
@@ -435,11 +436,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
             {t("conn-ssh-trust-host-key")}
           </Button>
         )}
-        {recovering && <Button type="button" variant={canTrustIdentity || canTrustSshHostKey ? "outline" : "default"} className={panelAction}
-          disabled={busy || trustBusy} onClick={() => void retryConnection()}>
-          {connectionBusy ? spinner : <RotateCw aria-hidden="true" />}
-          {uiMessage("msg-retry")}
-        </Button>}
+        {recovering && <RefreshButton className={panelAction} loading={connectionBusy} disabled={busy || trustBusy} onRefresh={retryConnection} />}
         {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor || (retryInPlace && conn.busy)} onClick={() => openPicker()}>
           <ChevronsUpDown aria-hidden="true" />
           {identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}

@@ -81,7 +81,7 @@ export function EditorTables({ profile, children }: { profile: string; children:
 
   return <>
     {error && <ErrorAlert>{error}
-      <RefreshButton label={tr("msg-refresh")} loading={false} onRefresh={() => setRetry(retry + 1)} />
+      <RefreshButton onRefresh={() => setRetry(retry + 1)} />
     </ErrorAlert>}
     {!entries && !error && <p role="status">{tr("msg-loading")}</p>}
     {entries && <Tables.Provider value={{ entries, cache, profile, report: setError }}>{children}</Tables.Provider>}

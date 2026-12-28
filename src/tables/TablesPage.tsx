@@ -255,7 +255,7 @@ export default function TablesPage() {
           }
         />
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-          <RefreshButton label={tr("gui-refresh")} loading={firstLoad} disabled={emptyProfiles} onRefresh={() => load(true)} />
+          <RefreshButton loading={firstLoad} disabled={emptyProfiles} onRefresh={() => load(true)} />
         </div>
       </PageHeaderRow>
 

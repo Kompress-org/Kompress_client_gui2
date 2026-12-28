@@ -161,7 +161,6 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
                 <Label htmlFor="invoice-template">{tr("print-invoice-template")}</Label>
                 <RefreshButton
                   className="ml-auto"
-                  label={tr("gui-refresh")}
                   loading={loadingTemplates}
                   disabled={loadingRecord || !profile}
                   onRefresh={() => setReload((n) => n + 1)}

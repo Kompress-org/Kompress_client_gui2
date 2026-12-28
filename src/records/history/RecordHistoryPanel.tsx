@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { filterHistoryHitsForRecord } from "@/documents/lib/recordDocuments";
 import { recordsApi } from "@/records/api";
@@ -12,6 +12,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { RowTimeline } from "./RowTimeline";
@@ -142,18 +143,7 @@ function RecordHistory({
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
           {rows?.length ?? 0}
         </Badge>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="ml-auto size-7"
-          disabled={loading}
-          aria-label={tr("common-refresh")}
-          title={tr("common-refresh")}
-          onClick={() => void loadHistory()}
-        >
-          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-        </Button>
+        <RefreshButton className="ml-auto" loading={loading} disabled={loading} onRefresh={loadHistory} />
       </div>
 
       {error && (

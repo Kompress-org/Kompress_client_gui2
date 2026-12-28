@@ -12,6 +12,7 @@ import { loadCashRounding, paidColumns, roundingData, roundingSelection, sameRou
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -191,9 +192,9 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {needsReload && setup && <p className="text-sm">{tr("cash-rounding-reload-before-save")}</p>}
       {success && <FeedbackAlert tone="success">{tr("cash-rounding-saved")}</FeedbackAlert>}
-      <Button variant="outline" disabled={busy || disabled} onClick={() => void review(
+      <RefreshButton disabled={busy || disabled} onRefresh={() => review(
         dirty ? { ...discard, confirmLabel: tr("cash-rounding-reload") } : null, load,
-      )}>{tr("cash-rounding-reload")}</Button>
+      )} />
     </CardContent>
   </Card>;
 }

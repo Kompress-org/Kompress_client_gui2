@@ -102,9 +102,9 @@ describe("security policy and account lifecycle", () => {
       window.location.hash = "#/login";
     });
     await $("#login-identifier").waitForDisplayed();
-    await $('#login-connection-form button[type="submit"]').waitForEnabled({ timeout: 45000 });
-    await $('#login-connection-form button[type="submit"]').click();
-    await expect($("#login-connection-status")).toHaveText("Server ready");
+    await $('#login-form button[type="submit"]').waitForEnabled({ timeout: 45000 });
+    await browser.execute(() => { window.dispatchEvent(new Event("focus")); });
+    await expect($("#login-server-name")).toHaveText("Security test");
   });
 
   after(async () => {
@@ -147,7 +147,7 @@ describe("security policy and account lifecycle", () => {
     await expect($("#totp-password")).toHaveValue("draft-password");
     await $("a=Manage signed-in devices").click();
     await expect($("#totp-password")).not.toBeDisplayed();
-    await $("button=Refresh devices").waitForDisplayed();
+    await $('[role="group"][aria-label="Signed-in devices"]').$("button=Refresh").waitForDisplayed();
     await expect($('[data-testid="server-security-policy"] [data-testid="policy-idle"]')).not.toBeDisplayed();
     await expect($('[data-testid="server-security-policy"] [data-testid="policy-password"]')).not.toBeDisplayed();
   });

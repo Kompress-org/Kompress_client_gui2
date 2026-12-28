@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
@@ -18,7 +19,7 @@ import { OpenYearButton, YearNote } from "./YearNote";
 export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: () => void }) {
   const { connections, hasConnections, error, retry } = useConnections(profile);
   const [params, setParams] = useSearchParams();
-  if (error) return <ErrorAlert>{error}<Button size="sm" onClick={retry}>{tr("common-retry")}</Button></ErrorAlert>;
+  if (error) return <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>;
   if (!connections) return <LoadingStatus label={tr("common-loading")} />;
   if (!connections.length) return <FeedbackAlert>{tr(hasConnections ? "connect-review-none-waiting" : "connect-review-no-connections")}
     <Button size="sm" variant="outline" onClick={onSetup}>{tr("connect-setup-tab")}</Button>
@@ -89,7 +90,7 @@ function Documents({ profile, connection, source }: { profile: string; connectio
           <Switch checked={all} onCheckedChange={showAll} />
           {tr("connect-review-all")}
         </label>
-        <Button variant="outline" size="sm" disabled={refreshing} onClick={refresh}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : undefined} />{tr("gui-refresh")}</Button>
+        <RefreshButton loading={refreshing} disabled={refreshing} onRefresh={refresh} />
       </div>
       {error ? <ErrorAlert>{error}</ErrorAlert> : !page ? <LoadingStatus label={tr("common-loading")} />
         : !page.sources.length ? <FeedbackAlert>{tr(all ? "connect-review-empty" : "connect-review-none-waiting")}</FeedbackAlert>
