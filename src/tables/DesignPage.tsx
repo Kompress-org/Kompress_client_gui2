@@ -51,6 +51,7 @@ import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
 import { initialPhysicalEntries, nonnegativeLedgerColumns, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/tables/lib/physicalDefinition";
 
 import { expandedRemovalIds } from "@/tables/lib/columnRemoval";
+import { editableOptionNames } from "@/tables/lib/optionNames";
 import type { BlueprintCreatedTable, BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
 import { uiText } from "@/shared/utils/uiText";
@@ -617,7 +618,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
         const structureColumn = (structure?.columns ?? []).find((candidate: any) => candidate.name === col.name);
-        const optionValueAliases: any[] = b.option_value_aliases ?? b.optionValueAliases ?? [];
         const childReference: ChildReferenceDefinition | undefined = col.child_reference ?? undefined;
         return {
           column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
@@ -648,10 +648,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           selected_for_removal: false,
           hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
           row_display: rowDisplayColumnNames.has(col.name),
-          option_value_aliases: optionValueAliases.map((option: any) => ({
-            value: String(option.value),
-            alias: String(option.alias),
-          })),
+          option_value_aliases: editableOptionNames(b),
         };
       });
       if (canManageTables && cols.some((col) => col.quantity_ledger)) {
