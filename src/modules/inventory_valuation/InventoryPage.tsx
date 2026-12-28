@@ -95,7 +95,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const positionSequence = useRef(0);
   const [workspace, setWorkspace] = useState<InventoryWorkspace | null>(null);
   const [poolId, setPoolId] = useState("");
-  const [position, setPosition] = useState<InventoryPosition | null>(null);
+  const [loadedPosition, setLoadedPosition] = useState<{ key: string; value: InventoryPosition } | null>(null);
+  const position = loadedPosition?.value;
   const [preview, setPreview] = useState<InventoryPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -144,12 +145,18 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   }
   async function loadPosition(id: string, revision = "", at = "") {
     const request = ++positionSequence.current;
-    setPosition(null);
+    const asOf = at ? { kind: precision, value: at } : null;
+    const key = JSON.stringify([id, revision, asOf]);
+    setLoadedPosition(previous => previous?.key === key ? previous : null);
     if (!id) return;
     try {
-      const result = await inventoryValuationApi.inventoryPosition(profile, id, revision, at ? { kind: precision, value: at } : null);
-      if (alive.current && request === positionSequence.current) setPosition(result);
-    } catch (error) { if (alive.current && request === positionSequence.current) setError(translateError(error)); }
+      const value = await inventoryValuationApi.inventoryPosition(profile, id, revision, asOf);
+      if (alive.current && request === positionSequence.current) setLoadedPosition({ key, value });
+    } catch (error) {
+      if (!alive.current || request !== positionSequence.current) return;
+      setLoadedPosition(null);
+      setError(translateError(error));
+    }
   }
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; loadSequence.current++; positionSequence.current++; }; }, [profile]);
   useEffect(() => registerUnsavedDiscardHandler(() => {
