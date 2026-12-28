@@ -69,8 +69,6 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
 
   async function run(kind: "rows" | "table" | "profile") {
     if (!profile) return;
-    setError("");
-    setResult("");
     if (kind !== "rows") {
       const confirmed = await confirm({
         title: tr(kind === "table" ? "admin-reindex-whole-table" : "admin-reindex-whole-profile"),
@@ -89,11 +87,13 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
         : kind === "table"
           ? await recordsApi.reindexTable(profile, table)
           : await recordsApi.reindexProfile(profile);
+      setError("");
       setResult(tr("admin-reindex-complete", {
         rows: outcome.row_count,
         tables: outcome.affected_tables,
       }));
     } catch (cause) {
+      setResult("");
       setError(translateError(cause));
     } finally {
       setBusy(null);
@@ -157,11 +157,6 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                   profile={profile} table={table} selected={recordChoices} onApply={setRecordChoices} />
               </>
             )}
-            {error && (
-              <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
-            )}
-            {result && (<FeedbackAlert tone="success">{result}</FeedbackAlert>
-            )}
             <div className="flex flex-wrap gap-2">
               {canRebuildTables && (
                 <Button variant="secondary" disabled={busy !== null || !table} onClick={() => void run("table")}>
@@ -176,6 +171,11 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                 </Button>
               )}
             </div>
+            {error && (
+              <ErrorAlert className={busy ? "invisible" : undefined} descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
+            )}
+            {result && (<FeedbackAlert className={busy ? "invisible" : undefined} tone="success">{result}</FeedbackAlert>
+            )}
           </>
         )}
       </CardContent>
