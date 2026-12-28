@@ -11,7 +11,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { invalidateModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import type { Channel } from "./api";
-import { tablesBlueprint, type SetupPreset, type TableState } from "./presets";
+import { installed, tablesBlueprint, type SetupPreset, type TableState } from "./presets";
 import { planInvoiceTables, type InvoiceSetup } from "./useInvoiceSetup";
 
 type Props = { profile: string; channels: Channel[]; presets: SetupPreset[]; installation: InvoiceSetup };
@@ -27,34 +27,34 @@ function InvoiceTablesCard({ profile, channels, preset, installation }: Omit<Pro
   const heading = useId();
   const admin = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const blueprint = tablesBlueprint(preset, channels);
-  const [state, setState] = useState<TableState>();
-  const [progress, setProgress] = useState("");
+  const [plan, setPlan] = useState<TableState>();
+  // The server plans only for administrators. An invoice channel shows everybody else that the tables are there.
+  const state: TableState | undefined = !admin && installed(preset, channels) ? { kind: "ready" } : plan;
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setState(undefined);
+    setPlan(undefined);
     setError("");
     void planInvoiceTables(profile, blueprint).then(result => {
-      if (active) setState(result.state);
+      if (active) setPlan(result.state);
     }).catch(cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
   }, [profile, blueprint, revision, admin]);
 
   async function apply() {
-    if (installation.busy || !installation.current()) return;
+    if (installation.running || !installation.current()) return;
     setError("");
     try {
-      const result = await installation.prepare(blueprint, setProgress, installation.current);
-      if (!result || !installation.current()) return;
-      if (result.kind === "conflict") return setState(result);
+      const result = await installation.prepare(blueprint, () => {}, installation.same);
+      if (!result) return;
+      if (result.kind === "conflict") return setPlan(result);
       if (result.kind === "applied") toast.success(tr("postman-tables-success"), { duration: 20000 });
       invalidateModuleConfiguration();
     } catch (cause) {
       if (installation.current()) setError(translateError(cause));
-    } finally {
-      if (installation.current()) setProgress("");
+      else if (installation.same()) toast.error(translateError(cause), { duration: 20000 });
     }
   }
 
@@ -65,18 +65,17 @@ function InvoiceTablesCard({ profile, channels, preset, installation }: Omit<Pro
       <p>{slovak ? tr("postman-tables-description") : preset.description}</p>
       <p className="text-muted-foreground">{tr("postman-tables-profile", { profile })}</p>
     </div>
-    {progress || (!state && !error) ? <LoadingStatus label={progress || tr("postman-preparing")} /> : <>
+    {installation.running || (!state && !error) ? <LoadingStatus label={installation.running || tr("postman-preparing")} /> : <>
       {state?.kind === "conflict" && <FeedbackAlert tone="warning">
         <p>{tr("postman-tables-conflict")}</p>
         <ul className="list-disc pl-5">{state.items.map((item, index) => <li key={index}><bdi>{item}</bdi></li>)}</ul>
       </FeedbackAlert>}
       {!admin && state?.kind !== "ready" && <p>{tr("postman-tables-admin")}</p>}
       {admin && error && <ErrorAlert>{error}
-        <RefreshButton disabled={installation.busy}
-          onRefresh={() => setRevision(value => value + 1)} />
+        <RefreshButton onRefresh={() => setRevision(value => value + 1)} />
       </ErrorAlert>}
       {admin && !error && state?.kind === "missing" && <Button size="sm" className="self-start"
-        aria-describedby={heading} disabled={installation.busy} onClick={apply}>{tr("postman-tables-apply")}</Button>}
+        aria-describedby={heading} onClick={apply}>{tr("postman-tables-apply")}</Button>}
       {state?.kind === "ready" && <Button size="sm" variant="secondary" className="self-start"
         aria-describedby={heading} disabled><Check />{tr("postman-tables-ready")}</Button>}
     </>}
