@@ -1613,12 +1613,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const warnings = responseMessage.match(/\. Warnings:\s*(.+)$/s)?.[1]?.trim() ?? "";
         const success = { source: profile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
         setCopySuccess(success);
-        setCopyDestination("");
-        setCopyNewTarget("");
-        setCopySelectedTables([]);
-        setCopyTargetTables([]);
-        setCopyTargetLoading(false);
-        setCopyError("");
         void refreshProfiles().catch(() => undefined);
       } else {
         setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
@@ -3329,7 +3323,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       <MessageDialog
         open={!!copySuccess}
         onOpenChange={(open) => {
-          if (!open) setCopySuccess(null);
+          if (open || !copySuccess) return;
+          setCopySuccess(null);
+          if (copySuccess.source !== profile || copySuccess.target !== copyTarget) return;
+          setCopyDestination("");
+          setCopyNewTarget("");
+          setCopySelectedTables([]);
+          setCopyTargetTables([]);
+          setCopyTargetLoading(false);
+          setCopyError("");
         }}
         title={(
           <span className="flex items-center gap-2">
