@@ -16,8 +16,6 @@ import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
 import { recentCompanies, visitedCompanyIds } from "@/records/recentCompanies/recentCompanies";
 import { useWorkspace } from "@/workspace/store";
 
-const NO_COMPANIES: CompanySuggestion[] = [];
-
 export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
     {source === CompanySource.SlovakRpo ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a></>
@@ -44,11 +42,11 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const placeholder = tr("companies-search");
   // The server searches from two characters on. Until then the recent companies are offered.
   const searching = (query?.trim().length ?? 0) >= 2;
-  const [recent, setRecent] = useState(NO_COMPANIES);
-  const offered = searching ? NO_COMPANIES : recent;
-  // Changes when a company is created or opened in another tab, which also makes an earlier search outdated.
-  const visited = useWorkspace((state) => visitedCompanyIds(state.recentRecords, profile, state.selectedProfile).join(" "));
-  const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
+  const [recent, setRecent] = useState<CompanySuggestion[]>([]);
+  const [found, setFound] = useState<CompanySuggestion[]>([]);
+  // The chosen company with the details its register has now, to be looked at and chosen again.
+  const [changed, setChanged] = useState<CompanySuggestion>();
+  const suggestions = changed ? [changed] : searching ? found : rankCompanySuggestions(recent, query ?? "");
   const [highlighted, setHighlighted] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -64,13 +62,14 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const listId = useId();
 
   useEffect(() => {
-    if (blocked) return;
+    if (blocked || searching) return;
     let cancelled = false;
-    void recentCompanies(profile, directory, visited.split(" ").filter(Boolean))
-      .catch(() => NO_COMPANIES)
+    const { recentRecords, selectedProfile } = useWorkspace.getState();
+    void recentCompanies(profile, directory, visitedCompanyIds(recentRecords, profile, selectedProfile))
+      .catch(() => [])
       .then((companies) => { if (!cancelled) setRecent(companies); });
     return () => { cancelled = true; };
-  }, [profile, directory, visited, blocked]);
+  }, [profile, directory, blocked, searching]);
 
   useLayoutEffect(() => {
     const request = ++sequence.current;
@@ -78,8 +77,9 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     setBusy(false);
     setMessage("");
     setHighlighted(-1);
+    setChanged(undefined);
     if (blocked || !query || !searching) {
-      setSuggestions(blocked ? NO_COMPANIES : rankCompanySuggestions(offered, query ?? ""));
+      setFound([]);
       return;
     }
     setBusy(true);
@@ -90,12 +90,12 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         const response = await recordsApi.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
         const ranked = rankCompanySuggestions(response.suggestions, query);
-        setSuggestions(ranked);
+        setFound(ranked);
         setHighlighted(initialCompanyHighlight(ranked, query));
         if (response.registry_unavailable) setMessage(tr("companies-registry-unavailable"));
       } catch (error) {
         if (request !== sequence.current) return;
-        setSuggestions([]);
+        setFound([]);
         setMessage(translateError(error));
       } finally {
         if (request === sequence.current) setBusy(false);
@@ -104,7 +104,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     const timer = window.setTimeout(search, 300);
     searchNow.current = search;
     return () => { window.clearTimeout(timer); searchNow.current = undefined; sequence.current += 1; };
-  }, [profile, directory, query, blocked, offered, visited]);
+  }, [profile, directory, query, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
@@ -118,13 +118,14 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       const result = await recordsApi.selectCompany(profile, company);
       if (request !== sequence.current) return;
       if (result.preview_changed) {
-        setSuggestions([{ key: company.key, details: result.details }]);
+        setChanged({ key: company.key, details: result.details });
         setHighlighted(0);
         setMessage(tr("companies-details-changed"));
         setOpen(true);
       } else {
         selectRef.current(result);
-        setSuggestions(recent);
+        setFound([]);
+        setChanged(undefined);
         setHighlighted(-1);
         setMessage("");
         setOpen(false);

@@ -16,7 +16,7 @@ const DIRECTORY_OF: Record<CompanySource, CompanyDirectory> = {
 /** The companies opened or created on this computer, the last one first. A shared company is remembered under the year it was opened from. */
 export function visitedCompanyIds(records: readonly ExactRecordTarget[], owner: string, workspace: string): string[] {
   return [...new Set(records
-    .filter((record) => isCompanyTable(record.table) && (record.profile === owner || record.profile === workspace))
+    .filter((record) => isCompanyTable(record.table) && (record.profile === owner || (owner === "global" && record.profile === workspace)))
     .map((record) => record.id))];
 }
 
@@ -24,9 +24,11 @@ export function visitedCompanyIds(records: readonly ExactRecordTarget[], owner: 
 function savedCompany(id: string, data: Record<string, unknown>): CompanySuggestion | undefined {
   const text = (column: string) => String(data[column] ?? "");
   const source = Object.values(CompanySource).find((value) => value === Number(text("source") || CompanySource.Manual));
-  if (!source || !text("name")) return undefined;
+  const key = source === CompanySource.Manual ? id : text("source_id");
+  // Without its register, for example under renamed columns, a company cannot be chosen.
+  if (!source || !key || !("source" in data) || !text("name")) return undefined;
   return {
-    key: { source, id: source === CompanySource.Manual ? id : text("source_id") },
+    key: { source, id: key },
     details: {
       name: text("name"),
       registration_number: text("registration_number"),

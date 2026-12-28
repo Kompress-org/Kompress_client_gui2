@@ -56,4 +56,11 @@ test("counts visits to a shared company from the open year, but not from another
   const visit = (profile: string, id: string, table = "company_directory") => ({ profile, table, id });
   const records = [visit("rok_2026", "5"), visit("global", "4"), visit("rok_2025", "3"), visit("rok_2026", "2", "adresar"), visit("global", "5")];
   assert.deepEqual(visitedCompanyIds(records, "global", "rok_2026"), ["5", "4"]);
+  assert.deepEqual(visitedCompanyIds(records, "rok_2025", "rok_2026"), ["3"]);
+});
+
+test("leaves out a company whose register is not known", async () => {
+  const { source, ...renamed } = row("Renamed column", CompanySource.SlovakRpo, "405239");
+  newest = [["3", { ...renamed, Register: source }], ["2", row("Without a number", CompanySource.CzechAres)], ["1", row("By hand", CompanySource.Manual)]];
+  assert.deepEqual(await names([]), ["By hand"]);
 });
