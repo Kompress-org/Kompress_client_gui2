@@ -116,7 +116,7 @@ test("what iPoštár does not have any more is decided with us and says so", () 
   assert.deepEqual([approve.silence, approve.canTell, approve.request.notifySupplier, approve.request.approvalNote], [Silence.Gone, false, false, "New account verified: SK3112000000198742637541"]);
   const reject = prepareRejection(receipt(), gone, null, { tell: true, subject: Reason.Price, text: "" });
   assert.deepEqual([reject.silence, reject.request], [Silence.Gone, { answer: { status: Status.Rejected, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "Incorrect price." }]);
-  assert.equal(silenceText(Silence.Gone, true, { side: "supplier", kind: "invoice" }), tr("answer-gone"));
+  assert.equal(silenceText(Silence.Gone, true, { side: "supplier", kind: "invoice" }), tr("answer-gone", { kind: "invoice" }));
   const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: { approval: 3, decided_at: "", decided_by: "Anna", note: "" } });
   const history = renderToStaticMarkup(createElement(History, { view: { ...gone, history: [kept] } }));
   assert.ok(history.includes(tr("answer-kept-here")) && !history.includes(tr("postman-answer-missing")));
@@ -317,6 +317,16 @@ test("in Hungarian a bank account is never called only “számla”, which is a
   const say = reader("hu");
   for (const key of ["answer-iban-changed", "answer-iban-verified", "answer-missing-verified", "answer-iban-note", "answer-iban-not-ours", "answer-iban-list", "answer-iban-help", "answer-iban-seen", "answer-iban-unknown",
     "received-import-approve-verified", "received-import-not-compared", "received-import-compare-failed"]) for (const kind of ["invoice", "credit"]) assert.match(say(key, kind), /bankszámlá|bankszámla/i, key);
+});
+
+test("the page says in every language that iPoštár lost the invoice or that the key may not see it", () => {
+  for (const [locale, both, kept] of [["sk", /už nemá alebo (ju|ho) tento kľúč nesmie vidieť\./, "Rozhodnutie zostane uložené u vás."], ["cs", /už nemá nebo (ji|ho) tento klíč nesmí vidět\./, "Rozhodnutí zůstane uložené u vás."],
+    ["en", /no longer has this (invoice|credit note) or this key is not allowed to see it\./, "The decision stays saved with you."], ["hu", /már nincs meg ez a (jóváíró )?számla, vagy ez a kulcs nem láthatja\./, "A döntés Önnél marad elmentve."]] as const) {
+    const say = reader(locale);
+    for (const kind of ["invoice", "credit"]) assert.ok(both.test(say("answer-gone", kind)) && say("answer-gone", kind).endsWith(kept), locale);
+    // The message that did not go out gives the same reason.
+    assert.match(readFileSync(new URL(`../postman/locales/${locale}.ftl`, import.meta.url), "utf8").match(/^postman-answer-missing = (.*)$/m)![1], both);
+  }
 });
 
 test("a credit note is not spoken of as an invoice", () => {

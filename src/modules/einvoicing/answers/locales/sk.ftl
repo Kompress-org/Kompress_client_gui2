@@ -17,7 +17,10 @@ answer-nothing-left = { $side ->
     [customer] K tomuto dokladu už odberateľovi nemožno nič oznámiť.
    *[supplier] K tomuto dokladu už dodávateľovi nemožno nič oznámiť.
     }
-answer-gone = iPoštár tento doklad už nemá alebo ho váš kľúč nevidí, preto sa rozhodnutie uloží iba v programe Kompress.
+answer-gone = { $kind ->
+    [credit] iPoštár tento dobropis už nemá alebo ho tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
+   *[invoice] iPoštár túto faktúru už nemá alebo ju tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
+    }
 answer-kept-here = Uložené iba v programe Kompress
 
 answer-approve-title = { $kind ->

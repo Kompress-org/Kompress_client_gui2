@@ -17,7 +17,10 @@ answer-nothing-left = { $side ->
     [customer] Erről a bizonylatról már nem lehet mit közölni a vevővel.
    *[supplier] Erről a bizonylatról már nem lehet mit közölni a szállítóval.
     }
-answer-gone = Az iPoštárnál már nincs meg ez a bizonylat, vagy az Ön kulcsa nem látja, ezért a döntés csak a Kompress programban marad meg.
+answer-gone = { $kind ->
+    [credit] Az iPoštárnál már nincs meg ez a jóváíró számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
+   *[invoice] Az iPoštárnál már nincs meg ez a számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
+    }
 answer-kept-here = Csak a Kompress programban mentve
 
 answer-approve-title = { $kind ->

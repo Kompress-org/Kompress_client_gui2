@@ -17,7 +17,10 @@ answer-nothing-left = { $side ->
     [customer] There is nothing more to tell the customer about this document.
    *[supplier] There is nothing more to tell the supplier about this document.
     }
-answer-gone = iPoštár no longer has this document or your key may not see it, so the decision is kept only in Kompress.
+answer-gone = { $kind ->
+    [credit] iPoštár no longer has this credit note or this key is not allowed to see it. The decision stays saved with you.
+   *[invoice] iPoštár no longer has this invoice or this key is not allowed to see it. The decision stays saved with you.
+    }
 answer-kept-here = Kept only in Kompress
 
 answer-approve-title = { $kind ->

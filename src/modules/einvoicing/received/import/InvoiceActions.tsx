@@ -47,7 +47,7 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
         onClick={() => { setSaid(undefined); setAct(offer); }}>{labels[offer]}</Button>)}
       <SaveFiles profile={profile} item={item} />
     </div>
-    {answers.view && isGone(answers.view) && <p className="text-sm">{tr("answer-gone")}</p>}
+    {answers.view && isGone(answers.view) && <p className="text-sm">{tr("answer-gone", words)}</p>}
     {said && <FeedbackAlert tone={said.tone}>{said.text}</FeedbackAlert>}
     <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={asksResponse} record={find} />
     {Dialog && <Dialog key={act} {...{ profile, item, answers, facts }} done={text => { setSaid({ text, tone: "success" }); setAct(undefined); }} onClose={() => setAct(undefined)} />}
