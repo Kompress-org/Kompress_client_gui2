@@ -1,3 +1,4 @@
+import { getLanguage } from "@/i18n";
 import type { Money } from "@/shared/utils/money";
 import { ublNamespaces } from "../../attachments";
 
@@ -74,11 +75,17 @@ const dated = (label: string, from: string, to = ""): Dated[] => from || to ? [{
 const period = (node: XmlNode | undefined, label: string) =>
   dated(label, text(part(node, "InvoicePeriod"), "StartDate"), text(part(node, "InvoicePeriod"), "EndDate"));
 
+/** The document names a country by its code only. */
+function country(code: string) {
+  try { return new Intl.DisplayNames([getLanguage()], { type: "region" }).of(code) ?? code; }
+  catch { return code; }
+}
+
 function address(node: XmlNode | undefined): string[] {
   return [
     text(node, "StreetName"), text(node, "AdditionalStreetName"), text(part(node, "AddressLine"), "Line"),
     [text(node, "PostalZone"), text(node, "CityName")].filter(Boolean).join(" "),
-    text(node, "CountrySubentity"), text(part(node, "Country"), "IdentificationCode"),
+    text(node, "CountrySubentity"), country(text(part(node, "Country"), "IdentificationCode")),
   ].filter(Boolean);
 }
 
