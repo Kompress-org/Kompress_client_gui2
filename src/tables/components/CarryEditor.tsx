@@ -78,7 +78,6 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   const [dropField, setDropField] = useState("");
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
-  const refreshedSource = useRef<FormStateShape | null>(null);
   const dirty = carry !== null && carryRulesFingerprint(working) !== carryRulesFingerprint(transfersFor(carry, scope));
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
@@ -134,19 +133,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     return () => { cancelled = true; };
   }, [carry]);
 
-  async function loadTargetTable(name: string) {
-    const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, name);
-    if (!remembered) return (await loadCarryForm(profile, name, auth.timezone)).form;
-    const carry = await tablesApi.getCarryRules(profile, name);
-    remembered.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
-    return remembered;
-  }
-
   useEffect(() => {
-    if (source && source === refreshedSource.current) {
-      refreshedSource.current = null;
-      return;
-    }
     const request = ++targetRequest.current;
     setTarget(null);
     setTargetField("");
@@ -156,9 +143,15 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     if (!source || !destination) return;
     setError("");
     if (destination.destination.kind === "this") { setTarget(cloneCarryForm(source)); return; }
-    void loadTargetTable(destination.table).then((next) => {
+    void (async () => {
+      const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, destination.table);
+      const next = remembered ?? (await loadCarryForm(profile, destination.table, auth.timezone)).form;
+      if (remembered) {
+        const carry = await tablesApi.getCarryRules(profile, destination.table);
+        next.carry = { effective: carry.effective, defaults_changed: carry.defaults_changed };
+      }
       if (targetRequest.current === request) setTarget(next);
-    }).catch((cause) => { if (targetRequest.current === request) setError(translateError(cause)); });
+    })().catch((cause) => { if (targetRequest.current === request) setError(translateError(cause)); });
     return () => { targetRequest.current += 1; };
   }, [source, destinationKey, profile, auth.serverId, auth.userId, auth.timezone, reload]);
 
@@ -256,24 +249,14 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
 
   async function loadSourceRecord() {
     if (!recordId.trim()) return;
-    dragCleanup.current?.();
     const request = ++sourceRequest.current;
     setLoading(true);
     setError("");
     try {
       const { form: next } = await loadCarryForm(profile, viewTable, auth.timezone, recordId.trim());
       if (sourceRequest.current !== request) return;
-      const nextDestination = carryDestinations(next).find((item) => item.key === destinationKey);
-      if (target && source?.id === next.id && nextDestination && nextDestination.table === destination?.table) {
-        // Publish the two forms together so the preview never combines new values with an old target.
-        const nextTarget = nextDestination.destination.kind === "this" ? cloneCarryForm(next) : await loadTargetTable(nextDestination.table);
-        if (sourceRequest.current !== request) return;
-        refreshedSource.current = next;
-        setTarget(nextTarget);
-        clearSelection();
-      }
       setSource(next);
-      if (!nextDestination) setDestinationKey(THIS_DESTINATION);
+      if (!carryDestinations(next).some((item) => item.key === destinationKey)) setDestinationKey(THIS_DESTINATION);
     } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
     finally { if (sourceRequest.current === request) setLoading(false); }
   }
@@ -461,7 +444,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
         </div>
       </div>
       {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
-      {((loading && (!target || source?.id !== recordId.trim())) || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
+      {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <Button variant="outline" disabled={saving} onClick={() => {
           void (async () => {
             if (!dirty || await confirm({
@@ -472,7 +455,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
           })();
         }}>{tr("common-retry")}</Button>
       ) : (
-        <div className="layout-fields grid gap-3" aria-busy={loading} inert={loading}>
+        <div className="layout-fields grid gap-3">
           <section className="min-w-0 rounded-md border" aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-source-heading" className="font-medium">{tr("carry-source")} · {source.tableName}</h3>
