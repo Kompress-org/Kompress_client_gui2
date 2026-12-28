@@ -114,16 +114,15 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
     setHeld(false);
     try {
       // A postman can find a changed bank account only after the invoice arrived. It is asked once more,
-      // and the person reads what is new before anything is written.
-      if (!unchecked(review.warnings)) {
-        const { warnings } = await connectApi.preview({ ...request, recheck_warnings: true });
-        if (hasNew(review.warnings, warnings)) {
-          if (!alive.current) return;
-          setShown({ ...shown, review: { ...review, warnings } });
-          setHeld(true);
-          setSaving(false);
-          return;
-        }
+      // and the person reads what is new before anything is written. If it did not answer the first time,
+      // only what the server has learned since is read.
+      const { warnings } = await connectApi.preview({ ...request, recheck_warnings: !unchecked(review.warnings) });
+      if (hasNew(review.warnings, warnings)) {
+        if (!alive.current) return;
+        setShown({ ...shown, review: { ...review, warnings } });
+        setHeld(true);
+        setSaving(false);
+        return;
       }
       const result = await connectApi.allow(request, review.digest);
       session?.invalidateCounts();
