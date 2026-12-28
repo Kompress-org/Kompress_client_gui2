@@ -24,8 +24,8 @@ const item = {
   total: { amount: "12.50", currency: "EUR" }, issue_date: "2027-01-05", due_date: "2027-01-19", received_at: "2027-01-06T11:00:00Z",
   ibans: ["SK3112000000198742637541"], provider_approval: 1, warnings: [], record_id: "42",
 } as unknown as ReceivedDocument;
-const header = (change: Partial<ReceivedDocument> = {}, account: AccountChange | null = null, view?: Answers) => markup(createElement(InvoiceHeader, {
-  profile: "global", item: { ...item, ...change }, view, facts: { account, details: { vatId: "SK2020123456", contact: [], asksResponse: false } },
+const header = (change: Partial<ReceivedDocument> = {}, account: AccountChange | null = null, view?: Answers, imported = false) => markup(createElement(InvoiceHeader, {
+  profile: "global", item: { ...item, ...change }, imported, view, facts: { account, details: { vatId: "SK2020123456", contact: [], asksResponse: false } },
 }));
 const warning = (code: 1 | 2) => ({ kind: { ProviderWarning: { code, severity: 1 as const, unknown_code: "", message: "" } } });
 
@@ -54,6 +54,14 @@ test("a changed account stands beside the earlier one with what to do about it",
   assert.ok(!header({ warnings: [warning(2)] }).includes(tr("answer-iban-changed")));
   // A rejection is the state of approval here and a warning above Allow.
   assert.ok(!header({ provider_approval: 3, warnings: [{ kind: { RejectedDocument: {} } }] }).includes(tr("postman-rejected-short")));
+});
+
+test("an overdue invoice is marked until it is imported", () => {
+  const due = { due_date: "2020-01-05" };
+  const mark = tr("received-overdue", { date: formatTemporal(due.due_date) });
+  assert.ok(header(due).includes(mark));
+  const imported = header(due, null, undefined, true);
+  assert.ok(!imported.includes(mark) && imported.includes(formatTemporal(due.due_date)));
 });
 
 test("the state of approval says who decided once the postman told it", () => {

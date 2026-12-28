@@ -14,8 +14,8 @@ import { ProviderApproval } from "../../postman/model";
 import { SaveFiles } from "./SaveFiles";
 
 /** What can be done with the invoice besides the import: the decision, a message to the supplier and its files. */
-export function InvoiceActions({ profile, item, mayAnswer, answers, facts, record, act, setAct }: {
-  profile: string; item: ReceivedDocument; mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; record?: ReactNode;
+export function InvoiceActions({ profile, item, imported, mayAnswer, answers, facts, record, act, setAct }: {
+  profile: string; item: ReceivedDocument; imported: boolean; mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; record?: ReactNode;
   /** The open dialog. The import can open the approval too. */
   act: Act | undefined; setAct: (act?: Act) => void;
 }) {
@@ -41,6 +41,6 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, recor
     </div>
     {said && <FeedbackAlert tone="success">{said}</FeedbackAlert>}
     <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={!!facts.details?.asksResponse} record={find} />
-    {act && <AnswerDialog key={act} {...{ act, profile, item, answers, facts, record }} done={text => { setSaid(text); setAct(undefined); }} onClose={() => setAct(undefined)} />}
+    {act && <AnswerDialog key={act} {...{ act, profile, item, imported, answers, facts, record }} done={text => { setSaid(text); setAct(undefined); }} onClose={() => setAct(undefined)} />}
   </section>;
 }

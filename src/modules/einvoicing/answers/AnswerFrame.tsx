@@ -20,6 +20,8 @@ import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
 
 export type AnswerDialogProps = {
   profile: string; item: ReceivedDocument; answers: AnswersOf; facts: Facts;
+  /** Its payment is followed in the person's own tables from then on. */
+  imported: boolean;
   /** The way to our own record when the document is already in the person's tables. */
   record?: ReactNode;
   /** Everything went well. The text is shown above the list or on the page. */
@@ -66,7 +68,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   copy: string;
   children?: ReactNode;
 }) {
-  const { profile, item, answers, facts, done, onClose } = props;
+  const { profile, item, imported, answers, facts, done, onClose } = props;
   const { view, work, error, current, read, send, record } = answers;
   const { outcome, setOutcome, run, busy } = useConfirm(props, after);
   const side = sideOf(item);
@@ -102,7 +104,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
         <DialogDescription className={help ? undefined : "sr-only"}>{help ?? title}</DialogDescription>
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", { side })}</FeedbackAlert>}
-      <InvoiceFacts profile={profile} item={item} account={facts.account}>
+      <InvoiceFacts profile={profile} item={item} imported={imported} account={facts.account}>
         {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
       </InvoiceFacts>
       {contact ? <Handover outcome={outcome} copy={copy} {...props} /> : <>

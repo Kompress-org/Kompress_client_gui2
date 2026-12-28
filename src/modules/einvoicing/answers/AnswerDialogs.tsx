@@ -18,10 +18,10 @@ export function AnswerDialog({ act, ...props }: AnswerDialogProps & { act: Act }
 }
 
 /** The dialog of one row of the list. It asks the postman by itself while the person already reads and types. */
-export function RowDialog({ profile, item, act, record, update, done, onClose }: {
-  profile: string; item: ReceivedDocument; act: Act; record?: ReactNode; update: (view: Answers) => void; done: (text: string) => void; onClose: () => void;
+export function RowDialog({ profile, item, act, imported, record, update, done, onClose }: {
+  profile: string; item: ReceivedDocument; act: Act; imported: boolean; record?: ReactNode; update: (view: Answers) => void; done: (text: string) => void; onClose: () => void;
 }) {
   const answers = useAnswers(profile, item, update);
   const facts = useInvoiceFacts(profile, item);
-  return <AnswerDialog {...{ act, profile, item, answers, facts, record, done, onClose }} />;
+  return <AnswerDialog {...{ act, profile, item, imported, answers, facts, record, done, onClose }} />;
 }

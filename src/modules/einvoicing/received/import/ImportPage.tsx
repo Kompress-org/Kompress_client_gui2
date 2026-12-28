@@ -26,7 +26,7 @@ import type { ReceivedDocument } from "../../api";
 import { showReceived, useInvoiceScope } from "../../EinvoicingPage";
 import { nextWaiting } from "../inbox";
 import { ownRecord } from "../OwnRecord";
-import { importRoute, isRejected, waitsForApproval } from "../state";
+import { importRoute, isImported, isRejected, waitsForApproval } from "../state";
 import { useApproveToo, type Decision } from "./ApproveToo";
 import { InvoiceActions } from "./InvoiceActions";
 import { InvoiceHeader } from "./InvoiceHeader";
@@ -87,12 +87,14 @@ function InvoiceImport({ profile, target, asked, pdf, choice, back }: { profile:
   const facts = useInvoiceFacts(profile, item);
   const [act, setAct] = useState<Act>();
   const state = readiness({ item, year: !!year && year !== profile, ...setup });
+  // Until it is known, nothing is called overdue.
+  const imported = state.kind === "loading" || state.kind === "taken" || state.kind === "ready" && state.reviews.some(isImported);
   // Without the original there is nothing to show beside the reason.
   const original = item && !item.not_fetched;
   return <div className="@container grid min-w-0 grid-cols-1 gap-4">
     {error && <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>}
-    {item && <InvoiceHeader profile={profile} item={item} view={answers.view} facts={facts} />}
-    {original && <InvoiceActions {...{ profile, item, answers, facts, act, setAct }} mayAnswer={mayImport}
+    {item && <InvoiceHeader profile={profile} item={item} imported={imported} view={answers.view} facts={facts} />}
+    {original && <InvoiceActions {...{ profile, item, imported, answers, facts, act, setAct }} mayAnswer={mayImport}
       record={state.kind === "ready" ? state.reviews.map(ownRecord).find(Boolean) : undefined} />}
     <div className={cn("grid min-w-0 grid-cols-1 gap-6", original && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
       {original && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">

@@ -19,7 +19,7 @@ import { ProviderCapability } from "../postman/model";
 import { ReceivedFiles } from "./ReceivedFiles";
 import { RowLabels, StateText } from "./RowState";
 import { storedName } from "./saving";
-import { hasProblem, importRoute, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, yearOf, type Taken } from "./state";
+import { hasProblem, importRoute, isImported, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, yearOf, type Taken } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
@@ -53,7 +53,7 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
   const unknown = reviewing && !taken;
   // The state itself names the year only when nothing more pressing stands there.
   const otherYear = state.kind !== "import" && state.kind !== "imported" && yearOf(taken);
-  const overdue = isOverdue(item, today);
+  const overdue = isOverdue(item, today, unknown || isImported(taken));
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const reasons = [item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled"), several && tr("postman-several")].filter(Boolean);
   const approving = mayAnswer && waitsForApproval(item) && offersAnswers(item, channel);

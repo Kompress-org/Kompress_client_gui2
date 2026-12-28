@@ -30,7 +30,7 @@ import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } fro
 import { ownRecord } from "./received/OwnRecord";
 import { documentName, ReceivedLine } from "./received/ReceivedLine";
 import { savingProblem, storedName } from "./received/saving";
-import { offersAnswers, rowKey, takenOf } from "./received/state";
+import { isImported, offersAnswers, rowKey, takenOf } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
 const views = [
@@ -205,7 +205,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
           </div>}
         </TabsContent>
       </Tabs>}
-    {opened && live && <RowDialog key={rowKey(live)} profile={profile} item={live} act={opened.act} record={ownRecord(takenOf(live, reviews))}
+    {opened && live && <RowDialog key={rowKey(live)} profile={profile} item={live} act={opened.act} imported={isImported(takenOf(live, reviews))} record={ownRecord(takenOf(live, reviews))}
       update={answers => update(live, answers)} done={text => { setAnswered(`${documentName(live)} · ${text}`); setOpened(undefined); void reload(); }}
       onClose={() => { setOpened(undefined); void reload(); }} />}
     {approving && <ApproveDialog profile={profile} items={chosen} channelOf={channelOf} update={update}

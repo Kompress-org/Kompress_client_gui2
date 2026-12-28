@@ -5,7 +5,7 @@ import type { SourceReview } from "../../connect_tables/review/useSourceReviews"
 import type { SourceState } from "../../connect_tables/review/sourceState";
 import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
-const { importRoute, isOverdue, labels, pdfAccess, rowState, takenOf, waitsForApproval } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
+const { importRoute, isImported, isOverdue, labels, pdfAccess, rowState, takenOf, waitsForApproval } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
 const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 
 const connection = (name: string): SourceReview["connection"] => ({
@@ -53,13 +53,21 @@ test("only an undecided document that arrived whole waits for approval", () => {
 });
 
 test("an invoice is overdue from the day after its due date", () => {
+  const overdue = (item: ReturnType<typeof receipt>, today: string) => isOverdue(item, today, false);
   const item = receipt({ due_date: "2026-12-28" });
-  assert.ok(!isOverdue(item, "2026-12-28"));
-  assert.ok(isOverdue(item, "2026-12-29"));
-  assert.ok(isOverdue({ ...item, kind: 3 }, "2027-01-01"));
-  assert.ok(!isOverdue(receipt({ due_date: "" }), "2027-01-01"));
-  assert.ok(!isOverdue({ ...item, kind: 2 }, "2027-01-01"), "a credit note is not paid");
-  assert.ok(!isOverdue({ ...item, provider_approval: 3 }, "2027-01-01"), "a rejected invoice is not paid");
+  assert.ok(!overdue(item, "2026-12-28"));
+  assert.ok(overdue(item, "2026-12-29"));
+  assert.ok(overdue({ ...item, kind: 3 }, "2027-01-01"));
+  assert.ok(!overdue(receipt({ due_date: "" }), "2027-01-01"));
+  assert.ok(!overdue({ ...item, kind: 2 }, "2027-01-01"), "a credit note is not paid");
+  assert.ok(!overdue({ ...item, provider_approval: 3 }, "2027-01-01"), "a rejected invoice is not paid");
+});
+
+test("an imported invoice is never called overdue, because its payment is followed in the own tables", () => {
+  const item = receipt({ due_date: "2026-12-28" });
+  const overdue = (state?: SourceState) => isOverdue(item, "2027-01-05", isImported(takenOf(item, state ? [review("Purchases", state)] : [])));
+  assert.ok(!overdue({ kind: "done", records: [] }) && !overdue({ kind: "takenBy", year: "2025" }));
+  assert.ok(overdue() && overdue({ kind: "waiting" }) && overdue({ kind: "partial", part: 1, total: 2, records: [] }));
 });
 
 test("labels put the changed IBAN first, join the same ones and leave the rejection to the state", () => {

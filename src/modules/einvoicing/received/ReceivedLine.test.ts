@@ -51,6 +51,11 @@ test("an overdue invoice says so and a paid state is never claimed", () => {
   assert.ok(render(item).includes(`Overdue ${formatTemporal(item.due_date)}`));
   assert.ok(render(item, { today: "2026-12-27" }).includes(`Due ${formatTemporal(item.due_date)}`));
   assert.doesNotMatch(render(receipt({ due_date: "" })), /Due |Overdue/);
+  // The payment of an imported one is followed elsewhere, and until that is known nothing is claimed.
+  for (const calm of [render(item, { taken: taken(4) }), render(item, { taken: taken(0, "2025") }), render(item, { reviewing: true })]) {
+    assert.ok(calm.includes(`Due ${formatTemporal(item.due_date)}`) && !calm.includes("Overdue"));
+  }
+  assert.ok(render(item, { taken: taken(2) }).includes("Overdue"));
 });
 
 test("the main button imports, finishes or leads to the bill", () => {

@@ -83,12 +83,12 @@ export function Tick({ checked, onChange, disabled, className, children }: {
 }
 
 /** What the person decides about: who wants how much, until when and where. It stands on top of every dialog. */
-export function InvoiceFacts({ profile, item, account, children }: {
-  profile: string; item: ReceivedDocument; account: AccountChange | null; children?: ReactNode;
+export function InvoiceFacts({ profile, item, imported, account, children }: {
+  profile: string; item: ReceivedDocument; imported: boolean; account: AccountChange | null; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const today = todayDateString(useAuth(state => state.timezone));
-  const overdue = isOverdue(item, today);
+  const overdue = isOverdue(item, today, imported);
   const party = sideOf(item) === "customer" ? "received-read-customer" : "received-read-supplier";
   const isNew = (warning: ReceivedDocument["warnings"][number]) => warning.kind?.ProviderWarning?.code === Code.NewSupplier;
   // The changed account has its own block, and a rejection is already the state of the invoice.

@@ -77,9 +77,15 @@ export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
   }
 }
 
-/** A credit note and a rejected invoice are not to be paid. Whether the others are paid is not known here. */
-export function isOverdue(item: ReceivedDocument, today: string) {
-  return !!item.due_date && item.due_date < today && item.kind !== ReceivedKind.CreditNote && !isRejected(item);
+/** Whether a year has the whole document in its own tables. */
+export const isImported = (taken?: Taken) => taken?.state.kind === "done" || taken?.state.kind === "takenBy";
+
+/**
+ * A credit note and a rejected invoice are not to be paid. Whether the others are paid is not known here, so an imported one
+ * is never called overdue. Its payment is followed in the person's own tables.
+ */
+export function isOverdue(item: ReceivedDocument, today: string, imported: boolean) {
+  return !imported && !!item.due_date && item.due_date < today && item.kind !== ReceivedKind.CreditNote && !isRejected(item);
 }
 
 export const Label = { IbanChanged: "iban", SenderDiffers: "sender", Similar: "similar", NewSupplier: "supplier", Other: "other" } as const;
