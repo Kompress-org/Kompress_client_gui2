@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { gridCanRefresh, pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "../lib/recordRefresh.ts";
+import { saveEnumPosting } from "./save.ts";
 
 const { confirmEnumPosting, reviewEnumPosting } = loadSource("records/enumPosting/confirm") as typeof import("./confirm");
 const { registerInteractionDialogHandler } = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
@@ -9,6 +10,7 @@ const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/tempora
 const dateOrder = getDateOrder();
 const choice = {
   profile: "Year", table: "Orders", id: "9007199254740993", timezone: "Europe/Bratislava",
+  schemaRevision: 1, currentSchemaRevision: () => 1,
   permissions: ["read", "update"].map(action => ({ object: "data:Year/Decisions", action })),
   posting: { table: "Decisions", link: "Order", date: "Day", value: "Choice", options: ["Open", "Closed"] },
   value: "Open", option: "Closed",
@@ -113,7 +115,7 @@ test("posting declines cancellation, dismissal, a stale target and a changed loc
 
 test("posting reviews defer form and grid refreshes and drain unseen rows or schema after every answer", async () => {
   for (const request of [choice, manual, { ...manual, option: null }]) {
-    for (const answer of ["confirm", "cancel", null]) {
+    for (const [answer, remapped] of [["confirm", false], ["confirm", true], ["cancel", true], [null, true]] as const) {
       let open = false;
       let data = 3;
       let schema = 1;
@@ -130,24 +132,90 @@ test("posting reviews defer form and grid refreshes and drain unseen rows or sch
       };
       let respond!: (answer: string | null) => void;
       registerInteractionDialogHandler(() => new Promise(resolve => { respond = resolve; }));
-      const review = reviewEnumPosting(request, () => true, value => { open = value; }, async () => {
+      const review = reviewEnumPosting({ ...request, currentSchemaRevision: () => schema }, () => true, value => { open = value; }, async () => {
         writes++;
         seen = revisionAfterWrite(seen, ++data);
         assert.equal(refresh(), null);
       });
       data++;
       assert.equal(refresh(), null);
-      if (request === choice || answer === null) schema++;
+      if (remapped) schema++;
       assert.equal(refresh(), null);
       respond(answer);
-      await review;
-      assert.equal(writes, answer === "confirm" ? 1 : 0);
+      if (answer === "confirm" && remapped) await assert.rejects(review, { i18n_key: "record-enum-schema-changed" });
+      else await review;
+      assert.equal(writes, answer === "confirm" && !remapped ? 1 : 0);
       assert.equal(seen, 3);
       assert.equal(refresh(), schema === 1 ? "rows" : "schema");
       assert.equal(pendingRecordRefresh(data, data, schema, schema), null);
     }
   }
   assert.equal(revisionAfterWrite(3, 4), 4);
+});
+
+test("unchanged state cannot authorize a remapped posting before review or during either lookup", async () => {
+  const { translateError } = loadSource("i18n") as typeof import("../../i18n");
+  const stale = { i18n_key: "record-enum-schema-changed" };
+  assert.match(translateError(stale), /No posting was saved.*Review the destination again/);
+  const unexpected = async () => assert.fail("a stale destination reached a write");
+  for (const request of [choice, manual, { ...manual, option: null }]) {
+    for (const step of ["before", "search", "reload"]) {
+      for (const existing of [false, true]) {
+        let live = { revision: 1, table: request.posting.table };
+        const remap = () => { live = { revision: 2, table: "Replacement" }; };
+        if (step === "before") remap();
+        const reads: string[] = [];
+        const states: boolean[] = [];
+        registerInteractionDialogHandler(async () => {
+          assert.notEqual(step, "before");
+          return "confirm";
+        });
+        const api = {
+          async searchTableByColumn(_profile: string, table: string) {
+            assert.equal(table, request.posting.table);
+            reads.push("search");
+            if (step === "search") remap();
+            const hits = existing ? [{ id: "73", content_json: JSON.stringify({ row_revision: "8", Choice: "Open" }) }] : [];
+            return { hits, total_count: hits.length };
+          },
+          async getRecord() {
+            reads.push("reload");
+            if (step === "reload") remap();
+            return { data: { State: request.value, row_revision: "7" } };
+          },
+          createRecord: unexpected,
+        };
+        await assert.rejects(reviewEnumPosting({ ...request, currentSchemaRevision: () => live.revision },
+          () => true, open => states.push(open), async beforeWrite => {
+            await saveEnumPosting(api, unexpected, request.profile, request.table, request.id, "7",
+              { column: "State", state: request.value, beforeWrite }, request.posting, request.option, request.timezone);
+          }), stale);
+        assert.notEqual(live.table, request.posting.table);
+        assert.deepEqual(states, step === "before" ? [] : [true, false]);
+        assert.deepEqual(reads, step === "before" ? [] : step === "search" ? ["search"] : ["search", "reload"]);
+      }
+    }
+  }
+});
+
+test("a schema change during profile confirmation blocks the posting retry", async t => {
+  const { recordsApi } = loadSource("records/api") as typeof import("../api");
+  const { saveRecordWithReview } = loadSource("records/components/OwnerMoveReview") as typeof import("../components/OwnerMoveReview");
+  let attempts = 0;
+  t.mock.method(recordsApi, "updateRecord", async () => {
+    attempts++;
+    throw { kind: "versioned-update-confirmation", affected_profiles: ["Year"] };
+  });
+  let schema = 1;
+  registerInteractionDialogHandler(async () => {
+    if (attempts) schema++;
+    return "confirm";
+  });
+  await assert.rejects(reviewEnumPosting({ ...choice, currentSchemaRevision: () => schema },
+    () => true, () => {}, async beforeWrite => {
+      await saveRecordWithReview(choice.profile, choice.posting.table, [], "73", { Choice: "Closed" }, "8", null, null, beforeWrite);
+    }), { i18n_key: "record-enum-schema-changed" });
+  assert.equal(attempts, 1);
 });
 
 test("a stale posting approval reports the change, closes review and never writes", async () => {

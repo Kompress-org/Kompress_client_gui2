@@ -345,7 +345,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const [filterActive, setFilterActive] = useState(0);
   const [filterEditing, setFilterEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [recordBusy, setBusy] = useState(false);
+  const [postingBusy, setPostingBusy] = useState(false);
+  const busy = recordBusy || postingBusy;
   const [saveConfirmation, setSaveConfirmation] = useState<"saved" | null>(null);
   useEffect(() => {
     if (!saveConfirmation) return;
@@ -2022,16 +2024,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (id) void loadRecord(id);
   }
 
-  async function postOption({ def, index, value }: FieldView, option: string | null) {
+  async function postOption({ def, index, value }: FieldView, option: string | null, beforeWrite: () => void) {
     if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
-    ++loadGenerationRef.current;
-    setBusy(true);
+    setPostingBusy(true);
     setError("");
     setSaveConfirmation(null);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
       const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision,
-        { column: def.dataKey, state: value }, def.enumPosting, option, auth.timezone);
+        { column: def.dataKey, state: value, beforeWrite }, def.enumPosting, option, auth.timezone);
       if (!saved) return;
       announceRecordWrite();
       if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;
@@ -2049,29 +2050,31 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     } catch (error) {
       showSaveError(`${def.originalDisplayName}: ${translateError(error)}`);
     } finally {
-      setBusy(false);
+      setPostingBusy(false);
       ws.updateRecordBuffer(buffer.key, { saving: false });
     }
   }
 
+  // Keep the approval valid during its own write, but stop for competing operations.
   const guardPosting = useActionGuard(session, auth.timezone, auth.permissions, buffer.key, isActive, viewMode,
-    busy, viewingSavedVersion, profile, table, form?.id, form?.rowRevision, form?.fields);
+    recordBusy, viewingSavedVersion, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || viewingSavedVersion) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
-      // Supersede any silent row or schema load already in flight.
-      const generation = ++loadGenerationRef.current;
-      const sameField = () => isCurrent() && generation === loadGenerationRef.current
+      let generation = loadGenerationRef.current;
+      const sameField = () => isCurrent() && session?.isCurrent() === true && generation === loadGenerationRef.current
         && formRef.current?.id === form.id && formRef.current.rowRevision === form.rowRevision
         && formRef.current.fields[index] === def && (formRef.current.values[index] ?? "") === value;
       try {
         await reviewEnumPosting({
           profile, table, id: form.id, posting: def.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+          schemaRevision: lastSeenSchemaRevisionRef.current, currentSchemaRevision: () => useWorkspace.getState().schemaRevision,
         }, sameField, open => {
+          if (open) generation = ++loadGenerationRef.current;
           postingReviewRef.current = open;
           setPostingReviewOpen(open);
-        }, () => postOption(field, option));
+        }, beforeWrite => postOption(field, option, beforeWrite));
       } catch (error) {
         if (isCurrent()) showSaveError(translateError(error));
         else toast.error(translateError(error));
@@ -3232,7 +3235,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
     const gridMetadata: RecordGridMetadata | undefined = cached?.key === JSON.stringify([profile, metadataProfile, table]) && metadataProfile === profile
-      ? { profile, table, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo, interactions: cached.interactions, moneyCurrencies: cached.moneyCurrencies }
+      ? { profile, table, schemaRevision: lastSeenSchemaRevisionRef.current, structure: cached.structure, details: cached.details, scripts: cached.scripts, rawValidations: cached.rawValidations, columnInfo: cached.columnInfo, interactions: cached.interactions, moneyCurrencies: cached.moneyCurrencies }
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (

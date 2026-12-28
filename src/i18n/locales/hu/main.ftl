@@ -4212,6 +4212,7 @@ record-enum-manual-title = Beállítja a(z) „{ $option }” értéket az autom
 record-enum-manual-action = Kézi beállítás
 record-enum-auto-title = Törli a kézzel megadott értéket és visszaállítja az automatikus számítást?
 record-enum-existing-description = A(z) { $profile } profilban azonnal módosul a(z) { $table } #{ $id } rekordhoz tartozó bejegyzés a(z) { $ledger } táblában. A bejegyzés dátuma megmarad. A rekord módosításainak elvetése nem vonja vissza ezt a változást.
+record-enum-schema-changed = A táblák definíciói megváltoztak. A bejegyzés mentése elmaradt. A tábla frissítése után ellenőrizze újra a bejegyzés célját.
 record-grid-discard-description = { $profile } / { $table } · { $count } módosított sor. Elveti a táblázat összes nem mentett módosítását? A mentett rekordok változatlanok maradnak.
 
 bank-period-attention = Egyenleg és kivonatlefedettség

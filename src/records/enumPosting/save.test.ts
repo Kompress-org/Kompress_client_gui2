@@ -5,7 +5,7 @@ import { canEditPosting, postingMenu, saveEnumPosting, type EnumPosting } from "
 const posting: EnumPosting = { table: "Decisions", link: "Order", date: "Day", value: "Choice", options: ["e", "k", "s", "fs"] };
 const id = "9007199254740993";
 const shown = "9007199254740994";
-const displayed = { column: "State", state: "k" };
+const displayed = { column: "State", state: "k", beforeWrite: () => {} };
 const hit = { id: "72", content_json: JSON.stringify({ row_revision: "9007199254740995", Order: id, Note: "kept" }) };
 
 function fixture(hits: typeof hit[], before = shown) {
@@ -59,7 +59,7 @@ test("enum posting replaces only the letter and date using the posting revision 
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-26T23:30:00Z") });
   const { calls, api, update } = fixture([hit]);
   const saved = await saveEnumPosting(api, update, "Year", "Orders", id, shown, displayed, posting, "s", "UTC");
-  assert.deepEqual(calls[2], ["update", "Year", "Decisions", [], "72", { Day: "2026-12-26", Choice: "s" }, "9007199254740995"]);
+  assert.deepEqual(calls[2], ["update", "Year", "Decisions", [], "72", { Day: "2026-12-26", Choice: "s" }, "9007199254740995", null, null, displayed.beforeWrite]);
   assert.equal(saved?.record.data.State, "k");
   assert.equal(saved?.revision, "9007199254740997");
 });
@@ -106,7 +106,7 @@ test("a changed state refuses both an exception and a return to automatic", asyn
   const { calls, api, update } = fixture([hit]);
   for (const option of ["s", null]) {
     await assert.rejects(saveEnumPosting(api, update, "Year", "Orders", id, shown,
-      { column: "State", state: "f" }, { ...posting, overridable: true }, option),
+      { ...displayed, state: "f" }, { ...posting, overridable: true }, option),
       { i18n_key: "record-changed-after-load" });
   }
   assert.deepEqual(calls.map(call => call[0]), ["search", "reload", "search", "reload"]);

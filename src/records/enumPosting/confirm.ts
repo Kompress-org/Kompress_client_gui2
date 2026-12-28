@@ -22,13 +22,22 @@ function requireCurrent(current: boolean) {
 }
 
 export async function reviewEnumPosting(
-  choice: PostingChoice, isCurrent: () => boolean, setOpen: (open: boolean) => void, post: () => Promise<void>,
+  choice: PostingChoice & { schemaRevision: number; currentSchemaRevision: () => number },
+  isCurrent: () => boolean, setOpen: (open: boolean) => void, post: (beforeWrite: () => void) => Promise<void>,
 ) {
+  // The field's mapping belongs to the loaded schema. Background row updates
+  // can wait, but a schema change may redirect the very same state elsewhere.
+  const beforeWrite = () => {
+    if (choice.currentSchemaRevision() !== choice.schemaRevision) throw { i18n_key: "record-enum-schema-changed" };
+    requireCurrent(isCurrent());
+  };
+  // A stale field must not interrupt the reload that is already replacing it.
+  beforeWrite();
   setOpen(true);
   try {
     if (!await confirmEnumPosting(choice, isCurrent)) return;
-    requireCurrent(isCurrent());
-    await post();
+    beforeWrite();
+    await post(beforeWrite);
   } finally { setOpen(false); }
 }
 

@@ -4534,6 +4534,7 @@ record-enum-manual-title = Nastaviť „{ $option }“ až do návratu k automat
 record-enum-manual-action = Nastaviť ručne
 record-enum-auto-title = Odstrániť ručnú hodnotu a vrátiť sa k automatickému výpočtu?
 record-enum-existing-description = V profile { $profile } sa pre záznam { $table } č. { $id } ihneď zmení zápis v tabuľke { $ledger }. Dátum zápisu sa nezmení. Zahodením úprav záznamu túto zmenu nezrušíte.
+record-enum-schema-changed = Definície tabuliek sa zmenili. Zápis sa neuložil. Po obnovení tabuľky znova skontrolujte cieľ zápisu.
 record-grid-discard-description = { $profile } / { $table } · Počet upravených riadkov je { $count }. Zahodiť všetky neuložené úpravy v tejto tabuľke? Uložené záznamy zostanú nezmenené.
 
 bank-period-attention = Zostatky a úplnosť výpisov

@@ -109,6 +109,7 @@ type GridRow = Record<string, string> & {
 export type RecordGridMetadata = {
   profile: string;
   table: string;
+  schemaRevision: number;
   structure: any;
   details: any;
   scripts: FormTableScript[];
@@ -534,7 +535,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         metadataFetched = true;
         const handed = initialMetadataRef.current;
         initialMetadataRef.current = undefined;
-        const { structure, details, scripts, rawValidations, columnInfo, interactions, moneyCurrencies, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table
+        const { structure, details, scripts, rawValidations, columnInfo, interactions, moneyCurrencies, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table && handed.schemaRevision === schemaRevisionAtStart
           ? { ...handed, complete: true }
           : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
@@ -669,7 +670,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
-  const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string | null) => {
+  const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string | null, beforeWrite: () => void) => {
     const key = field.dataKey;
     if (!row.__id || !field.enumPosting || option === row[key]) return;
     setSaving(true);
@@ -678,7 +679,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     let message = "";
     try {
       const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision,
-        { column: key, state: row[key] ?? "" }, field.enumPosting, option, auth.timezone);
+        { column: key, state: row[key] ?? "", beforeWrite }, field.enumPosting, option, auth.timezone);
       if (!saved) return;
       session?.invalidateCounts();
       bumpRecordDataRevision();
@@ -711,13 +712,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const { __key: rowKey, __id: id, __rowRevision: revision } = row;
       const value = row[field.dataKey] ?? "";
       let target = row;
-      // Invalidate a silent load that started before the editor closed.
-      const generation = ++loadGenerationRef.current;
+      let generation = loadGenerationRef.current;
       const sameCell = () => {
         const current = rowsRef.current.find(candidate => candidate.__key === rowKey);
         if (!current) return false;
         target = current;
-        return isCurrent() && generation === loadGenerationRef.current && !loadingRef.current
+        return isCurrent() && session?.isCurrent() === true && generation === loadGenerationRef.current && !loadingRef.current
           && fieldsRef.current.includes(field) && current.__id === id && current.__rowRevision === revision
           && (current[field.dataKey] ?? "") === value && !isKept(current)
           && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(current.__key));
@@ -726,16 +726,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       try {
         await reviewEnumPosting({
           profile, table, id, posting: field.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+          schemaRevision: lastSeenSchemaRevisionRef.current, currentSchemaRevision: () => useWorkspace.getState().schemaRevision,
         }, sameCell, open => {
+          if (open) generation = ++loadGenerationRef.current;
           savingRef.current = open;
           setPostingReviewOpen(open);
-        }, () => saveOption(target, field, option));
+        }, beforeWrite => saveOption(target, field, option, beforeWrite));
       } catch (error) {
         if (isCurrent()) setError(translateError(error));
         else toast.error(translateError(error));
       }
     });
-  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption]);
+  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session]);
 
   // AG Grid reapplies column sizes and order when definitions change. The setter
   // needs the latest active buffer without rebuilding columns on every tab switch.

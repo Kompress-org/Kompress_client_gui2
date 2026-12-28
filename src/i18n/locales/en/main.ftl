@@ -4517,6 +4517,7 @@ record-enum-manual-title = Set “{ $option }” until you return to automatic?
 record-enum-manual-action = Set manually
 record-enum-auto-title = Remove the manual value and return to automatic calculation?
 record-enum-existing-description = In profile { $profile }, this immediately updates the posting in { $ledger } for { $table } #{ $id } and keeps its date. Discarding edits to the record won’t undo this change.
+record-enum-schema-changed = The table definitions changed. No posting was saved. Review the destination again after the table refreshes.
 record-grid-discard-description = { $profile } / { $table } · { $count } modified. Discard all unsaved edits in this grid? Saved records will stay unchanged.
 
 bank-period-attention = Balance and statement coverage
