@@ -9,6 +9,7 @@ import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { PrintedInvoice } from "./model";
@@ -66,9 +67,12 @@ export function DocumentPdf({ document: { profile_name: profile, document_id: id
   }
 
   return <div className="grid min-w-0 gap-2">
-    {file && saved?.state === DocumentState.Finalized && <div className="flex flex-wrap gap-2">
-      <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
-      <Button size="sm" variant="outline" onClick={print}><Printer />{tr("nav-print")}</Button>
+    {file && <div className="flex flex-wrap gap-2">
+      {saved?.state === DocumentState.Finalized && <>
+        <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
+        <Button size="sm" variant="outline" onClick={print}><Printer />{tr("nav-print")}</Button>
+      </>}
+      <PdfFullscreenButton source={file} />
     </div>}
     {failed && <ErrorAlert>{failed}</ErrorAlert>}
     {!file && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
