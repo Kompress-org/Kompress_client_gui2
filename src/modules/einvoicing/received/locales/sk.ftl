@@ -90,5 +90,7 @@ received-not-approved = Neschválené
 received-not-tried = Neskúšalo sa, lebo poštár teraz neodpovedá.
 received-left-iban = IBAN sa zmenil. Najprv si ho overte u dodávateľa.
 received-left-sender = Odosielateľ sa nezhoduje s dodávateľom.
+received-left-similar = Možný duplikát. Porovnajte ho so skorším dokladom.
+received-left-supplier = Prvá faktúra od tohto dodávateľa. Overte objednávku a IBAN.
 received-left-unchecked = Upozornenia poštára sa nepodarilo overiť.
 received-left-decided = Nečaká na schválenie.

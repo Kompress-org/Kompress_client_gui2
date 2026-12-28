@@ -6,19 +6,22 @@ import { ProviderApproval } from "../postman/model";
 import { Label, labels, offersAnswers, waitsForApproval } from "./state";
 
 /** Why a selected document is not approved together with the others. */
-export const LeftOut = { IbanChanged: "iban", SenderDiffers: "sender", Unchecked: "unchecked", NotWaiting: "decided" } as const;
+export const LeftOut = { IbanChanged: "iban", SenderDiffers: "sender", Similar: "similar", NewSupplier: "supplier", Unchecked: "unchecked", NotWaiting: "decided" } as const;
 export type LeftOut = typeof LeftOut[keyof typeof LeftOut];
 export const leftOutTexts: Record<LeftOut, string> = {
   [LeftOut.IbanChanged]: "received-left-iban", [LeftOut.SenderDiffers]: "received-left-sender",
+  [LeftOut.Similar]: "received-left-similar", [LeftOut.NewSupplier]: "received-left-supplier",
   [LeftOut.Unchecked]: "received-left-unchecked", [LeftOut.NotWaiting]: "received-left-decided",
 };
 
-/** A person has to look at a changed IBAN and a doubtful sender one by one. */
+/** A person has to look at the invoice itself when anything about it is new or doubtful, not at a list. */
 export function leftOut(item: ReceivedDocument, channel?: Channel): LeftOut | undefined {
   if (!waitsForApproval(item) || !offersAnswers(item, channel)) return LeftOut.NotWaiting;
   const found = labels(item).map(({ label }) => label);
   if (found.includes(Label.IbanChanged)) return LeftOut.IbanChanged;
   if (found.includes(Label.SenderDiffers)) return LeftOut.SenderDiffers;
+  if (found.includes(Label.Similar)) return LeftOut.Similar;
+  if (found.includes(Label.NewSupplier)) return LeftOut.NewSupplier;
   return item.warnings.some(warning => warning.kind?.UncheckedWarnings) ? LeftOut.Unchecked : undefined;
 }
 

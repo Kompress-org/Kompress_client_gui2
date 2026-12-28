@@ -90,5 +90,7 @@ received-not-approved = Not approved
 received-not-tried = Not tried, because the postman cannot be reached now.
 received-left-iban = The IBAN changed. Check it with the supplier first.
 received-left-sender = The sender differs from the supplier.
+received-left-similar = Possible duplicate. Compare it with the earlier document.
+received-left-supplier = First invoice from this supplier. Check the order and the IBAN.
 received-left-unchecked = The postman’s warnings could not be checked.
 received-left-decided = It is not waiting for approval.

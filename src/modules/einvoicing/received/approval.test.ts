@@ -5,7 +5,7 @@ import type { ReceivedDocument } from "../api";
 import type { Answers } from "../answers/model";
 import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
-const { approvalApi, approvalProblem, approveDocuments, splitForApproval } = loadSource("modules/einvoicing/received/approval") as typeof import("./approval");
+const { approvalApi, approvalProblem, approveDocuments, leftOutTexts, splitForApproval } = loadSource("modules/einvoicing/received/approval") as typeof import("./approval");
 const { Status, View } = loadSource("modules/einvoicing/answers/model") as typeof import("../answers/model");
 const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
@@ -17,18 +17,20 @@ const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers =
 });
 const limit = { kind: 4, message: "Too many requests", until: "", since: "" } as const;
 
-test("a bulk approval leaves out a changed IBAN, a doubtful sender and what does not wait", () => {
+test("a bulk approval leaves out whatever a person has to look at and what does not wait", () => {
   const items = {
-    plain: receipt({ id: "1" }), supplier: receipt({ id: "2", warnings: [providerWarning(2), similarWarning, providerWarning(0)] }),
+    plain: receipt({ id: "1" }), noted: receipt({ id: "2", warnings: [providerWarning(0)] }),
     iban: receipt({ id: "3", warnings: [providerWarning(3), providerWarning(1)] }), sender: receipt({ id: "4", warnings: [providerWarning(3)] }),
+    similar: receipt({ id: "10", warnings: [providerWarning(2), similarWarning] }), supplier: receipt({ id: "11", warnings: [providerWarning(2)] }),
     unchecked: receipt({ id: "5", warnings: [{ kind: { UncheckedWarnings: {} } }] }),
     approved: receipt({ id: "6", provider_approval: 2 }), rejected: receipt({ id: "7", provider_approval: 3 }),
     broken: receipt({ id: "8", not_fetched: true }), silent: receipt({ id: "9", channel: "Other" }),
   };
   const { ready, left } = splitForApproval(Object.values(items), item => item.channel === "Other" ? emptyChannel("global") : able);
   assert.deepEqual(ready.map(({ id }) => id), ["1", "2"]);
+  for (const { reason } of left) assert.doesNotMatch(translate(leftOutTexts[reason]), /⟪/);
   assert.deepEqual(left.map(({ item, reason }) => [item.id, reason]),
-    [["3", "iban"], ["4", "sender"], ["5", "unchecked"], ["6", "decided"], ["7", "decided"], ["8", "decided"], ["9", "decided"]]);
+    [["3", "iban"], ["4", "sender"], ["10", "similar"], ["11", "supplier"], ["5", "unchecked"], ["6", "decided"], ["7", "decided"], ["8", "decided"], ["9", "decided"]]);
 });
 
 test("only a decision the postman confirmed counts as approved", () => {
