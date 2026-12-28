@@ -377,6 +377,7 @@ export default function TablesPage() {
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
                     const pinnedNow = isPinned(tableName);
+                    const showPinnedBadge = pinnedNow && !searching;
                     return (
                       <li
                         key={row.key}
@@ -404,9 +405,9 @@ export default function TablesPage() {
                             <p className="text-[11px] leading-tight text-muted-foreground">{tr("tables-row-count")}</p>
                           </div>
                         </div>
-                        {(pinnedNow || isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
+                        {(showPinnedBadge || isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
-                            {pinnedNow && (
+                            {showPinnedBadge && (
                               <Badge variant="secondary" className="text-xs text-warning-text">{tr("tables-pinned-badge")}</Badge>
                             )}
                             {isGlobal && (
