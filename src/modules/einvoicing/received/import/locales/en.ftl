@@ -119,3 +119,20 @@ received-import-open-setup = Open the setup
 received-import-ask-import = You do not have the right to import received documents. Ask your administrator for it.
 received-import-ask-module = Ask your administrator to switch them on.
 received-import-ask-setup = Ask your administrator to set it up or to give you access.
+
+received-source-number = { $kind ->
+    [credit] Credit note number
+   *[invoice] Invoice number
+    }
+received-source-seller = Supplier’s name
+received-source-company-id = Supplier’s company ID (IČO)
+received-source-address = Supplier’s electronic address
+received-source-vat-rate = VAT rate (%)
+received-source-base = Amount without VAT
+received-source-vat = VAT amount
+received-source-item = Item
+received-source-quantity = Quantity
+received-source-unit = Unit
+received-source-amount = Line total without VAT
+received-source-original = Original invoice
+received-source-original-date = Original invoice issued on

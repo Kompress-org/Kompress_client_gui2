@@ -19,9 +19,11 @@ export type AllowWords = { button: string; again: string };
 /** Without `back` the page around it names the document, explains its warnings and leads away. `notice` stands right above Allow. */
 export function ReviewDocument(props: DocumentProps & {
   back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode; words?: AllowWords;
+  /** A readable name for a column of the source. */
+  sourceName?: (column: string) => string;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const { profile, source, connection, back, next, notice, words } = props;
+  const { profile, source, connection, back, next, notice, words, sourceName } = props;
   const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
@@ -61,7 +63,7 @@ export function ReviewDocument(props: DocumentProps & {
         const number = group.each ? (numbers.get(group.key) ?? 0) + 1 : undefined;
         if (number) numbers.set(group.key, number);
         return <ReviewLine key={JSON.stringify([row.group, row.source_row])} profile={profile}
-          group={group} row={row} number={number} problem={problem} fields={fields} answer={answer} change={change} reopen={() => reopen(row)} />;
+          group={group} row={row} number={number} problem={problem} fields={fields} answer={answer} change={change} reopen={() => reopen(row)} sourceName={sourceName} />;
       })}
     </fieldset>}
     <div className="sticky bottom-0 z-20 mt-auto grid min-w-0 gap-2 border-t bg-background py-3 text-foreground">

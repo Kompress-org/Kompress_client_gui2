@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { createElement, type ComponentProps } from "react";
@@ -15,6 +16,8 @@ const { InvoiceHeader } = loadSource("modules/einvoicing/received/import/Invoice
 const { Written } = loadSource("modules/einvoicing/received/import/Written") as typeof import("./Written");
 const documents = loadSource("modules/connect_tables/review/ReviewDocument") as typeof import("../../../connect_tables/review/ReviewDocument");
 const reviewing = loadSource("modules/connect_tables/review/useReview") as typeof import("../../../connect_tables/review/useReview");
+const { shippedColumns, sourceName } = loadSource("modules/einvoicing/received/import/sourceNames") as typeof import("./sourceNames");
+const { ReviewLine } = loadSource("modules/connect_tables/review/ReviewLine") as typeof import("../../../connect_tables/review/ReviewLine");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../../i18n");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../../shared/temporal/temporal");
 
@@ -109,4 +112,24 @@ test("the review keeps its own heading unless the page around it has one, and th
   assert.ok(!inside.includes(tr("connect-review-documents")) && !inside.includes("Goods"));
   assert.ok(inside.indexOf("Not approved") > 0 && inside.indexOf("Not approved") < inside.indexOf(`${words.button}</button>`));
   assert.ok(!inside.includes(tr("connect-review-allow")) && own.includes(`${tr("connect-review-allow")}</button>`));
+});
+
+test("a shipped column gets a readable name on the import page and any other keeps its own", () => {
+  assert.equal(sourceName("Seller registration id", 1), "Supplier’s company ID (IČO)");
+  assert.deepEqual([sourceName("Number", 1), sourceName("Number", 2)], ["Invoice number", "Credit note number"]);
+  assert.deepEqual(["Interná poznámka", "number", "Business process"].map(name => sourceName(name, 1)), ["Interná poznámka", "number", "Business process"]);
+  for (const language of ["en", "sk", "cs", "hu"]) {
+    const texts = readFileSync(new URL(`./locales/${language}.ftl`, import.meta.url), "utf8");
+    assert.equal(texts.match(/^received-source-/gm)!.length, shippedColumns.length, language);
+  }
+  const target = { key: "firm", table: table(3, "adresar"), label: "", find: [], pairs: [], can_create: true };
+  const line = (props: Partial<ComponentProps<typeof ReviewLine>>) => markup(createElement(ReviewLine, {
+    profile: "rok_2027", group: { key: "firm", label: "", each: null, main: "firm", targets: [target], link_back: null, can_leave_out: false },
+    row: { group: "firm", source_row: 42, state: 1, choice: 2, targets: [], questions: [], source: [{ name: "Seller name", in_display: true, value: { kind: { Text: "Northwind" } } }] },
+    answer: { group: "firm", source_row: 42, choice: 2, main_rows: [], rows: {}, create: [], inputs: {}, accepted: [] }, fields: new Map(), change() {}, reopen() {}, ...props,
+  } as unknown as ComponentProps<typeof ReviewLine>));
+  const own = line({});
+  assert.ok(own.includes(">Seller name</dt>") && own.includes("adresar"));
+  const readable = line({ sourceName: column => sourceName(column, 1) });
+  assert.ok(readable.includes(">Supplier’s name</dt>") && !readable.includes("Seller name") && readable.includes("adresar"));
 });

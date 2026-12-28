@@ -119,3 +119,20 @@ received-import-open-setup = Beállítás megnyitása
 received-import-ask-import = Nincs jogosultsága a beérkezett dokumentumok importálására. Kérje a rendszergazdától.
 received-import-ask-module = Kérje meg a rendszergazdát, hogy kapcsolja be őket.
 received-import-ask-setup = Kérje meg a rendszergazdát, hogy állítsa be, vagy adjon hozzáférést.
+
+received-source-number = { $kind ->
+    [credit] A jóváíró számla száma
+   *[invoice] A számla száma
+    }
+received-source-seller = A szállító neve
+received-source-company-id = A szállító cégazonosítója (IČO)
+received-source-address = A szállító elektronikus címe
+received-source-vat-rate = Áfakulcs (%)
+received-source-base = Adóalap
+received-source-vat = Az áfa összege
+received-source-item = Tétel
+received-source-quantity = Mennyiség
+received-source-unit = Mértékegység
+received-source-amount = Összesen áfa nélkül
+received-source-original = Eredeti számla
+received-source-original-date = Az eredeti számla kelte

@@ -119,3 +119,20 @@ received-import-open-setup = Otevřít nastavení
 received-import-ask-import = Nemáte oprávnění importovat přijaté doklady. Požádejte o něj správce.
 received-import-ask-module = Požádejte správce, aby je zapnul.
 received-import-ask-setup = Požádejte správce, aby to nastavil nebo vám dal přístup.
+
+received-source-number = { $kind ->
+    [credit] Číslo dobropisu
+   *[invoice] Číslo faktury
+    }
+received-source-seller = Název dodavatele
+received-source-company-id = IČO dodavatele
+received-source-address = Elektronická adresa dodavatele
+received-source-vat-rate = Sazba DPH (%)
+received-source-base = Základ daně
+received-source-vat = Částka DPH
+received-source-item = Položka
+received-source-quantity = Množství
+received-source-unit = Jednotka
+received-source-amount = Celkem bez DPH
+received-source-original = Původní faktura
+received-source-original-date = Datum vystavení původní faktury

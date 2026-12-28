@@ -33,6 +33,7 @@ import { InvoiceHeader } from "./InvoiceHeader";
 import { InvoiceSide } from "./InvoiceSide";
 import { NotReady } from "./NotReady";
 import { chosenReview, readiness, type Review } from "./readiness";
+import { sourceName } from "./sourceNames";
 import { useReceived, type Target } from "./useReceived";
 import { useReviews } from "./useReviews";
 import { Written } from "./Written";
@@ -160,6 +161,7 @@ function IntoTables({ year, openYear, item, reviews, choice, decision, back }: {
         setWritten({ connection: connection.name, receipt });
         approval.imported();
       }}
+      sourceName={column => sourceName(column, item.kind)}
       words={{ button: tr("received-import-write"), again: tr("received-import-write-again") }}
       notice={!done && waitsForApproval(item) && (approval.tick ?? <p className="flex items-start gap-2 text-sm font-medium text-warning-text">
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{tr("received-import-not-approved")}</p>)}
