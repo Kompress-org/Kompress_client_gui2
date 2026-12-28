@@ -5022,7 +5022,6 @@ einvoicing-credential-keep = Uloženú hodnotu ponecháte prázdnym poľom
 einvoicing-participant = Vaše Peppol ID
 einvoicing-test = Otestovať pripojenie
 einvoicing-received = Prijaté doklady
-einvoicing-receive = Prijať teraz
 einvoicing-received-count = Prijaté nové doklady: { $count }.
 einvoicing-receive-failed = { $id } zostáva čakať v prístupovom bode: { $error }
 einvoicing-no-received = Zatiaľ nič neprišlo.

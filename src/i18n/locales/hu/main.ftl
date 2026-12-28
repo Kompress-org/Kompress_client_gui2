@@ -4703,7 +4703,6 @@ einvoicing-credential-keep = A mentett érték megtartásához hagyja üresen
 einvoicing-participant = Peppol azonosító
 einvoicing-test = Kapcsolat tesztelése
 einvoicing-received = Beérkezett dokumentumok
-einvoicing-receive = Fogadás most
 einvoicing-received-count = Új beérkezett dokumentumok: { $count }.
 einvoicing-receive-failed = { $id } a hozzáférési ponton várakozik: { $error }
 einvoicing-no-received = Még semmi nem érkezett.

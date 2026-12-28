@@ -5004,7 +5004,6 @@ einvoicing-credential-keep = Leave blank to keep the saved value
 einvoicing-participant = Peppol ID
 einvoicing-test = Test connection
 einvoicing-received = Received documents
-einvoicing-receive = Receive now
 einvoicing-received-count = { $count ->
     [one] One new document received.
    *[other] { $count } new documents received.

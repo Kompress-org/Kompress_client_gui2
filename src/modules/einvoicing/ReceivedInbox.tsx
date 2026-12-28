@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
@@ -10,6 +9,8 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { onRecordChanges } from "@/records/useRecordSync";
 import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { currentChannel } from "./postman/setup";
 import { einvoicingApi, type Channel, type ReceivedDocument } from "./api";
@@ -32,17 +33,19 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
+  const receiving = useRef(false);
 
   const refresh = useCallback(async (before = "0", fetchNew = false, keepRows = 0) => {
     const request = ++sequence.current;
     setBusy(true);
-    setError("");
-    setMessage("");
+    if (!keepRows) { setError(""); setMessage(""); }
     try {
       if (fetchNew && current) {
-        const result = await einvoicingApi.einvoicingReceive(profile, current.name);
+        receiving.current = true;
+        const result = await einvoicingApi.einvoicingReceive(profile, current.name)
+          .finally(() => { receiving.current = false; });
         if (sequence.current !== request) return;
-        setMessage(tr("einvoicing-received-count", { count: result.documents.length })
+        setMessage(tr("einvoicing-received-count", { count: result.received_count })
           + (result.has_more ? " " + tr("postman-more") : ""));
         setError([result.warning_notice && translateError(result.warning_notice), ...result.failures.map(failure => tr("einvoicing-receive-failed", {
           id: failure.provider_document_id, error: translateError(failure.error),
@@ -68,6 +71,14 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
     if (read) void refresh();
     return () => { sequence.current++; };
   }, [refresh, read]);
+  // Invoices also arrive by themselves. Refresh reloads the list on its own.
+  useEffect(() => {
+    if (!read) return;
+    return onRecordChanges((_activeProfile, rows) => {
+      if (!receiving.current && (!rows || rows.has("received_invoices"))) void refresh("0", false, Math.max(entries.length, 1));
+      return false;
+    });
+  }, [read, refresh, entries.length]);
 
   async function importAgain({ id, channel }: ReceivedDocument) {
     const request = ++sequence.current;
@@ -93,13 +104,10 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter }: H
   if (!read) return <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>;
   return <section className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")}</h2>
+      <h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
+      {current && <PostmanName name={current.name} channel={current} />}
       <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
-      {current && canImport && <Button size="sm" className="h-auto min-h-8 max-w-full flex-wrap whitespace-normal py-1"
-        disabled={busy} onClick={() => refresh("0", true)}>
-        {tr("einvoicing-receive")} · <PostmanName name={current.name} channel={current} />
-      </Button>}
+      <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={busy} onRefresh={() => refresh("0", canImport)} />
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
