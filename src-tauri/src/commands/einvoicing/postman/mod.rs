@@ -82,22 +82,6 @@ pub async fn einvoicing_lookup(
 }
 
 #[tauri::command]
-pub async fn einvoicing_account_page(
-    state: State<'_, AppState>,
-    account: AccountTarget,
-    section: i32,
-) -> Result<api::AccountPage, String> {
-    let payload = api::GetAccountPageRequest {
-        account: Some(account.account()?),
-        section: api::AccountSection::try_from(section).map_err(command_error)? as i32,
-    };
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service.get_account_page(request).await.map_err(command_error)?.into_inner())
-}
-
-#[tauri::command]
 pub async fn einvoicing_set_threshold(
     state: State<'_, AppState>,
     account: AccountTarget,

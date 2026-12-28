@@ -1,4 +1,3 @@
-import { displayAmount } from "./AccountPanel";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
@@ -66,16 +65,17 @@ function TransferSummary({ status }: { status: DeliveryTracking }) {
 function BillingDetails({ billing }: { billing: NonNullable<Delivery["billing"]> }) {
   return <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
     {billing.plan && <span><bdi>{tr("postman-plan", { name: billing.plan })}</bdi></span>}
-    {billing.price && <span>{tr("postman-price", { amount: displayAmount(billing.price) })}</span>}
-    {billing.used != null && <span>{tr("postman-used", { count: billing.used })}</span>}
-    {billing.remaining != null && <span>{tr("postman-remaining", { count: billing.remaining })}</span>}
-    {billing.balance && <span>{tr("postman-submission-balance", { amount: displayAmount(billing.balance) })}</span>}
+    {billing.balance_cents != null && <span>{tr("postman-submission-balance", {
+      amount: tr("postman-currency-missing", {
+        amount: tr("postman-cents", { count: billing.balance_cents, value: String(billing.balance_cents) }),
+      }),
+    })}</span>}
     {billing.replayed && <span>{tr("postman-original-billing")}</span>}
   </div>;
 }
 
-export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
-  profile: string; delivery: Delivery; open: boolean; toggle: () => void;
+export function DeliveryTrackingPanel({ profile, delivery, open, toggle, mayReadAccount }: {
+  profile: string; delivery: Delivery; open: boolean; toggle: () => void; mayReadAccount?: boolean;
 }) {
   const { tracking } = delivery;
   const evidence = delivery.protocol === Protocol.Ipostar && (!!tracking || !!delivery.provider_document_id);
@@ -89,7 +89,7 @@ export function DeliveryTrackingPanel({ profile, delivery, open, toggle }: {
       {delivery.response && (delivery.submission_advice || tracking || delivery.status === DeliveryStatus.Accepted ||
         delivery.status === DeliveryStatus.Tested || delivery.status === DeliveryStatus.Submitted) &&
         <p className="whitespace-pre-wrap break-words">{tr("postman-message")} · <bdi>{delivery.response}</bdi></p>}
-      {delivery.billing && <BillingDetails billing={delivery.billing} />}
+      {mayReadAccount && delivery.billing && <BillingDetails billing={delivery.billing} />}
       {!!delivery.http_status && <span>HTTP {delivery.http_status}</span>}
       {tracking && <TransferSummary status={tracking} />}
       {evidence && <p className="text-muted-foreground">{tr("postman-scope")}</p>}

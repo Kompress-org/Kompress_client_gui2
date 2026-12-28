@@ -77,12 +77,12 @@ test("received details expose download history and keep proof and identifiers un
   assert.doesNotMatch(html, /No match|received_invoices|Seller/);
   assert.match(html, /aria-expanded="false"/);
   const advanced = html.indexOf("Advanced");
-  assert.ok(html.includes("Download history") && html.indexOf("Download history") < advanced);
+  assert.ok(html.includes("Read and download status") && html.indexOf("Read and download status") < advanced);
   for (const text of ["Original XML", "Transfer evidence", "Original envelope (SBDH)", "urn:spec", "urn:process"]) {
     assert.ok(html.indexOf(text) > advanced, text);
   }
   const other = renderToStaticMarkup(createElement(ReceivedDetails, { item, profile: "global" }));
-  assert.doesNotMatch(other, /Download history|Transfer evidence|Original envelope/);
+  assert.doesNotMatch(other, /Read and download status|Transfer evidence|Original envelope/);
 });
 
 test("waiting, partial and finished reviews stay visible with invoice details closed", () => {

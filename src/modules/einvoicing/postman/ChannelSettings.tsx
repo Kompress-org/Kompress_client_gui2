@@ -14,8 +14,8 @@ import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
-import { AccountPanels } from "./AccountPanel";
-import { knownProvider, Protocol, type Account, type Channel, type ChannelTest, type Provider } from "./model";
+import { CreditThreshold } from "./CreditThreshold";
+import { knownProvider, Protocol, ProviderCapability, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
@@ -143,8 +143,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         <Identity channel={channel} providers={providers} test={test} />
         {test && <bdi>{[test.company_name, test.company_id].filter(Boolean).join(" · ")}</bdi>}
         {channel.participant_id && <bdi>{tr("einvoicing-participant")} {channel.participant_id}</bdi>}
-        {!mode && channel.account?.may_read_account &&
-          <AccountPanels key={channel.account.id} channel={channel} manager={admin} />}
+        {admin && !mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Credit) &&
+          <CreditThreshold key={channel.account.id} channel={channel} />}
         {!mode && <SandboxInbox key={channel.account?.id} channel={channel} manager={admin} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.Rename)}>{tr("postman-rename")}</Button>

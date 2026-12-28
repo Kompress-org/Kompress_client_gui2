@@ -1,5 +1,4 @@
 import { invoke } from "@/shared/api/transport";
-import type { Amount } from "./postman/AccountPanel";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
@@ -40,10 +39,7 @@ export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
-  billing: {
-    plan: string | null; price: Amount | null; balance: Amount | null;
-    used: number | null; remaining: number | null; replayed: boolean;
-  } | null;
+  billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;
   draft_kinds: DraftKind[];
   id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
