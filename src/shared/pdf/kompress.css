@@ -1,0 +1,9 @@
+/* Each preview belongs to the document selected in Kompress. */
+#secondaryOpenFile,
+#kompressFullscreen::before {
+  display: none;
+}
+
+#kompressFullscreen {
+  color: var(--toolbar-icon-bg-color);
+}

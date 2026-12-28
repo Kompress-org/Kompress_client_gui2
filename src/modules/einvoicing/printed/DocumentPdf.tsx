@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FileDown, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
@@ -9,7 +9,7 @@ import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
-import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
+import { PdfViewer, type PdfPrint } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { PrintedInvoice } from "./model";
@@ -22,7 +22,7 @@ export function DocumentPdf({ document: { profile_name: profile, document_id: id
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [file, setFile] = useState<FileView>();
   const [error, setError] = useState("");
-  const viewer = useRef<HTMLObjectElement>(null);
+  const [printer, setPrinter] = useState<PdfPrint | null>(null);
   const { preview, error: previewError, template, templatePending } = useDocumentPreview(profile, saved);
   // Wait for the page setup saved with the template.
   const text = preview?.kind === "text" && !templatePending ? preview.text : undefined;
@@ -59,28 +59,20 @@ export function DocumentPdf({ document: { profile_name: profile, document_id: id
   }
   function print() {
     setError("");
-    try {
-      const page = viewer.current?.contentWindow;
-      if (!page) throw new Error();
-      page.print();
-    } catch { setError(tr("print-invoice-preview-unavailable")); }
+    void printer?.print().catch(() => setError(tr("print-invoice-preview-unavailable")));
   }
 
   return <div className="grid min-w-0 gap-2">
-    {file && <div className="flex flex-wrap gap-2">
-      {saved?.state === DocumentState.Finalized && <>
-        <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
-        <Button size="sm" variant="outline" onClick={print}><Printer />{tr("nav-print")}</Button>
-      </>}
-      <PdfFullscreenButton source={file} />
+    {file && saved?.state === DocumentState.Finalized && <div className="flex flex-wrap gap-2">
+      <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
+      <Button size="sm" variant="outline" disabled={!printer} onClick={print}><Printer />{tr("nav-print")}</Button>
     </div>}
     {failed && <ErrorAlert>{failed}</ErrorAlert>}
     {!file && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
     {file && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
     {file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
-    {file && <object ref={viewer} data={file.url} type="application/pdf" aria-label={tr("postman-pdf")} className="h-[60dvh] w-full">
-      <p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p>
-    </object>}
+    {file && <PdfViewer url={file.url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Finalized}
+      onSave={() => download(file)} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
   </div>;
 }
 

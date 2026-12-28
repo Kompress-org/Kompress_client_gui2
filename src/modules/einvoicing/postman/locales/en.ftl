@@ -122,7 +122,6 @@ postman-own-pdf = Embedded in your invoice
 postman-open-pdf = Open PDF
 postman-pdf = Invoice PDF
 postman-opening-pdf = Opening PDF…
-postman-save-help = Save the PDF to open it in your PDF reader.
 postman-embedded-pdf = Embedded PDF
 postman-generated-pdf = Generated PDF
 postman-pdf-filter = PDF document
