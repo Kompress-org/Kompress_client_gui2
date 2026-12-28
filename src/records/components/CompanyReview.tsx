@@ -6,7 +6,7 @@ import { recordsApi } from "@/records/api";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
-import { confirmMovePreviews } from "@/records/components/OwnerMoveReview";
+import { OwnerMoveReview } from "@/records/components/OwnerMoveReview";
 import { CompanyAttribution } from "@/records/components/CompanyInput";
 import { CompanySource, CompanyStatus } from "@/records/lib/companies";
 import {
@@ -20,7 +20,8 @@ import { formatFieldValue } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { requestConfirm } from "@/shared/utils/confirmService";
+import { requestInteractionDialog } from "@/shared/utils/confirmService";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 
@@ -109,6 +110,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const available = rows.filter(row => canApprove(row) && !hasRecordDraft(buffers, profile, table, row.rowId) && !failed[row.rowId]);
   const chosen = available.filter(row => selected.includes(row.rowId));
   const detail = rows.find(row => row.rowId === opened);
+  const guardReview = useGuardedAction(group, index, selected, opened, failed);
 
   async function openRecord(rowId: string) {
     if (busy || !await confirmDiscardUnsavedChanges() || !updates.current()) return;
@@ -122,23 +124,40 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     if (updates.current()) navigate("/record");
   }
 
-  async function apply(approved: CompanyChange[], keepCurrent = false) {
-    if (busy || !approved.length || !updates.current()) return;
+  const apply = (approved: CompanyChange[], keepCurrent = false) => guardReview(null, async isCurrent => {
+    const current = () => isCurrent() && updates.current();
+    if (busy || !approved.length || !current()) return;
     setError("");
     setBusy(true);
     try {
       const approvals = await prepareCompanyApprovals(approved, keepCurrent, {
-        current: updates.current,
+        current,
         profiles: rowId => recordsApi.getRecordUpdateImpact(profile, table, rowId),
-        confirmProfiles: profiles => requestConfirm({
-          title: tr("registry-accept"),
-          description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
-          confirmLabel: tr("registry-accept"), cancelLabel: tr("common-cancel"), tone: "warning",
-        }),
         preview: (proposal, profiles) => recordsApi.previewCompanyUpdate(target, proposal, profiles),
-        confirmImpacts: previews => confirmMovePreviews(table, previews),
+        confirm: async (profiles, previews, { blocked, overlap }) => {
+          const action = tr(keepCurrent ? "registry-keep" : "registry-accept");
+          const choice = await requestInteractionDialog({
+            title: `${action} · ${profile} / ${table} · ${link}`,
+            description: tr(keepCurrent ? "impact-report-registry-keep" : "impact-report-registry-accept", { count: approved.length }),
+            tone: "warning",
+            children: <div className="space-y-2 break-words text-sm">
+              <p className="max-h-32 overflow-y-auto">{approved.map(row => `${row.link.saved?.data.name ?? ""} #${row.rowId}`).join(", ")}</p>
+              {!!profiles.length && <p>{tr("impact-report-registry-profiles", { profiles: profiles.join(", ") })}</p>}
+              {!!previews.length && <>
+                <p>{tr(overlap ? "owner-move-overlap" : blocked ? "impact-report-registry-blocked"
+                  : previews.some(move => move.owner) ? "owner-move-help" : "link-change-help")}</p>
+                <OwnerMoveReview table={table} moves={previews} />
+              </>}
+            </div>,
+            buttons: blocked ? [{ id: "back", label: tr("common-back") }] : [
+              { id: "cancel", label: tr("common-cancel"), variant: "outline" },
+              { id: "apply", label: action },
+            ],
+          });
+          return choice === "apply";
+        },
       });
-      if (!approvals || !updates.current()) return;
+      if (!approvals || !current()) return;
       if (approved.some(row => hasRecordDraft(useWorkspace.getState().recordBuffers, profile, table, row.rowId))) {
         setError(tr("record-link-snapshot-hint"));
         return;
@@ -169,7 +188,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     } finally {
       setBusy(false);
     }
-  }
+  });
 
   return <>
     <div className="flex flex-wrap items-center gap-2">

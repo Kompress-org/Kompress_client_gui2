@@ -5,6 +5,8 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authApi } from "@/auth/api";
+import { passwordReset, roleAssignment } from "./accountConfirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { Button } from "@/shared/ui/button";
 import { PendingLabel } from "@/shared/ui/pending-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -231,6 +233,9 @@ export default function PermissionsPage() {
   const [busy, setBusy] = useState(false);
   const [canManageRoles, setCanManageRoles] = useState(true);
   const [canManageUsers, setCanManageUsers] = useState(true);
+  const userBusy = busy || !!savingUsername;
+  const guardUser = useGuardedAction(tab, users, editableRoles, editableUsernames, userRoleDrafts, resetUser, resetPw, resetPw2,
+    userBusy, canManageUsers);
   const [permissionSubject, setPermissionSubject] = useState("");
   const [permissionPayload, setPermissionPayload] = useState<unknown>(null);
   const [permissionLoadState, setPermissionLoadState] = useState<LoadState>("idle");
@@ -598,20 +603,23 @@ export default function PermissionsPage() {
     }
   }
 
-  async function saveUserRole(username: string, currentRole: string) {
+  async function saveUserRole(username: string, currentRole: string | undefined) {
     const role = userRoleDrafts[username] ?? currentRole;
-    if (role === currentRole) return;
-    setSavingUsername(username);
-    setError("");
-    try {
-      await authApi.assignUserRole(username, role);
-      setSessionNotice(username);
-      await loadPermissions();
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setSavingUsername("");
-    }
+    if (tab !== "users" || userBusy || !canManageUsers || !username?.trim() || !role?.trim() || role === currentRole
+      || !editableRoles.includes(role) || !users.some(user => user.editable && user.username === username && user.role === currentRole)) return;
+    await guardUser(roleAssignment(username, currentRole, role), async () => {
+      setSavingUsername(username);
+      setError("");
+      try {
+        await authApi.assignUserRole(username, role);
+        setSessionNotice(username);
+        await loadPermissions();
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setSavingUsername("");
+      }
+    });
   }
 
   async function revokeUserSessions(username: string) {
@@ -634,13 +642,22 @@ export default function PermissionsPage() {
   }
 
   async function resetUserPassword() {
-    try {
-      await authApi.resetUserPassword(resetUser, resetPw, resetPw2);
-      setResetPw("");
-      setResetPw2("");
-    } catch (e: any) {
-      setError(translateError(e));
-    }
+    if (tab !== "users" || userBusy || !canManageUsers || !resetUser.trim() || !editableUsernames.includes(resetUser) || !resetPw || !resetPw2) return;
+    if (resetPw !== resetPw2) return setError(tr("msg-passwords-do-not-match"));
+    await guardUser(passwordReset(resetUser), async () => {
+      setBusy(true);
+      setError("");
+      try {
+        await authApi.resetUserPassword(resetUser, resetPw, resetPw2);
+        setResetPw("");
+        setResetPw2("");
+        setSessionNotice(resetUser);
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   useEffect(() => { loadPermissions(); }, []);
@@ -1009,7 +1026,7 @@ export default function PermissionsPage() {
                           <Select
                             value={userRoleDrafts[u.username] ?? u.role}
                             onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
-                            disabled={!u.editable || busy || savingUsername === u.username}
+                            disabled={!u.editable || userBusy}
                           >
                             <SelectTrigger className="w-full min-w-0 sm:w-[200px]">
                               <SelectValue />
@@ -1022,10 +1039,10 @@ export default function PermissionsPage() {
                           </Select>
                           <span
                             className={`hidden w-32 min-w-0 truncate text-xs text-muted-foreground sm:inline ${(userRoleDrafts[u.username] ?? u.role) === u.role ? "invisible" : ""}`}
-                            title={tr("permissions-previous-role", { role: u.role })}
+                            title={tr("permissions-previous-role", { role: u.role || tr("msg-no-role") })}
                             aria-hidden={(userRoleDrafts[u.username] ?? u.role) === u.role}
                           >
-                            {tr("permissions-previous-role", { role: u.role })}
+                            {tr("permissions-previous-role", { role: u.role || tr("msg-no-role") })}
                           </span>
                           <div className="flex flex-wrap gap-2">
                             <Button
@@ -1043,7 +1060,7 @@ export default function PermissionsPage() {
                             <Button
                               type="button"
                               size="sm"
-                              disabled={!u.editable || busy || !!savingUsername || (userRoleDrafts[u.username] ?? u.role) === u.role}
+                              disabled={!u.editable || userBusy || (userRoleDrafts[u.username] ?? u.role) === u.role}
                               onClick={() => saveUserRole(u.username, u.role)}
                             >
                               {savingUsername === u.username ? tr("msg-working") : tr("common-save")}
@@ -1085,7 +1102,7 @@ export default function PermissionsPage() {
               <CardTitle>{tr("users-th-reset")}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Select value={resetUser} onValueChange={setResetUser}>
+              <Select value={resetUser} onValueChange={setResetUser} disabled={userBusy}>
                 <SelectTrigger className="w-full sm:w-[200px]">
                   <SelectValue placeholder={tr("users-th-user")} />
                 </SelectTrigger>
@@ -1098,6 +1115,7 @@ export default function PermissionsPage() {
               <Input
                 type="password"
                 value={resetPw}
+                disabled={userBusy}
                 onChange={(e) => setResetPw(e.target.value)}
                 placeholder={tr("field-new-password")}
                 className="w-full sm:max-w-xs"
@@ -1105,12 +1123,13 @@ export default function PermissionsPage() {
               <Input
                 type="password"
                 value={resetPw2}
+                disabled={userBusy}
                 onChange={(e) => setResetPw2(e.target.value)}
                 placeholder={tr("register-confirm-password")}
                 className="w-full sm:max-w-xs"
               />
               <Button
-                disabled={busy || !resetUser}
+                disabled={userBusy || !editableUsernames.includes(resetUser) || !resetUser.trim() || !resetPw || !resetPw2}
                 onClick={resetUserPassword}
               >
                 {busy ? tr("msg-working") : tr("msg-reset")}

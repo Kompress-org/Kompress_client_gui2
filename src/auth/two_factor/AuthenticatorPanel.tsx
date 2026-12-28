@@ -15,6 +15,8 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { useAuth } from "@/auth/store";
 import { twoFactor, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
+import { authenticatorChange } from "../accountConfirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 
 export function AuthenticatorPanel() {
   useUiLanguage();
@@ -27,6 +29,8 @@ export function AuthenticatorPanel() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
+  const username = useAuth(state => state.username);
+  const guard = useGuardedAction(username, status, password, code, kind, busy);
   const codes = useAuth((state) => state.enrollmentCodes);
   const setEnrollmentCodes = useAuth((state) => state.setEnrollmentCodes);
   useEffect(() => { let active = true; twoFactor.settings().then(value => { if (active) setSettings(value); }).catch(e => { if (active) setError(translateError(e)); }); return () => { active = false; }; }, []);
@@ -41,6 +45,10 @@ export function AuthenticatorPanel() {
     const result = await action();
     setEnrollmentCodes(result.codes);
     return result;
+  }
+  function manage(action: "disable" | "replace", work: () => Promise<void>) {
+    if (!status?.enabled || busy) return;
+    void guard(authenticatorChange(username, status.recovery_codes_remaining, action), () => run(work));
   }
   async function download() {
     const path = await save({ defaultPath: "kompress-recovery-codes.txt", filters: [{ name: uiMessage("reports-datatype-text"), extensions: ["txt"] }] });
@@ -92,7 +100,7 @@ export function AuthenticatorPanel() {
           <div className="flex items-center gap-2"><Checkbox id="totp-recovery" checked={kind === "recovery"} onCheckedChange={v => { setKind(v === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="totp-recovery">{uiMessage("ui-message-883b556c7c47")}</Label></div>
           {status.can_replace_codes_from_recovery_session && <div className="space-y-2 rounded border p-3">
             <p>{uiMessage("ui-message-5a34996ece82")}</p>
-            <Button disabled={busy} onClick={() => void run(async () => {
+            <Button disabled={busy} onClick={() => manage("replace", async () => {
               const result = await receiveCodes(() => twoFactor.recoverCodes(password));
               setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>{uiMessage("ui-message-b30a9babb89c")}</Button>
@@ -102,10 +110,10 @@ export function AuthenticatorPanel() {
             <Button disabled={busy || (!password && !code)} onClick={() => void run(async () => {
               await twoFactor.verifyAction(password, code, kind); setStatus(await twoFactor.status()); setMessage(uiMessage("ui-message-732d3e040231"));
             })}>{uiMessage("ui-message-01c93513bf9a")}</Button>
-            <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+            <Button variant="outline" disabled={busy} onClick={() => manage("replace", async () => {
               const result = await receiveCodes(() => twoFactor.regenerate(password, code, kind)); setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>{uiMessage("ui-message-f203d58751e7")}</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
+            <Button variant="destructive" disabled={busy} onClick={() => manage("disable", async () => {
               setStatus(await twoFactor.disable(password, code, kind)); setMessage(uiMessage("ui-message-b460c83fee7a"));
             })}>{uiMessage("ui-message-1c91497982ab")}</Button>
           </div>

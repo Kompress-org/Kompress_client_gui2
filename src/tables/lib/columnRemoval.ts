@@ -43,3 +43,15 @@ export function expandedRemovalIds(columns: RemovalColumn[], selectedIds: number
   }
   return columns.filter((column) => roots.has(Number(column.column_id))).map((column) => Number(column.column_id));
 }
+
+export function columnRemovalPlan(columns: RemovalColumn[], selectedIds: number[]) {
+  if (!selectedIds.length) return { ids: [], selected: [], dependent: [] };
+  const ids = expandedRemovalIds(columns, selectedIds);
+  if (!ids) return null;
+  const removed = columns.filter((column) => ids.includes(Number(column.column_id)));
+  return {
+    ids,
+    selected: removed.filter((column) => selectedIds.includes(Number(column.column_id))).map((column) => column.name),
+    dependent: removed.filter((column) => !selectedIds.includes(Number(column.column_id))).map((column) => column.name),
+  };
+}

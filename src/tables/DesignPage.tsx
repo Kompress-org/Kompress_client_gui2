@@ -50,7 +50,9 @@ import { PhysicalDefinitionEditor } from "@/tables/components/PhysicalDefinition
 import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
 import { initialPhysicalEntries, nonnegativeLedgerColumns, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/tables/lib/physicalDefinition";
 
-import { expandedRemovalIds } from "@/tables/lib/columnRemoval";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import type { ConfirmRequest } from "@/shared/utils/confirmService";
+import { columnRemovalPlan } from "@/tables/lib/columnRemoval";
 import { editableOptionNames } from "@/tables/lib/optionNames";
 import type { BlueprintCreatedTable, BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -923,17 +925,34 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setStaged((current) => current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name));
   }
 
+  const guardSchema = useGuardedAction(session, auth.permissions, profile, table, rowVersion, tab, busy,
+    switchingTable, featureTable, hasData, columns, physicalRows, staged, stagedOwner, stagedUnique, stagedRequired,
+    groups, stagedTableIndexes, ledgerEditor, pendingLedger, columnPolicy, modules.configuration, modules.loading, modules.error);
+
+  function schemaReview(confirmLabel: string, description: string, destructive = false): ConfirmRequest {
+    return { title: `${profile}.${table}`, description, confirmLabel, destructive, tone: destructive ? "danger" : "warning" };
+  }
+
+  async function changeSchema(review: ConfirmRequest | null, save: () => Promise<void>) {
+    if (busy || switchingTable || !featuresLoaded) return;
+    const request = loadRequest.current;
+    await guardSchema(review, async () => {
+      if (request !== loadRequest.current || (session && !session.isCurrent())) return;
+      await save();
+    });
+  }
+
   async function applyDefinition(operation: "add" | "remove" | "rename") {
     if (operation === "add" && (modules.loading || modules.error || staged.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? ""))))) {
       setError(modules.error || tr("modules-type-unavailable")); return;
     }
-    const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n)) : [];
-    const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
-    if (rawRemovals.length && expanded === null) {
+    const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)) : [];
+    const plan = columnRemovalPlan(columns, rawRemovals);
+    if (!plan) {
       setError(tr("msg-selected-column-for-removal-no-longer-exists-reload-and"));
       return;
     }
-    const removals = expanded ?? [];
+    const removals = plan.ids;
     const effectiveNewName = newTableName.trim();
     const isRename = operation === "rename" && !!effectiveNewName && effectiveNewName !== table;
     const stagedColumns = operation === "add" ? staged : [];
@@ -952,34 +971,48 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-a-table-containing-rows-is-append-only-removals-and-ren"));
       return;
     }
-    setBusy(true);
-    try {
-      const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
-      const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
-      if (removals.length > 0 || isRename) {
-        const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
-        if (res.success) {
-          schemaChanged();
-          if (operation === "add") setStaged([]);
-          setOk(res.sql || tr("ui-structural-changes-applied"));
-          if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
-          load();
-        } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
-      } else {
-        const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
-        if (res.success) {
-          schemaChanged();
-          setStaged([]);
-          setOk(res.sql || tr("ui-columns-added"));
-          load();
-        } else setError((res.message ? translateError(res.message) : "") || res.sql || tr("ui-add-columns-refused"));
+    let review: ConfirmRequest | null = null;
+    if (removals.length) {
+      review = schemaReview(tr("design-remove-columns-button"), tr("impact-remove", {
+        count: removals.length, columns: plan.selected.join(", "),
+      }), true);
+      if (plan.dependent.length) {
+        review.children = <p className="break-words text-sm">{tr("impact-dependent", { columns: plan.dependent.join(", ") })}</p>;
       }
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setBusy(false);
+    } else if (hasData && stagedColumns.length) {
+      review = schemaReview(tr("td-add-columns-button", { count: stagedColumns.length }),
+        tr("impact-append", { columns: stagedColumns.map((column) => column.name).join(", ") }));
     }
+    await changeSchema(review, async () => {
+      setBusy(true);
+      try {
+        const nonnegative_ledger_columns = nonnegativeLedgerColumns(stagedColumns);
+        const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
+        const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
+        if (removals.length > 0 || isRename) {
+          const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
+          if (res.success) {
+            schemaChanged();
+            if (operation === "add") setStaged([]);
+            setOk(res.sql || tr("ui-structural-changes-applied"));
+            if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
+            load();
+          } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
+        } else {
+          const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
+          if (res.success) {
+            schemaChanged();
+            setStaged([]);
+            setOk(res.sql || tr("ui-columns-added"));
+            load();
+          } else setError((res.message ? translateError(res.message) : "") || res.sql || tr("ui-add-columns-refused"));
+        }
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   function resetPhysicalDefinition() {
@@ -1002,31 +1035,43 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(modules.error || tr("modules-type-unavailable"));
       return;
     }
-    setBusy(true);
-    setError("");
-    setOk("");
-    try {
-      const response = await tablesApi.putTableDefinition({
-        profile_name: profile, table_name: table, new_table_name: table,
-        expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
-        add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
-        nonnegative_ledger_columns: nonnegativeLedgerColumns(additions.map((row) => row.column)),
-        generated_aliases: [], replacement: physicalReplacement(physicalRows),
-      });
-      if (!response.success) {
-        setError(response.message ? translateError(response.message) : tr("ui-the-structural-change-was-refused"));
-        return;
-      }
-      schemaChanged();
-      setPhysicalDirty(false);
-      setOk(tr("physical-saved"));
-      await load();
-    } catch (error) {
-      setError(error instanceof Error && error.message === "physical-invalid-identity"
-        ? tr("physical-invalid-identity") : translateError(error));
-    } finally {
-      setBusy(false);
+    const removed = columns.filter((column) => !column.system && !column.child_reference
+      && !physicalRetainedIds.has(physicalRoot(column, columns).column_id));
+    const review = schemaReview(tr("physical-save"), tr("impact-structure", {
+      columns: physicalRows.map((row) => row.column.name).join(", ") || tr("grants-none"),
+    }), removed.length > 0);
+    if (removed.length) {
+      review.children = <p className="break-words text-sm">{tr("impact-remove", {
+        count: removed.length, columns: removed.map((column) => column.name).join(", "),
+      })}</p>;
     }
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      setOk("");
+      try {
+        const response = await tablesApi.putTableDefinition({
+          profile_name: profile, table_name: table, new_table_name: table,
+          expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
+          add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
+          nonnegative_ledger_columns: nonnegativeLedgerColumns(additions.map((row) => row.column)),
+          generated_aliases: [], replacement: physicalReplacement(physicalRows),
+        });
+        if (!response.success) {
+          setError(response.message ? translateError(response.message) : tr("ui-the-structural-change-was-refused"));
+          return;
+        }
+        schemaChanged();
+        setPhysicalDirty(false);
+        setOk(tr("physical-saved"));
+        await load();
+      } catch (error) {
+        setError(error instanceof Error && error.message === "physical-invalid-identity"
+          ? tr("physical-invalid-identity") : translateError(error));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   function moveColumn(id: string, delta: number) {
@@ -1096,26 +1141,30 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function saveLedgerRule(column: string, allowed: boolean) {
     if (busy || switchingTable || !canManageTables || !columnPolicy || pendingLedger !== column) return;
     const request = loadRequest.current;
-    setBusy(true);
-    setError("");
-    setOk("");
-    try {
-      const result = await tablesApi.tablePolicy(profile, table, { kind: "negative_balance", column, allowed, expected: rowVersion });
-      if (request !== loadRequest.current) return;
-      setPendingLedger(null);
-      if (result.kind === "blocked") {
-        setBalanceBlockers({ column, records: result.records, more: result.more });
-        return;
+    const review = schemaReview(tr("impact-save-rule"),
+      tr(allowed ? "impact-negative-allow" : "impact-negative-deny", { column }));
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      setOk("");
+      try {
+        const result = await tablesApi.tablePolicy(profile, table, { kind: "negative_balance", column, allowed, expected: rowVersion });
+        if (request !== loadRequest.current) return;
+        setPendingLedger(null);
+        if (result.kind === "blocked") {
+          setBalanceBlockers({ column, records: result.records, more: result.more });
+          return;
+        }
+        setColumnPolicy(result);
+        setRowVersion(result.revision);
+        setOk(tr("msg-saved"));
+        schemaChanged();
+      } catch (e) {
+        if (request === loadRequest.current) setError(translateError(e));
+      } finally {
+        if (request === loadRequest.current) setBusy(false);
       }
-      setColumnPolicy(result);
-      setRowVersion(result.revision);
-      setOk(tr("msg-saved"));
-      schemaChanged();
-    } catch (e) {
-      if (request === loadRequest.current) setError(translateError(e));
-    } finally {
-      if (request === loadRequest.current) setBusy(false);
-    }
+    });
   }
 
   async function openBalanceBlocker(id: string) {
@@ -1128,23 +1177,29 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   async function saveOwner() {
     if (busy || switchingTable || !canManageTables || !canReplaceDefinition || ownerLink === stagedOwner) return;
     const request = loadRequest.current;
-    setBusy(true);
-    setError("");
-    setOk("");
-    try {
-      const result = await tablesApi.tablePolicy(profile, table, { kind: "owner", column: stagedOwner, expected: rowVersion });
-      if (result.kind !== "policy") throw new Error(tr("ledger-reload-settings"));
-      const revision = result.revision;
-      schemaChanged();
-      if (request !== loadRequest.current) return;
-      setOwnerLink(stagedOwner);
-      setRowVersion(revision);
-      setOk(tr("msg-saved"));
-    } catch (error) {
-      if (request === loadRequest.current) setError(translateError(error));
-    } finally {
-      if (request === loadRequest.current) setBusy(false);
-    }
+    const review = schemaReview(tr("impact-save-owner"), tr("impact-owner", {
+      before: ownerLink ?? tr("table-references-only"), after: stagedOwner ?? tr("table-references-only"),
+    }));
+    review.children = <p className="text-sm">{tr("table-owner-hint")}</p>;
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      setOk("");
+      try {
+        const result = await tablesApi.tablePolicy(profile, table, { kind: "owner", column: stagedOwner, expected: rowVersion });
+        if (result.kind !== "policy") throw new Error(tr("ledger-reload-settings"));
+        const revision = result.revision;
+        schemaChanged();
+        if (request !== loadRequest.current) return;
+        setOwnerLink(stagedOwner);
+        setRowVersion(revision);
+        setOk(tr("msg-saved"));
+      } catch (error) {
+        if (request === loadRequest.current) setError(translateError(error));
+      } finally {
+        if (request === loadRequest.current) setBusy(false);
+      }
+    });
   }
 
   async function saveRowDisplayColumns() {
@@ -1182,110 +1237,131 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function saveGroups() {
     if (!canSetIndexes) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res = await tablesApi.setTableUniqueGroups({
-        profile_name: profile, table_name: table, unique_groups: groups, expected_row_version: rowVersion,
-      });
-      schemaChanged();
-      setGroups(res.unique_groups);
-      setSavedGroups(res.unique_groups);
-      setRowVersion(res.row_version);
-      setOk(tr("unique-groups-saved"));
-    } catch (error) {
-      setError(translateError(error));
-    } finally {
-      setBusy(false);
-    }
+    if (!groupsDirty || groups.some((group) => group.columns.length < 2)) return;
+    const groupNames = (items: UniqueGroup[]) => items.map((group) => group.columns.join(" + ")).join(", ") || tr("grants-none");
+    const review = schemaReview(tr("impact-save-rule"), tr("impact-groups", {
+      before: groupNames(savedGroups), after: groupNames(groups),
+    }));
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const res = await tablesApi.setTableUniqueGroups({
+          profile_name: profile, table_name: table, unique_groups: groups, expected_row_version: rowVersion,
+        });
+        schemaChanged();
+        setGroups(res.unique_groups);
+        setSavedGroups(res.unique_groups);
+        setRowVersion(res.row_version);
+        setOk(tr("unique-groups-saved"));
+      } catch (error) {
+        setError(translateError(error));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   async function saveTableIndexes() {
     if (!canSetIndexes) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res: any = await tablesApi.setTableIndexes({
-        profile_name: profile,
-        table_name: table,
-        indexes: stagedTableIndexes,
-        expected_row_version: rowVersion,
-      });
-      if (res.success) {
-        schemaChanged();
-        const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
-        setTableIndexes(savedIndexes);
-        setStagedTableIndexes(savedIndexes);
-        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
-        setOk(tr("gui-table-indexes-saved"));
-      } else setError(tr("gui-table-indexes-save-refused"));
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setBusy(false);
-    }
+    if (!indexesDirty) return;
+    const review = schemaReview(tr("impact-save-indexes"), tr("impact-indexes", {
+      before: tableIndexes.join(", ") || tr("grants-none"), after: stagedTableIndexes.join(", ") || tr("grants-none"),
+    }));
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const res: any = await tablesApi.setTableIndexes({
+          profile_name: profile,
+          table_name: table,
+          indexes: stagedTableIndexes,
+          expected_row_version: rowVersion,
+        });
+        if (res.success) {
+          schemaChanged();
+          const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
+          setTableIndexes(savedIndexes);
+          setStagedTableIndexes(savedIndexes);
+          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setOk(tr("gui-table-indexes-saved"));
+        } else setError(tr("gui-table-indexes-save-refused"));
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   async function saveColumnUnique(column: DetailColumn) {
     if (!canSetIndexes || column.child_reference) return;
     const unique = stagedUnique[column.column_id] ?? column.unique;
     if (unique === column.unique) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res: any = await tablesApi.setColumnUnique({
-        profile_name: profile,
-        table_name: table,
-        column_id: Number(column.column_id),
-        unique,
-        expected_row_version: rowVersion,
-      });
-      if (res.success) {
-        schemaChanged();
-        const savedUnique = !!res.unique;
-        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
-          ? { ...candidate, unique: savedUnique }
-          : candidate));
-        setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
-        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
-        setOk(tr("gui-column-unique-saved", { column: column.name }));
-      } else setError(tr("gui-column-unique-save-refused"));
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setBusy(false);
-    }
+    const review = schemaReview(tr("impact-save-rule"),
+      tr(unique ? "impact-unique" : "impact-duplicates", { column: column.name }));
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const res: any = await tablesApi.setColumnUnique({
+          profile_name: profile,
+          table_name: table,
+          column_id: Number(column.column_id),
+          unique,
+          expected_row_version: rowVersion,
+        });
+        if (res.success) {
+          schemaChanged();
+          const savedUnique = !!res.unique;
+          setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+            ? { ...candidate, unique: savedUnique }
+            : candidate));
+          setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
+          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setOk(tr("gui-column-unique-saved", { column: column.name }));
+        } else setError(tr("gui-column-unique-save-refused"));
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   async function saveColumnRequired(column: DetailColumn) {
     if (!canRequireColumns || column.child_reference) return;
     const required = stagedRequired[column.column_id] ?? column.required;
     if (required === column.required) return;
-    setBusy(true);
-    setError("");
-    try {
-      const res: any = await tablesApi.setColumnRequired({
-        profile_name: profile,
-        table_name: table,
-        column_id: Number(column.column_id),
-        required,
-        expected_row_version: rowVersion,
-      });
-      if (res.success) {
-        schemaChanged();
-        const savedRequired = !!res.required;
-        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
-          ? { ...candidate, required: savedRequired }
-          : candidate));
-        setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
-        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
-        setOk(tr("gui-column-required-saved", { column: column.name }));
-      } else setError(tr("gui-column-required-save-refused"));
-    } catch (e: any) {
-      setError(translateError(e));
-    } finally {
-      setBusy(false);
-    }
+    const review = schemaReview(tr("impact-save-rule"),
+      tr(required ? "impact-required" : "impact-optional", { column: column.name }));
+    await changeSchema(review, async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const res: any = await tablesApi.setColumnRequired({
+          profile_name: profile,
+          table_name: table,
+          column_id: Number(column.column_id),
+          required,
+          expected_row_version: rowVersion,
+        });
+        if (res.success) {
+          schemaChanged();
+          const savedRequired = !!res.required;
+          setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+            ? { ...candidate, required: savedRequired }
+            : candidate));
+          setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
+          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setOk(tr("gui-column-required-saved", { column: column.name }));
+        } else setError(tr("gui-column-required-save-refused"));
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   async function saveColumnLedgerPostings(column: DetailColumn) {
@@ -1297,37 +1373,38 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (target && tablesWithRows.has(target)) affectedTables.add(target);
     }
     const request = loadRequest.current;
-    setBusy(true);
-    try {
-      if (affectedTables.size > 0) {
-        const confirmed = await confirm({
-          title: tr("design-ledger-postings"),
-          description: tr("design-ledger-postings-repost-confirm", { tables: [...affectedTables].join(", "), table }),
-          destructive: true,
-        });
-        if (!confirmed || request !== loadRequest.current) return;
-      }
-      setError("");
-      const res = await tablesApi.setColumnLedgerPostings({
-        profile_name: profile,
-        table_name: table,
-        column_id: Number(column.column_id),
-        ledger_postings: draft,
-        expected_row_version: rowVersion,
-      });
-      schemaChanged();
-      if (request !== loadRequest.current) return;
-      setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
-        ? { ...candidate, ledger_postings: draft }
-        : candidate));
-      setLedgerEditor(null);
-      setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
-      setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows ?? res.repostedRows ?? 0) }));
-    } catch (e: any) {
-      if (request === loadRequest.current) setError(translateError(e));
-    } finally {
-      if (request === loadRequest.current) setBusy(false);
+    const review = schemaReview(tr("impact-save-postings"),
+      tr("impact-postings", { column: column.name, count: draft.length }), affectedTables.size > 0);
+    if (affectedTables.size) {
+      review.children = <p className="text-sm">{tr("design-ledger-postings-repost-confirm", {
+        tables: [...affectedTables].join(", "), table,
+      })}</p>;
     }
+    await changeSchema(review, async () => {
+      setBusy(true);
+      try {
+        setError("");
+        const res = await tablesApi.setColumnLedgerPostings({
+          profile_name: profile,
+          table_name: table,
+          column_id: Number(column.column_id),
+          ledger_postings: draft,
+          expected_row_version: rowVersion,
+        });
+        schemaChanged();
+        if (request !== loadRequest.current) return;
+        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+          ? { ...candidate, ledger_postings: draft }
+          : candidate));
+        setLedgerEditor(null);
+        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows ?? res.repostedRows ?? 0) }));
+      } catch (e: any) {
+        if (request === loadRequest.current) setError(translateError(e));
+      } finally {
+        if (request === loadRequest.current) setBusy(false);
+      }
+    });
   }
 
   function optionAliasesChanged(column: DetailColumn) {
@@ -2461,18 +2538,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       variant="destructive"
                       disabled={busy || !canReplaceDefinition || !columns.some((column) => column.selected_for_removal)
                         || (hasData && columns.some((column) => column.selected_for_removal && !isVirtualLinkedValue(column)))}
-                      onClick={() => {
-                        const removals = columns.filter((column) => column.selected_for_removal);
-                        void (async () => {
-                          const confirmed = await confirm({
-                            title: tr("design-remove-columns-button"),
-                            description: tr("td-remove-column-confirm", { column: removals.map((column) => column.name).join(", ") }),
-                            destructive: true,
-                          });
-                          if (!confirmed) return;
-                          await applyDefinition("remove");
-                        })();
-                      }}
+                      onClick={() => void applyDefinition("remove")}
                     >
                       <Trash2 />
                       {busy ? tr("msg-applying") : tr("design-remove-columns-button")}

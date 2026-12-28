@@ -8,6 +8,9 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { requestConfirm } from "@/shared/utils/confirmService";
+import { credentialChange, remainingCredentialChange, reviewSshChange, type ConnectionSave, type CredentialChange } from "./sshCredentialReview";
 import { cn } from "@/shared/utils/utils";
 import { useConnection } from "@/connection_management/store";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
@@ -50,7 +53,7 @@ export function ConnectionErrorSummary({ raw }: { raw: string }) {
   </FeedbackAlert>;
 }
 
-type FailedAttempt = { value: Connection; raw: string };
+type FailedAttempt = { value: Connection; raw: string; remainingChange: CredentialChange };
 type TransportMode = "direct" | "ssh";
 
 export function ServerEditorForm({ initial = null, authenticatedActive = false, submitLabel, onCancel, onSaved, onDirtyChange }: ServerEditorFormProps) {
@@ -86,7 +89,6 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
   const [failure, setFailure] = useState<FailedAttempt | null>(null);
   const [pendingFeedback, setPendingFeedback] = useState<{ error: string; failure: FailedAttempt | null } | null>(null);
   const draftId = useRef(initial?.id ?? crypto.randomUUID());
-  const inFlight = useRef(false);
   const mounted = useRef(true);
   const authKindTouched = useRef(false);
   const dirtyListener = useRef(onDirtyChange);
@@ -163,30 +165,56 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     };
   }
 
-  async function guarded(work: () => Promise<void>) {
-    if (inFlight.current || useConnection.getState().busy) return;
-    inFlight.current = true;
-    setPendingFeedback({ error, failure });
-    setBusy(true); setError("");
-    try { await work(); } catch (err) { if (mounted.current) setError(translateError(err)); }
-    finally {
-      inFlight.current = false;
-      if (mounted.current) { setBusy(false); setTesting(false); setPendingFeedback(null); }
-    }
+  const guardSave = useGuardedAction(initial?.id, initial?.endpoint, authenticatedActive, connectionBusy, mode,
+    endpoint, currentSshEndpoint, name, sshAuthKind, privateKeyPem, passphrase, sshPassword, authStatus, failure);
+  const change = failure ? failure.remainingChange : mode === "ssh" && !authenticatedActive ? credentialChange(sshAuthKind,
+    authKindTouched.current || (sameSavedSshEndpoint && !!authStatus && authStatus.kind !== "auto"),
+    !!privateKeyPem.trim(), !!sshPassword) : null;
+
+  async function guarded(work: (value: Connection) => Promise<void>, operation: ConnectionSave = "retry") {
+    if (busy || useConnection.getState().busy) return;
+    try {
+      const value = operation === "test" ? build() : failure?.value;
+      if (!value) return;
+      await guardSave(async (isCurrent) => {
+        if (authenticatedActive || !isSshEndpoint(value.endpoint)) return true;
+        return reviewSshChange(change, operation, !initial,
+          async () => (await api.sshTunnelAuthStatus(value.endpoint)).kind,
+          async (risk) => {
+            if (!isCurrent()) return false;
+            const { host, port } = parseSshEndpointParts(value.endpoint);
+            const target = host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
+            const label = uiMessage(risk === "replace" ? "impact-ssh-replace" : risk === "clear" ? "impact-ssh-clear" : "conn-connect-and-save");
+            return requestConfirm({
+              title: uiMessage("impact-ssh-title", { target }),
+              description: uiMessage(risk === "replace" ? "impact-ssh-replace-body" : risk === "clear" ? "impact-ssh-clear-body" : "impact-ssh-rollback"),
+              children: <p className="text-sm">{uiMessage(operation === "retry" ? "conn-ssh-trust-host-key" : operation === "offline" ? "conn-save-offline" : "conn-connect-and-save")}</p>,
+              confirmLabel: label,
+              destructive: true,
+            });
+          });
+      }, async () => {
+        if (useConnection.getState().busy) return;
+        setPendingFeedback({ error, failure });
+        setBusy(true); setError("");
+        try { await work(value); }
+        finally {
+          if (mounted.current) { setBusy(false); setTesting(false); setPendingFeedback(null); }
+        }
+      });
+    } catch (err) { if (mounted.current) setError(translateError(err)); }
   }
 
   async function syncSshAuth(endpointAddress: string) {
-    if (mode !== "ssh" || authenticatedActive) return;
-    if (sshAuthKind === "auto") {
-      if ((authStatus && authStatus.kind !== "auto") || authKindTouched.current) {
-        await api.clearSshTunnelAuth(endpointAddress);
-        if (mounted.current) {
-          setAuthStatus(null);
-          setAuthStatusEndpoint(null);
-          setLoadedAuthKind("auto");
-        }
+    if (!change) return;
+    if (change === "clear") {
+      await api.clearSshTunnelAuth(endpointAddress);
+      if (mounted.current) {
+        setAuthStatus(null);
+        setAuthStatusEndpoint(null);
+        setLoadedAuthKind("auto");
       }
-    } else if (sshAuthKind === "private_key" && privateKeyPem.trim()) {
+    } else if (sshAuthKind === "private_key") {
       const status = await api.saveSshTunnelAuth(endpointAddress, {
         kind: "private_key",
         private_key_pem: privateKeyPem.trim(),
@@ -221,7 +249,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         const raw = translateError(err);
         // A typo must not leave an unreachable entry behind: restore the previous state.
         try { if (initial) await api.save(initial); else await api.remove(value.id); } catch { /* keep the connection error visible */ }
-        if (mounted.current) setFailure({ value, raw });
+        if (mounted.current) setFailure({ value, raw, remainingChange: remainingCredentialChange(change, !initial) });
         return;
       }
     }
@@ -231,7 +259,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
-    void guarded(() => saveAndTest(build()));
+    void guarded(saveAndTest, "test");
   }
 
   function saveOffline() {
@@ -242,7 +270,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
       await api.save(attempt.value);
       if (mounted.current) setFailure(null);
       if (mounted.current) await onSaved(attempt.value, { online: false });
-    });
+    }, "offline");
   }
 
   const guardSshTrust = useActionGuard(failure, initial?.id, initial?.endpoint, initial?.managed, authenticatedActive, connectionBusy);

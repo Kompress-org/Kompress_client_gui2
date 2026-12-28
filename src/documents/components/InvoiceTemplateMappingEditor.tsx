@@ -196,7 +196,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4" inert={props.busy}>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           <Badge variant="secondary">{tr("invoice-mapping-mapped-count", { count: mappedCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>

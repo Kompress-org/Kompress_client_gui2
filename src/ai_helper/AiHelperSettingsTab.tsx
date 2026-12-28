@@ -12,6 +12,9 @@ import { Switch } from "@/shared/ui/switch";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { reviewAiSave, removeKeyConfirmation } from "./settingsConfirmation";
+import { hasReplacementKey } from "./savedKeyDestination";
 import { useAiHelper } from "./store";
 
 type TestOutcome = { result: ConnectionTestResult } | { error: string };
@@ -27,6 +30,7 @@ export function AiHelperSettingsTab() {
   const [test, setTest] = useState<TestOutcome | null>(null);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "test" | "models" | "key">("");
+  const guard = useGuardedAction(draft, presets, apiKey, busy);
   // Key status answers can arrive after the user picked yet another provider.
   const providerRef = useRef<AiProviderKind | null>(null);
 
@@ -79,17 +83,24 @@ export function AiHelperSettingsTab() {
     void useAiHelper.getState().refreshStatus();
   };
 
-  const save = async () => {
+  const save = () => guard(async current => {
+    try {
+      return await reviewAiSave(draft, presets, apiKey, aiHelperApi, current);
+    } catch (error) {
+      if (current()) toast.error(translateError(error));
+      return false;
+    }
+  }, async () => {
     setBusy("save");
     try {
-      applyView(await aiHelperApi.aiHelperSaveConfig(draft, apiKey || null, false));
+      applyView(await aiHelperApi.aiHelperSaveConfig(draft, hasReplacementKey(apiKey) ? apiKey : null, false));
       toast.success(t("ai-helper-saved"));
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
-  const removeKey = async () => {
+  const removeKey = () => guard(removeKeyConfirmation(preset?.label || draft.provider), async () => {
     setBusy("key");
     try {
       await aiHelperApi.aiHelperDeleteApiKey(draft.provider);
@@ -101,7 +112,7 @@ export function AiHelperSettingsTab() {
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
   const testConnection = async () => {
     setBusy("test");
@@ -135,7 +146,7 @@ export function AiHelperSettingsTab() {
       <CardHeader className="max-sm:px-4">
         <CardTitle>{t("ai-helper-title")}</CardTitle>
       </CardHeader>
-      <CardContent className="max-w-xl space-y-5 max-sm:px-4">
+      <CardContent className="max-w-xl space-y-5 max-sm:px-4" inert={busy === "save" || busy === "key"}>
         <FeedbackAlert tone="info">{t("ai-helper-privacy")}</FeedbackAlert>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">

@@ -5,6 +5,8 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layou
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, History, Plus, Save, Trash2 } from "lucide-react";
 import { accountingApi } from "@/modules/accounting/api";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { snapshotReview } from "@/modules/accounting/lib/ledgerConfirmation";
 import { translateError, useTranslation } from "@/i18n";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { PERIOD_CLOSED } from "@/modules/accounting/lib/accounting";
@@ -88,6 +90,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
   const previewError = screen === "current" && !previewLoading && currentPreview?.state === "error" ? currentPreview.message : "";
   const saving = operation === "save";
   const saveBlock = report ? finalizationBlock(report) : null;
+  const guard = useGuardedAction(screen, available, valid, requestKey, attempt, currentPreview, saveBlock, operation);
   const hasOpenPeriods = report ? report.source.period.status !== PERIOD_CLOSED || report.source.periods.some((source) => source.status !== PERIOD_CLOSED) : period?.status !== PERIOD_CLOSED;
   const provisional = basis === ReportBasis.IncludeOpen || hasOpenPeriods;
   const openJournals = journals.filter((journal) => !journal.closed && journal.accounting_period_id === period?.id);
@@ -176,6 +179,10 @@ export function FinancialReports({ revision, profile, period, journals, modules,
 
   async function saveSnapshot() {
     if (actionBusy.current || screen !== "current" || !available || !valid || previewLoading || currentPreview?.state !== "ready" || saveBlock) return;
+    await guard(snapshotReview(currentPreview.report.source), () => finalizeSnapshot());
+  }
+
+  async function finalizeSnapshot() {
     const token = ++actionSequence.current;
     actionBusy.current = true;
     setOperation("save"); setActionError("");

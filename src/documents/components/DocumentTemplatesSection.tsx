@@ -27,6 +27,9 @@ import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
 import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
+import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
 import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/components/TextTemplateTables";
@@ -131,6 +134,12 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     () => templateCatalogue.find((candidate) => candidate.templateName === selectedCatalogueTemplateName),
     [templateCatalogue, selectedCatalogueTemplateName],
   );
+  const page = useMemo(() => ({ active: true }), [session, profile, pageMode]);
+  useEffect(() => {
+    page.active = true;
+    return () => { page.active = false; };
+  }, [page]);
+  const activationBusy = busy || templateCatalogueLoading;
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
   const catalogueMatch = useMemo(() => mode === "published" && !selectedEnabled
@@ -152,6 +161,11 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
   const chosenPdfLayout = !pdfLayoutOpened ? published?.pdfLayout ?? undefined : Object.keys(DEFAULT_TEXT_PDF_LAYOUT).some(
     (key) => pdfLayout[key as keyof TextPdfLayout] !== DEFAULT_TEXT_PDF_LAYOUT[key as keyof TextPdfLayout],
   ) ? pdfLayout : undefined;
+  const guardActivation = useGuardedAction(
+    session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
+    templateCatalogueLoading, templateSource, templateName, templateTable, templateSampleJson, chosenPdfLayout, reviewedTemplateSignature,
+    templatePath, createTables, importedTemplateFields, catalogueMatch, matched, published,
+  );
   const versionLabel = (template: InvoiceTemplateSummary) => template.version ? `v${template.version}` : tr("documents-state-draft");
 
   const [mappingDirty, setMappingDirty] = useState(false);
@@ -221,12 +235,13 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
   }, [pdfLayoutOpen, templateSource, templateSampleJson, documentFormat, mode, existing]);
 
   async function loadInvoiceCatalogue() {
-    if (!profile) return;
-    if (!documentFormat) {
+    if (!profile || !documentFormat || !session) {
       setTemplateCatalogue([]);
       setEnabledTemplates([]);
+      setTemplateCatalogueLoading(false);
       return;
     }
+    const current = () => page.active && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
     setTemplateCatalogueLoading(true);
     setTemplateCatalogueError("");
     try {
@@ -234,15 +249,16 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
         documentsApi.listDocumentTemplates(documentFormat, ""),
         documentsApi.listEnabledDocumentTemplates(profile),
       ]);
+      if (!current()) return;
       const available = invoiceTemplatesFromResponse(catalogue);
       const inProfile = invoiceTemplatesFromResponse(enabled);
       const names = new Set(available.map((item) => item.templateName));
       setTemplateCatalogue([...available, ...inProfile.filter((item) => !names.has(item.templateName))]);
       setEnabledTemplates(inProfile);
     } catch (cause: any) {
-      setTemplateCatalogueError(translateError(cause));
+      if (current()) setTemplateCatalogueError(translateError(cause));
     } finally {
-      setTemplateCatalogueLoading(false);
+      if (current()) setTemplateCatalogueLoading(false);
     }
   }
 
@@ -345,17 +361,35 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     }
   }
 
-  async function applyReviewedTemplateMapping(mapping: ApplyInvoiceTemplateMapping) {
+  async function applyReviewedTemplateMapping(mapping: ApplyInvoiceTemplateMapping, layout?: InvoiceTemplateSummary) {
+    await guardActivation(null, isCurrent => applyTemplate(mapping, layout, isCurrent));
+  }
+
+  async function applyTemplate(mapping: ApplyInvoiceTemplateMapping, layout: InvoiceTemplateSummary | undefined, isCurrent: () => boolean) {
     if (!profile) throw new Error(tr("error-profile-required"));
     const inputTableName = mapping.existingTables?.root_table ?? editing?.existingTables?.root_table;
-    const target = inputTableName ? catalogueMatch?.target ?? {
+    const fromLibrary = layout ?? (inputTableName ? catalogueMatch?.target : undefined);
+    const target = fromLibrary ? { ...fromLibrary, candidate: false, versionLabel: versionLabel(fromLibrary) } : inputTableName ? {
       templateName: published?.templateName ?? templateName.trim(), inputTableName,
-      templateVersionId: "", candidate: true, fieldPaths: importedTemplateFields,
+      templateVersionId: "", candidate: true, fieldPaths: importedTemplateFields, versionLabel: tr("invoice-mapping-new-version"),
     } : templateMapping;
-    if (!target) return;
+    if (activationBusy || !target) return;
+    const generation = currentGeneration();
+    const sessionCurrent = () => session?.isCurrent() === true && isCurrentGeneration(generation);
+    const profileCurrent = () => sessionCurrent() && !isSwitching() && useWorkspace.getState().selectedProfile === profile;
+    const current = () => isCurrent() && profileCurrent();
+    if (!current()) return;
+    if (target.candidate) {
+      if (mode === "published" || !target.templateName || !templateSource || (mapping.existingTables && conflict)) {
+        throw new Error(tr("invoice-template-review-required"));
+      }
+    } else if (!selectedCatalogueTemplate || selectedCatalogueTemplate.templateVersionId !== target.templateVersionId
+      || selectedCatalogueTemplate.templateName !== target.templateName || (!layout && selectedEnabled)) {
+      throw new Error(tr("invoice-template-review-required"));
+    }
     setBusy(true); setError(""); setOk("");
     try {
-      let versionId = target.templateVersionId;
+      let publish: (() => Promise<string>) | undefined;
       if (target.candidate) {
         if (updating && !updating.existingTables) {
           const unbound = unboundFields(target.fieldPaths, updating);
@@ -365,16 +399,33 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
           ? { format: "text" as const, source: templateSource, compilerVersion: "" }
           : await preflightInvoiceTemplate();
         if ("signature" in candidate && candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
-        const registered: any = await documentsApi.registerInvoiceTemplate(target.templateName, target.inputTableName, candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? chosenPdfLayout : undefined);
-        const version = registered.template_version ?? registered.templateVersion;
-        versionId = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
+        publish = async () => {
+          const registered = await documentsApi.registerInvoiceTemplate(target.templateName, target.inputTableName, candidate.source, candidate.compilerVersion, candidate.format, candidate.format === "text" ? chosenPdfLayout : undefined);
+          const version = registered.template_version ?? registered.templateVersion;
+          return String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
+        };
       }
-      if (!versionId || !/^\d+$/.test(versionId) || versionId === "0") throw new Error(tr("print-invoice-template-version-missing"));
-      const response: any = await documentsApi.applyInvoiceTemplateTable(profile, target.templateName, versionId, mapping.tables, mapping.fieldBindings,
-        { existingTables: mapping.existingTables });
+      const response = await activateDocumentTemplate(tr, {
+        profile, name: target.templateName, versionId: target.templateVersionId,
+        version: target.versionLabel,
+        tables: mapping.tables.map(table => table.definition.table_name),
+        attachment: mapping.existingTables ?? editing?.existingTables ?? (layout && selectedEnabled?.existingTables),
+        replacing: !!(layout || updating || (inputTableName && active)),
+        current, profileCurrent, sessionCurrent, publish,
+        invalidate: () => {
+          session?.invalidateAll();
+          useWorkspace.getState().bumpSchemaRevision();
+        },
+        apply: id => documentsApi.applyInvoiceTemplateTable(profile, target.templateName, id, mapping.tables, mapping.fieldBindings,
+          { existingTables: mapping.existingTables }),
+      });
+      if (response === null || !current()) return;
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
-      session?.invalidateAll();
-      useWorkspace.getState().bumpSchemaRevision();
+      if (layout) {
+        await loadInvoiceCatalogue();
+        if (page.active && profileCurrent()) setOk(tr("invoice-template-updated"));
+        return;
+      }
       if (inputTableName) {
         toast.success(tr(textTemplateNotice(target, active), { name: target.templateName, table: target.inputTableName }));
         if (editing || mode === "published") {
@@ -395,7 +446,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
         }
         clearTemplatePreview();
         await loadInvoiceCatalogue();
-        setOk(tr("invoice-template-updated"));
+        if (page.active && profileCurrent()) setOk(tr("invoice-template-updated"));
         return;
       }
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
@@ -412,11 +463,11 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
       setSelectedCatalogueTemplateName(target.templateName);
       clearTemplatePreview();
       await loadInvoiceCatalogue();
-      if (rootTable) ws.setSelectedTable(rootTable, profile);
+      if (rootTable && page.active && profileCurrent()) ws.setSelectedTable(rootTable, profile);
     } catch (cause: any) {
-      throw new Error(translateError(cause));
+      if (current()) throw new Error(translateError(cause));
     } finally {
-      setBusy(false);
+      if (page.active) setBusy(false);
     }
   }
 
@@ -492,7 +543,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
   useEffect(() => {
     void loadInvoiceCatalogue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, documentFormat]);
+  }, [profile, documentFormat, session, page]);
 
   useEffect(() => {
     documentsApi.getTypstStatus().then((status) => {
@@ -597,7 +648,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-use-published-heading")}<Hint id="invoice-use-published-description" /></h3>
               <Badge variant="secondary">{templateCatalogue.length}</Badge>
-              <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={!profile} onRefresh={loadInvoiceCatalogue} />
+              <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={busy || !profile} onRefresh={loadInvoiceCatalogue} />
             </div>
             {enabledTemplates.map((template) => template.lostFields && <FeedbackAlert key={template.templateName} tone="warning">
               {tr("text-template-lost-column", { name: template.templateName, fields: template.lostFields.join(", ").replaceAll("[]", "") })}
@@ -621,7 +672,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
                   clearTemplatePreview();
                 })}
               >
-                <SelectTrigger className="min-w-0 flex-1 max-sm:basis-full">
+                <SelectTrigger disabled={activationBusy} className="min-w-0 flex-1 max-sm:basis-full">
                   <SelectValue placeholder={tr("invoice-select-published-template")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -652,15 +703,9 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
                   </Button>
                 )}
                 {selectedCatalogueTemplate && selectedEnabled.templateVersionId !== selectedCatalogueTemplate.templateVersionId && (
-                  <Button variant="outline" disabled={busy} onClick={async () => {
-                    setBusy(true); setError(""); setOk("");
-                    try {
-                      await documentsApi.applyInvoiceTemplateTable(profile, selectedCatalogueTemplate.templateName, selectedCatalogueTemplate.templateVersionId, [], []);
-                      session?.invalidateAll();
-                      await loadInvoiceCatalogue();
-                      setOk(tr("invoice-template-updated"));
-                    } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
-                  }}>{tr("invoice-use-layout")}</Button>
+                  <Button variant="outline" disabled={activationBusy}
+                    onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] }, selectedCatalogueTemplate)
+                      .catch((cause) => setError(translateError(cause)))}>{tr("invoice-use-layout")}</Button>
                 )}
               </> : !catalogueMatch && (
                 <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate}
@@ -811,7 +856,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
           <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             {!editing && attached && <FeedbackAlert tone="warning">{tr("text-template-name-used", { name: templateName, table: attached.root_table })}</FeedbackAlert>}
             {editedText ? tableStep : editing?.existingTables ? (
-              <Button type="button" disabled={busy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
+              <Button type="button" disabled={activationBusy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
                 .catch((cause) => setError(translateError(cause)))}>{tr("invoice-update-layout")}</Button>
             ) : <Button type="button" onClick={() => void guard(previewInvoiceTemplate)} disabled={busy || templateCatalogueLoading || !!textOutline.problem || (!editing && !!attached) || !templateSource || !templateName.trim() || !templateTable.trim()}>
               {tr("text-template-next")}
@@ -921,7 +966,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
       </Card>
       {updating && <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm">{tr("invoice-update-description")}</p>
-        <Button disabled={busy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
+        <Button disabled={activationBusy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
           .catch((cause) => setError(translateError(cause)))}>{tr("invoice-update-layout")}</Button>
       </div>}
       {templateMapping && !updating && !catalogueMatch && <fieldset className="min-w-0" disabled={busy} hidden={templateMapping.candidate && !reviewedTemplateSignature}>
@@ -934,7 +979,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
           profileName={profile}
           sourceTables={invoiceSourceTables}
           moduleMapping={{ modules: modules.configuration?.modules.filter((module) => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta }}
-          busy={busy}
+          busy={activationBusy}
           onSubmit={applyReviewedTemplateMapping}
         />
       ) : (
@@ -952,7 +997,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
           columnTypeGroups={columnTypeGroups}
           linkTargets={linkTargets}
           sourceTables={invoiceSourceTables}
-          busy={busy}
+          busy={activationBusy}
           submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
           onSubmit={applyReviewedTemplateMapping}
         />

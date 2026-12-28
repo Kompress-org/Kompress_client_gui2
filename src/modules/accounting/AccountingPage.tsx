@@ -1,5 +1,6 @@
 import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { YearClosing } from "@/modules/accounting/components/YearClosing";
+import { yearClosingKey } from "@/modules/accounting/lib/yearClosingDraft";
 import { carryAccountsMode } from "@/modules/shared/modules";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -17,6 +18,8 @@ import { ProfileAccountingPeriod } from "@/modules/accounting/components/Profile
 import { SingleEntryWorkspace } from "@/modules/accounting/components/SingleEntryWorkspace";
 import { AccountingJournal } from "@/modules/accounting/components/AccountingJournal";
 import { FinancialReports } from "@/modules/accounting/components/FinancialReports";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { OpeningBalanceReview } from "@/modules/accounting/components/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/modules/exchange_rates/revaluation";
 import { amountOf, type Money } from "@/shared/utils/money";
@@ -192,6 +195,11 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const periodEndPreview = accountingPeriodEnd(Number(periodType), periodStart, periodEnd);
   const periodFormValid = periodEndPreview !== null;
 
+  const guard = useDraftAction([session, profile, selectedPeriodId, activeTab]);
+  function leaveOpening(action: () => void) {
+    void guard(activeTab === "opening" ? () => confirmLeaveUnsavedChanges() : null, action);
+  }
+
   function view(next: AccountingView, account = "", closing = false) {
     navigate(accountingLocation(profile, selectedPeriodId, next, account) + (closing ? "&closing=1" : ""));
   }
@@ -314,7 +322,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   }
   function openRecords(table: string, context: AccountingRecordContext, id?: string) {
     if (!permitsTable(auth.permissions, profile, table, "read")) return;
-    if (openAccountingRecords(profile, table, context, id)) navigate("/record?view=form");
+    leaveOpening(() => { if (openAccountingRecords(profile, table, context, id)) navigate("/record?view=form"); });
   }
   function openJournalRecords(journalId: string, sources: AccountingSourceRecord[], selected?: AccountingSourceRecord) {
     const target = selected ?? sources[0];
@@ -395,7 +403,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
       {!selectedPeriod ? <div className="space-y-3"><NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /><HiddenChip entries={hiddenSections} /></div> : <>
       <SectionSwitcher
         value={shownTab}
-        onSwitch={(value) => view(accountingView(value))}
+        onSwitch={(value) => leaveOpening(() => view(accountingView(value)))}
         label={t("accounting-title")}
         sections={readySections}
         className="gap-4"
@@ -427,9 +435,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               onOpenLine={(lineId) => openRecords(CARRY_FORWARD_LINES, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" }, lineId)} />
           </>}
           {carryMode && yearClosingReady && <div className="border-t pt-4">
-            <YearClosing key={`${selectedPeriod.id}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
+            <YearClosing key={yearClosingKey(profile, selectedPeriod)} revision={`${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
               canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
-              onJournal={(journalProfile, periodId, journalId) => navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId))} />
+              onJournal={(journalProfile, periodId, journalId) => leaveOpening(() => { navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId)); })} />
           </div>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">

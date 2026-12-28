@@ -9,6 +9,8 @@ import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { tablesApi } from "@/tables/api";
 import { editableTableColumns, tableDefinition, tableParts } from "@/tables/lib/tableColumns";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { reviewScriptReplacement } from "./lib/scriptReplacement";
 import { scriptsApi } from "@/scripts/api";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
@@ -239,9 +241,12 @@ export default function LogicPage() {
     setTargetColumn((current) => columns.some((column) => column.name === current) ? current : (columns[0]?.name ?? ""));
   }
 
+  const guardScript = useGuardedAction(session, selectedTable, metadataProfile, scripts, canSaveScripts,
+    script, targetColumn, description, displayEquation, enforcement, editingScriptId, ws.schemaRevision);
+
   async function save() {
     const selection = selectedTable.trim();
-    if (!session?.isCurrent() || scriptsBusy || !canSaveScripts) return;
+    if (busy || !session?.isCurrent() || scriptsBusy || !canSaveScripts) return;
     const parts = tableParts(selection);
     if (!parts) { setError(tr("msg-choose-a-table")); return; }
     const column = targetColumn.trim();
@@ -249,44 +254,61 @@ export default function LogicPage() {
     if (!column) { setError(tr("msg-choose-a-target-column")); return; }
     const structuralIssue = obviousSteelIssue(source);
     if (structuralIssue) { setError(tr("dynamic-structuralissue-fix-the-local-structural-error-before-a", { structuralIssue: structuralIssue })); return; }
-    const request = ++saveRequest.current;
-    const isCurrent = () => request === saveRequest.current && selectedTableRef.current === selection && session.isCurrent();
-    setBusy(true); setError(""); setOk("");
-    try {
-      const metadataProfile = parts.profile === "global" ? ws.selectedProfile || parts.profile : parts.profile;
-      const resource = session.profileDetails(metadataProfile);
-      const cached = resource.get();
-      const definition = tableDefinition(cached, parts.table) ?? tableDefinition(await resource.fetch({ force: cached !== undefined }), parts.table);
-      if (!isCurrent()) return;
-      if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
-      if (definition.columns?.some((candidate: any) => candidate.name === column && candidate.child_reference)) {
-        throw new Error(tr("msg-choose-a-target-column"));
+    await guardScript(null, async (currentDraft) => {
+      const request = ++saveRequest.current;
+      const isCurrent = () => request === saveRequest.current && selectedTableRef.current === selection && session.isCurrent();
+      setBusy(true); setError(""); setOk("");
+      try {
+        const metadataProfile = parts.profile === "global" ? ws.selectedProfile || parts.profile : parts.profile;
+        const resource = session.profileDetails(metadataProfile);
+        const cached = resource.get();
+        const definition = tableDefinition(cached, parts.table) ?? tableDefinition(await resource.fetch({ force: cached !== undefined }), parts.table);
+        if (!isCurrent()) return;
+        if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
+        if (definition.columns?.some((candidate: any) => candidate.name === column && candidate.child_reference)) {
+          throw new Error(tr("msg-choose-a-target-column"));
+        }
+        const expanded = await scriptsApi.expandLogicReferences(source);
+        if (!isCurrent()) return;
+        const expandedIssue = obviousSteelIssue(expanded);
+        if (expandedIssue) throw new Error(expandedIssue);
+        if (!currentDraft()) return;
+        const decision = await reviewScriptReplacement(
+          scripts.find((item) => item.targetColumn === column),
+          async () => formScriptsFromResponse(await scriptsApi.getTableScripts(parts.profile, parts.table))
+            .find((item) => item.targetColumn === column),
+          {
+            title: tr("msg-save-replacement"),
+            description: tr("impact-script", { table: selection, column }),
+            confirmLabel: tr("msg-save-replacement"),
+            destructive: true,
+          },
+          () => isCurrent() && currentDraft(),
+        );
+        if (!isCurrent() || !currentDraft() || decision === "cancel") return;
+        if (decision === "stale") { setError(tr("impact-script-stale")); return; }
+        const response: any = await scriptsApi.postTableScript({
+          table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
+          target_column: column,
+          script: expanded,
+          description: description.trim(),
+          display_equation: displayEquation.trim(),
+          enforcement,
+        });
+        if (!session.isCurrent()) return;
+        session.invalidateProfile(parts.profile);
+        useWorkspace.getState().bumpRecordDataRevision();
+        useWorkspace.getState().bumpSchemaRevision();
+        if (!isCurrent()) return;
+        setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
+        setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
+        await loadTable(selection);
+      } catch (cause: any) {
+        if (isCurrent()) setError(translateError(cause));
+      } finally {
+        if (isCurrent()) setBusy(false);
       }
-      const expanded = await scriptsApi.expandLogicReferences(source);
-      if (!isCurrent()) return;
-      const expandedIssue = obviousSteelIssue(expanded);
-      if (expandedIssue) throw new Error(expandedIssue);
-      const response: any = await scriptsApi.postTableScript({
-        table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
-        target_column: column,
-        script: expanded,
-        description: description.trim(),
-        display_equation: displayEquation.trim(),
-        enforcement,
-      });
-      if (!session.isCurrent()) return;
-      session.invalidateProfile(parts.profile);
-      useWorkspace.getState().bumpRecordDataRevision();
-      useWorkspace.getState().bumpSchemaRevision();
-      if (!isCurrent()) return;
-      setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
-      setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
-      await loadTable(selection);
-    } catch (cause: any) {
-      if (isCurrent()) setError(translateError(cause));
-    } finally {
-      if (isCurrent()) setBusy(false);
-    }
+    });
   }
 
   const waitingForColumns = columns.length === 0 && showScriptsLoading;

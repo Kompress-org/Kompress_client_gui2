@@ -24,6 +24,8 @@ import { uiText } from "@/shared/utils/uiText";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { Placeholder } from "@/shared/layout/Placeholder";
+import { databaseCreationReview, isManagedDatabaseName } from "./databaseCreation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { SearchIndexCard } from "@/diagnostics/components/SearchIndexCard";
@@ -154,11 +156,6 @@ type DumpInfo = {
   permissions: string;
   owner: string;
 };
-
-function isManagedDatabaseName(name: string) {
-  return /^[a-z][a-z0-9_]{0,62}$/.test(name)
-    && !["postgres", "template0", "template1"].includes(name);
-}
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
@@ -337,20 +334,25 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
     }
   }
 
+  const guardCreateDatabase = useGuardedAction(auth.serverId, auth.userId, tab, canManageServer, newDatabase, databaseBusy, restoreBusy);
   async function createDatabase() {
-    const name = newDatabase.trim();
-    if (!name) return;
-    setDatabaseBusy(name);
-    setError("");
-    try {
-      await diagnosticsApi.createServerDatabase(name);
-      setNewDatabase("");
-      await loadDatabases();
-    } catch (cause) {
-      setError(translateError(cause));
-    } finally {
-      setDatabaseBusy("");
-    }
+    if (!canManageServer || databaseBusy || restoreBusy) return;
+    const name = newDatabase;
+    const review = databaseCreationReview(tr, name);
+    if (!review) return;
+    await guardCreateDatabase(review, async () => {
+      setDatabaseBusy(name);
+      setError("");
+      try {
+        await diagnosticsApi.createServerDatabase(name);
+        setNewDatabase("");
+        await loadDatabases();
+      } catch (cause) {
+        setError(translateError(cause));
+      } finally {
+        setDatabaseBusy("");
+      }
+    });
   }
 
   function canMigrateDatabase(database: DatabaseInfo) {
