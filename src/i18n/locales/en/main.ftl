@@ -4461,7 +4461,65 @@ bank-attention-title = Needs your attention
 bank-upload-first = Upload your first statement
 bank-resolved-transactions = transactions resolved
 bank-automatic-count = resolved automatically
+
+template-draft-discard = Unsaved changes to “{ $name }” in profile “{ $profile }” will be lost.
+template-draft-replace = Replacing “{ $name }” with “{ $replacement }” will discard your unsaved changes.
+template-draft-replace-label = Replace draft
+template-mapping-replace = The new preview needs a different mapping. Your field mapping changes for “{ $name }” will be lost.
+template-table-switch = Switching tables will discard your unsaved links and field mappings for “{ $name }”. The template text and PDF layout will stay.
+template-posting-discard = The values entered for “{ $name }” in table “{ $table }” will be lost.
+template-posting-switch = Switching from “{ $name }” to “{ $replacement }” clears the template fields. The document number and date will be kept.
+template-posting-switch-label = Switch template
+
 bank-analyse-again = Analyse again
+bank-analysis-scope = Analysis checks this account, including earlier statements. Automatic confirmation saves clear matches immediately. Analysis alone leaves matches for review.
+bank-import-scope = Both import options save the selected statements ({ $count }) and your duplicate decisions.
+bank-review-discard = Continuing will discard your unsaved transaction review and record edits.
+bank-analyse-only = Analyse only
+bank-analyse-automatic = Analyse and confirm
+bank-import-only = Import and analyse only
+bank-import-automatic = Import, analyse and confirm
+bank-binding-changed = The bank account setup changed. Reload the page and review the account before analysing again.
+
+eshop-publish-scope = This queues all eligible unsent records from “{ $table }” for { $resource } at the saved shop address { $endpoint }. Sending runs in the background.
+eshop-order-scope = This changes order { $order } immediately at { $endpoint }.
+eshop-carrier-scope = This asks the shop at { $endpoint } to send order { $order } to the carrier.
+eshop-keep-order = Keep order
+eshop-target-changed = The shop connection, mapping or order changed. Refresh the shop and review the action again.
+
+conn-ssh-replace-warning = A different host key can mean someone is intercepting the connection. Verify the new fingerprint with the administrator through a trusted channel. Continuing replaces the saved key and reconnects.
+inventory-refresh-scope = Refreshing inventory in “{ $profile }” can create, replace or void stock movements and recalculate quantities and values across all item pools.
+inventory-refresh-pools = Item pools in this profile · { $count }
+legal-archive-file-scope = Archive “{ $name }” ({ $type }) in profile “{ $profile }”? The legal archive keeps the file unchanged for ten years by default.
+server-pgbackrest-disable-action = Disable pgBackRest
+server-pgbackrest-disable-scope = On { $endpoint } (stanza “{ $stanza }”), this stops managed pgBackRest actions and health checks. Existing backups stay in place and WAL archiving continues.
+
+permissions-role-action = Role “{ $role }” · { $action }
+permissions-read-all = Grant read access to all tables, journals and exchange rates. Existing write permissions stay in place.
+permissions-full-all = Grant every action this role can hold, including deletion, import and export where permitted.
+permissions-start-over = Remove all direct grants and denials. This can restore access inherited from a parent role.
+permissions-remove-role = Remove role
+permissions-remove-detail = Permanently remove this role and its direct permissions.
+permissions-all-scope = This takes effect immediately across all profiles and tables, regardless of filters. Users with this role or any role that inherits from it will be signed out.
+permissions-partial-error = Some permission changes for “{ $role }” may already have taken effect. Review access before retrying. { $detail }
+permissions-drop-grants = Unsaved permission changes for “{ $role }” will be lost ({ $count }).
+permissions-drop-assignments = Unsaved role assignments will be lost ({ $count }).
+permissions-revert-user = Discard the pending role assignment for { $username } and keep “{ $role }”?
+permissions-drop-new-role = The new role draft will be lost.
+permissions-drop-password = The new password you entered will be cleared.
+permissions-drop-policy = Unsaved changes to the server’s sign-in requirements will be lost.
+
+
+record-enum-post-title = Post “{ $option }” for { $date }?
+record-enum-post-description = In profile { $profile }, this immediately creates or updates a posting in { $ledger } for { $table } #{ $id }. Discarding edits to the record won’t undo this posting.
+record-enum-post-action = Post now
+record-enum-manual-title = Set “{ $option }” until you return to automatic?
+record-enum-manual-action = Set manually
+record-enum-auto-title = Remove the manual value and return to automatic calculation?
+record-enum-existing-description = In profile { $profile }, this immediately updates the posting in { $ledger } for { $table } #{ $id } and keeps its date. Discarding edits to the record won’t undo this change.
+record-enum-schema-changed = The table definitions changed. No posting was saved. Review the destination again after the table refreshes.
+record-grid-discard-description = { $profile } / { $table } · { $count } modified. Discard all unsaved edits in this grid? Saved records will stay unchanged.
+
 bank-period-attention = Balance and statement coverage
 bank-upload-missing = Upload the missing statement
 bank-details = Details

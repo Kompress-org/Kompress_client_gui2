@@ -38,6 +38,7 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   busy: boolean;
   submitLabel: string;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit: (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
 };
 
@@ -57,7 +58,7 @@ function nextColumnId(scope: string): string {
 
 export function InvoiceTemplateMappingEditor(props: Props) {
   const [draft, setDraft] = useState<InvoiceTemplateMappingDraft>(() => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables));
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
   const [sourceTableName, setSourceTableName] = useState("");
   const [selectedSource, setSelectedSource] = useState<{ table: string; column: string } | null>(null);
   const [draggedSource, setDraggedSource] = useState<{ table: string; column: string } | null>(null);

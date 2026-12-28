@@ -12,7 +12,9 @@ import { BANK_RECONCILIATION_MODULE, moduleScope } from "@/modules/shared/module
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { permissionsPermit } from "@/auth/authz";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, preparePageChange, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { chooseAnalysisMode, workspaceForPreview } from "./analysisChoice";
 import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
@@ -68,6 +70,8 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const uploadInput = useRef<HTMLInputElement>(null);
   const operation = useRef<{ body: string; id: string } | null>(null);
   const binding = workspace?.bindings.find((binding) => binding.id === bindingId);
+  const reviewArea = useRef<HTMLDivElement>(null);
+  const guardAnalysis = useActionGuard(binding, preview, duplicates, selectedEntry, generation, draft);
   const permission = (table: string, action: string) => permissionsPermit(auth.permissions, `data:${profile}/${table}`, action);
   const manage = ["insert", "update"].every((action) => permission(BANK_BINDINGS_TABLE, action))
     && ["insert", "update", "delete"].every((action) => permission(BANK_BINDING_SOURCES_TABLE, action));
@@ -89,13 +93,13 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     catch (error) { if (alive.current) setError(translateError(error)); }
     finally { if (alive.current) setHistoryAction(""); workBusy(false); }
   }
-  async function analyse(id: string, automatic: boolean, refreshing = false) {
+  async function analyse(id: string, mode: 1 | 2 = 1, refreshing = false) {
     if (!alive.current) return;
     const retain = refreshing && review?.binding_id === id;
     if (!retain) setReview(null);
     setProgress("bank-analysing");
     try {
-      const result = await bankReconciliationApi.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
+      const result = await bankReconciliationApi.bankReviewAccount(profile, id, canConfirm ? mode : 1);
       if (alive.current) acceptReview(result, retain ? selectedEntry : undefined);
     } catch (error) {
       if (alive.current) setReview(null);
@@ -111,7 +115,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       setWorkspace(value);
       const id = value.bindings[0]?.id ?? "";
       setBindingId(id); setSetup(!id);
-      if (id && canAnalyse && value.statements.some((statement) => statement.binding_id === id)) await analyse(id, false);
+      if (id && canAnalyse && value.statements.some((statement) => statement.binding_id === id)) await analyse(id);
     }, "bank-loading");
     return () => { alive.current = false; };
   }, [profile]);
@@ -119,7 +123,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   async function selectAccount(id: string) {
     if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
     setBindingId(id); setReview(null); setPreview(null); setDuplicates([]); setDetail(null); setSavedImport(false); setSelectedEntry("");
-    if (id && canAnalyse) await perform(() => analyse(id, false), "bank-analysing");
+    if (id && canAnalyse) await perform(() => analyse(id), "bank-analysing");
   }
   async function upload(file: File | undefined) {
     if (!file) return;
@@ -131,32 +135,42 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       if (!alive.current) return;
       const value = await bankReconciliationApi.bankPreviewImport(profile, "", file.name, contents);
       if (!alive.current) return;
+      const current = await workspaceForPreview(workspace, value.binding_id, () => bankReconciliationApi.bankWorkspace(profile));
+      if (!alive.current) return;
+      setWorkspace(current);
       setBindingId(value.binding_id); setPreview(value);
-      if (value.existing_import_id && canAnalyse) await analyse(value.binding_id, false);
+      if (value.existing_import_id && canAnalyse) await analyse(value.binding_id);
     }, "bank-reading-file");
   }
-  async function commit() {
-    if (!preview) return;
-    const value = preview;
-    await perform(async () => {
-      await bankReconciliationApi.bankCommitImport(profile, value.token, duplicates);
-      if (!alive.current) return;
-      setPreview(null); setDuplicates([]); setSavedImport(true); setReview(null);
-      const workspace = await bankReconciliationApi.bankWorkspace(profile);
-      if (!alive.current) return;
-      setWorkspace(workspace);
-      await analyse(value.binding_id, true);
-    }, "bank-saving-import");
-  }
-  async function refresh() {
-    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
-    await perform(async () => {
-      const value = await bankReconciliationApi.bankWorkspace(profile);
-      if (!alive.current) return;
-      const updated = value.bindings.find((item) => item.id === bindingId);
-      setWorkspace(value);
-      if (bindingId) await analyse(bindingId, true, !!updated && JSON.stringify(updated) === JSON.stringify(binding));
-    }, "bank-analysing");
+  function runAnalysis(importing: BankPreview | null) {
+    if (!binding || !canAnalyse || occupied.current) return;
+    if (importing && (importing.binding_id !== binding.id || importing.existing_import_id
+      || !permission("bank_imports", "import") || !canCommitPreview(importing, duplicates))) return;
+    return guardAnalysis(async isCurrent => {
+      if (!preparePageChange()) return;
+      // Only a new review replaces these drafts. Keep setup and pending duplicate decisions intact.
+      const dirtyReview = () => !!reviewArea.current?.querySelector("[data-dirty='true']");
+      const dirty = dirtyReview();
+      const mode = await chooseAnalysisMode(binding, importing, canConfirm, dirty);
+      if (!mode || !isCurrent() || dirty !== dirtyReview()) return;
+      await perform(async () => {
+        const sameAccount = (latest: BankWorkspace) =>
+          JSON.stringify(latest.bindings.find(item => item.id === binding.id)) === JSON.stringify(binding);
+        if (importing) {
+          const before = await bankReconciliationApi.bankWorkspace(profile);
+          if (!isCurrent()) return;
+          if (!sameAccount(before)) throw new Error(tr("bank-binding-changed"));
+          await bankReconciliationApi.bankCommitImport(profile, importing.token, duplicates);
+          if (!alive.current) return;
+          setPreview(null); setDuplicates([]); setSavedImport(true); setReview(null); setDraft(null);
+        }
+        const value = await bankReconciliationApi.bankWorkspace(profile);
+        if (!alive.current || (!importing && !isCurrent())) return;
+        if (!sameAccount(value)) throw new Error(tr("bank-binding-changed"));
+        setWorkspace(value);
+        await analyse(binding.id, mode, !importing);
+      }, importing ? "bank-saving-import" : "bank-analysing");
+    });
   }
   async function resolve(entryId: string, groups: ResolutionGroup[], reason: string) {
     const body = JSON.stringify([entryId, groups, reason]);
@@ -165,7 +179,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     await perform(async () => {
       await bankReconciliationApi.bankResolveTransaction(profile, entryId, groups, reason, id);
       operation.current = null;
-      if (alive.current) await analyse(bindingId, false);
+      if (alive.current) await analyse(bindingId);
     }, "bank-saving-resolution");
   }
   async function undo(id: string, reason: string) {
@@ -175,7 +189,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         () => bankReconciliationApi.previewBankUndoMatch(profile, id, reason));
       if (!match) return;
       operation.current = null;
-      if (alive.current) await analyse(bindingId, false);
+      if (alive.current) await analyse(bindingId);
     }, "bank-saving-resolution");
   }
   async function openItem(id: string) {
@@ -197,7 +211,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     <div className="flex flex-wrap items-end gap-3">
       {!!workspace?.bindings.length && <div className="min-w-64 flex-1"><BankSelect disabled={busy} label={tr("bank-account")} value={bindingId}
         options={workspace.bindings.map((binding) => ({ value: binding.id, label: `${binding.name} · ${binding.currency}` }))} onChange={(id) => void selectAccount(id)} /></div>}
-      <Button variant="outline" disabled={busy || !binding || !canAnalyse} onClick={() => void refresh()}>
+      <Button variant="outline" disabled={busy || !binding || !canAnalyse} onClick={() => void runAnalysis(null)}>
         <PendingLabel pending={busy && progress === "bank-analysing"} label={tr("bank-analyse-again")} pendingLabel={tr("bank-analysing")} />
       </Button>
       <Button variant="ghost" disabled={busy} onClick={async () => { if (!setup || await confirmDiscardUnsavedChanges()) { if (alive.current) setSetup((value) => !value); } }}>{tr("bank-setup")}</Button>
@@ -216,7 +230,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           const workspace = await bankReconciliationApi.bankWorkspace(profile);
           if (!alive.current) return;
           setWorkspace(workspace); setBindingId(savedId); setSetup(false);
-          if (workspace.statements.some((statement) => statement.binding_id === savedId) && canAnalyse) await analyse(savedId, false);
+          if (workspace.statements.some((statement) => statement.binding_id === savedId) && canAnalyse) await analyse(savedId);
         }, "bank-saving-setup")} />}
       <details><summary className="cursor-pointer text-sm">{tr("bank-support")}<Hint id="bank-support-help" /></summary>
         <ul className="text-sm">{workspace?.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul></details>
@@ -255,9 +269,9 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           {statement.entries.map((entry, index) => <TableRow key={index}><TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount.amount}</TableCell><TableCell>{entry.counterparty}</TableCell><TableCell>{entry.reference}</TableCell></TableRow>)}
         </TableBody></Table></div></details>
       </div>)}
-      {!preview.existing_import_id && <Button className="justify-self-start" disabled={busy || !canCommitPreview(preview, duplicates)} onClick={() => void commit()}>{tr("bank-import-analyse")}</Button>}
+      {!preview.existing_import_id && <Button className="justify-self-start" disabled={busy || !binding || !canAnalyse || !permission("bank_imports", "import") || !canCommitPreview(preview, duplicates)} onClick={() => void runAnalysis(preview)}>{tr("bank-import-analyse")}</Button>}
     </section>}
-    {review && <>
+    {review && <div ref={reviewArea} className="contents" inert={busy}>
       <section aria-live="polite" className={`flex items-start gap-4 rounded-xl border p-5 max-sm:gap-3 max-sm:p-3 ${review.state === ReviewState.Complete ? "border-success-text bg-success-surface text-success-surface-foreground" : "bg-muted"}`}>
         {review.state === ReviewState.Complete ? <CheckCircle2 aria-hidden className="mt-1 h-7 w-7 shrink-0 text-success-text" /> : <CircleAlert aria-hidden className="mt-1 h-7 w-7 shrink-0 text-warning-text" />}
         <div className="grid min-w-0 gap-2"><h2 className="text-xl font-semibold max-sm:text-lg">{tr(review.state === ReviewState.Complete ? "bank-all-good" : review.state === ReviewState.Setup ? "bank-finish-setup" : review.total_count || periodIssues.length ? "bank-attention-title" : "bank-upload-first")}</h2>
@@ -285,7 +299,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {draft && binding && workspace?.tables.some((table) => table.id === draft.source.table_id) && <BankRecordDraft key={`${draft.entry.id}:${draft.source.kind}:${draft.source.table_id}`} profile={profile} binding={binding}
         source={draft.source} table={workspace.tables.find((table) => table.id === draft.source.table_id)!} entry={draft.entry} amount={draft.amount} onBusy={workBusy}
         onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setDraft(null); }); }}
-        onSaved={async () => { try { if (alive.current) await analyse(bindingId, false); } catch (error) { if (alive.current) setError(`${tr("bank-record-saved")} ${translateError(error)}`); } finally { workBusy(false); } }} />}
+        onSaved={async () => { try { if (alive.current) await analyse(bindingId); } catch (error) { if (alive.current) setError(`${tr("bank-record-saved")} ${translateError(error)}`); } finally { workBusy(false); } }} />}
       <details className="rounded-xl border p-5 max-sm:p-3"><summary className="cursor-pointer font-medium">{tr("bank-details")} · {review.resolved_count} {tr("bank-resolved-transactions")}</summary>
         <div className="mt-3 grid gap-2">{review.items.filter((item) => !needsAttention(item)).map((item) => <Button key={item.entry.id} variant="ghost" disabled={busy} className="justify-between max-sm:h-auto max-sm:gap-2 max-sm:whitespace-normal max-sm:text-left" onClick={() => void openItem(item.entry.id)}>
           <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}</span><span>{item.entry.amount.amount} {item.entry.amount.currency}</span></Button>)}</div>
@@ -294,7 +308,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{review.reconciliation.ledger_opening_balance.amount}</TableCell><TableCell>{review.reconciliation.ledger_closing_balance.amount}</TableCell></TableRow>
         </TableBody></Table>}
       </details>
-    </>}
+    </div>}
     {!!workspace?.statements.length && <details className="rounded-xl border p-5 max-sm:p-3"><summary className="cursor-pointer font-medium">{tr("bank-history")}</summary>
       <div className="mt-3 grid gap-3">{workspace.statements.filter((statement) => statement.binding_id === bindingId).map((statement) => <div key={statement.id} className="flex flex-wrap items-center gap-3 text-sm">
         <span className="flex-1 max-sm:basis-full max-sm:break-all">{statement.filename} · {formatTemporal(statement.from_date)} – {formatTemporal(statement.to_date)}</span>

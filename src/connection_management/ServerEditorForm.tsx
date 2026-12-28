@@ -10,6 +10,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { cn } from "@/shared/utils/utils";
 import { useConnection } from "@/connection_management/store";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { confirmSshHostKey } from "./confirmSshHostKey";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type Connection, type SshTunnelAuthKind, type SshTunnelAuthStatus } from "./api";
 import { buildSshEndpoint, deriveServerName, isAndroidPlatform, isSshEndpoint, normalizeServerAddress, parseSshEndpointParts, parseSshHostKeyMismatch, summarizeConnectionError } from "./errors";
@@ -243,13 +245,17 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     });
   }
 
+  const guardSshTrust = useActionGuard(failure, initial?.id, initial?.endpoint, initial?.managed, authenticatedActive, connectionBusy);
   function trustSshHostKeyAndRetry() {
     const attempt = failure;
     const mismatch = attempt ? parseSshHostKeyMismatch(attempt.raw) : null;
-    if (!attempt || !mismatch) return;
-    void guarded(async () => {
-      await api.trustSshHostKey(attempt.value.endpoint, mismatch.expected, mismatch.actual);
-      await saveAndTest(attempt.value);
+    if (!attempt || !mismatch || disabled || initial?.managed || authenticatedActive) return;
+    void guardSshTrust(async isCurrent => {
+      if (!await confirmSshHostKey(attempt.value.endpoint, mismatch) || !isCurrent()) return;
+      await guarded(async () => {
+        await api.trustSshHostKey(attempt.value.endpoint, mismatch.expected, mismatch.actual);
+        if (isCurrent()) await saveAndTest(attempt.value);
+      });
     });
   }
 
@@ -454,7 +460,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
       {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{uiMessage("bank-cancel")}</Button>}
       {shownFailure && <Button type="button" variant="outline" disabled={disabled} onClick={saveOffline}>{uiMessage("conn-save-offline")}</Button>}
-      {shownFailure && shownSshHostKeyMismatch && (
+      {shownFailure && shownSshHostKeyMismatch && !initial?.managed && !authenticatedActive && (
         <Button type="button" variant="outline" disabled={disabled} onClick={trustSshHostKeyAndRetry}>
           {uiMessage("conn-ssh-trust-host-key")}
         </Button>

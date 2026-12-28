@@ -4156,7 +4156,65 @@ bank-attention-title = Figyelmet igényel
 bank-upload-first = Töltse fel az első kivonatot
 bank-resolved-transactions = rendezett tranzakció
 bank-automatic-count = automatikusan rendezve
+
+template-draft-discard = A(z) „{ $profile }” profilban a(z) „{ $name }” nem mentett módosításai elvesznek.
+template-draft-replace = Ha a(z) „{ $name }” helyére a(z) „{ $replacement }” kerül, a nem mentett módosítások elvesznek.
+template-draft-replace-label = Piszkozat cseréje
+template-mapping-replace = Az új előnézet más mező-hozzárendelést igényel. A(z) „{ $name }” mező-hozzárendeléseinek módosításai elvesznek.
+template-table-switch = A táblák váltásakor a(z) „{ $name }” nem mentett kapcsolatai és mező-hozzárendelései elvesznek. A sablon szövege és a PDF elrendezése megmarad.
+template-posting-discard = A(z) „{ $table }” táblában a(z) „{ $name }” kontírozási sablonhoz megadott értékek elvesznek.
+template-posting-switch = Ha a(z) „{ $name }” sablonról a(z) „{ $replacement }” sablonra vált, a sablon mezői kiürülnek. A bizonylatszám és a dátum megmarad.
+template-posting-switch-label = Sablonváltás
+
 bank-analyse-again = Újraelemzés
+bank-analysis-scope = Az elemzés a számla korábbi kivonatait is ellenőrzi. Az automatikus megerősítés azonnal menti az egyértelmű párosításokat. Ha csak elemez, a párosítások ellenőrzésre várnak.
+bank-import-scope = Mindkét importálási lehetőség menti a kiválasztott kivonatokat ({ $count }) és a duplikátumokról hozott döntéseit.
+bank-review-discard = Ha folytatja, a tranzakció ellenőrzésekor és a rekord szerkesztésekor végzett, még nem mentett módosítások elvesznek.
+bank-analyse-only = Csak elemzés
+bank-analyse-automatic = Elemzés és megerősítés
+bank-import-only = Importálás és csak elemzés
+bank-import-automatic = Importálás, elemzés és megerősítés
+bank-binding-changed = A bankszámla beállításai megváltoztak. Újabb elemzés előtt töltse be újra az oldalt, és ellenőrizze a számlát.
+
+eshop-publish-scope = A(z) „{ $table }” tábla összes, feltételeknek megfelelő, még el nem küldött rekordja a küldési sorba kerül. A küldés a háttérben zajlik a(z) { $resource } erőforrásba, a webáruház mentett címére ({ $endpoint }).
+eshop-order-scope = A(z) { $order } rendelés azonnal módosul a(z) { $endpoint } címen elérhető webáruházban.
+eshop-carrier-scope = A(z) { $endpoint } címen elérhető webáruház utasítást kap, hogy adja át a(z) { $order } rendelést a szállítónak.
+eshop-keep-order = Rendelés megtartása
+eshop-target-changed = A webáruház kapcsolata, a hozzárendelés vagy a rendelés megváltozott. Frissítse a webáruház adatait, majd ellenőrizze újra a műveletet.
+
+conn-ssh-replace-warning = Az eltérő gazdagépkulcs azt jelezheti, hogy valaki lehallgatja a kapcsolatot. Megbízható csatornán ellenőrizze az új ujjlenyomatot a rendszergazdával. A folytatás lecseréli a mentett kulcsot, majd újra csatlakozik.
+inventory-refresh-scope = A(z) „{ $profile }” profil készletének frissítése készletmozgásokat hozhat létre, cserélhet le vagy érvényteleníthet, és minden készletcsoportban újraszámíthatja a mennyiségeket és az értékeket.
+inventory-refresh-pools = Készletcsoportok a profilban · { $count }
+legal-archive-file-scope = Archiválja a(z) „{ $name }” ({ $type }) fájlt a(z) „{ $profile }” profilban? A törvényes archívum alapértelmezés szerint tíz évig változatlanul őrzi meg a fájlt.
+server-pgbackrest-disable-action = A pgBackRest letiltása
+server-pgbackrest-disable-scope = A(z) { $endpoint } kiszolgálón („{ $stanza }” stanza) leállnak a felügyelt pgBackRest-műveletek és az állapotellenőrzések. A meglévő mentések megmaradnak, a WAL-archiválás folytatódik.
+
+permissions-role-action = „{ $role }” szerepkör · { $action }
+permissions-read-all = Olvasási jog adása minden táblához, naplóhoz és árfolyamhoz. A meglévő írási jogosultságok megmaradnak.
+permissions-full-all = A szerepkör számára elérhető összes művelet engedélyezése, beleértve a törlést, az importálást és az exportálást is, ahol ezek megengedettek.
+permissions-start-over = Az összes közvetlen engedély és tiltás eltávolítása. Ezzel helyreállhat a szülőszerepkörtől örökölt hozzáférés.
+permissions-remove-role = Szerepkör eltávolítása
+permissions-remove-detail = A szerepkör és közvetlen jogosultságainak végleges eltávolítása.
+permissions-all-scope = A változás a szűrőktől függetlenül azonnal érvénybe lép minden profilban és táblában. A rendszer kijelentkezteti azokat a felhasználókat, akik ezzel vagy az ebből öröklő bármely szerepkörrel rendelkeznek.
+permissions-partial-error = A(z) „{ $role }” szerepkör egyes jogosultságmódosításai már érvénybe léphettek. Újrapróbálkozás előtt ellenőrizze a hozzáférést. { $detail }
+permissions-drop-grants = A(z) „{ $role }” szerepkör nem mentett jogosultságmódosításai elvesznek ({ $count }).
+permissions-drop-assignments = A nem mentett szerepkör-hozzárendelések elvesznek ({ $count }).
+permissions-revert-user = Elveti { $username } felhasználó függőben lévő szerepkör-hozzárendelését, és megtartja a(z) „{ $role }” szerepkört?
+permissions-drop-new-role = Az új szerepkör piszkozata elveszik.
+permissions-drop-password = A megadott új jelszó törlődik.
+permissions-drop-policy = A kiszolgáló bejelentkezési követelményeinek nem mentett módosításai elvesznek.
+
+
+record-enum-post-title = Rögzíti a(z) „{ $option }” értéket { $date } dátummal?
+record-enum-post-description = A(z) { $profile } profilban azonnal létrejön vagy módosul egy bejegyzés a(z) { $ledger } táblában a(z) { $table } #{ $id } rekordhoz. A rekord módosításainak elvetése nem vonja vissza a bejegyzést.
+record-enum-post-action = Rögzítés most
+record-enum-manual-title = Beállítja a(z) „{ $option }” értéket az automatikus számítás visszaállításáig?
+record-enum-manual-action = Kézi beállítás
+record-enum-auto-title = Törli a kézzel megadott értéket és visszaállítja az automatikus számítást?
+record-enum-existing-description = A(z) { $profile } profilban azonnal módosul a(z) { $table } #{ $id } rekordhoz tartozó bejegyzés a(z) { $ledger } táblában. A bejegyzés dátuma megmarad. A rekord módosításainak elvetése nem vonja vissza ezt a változást.
+record-enum-schema-changed = A táblák definíciói megváltoztak. A bejegyzés mentése elmaradt. A tábla frissítése után ellenőrizze újra a bejegyzés célját.
+record-grid-discard-description = { $profile } / { $table } · { $count } módosított sor. Elveti a táblázat összes nem mentett módosítását? A mentett rekordok változatlanok maradnak.
+
 bank-period-attention = Egyenleg és kivonatlefedettség
 bank-upload-missing = Hiányzó kivonat feltöltése
 bank-details = Részletek
