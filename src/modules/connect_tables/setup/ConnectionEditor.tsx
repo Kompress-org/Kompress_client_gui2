@@ -149,7 +149,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         <TablePicker label={tr("connect-setup-source")} table={source} onPick={async source => {
           if ((connection.conditions.length || groups.length) && !await requestConfirm({ title: tr("connect-setup-change-table"),
             description: tr("connect-setup-reset-source"), destructive: true })) return;
-          onChange(changeSource(connection, source));
+          onChange(changeSource({ ...connection, seal_source: false }, source));
         }} />
       </Labeled>
       {source.name && <>
@@ -159,9 +159,15 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
         <label className="col-span-full flex items-center gap-2 text-sm">
-          <Switch disabled={hasLinkedRows} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow })} />
+          <Switch disabled={hasLinkedRows} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
           {tr("connect-setup-follow")}
         </label>
+        {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length))) && (
+          <label className="col-span-full flex items-center gap-2 text-sm">
+            <Switch checked={!!connection.seal_source} onCheckedChange={seal_source => onChange({ ...connection, seal_source })} />
+            {tr("connect-setup-seal-source")}
+          </label>
+        )}
         {hasLinkedRows && <p className="col-span-full text-xs text-muted-foreground">{tr("connect-setup-follow-required")}</p>}
       </>}
     </fieldset>}

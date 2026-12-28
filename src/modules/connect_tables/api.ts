@@ -6,7 +6,7 @@ export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean
   | { Decimal: string } | { Money: Money } | { Temporal: string } | { Link: { id: number } } | null };
 export type Table = { id: number; name: string; global: boolean };
 export type Column = { table: Table; id: number; name: string };
-export type Pair = { column: Column; value: Value };
+export type Pair = { column: Column; value: Value; lock_empty?: boolean };
 export type Condition = { column: Column; values: string[]; filled?: boolean };
 export type Match = { pairs: Pair[]; only_when: Condition[] };
 export type Ask = { key: string; label: string; initial?: Value | null; suggest_next: boolean;
@@ -22,7 +22,9 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean };
+// `hidden_starts` are the tables where a connection starts that the person may not see.
+export type Connections = { connections: Connection[]; hidden_starts?: Table[] };
 
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
@@ -47,7 +49,7 @@ export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; dis
 export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
 
 export const connectApi = {
-  list: (profile: string) => invoke<{ connections: Connection[] }>("connect_list", { payload: { profile } }),
+  list: (profile: string) => invoke<Connections>("connect_list", { payload: { profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
   sources: (profile: string, connection: string, query: { ids: number[] } | { waiting_only: boolean; before?: number; limit: number }) =>
