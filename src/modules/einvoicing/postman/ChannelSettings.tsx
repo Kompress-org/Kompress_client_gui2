@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
+import { translate as tr, translateError, translateRefusal, translateSystemMessage } from "@/i18n";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -16,7 +16,7 @@ import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
 import { knownProvider, Protocol, ProviderCapability, ProviderEnvironment, type Account, type Channel, type ChannelTest, type Provider } from "./model";
-import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
+import { activeChannels, canGoLive, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
   profile: string; channels: Channel[]; formats: Format[]; mappings: XmlMappingSummary[]; providers: Provider[];
@@ -63,6 +63,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const previous = channels.filter(item => item !== channel && (item.endpoint || item.account?.until));
   const confirm = useConfirm();
   const [editor, setEditor] = useState<Change>();
+  const [sandbox, setSandbox] = useState<Channel>();
   const [needsId, setNeedsId] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [status, setStatus] = useState("");
@@ -71,17 +72,21 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const test = report && channel && report.name === channel.name && report.test.participant_id === channel.participant_id
     && (!channel.account?.environment || channel.account.environment === report.test.environment)
     ? report.test : undefined;
-  const activated = !!channel?.account?.activated;
-  const mode = channel ? editor ?? (activated ? Change.GoLive : undefined) : Change.Connect;
+  const activated = !!channel && canGoLive(channel, channels);
+  const mode = !channel && editor !== Change.GoLive ? Change.Connect : editor ?? (activated ? Change.GoLive : undefined);
+  const live = mode === Change.GoLive ? sandbox ?? channel : undefined;
 
-  /** Whatever just failed may have shown the server that the sandbox account now sends for real. */
-  async function activatedMeanwhile() {
-    if (activated || channel?.account?.environment !== ProviderEnvironment.Sandbox) return false;
-    const { id } = channel.account;
-    return (await einvoicingApi.einvoicingChannels(profile)).some(item => item.account?.id === id && item.account.activated);
+  /** A refusal may have shown the server that a sandbox account now sends for real. The page then offers that step. */
+  async function offerGoLive(refused: Channel) {
+    const { account } = refused;
+    if (account?.environment !== ProviderEnvironment.Sandbox || account.activated) return;
+    const items = await einvoicingApi.einvoicingChannels(profile).catch((): Channel[] => []);
+    const found = items.find(item => item.account?.id === account.id);
+    if (!current() || !found || !canGoLive(found, items)) return;
+    await saved().then(() => edit(Change.GoLive, refused), () => {});
   }
 
-  async function run(label: string, work: () => Promise<void>) {
+  async function run(label: string, work: () => Promise<void>, asked?: Channel) {
     if (running.current || !current()) return;
     running.current = true;
     setStatus(tr(label));
@@ -90,10 +95,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     try { await work(); }
     catch (cause) {
       if (!current()) return;
-      setError(translateError(cause));
-      if (!await activatedMeanwhile().catch(() => false) || !current()) return;
-      // Offer the step in place of the error, but never close a form for another postman.
-      await saved().then(() => { if (editor !== Change.Connect) edit(); }, () => {});
+      setError(translateRefusal(cause));
+      if (asked) await offerGoLive(asked);
     }
     finally {
       running.current = false;
@@ -107,22 +110,24 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       if (!current()) return;
       verified(target.name, result);
       setShowReport(show);
-    });
+    }, target);
   }
 
   useEffect(() => {
     if (admin && channel?.protocol === Protocol.Ipostar && !activated && !test) void probe(channel, false);
   }, [admin, channel]);
 
-  function edit(next?: Change) {
+  function edit(next?: Change, from?: Channel) {
     setError("");
     setShowReport(false);
     setNeedsId(false);
     setEditor(next);
+    setSandbox(from);
   }
 
   function submit(draft: Channel, change: Change, preset?: SetupPreset) {
     const label = change === Change.Rename ? "common-saving" : "postman-connecting";
+    const asked = change === Change.ChangeKey || change === Change.UseAgain ? draft : undefined;
     void run(label, async () => {
       if (preset) await prepare(preset, setStatus);
       if (!current()) return;
@@ -137,18 +142,22 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
       });
       if (!response || !current()) return;
       if ("ParticipantRequired" in response) return setNeedsId(true);
-      if ("Rejected" in response) return setError(rejectionMessage(response.Rejected.reason, switching ? channel?.name : undefined));
+      if ("Rejected" in response) {
+        setError(rejectionMessage(response.Rejected.reason, switching ? channel?.name : undefined));
+        if (asked) await offerGoLive(asked);
+        return;
+      }
       if (!("Saved" in response)) throw new Error(tr("postman-changed"));
       const result = response.Saved.test ?? test;
       if (result) verified(response.Saved.channel.name, result);
       await saved();
       if (current()) edit();
-    });
+    }, asked);
   }
 
-  const form = admin && mode && <ChannelEditor {...setup} key={mode} mode={mode}
-    saved={mode === Change.Connect ? undefined : channel} needsId={needsId} advanced={advanced}
-    status={status} submit={submit} cancel={channel && editor ? () => edit() : undefined} />;
+  const form = admin && mode && <ChannelEditor {...setup} key={`${mode} ${live?.account?.id ?? ""}`} mode={mode}
+    saved={mode === Change.Connect ? undefined : live ?? channel} needsId={needsId} advanced={advanced}
+    status={status} submit={submit} cancel={editor && live?.account?.id !== channel?.account?.id ? () => edit() : undefined} />;
 
   return <section className="grid min-w-0 grid-cols-1 gap-3 text-sm [overflow-wrap:anywhere]">
     {activeChannels(channels).length > 1 && <FeedbackAlert tone="warning">{tr("postman-choose")}</FeedbackAlert>}
@@ -168,9 +177,9 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         </div>}
       </>}
       {!channel && !admin && <p>{tr("postman-disconnected")}</p>}
-      {channel && mode === Change.GoLive && <FeedbackAlert tone="warning">{tr("postman-go-live-help", { name: channel.name })}</FeedbackAlert>}
+      {live && <FeedbackAlert tone="warning">{tr("postman-go-live-help", { name: live.name })}</FeedbackAlert>}
       {form}
-      {admin && mode === Change.GoLive && <Button size="sm" variant="outline" className="justify-self-start" disabled={!!status}
+      {admin && activated && mode === Change.GoLive && <Button size="sm" variant="outline" className="justify-self-start" disabled={!!status}
         onClick={() => edit(Change.Connect)}>{tr("postman-switch")}</Button>}
       {!form && status && <LoadingStatus label={status} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -196,6 +205,8 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
             <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
             {admin && canTestChannel(item) && !item.account?.activated && <Button size="sm" variant="outline" disabled={!!status}
               onClick={() => submit(item, Change.UseAgain)}>{tr("postman-reuse")}</Button>}
+            {admin && canGoLive(item, channels) && <Button size="sm" variant="outline" disabled={!!status}
+              onClick={() => edit(Change.GoLive, item)}>{tr("postman-go-live")}</Button>}
           </div>;
         })}
       </div>

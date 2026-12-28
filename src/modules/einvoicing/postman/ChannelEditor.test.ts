@@ -71,6 +71,8 @@ test("an activated sandbox account is connected once more under a free name with
   assert.match(html, /<input [^>]*value="iPoštár 2"/);
   assert.ok(html.includes(translate("postman-go-live")) && html.includes(translate("einvoicing-credential-keep")));
   assert.doesNotMatch(html, /<select|<button[^>]*\sdisabled=""/);
+  const typed = render({ saved: { ...sandbox, credentials: { api_key: "replacement" } }, channels: [sandbox], mode: Change.GoLive });
+  assert.match(typed, /type="password"[^>]*value="replacement"/);
 });
 
 test("history filters appear only for several accounts and sandbox rows stay marked", () => {
@@ -172,6 +174,10 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   assert.ok(activated.includes(translate("postman-go-live-help", { name: "ipostar-test" })));
   assert.ok(!activated.includes(translate("postman-change-key")));
   account.activated = false;
+  const earlier = { ...activeChannel, name: "Former", disabled: true, account: { ...account, id: "2", activated: true } };
+  const former = panel("postman", { ...limited, channels: [...limited.channels, earlier] });
+  assert.ok(former.includes(translate("postman-go-live")) && former.includes(translate("postman-change-key")));
+  assert.ok(!former.includes(translate("postman-reuse")));
   const draft = channelForSave({ ...activeChannel, credentials: {}, name: "Renamed" }, "");
   const outcome = await saveChannel(draft, Change.Rename, channels, {
     current: () => true, put: einvoicingApi.einvoicingPutChannel,

@@ -59,7 +59,9 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
     return name;
   }
   const [draft, setDraft] = useState<Channel>(() => {
-    if (saved) return { ...saved, credentials: {}, name: live ? suggested(knownProvider(providers, saved)) : saved.name };
+    // A key typed before the account turned out to be activated is kept.
+    if (saved && live) return { ...saved, name: suggested(knownProvider(providers, saved)) };
+    if (saved) return { ...saved, credentials: {} };
     const provider = providers[0];
     return selectProvider({ ...emptyChannel(profile), ...preset?.route, name: suggested(provider) }, provider);
   });

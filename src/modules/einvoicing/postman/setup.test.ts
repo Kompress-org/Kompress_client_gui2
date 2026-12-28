@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canAddTestInvoice, ProviderCapability, emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
-import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
+import { canGoLive, canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
 
 const sapi: Channel = {
   ...emptyChannel("global"), name: "test", endpoint: "https://example.invalid/sapi",
@@ -40,6 +40,15 @@ test("one existing sandbox account is current regardless of name or order", () =
   assert.equal(currentChannel([current]), current);
   assert.equal(currentChannel([previous]), undefined);
   assert.equal(currentChannel([current, { ...previous, disabled: false }]), undefined);
+});
+
+test("an activated sandbox account is connected for real sending only once", () => {
+  const activated = { ...previous, account: { ...previous.account, activated: true } };
+  const live = { ...current, name: "Real", account: { ...current.account, id: "3", environment: ProviderEnvironment.Production } };
+  assert.ok(canGoLive(activated, [activated, current]));
+  assert.ok(!canGoLive(activated, [activated, live]));
+  assert.ok(canGoLive(activated, [activated, { ...live, participant_id: "0245:2020654321" }]));
+  assert.ok(!canGoLive(previous, [previous, current]));
 });
 
 test("a failed final receive switches only after an explicit decision and keeps the key", async () => {

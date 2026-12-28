@@ -35,6 +35,13 @@ export function currentChannel(channels: Channel[]) {
   return active.length === 1 && canExchange(active[0]) ? active[0] : undefined;
 }
 
+/** An activated sandbox account is connected once more for real sending, unless that was done already. */
+export function canGoLive(channel: Channel, channels: Channel[]) {
+  return !!channel.account?.activated && !channels.some(item => item.protocol === channel.protocol
+    && item.participant_id.toLowerCase() === channel.participant_id.toLowerCase()
+    && item.account?.environment === ProviderEnvironment.Production);
+}
+
 export function accountEnvironment(channel: Channel, providers: Provider[]) {
   if (Object.keys(knownProvider(providers, channel)?.test_credentials ?? {}).length) return ProviderEnvironment.Sandbox;
   return channel.account?.environment ?? ProviderEnvironment.Unspecified;
