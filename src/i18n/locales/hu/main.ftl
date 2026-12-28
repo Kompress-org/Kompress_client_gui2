@@ -2698,6 +2698,7 @@ documents-change-unknown = ismeretlen módosítás
 print-invoice-preview-pdf = PDF előnézete
 pdf-fullscreen = Előnézet megnyitása teljes képernyőn
 pdf-exit-fullscreen = Kilépés a teljes képernyős nézetből
+pdf-page-unavailable = A(z) { $page }. oldal nem jeleníthető meg. Lépjen ki a teljes képernyős nézetből, és próbálja meg a beágyazott PDF-megjelenítőt.
 print-invoice-rendering-pdf = PDF előállítása…
 print-invoice-save-pdf = PDF mentése
 print-invoice-preview-unavailable = A beágyazott PDF-megjelenítő nem érhető el. Mentse a PDF-et a rendszer megjelenítőjében való megnyitáshoz.

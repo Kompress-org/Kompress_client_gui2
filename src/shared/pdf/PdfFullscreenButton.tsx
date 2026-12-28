@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { useTranslation } from "@/i18n";
@@ -36,38 +36,59 @@ export function PdfFullscreenButton({ source }: { source: Source }) {
   );
 }
 
-function PdfPage({ pdf, number, label, onError }: {
-  pdf: PDFDocumentProxy; number: number; label: string; onError: () => void;
+function PdfPage({ pdf, number, label }: {
+  pdf: PDFDocumentProxy; number: number; label: string;
 }) {
+  const { t } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => renderPage(pdf, number, canvas.current!, onError), [pdf, number, onError]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed || !canvas.current) return;
+    return renderPage(pdf, number, canvas.current, () => setFailed(true));
+  }, [pdf, number, failed]);
+  if (failed) {
+    return <p className="grid h-full place-items-center px-6 text-center text-sm">
+      {t("pdf-page-unavailable", { page: number })}
+    </p>;
+  }
   return <canvas ref={canvas} role="img" aria-label={label} className="block size-full object-contain" />;
+}
+
+export function goToPage(viewport: Pick<HTMLDivElement, "focus" | "scrollTop" | "clientHeight">, index: number) {
+  viewport.focus({ preventScroll: true });
+  viewport.scrollTop = index * viewport.clientHeight;
+}
+
+type PdfLoad = Pick<PDFDocumentLoadingTask, "promise" | "destroy">;
+
+export function loadPdf(url: string, publish: (pdf: PDFDocumentProxy | null) => void,
+  library: Promise<{ openPdf(url: string): PdfLoad }> = import("./openPdf")) {
+  let disposed = false;
+  let task: PdfLoad | undefined;
+  void library.then(async ({ openPdf }) => {
+    if (disposed) return;
+    task = openPdf(url);
+    const document = await task.promise;
+    if (!disposed) publish(document);
+  }).catch(() => { if (!disposed) publish(null); });
+  return () => {
+    disposed = true;
+    void task?.destroy();
+  };
 }
 
 export function FullscreenPages({ source }: { source: Source }) {
   const { t } = useTranslation();
   const url = "url" in source ? source.url : undefined;
-  const [pdf, setPdf] = useState<PDFDocumentProxy>();
-  const [failed, setFailed] = useState(false);
-  const fail = useCallback(() => setFailed(true), []);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>();
+  const failed = pdf === null;
   const [current, setCurrent] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!url || failed) return;
-    let disposed = false;
-    let task: PDFDocumentLoadingTask | undefined;
-    void import("./openPdf").then(async ({ openPdf }) => {
-      if (disposed) return;
-      task = openPdf(url);
-      const document = await task.promise;
-      if (!disposed) setPdf(document);
-    }).catch(() => { if (!disposed) fail(); });
-    return () => {
-      disposed = true;
-      void task?.destroy();
-    };
-  }, [url, failed, fail]);
+    return loadPdf(url, setPdf);
+  }, [url, failed]);
 
   if (failed && url) {
     return (
@@ -79,22 +100,22 @@ export function FullscreenPages({ source }: { source: Source }) {
 
   const count = "pages" in source ? source.pages.length : pdf?.numPages ?? 0;
   function move(delta: number) {
-    const viewport = scroll.current;
-    if (viewport) viewport.scrollTop = (current + delta) * viewport.clientHeight;
+    if (scroll.current) goToPage(scroll.current, current + delta);
   }
 
   return (
     <>
       <div ref={scroll} tabIndex={0} role="region" aria-label={t("gui-preview")}
-        className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain outline-none"
+        className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         onScroll={({ currentTarget }) => {
           if (!count || !currentTarget.clientHeight) return;
           const index = Math.round(currentTarget.scrollTop / currentTarget.clientHeight);
           setCurrent(Math.min(count - 1, Math.max(0, index)));
         }}
         onKeyDown={(event) => {
-          if (event.key === "ArrowLeft") move(-1);
-          if (event.key === "ArrowRight") move(1);
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          move(event.key === "ArrowLeft" ? -1 : 1);
         }}>
         {!count && <LoadingStatus className="h-full justify-center" label={t("common-loading")} />}
         {Array.from({ length: count }, (_, index) => {
@@ -104,7 +125,7 @@ export function FullscreenPages({ source }: { source: Source }) {
             <div key={index} className="h-full snap-start">
               {"pages" in source
                 ? <img src={source.pages[index]} alt={label} className="block size-full object-contain" />
-                : pdf && <PdfPage pdf={pdf} number={index + 1} label={label} onError={fail} />}
+                : pdf && <PdfPage pdf={pdf} number={index + 1} label={label} />}
             </div>
           );
         })}

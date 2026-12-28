@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -6,8 +8,19 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { loadSource } from "../test/loadSource.ts";
 import { fitScale, renderPage } from "./renderPage.ts";
 
-const { PdfFullscreenButton, FullscreenPages } = loadSource("shared/pdf/PdfFullscreenButton") as typeof import("./PdfFullscreenButton");
+const { PdfFullscreenButton, FullscreenPages, goToPage, loadPdf } = loadSource("shared/pdf/PdfFullscreenButton") as typeof import("./PdfFullscreenButton");
 const { translate } = loadSource("i18n") as typeof import("../../i18n");
+
+test("every inline PDF viewer offers fullscreen", () => {
+  const root = resolve(import.meta.dirname, "../..");
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!file.endsWith(".tsx") || file.endsWith("PdfFullscreenButton.tsx")) continue;
+    const source = readFileSync(resolve(root, file), "utf8");
+    if (/application\/pdf/.test(source) && /<(object|iframe|embed)\b/.test(source)) {
+      assert.match(source, /<PdfFullscreenButton\b/, file);
+    }
+  }
+});
 
 test("PDFs and drafts offer a labelled fullscreen button only with content", () => {
   for (const source of [{ url: "blob:invoice" }, { pages: ["blob:draft"] }]) {
@@ -25,10 +38,40 @@ test("fullscreen drafts fit the original images and reserve a scroll position fo
   const pages = ["blob:first", "blob:second", "blob:third", "blob:last"];
   const html = renderToStaticMarkup(createElement(FullscreenPages, { source: { pages } }));
   assert.equal(html.match(/snap-start/g)?.length, pages.length);
+  assert.match(html, /focus-visible:outline-ring/);
   assert.match(html, /<img [^>]*src="blob:first"[^>]*object-contain/);
   assert.match(html, /<img [^>]*src="blob:second"/);
   assert.doesNotMatch(html, /blob:third|blob:last|<canvas|<object|download/);
   assert.ok(html.includes(`aria-label="${translate("gui-next")}"`));
+});
+
+test("page navigation returns keyboard focus to the scroll region", () => {
+  let focused = false;
+  const viewport = { clientHeight: 640, scrollTop: 0, focus() { focused = true; } };
+  goToPage(viewport, 2);
+  assert.equal(viewport.scrollTop, 1280);
+  assert.ok(focused);
+});
+
+test("only a failed active document load requests the embedded viewer", async () => {
+  const results: (PDFDocumentProxy | null)[] = [];
+  let destroyed = 0;
+  const library = Promise.resolve({
+    openPdf(url: string) {
+      return {
+        promise: Promise.reject(new Error(url)),
+        async destroy() { destroyed++; },
+      };
+    },
+  });
+  const closeFirst = loadPdf("blob:old", pdf => results.push(pdf), library);
+  await library;
+  closeFirst();
+  const closeSecond = loadPdf("blob:current", pdf => results.push(pdf), library);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  closeSecond();
+  assert.deepEqual(results, [null]);
+  assert.equal(destroyed, 2);
 });
 
 test("fullscreen PDF pages fill the limiting edge without cropping in either orientation", () => {

@@ -2955,6 +2955,7 @@ documents-change-unknown = neznámá změna
 print-invoice-preview-pdf = Náhled PDF
 pdf-fullscreen = Otevřít náhled na celou obrazovku
 pdf-exit-fullscreen = Ukončit zobrazení na celou obrazovku
+pdf-page-unavailable = Stránku { $page } se nepodařilo zobrazit. Ukončete zobrazení na celou obrazovku a zkuste vestavěný prohlížeč PDF.
 print-invoice-rendering-pdf = Vytváří se PDF…
 print-invoice-save-pdf = Uložit PDF
 print-invoice-preview-unavailable = Vestavěný prohlížeč PDF není dostupný. Uložte PDF a otevřete ho v systémovém prohlížeči.

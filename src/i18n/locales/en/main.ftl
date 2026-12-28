@@ -2938,6 +2938,7 @@ documents-change-unknown = unknown change
 print-invoice-preview-pdf = Preview PDF
 pdf-fullscreen = Open preview full screen
 pdf-exit-fullscreen = Exit full screen
+pdf-page-unavailable = Could not display page { $page }. Exit full screen to try the embedded PDF viewer.
 print-invoice-rendering-pdf = Rendering PDF…
 print-invoice-save-pdf = Save PDF
 print-invoice-preview-unavailable = The embedded PDF viewer is unavailable. Save the PDF to open it in your system viewer.
