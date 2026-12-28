@@ -19,7 +19,7 @@ const saved = { ...preset, protocol: Protocol.Ipostar, endpoint: ipostarEndpoint
 const render = (props: Partial<ComponentProps<typeof ChannelEditor>>) =>
   renderToStaticMarkup(createElement(ChannelEditor, {
     mode: Change.Connect, profile: "global", providers: [provider], channels: [], formats: [], mappings: [],
-    presets: [{ name: "Example", route: preset, blueprint: "" }], needsId: false, status: "", submit() {}, ...props,
+    presets: [{ name: "Example", route: preset, description: "", blueprint_json: "", withoutChannel: "" }], needsId: false, status: "", submit() {}, ...props,
   }));
 
 test("first connection asks for provider, editable provider name and a masked key", () => {
@@ -142,18 +142,25 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   assert.ok(storedCredential(activeChannel, activeChannel, "api_key"));
   assert.ok(installed(setup.presets[0], channels));
   const scope = { kind: "profile" as const, profile_name: "global" };
-  const panel = (active: "send" | "received" | "postman", data = setup) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
-      scope: "global", tab: initialTab(data.channels, active), enabled: true, filter: "", onFilter() {}, onSwitch() {},
+  const panel = (active: "send" | "received" | "postman" | "tables", data = setup, enabled = true) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
+      scope: "global", tab: active, enabled, filter: "", onFilter() {}, onSwitch() {},
       modules: { scope, loading: false, error: "", canInspect: true, refresh() {}, revision: 1,
         configuration: { scope, effective_modules: ["einvoicing"], selected_modules: ["einvoicing"],
           available_modules: ["einvoicing"], modules: [], accounting_currency: "EUR", data_access_requests: [] } },
       postman: { profile: "global", ...data,
         showInvoices() {}, verified() {}, async saved() {} },
     })));
+  const empty = await loadSetup("global", true);
+  const tabs = panel(initialTab(empty.channels), empty, false).match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
+  assert.equal(tabs.length, 4);
+  for (const trigger of tabs.slice(0, 2)) assert.match(trigger, /\sdisabled=|aria-disabled="true"/);
+  for (const trigger of tabs.slice(2)) assert.doesNotMatch(trigger, /\sdisabled=|aria-disabled="true"/);
+  assert.match(tabs[3], /aria-selected="true"/);
+  assert.match(panel("postman", empty, false), /type="password"/);
   for (const active of ["send", "received", "postman"] as const) {
     const html = panel(active);
     const triggers = html.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
-    assert.equal(triggers.length, 3);
+    assert.equal(triggers.length, 4);
     for (const trigger of triggers.slice(0, 2)) assert.doesNotMatch(trigger, /\sdisabled=|aria-disabled="true"/);
     assert.ok(html.includes(translate("postman-to-send")) && html.includes(translate("postman-received")));
     assert.match(html, /ipostar-test/);

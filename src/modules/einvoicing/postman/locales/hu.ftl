@@ -1,6 +1,15 @@
 postman-title = Digitális postás
 postman-to-send = Küldendő
 postman-received = Beérkezett
+postman-tables = Számlatáblák
+postman-tables-description = Közös táblákat hoz létre a kiállított és beérkezett számlákhoz, és beállítja az XML formátumokat és a mezők megfeleltetését.
+postman-tables-profile = Az összes év közös profilja: { $profile }
+postman-tables-empty = Nincs elérhető számlatáblakészlet.
+postman-tables-apply = Beállítás
+postman-tables-ready = Már be van állítva
+postman-tables-conflict = A beállítás nem folytatható, mert az alábbi táblák vagy beállítások eltérnek a szükségesektől.
+postman-tables-admin = Kérje meg a rendszergazdát, hogy ellenőrizze és állítsa be a számlatáblákat.
+postman-tables-success = A számlatáblák elkészültek. Most már importálhatja az adott év profilját, felveheti saját cégét az einvoice_adresar táblába, és csatlakoztathatja a digitális postást.
 postman-advanced = Speciális
 postman-no-access = Kérjen hozzáférést a rendszergazdától a beérkezett bizonylatokhoz.
 postman-show-xml = XML megjelenítése

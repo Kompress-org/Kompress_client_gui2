@@ -1,5 +1,5 @@
-import { useEffect, useState, type ComponentProps } from "react";
-import { Inbox, Lock, Mail, Send } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Inbox, Lock, Mail, Send, Table2 } from "lucide-react";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { currentGeneration } from "@/connection_management/context";
@@ -22,16 +22,19 @@ import { accountEnvironment, currentChannel, invoiceSetup } from "./postman/setu
 import type { HistoryFilter } from "./ChannelPicker";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
-import { DigitalPostmanTab } from "./DigitalPostmanTab";
+import { DigitalPostmanTab, type PostmanSetup } from "./DigitalPostmanTab";
+import { InvoiceTablesTab } from "./InvoiceTablesTab";
+import { useInvoiceSetup } from "./useInvoiceSetup";
 
-const Tab = { Send: "send", Received: "received", Postman: "postman" } as const;
+const Tab = { Send: "send", Received: "received", Postman: "postman", Tables: "tables" } as const;
 type Tab = typeof Tab[keyof typeof Tab];
 let lastTab: { scope: string; tab: Tab } | undefined;
 
 export function initialTab(channels: Awaited<ReturnType<typeof einvoicingApi.einvoicingChannels>>, selected: Tab = Tab.Send): Tab {
+  if (!channels.length) return Tab.Tables;
   const current = currentChannel(channels);
   // Invoices set up without an account can still be issued as PDF.
-  return !channels.length || (current?.protocol === Protocol.Ipostar && !current.account?.environment) ? Tab.Postman : selected;
+  return current?.protocol === Protocol.Ipostar && !current.account?.environment ? Tab.Postman : selected;
 }
 
 export async function loadSetup(profile: string, blocked: boolean) {
@@ -119,16 +122,17 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
 
 export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, onFilter, postman }: HistoryFilter & {
   scope: string; tab: Tab; onSwitch: (tab: Tab) => void; enabled: boolean; modules: ModuleState;
-  postman: ComponentProps<typeof DigitalPostmanTab>;
+  postman: PostmanSetup;
 }) {
   const unlocked = invoiceModuleEnabled(enabled, modules);
-  const active = unlocked ? tab : Tab.Postman;
+  const active = unlocked || tab === Tab.Postman ? tab : Tab.Tables;
   const [visited, setVisited] = useState<Tab[]>([]);
   useEffect(() => {
     lastTab = { scope, tab: active };
     setVisited(previous => previous.includes(active) ? previous : [...previous, active]);
   }, [scope, active]);
   const { profile } = postman;
+  const installation = useInvoiceSetup(profile);
   const accounts = postman.channels.filter(item => item.endpoint || item.account?.until);
   const history = { filter: accounts.some(item => item.name === filter) ? filter : "", onFilter };
   function openPostman() {
@@ -142,12 +146,15 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
     value, forceMount: visited.includes(value) ? true as const : undefined,
     className: "min-w-0 data-[state=inactive]:hidden",
   });
-  const icon = unlocked ? "max-sm:hidden" : "size-3";
+  const icon = unlocked ? "max-sm:hidden" : "size-3 max-sm:hidden";
   return <SectionSwitcher<Tab> value={active} onSwitch={onSwitch} label={tr("einvoicing-title")}
-      variant="line" className="gap-4" listClassName="w-full border-b sm:[&_button]:flex-none max-sm:[&_button]:px-1 max-sm:[&_button]:text-xs" sections={[
+      variant="line" className="gap-4" listClassName="w-full border-b sm:[&_button]:flex-none
+        max-sm:grid max-sm:grid-cols-[1fr_1fr_1.2fr_1.2fr] max-sm:items-stretch
+        max-sm:[&_button]:whitespace-normal max-sm:[&_button]:px-0 max-sm:[&_button]:text-xs" sections={[
         { value: Tab.Send, label: tr("postman-to-send"), disabled: !unlocked, icon: unlocked ? <Send className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Received, label: tr("postman-received"), disabled: !unlocked, icon: unlocked ? <Inbox className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
+        { value: Tab.Tables, label: tr("postman-tables"), icon: <Table2 className="max-sm:hidden" /> },
       ]}>
       <TabsContent {...panel(Tab.Send)}>
         {unlocked && <ToSendTab profile={profile} setup={invoiceSetup(postman.channels)} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
@@ -156,7 +163,10 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
         {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Postman)}>
-        <DigitalPostmanTab {...postman} />
+        <DigitalPostmanTab {...postman} installation={installation} />
+      </TabsContent>
+      <TabsContent {...panel(Tab.Tables)}>
+        <InvoiceTablesTab profile={profile} presets={postman.presets} channels={postman.channels} installation={installation} />
       </TabsContent>
     </SectionSwitcher>;
 }
