@@ -27,7 +27,7 @@ received-overdue = Overdue { $date }
 received-kind-credit = Credit note
 received-kind-self = Self-billing
 received-belongs = belongs to { $year }
-received-sender = Peppol ID { $id }
+received-sender = Sender with Peppol ID { $id }
 
 received-state-problem = Problem
 received-state-rejected = Rejected

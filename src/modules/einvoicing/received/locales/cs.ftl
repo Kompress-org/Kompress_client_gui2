@@ -27,7 +27,7 @@ received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturace
 received-belongs = patří do { $year }
-received-sender = Peppol ID { $id }
+received-sender = Odesílatel s Peppol ID { $id }
 
 received-state-problem = Problém
 received-state-rejected = Odmítnutá

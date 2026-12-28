@@ -27,7 +27,7 @@ received-overdue = Lejárt { $date }
 received-kind-credit = Jóváíró számla
 received-kind-self = Önszámlázás
 received-belongs = ide tartozik: { $year }
-received-sender = Peppol ID { $id }
+received-sender = Feladó, Peppol ID: { $id }
 
 received-state-problem = Probléma
 received-state-rejected = Elutasítva
