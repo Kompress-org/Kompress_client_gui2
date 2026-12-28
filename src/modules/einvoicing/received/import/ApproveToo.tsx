@@ -18,20 +18,26 @@ import { approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } fr
 export type Decision = { mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; open: () => void };
 type Ended = { kind: "running" } | { kind: "approved" } | { kind: "held" } | { kind: "failed"; problem: string; verified: boolean };
 
-/** The import is written first and the approval follows it, so a warning that comes up at Allow still stops the approval. */
-export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, facts, open }: Decision) {
-  const known = doubtOf(item.warnings, facts.account);
-  // Until our own invoices were asked about the account, one tick does not approve by itself.
-  const doubt = known === Doubt.None && !facts.settled ? Doubt.Some : known;
+/**
+ * The import is written first and the approval follows it, so a warning that comes up at Allow still stops the approval. Until our own
+ * invoices were asked about the account the tick does nothing. While the import is `saving` it stays as it was confirmed.
+ */
+export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, facts, open }: Decision, saving: boolean) {
+  const doubt = doubtOf(item.warnings, facts.account);
   const [tick, setTick] = useState<{ doubt: Doubt; ticked: boolean }>();
   // A tick speaks only about the doubt it was set for.
-  const ticked = tick?.doubt === doubt ? tick.ticked : undefined;
-  const atAllow = useRef<RecordWarning[]>([]);
-  const [ended, setEnded] = useState<Ended>();
+  const chosen = tick?.doubt === doubt ? tick.ticked : undefined;
+  const ticked = facts.settled && isTicked(doubt, chosen);
   const offered = offersTick(item, mayAnswer);
+  const [ended, setEnded] = useState<Ended>();
+  const confirmed = useRef<{ warnings: RecordWarning[]; doubt: Doubt; chosen?: boolean }>(undefined);
+  // The write takes long and the page may learn something new meanwhile.
+  const now = useRef({ item, facts });
+  now.current = { item, facts };
 
   /** `verified` when the tick said that the new account was checked. */
   async function approve(verified: boolean) {
+    const { item, facts } = now.current;
     setEnded({ kind: "running" });
     const problem = await approveImported(answers, approvalNote(verified ? facts.account ?? { ibans: item.ibans } : null));
     setEnded(problem ? { kind: "failed", problem, verified } : { kind: "approved" });
@@ -39,21 +45,24 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
   function again() {
     if (ended?.kind !== "failed") return;
     // The warning about the account can also come between two tries.
-    if (known === Doubt.Account && !ended.verified) setEnded({ kind: "held" });
+    if (!facts.settled || doubt === Doubt.Account && !ended.verified) setEnded({ kind: "held" });
     else void approve(ended.verified);
   }
 
   return {
     running: ended?.kind === "running",
     /** What the postman and our own check said when the person confirmed the import. */
-    allowing: (warnings: RecordWarning[]) => { atAllow.current = warnings; },
+    allowing: (warnings: RecordWarning[]) => { confirmed.current = offered && ticked ? { warnings, doubt, chosen } : undefined; },
     imported() {
-      if (!offered || !isTicked(doubt, ticked)) return;
-      if (approvesToo(doubt, ticked, doubtOf([...item.warnings, ...atAllow.current], facts.account))) void approve(doubt === Doubt.Account);
+      if (!confirmed.current) return;
+      const { warnings, doubt, chosen } = confirmed.current;
+      const { item, facts } = now.current;
+      if (facts.settled && approvesToo(doubt, chosen, doubtOf([...item.warnings, ...warnings], facts.account))) void approve(doubt === Doubt.Account);
       else setEnded({ kind: "held" });
     },
-    tick: offered ? <Tick checked={isTicked(doubt, ticked)} onChange={ticked => setTick({ doubt, ticked })} className="font-medium">
+    tick: offered ? <Tick checked={ticked} disabled={!facts.settled || saving} onChange={ticked => setTick({ doubt, ticked })} className="font-medium">
       {tr(doubt === Doubt.Account ? "received-import-approve-verified" : "received-import-approve-too")}
+      {!facts.settled && <span className="font-normal"> · {tr("received-import-not-compared")}</span>}
     </Tick> : undefined,
     result: ended && <Result ended={ended} item={item} again={again} open={open} />,
   };

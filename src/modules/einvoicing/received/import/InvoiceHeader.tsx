@@ -1,9 +1,11 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { todayDateString } from "@/records/lib/behaviour";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { Button } from "@/shared/ui/button";
 import { amountOf } from "@/shared/utils/money";
 import { decidedBy, decisionNote } from "../../answers/AnswerHistory";
 import { ChangedAccount, ibanInFours } from "../../answers/InvoiceFacts";
@@ -21,8 +23,8 @@ const approvals = {
 } as const;
 
 /** Who wants how much, until when and where. A changed bank account stands beside the earlier one in its own block. */
-export function InvoiceHeader({ profile, item, imported, view, facts: { account, details } }: {
-  profile: string; item: ReceivedDocument; imported: boolean; view?: Answers; facts: Pick<InvoiceFacts, "account" | "details">;
+export function InvoiceHeader({ profile, item, imported, view, facts: { account, details, error, retry } }: {
+  profile: string; item: ReceivedDocument; imported: boolean; view?: Answers; facts: Omit<InvoiceFacts, "settled">;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   // The review repeats a rejection right above Allow, here it is the state of approval.
@@ -52,6 +54,10 @@ export function InvoiceHeader({ profile, item, imported, view, facts: { account,
     </dl>
     {note && <p className="whitespace-pre-wrap"><bdi>{note}</bdi></p>}
     {account && <ChangedAccount item={item} account={account} help={{ vatId: details?.vatId }} />}
+    {error && <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
+      <p>{tr("received-import-compare-failed")} {error}</p>
+      <Button type="button" size="sm" variant="outline" onClick={retry}>{tr("postman-fetch-again")}</Button>
+    </FeedbackAlert>}
     {warnings.length > 0 && <RecordWarnings inline profile={profile} warnings={warnings} />}
   </section>;
 }

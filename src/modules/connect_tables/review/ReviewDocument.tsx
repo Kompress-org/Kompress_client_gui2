@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleHelp, FileText, Table2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -21,10 +21,16 @@ export function ReviewDocument(props: DocumentProps & {
   back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode; words?: AllowWords;
   /** A readable name for a column of the source. */
   sourceName?: (column: string) => string;
+  /** The page around it stays until the write is over. */
+  onSaving?: (saving: boolean) => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const { profile, source, connection, back, next, notice, words, sourceName } = props;
+  const { profile, source, connection, back, next, notice, words, sourceName, onSaving } = props;
   const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
+  useEffect(() => {
+    onSaving?.(saving);
+    return () => onSaving?.(false);
+  }, [saving]);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
   const finished = tracked.length > 0 && tracked.every(({ row }) => row.state !== RowState.Waiting);

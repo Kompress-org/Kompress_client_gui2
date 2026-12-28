@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Answers, Submission } from "../../answers/model";
@@ -9,7 +9,7 @@ import { providerWarning, receipt, similarWarning } from "../testDocument.ts";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
 const { approvalProblem, approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } = loadSource("modules/einvoicing/received/import/afterImport") as typeof import("./afterImport");
-const { Result } = loadSource("modules/einvoicing/received/import/ApproveToo") as typeof import("./ApproveToo");
+const { Result, useApproveToo } = loadSource("modules/einvoicing/received/import/ApproveToo") as typeof import("./ApproveToo");
 const { storedFiles } = loadSource("modules/einvoicing/received/import/SaveFiles") as typeof import("./SaveFiles");
 const { createExchange } = loadSource("modules/einvoicing/answers/exchange") as typeof import("../../answers/exchange");
 const { View } = loadSource("modules/einvoicing/answers/model") as typeof import("../../answers/model");
@@ -41,6 +41,35 @@ test("a warning that comes up at Allow stops an approval that did not speak abou
   assert.ok(!approvesToo(None, undefined, Account) && !approvesToo(None, true, Account) && !approvesToo(Some, true, Account));
   // Another warning came up, and only a person who set the tick has read it.
   assert.ok(!approvesToo(None, undefined, Some) && approvesToo(None, true, Some));
+});
+
+/** The hook as the page has it when the person set the tick and confirms the import. */
+function atAllow(facts: Partial<Parameters<typeof useApproveToo>[1]["facts"]>, warnings: Parameters<typeof doubtOf>[0] = []) {
+  let asked = 0, clicked = false;
+  let hook!: ReturnType<typeof useApproveToo>;
+  const nothing = { work: "" as const, error: "" };
+  const exchange = { ...nothing, current: () => nothing, read: async () => { asked++; }, send: async () => undefined, record: async () => undefined };
+  function Page() {
+    hook = useApproveToo(receipt(), { mayAnswer: true, answers: exchange, facts: { details: null, account: null, settled: true, error: "", retry() {}, ...facts }, open() {} }, false);
+    if (!clicked) { clicked = true; (hook.tick as ReactElement<{ onChange: (ticked: boolean) => void }>).props.onChange(true); }
+    return hook.tick ?? null;
+  }
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(Page)));
+  hook.allowing(warnings);
+  hook.imported();
+  return { html, approves: asked > 0 };
+}
+
+test("the tick works only after the account was compared with our own invoices", () => {
+  const ready = atAllow({});
+  assert.ok(ready.html.includes('data-state="checked"') && !ready.html.includes("disabled=") && ready.approves);
+  // The comparison still runs, or our list could not be read. An account the postman warned of waits for it too.
+  for (const facts of [{ settled: false }, { settled: false, error: "The list could not be read" }, { settled: false, account }]) {
+    const { html, approves } = atAllow(facts);
+    assert.ok(!approves, "approved without the comparison");
+    assert.ok(html.includes("disabled=") && html.includes('data-state="unchecked"') && html.includes(tr("received-import-not-compared")), JSON.stringify(facts));
+  }
+  assert.ok(!atAllow({}, [providerWarning(1)]).approves, "the account changed at Allow");
 });
 
 const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
