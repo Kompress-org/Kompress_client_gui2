@@ -1161,7 +1161,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       api.setFocusedCell(rowIndex, dataKey);
     });
   };
-  useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
+  const openableId = loading ? "" : selectedRow?.__id ?? "";
+  useEffect(() => onSelectedRecordChange(openableId), [onSelectedRecordChange, openableId]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
   const keySaveRef = useRef(() => {});
@@ -1684,8 +1685,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             variant="outline"
             size="sm"
             className={isPhone ? "h-11" : "h-7 max-md:h-9"}
-            disabled={!selectedRow?.__id || dirtyKeys.size > 0}
-            onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}
+            disabled={!openableId || dirtyKeys.size > 0}
+            onClick={() => openableId && onOpenForm(openableId)}
           >
             <ExternalLink />
             {" "}
