@@ -73,6 +73,9 @@ test("an activated sandbox account is connected once more under a free name with
   assert.doesNotMatch(html, /<select|<button[^>]*\sdisabled=""/);
   const typed = render({ saved: { ...sandbox, credentials: { api_key: "replacement" } }, channels: [sandbox], mode: Change.GoLive });
   assert.match(typed, /type="password"[^>]*value="replacement"/);
+  // The server still has the saved key, so an emptied field is enough.
+  const emptied = render({ saved: { ...sandbox, credentials: {} }, channels: [sandbox], mode: Change.GoLive });
+  assert.doesNotMatch(emptied, /<button[^>]*\sdisabled=""/);
 });
 
 test("history filters appear only for several accounts and sandbox rows stay marked", () => {

@@ -16,7 +16,7 @@ import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
 import { knownProvider, Protocol, ProviderCapability, ProviderEnvironment, type Account, type Channel, type ChannelTest, type Provider } from "./model";
-import { activeChannels, canGoLive, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
+import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
   profile: string; channels: Channel[]; formats: Format[]; mappings: XmlMappingSummary[]; providers: Provider[];
@@ -72,7 +72,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const test = report && channel && report.name === channel.name && report.test.participant_id === channel.participant_id
     && (!channel.account?.environment || channel.account.environment === report.test.environment)
     ? report.test : undefined;
-  const activated = !!channel && canGoLive(channel, channels);
+  const activated = !!channel?.account?.activated;
   const mode = !channel && editor !== Change.GoLive ? Change.Connect : editor ?? (activated ? Change.GoLive : undefined);
   const live = mode === Change.GoLive ? sandbox ?? channel : undefined;
 
@@ -81,8 +81,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     const { account } = refused;
     if (account?.environment !== ProviderEnvironment.Sandbox || account.activated) return;
     const items = await einvoicingApi.einvoicingChannels(profile).catch((): Channel[] => []);
-    const found = items.find(item => item.account?.id === account.id);
-    if (!current() || !found || !canGoLive(found, items)) return;
+    if (!current() || !items.some(item => item.account?.id === account.id && item.account.activated)) return;
     await saved().then(() => edit(Change.GoLive, refused), () => {});
   }
 
@@ -205,7 +204,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
             <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
             {admin && canTestChannel(item) && !item.account?.activated && <Button size="sm" variant="outline" disabled={!!status}
               onClick={() => submit(item, Change.UseAgain)}>{tr("postman-reuse")}</Button>}
-            {admin && canGoLive(item, channels) && <Button size="sm" variant="outline" disabled={!!status}
+            {admin && item.account?.activated && <Button size="sm" variant="outline" disabled={!!status}
               onClick={() => edit(Change.GoLive, item)}>{tr("postman-go-live")}</Button>}
           </div>;
         })}

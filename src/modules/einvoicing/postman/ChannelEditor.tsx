@@ -72,7 +72,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const duplicate = channels.some(item => (!saved || live || item.account?.id !== saved.account?.id)
     && item.name.toLowerCase() === draft.name.trim().toLowerCase());
   const ready = !!draft.name.trim() && !duplicate && (rename || (
-    !!draft.mapping && !!draft.format && canTestChannel(saved ?? emptyChannel(profile), live ? { ...draft, name: saved!.name } : draft)
+    !!draft.mapping && !!draft.format && (live || canTestChannel(saved ?? emptyChannel(profile), draft))
     && (native && !needsId || !!draft.participant_id.trim())
     && (connecting || live || !!draft.credentials[native ? "api_key" : "client_secret"]?.trim())
   ));
