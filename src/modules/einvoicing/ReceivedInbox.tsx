@@ -74,8 +74,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const channelOf = (item: ReceivedDocument) => channels.find(entry => entry.name === item.channel);
-  const files = useSaveFiles(profile, channelOf);
+  const files = useSaveFiles(profile);
   const root = useRef<HTMLElement>(null);
   const viewport = () => root.current?.closest("[data-slot=page-viewport]");
   const view = chosenView === undefined ? undefined : shownView(chosenView, review);

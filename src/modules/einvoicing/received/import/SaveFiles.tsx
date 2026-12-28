@@ -4,14 +4,14 @@ import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { CopyKind, CopyState, type ReceivedDocument } from "../../api";
+import type { ReceivedDocument } from "../../api";
 import { saveOriginal, StoredFile, storedFileLabels } from "../../postman/saveOriginal";
 import { fileStem, savingProblem } from "../saving";
+import { hasPdf } from "../state";
 
 /** The files the invoice has. One that is at the postman only is asked for there. */
-export function storedFiles({ copies, provider_document_id }: Pick<ReceivedDocument, "copies" | "provider_document_id">): StoredFile[] {
-  const pdf = copies.some(({ kind, state }) => kind === CopyKind.Pdf && (state === CopyState.Saved || state === CopyState.Waiting));
-  return [...pdf ? [StoredFile.Pdf] : [], StoredFile.Inbox, ...provider_document_id ? [StoredFile.Evidence] : []];
+export function storedFiles(item: Pick<ReceivedDocument, "copies" | "provider_document_id">): StoredFile[] {
+  return [...hasPdf(item) ? [StoredFile.Pdf] : [], StoredFile.Inbox, ...item.provider_document_id ? [StoredFile.Evidence] : []];
 }
 
 export function SaveFiles({ profile, item }: { profile: string; item: ReceivedDocument }) {

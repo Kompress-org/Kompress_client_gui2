@@ -48,17 +48,18 @@ async function save(items: ReceivedDocument[], { files = {}, broken = "", denied
         if (name in files) throw "File exists (os error 17)";
         files[name] = new TextDecoder().decode(bytes);
       },
+      exists: async (_folder, name) => { if (denied) throw "Permission denied (os error 13)"; return name in files; },
     },
-    channelOf: () => undefined, progress() {}, goOn: () => true,
+    progress() {}, goOn: () => true,
   });
   return { files, results };
 }
 
-test("saving never overwrites a file, neither an older one nor one of the same batch", async () => {
+test("saving never overwrites a file, neither an older one nor one of the same batch, and both files of an invoice have one number", async () => {
   const { files, results } = await save([receipt({ id: "1" }), receipt({ id: "2" })], { files: { "Northwind INV-4.pdf": "mine" } });
   assert.deepEqual(files, {
-    "Northwind INV-4.pdf": "mine", "Northwind INV-4 (2).pdf": "pdf 1", "Northwind INV-4.xml": "xml 1",
-    "Northwind INV-4 (3).pdf": "pdf 2", "Northwind INV-4 (2).xml": "xml 2",
+    "Northwind INV-4.pdf": "mine", "Northwind INV-4 (2).pdf": "pdf 1", "Northwind INV-4 (2).xml": "xml 1",
+    "Northwind INV-4 (3).pdf": "pdf 2", "Northwind INV-4 (3).xml": "xml 2",
   });
   assert.deepEqual(results.map(({ saved }) => saved.length), [2, 2]);
 });

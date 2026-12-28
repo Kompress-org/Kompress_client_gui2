@@ -1,8 +1,8 @@
 import { join } from "@tauri-apps/api/path";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { exists, writeFile } from "@tauri-apps/plugin-fs";
 import { translate as tr, translateRefusal } from "@/i18n";
-import { DocumentSource, einvoicingApi, OriginalFile, type Channel, type ReceivedDocument } from "../api";
-import { PdfAccess, pdfAccess } from "./state";
+import { DocumentSource, einvoicingApi, OriginalFile, type ReceivedDocument } from "../api";
+import { hasPdf } from "./state";
 
 const reserved = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
@@ -35,22 +35,34 @@ export function savingProblem(cause: unknown) {
 }
 
 export type Extension = "pdf" | "xml";
+const LAST_COPY = 999;
 const files = {
   pdf: async (target: { profile_name: string; channel: string; id: string }) => (await einvoicingApi.invoicePdf(DocumentSource.Inbox, target)).bytes,
   xml: async (target: { profile_name: string; channel: string; id: string }) =>
     new TextEncoder().encode(await einvoicingApi.originalFile(OriginalFile.Inbox, target)),
   /** Refuses a name that is taken. */
   write: async (folder: string, name: string, bytes: Uint8Array) => writeFile(await join(folder, name), bytes, { createNew: true }),
+  exists: async (folder: string, name: string) => exists(await join(folder, name)),
 };
 
-async function writeNew(write: typeof files.write, folder: string, stem: string, extension: Extension, bytes: Uint8Array) {
-  for (let copy = 1; ; copy++) {
+/** The first number that is free for every file of one invoice, so that they stay beside each other. */
+async function freeNumber(taken: typeof files.exists, folder: string, stem: string, extensions: Extension[]) {
+  // A folder that can not be read tells why when the first file is written.
+  const isTaken = (name: string) => taken(folder, name).catch(() => false);
+  let copy = 1;
+  while (copy < LAST_COPY && (await Promise.all(extensions.map(extension => isTaken(numberedName(stem, extension, copy))))).includes(true)) copy++;
+  return copy;
+}
+
+/** Somebody else can take the name just now, so it is still never overwritten. */
+async function writeNew(write: typeof files.write, folder: string, stem: string, extension: Extension, bytes: Uint8Array, first: number) {
+  for (let copy = first; ; copy++) {
     const name = numberedName(stem, extension, copy);
     try {
       await write(folder, name, bytes);
       return name;
     } catch (cause) {
-      if (!alreadyExists(cause) || copy === 999) throw cause;
+      if (!alreadyExists(cause) || copy >= LAST_COPY) throw cause;
     }
   }
 }
@@ -58,20 +70,20 @@ async function writeNew(write: typeof files.write, folder: string, stem: string,
 export type Saving = { item: ReceivedDocument; saved: string[]; noPdf: boolean; errors: string[] };
 
 /** Puts the PDF and the XML of every document into the folder. Nothing there is overwritten and one failure stops nothing else. */
-export async function saveDocuments(profile: string, folder: string, items: ReceivedDocument[], { api = files, channelOf, progress, goOn }: {
-  api?: typeof files; channelOf: (item: ReceivedDocument) => Channel | undefined;
-  progress: (done: number) => void; goOn: () => boolean;
+export async function saveDocuments(profile: string, folder: string, items: ReceivedDocument[], { api = files, progress, goOn }: {
+  api?: typeof files; progress: (done: number) => void; goOn: () => boolean;
 }): Promise<Saving[]> {
   const results: Saving[] = [];
   for (const item of items) {
     if (!goOn()) break;
     const target = { profile_name: profile, channel: item.channel, id: item.id };
-    const noPdf = !item.not_fetched && pdfAccess(item, channelOf(item)) === PdfAccess.None;
+    const noPdf = !item.not_fetched && !hasPdf(item);
     const result: Saving = { item, saved: [], noPdf, errors: item.not_fetched ? [tr("received-not-fetched")] : [] };
     const wanted: Extension[] = item.not_fetched ? [] : noPdf ? ["xml"] : ["pdf", "xml"];
+    const copy = await freeNumber(api.exists, folder, fileStem(item), wanted);
     for (const extension of wanted) {
       try {
-        result.saved.push(await writeNew(api.write, folder, fileStem(item), extension, await api[extension](target)));
+        result.saved.push(await writeNew(api.write, folder, fileStem(item), extension, await api[extension](target), copy));
       } catch (cause) {
         result.errors.push(`${extension.toUpperCase()} · ${savingProblem(cause)}`);
       }

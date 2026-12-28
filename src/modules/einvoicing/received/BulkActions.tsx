@@ -4,7 +4,7 @@ import { FolderDown, X } from "lucide-react";
 import { translate as tr, translateRefusal } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import type { Channel, ReceivedDocument } from "../api";
+import type { ReceivedDocument } from "../api";
 import { documentName, supplierName } from "./ReceivedLine";
 import { saveDocuments, type Saving } from "./saving";
 import { rowKey } from "./state";
@@ -14,7 +14,7 @@ const nameOf = (item: ReceivedDocument) => `${supplierName(item)} · ${documentN
 export type SavedFiles = { folder: string; results: Saving[] };
 
 /** Lives in the list and not in the selection, because the selected rows may leave the view while the work goes on. */
-export function useSaveFiles(profile: string, channelOf: (item: ReceivedDocument) => Channel | undefined) {
+export function useSaveFiles(profile: string) {
   // The work goes on only while the person is still here.
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
@@ -31,7 +31,7 @@ export function useSaveFiles(profile: string, channelOf: (item: ReceivedDocument
       if (typeof folder !== "string") return;
       setTotal(items.length);
       setDone(0);
-      const results = await saveDocuments(profile, folder, items, { channelOf, progress: setDone, goOn: () => here.current });
+      const results = await saveDocuments(profile, folder, items, { progress: setDone, goOn: () => here.current });
       setSaved({ folder, results });
       return results;
     } catch (cause) { setError(translateRefusal(cause)); }

@@ -3,8 +3,8 @@ import type { SourceState } from "@/modules/connect_tables/review/sourceState";
 import type { SourceReview } from "@/modules/connect_tables/review/useSourceReviews";
 import { Code } from "@/shared/record-warnings/RecordWarnings";
 import { Delivery, Status, wentOut } from "../answers/model";
-import { CopyKind, CopyState, InboxView, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
-import { ProviderApproval, ProviderCapability } from "../postman/model";
+import { CopyKind, CopyState, InboxView, ReceivedKind, type ReceivedDocument } from "../api";
+import { ProviderApproval } from "../postman/model";
 
 export const kindLabels: Record<ReceivedKind, string> = {
   [ReceivedKind.Unspecified]: "received-read-invoice", [ReceivedKind.Invoice]: "received-read-invoice",
@@ -108,16 +108,9 @@ export function labels(item: ReceivedDocument) {
   return [...found].filter(([, warnings]) => warnings.length).map(([label, warnings]) => ({ label, warnings }));
 }
 
-export const PdfAccess = { Saved: "saved", Ask: "ask", None: "none" } as const;
-export type PdfAccess = typeof PdfAccess[keyof typeof PdfAccess];
-
-/** A saved PDF opens without the postman. Otherwise it is asked, as long as it may have one. */
-export function pdfAccess(item: ReceivedDocument, channel?: Channel): PdfAccess {
-  if (item.not_fetched) return PdfAccess.None;
-  const copy = item.copies.find(({ kind }) => kind === CopyKind.Pdf)?.state;
-  if (copy === CopyState.Saved) return PdfAccess.Saved;
-  if (copy === CopyState.Unavailable) return PdfAccess.None;
-  return copy === CopyState.Waiting || channel?.capabilities?.includes(ProviderCapability.Pdf) ? PdfAccess.Ask : PdfAccess.None;
+/** Kept with us or still being copied. The server keeps trying and asks the postman when somebody wants it earlier. */
+export function hasPdf({ copies }: Pick<ReceivedDocument, "copies">) {
+  return copies.some(({ kind, state }) => kind === CopyKind.Pdf && (state === CopyState.Saved || state === CopyState.Waiting));
 }
 
 /** The year in whose tables the document is or belongs. Empty for the one the person works in. */

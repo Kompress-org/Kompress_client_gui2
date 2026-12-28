@@ -5,8 +5,7 @@ import type { SourceReview } from "../../connect_tables/review/useSourceReviews"
 import type { SourceState } from "../../connect_tables/review/sourceState";
 import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
-const { importRoute, isImported, isOverdue, labels, pdfAccess, rowState, takenOf, waitsForApproval } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
-const { ProviderCapability, emptyChannel } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
+const { hasPdf, importRoute, isImported, isOverdue, labels, rowState, takenOf, waitsForApproval } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
 
 const connection = (name: string): SourceReview["connection"] => ({
   profile: "2026", name, revision: 1, source: { id: 2, name: "received_invoices", global: true }, conditions: [], groups: [], year_dates: [],
@@ -88,15 +87,9 @@ test("labels put the changed IBAN first, join the same ones and leave the reject
   assert.deepEqual(labels(receipt({ warnings: [rejection, providerWarning(0, "Reference")] })), []);
 });
 
-test("a saved PDF opens without the postman and one that is gone is not asked for", () => {
-  const able = { ...emptyChannel("global"), capabilities: [ProviderCapability.Pdf] };
-  const pdf = (state: 1 | 2 | 3) => receipt({ copies: [{ kind: 1, state }] });
-  assert.equal(pdfAccess(pdf(1)), "saved");
-  assert.equal(pdfAccess(pdf(2)), "ask");
-  assert.equal(pdfAccess(pdf(3), able), "none");
-  assert.equal(pdfAccess(receipt({ copies: [] }), able), "ask");
-  assert.equal(pdfAccess(receipt({ copies: [{ kind: 2, state: 1 }] })), "none");
-  assert.equal(pdfAccess(receipt({ not_fetched: true }), able), "none");
+test("a PDF is offered while it is kept or on its way", () => {
+  const pdf = (state: 1 | 2 | 3) => hasPdf(receipt({ copies: [{ kind: 1, state }, { kind: 2, state: 1 }] }));
+  assert.deepEqual([pdf(1), pdf(2), pdf(3), hasPdf(receipt({ copies: [{ kind: 2, state: 1 }] }))], [true, true, false, false]);
 });
 
 test("the import page gets the postman and the document whatever the postman is called", () => {
