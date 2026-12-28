@@ -508,6 +508,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value !== "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "true" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
@@ -523,6 +524,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value === "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "false" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
