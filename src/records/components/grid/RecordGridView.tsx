@@ -635,8 +635,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   useEffect(() => onHeldRowChange(heldRow ? rowKeyOf(heldRow) : null), [onHeldRowChange, heldId]);
   useEffect(() => onDirtyChange(Boolean(heldRow)), [heldRow, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  const centeredOpenedRow = useRef(false);
   useEffect(() => {
-    if (!openedRecordId || rows.length === 0) return;
+    centeredOpenedRow.current = false;
+  }, [openedRecordId, cardsMode]);
+  useEffect(() => {
+    if (!isActive || cardsMode || !openedRecordId || centeredOpenedRow.current || rows.length === 0) return;
     const frame = requestAnimationFrame(() => {
       const api = gridRef.current?.api;
       if (!api) return;
@@ -646,12 +650,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       });
       if (openedRowIndex === null) return;
       api.ensureIndexVisible(openedRowIndex, "middle");
+      centeredOpenedRow.current = true;
       // The cursor starts on the record the form was showing.
       const firstColumn = api.getAllDisplayedColumns()[1];
-      if (isActive && firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
+      if (firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
     });
     return () => cancelAnimationFrame(frame);
-  }, [openedRecordId, rows, isActive]);
+  }, [openedRecordId, rows, isActive, cardsMode]);
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
