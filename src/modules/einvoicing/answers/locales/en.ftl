@@ -155,6 +155,7 @@ answer-section = { $side ->
     [customer] Answers to the customer
    *[supplier] Answers to the supplier
     }
+answer-earlier = Earlier decisions
 answer-asked-by = { $side ->
     [customer] The customer asks for an answer by { $date }.
    *[supplier] The supplier asks for an answer by { $date }.

@@ -121,7 +121,8 @@ test("what iPoštár does not have any more is decided with us and says so", () 
   const history = renderToStaticMarkup(createElement(History, { view: { ...gone, history: [kept] } }));
   assert.ok(history.includes(tr("answer-kept-here")) && !history.includes(tr("postman-answer-missing")));
   // It is no message, so it alone takes no line on the page.
-  const section = (history: Entry[]) => renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse: false, mayAnswer: true, record() {}, answers: idle({ ...gone, history, summary: { environment: 2, latest: history.at(-1)!, answer_by: "" } }) }));
+  const section = (history: Entry[]) => renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse: false, mayAnswer: true, record() {},
+    answers: idle({ ...gone, decision: kept.saved_decision!, history, summary: { environment: 2, latest: history.at(-1)!, answer_by: "" } }) }));
   assert.equal(section([kept]), "");
   assert.match(section([entry(Status.Disputed, Delivery.Sent), kept]), /Question/);
 });
@@ -140,8 +141,17 @@ test("a decision of iPoštár that ours outweighs is no message that failed", ()
   const kept = entry(Status.Accepted, Delivery.NotFound, { created_at: "2026-12-02T10:00:00Z", saved_decision: { approval: 2, decided_at: "2026-12-02T10:00:00Z", decided_by: "Anna", note: "" } });
   const section = (history: Entry[], latest = history.at(-1)!, asksResponse = false) => renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse, mayAnswer: true, record() {},
     answers: idle(answers({ decision: kept.saved_decision!, history, summary: { environment: 2, latest, answer_by: "2026-12-29" } })) }));
-  // Neither of the two is a message, wherever it stands.
-  for (const history of [[listed], [listed, kept], [kept, listed]]) assert.equal(section(history), "");
+  // Neither of the two is a message, wherever it stands. The older one stays in sight all the same, the present one is on the page already.
+  assert.equal(section([kept]), "");
+  for (const history of [[listed], [listed, kept], [kept, listed]]) {
+    const older = section(history);
+    assert.match(older.slice(0, older.indexOf("</summary>")).replace(/<[^>]*>/g, ""), /^Earlier decisions · Rejected at iPoštár$/);
+    assert.ok(older.includes("Boris") && older.includes("Too much") && !older.includes(tr("answer-section", { side: "supplier" })));
+  }
+  // The same when iPoštár decided later and ours is the older one.
+  const later = renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse: false, mayAnswer: true, record() {},
+    answers: idle(answers({ decision: { ...listed.saved_decision!, decided_at: "2026-12-03T10:00:00Z" }, history: [kept] })) }));
+  assert.ok(later.includes(tr("answer-earlier")) && later.includes("Approved in Kompress") && later.includes("Anna"));
   assert.ok(section([listed, kept], kept, true).replace(/<[^>]*>/g, "").includes(tr("answer-asked-by", { side: "supplier", date: formatTemporal("2026-12-29") })));
   const asked = section([entry(Status.Disputed, Delivery.Sent), listed]);
   assert.match(asked.slice(0, asked.indexOf("</summary>")), /Question/);

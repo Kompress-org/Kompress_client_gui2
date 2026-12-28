@@ -115,8 +115,8 @@ export function approvalLine(item: ReceivedDocument, view?: Answers) {
 }
 
 /**
- * The messages to the supplier so far. Without one there is nothing to tell, unless the sender requires an answer. It opens by
- * itself only when somebody has to find out how one ended.
+ * The messages to the supplier so far. Without one there is nothing to tell, unless the sender requires an answer or an older decision
+ * stands beside the present one. It opens by itself only when somebody has to find out how a message ended.
  */
 export function AnswersSection({ item, answers, mayAnswer, asksResponse, record }: {
   item: ReceivedDocument; answers: AnswersOf; mayAnswer: boolean; asksResponse: boolean; record: (finding: Finding) => void;
@@ -129,14 +129,16 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
   // A decision alone is no message, wherever it was made.
   const latest = summary.latest && isMessage(summary.latest) ? summary.latest : view?.history.findLast(isMessage) ?? null;
   const answerBy = !latest && asksResponse ? summary.answer_by : "";
-  if (!latest && !answerBy) return null;
+  const older = view?.history.findLast(({ saved_decision }) => saved_decision && !sameDecision(saved_decision, view.decision));
+  const earlier = older?.saved_decision ? decisionText(older.saved_decision.approval, isDecidedHere(older)) : "";
+  if (!latest && !answerBy && !earlier) return null;
   const unknown = latest?.delivery === Delivery.Unknown && !latest.from_postman;
   const side = sideOf(item);
   return <details key={String(unknown)} open={unknown} className="group min-w-0 rounded-md border text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer px-3 py-2">
-      <span id={heading} className="font-medium">{tr("answer-section", { side })}</span>
+      <span id={heading} className="font-medium">{tr(latest || answerBy ? "answer-section" : "answer-earlier", { side })}</span>
       <span className="text-muted-foreground"> · {latest ? summaryText({ ...summary, latest }, ProviderApproval.Unspecified)
-        : <DatedText value={answerBy} date={formatTemporal(answerBy)} text={tr("answer-asked-by", { side, date: formatTemporal(answerBy) })} />}</span>
+        : answerBy ? <DatedText value={answerBy} date={formatTemporal(answerBy)} text={tr("answer-asked-by", { side, date: formatTemporal(answerBy) })} /> : earlier}</span>
     </summary>
     <div role="region" aria-labelledby={heading} className="grid min-w-0 gap-3 border-t p-3">
       {view && <History view={view} />}

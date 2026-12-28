@@ -155,6 +155,7 @@ answer-section = { $side ->
     [customer] Odpovede odberateľovi
    *[supplier] Odpovede dodávateľovi
     }
+answer-earlier = Skoršie rozhodnutia
 answer-asked-by = { $side ->
     [customer] Odberateľ žiada odpoveď do { $date }.
    *[supplier] Dodávateľ žiada odpoveď do { $date }.
