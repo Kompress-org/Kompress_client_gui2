@@ -9,7 +9,7 @@ import {
 test("hydrates the typed nested settings response", () => {
   const settings = settingsDraftFromResponse({
     colors: { theme: "ayu_light" },
-    gui: { font_family: "serif", font_size: 18, gpu_renderer: false, magnifier_zoom: 300, magnifier_follow_cursor: false },
+    gui: { font_family: "serif", font_size: 18, record_size: 150, gpu_renderer: false, magnifier_zoom: 300, magnifier_follow_cursor: false },
     i18n: { language: "sk" },
     connection: { grpc_endpoint: "https://example.test:50051" },
     source: "config",
@@ -20,6 +20,7 @@ test("hydrates the typed nested settings response", () => {
     language: "sk",
     fontFamily: "serif",
     fontSize: 18,
+    recordSize: 150,
     gpu: false,
     magnifierZoom: 300,
     magnifierFollowCursor: false,
@@ -46,7 +47,7 @@ test("ignores malformed response values instead of parsing raw TOML", () => {
   const settings = settingsDraftFromResponse({
     raw: 'theme = "wrong"\nfont_size = 99',
     colors: { theme: "" },
-    gui: { font_family: 12, font_size: "18", gpu_renderer: "false", magnifier_zoom: "300", magnifier_follow_cursor: "false" },
+    gui: { font_family: 12, font_size: "18", record_size: "150", gpu_renderer: "false", magnifier_zoom: "300", magnifier_follow_cursor: "false" },
     i18n: { language: "de" },
     connection: { grpc_endpoint: "" },
   }, "");
@@ -74,4 +75,12 @@ test("rejects magnifier zoom outside 125 to 400 percent", () => {
   }
   assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 125 } }, "").magnifierZoom, 125);
   assert.equal(settingsDraftFromResponse({ gui: { magnifier_zoom: 400 } }, "").magnifierZoom, 400);
+});
+
+test("rejects record size outside 100 to 200 percent", () => {
+  for (const record_size of [0, 99, 201, 125.5, Number.NaN]) {
+    assert.equal(settingsDraftFromResponse({ gui: { record_size } }, "").recordSize, DEFAULT_SETTINGS.recordSize);
+  }
+  assert.equal(settingsDraftFromResponse({ gui: { record_size: 100 } }, "").recordSize, 100);
+  assert.equal(settingsDraftFromResponse({ gui: { record_size: 200 } }, "").recordSize, 200);
 });

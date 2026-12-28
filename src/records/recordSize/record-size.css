@@ -1,0 +1,16 @@
+/* Record size (Settings, Typography): field names, values and their editors grow while the rest of
+   the app keeps its size. Tailwind utilities read these variables, and so do the record rules in
+   index.css and mobile-record.css, so everything inside the scope grows together. Lists and menus
+   opened from a field are portalled out of the scope and keep the app's size. */
+:root {
+  --app-text-xs: var(--text-xs);
+  --app-text-sm: var(--text-sm);
+}
+
+.record-scaled {
+  --spacing: calc(0.25rem * var(--record-scale, 1));
+  --text-xs: calc(var(--app-text-xs) * var(--record-scale, 1));
+  --text-sm: calc(var(--app-text-sm) * var(--record-scale, 1));
+  --text-base: calc(1rem * var(--record-scale, 1));
+  font-size: var(--text-base);
+}

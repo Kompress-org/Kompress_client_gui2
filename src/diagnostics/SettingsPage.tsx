@@ -35,6 +35,7 @@ import type { ConfigIssue } from "@/diagnostics/settings/config";
 import { configIssueLine, configIssueText } from "@/diagnostics/settings/configIssues";
 import { loadTheme } from "@/shared/theme/theme";
 import { applyTypography } from "@/shared/theme/typography";
+import { applyRecordSize, RECORD_SIZES } from "@/records/recordSize/recordSize";
 import { getCuratedThemes } from "@/shared/theme/themeCatalog";
 import { ThemePreviewCard } from "@/shared/theme/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/diagnostics/settings/config";
@@ -72,6 +73,7 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
     && left.language === right.language
     && left.fontFamily === right.fontFamily
     && left.fontSize === right.fontSize
+    && left.recordSize === right.recordSize
     && left.gpu === right.gpu
     && left.magnifierZoom === right.magnifierZoom
     && left.magnifierFollowCursor === right.magnifierFollowCursor;
@@ -98,6 +100,7 @@ function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
       language: typeof stored.language === "string" ? stored.language : fallback.language,
       fontFamily: typeof stored.fontFamily === "string" ? stored.fontFamily : fallback.fontFamily,
       fontSize: typeof stored.fontSize === "number" ? stored.fontSize : fallback.fontSize,
+      recordSize: typeof stored.recordSize === "number" ? stored.recordSize : fallback.recordSize,
       gpu: typeof stored.gpu === "boolean" ? stored.gpu : fallback.gpu,
       magnifierZoom: typeof stored.magnifierZoom === "number" && Number.isInteger(stored.magnifierZoom) && stored.magnifierZoom >= 125 && stored.magnifierZoom <= 400
         ? stored.magnifierZoom
@@ -123,6 +126,7 @@ async function writeSettings(candidate: SettingsDraft) {
     "colors.theme": snapshot.theme,
     "gui.font_family": snapshot.fontFamily,
     "gui.font_size": snapshot.fontSize,
+    "gui.record_size": snapshot.recordSize,
     "gui.use_gpu_renderer": snapshot.gpu,
     "gui.magnifier_zoom": snapshot.magnifierZoom,
     "gui.magnifier_follow_cursor": snapshot.magnifierFollowCursor,
@@ -367,6 +371,10 @@ export default function SettingsPage() {
   useEffect(() => {
     if (loaded) applyTypography(draft);
   }, [draft.fontFamily, draft.fontSize, loaded]);
+
+  useEffect(() => {
+    if (loaded) applyRecordSize(draft.recordSize);
+  }, [draft.recordSize, loaded]);
 
   function updateDraft(patch: Partial<SettingsDraft>) {
     confirmedNavigationDiscardRef.current = false;
@@ -654,6 +662,24 @@ export default function SettingsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="record-size">{tr("gui-record-size")}</Label>
+                <Select
+                  value={String(draft.recordSize)}
+                  onValueChange={(value) => updateDraft({ recordSize: Number(value) })}
+                >
+                  <SelectTrigger id="record-size" className="w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {/* config.toml takes any whole percent, so one set by hand is listed too. */}
+                    {[...new Set([...RECORD_SIZES, draft.recordSize])].sort((a, b) => a - b).map((percent) => (
+                      <SelectItem key={percent} value={String(percent)}>{tr("gui-record-size-percent", { percent })}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className={uiText.hint}>{tr("gui-record-size-help")}</p>
               </div>
             </CardContent>
           </Card>

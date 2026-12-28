@@ -40,6 +40,7 @@ import { GuideReporter } from "@/app/GuideReporter";
 import { AiHelperDrawer, AiHelperTrigger } from "@/ai_helper/AiHelperDrawer";
 import { loadTheme } from "@/shared/theme/theme";
 import { applyTypography, typographyFromSettings } from "@/shared/theme/typography";
+import { applyRecordSize } from "@/records/recordSize/recordSize";
 import { installMobileViewport } from "@/shared/utils/mobileViewport";
 import { themeFromSettings } from "@/diagnostics/settings/config";
 import {
@@ -437,6 +438,7 @@ export default function App() {
       try { localStorage.setItem("app:theme", theme); } catch {}
       void loadTheme(theme, diagnosticsApi.resolveTheme);
       applyTypography(typographyFromSettings(s));
+      applyRecordSize(s.gui.record_size);
       useCursorZoom.getState().hydratePreferences({ defaultScale: s.gui.magnifier_zoom / 100, followCursor: s.gui.magnifier_follow_cursor });
       setLanguage(s?.i18n?.language);
       const problems = configProblemCount(s);
