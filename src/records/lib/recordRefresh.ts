@@ -55,6 +55,18 @@ export function recordRefreshDecision(state: RecordRefreshState): RecordRefreshD
 }
 
 /** The grid reloads its rows only when none is edited, saving or loading. */
-export function gridCanRefresh(state: { dirtyRows: number; editingCells: number; saving: boolean; loading: boolean }): boolean {
-  return state.dirtyRows === 0 && state.editingCells === 0 && !state.saving && !state.loading;
+export function gridCanRefresh(state: { dirtyRows: number; editingCells: number; saving: boolean; loading: boolean; confirmOpen?: boolean }): boolean {
+  return state.dirtyRows === 0 && state.editingCells === 0 && !state.saving && !state.loading && !state.confirmOpen;
+}
+
+// A metadata reload also loads the rows. Start only one request when both have changed.
+export function pendingRecordRefresh(data: number, seenData: number, schema: number, seenSchema: number) {
+  if (schema !== seenSchema) return "schema";
+  return data !== seenData ? "rows" : null;
+}
+
+// A local write bumps the revision once. It cannot acknowledge earlier changes
+// that arrived while reviewing the write or while a draft prevented reloading.
+export function revisionAfterWrite(seen: number, revision: number) {
+  return revision === seen + 1 ? revision : seen;
 }

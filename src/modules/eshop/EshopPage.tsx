@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { eshopApi } from "@/modules/eshop/api";
+import { synchronizeShop } from "./synchronizeShop";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
@@ -15,9 +16,13 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { shopConnectionConfirmation } from "./connectionConfirmation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { Hint } from "@/shared/ui/hint";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
+import { confirmShopAction } from "./confirmShopAction";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 
 /** Bindings and their field rows are records of these module tables. */
 const BINDINGS = "shop_links";
@@ -37,8 +42,10 @@ function EshopScope({ profile }: { profile: string }) {
   const [busy, setBusy] = useState(false);
   const [image, setImage] = useState(""); const alive = useRef(true); const running = useRef(false); const sequence = useRef(0);
   const manage = canManage(auth.permissions, STRUCT_TABLE);
+  const guardShopAction = useActionGuard(profile, workspace, blocked, modules.revision, auth.permissions);
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => setToken("")), []);
+  const guardConnection = useGuardedAction(profile, workspace, endpoint, token, currency, busy, manage, blocked, modules.revision);
   async function run(work: () => Promise<void>) {
     if (running.current) return; running.current = true; sequence.current++; setBusy(true); setError(""); setMessage("");
     try { await work(); } catch (error) { if (alive.current) setError(translateError(error)); }
@@ -57,14 +64,14 @@ function EshopScope({ profile }: { profile: string }) {
   // Receives the shop's changes; queued ERP changes are sent in the
   // background and reported by the eshop toast.
   async function synchronize() {
-    let result: SyncResult;
-    let received = 0;
-    do {
-      result = await eshopApi.eshopSynchronize(profile); received += result.received;
-      if (!alive.current) return;
-      accept(result.workspace);
-    } while (result.has_more);
-    setMessage(tr(result.workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received }));
+    if (!workspace || blocked) return;
+    const serial = sequence.current;
+    const current = () => alive.current && sequence.current === serial;
+    const result = await synchronizeShop(profile, current, workspace, accept);
+    if (result && current()) showSyncResult(result);
+  }
+  function showSyncResult({ workspace, received }: Pick<SyncResult, "workspace" | "received">) {
+    setMessage(tr(workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received }));
   }
   async function open(table: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table)) navigate("/record?view=grid");
@@ -92,9 +99,12 @@ function EshopScope({ profile }: { profile: string }) {
         <label className="block">{tr("eshop-url")}<Input value={endpoint} onChange={event => setEndpoint(event.target.value)} placeholder="https://shop.example.com" /></label>
         <label className="block">{tr("eshop-token")}<Input type="password" value={token} autoComplete="new-password" onChange={event => setToken(event.target.value)} /></label>
         <label className="block">{tr("eshop-currency")}<Input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} placeholder="EUR" maxLength={3} /></label>
-        <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() => void run(async () => {
-          const saved = await eshopApi.eshopConnect(profile, endpoint, token, currency, workspace.revision); accept(saved); if (alive.current) setToken("");
-        })}>{tr("eshop-connect")}</Button>
+        <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() =>
+          void guardConnection(shopConnectionConfirmation(profile, workspace, endpoint, currency), () => run(async () => {
+            const saved = await eshopApi.eshopConnect(profile, endpoint, token, currency, workspace.revision);
+            accept(saved);
+            if (alive.current) setToken("");
+          }))}>{tr("eshop-connect")}</Button>
       </fieldset>}
       {workspace.credential_configured && <>
         <div className="flex flex-wrap gap-3">
@@ -128,12 +138,13 @@ function EshopScope({ profile }: { profile: string }) {
                 {table && <Button variant="link" disabled={busy} className="max-sm:h-auto max-sm:whitespace-normal max-sm:break-all max-sm:text-left" onClick={() => void open(table.name)}>{table.name}</Button>}
                 <span className="text-sm text-muted-foreground">{!binding ? tr("eshop-not-bound")
                   : binding.enabled ? tr("eshop-binding-enabled", { count: binding.field_count }) : tr("eshop-binding-disabled", { count: binding.field_count })}</span>
-                {table && binding?.enabled && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+                {table && binding?.enabled && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void guardShopAction(isCurrent => run(async () => {
+                  if (!await confirmShopAction(workspace, { kind: "publish", binding, table }, isCurrent, () => eshopApi.eshopWorkspace(profile)) || !isCurrent()) return;
                   const result = await eshopApi.eshopPublish(profile, resource.name, []);
                   if (!alive.current) return;
                   accept(result.workspace);
                   setMessage(tr("eshop-published", { count: result.published }));
-                })}>{tr("eshop-publish")}</Button>}
+                }))}>{tr("eshop-publish")}</Button>}
                 {manage && <Button variant="outline" disabled={busy} onClick={() => void (binding ? edit(BINDINGS, binding.id)
                   : edit(BINDINGS, undefined, { resource: resource.name }))}>{tr(binding ? "eshop-edit-binding" : "eshop-create-binding")}</Button>}
                 {manage && binding && <Button variant="outline" disabled={busy} onClick={() => void edit(FIELDS, undefined, { binding_id: binding.id })}>{tr("eshop-map-fields")}</Button>}
@@ -149,10 +160,11 @@ function EshopScope({ profile }: { profile: string }) {
           <h2 className="text-lg font-medium">{tr("eshop-orders")}</h2>
           {workspace.records.filter(record => record.resource === "orders").map(order => <div key={order.shop_key} className="space-y-2 rounded-md border p-3">
             <p>{order.label || order.shop_key} — {order.status}{order.shipment_state ? ` (${order.shipment_state})` : ""}</p>
-            <div className="flex flex-wrap gap-2">{([1, 2, 3, 4, 5] as const).map(operation => <Button key={operation} variant="outline" disabled={busy} onClick={() => void run(async () => {
+            <div className="flex flex-wrap gap-2">{([1, 2, 3, 4, 5] as const).map(operation => <Button key={operation} variant="outline" disabled={busy} onClick={() => void guardShopAction(isCurrent => run(async () => {
+              if (!await confirmShopAction(workspace, { kind: "order", order, operation }, isCurrent, () => eshopApi.eshopWorkspace(profile)) || !isCurrent()) return;
               const result = await eshopApi.eshopOrderAction(profile, order.shop_key, order.shop_revision, operation, crypto.randomUUID());
               accept(result.workspace);
-            })}>{tr(`eshop-order-${operation}`)}</Button>)}</div>
+            }))}>{tr(`eshop-order-${operation}`)}</Button>)}</div>
           </div>)}
         </section>}
         <fieldset disabled={busy} className="space-y-3 rounded-md border p-4 max-sm:min-w-0 max-sm:p-3"><legend>{tr("eshop-image")}</legend>

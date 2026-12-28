@@ -9,7 +9,9 @@ import { canManage, STRUCT_PROFILE, STRUCT_VALIDATION, type Permission } from "@
 import { useConnection } from "@/connection_management/store";
 import { currentGeneration } from "@/connection_management/context";
 import { LocalValidatorSettingsPanel } from "@/modules/einvoicing/local_validation/SettingsPanel";
-import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { profileCreationReview } from "./profileCreationReview";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { confirmDiscardUnsavedChanges, discardUnsavedChanges, preparePageReview } from "@/shared/utils/unsaved";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
 import { TabsContent } from "@/shared/ui/tabs";
 import { authApi } from "@/auth/api";
@@ -297,27 +299,35 @@ export default function AdminPage() {
     }
   }
 
+  const guardCreation = useGuardedAction(session, auth.permissions, tab, createOpen, profileName, profileCurrency);
   async function createProfile() {
-    if (creating || !session || !await confirmDiscardUnsavedChanges() || !session.isCurrent()) return;
-    setCreating(true);
-    setCreateError("");
-    try {
-      const name = profileName.trim();
-      await workspaceApi.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
+    const name = profileName.trim();
+    const currency = profileCurrency.trim().toUpperCase();
+    if (creating || !createOpen || !name || !session?.isCurrent() || !canManage(auth.permissions, STRUCT_PROFILE)) return;
+    const leave = preparePageReview();
+    if (leave === "blocked") return;
+    await guardCreation(profileCreationReview(tr, name, currency, leave === "dirty"), async () => {
       if (!session.isCurrent()) return;
-      session.profileTree.invalidate();
-      setCreateOpen(false);
-      setProfileName("");
-      setProfileCurrency("");
-      ws.setProfiles([...new Set([...useWorkspace.getState().profiles, name])]);
-      ws.setSelectedProfile(name);
-      nav(`/admin?profile=${encodeURIComponent(name)}`);
-      await load(true);
-    } catch (cause) {
-      setCreateError(translateError(cause));
-    } finally {
-      setCreating(false);
-    }
+      setCreating(true);
+      setCreateError("");
+      try {
+        await workspaceApi.createProfile(name, currency || undefined);
+        if (!session.isCurrent()) return;
+        discardUnsavedChanges(leave === "dirty");
+        session.profileTree.invalidate();
+        setCreateOpen(false);
+        setProfileName("");
+        setProfileCurrency("");
+        ws.setProfiles([...new Set([...useWorkspace.getState().profiles, name])]);
+        ws.setSelectedProfile(name);
+        nav(`/admin?profile=${encodeURIComponent(name)}`);
+        await load(true);
+      } catch (cause) {
+        setCreateError(translateError(cause));
+      } finally {
+        setCreating(false);
+      }
+    });
   }
 
   useEffect(() => {

@@ -7,6 +7,8 @@ import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/
 import { isCompanyTable } from "@/records/lib/companies";
 import { canApplyCopiedFields, chooseCopiedField, copiedSourceTarget, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
 import { hasRecordDraft } from "@/records/lib/rowKey";
+import { copiedResets } from "@/records/lib/overrideResets";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
@@ -90,6 +92,16 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
   const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
   const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
   const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
+  const discard = useDraftAction([profile, table, id, revision, selections, review, saving]);
+  function cancel() {
+    if (running.current) return;
+    void discard(selections.length > 1 ? {
+      title: tr("gui-discard-unsaved-changes"),
+      description: tr("record-discard-copies", { count: selections.length, table, id }),
+      confirmLabel: tr("common-discard"),
+      destructive: true,
+    } : null, onClose);
+  }
 
   useEffect(() => {
     let active = true;
@@ -129,10 +141,11 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
   }
 
   const otherChanges = review?.changes.filter(change => !selections.some(item => item.column === change.column));
+  const resets = review ? copiedResets(selections) : [];
   return <Dialog open onOpenChange={open => {
     if (open || running.current) return;
     if (source) setSource(undefined);
-    else onClose();
+    else cancel();
   }}>
     <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
       <DialogHeader>
@@ -140,6 +153,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
         <DialogDescription>{table} #{id}</DialogDescription>
       </DialogHeader>
       {error && <ErrorAlert>{error}</ErrorAlert>}
+      {!!resets.length && !source && <FeedbackAlert tone="warning">{tr("record-reset-many-detail", { count: resets.length })}</FeedbackAlert>}
       {draft && !saving && <FeedbackAlert tone="warning">{tr("record-lookup-draft", { table: draft.table_name, id: draft.id })}</FeedbackAlert>}
       <div hidden={!!source} key={review ? "review" : "select"} className="min-h-0 space-y-3 overflow-y-auto text-sm [overflow-wrap:anywhere]">
         {!fields && !error && <p>{tr("common-loading")}</p>}
@@ -160,10 +174,10 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
           <p>{tr("grants-no-changes")}</p>}
       </div>
       {source ? <SourceRecordPreview target={source} sources={[]} onBack={() => setSource(undefined)} /> : <DialogFooter>
-        <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr(readOnly ? "common-back" : "common-cancel")}</Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={cancel}>{tr(readOnly ? "common-back" : "common-cancel")}</Button>
         {review && <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(undefined)}>{tr("common-back")}</Button>}
         {!readOnly && <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>
-          {tr(review ? "record-grid-save-changes" : "gui-preview")}
+          {resets.length ? tr("record-reset-many-save", { count: resets.length }) : tr(review ? "record-grid-save-changes" : "gui-preview")}
         </Button>}
       </DialogFooter>}
     </DialogContent>

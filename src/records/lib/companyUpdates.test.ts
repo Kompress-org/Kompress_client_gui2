@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canApprove, CheckOutcome, collectCompanyChanges, prepareCompanyApprovals, type CompanyChange } from "./companyUpdates.ts";
 import { CompanySource } from "./companies.ts";
-import { moveReviewStatus, type OwnerMovePreview } from "./ownerMoves.ts";
+import type { OwnerMovePreview } from "./ownerMoves.ts";
 
 const saved = {
   version: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
@@ -65,9 +65,8 @@ const impact = (token: string): OwnerMovePreview => ({
 const review: Parameters<typeof prepareCompanyApprovals>[2] = {
   current: () => true,
   profiles: async () => [],
-  confirmProfiles: async () => true,
   preview: async proposal => impact("confirmed " + proposal),
-  confirmImpacts: async previews => !moveReviewStatus(previews).blocked,
+  confirm: async () => true,
 };
 
 test("company impact review binds each selected row to its own preview and profiles", async () => {
@@ -77,14 +76,16 @@ test("company impact review binds each selected row to its own preview and profi
   const result = await prepareCompanyApprovals([affected, ordinary, last], false, {
     ...review,
     profiles: async id => [id],
-    confirmProfiles: async profiles => { calls.push(profiles.join(",")); return true; },
     preview: async (proposal, profiles) => {
       calls.push(proposal + "/" + profiles[0]);
       return impact("confirmed " + proposal);
     },
-    confirmImpacts: async previews => { calls.push(previews.map(p => p.id).join(",")); return true; },
+    confirm: async (profiles, previews) => {
+      calls.push(profiles.join(",") + " / " + previews.map(p => p.id).join(","));
+      return true;
+    },
   });
-  assert.deepEqual(calls, [change.rowId + ",2,3", "opaque/" + change.rowId, "last/3", change.rowId + ",3"]);
+  assert.deepEqual(calls, ["opaque/" + change.rowId, "last/3", change.rowId + ",2,3 / " + change.rowId + ",3"]);
   assert.deepEqual(result?.map(a => [a.proposal, a.preview_token, a.expected_affected_profiles]), [
     ["opaque", "confirmed opaque", [change.rowId]], ["plain", "", ["2"]], ["last", "confirmed last", ["3"]],
   ]);
@@ -92,10 +93,10 @@ test("company impact review binds each selected row to its own preview and profi
 
 test("company impact review cancels the batch on dismissal, session change or blocked or overlapping records", async () => {
   const prepare = (override: Partial<typeof review>) => prepareCompanyApprovals([affected], false, { ...review, ...override });
-  assert.equal(await prepare({ confirmImpacts: async () => false }), null);
+  assert.equal(await prepare({ confirm: async () => false }), null);
   let current = true;
   assert.equal(await prepare({
-    current: () => current, confirmImpacts: async () => { current = false; return true; },
+    current: () => current, confirm: async () => { current = false; return true; },
   }), null);
   const target = { table_name: "Stock", id: "5", changes: [], blocked_columns: ["Quantity"] };
   assert.equal(await prepare({ preview: async () => ({ ...impact("valid"), records: [target] }) }), null);
@@ -109,11 +110,29 @@ test("company impact review cancels the batch on dismissal, session change or bl
 
 test("company impact review skips previews for keeping a version and for ordinary copied links", async () => {
   const unexpected = async (): Promise<never> => { throw new Error("Unexpected review"); };
-  const noReview = { ...review, preview: unexpected, confirmImpacts: unexpected };
-  const kept = await prepareCompanyApprovals([affected], true, { ...noReview, profiles: unexpected });
+  const noPreview = { ...review, preview: unexpected };
+  const kept = await prepareCompanyApprovals([affected], true, { ...noPreview, profiles: unexpected });
   assert.deepEqual(kept, [{ proposal: "opaque", keep_current: true, expected_affected_profiles: [], preview_token: "" }]);
-  assert.equal((await prepareCompanyApprovals([change], false, noReview))?.[0].preview_token, "");
-  assert.equal(await prepareCompanyApprovals([affected], false, {
-    ...noReview, profiles: async () => ["office"], confirmProfiles: async () => false,
+  assert.equal((await prepareCompanyApprovals([change], false, noPreview))?.[0].preview_token, "");
+  assert.equal(await prepareCompanyApprovals([change], false, {
+    ...noPreview, profiles: async () => ["office"], confirm: async () => false,
   }), null);
+});
+
+test("accepting or keeping ordinary registry rows requires one decision for the whole batch", async () => {
+  const rows = [change, { ...change, rowId: "7", proposal: "second" }];
+  for (const keep of [false, true]) {
+    let decisions = 0;
+    const approvals = await prepareCompanyApprovals(rows, keep, {
+      ...review,
+      confirm: async (profiles, previews) => {
+        decisions++;
+        assert.deepEqual(profiles, []);
+        assert.deepEqual(previews, []);
+        return false;
+      },
+    });
+    assert.equal(decisions, 1);
+    assert.equal(approvals, null);
+  }
 });

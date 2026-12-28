@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { moduleChanges } from "./moduleChanges";
 import { workspaceApi } from "@/workspace/api";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/workspace/useModuleConfiguration";
-import { BANK_RECONCILIATION_MODULE, COMPANY_DIRECTORY_MODULE, COMPANIES_MODULE, COMPANIES_SK_MODULE, COMPANIES_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, selectModule, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/modules/shared/modules";
+import { BANK_RECONCILIATION_MODULE, COMPANY_DIRECTORY_MODULE, COMPANIES_MODULE, COMPANIES_SK_MODULE, COMPANIES_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, selectModule, validModuleScope, type ModuleDataAccessRequest, type ModuleScope } from "@/modules/shared/modules";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -21,6 +23,7 @@ import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Hint } from "@/shared/ui/hint";
 
 export function moduleLabel(id: string): string {
+  if (id === "single_entry") return tr("single-entry-title");
   if (id === "eshop") return tr("eshop-title");
   if (id === "sales") return tr("sales-title");
   if (id === "xml") return tr("modules-xml");
@@ -73,25 +76,58 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
     setError("");
   }), [configuration]);
 
-  async function save(dataAccessUpdates: ModuleDataAccessUpdate[] = []) {
-    if (!configuration || saving || modules.loading || modules.error || (!dirty && dataAccessUpdates.length === 0)) return;
-    setSaving(true);
-    setError("");
-    setSaved(false);
-    try {
-      const result = await workspaceApi.setModuleConfiguration(scope, selected, currency, dataAccessUpdates);
-      invalidateModuleConfiguration();
-      if (!mounted.current) return;
-      setLastConfiguration(result);
-      setSelected(result.selected_modules);
-      setCurrency(result.accounting_currency);
-      setSaved(true);
-      onSaved?.();
-    } catch (cause) {
-      if (mounted.current) setError(translateError(cause));
-    } finally {
-      if (mounted.current) setSaving(false);
-    }
+  const guard = useGuardedAction(configuration, modules.loading, modules.error, modules.canInspect, selected, currency);
+
+  function accessText(request: ModuleDataAccessRequest, revoke: boolean) {
+    return tr(revoke ? "impact-modules-revoke" : "modules-data-request", {
+      requester: moduleLabel(request.requesting_module),
+      provider: moduleLabel(request.data_export.id.providing_module),
+      data: moduleDataDescription(request.data_export, language),
+    });
+  }
+
+  async function save(access?: ModuleDataAccessRequest) {
+    if (!configuration || saving || modules.loading || modules.error || (!dirty && !access)) return;
+    const changes = moduleChanges(configuration, selected, currency, access);
+    const action = access
+      ? tr(access.granted ? dirty ? "modules-data-save-revoke" : "modules-data-revoke" : dirty ? "modules-data-save-allow" : "modules-data-allow")
+      : tr(changes.before !== changes.after ? "impact-modules-change-engine" : changes.lockedCurrency ? "impact-modules-set-currency" : "modules-save");
+    const { before, after } = changes;
+    await guard(changes.needsReview ? {
+      title: action,
+      description: scope.kind === "profile" ? tr("impact-modules-profile", { profile: scope.profile_name }) : tr("impact-modules-defaults"),
+      children: <div className="max-h-[45vh] space-y-2 overflow-auto break-words text-sm">
+        {access && <p>{accessText(access, access.granted)}</p>}
+        {before !== after && <p>{tr("impact-modules-engine", {
+          before: before ? moduleLabel(before) : tr("grants-none"),
+          after: after ? moduleLabel(after) : tr("grants-none"),
+        })}</p>}
+        {changes.lockedCurrency && scope.kind === "profile" && <p>{tr("impact-currency", { profile: scope.profile_name, currency: changes.lockedCurrency })}</p>}
+        {changes.enabled.length > 0 && <p>{tr("impact-modules-enable", { modules: changes.enabled.map(moduleLabel).join(", ") })}</p>}
+        {changes.disabled.length > 0 && <p>{tr("impact-modules-disable", { modules: changes.disabled.map(moduleLabel).join(", ") })}</p>}
+        {changes.lostAccess.map((request) => <p key={request.requesting_module + ":" + moduleDataExportKey(request.data_export.id)}>{accessText(request, true)}</p>)}
+      </div>,
+      confirmLabel: action,
+      tone: "warning",
+    } : null, async () => {
+      setSaving(true);
+      setError("");
+      setSaved(false);
+      try {
+        const result = await workspaceApi.setModuleConfiguration(scope, selected, currency, changes.updates);
+        invalidateModuleConfiguration();
+        if (!mounted.current) return;
+        setLastConfiguration(result);
+        setSelected(result.selected_modules);
+        setCurrency(result.accounting_currency);
+        setSaved(true);
+        onSaved?.();
+      } catch (cause) {
+        if (mounted.current) setError(translateError(cause));
+      } finally {
+        if (mounted.current) setSaving(false);
+      }
+    });
   }
 
   if (!modules.canInspect) return null;
@@ -147,8 +183,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
                   {!selected.includes(request.data_export.id.providing_module) && <p>{tr("modules-data-provider-required", { provider: moduleLabel(request.data_export.id.providing_module) })}</p>}
                   <Button variant={request.granted ? "outline" : "default"} className="max-sm:h-auto max-sm:whitespace-normal"
                     disabled={saving || modules.loading || !!modules.error || (!request.granted && !selected.includes(request.data_export.id.providing_module))}
-                    onClick={() => void save([{ requesting_module: request.requesting_module, export_id: request.data_export.id,
-                      decision: request.granted ? ModuleDataAccessDecision.Revoke : ModuleDataAccessDecision.Allow }])}>
+                    onClick={() => void save(request)}>
                     {tr(request.granted ? dirty ? "modules-data-save-revoke" : "modules-data-revoke" : dirty ? "modules-data-save-allow" : "modules-data-allow")}
                   </Button>
                 </> : <Hint id="modules-data-defaults-hint" />}

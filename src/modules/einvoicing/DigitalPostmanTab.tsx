@@ -32,12 +32,12 @@ export function DigitalPostmanTab({ saved, ...setup }: Setup & { saved: () => Pr
       && canManage(auth.permissions, STRUCT_TABLE);
   }
 
-  async function prepare(preset: SetupPreset, progress: (label: string) => void) {
+  async function prepare(preset: SetupPreset, progress: (label: string) => void, valid: () => boolean) {
     if (installed(preset, setup.channels) || applied.current.has(preset.name)) return;
     progress(tr("postman-preparing"));
     const request = { target_profile_name: setup.profile, blueprint_json: preset.blueprint, keep_existing_tables: [] };
     const plan = await workspaceApi.planProfileBlueprintImport(request);
-    if (!current()) return;
+    if (!valid()) return;
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked"));
     progress(tr("postman-installing"));
     await workspaceApi.importProfileBlueprint({ ...request, expected_plan_sha256: plan.plan_sha256 });

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
+import { useInvoiceCheck } from "./useInvoiceCheck";
 import { useWorkspace } from "@/workspace/store";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr, translateError, translateRefusal } from "@/i18n";
@@ -208,14 +209,9 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
       setError(tr(result, { limit: documentLimitMB }));
     }
   }
-  async function checkDocument() {
-    try {
-      const result = await einvoicingApi.einvoicingCheck(profile, channel, record);
-      if (currentChannel.current === selected) setCheck(result);
-    } catch (cause) {
-      if (currentChannel.current === selected) setCheck(null);
-      throw cause;
-    }
+  const reviewCheck = useInvoiceCheck(profile, selected, sourceTable, chosen);
+  function checkDocument() {
+    return reviewCheck(check, setCheck);
   }
   async function sendDocument() {
     if (busy || !check || !canSend) return;

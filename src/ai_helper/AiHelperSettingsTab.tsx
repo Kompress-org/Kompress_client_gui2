@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { aiHelperApi, type AiHelperConfig, type AiProviderKind, type AiProviderPreset, type ConnectionTestResult, type ModelInfo } from "@/ai_helper/api";
+import { approveSavedKeyDestination } from "./savedKeyDestination";
+import { currentGeneration } from "@/connection_management/context";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { translateError, useTranslation } from "@/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -12,6 +15,9 @@ import { Switch } from "@/shared/ui/switch";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { reviewAiSave, removeKeyConfirmation } from "./settingsConfirmation";
+import { hasReplacementKey } from "./savedKeyDestination";
 import { useAiHelper } from "./store";
 
 type TestOutcome = { result: ConnectionTestResult } | { error: string };
@@ -25,8 +31,12 @@ export function AiHelperSettingsTab() {
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [test, setTest] = useState<TestOutcome | null>(null);
+  const requesting = useRef(false);
+  const draftRevision = useRef(0);
+  useLayoutEffect(() => () => { draftRevision.current++; }, [draft, apiKey]);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "test" | "models" | "key">("");
+  const guard = useGuardedAction(draft, presets, apiKey, busy);
   // Key status answers can arrive after the user picked yet another provider.
   const providerRef = useRef<AiProviderKind | null>(null);
 
@@ -79,17 +89,24 @@ export function AiHelperSettingsTab() {
     void useAiHelper.getState().refreshStatus();
   };
 
-  const save = async () => {
+  const save = () => guard(async current => {
+    try {
+      return await reviewAiSave(draft, presets, apiKey, aiHelperApi, current);
+    } catch (error) {
+      if (current()) toast.error(translateError(error));
+      return false;
+    }
+  }, async () => {
     setBusy("save");
     try {
-      applyView(await aiHelperApi.aiHelperSaveConfig(draft, apiKey || null, false));
+      applyView(await aiHelperApi.aiHelperSaveConfig(draft, hasReplacementKey(apiKey) ? apiKey : null, false));
       toast.success(t("ai-helper-saved"));
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
-  const removeKey = async () => {
+  const removeKey = () => guard(removeKeyConfirmation(preset?.label || draft.provider), async () => {
     setBusy("key");
     try {
       await aiHelperApi.aiHelperDeleteApiKey(draft.provider);
@@ -101,27 +118,39 @@ export function AiHelperSettingsTab() {
     } catch (error) {
       toast.error(translateError(error));
     } finally { setBusy(""); }
-  };
+  });
 
-  const testConnection = async () => {
-    setBusy("test");
-    setTest(null);
+  const providerRequest = async (action: "test" | "models") => {
+    if (requesting.current || busy) return;
+    requesting.current = true;
+    const revision = draftRevision.current;
+    const generation = currentGeneration();
+    const current = () => revision === draftRevision.current && generation === currentGeneration();
+    setBusy(action);
     try {
-      setTest({ result: await aiHelperApi.aiHelperTestConnection(draft, apiKey || null) });
+      if (!await approveSavedKeyDestination(draft, presets, apiKey, aiHelperApi, current, origin => requestConfirm({
+        title: t("ai-helper-send-key-title"),
+        description: t("ai-helper-send-key-detail", { provider: preset?.label ?? draft.provider, origin }),
+        confirmLabel: action === "test" ? t("ai-helper-test") : t("ai-helper-fetch-models"), tone: "warning",
+      })) || !current()) return;
+      if (action === "test") {
+        setTest(null);
+        const result = await aiHelperApi.aiHelperTestConnection(draft, apiKey || null);
+        if (current()) setTest({ result });
+      } else {
+        const list = await aiHelperApi.aiHelperListModels(draft, apiKey || null);
+        if (!current()) return;
+        setModels(list);
+        if (list.length === 0) toast.info(t("ai-helper-no-models"));
+      }
     } catch (error) {
-      setTest({ error: translateError(error) });
-    } finally { setBusy(""); }
-  };
-
-  const fetchModels = async () => {
-    setBusy("models");
-    try {
-      const list = await aiHelperApi.aiHelperListModels(draft, apiKey || null);
-      setModels(list);
-      if (list.length === 0) toast.info(t("ai-helper-no-models"));
-    } catch (error) {
-      toast.error(translateError(error));
-    } finally { setBusy(""); }
+      if (!current()) return;
+      if (action === "test") setTest({ error: translateError(error) });
+      else toast.error(translateError(error));
+    } finally {
+      requesting.current = false;
+      setBusy("");
+    }
   };
 
   const keyBadge = !keyRequired
@@ -135,7 +164,7 @@ export function AiHelperSettingsTab() {
       <CardHeader className="max-sm:px-4">
         <CardTitle>{t("ai-helper-title")}</CardTitle>
       </CardHeader>
-      <CardContent className="max-w-xl space-y-5 max-sm:px-4">
+      <CardContent className="max-w-xl space-y-5 max-sm:px-4" inert={busy === "save" || busy === "key"}>
         <FeedbackAlert tone="info">{t("ai-helper-privacy")}</FeedbackAlert>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
@@ -202,7 +231,7 @@ export function AiHelperSettingsTab() {
               onChange={(event) => update({ model: event.target.value })}
             />
             {preset?.supports_model_listing && (
-              <Button variant="outline" disabled={busy !== ""} onClick={fetchModels}>
+              <Button variant="outline" disabled={busy !== ""} onClick={() => void providerRequest("models")}>
                 {busy === "models" ? t("ai-helper-fetching-models") : t("ai-helper-fetch-models")}
               </Button>
             )}
@@ -238,7 +267,7 @@ export function AiHelperSettingsTab() {
             : <ErrorAlert>{test.result.message}</ErrorAlert>)}
 
         <div className="flex flex-wrap gap-2 max-sm:[&>button]:min-h-10 max-sm:[&>button]:flex-1">
-          <Button variant="outline" disabled={busy !== ""} onClick={testConnection}>
+          <Button variant="outline" disabled={busy !== ""} onClick={() => void providerRequest("test")}>
             {busy === "test" ? t("ai-helper-testing") : t("ai-helper-test")}
           </Button>
           <Button disabled={busy !== ""} onClick={save}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ExternalLink, QrCode, RotateCcw, Send, Settings2 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,14 +16,17 @@ import {
 } from "@/qr_scan/lib/qrTableConfig";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import {
-  buildRecordPayload,
+  buildRecordPayload, editedQrValues, qrSubmissionIssues,
   qrRecordWrites,
   loadSavedQrMapping,
-  saveQrMapping,
   suggestQrColumnMappings,
   writableQrColumns,
   type QrColumnMapping,
 } from "@/qr_scan/lib/qrTableMapping";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { requestConfirm } from "@/shared/utils/confirmService";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { changeQrMapping, discardQrEdits, qrConfirmation } from "./lib/qrConfirmation";
 import { recordsApi } from "@/records/api";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
@@ -114,6 +117,11 @@ export default function QrScanPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdRecord, setCreatedRecord] = useState<{ profile: string; table: string; id: string } | null>(null);
 
+  const [submittedValues, setSubmittedValues] = useState<Record<string, string> | null>(null);
+  const dirty = editedQrValues(parsed, overrides, submittedValues);
+  const guard = useDraftAction([session, targetProfile, targetTable, selectedEntry, columns, parsed, mapping, overrides, submitting, createdRecord]);
+  useEffect(() => registerUnsavedDiscardHandler(() => setOverrides(submittedValues ?? {})), [submittedValues]);
+
   // Pick a sensible default target table whenever the profile or enabled table list changes.
   useEffect(() => {
     const requestKey = requestedTable ? `${requestedProfile}\0${requestedTable}` : "";
@@ -132,6 +140,7 @@ export default function QrScanPage() {
       return;
     }
     let cancelled = false;
+    setColumns([]);
     setColumnsLoading(true);
     setColumnsError(null);
     void tablesApi.getTableColumnInfo(targetProfile, targetTable, profile || targetProfile)
@@ -159,9 +168,10 @@ export default function QrScanPage() {
     setMapping(suggestQrColumnMappings(parsed, writableColumns, saved, serverDefaults));
   }, [parsed, targetProfile, targetTable, writableColumns, serverDefaults]);
 
-  const handleDecoded = useCallback((result: QrDecodeResult, nextPreviewUrl: string | null) => {
-    void (async () => {
-      let pbsTsv: string | null = null;
+  const handleDecoded = (result: QrDecodeResult, nextPreviewUrl: string | null) => {
+    if (submitting) return Promise.resolve(false);
+    let pbsTsv: string | null = null;
+    return guard(async () => {
       if (looksLikePayBySquare(result.text)) {
         try {
           pbsTsv = await decodePayBySquareTsv(result.text);
@@ -169,29 +179,25 @@ export default function QrScanPage() {
           pbsTsv = null;
         }
       }
+      const warning = discardQrEdits(targetTable, dirty);
+      return !warning || await requestConfirm(warning);
+    }, () => {
       const nextParsed = parseQrPayload(result.text, pbsTsv);
+      setSubmittedValues(null);
       setParsed(nextParsed);
       setPreviewUrl(nextPreviewUrl);
       setOverrides({});
       setSubmitError(null);
       setCreatedRecord(null);
       toast.success(tr("qr-scan-decoded-toast"));
-    })();
-  }, []);
+    });
+  };
 
   const handleMappingChange = (fieldKey: string, nextColumn: string) => {
     const value = nextColumn === UNMAPPED ? "" : nextColumn;
-    setMapping((current) => {
-      const next: QrColumnMapping = { ...current };
-      if (value) {
-        for (const [k, col] of Object.entries(next)) {
-          if (k !== fieldKey && col === value) next[k] = "";
-        }
-      }
-      next[fieldKey] = value;
-      if (targetProfile && targetTable) saveQrMapping(targetProfile, targetTable, next);
-      return next;
-    });
+    if (!targetProfile || !targetTable || submitting) return;
+    const change = changeQrMapping(targetProfile, targetTable, mapping, fieldKey, value, fieldLabel, setMapping);
+    void guard(change.warning, change.apply);
   };
 
   const handleValueChange = (fieldKey: string, value: string) => {
@@ -204,15 +210,16 @@ export default function QrScanPage() {
   );
   const mappedCount = Object.keys(mappedPayload).length;
 
-  const missingRequiredColumns = useMemo(() => {
-    const filled = new Set(Object.keys(mappedPayload));
-    return writableColumns
-      .filter((col) => col.validation?.required && !filled.has(col.name))
-      .map((col) => col.name);
-  }, [mappedPayload, writableColumns]);
-
-  const handleSend = async () => {
-    if (!parsed || !targetProfile || !targetTable || mappedCount === 0) return;
+  const issues = qrSubmissionIssues(parsed, mapping, mappedPayload, writableColumns);
+  const missingRequiredColumns = issues.missing;
+  const canSend = !!(parsed && selectedEntry && targetProfile && targetTable && mappedCount && !submitting && !columnsLoading
+    && Object.keys(mappedPayload).every(name => writableColumns.some(col => col.name === name)));
+  const handleSend = () => {
+    if (!canSend) return;
+    return guard(qrConfirmation(targetTable, issues, fieldLabel, tr("qr-scan-send")), submit);
+  };
+  async function submit() {
+    if (!session?.isCurrent()) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -220,6 +227,7 @@ export default function QrScanPage() {
       const insertedId = String(response?.inserted_id ?? response?.id ?? "");
       session?.recordCount(targetProfile, targetTable).invalidate();
       ws.bumpRecordDataRevision();
+      setSubmittedValues(overrides);
       setCreatedRecord({ profile: targetProfile, table: targetTable, id: insertedId });
       toast.success(
         insertedId
@@ -233,13 +241,14 @@ export default function QrScanPage() {
     }
   };
 
-  const handleReset = () => {
+  const handleReset = () => guard(discardQrEdits(targetTable, dirty), () => {
+    setSubmittedValues(null);
     setParsed(null);
     setPreviewUrl(null);
     setOverrides({});
     setSubmitError(null);
     setCreatedRecord(null);
-  };
+  });
 
   const handleOpenCreatedRecord = () => {
     if (!createdRecord) return;
@@ -252,7 +261,7 @@ export default function QrScanPage() {
   };
 
   return (
-    <PageLayout>
+    <PageLayout data-dirty={dirty || undefined}>
       <PageHeader
         title={tr("qr-scan-title")}
         description={tr("qr-scan-description")}
@@ -267,7 +276,7 @@ export default function QrScanPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{tr("qr-scan-no-enabled-tables")}</span>
             {canConfigureTables && (
-              <Button type="button" size="sm" variant="outline" onClick={() => navigate("/table-settings/data-entry")}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void guard(discardQrEdits(targetTable, dirty), () => { navigate("/table-settings/data-entry"); })}>
                 <Settings2 className="h-3.5 w-3.5" />
                 {tr("qr-scan-open-table-settings")}
               </Button>
@@ -421,7 +430,7 @@ export default function QrScanPage() {
                       ? tr("qr-scan-sent-with-id", { table: createdRecord.table, id: createdRecord.id })
                       : tr("qr-scan-sent", { table: createdRecord.table })}
                   </span>
-                  <Button type="button" variant="outline" size="sm" onClick={handleOpenCreatedRecord}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void guard(discardQrEdits(targetTable, dirty), handleOpenCreatedRecord)}>
                     <ExternalLink />
                     {tr("qr-scan-open-record")}
                   </Button>
@@ -432,7 +441,7 @@ export default function QrScanPage() {
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button
                 type="button"
-                disabled={submitting || !profile || !targetTable || mappedCount === 0}
+                disabled={!canSend}
                 onClick={() => void handleSend()}
               >
                 <Send />

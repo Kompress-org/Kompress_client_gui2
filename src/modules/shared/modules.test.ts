@@ -170,3 +170,36 @@ test("module descriptors reject missing providers, duplicate fields and unknown 
   assert.equal(moduleAllowsFieldType(configuration(["accounting"]), "account_revaluation_gain"), false);
   assert.equal(moduleAllowsFieldType(configuration(["accounting", "exchange_rates"]), "account_revaluation_gain"), true);
 });
+
+const { moduleChanges } = loadSource("modules/shared/moduleChanges") as typeof import("./moduleChanges.ts");
+
+test("access decisions review the exact export, pending module changes and first currency together", () => {
+  const config = configuration(["accounting"]);
+  const request = {
+    requesting_module: "accounting", granted: false,
+    data_export: { id: { providing_module: "exchange_rates", name: "rates", version: 3 }, description: "Rates", translations: {} },
+  };
+  const changes = moduleChanges(config, ["accounting", "exchange_rates"], "eur", request);
+  assert.equal(changes.needsReview, true);
+  assert.equal(changes.lockedCurrency, "EUR");
+  assert.deepEqual(changes.enabled, ["exchange_rates"]);
+  assert.deepEqual(changes.updates, [{ requesting_module: "accounting", export_id: request.data_export.id, decision: 1 }]);
+  const granted = { ...request, granted: true };
+  const both = { ...configuration(["accounting", "exchange_rates"]), data_access_requests: [granted] };
+  assert.deepEqual(moduleChanges(both, ["accounting"], "").lostAccess, [granted]);
+  const revoke = moduleChanges(both, ["accounting"], "", granted);
+  assert.equal(revoke.updates[0].decision, 2);
+  assert.deepEqual(revoke.lostAccess, []);
+});
+
+test("engine changes follow exclusive roles and ordinary selection edits stay quiet", () => {
+  const config = configuration(["accounting"]);
+  assert.equal(moduleChanges(config, ["accounting", "exchange_rates"], "").needsReview, false);
+  assert.equal(moduleChanges(config, ["accounting"], "EUR").needsReview, true);
+  const next = { ...config.modules[0], id: "another_engine" };
+  const change = moduleChanges({ ...config, modules: [...config.modules, next] }, [next.id], "");
+  assert.equal(change.before, "accounting");
+  assert.equal(change.after, next.id);
+  assert.deepEqual(change.disabled, ["accounting"]);
+  assert.ok(change.needsReview);
+});

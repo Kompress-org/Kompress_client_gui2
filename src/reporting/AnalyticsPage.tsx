@@ -19,6 +19,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 import { Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
 import { uiText } from "@/shared/utils/uiText";
 import { Hint } from "@/shared/ui/hint";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { hasCustomSql, initialSql } from "./lib/draftChanges";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {
@@ -138,7 +140,9 @@ function buildChartOption(columns: string[], rows: string[][], chartType: string
 export default function AnalyticsPage({ profile }: { profile: string }) {
   const [catalog, setCatalog] = useState<CatalogTableView[]>([]);
   const [llmContext, setLlmContext] = useState("");
-  const [sql, setSql] = useState('SELECT *\nFROM "my_table"\nLIMIT 100;');
+  const [sql, setSql] = useState(initialSql);
+  const dirty = hasCustomSql(sql, catalog);
+  const replaceSql = useDraftAction([profile, sql, catalog]);
   const [maxRows, setMaxRows] = useState("1000");
   const [columns, setColumns] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
@@ -270,7 +274,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
   }
 
   return (
-    <PageLayout>
+    <PageLayout data-analytics-editor="" data-dirty={dirty || undefined}>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
@@ -328,10 +332,15 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                       size="sm"
                       variant="ghost"
                       className="h-auto min-h-6 whitespace-normal text-xs"
-                      onClick={() => {
+                      onClick={() => void replaceSql(dirty ? {
+                        title: tr("analytics-replace-title"),
+                        description: tr("analytics-replace-detail", { table: table.name }),
+                        confirmLabel: tr("analytics-use-starter"),
+                        destructive: true,
+                      } : null, () => {
                         setSql(table.starterQuery);
                         sqlRef.current?.focus();
-                      }}
+                      })}
                     >
                       {tr("analytics-use-starter")}
                     </Button>

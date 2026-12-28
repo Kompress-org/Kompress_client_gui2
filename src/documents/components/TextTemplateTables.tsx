@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import type { TextTemplateAttachment } from "@/documents/api";
 import { textTemplateAttachment, type ExistingTextTables } from "@/documents/lib/invoiceHydration";
+import { attachmentChoices, attachmentLinkKey } from "@/documents/lib/templateDraft";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import {
   buildInvoiceTemplateMapping,
@@ -22,23 +23,27 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   moduleMapping: TemplateModuleMapping;
   busy: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit(mapping: ApplyInvoiceTemplateMapping): Promise<void>;
 };
 
-export function ExistingTextTemplateTables({ match, saved, busy, onSubmit }: {
+export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, onLinkChange, onSubmit }: {
   match: ExistingTextTables;
   saved?: TextTemplateAttachment;
   busy: boolean;
+  parentLinks: Record<string, string>;
+  onLinkChange: (key: string, link: string) => void;
   onSubmit: Props["onSubmit"];
 }) {
-  const [choices, setChoices] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const choices = attachmentChoices(match, parentLinks);
   const selection = textTemplateAttachment(match, choices, saved);
   return (
     <div className="space-y-2 text-sm">
       <h3 className="font-semibold">{tr("text-template-existing")}</h3>
       <p>{tr("text-template-existing-record", { table: match.root })}</p>
-      {match.lists.map(({ scope, table, parent, links }) => {
+      {match.lists.map((list) => {
+        const { scope, table, parent, links } = list;
         const label = tr("text-template-existing-list", { list: scope.replaceAll("[]", ""), table, parent });
         const link = saved?.lists.find((item) => item.collection_path === scope)?.parent_link;
         return (
@@ -46,7 +51,7 @@ export function ExistingTextTemplateTables({ match, saved, busy, onSubmit }: {
             <span>{label}</span>
             {links.length > 1 && (link ? <strong>{link}</strong> : (
               <Select value={choices[scope] ?? ""} disabled={busy}
-                onValueChange={(value) => setChoices((current) => ({ ...current, [scope]: value }))}>
+                onValueChange={(value) => onLinkChange(attachmentLinkKey(match.root, list), value)}>
                 <SelectTrigger aria-label={label}><SelectValue placeholder={tr("text-template-choose-link")} /></SelectTrigger>
                 <SelectContent>
                   {links.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
@@ -77,7 +82,7 @@ export function TextTemplateTables(props: Props) {
     () => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables),
     [props.fieldPaths, props.inputTableName, props.sourceTables],
   );
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
   const depth = (table: TemplateTableDraft): number => {
     const parent = draft.tables.find((candidate) => candidate.scope === table.parentScope);
     return parent ? depth(parent) + 1 : 0;

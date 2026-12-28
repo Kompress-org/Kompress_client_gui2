@@ -28,20 +28,35 @@ export function postingMenu(posting: EnumPosting, automatic: string) {
   return menu;
 }
 
+export function postingDecision(posting: EnumPosting, option: string | null) {
+  if (option === null) return posting.overridable ? { mode: "automatic" as const } : null;
+  if (!posting.options.includes(option)) return null;
+  const choice = posting.choices?.find(c => c.state === option);
+  if (choice?.reserved || (posting.choices && !choice)) return null;
+  const value = choice?.value ?? option;
+  return posting.overridable ? { mode: "manual" as const, value } : { mode: "dated" as const, value };
+}
+
 // Only the posting is written. Its target can have an independent, unsaved draft.
 // If somebody else changed the target, the shown revision stays, so the next save asks which value to keep.
 export async function saveEnumPosting(
   api: Pick<typeof recordsApi, "searchTableByColumn" | "createRecord" | "getRecord">,
   update: typeof saveRecordWithReview,
   profile: string, table: string, id: string, shown: RowRevision,
-  displayed: { column: string; state: string }, posting: EnumPosting, option: string | null, timezone?: string,
+  displayed: { column: string; state: string; beforeWrite: () => void }, posting: EnumPosting, option: string | null, timezone?: string,
 ) {
-  if (!id || (option === null ? !posting.overridable : !posting.options.includes(option))) return;
-  const choice = posting.choices?.find(c => c.state === option);
-  if (choice?.reserved || (option !== null && posting.choices && !choice)) return;
+  const decision = postingDecision(posting, option);
+  if (!id || !decision) return;
+  displayed.beforeWrite();
+  // Keep the confirmed date even if the lookup crosses midnight.
+  const data = decision.mode === "dated"
+    ? { [posting.value]: decision.value, [posting.date]: calendarToday(timezone) }
+    : { [posting.value]: decision };
   const { hits, total_count } = await api.searchTableByColumn(profile, posting.table, posting.link, id, 2);
+  displayed.beforeWrite();
   if (hits.length > 1 || total_count !== hits.length) throw { i18n_key: "record-changed-after-load" };
   const { data: current } = await api.getRecord(profile, table, id);
+  displayed.beforeWrite();
   if ((current[displayed.column] ?? "") !== displayed.state) throw { i18n_key: "record-changed-after-load" };
   const before = requireRowRevision(current.row_revision);
   const [hit] = hits;
@@ -52,12 +67,8 @@ export async function saveEnumPosting(
   }
   // A followed posting belongs to the saved record. Never create a competing manual row.
   if (!hit && posting.overridable) throw { i18n_key: "record-save-before-state" };
-  const value = choice?.value ?? option;
-  const data = posting.overridable
-    ? { [posting.value]: option === null ? { mode: "automatic" } : { mode: "manual", value } }
-    : { [posting.value]: value, [posting.date]: calendarToday(timezone) };
   const result = hit
-    ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(previous.row_revision))
+    ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(previous.row_revision), null, null, displayed.beforeWrite)
     : await api.createRecord(profile, posting.table, { ...data, [posting.link]: id });
   if (!result) return;
   if (!result.success) throw new Error(result.message);
