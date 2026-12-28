@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
-import { changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
+import { changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, startTable, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
 import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
@@ -36,6 +36,7 @@ import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/comp
 import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
+import { invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { toast } from "sonner";
 import { uiText } from "@/shared/utils/uiText";
@@ -493,7 +494,12 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
     setBusy(true); setError("");
-    void Promise.all([session.profileDetails(profile).fetch(), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch()]).then(([details, types, catalog]) => {
+    // Other tables stay available without the invoices.
+    const invoices = session.profileTree.fetch().then(invoiceTables).catch((cause): InvoiceTables => {
+      if (isCurrent()) setError(translateError(cause));
+      return { profile: "", main: [], lists: [] };
+    });
+    void Promise.all([session.profileDetails(profile).fetch(), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
       if (!isCurrent()) return;
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const typeMeta: Record<string, any> = {};
@@ -529,6 +535,9 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
         linkOnly: parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.Dynamic,
+        issued: candidate.profile_name !== issued.profile ? undefined
+          : issued.main.includes(String(candidate.name)) ? "main" as const
+          : issued.lists.includes(String(candidate.name)) ? "list" as const : undefined,
         rowDisplay: candidate.row_display_columns ?? [],
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
@@ -719,7 +728,8 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
             {catalogueMatch?.match.kind === "existing" && <ExistingTextTemplateTables key={catalogueMatch.target.templateVersionId}
               parentLinks={parentLinks} onLinkChange={onLinkChange}
               match={catalogueMatch.match} busy={busy || templateCatalogueLoading} onSubmit={applyReviewedTemplateMapping} />}
-            {selectedEnabled && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateName, selectedEnabled.inputTableName, selectedEnabled.issueClosure, postingTables.length])}
+            {/* The page eFaktúra closes a shared invoice by itself. */}
+            {selectedEnabled && !startTable(linkedTables, selectedEnabled.inputTableName, profile)?.issued && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateName, selectedEnabled.inputTableName, selectedEnabled.issueClosure, postingTables.length])}
               onDirtyChange={setClosingDirty}
               template={selectedEnabled} busy={busy} choices={closingPostings(postingTables, selectedEnabled.inputTableName)}
               save={async rule => {

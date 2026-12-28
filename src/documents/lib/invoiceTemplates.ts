@@ -1,5 +1,5 @@
 import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
-import { matchTextTemplateTables, type TextSourceTable } from "./invoiceHydration.ts";
+import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -26,7 +26,7 @@ export function publishedTextTables(template: InvoiceTemplateSummary | undefined
   const match = matchTextTemplateTables(template.fieldPaths, profile, tables);
   // A table that is already here cannot be created again. Say what does not fit.
   const usable = match.kind === "existing" ? match.root === template.inputTableName
-    : tables.some((table) => table.name === template.inputTableName && table.profileName === profile && !table.linkOnly);
+    : !!startTable(tables, template.inputTableName, profile);
   return usable ? { match, target: { ...template, candidate: false } } : null;
 }
 

@@ -33,7 +33,7 @@ import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
 function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
   const root = document.source_records[0];
-  return !!root && permitsTable(permissions, profile, root.table_name, "update");
+  return !!root && permitsTable(permissions, root.profile_name || profile, root.table_name, "update");
 }
 
 function revisionLabel(draft: number | null) {

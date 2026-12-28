@@ -110,6 +110,33 @@ test("a name goes on after a shown link and through a module table, but does not
   for (const path of ["Zakazka.Firma", "Tovar.PocetMJ", "poznamka"]) assert.ok(!attachableField(tables, "shop", start, path));
 });
 
+test("a year attaches its text to the shared invoice tables, other shared tables stay closed", () => {
+  const shared = (name: string, links: ReturnType<typeof column>[], issued?: "main" | "list") =>
+    ({ profileName: "global", name, issued, columns: [column("Name"), ...links] });
+  const tables = [
+    shared("einvoices", [column("Seller", "einvoice_adresar")], "main"), shared("einvoice_lines", [column("Invoice", "einvoices")], "list"),
+    shared("einvoice_line_properties", [column("Line", "einvoice_lines")], "list"), shared("einvoice_adresar", []), orders,
+  ];
+  const paths = ["einvoices.Seller.Name", "items[].einvoice_lines.Name", "items[].properties[].einvoice_line_properties.Name"];
+  const match = matchTextTemplateTables(paths, "shop", tables);
+  assert.equal(match.kind, "existing");
+  const attachment = textTemplateAttachment(match, {});
+  assert.deepEqual(attachment, { root_table: "einvoices", lists: [
+    { collection_path: "items[]", table_name: "einvoice_lines", parent_link: "Invoice" },
+    { collection_path: "items[].properties[]", table_name: "einvoice_line_properties", parent_link: "Line" },
+  ] });
+  assert.deepEqual(startTables(tables, "shop", attachment, "items[]").map((table) => table.name), ["einvoice_lines"]);
+  assert.deepEqual(matchTextTemplateTables(["einvoice_adresar.Name"], "shop", tables), { kind: "unknown", path: "einvoice_adresar.Name" });
+  // A document belongs to the invoice, never to one of its lines.
+  for (const path of ["einvoice_lines.Name", "items[].einvoices.Name"]) {
+    assert.deepEqual(matchTextTemplateTables([path], "shop", tables), { kind: "unknown", path });
+  }
+  // The year's own table comes first.
+  const own = { profileName: "shop", name: "einvoices", columns: [column("Mine")] };
+  assert.equal(matchTextTemplateTables(["einvoices.Mine"], "shop", [...tables, own]).kind, "existing");
+  assert.equal(matchTextTemplateTables(["einvoices.Mine"], "other", [...tables, own]).kind, "unknown");
+});
+
 test("unrelated names and invalid linked fields keep the new tables path available", () => {
   assert.deepEqual(matchTextTemplateTables([fields[0]], "shop", [orders], ["items[]"]),
     { kind: "unknown", path: "items[]" });

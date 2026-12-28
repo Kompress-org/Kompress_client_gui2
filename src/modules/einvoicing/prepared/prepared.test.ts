@@ -18,6 +18,7 @@ const { formatTemporal } = loadSource("shared/temporal/temporal") as typeof impo
 const invoice: PreparedInvoice = {
   record_id: "9007199254740993", number: "27101", customer: "Northwind", total: { amount: "1200.50", currency: "EUR" },
   issue_date: "2027-01-05", recipient_participant_id: "0245:1234567890", unreadable: false,
+  suggestion: 1, templates: [], source_profile: "",
 };
 const channel = {
   ...emptyChannel("global"), name: "ipostar-test", capabilities: [ProviderCapability.ParticipantLookup],
