@@ -1,4 +1,4 @@
-import type { LedgerPostingDefinition } from "../api.ts";
+import { refreshLedgerDraft, type LedgerRefresh, type UnresolvedPosting } from "./ledgerDraft.ts";
 
 type Column = {
   column_id: string; name: string; required: boolean; unique: boolean; selected_for_removal: boolean;
@@ -11,7 +11,7 @@ type Draft = {
   columns: Column[]; aliases: Record<string, string>; order: string[];
   options: Record<string, Record<string, string>>; required: Record<string, boolean>; unique: Record<string, boolean>;
   owner?: string | null; display?: string[]; indexes?: { saved: string[]; draft: string[] }; groups?: Group[];
-  ledger: { columnId: string; postings: LedgerPostingDefinition[] } | null; pendingLedger: string | null;
+  ledger: LedgerRefresh | null; unresolved: UnresolvedPosting[]; pendingLedger: string | null;
 };
 
 /** Reapply edits to surviving column IDs. A replacement with the same name is a new column. */
@@ -52,9 +52,11 @@ export function refreshDesign<T extends Column>(incoming: T[], saved: Saved, dra
     const edited = mapNames(draft.indexes.draft);
     indexes = [...edited, ...saved.indexes.filter(name => !loaded.has(name) && !edited.includes(name))];
   }
-  const ledger = draft?.ledger && names.has(draft.ledger.columnId) ? draft.ledger : null;
+  const { ledger, unresolved } = draft?.ledger
+    ? refreshLedgerDraft(draft.ledger, prior.get(draft.ledger.editor.columnId)?.name ?? "", draft.unresolved)
+    : { ledger: null, unresolved: draft?.unresolved ?? [] };
   const pendingLedger = draft?.pendingLedger ? retained.get(draft.pendingLedger) ?? null : null;
-  return { columns, aliases, required, unique, options, order, owner, display, groups, indexes, ledger, pendingLedger };
+  return { columns, aliases, required, unique, options, order, owner, display, groups, indexes, ledger, unresolved, pendingLedger };
 }
 
 /** A committed visibility change invalidates the session even when its editor has been left. */
