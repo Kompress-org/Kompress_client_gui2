@@ -164,7 +164,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
               {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
             </div>}
           </Placeholder> : <div className="@container min-w-0 rounded-lg border">
-            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(12.5rem)_max-content_max-content_auto]">
+            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(13.5rem)_max-content_max-content_auto]">
               <li className="col-span-full grid min-h-12 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-t-lg bg-muted px-3 py-2 @4xl:grid-cols-subgrid">
                 <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
                   onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
