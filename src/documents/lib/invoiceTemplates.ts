@@ -17,6 +17,8 @@ export type InvoiceTemplateSummary = {
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
   existingTables?: TextTemplateAttachment;
+  // Fields and lists of an attached template whose column was removed.
+  lostFields?: string[];
 };
 
 export function publishedTextTables(template: InvoiceTemplateSummary | undefined, profile: string, tables: TextSourceTable[]) {
@@ -60,6 +62,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
+      ...((item.lost_fields as string[] | undefined)?.length ? { lostFields: item.lost_fields as string[] } : {}),
       boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
     }];

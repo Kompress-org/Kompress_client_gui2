@@ -2649,6 +2649,7 @@ text-template-name-used = A(z) { $name } sablon már a(z) { $table } táblát ha
 text-template-unknown = Ebben a profilban nem található a(z) { $path } névnek megfelelő oszlop.
 text-template-link = A(z) { $path } mező hivatkozás, ezért a dokumentum csak egy belső számot mutatna. Használja helyette ezt: { $name }.
 text-template-link-unnamed = A(z) { $path } mező hivatkozás, ezért a dokumentum csak egy belső számot mutatna. Írja utána a hivatkozott tábla egyik oszlopát is.
+text-template-lost-column = A(z) { $name } sablon már nem talál oszlopot ehhez: { $fields }. Válassza le, majd csatolja újra.
 text-template-mixed = A(z) { $path } mező másik táblából származik. A többi mező itt a(z) { $table } táblát használja.
 text-template-no-parent = A(z) { $list } listán kívül nincs olyan mező, amely azonosítaná a szülőtáblát.
 text-template-no-link = A(z) { $list } lista a(z) { $table } táblát használja, amely nem hivatkozik a(z) { $parent } táblára.

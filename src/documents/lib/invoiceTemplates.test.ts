@@ -58,6 +58,15 @@ test("replacing attached text reports an update and reads both the saved tables 
   assert.equal(textTemplateNotice({ candidate: true }), "text-template-attached");
 });
 
+test("a template that lost a column is still listed and names it", () => {
+  const item = { id: "43", format: "text", template_name: "invoice", input_table_name: "Orders" };
+  const [lost, whole] = invoiceTemplatesFromResponse({ templates: [
+    { ...item, lost_fields: ["Orders.Number", "items[]"] }, { ...item, template_name: "receipt", lost_fields: [] },
+  ] });
+  assert.deepEqual(lost.lostFields, ["Orders.Number", "items[]"]);
+  assert.equal(whole.lostFields, undefined);
+});
+
 test("a design may hide bound fields and show them again, but not add unbound ones", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [
     { id: "1", template_name: "invoice", input_table_name: "invoices", source_code: "{{number}}",

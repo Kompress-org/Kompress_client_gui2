@@ -500,6 +500,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
               <Badge variant="secondary">{templateCatalogue.length}</Badge>
               <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={!profile} onRefresh={loadInvoiceCatalogue} />
             </div>
+            {enabledTemplates.map((template) => template.lostFields && <FeedbackAlert key={template.templateName} tone="warning">
+              {tr("text-template-lost-column", { name: template.templateName, fields: template.lostFields.join(", ").replaceAll("[]", "") })}
+            </FeedbackAlert>)}
             <div className="flex flex-wrap gap-2">
               <Select
                 value={selectedCatalogueTemplateName}

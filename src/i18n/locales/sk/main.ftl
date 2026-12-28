@@ -2905,6 +2905,7 @@ text-template-name-used = Šablóna { $name } už používa tabuľku { $table }.
 text-template-unknown = V tomto profile sa nenašiel stĺpec s názvom { $path }.
 text-template-link = Pole { $path } je prepojenie, preto by dokument ukázal iba interné číslo. Použite namiesto neho { $name }.
 text-template-link-unnamed = Pole { $path } je prepojenie, preto by dokument ukázal iba interné číslo. Doplňte za neho stĺpec z prepojenej tabuľky.
+text-template-lost-column = Šablóna { $name } už nenachádza stĺpec pre { $fields }. Odpojte ju a potom ju znova pripojte.
 text-template-mixed = Pole { $path } pochádza z inej tabuľky. Ostatné polia tu používajú tabuľku { $table }.
 text-template-no-parent = Mimo zoznamu { $list } chýba pole, ktoré určuje jeho nadradenú tabuľku.
 text-template-no-link = Zoznam { $list } používa tabuľku { $table }, ktorá nemá prepojenie na tabuľku { $parent }.

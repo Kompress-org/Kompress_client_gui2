@@ -2889,6 +2889,7 @@ text-template-name-used = The template { $name } already uses { $table }. Choose
 text-template-unknown = No column was found for { $path } in this profile.
 text-template-link = The field { $path } is a link, so the document would show only an internal number. Use { $name } instead.
 text-template-link-unnamed = The field { $path } is a link, so the document would show only an internal number. Add a column of the linked table after it.
+text-template-lost-column = The template { $name } no longer finds a column for { $fields }. Detach it, then attach it again.
 text-template-mixed = The field { $path } comes from a different table. The other fields here use { $table }.
 text-template-no-parent = The list { $list } has no field outside it that identifies its parent table.
 text-template-no-link = The list { $list } uses { $table }, which has no link to { $parent }.

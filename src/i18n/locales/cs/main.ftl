@@ -2906,6 +2906,7 @@ text-template-name-used = Šablona { $name } již používá tabulku { $table }.
 text-template-unknown = V tomto profilu se nenašel sloupec s názvem { $path }.
 text-template-link = Pole { $path } je propojení, proto by dokument ukázal pouze interní číslo. Použijte místo něj { $name }.
 text-template-link-unnamed = Pole { $path } je propojení, proto by dokument ukázal pouze interní číslo. Doplňte za něj sloupec z propojené tabulky.
+text-template-lost-column = Šablona { $name } už nenachází sloupec pro { $fields }. Odpojte ji a potom ji znovu připojte.
 text-template-mixed = Pole { $path } pochází z jiné tabulky. Ostatní pole zde používají tabulku { $table }.
 text-template-no-parent = Mimo seznam { $list } chybí pole, které určuje jeho nadřazenou tabulku.
 text-template-no-link = Seznam { $list } používá tabulku { $table }, která nemá propojení na tabulku { $parent }.
