@@ -123,23 +123,26 @@ function PaymentFields({ payment: { way, reference, account, holder, bank, manda
 
 const cell = "px-2 py-1.5 align-top first:pl-0 last:pr-0";
 const numeric = cn(cell, "text-right whitespace-nowrap tabular-nums");
+// In a narrow place the numbers of a line stand below its name.
+const lineCell = "align-top @xl:px-2 @xl:py-1.5 @xl:first:pl-0 @xl:last:pr-0";
+const lineNumeric = cn(lineCell, "whitespace-nowrap tabular-nums @xl:text-right");
 const head = "border-b text-left text-muted-foreground";
 
 function Lines({ lines }: { lines: Line[] }) {
   const priced = lines.some(line => line.price);
   const taxed = lines.some(line => line.vat);
   return <div className="min-w-0 overflow-x-auto">
-    <table className="w-full">
-      <thead className={head}><tr>
+    <table className="block w-full @xl:table">
+      <thead className={cn(head, "hidden @xl:table-header-group")}><tr>
         <th className={cn(cell, "font-medium")}>{tr("received-read-item")}</th>
         <th className={cn(numeric, "font-medium")}>{tr("received-read-quantity")}</th>
         {priced && <th className={cn(numeric, "font-medium")}>{tr("received-read-price")}</th>}
-        {taxed && <th className={cn(cell, "text-right font-medium")}>{tr("received-read-vat")}</th>}
+        {taxed && <th className={cn(numeric, "font-medium")}>{tr("received-read-vat")}</th>}
         <th className={cn(numeric, "font-medium")}>{tr("received-read-without-vat")}</th>
       </tr></thead>
-      <tbody className="divide-y">
-        {lines.map((line, index) => <tr key={index}>
-          <td className={cn(cell, "min-w-40")}>
+      <tbody className="block divide-y border-y @xl:table-row-group @xl:border-y-0">
+        {lines.map((line, index) => <tr key={index} className="flex flex-wrap items-baseline gap-x-3 py-2 @xl:table-row">
+          <td className={cn(lineCell, "min-w-40 basis-full")}>
             <p className="font-medium">{line.id && <span className="text-muted-foreground tabular-nums">{line.id} · </span>}<bdi>{line.name}</bdi></p>
             {line.description && <p className="whitespace-pre-wrap"><bdi>{line.description}</bdi></p>}
             <Codes entries={line.codes} />
@@ -148,11 +151,11 @@ function Lines({ lines }: { lines: Line[] }) {
             {line.adjustments.map((item, index) => <p key={index}><bdi>{adjustmentText(item)}</bdi></p>)}
             {line.notes.map((note, index) => <p key={index} className="whitespace-pre-wrap"><bdi>{note}</bdi></p>)}
           </td>
-          <td className={numeric}>{line.quantity} {line.quantity && unitText(line.unit)}</td>
-          {priced && <td className={numeric}>{moneyText(line.price)}
-            {line.price && line.per && <span className="block text-muted-foreground">{tr("received-read-per", { quantity: line.per, unit: unitText(line.unit) })}</span>}</td>}
-          {taxed && <td className={cn(cell, "text-right tabular-nums")}>{line.vat && vatText(line.vat)}</td>}
-          <td className={numeric}>{moneyText(line.amount)}</td>
+          <td className={lineNumeric}>{line.quantity} {line.quantity && unitText(line.unit)}</td>
+          {priced && <td className={lineNumeric}>{line.price && <span className="text-muted-foreground @xl:hidden">× </span>}{moneyText(line.price)}
+            {line.price && line.per && <span className="text-muted-foreground @xl:block"> {tr("received-read-per", { quantity: line.per, unit: unitText(line.unit) })}</span>}</td>}
+          {taxed && <td className={cn(lineCell, "tabular-nums @xl:text-right")}>{line.vat && <span className="text-muted-foreground @xl:hidden">{tr("received-read-vat")} </span>}{line.vat && vatText(line.vat)}</td>}
+          <td className={cn(lineNumeric, "ml-auto font-medium @xl:font-normal")}>{moneyText(line.amount)}</td>
         </tr>)}
       </tbody>
     </table>
