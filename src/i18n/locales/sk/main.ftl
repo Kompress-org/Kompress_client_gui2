@@ -6377,3 +6377,4 @@ unique-groups-saved = Skupiny boli uložené.
 record-posted-manually = Nastavené ručne
 record-posted-automatically = Automaticky
 record-post-reset = Obnoviť automatický výpočet
+record-filled-by = Program to vypĺňa sám: { $names }

@@ -6050,3 +6050,4 @@ unique-groups-saved = A csoportok mentése sikerült.
 record-posted-manually = Kézzel beállítva
 record-posted-automatically = Automatikus
 record-post-reset = Vissza az automatikus számításhoz
+record-filled-by = Ezt a program magától tölti ki: { $names }

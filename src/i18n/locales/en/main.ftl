@@ -6357,3 +6357,4 @@ unique-groups-saved = Unique groups saved.
 record-posted-manually = Set by hand
 record-posted-automatically = Automatic
 record-post-reset = Return to automatic
+record-filled-by = The program fills this in by itself: { $names }
