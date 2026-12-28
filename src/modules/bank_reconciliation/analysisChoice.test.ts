@@ -3,12 +3,31 @@ import { afterEach, test } from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { emptyBinding, type BankPreview } from "./bankReconciliation.ts";
 
-const { chooseAnalysisMode } = loadSource("modules/bank_reconciliation/analysisChoice") as typeof import("./analysisChoice");
+const { chooseAnalysisMode, workspaceForPreview } = loadSource("modules/bank_reconciliation/analysisChoice") as typeof import("./analysisChoice");
 const { registerInteractionDialogHandler } = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
 const binding = { ...emptyBinding(), id: "5", name: "Savings", iban: "SK1234", currency: "EUR" };
 const preview = { statements: Array(2) } as BankPreview;
 
 afterEach(() => registerInteractionDialogHandler(null));
+
+test("a newly recognized bank account refreshes once and still requires an import decision", async () => {
+  const old = { bindings: [binding], tables: [], statements: [], support: [] };
+  const added = { ...binding, id: "8", name: "New account" };
+  const latest = { ...old, bindings: [...old.bindings, added] };
+  let reloads = 0;
+  const load = async () => { reloads++; return latest; };
+  assert.equal(await workspaceForPreview(old, binding.id, load), old);
+  assert.equal(reloads, 0);
+  const workspace = await workspaceForPreview(old, added.id, load);
+  assert.equal(reloads, 1);
+  const target = workspace.bindings.find(item => item.id === added.id)!;
+  registerInteractionDialogHandler(async dialog => {
+    assert.match(dialog.body!, /New account/);
+    return "cancel";
+  });
+  assert.equal(await chooseAnalysisMode(target, { ...preview, binding_id: added.id }, true, false), null);
+  await assert.rejects(workspaceForPreview(old, "missing", load), /bank account setup changed/);
+});
 
 test("bank analysis and import offer one explicit choice before confirming earlier matches", async () => {
   for (const importing of [null, preview]) {

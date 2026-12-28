@@ -51,7 +51,8 @@ test("all five shop commands identify the order and saved destination and reject
     assert.equal(await confirmShopAction(saved, action, () => true, async () => assert.fail()), false);
   }
   registerInteractionDialogHandler(async () => "confirm");
-  for (const changes of [{ endpoint: "https://elsewhere.example" }, { instance_id: "xyz" }, { bindings: [] }, { tables: [] }, { resources: [] }]) {
+  for (const changes of [{ endpoint: "https://elsewhere.example" }, { instance_id: "xyz" }, { revision: "5" },
+    { enabled: false }, { credential_configured: false }, { bindings: [] }, { tables: [] }, { resources: [] }]) {
     await assert.rejects(confirmShopAction(saved, publish, () => true, async () => ({ ...saved, ...changes })), /changed/);
   }
   let current = true;

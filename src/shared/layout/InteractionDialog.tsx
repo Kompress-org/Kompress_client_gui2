@@ -30,17 +30,21 @@ export function InteractionDialog({ request, onChoose }: InteractionDialogProps)
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className={cn(content?.aboveConnectionLock && "z-[101]", content?.tone === "danger" && "border-destructive-text", content?.tone === "warning" && "border-warning-text")}>
+      <DialogContent className={cn(content?.tone === "danger" && "border-destructive-text", content?.tone === "warning" && "border-warning-text")}>
         <DialogHeader>
           <DialogTitle className={cn(ToneIcon && "flex items-center gap-2")}>
             {ToneIcon && tone && <ToneIcon className={cn("size-5 shrink-0", tone.className)} aria-hidden />}
             <span className="min-w-0 break-words">{content?.title}</span>
           </DialogTitle>
-          {content?.description && <DialogDescription className="wrap-anywhere">{content.description}</DialogDescription>}
+          {(content?.description || content?.body) && (
+            <DialogDescription asChild>
+              <div className="grid gap-2 wrap-anywhere">
+                {content.description}
+                {content.body && <p className="max-h-[50vh] overflow-y-auto whitespace-pre-line break-words text-sm text-foreground">{content.body}</p>}
+              </div>
+            </DialogDescription>
+          )}
         </DialogHeader>
-        {content?.body && (
-          <p className="max-h-[50vh] overflow-y-auto whitespace-pre-line break-words text-sm">{content.body}</p>
-        )}
         {content?.children}
         <DialogFooter className="flex-wrap gap-2">
           {content?.buttons.map((button) => (

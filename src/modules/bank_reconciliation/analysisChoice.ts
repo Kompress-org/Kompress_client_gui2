@@ -1,7 +1,16 @@
 import { translate as tr } from "@/i18n";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
-import type { BankBinding, BankPreview } from "./bankReconciliation";
+import type { BankBinding, BankPreview, BankWorkspace } from "./bankReconciliation";
+
+export async function workspaceForPreview(
+  workspace: BankWorkspace | null, bindingId: string, reload: () => Promise<BankWorkspace>,
+) {
+  if (workspace?.bindings.some(binding => binding.id === bindingId)) return workspace;
+  const latest = await reload();
+  if (!latest.bindings.some(binding => binding.id === bindingId)) throw new Error(tr("bank-binding-changed"));
+  return latest;
+}
 
 export async function chooseAnalysisMode(
   binding: BankBinding, importing: BankPreview | null, canConfirm: boolean, dirty: boolean,

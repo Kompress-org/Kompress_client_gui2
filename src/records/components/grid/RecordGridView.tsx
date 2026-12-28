@@ -67,13 +67,14 @@ import {
 import { registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { requestGridDiscard } from "./discard";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
-import { confirmEnumPosting } from "@/records/enumPosting/confirm";
+import { reviewEnumPosting } from "@/records/enumPosting/confirm";
+import { toast } from "sonner";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits } from "@/records/buffers";
 import { actionIn, claimsKey, registerActions } from "@/shared/keybindings/keybindings";
-import { gridCanRefresh } from "@/records/lib/recordRefresh";
+import { gridCanRefresh, pendingRecordRefresh, revisionAfterWrite } from "@/records/lib/recordRefresh";
 import {
   gridColumnsStorageKey,
   readGridColumnsPreference,
@@ -324,6 +325,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const interactionsRef = useRef<TableInteractionRule[]>([]);
   const moneyCurrenciesRef = useRef<Record<string, MoneyCurrency>>({});
   const savingRef = useRef(false);
+  const [postingReviewOpen, setPostingReviewOpen] = useState(false);
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
   const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
@@ -599,23 +601,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
   }, [profile, table, query, onSaveStateChange, session]);
 
-  // Rows saved in any buffer show here without Refresh, unless a row is being edited.
+  // Only an applied load acknowledges a revision. Closing the review retries pending changes.
   useEffect(() => {
-    if (!isActive || recordDataRevision === lastSeenDataRevisionRef.current) return;
-    if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading })) return;
-    void loadRows(loadedQueryRef.current, false, { silent: true });
+    const pending = pendingRecordRefresh(recordDataRevision, lastSeenDataRevisionRef.current, schemaRevision, lastSeenSchemaRevisionRef.current);
+    if (!isActive || !pending || savingRef.current) return;
+    if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading, confirmOpen: postingReviewOpen })) return;
+    void loadRows(loadedQueryRef.current, pending === "schema", { silent: true });
     // loadRows changes with the search text, which must not reload by itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, recordDataRevision, dirtyKeys, saving, loading]);
-
-  // New columns, scripts and validations show here without Refresh, once no row has edits.
-  useEffect(() => {
-    if (!isActive || schemaRevision === lastSeenSchemaRevisionRef.current) return;
-    if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading })) return;
-    lastSeenSchemaRevisionRef.current = schemaRevision;
-    void loadRows(loadedQueryRef.current, true, { silent: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, schemaRevision, dirtyKeys, saving, loading]);
+  }, [isActive, recordDataRevision, schemaRevision, dirtyKeys.size, saving, loading, postingReviewOpen]);
 
   useEffect(() => {
     void loadRows("", false);
@@ -677,8 +671,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string | null) => {
     const key = field.dataKey;
-    if (!row.__id || !field.enumPosting || savingRef.current || option === row[key]) return;
-    savingRef.current = true;
+    if (!row.__id || !field.enumPosting || option === row[key]) return;
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
@@ -694,7 +687,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const change = { [key]: saved.record.data[key], __rowRevision: saved.revision };
       baselineRef.current.set(row.__key, { ...baseline, ...change });
       setRows(before => before.map(item => item.__key === row.__key ? { ...item, ...change } : item));
-      lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
+      lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
     } catch (error) {
       message = translateError(error);
       setError(message);
@@ -706,7 +699,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         else next.delete(cell);
         return next;
       });
-      savingRef.current = false;
       setSaving(false);
       onSaveStateChange(false, message);
     }
@@ -716,28 +708,39 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string | null) => {
     if (!isActive || savingRef.current || loadingRef.current || option === row[field.dataKey]) return;
     return guardGridAction(async isCurrent => {
-      const { __id: id, __rowRevision: revision } = row;
+      const { __key: rowKey, __id: id, __rowRevision: revision } = row;
       const value = row[field.dataKey] ?? "";
-      const generation = loadGenerationRef.current;
-      const sameCell = () => isCurrent() && generation === loadGenerationRef.current && !loadingRef.current
-        && rowsRef.current.includes(row) && row.__id === id && row.__rowRevision === revision
-        && (row[field.dataKey] ?? "") === value && !isKept(row)
-        && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(row.__key));
+      let target = row;
+      // Invalidate a silent load that started before the editor closed.
+      const generation = ++loadGenerationRef.current;
+      const sameCell = () => {
+        const current = rowsRef.current.find(candidate => candidate.__key === rowKey);
+        if (!current) return false;
+        target = current;
+        return isCurrent() && generation === loadGenerationRef.current && !loadingRef.current
+          && fieldsRef.current.includes(field) && current.__id === id && current.__rowRevision === revision
+          && (current[field.dataKey] ?? "") === value && !isKept(current)
+          && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(current.__key));
+      };
       // stopEditing() can commit this cell during a grid save. Block the competing save.
-      savingRef.current = true;
       try {
-        if (!await confirmEnumPosting({
+        await reviewEnumPosting({
           profile, table, id, posting: field.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
-        }, sameCell) || !sameCell()) return;
+        }, sameCell, open => {
+          savingRef.current = open;
+          setPostingReviewOpen(open);
+        }, () => saveOption(target, field, option));
       } catch (error) {
         if (isCurrent()) setError(translateError(error));
-        return;
-      } finally {
-        savingRef.current = false;
+        else toast.error(translateError(error));
       }
-      await saveOption(row, field, option);
     });
   }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption]);
+
+  // AG Grid reapplies column sizes and order when definitions change. The setter
+  // needs the latest active buffer without rebuilding columns on every tab switch.
+  const postOptionRef = useRef(postOption);
+  useLayoutEffect(() => { postOptionRef.current = postOption; }, [postOption]);
 
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
@@ -793,7 +796,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
         valueSetter: posting ? params => {
           const option = menu?.get(params.newValue);
-          if (option !== undefined) void postOption(params.data, field, option);
+          if (option !== undefined) void postOptionRef.current(params.data, field, option);
           return false;
         } : undefined,
         filter: true,
@@ -832,7 +835,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, postOption]);
+  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -1176,7 +1179,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       // Other buffers reload what the grid saved; the grid already shows it.
       session?.invalidateCounts();
       bumpRecordDataRevision();
-      lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
+      lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
     }
     setDirtyKeys(new Set(pending.filter((row) => !saved.has(row.__key)).map((row) => row.__key)));
     setRowErrors(failed);

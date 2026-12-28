@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
+import { gridCanRefresh, pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "../lib/recordRefresh.ts";
 
-const { confirmEnumPosting } = loadSource("records/enumPosting/confirm") as typeof import("./confirm");
+const { confirmEnumPosting, reviewEnumPosting } = loadSource("records/enumPosting/confirm") as typeof import("./confirm");
 const { registerInteractionDialogHandler } = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
 const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal");
 const dateOrder = getDateOrder();
@@ -58,7 +59,7 @@ test("manual exceptions and automatic resets each ask once and keep the existing
     }
     let current = true;
     registerInteractionDialogHandler(async () => { current = false; return "confirm"; });
-    assert.equal(await confirmEnumPosting({ ...manual, option }, () => current), false);
+    await assert.rejects(confirmEnumPosting({ ...manual, option }, () => current), /record changed after it was loaded/);
   }
 });
 
@@ -105,7 +106,55 @@ test("posting declines cancellation, dismissal, a stale target and a changed loc
   }
   let current = true;
   registerInteractionDialogHandler(async () => { current = false; return "confirm"; });
-  assert.equal(await confirmEnumPosting(choice, () => current), false);
+  await assert.rejects(confirmEnumPosting(choice, () => current), /record changed after it was loaded/);
   registerInteractionDialogHandler(async () => { t.mock.timers.tick(1000); return "confirm"; });
-  assert.equal(await confirmEnumPosting(choice, () => true), false);
+  await assert.rejects(confirmEnumPosting(choice, () => true), /record changed after it was loaded/);
+});
+
+test("posting reviews defer form and grid refreshes and drain unseen rows or schema after every answer", async () => {
+  for (const request of [choice, manual, { ...manual, option: null }]) {
+    for (const answer of ["confirm", "cancel", null]) {
+      let open = false;
+      let data = 3;
+      let schema = 1;
+      let seen = data;
+      let writes = 0;
+      const refresh = () => {
+        const form = recordRefreshDecision({
+          shown: true, busy: false, saving: false, editing: false, fieldEditing: false, conflict: false,
+          viewingSavedVersion: false, filterEntry: false, linkPickerOpen: false, confirmOpen: open, shownKeptRow: false, unsaved: false,
+        });
+        const grid = gridCanRefresh({ dirtyRows: 0, editingCells: 0, saving: false, loading: false, confirmOpen: open });
+        assert.equal(grid, form === "reload");
+        return grid ? pendingRecordRefresh(data, seen, schema, 1) : null;
+      };
+      let respond!: (answer: string | null) => void;
+      registerInteractionDialogHandler(() => new Promise(resolve => { respond = resolve; }));
+      const review = reviewEnumPosting(request, () => true, value => { open = value; }, async () => {
+        writes++;
+        seen = revisionAfterWrite(seen, ++data);
+        assert.equal(refresh(), null);
+      });
+      data++;
+      assert.equal(refresh(), null);
+      if (request === choice || answer === null) schema++;
+      assert.equal(refresh(), null);
+      respond(answer);
+      await review;
+      assert.equal(writes, answer === "confirm" ? 1 : 0);
+      assert.equal(seen, 3);
+      assert.equal(refresh(), schema === 1 ? "rows" : "schema");
+      assert.equal(pendingRecordRefresh(data, data, schema, schema), null);
+    }
+  }
+  assert.equal(revisionAfterWrite(3, 4), 4);
+});
+
+test("a stale posting approval reports the change, closes review and never writes", async () => {
+  let current = true;
+  const states: boolean[] = [];
+  registerInteractionDialogHandler(async () => { current = false; return "confirm"; });
+  await assert.rejects(reviewEnumPosting(choice, () => current, value => states.push(value),
+    async () => assert.fail("stale posting was saved")), /record changed after it was loaded/);
+  assert.deepEqual(states, [true, false]);
 });

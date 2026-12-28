@@ -19,7 +19,7 @@ export function useConfirm() {
   return confirm;
 }
 
-export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
+export function useInteractionDialog() {
   const [interaction, setInteraction] = useState<InteractionDialogRequest | null>(null);
   const interactionResolver = useRef<((buttonId: string | null) => void) | null>(null);
 
@@ -34,6 +34,17 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     interactionResolver.current = null;
     setInteraction(null);
   }, []);
+
+  useEffect(() => () => {
+    interactionResolver.current?.(null);
+    interactionResolver.current = null;
+  }, []);
+
+  return { askInteraction, interaction, settleInteraction };
+}
+
+export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
+  const { askInteraction, interaction, settleInteraction } = useInteractionDialog();
 
   const confirm = useCallback(async (options: ConfirmOptions) => {
     const choice = await askInteraction(

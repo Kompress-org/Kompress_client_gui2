@@ -16,6 +16,22 @@ type PostingChoice = {
   timezone: string;
 };
 
+function requireCurrent(current: boolean) {
+  if (!current) throw new Error(tr("record-changed-after-load"));
+  return true;
+}
+
+export async function reviewEnumPosting(
+  choice: PostingChoice, isCurrent: () => boolean, setOpen: (open: boolean) => void, post: () => Promise<void>,
+) {
+  setOpen(true);
+  try {
+    if (!await confirmEnumPosting(choice, isCurrent)) return;
+    requireCurrent(isCurrent());
+    await post();
+  } finally { setOpen(false); }
+}
+
 /** Ordinary field edits stay in the draft. A separate posting is written immediately. */
 export async function confirmEnumPosting(
   { profile, table, id, posting, value, option, permissions, timezone }: PostingChoice,
@@ -34,7 +50,7 @@ export async function confirmEnumPosting(
       cancelLabel: tr("common-cancel"),
       tone: "warning",
     });
-    return approved && isCurrent();
+    return approved && requireCurrent(isCurrent());
   }
   const day = calendarToday(timezone);
   const approved = await requestConfirm({
@@ -44,5 +60,5 @@ export async function confirmEnumPosting(
     cancelLabel: tr("common-cancel"),
     tone: "warning",
   });
-  return approved && isCurrent() && day === calendarToday(timezone);
+  return approved && requireCurrent(isCurrent() && day === calendarToday(timezone));
 }

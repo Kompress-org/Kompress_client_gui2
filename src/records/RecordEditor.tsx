@@ -2,7 +2,7 @@ import { readRowRevision, requireRowRevision, type RowRevision } from "@/records
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { saveEnumPosting } from "@/records/enumPosting/save";
-import { confirmEnumPosting } from "@/records/enumPosting/confirm";
+import { reviewEnumPosting } from "@/records/enumPosting/confirm";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
@@ -98,7 +98,7 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
-import { recordRefreshDecision } from "@/records/lib/recordRefresh";
+import { pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
@@ -384,6 +384,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [blockers, setBlockers] = useState<{ id: string; data: Awaited<ReturnType<typeof deletionBlockers>> }>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [postingReviewOpen, setPostingReviewOpen] = useState(false);
+  const postingReviewRef = useRef(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [copiedRecord, setCopiedRecord] = useState<string>();
@@ -547,7 +549,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     linkHydrationCacheRef.current.clear();
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
-    lastSeenDataRevisionRef.current = useWorkspace.getState().recordDataRevision;
+    lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
   }
 
   function forgetVisitedFields() {
@@ -873,24 +875,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         modeForLoad,
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
-      setNavigationMode(mode);
-      setNavigationConfigPath(path);
-      if (!cachedMetadata) {
-        // Metadata read before a schema change is not kept for the next row.
-        const upToDate = metadata.complete && schemaRevisionAtStart === useWorkspace.getState().schemaRevision;
-        metadataRef.current = upToDate ? metadata : null;
-        if (upToDate) lastSeenSchemaRevisionRef.current = Math.max(lastSeenSchemaRevisionRef.current, schemaRevisionAtStart);
-      }
       const hydrated = hydrateLoadedRecord(profile, table, metadata, loaded, mode, exactRecordId, requestedVersion, requestedNewRow ? null : opened?.linkRecords ?? {});
       const next = hydrated.form;
-      setAccountingTable(metadata.accountingTable);
-      setTableScripts(metadata.scripts);
-      setTableInteractions(metadata.interactions);
-      setMoneyCurrencies(metadata.moneyCurrencies);
-      setCurrencySources(metadata.currencySources);
-      setFieldValidations(hydrated.fieldValidations);
-      setTableHasLedger(hydrated.tableHasLedger);
-      setExactPositionKnown(hydrated.exactPositionKnown);
       // The same row keeps its counts on screen until they are counted again.
       if (!requestedVersion && !viewingSavedVersion && next.id && shown?.id === next.id && shown.profileName === profile && shown.tableName === table) {
         next.childReferenceFields.forEach((index) => {
@@ -980,6 +966,22 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         if (!silent) setEditing(false);
       }
       if (silent && (loadGeneration !== loadGenerationRef.current || editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== shown?.id)) return;
+      // Commit the metadata with the row, after any asynchronous link hydration.
+      setNavigationMode(mode);
+      setNavigationConfigPath(path);
+      if (!cachedMetadata) {
+        const upToDate = metadata.complete && schemaRevisionAtStart === useWorkspace.getState().schemaRevision;
+        metadataRef.current = upToDate ? metadata : null;
+        if (upToDate) lastSeenSchemaRevisionRef.current = schemaRevisionAtStart;
+      }
+      setAccountingTable(metadata.accountingTable);
+      setTableScripts(metadata.scripts);
+      setTableInteractions(metadata.interactions);
+      setMoneyCurrencies(metadata.moneyCurrencies);
+      setCurrencySources(metadata.currencySources);
+      setFieldValidations(hydrated.fieldValidations);
+      setTableHasLedger(hydrated.tableHasLedger);
+      setExactPositionKnown(hydrated.exactPositionKnown);
       currencyGeneration.current += 1;
       seenCurrencySources.current = rowCurrencySources(next, metadata.currencySources);
       setCurrencyNotice(null);
@@ -1180,11 +1182,19 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const refreshDecision = recordRefreshDecision({
     shown: viewMode !== "grid", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
     conflict: conflictState !== null, viewingSavedVersion, filterEntry: filterEntry !== null, linkPickerOpen,
-    confirmOpen: confirmDelete, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+    confirmOpen: confirmDelete || postingReviewOpen, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
+  const blankSchemaAttempt = useRef<number | null>(null);
   useEffect(() => {
+    if (!isActive || postingReviewRef.current) return;
+    const pending = pendingRecordRefresh(recordDataRevision, lastSeenDataRevisionRef.current, schemaRevision, lastSeenSchemaRevisionRef.current);
+    if (!pending) return;
+    if (pending === "schema") {
+      metadataRef.current = null;
+      adjacentPrefetchRef.current.clear();
+    }
     const current = formRef.current;
-    if (!isActive || !current || recordDataRevision === lastSeenDataRevisionRef.current) return;
+    if (!current) return;
     if (refreshDecision === "childCounts") {
       if (childCountRevisionRef.current === recordDataRevision) return;
       childCountRevisionRef.current = recordDataRevision;
@@ -1192,36 +1202,24 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       return;
     }
     if (refreshDecision !== "reload") return;
+    if (pending === "schema") {
+      if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { reloadMetadata: true, silent: true });
+      else if (blankSchemaAttempt.current !== schemaRevision) {
+        // A non-silent load toggles busy. Incomplete metadata must not start a retry loop.
+        blankSchemaAttempt.current = schemaRevision;
+        pendingNewRowRef.current = `${profile}/${table}`;
+        pendingCarryRef.current = undefined;
+        void loadRecord(undefined, true, { reloadMetadata: true });
+      }
+      return;
+    }
     const filter = recordFilterRef.current;
     if (filter && current.id && current.currentPosition > 0) void loadFilteredRecord(filter, current.currentPosition - 1, false, { silent: true });
     else if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true });
     // A blank new row stays; only its place among the rows moves.
     else void refreshNavigationTotal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, recordDataRevision, refreshDecision]);
-
-  // New columns, scripts and validations show here without Refresh. A row with edits
-  // keeps the layout it was opened with until it is saved or discarded.
-  useEffect(() => {
-    if (!isActive || schemaRevision === lastSeenSchemaRevisionRef.current) return;
-    metadataRef.current = null;
-    adjacentPrefetchRef.current.clear();
-    const current = formRef.current;
-    if (!current) {
-      lastSeenSchemaRevisionRef.current = schemaRevision;
-      return;
-    }
-    if (refreshDecision !== "reload") return;
-    lastSeenSchemaRevisionRef.current = schemaRevision;
-    if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { reloadMetadata: true, silent: true });
-    else {
-      // A blank new row stays a blank new row.
-      pendingNewRowRef.current = `${profile}/${table}`;
-      pendingCarryRef.current = undefined;
-      void loadRecord(undefined, true, { reloadMetadata: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, schemaRevision, refreshDecision]);
+  }, [isActive, recordDataRevision, schemaRevision, refreshDecision, postingReviewOpen]);
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };
@@ -2062,15 +2060,21 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (!isActive || !form?.id || busy || viewingSavedVersion) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
-      const generation = loadGenerationRef.current;
+      // Supersede any silent row or schema load already in flight.
+      const generation = ++loadGenerationRef.current;
       const sameField = () => isCurrent() && generation === loadGenerationRef.current
-        && formRef.current?.fields[index] === def && (formRef.current?.values[index] ?? "") === value;
+        && formRef.current?.id === form.id && formRef.current.rowRevision === form.rowRevision
+        && formRef.current.fields[index] === def && (formRef.current.values[index] ?? "") === value;
       try {
-        if (await confirmEnumPosting({
+        await reviewEnumPosting({
           profile, table, id: form.id, posting: def.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
-        }, sameField) && sameField()) await postOption(field, option);
+        }, sameField, open => {
+          postingReviewRef.current = open;
+          setPostingReviewOpen(open);
+        }, () => postOption(field, option));
       } catch (error) {
         if (isCurrent()) showSaveError(translateError(error));
+        else toast.error(translateError(error));
       }
     });
   }

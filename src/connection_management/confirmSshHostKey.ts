@@ -3,12 +3,11 @@ import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import type { SshHostKeyMismatch } from "./errors";
 
 export async function confirmSshHostKey(
-  endpoint: string, mismatch: SshHostKeyMismatch, aboveConnectionLock = false,
+  endpoint: string, mismatch: SshHostKeyMismatch, ask = requestInteractionDialog,
 ) {
-  const choice = await requestInteractionDialog({
+  const choice = await ask({
     title: tr("conn-err-ssh-host-key-title"),
     tone: "danger",
-    aboveConnectionLock,
     description: tr("conn-ssh-replace-warning"),
     body: [
       `${tr("conn-ssh-host")} · ${mismatch.hostPort}\n${endpoint}`,

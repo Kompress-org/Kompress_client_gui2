@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { blankEditorTemplate, emptyEditorLine } from "./postingTemplateEditor.ts";
-import { postingInputChanges, postingTemplateEdited } from "./postingTemplateDraft.ts";
+import { postingInputChanges, postingTemplateEdited, watchTemplateCopy } from "./postingTemplateDraft.ts";
+
+test("closing a posting template ignores late copies and failures after reopening", async () => {
+  const results: unknown[] = [];
+  const old = blankEditorTemplate();
+  const fresh = { ...old, name: "Current" };
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const slow = wait.then(() => old);
+  const failure = wait.then(() => { throw new Error("Old source"); });
+  const close = watchTemplateCopy(slow, result => results.push(result));
+  const cancel = watchTemplateCopy(failure, result => results.push(result));
+  close();
+  cancel();
+  watchTemplateCopy(Promise.resolve(fresh), result => results.push(result));
+  release();
+  await Promise.allSettled([slow, failure]);
+  assert.deepEqual(results, [{ copy: fresh }]);
+});
 
 test("posting templates compare edits with the last successful copy or blank draft", () => {
   const blank = blankEditorTemplate();

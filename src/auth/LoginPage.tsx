@@ -26,6 +26,9 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
+import { useInteractionDialog } from "@/shared/layout/ConfirmDialogProvider";
+import { InteractionDialog } from "@/shared/layout/InteractionDialog";
+import { DialogPortalContainer } from "@/shared/ui/dialog";
 import { useTranslation } from "@/i18n";
 import { Check, ChevronsUpDown, CircleAlert, Eye, EyeOff, LoaderCircle, Pencil, RotateCw, TriangleAlert } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -59,6 +62,8 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [error, setError] = useState("");
   const [submittedError, setSubmittedError] = useState("");
   const [trustOpen, setTrustOpen] = useState(false);
+  const lockPortal = useRef<HTMLDivElement>(null);
+  const lockDialog = useInteractionDialog();
   const [trustBusy, setTrustBusy] = useState(false);
   const [identifierError, setIdentifierError] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -296,7 +301,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     const mismatch = parseSshHostKeyMismatch(conn.error);
     if (!server || server.managed || !mismatch || requestInFlight.current || busy || trustBusy) return;
     return guardSshTrust(async isCurrent => {
-      if (!await confirmSshHostKey(server.endpoint, mismatch, !!resume)) return;
+      if (!await confirmSshHostKey(server.endpoint, mismatch, resume ? lockDialog.askInteraction : undefined)) return;
       if (!isCurrent() || signedIn() || requestInFlight.current || useConnection.getState().active !== server) return;
       requestInFlight.current = true;
       setTrustBusy(true);
@@ -616,6 +621,10 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
         </CardContent>
       </Card>
     </AuthFrame>
-    {confirmTrust}
+    {resume && <div ref={lockPortal} />}
+    <DialogPortalContainer.Provider value={lockPortal.current ?? undefined}>
+      {confirmTrust}
+      {resume && <InteractionDialog request={lockDialog.interaction} onChoose={lockDialog.settleInteraction} />}
+    </DialogPortalContainer.Provider>
   </>);
 }

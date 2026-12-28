@@ -6,7 +6,7 @@ import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/modules/shared/modules"
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingSide, type PostingTemplateSummary } from "@/modules/accounting/lib/postingTemplates";
 import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, type EditorLine, type EditorTemplate } from "@/modules/accounting/lib/postingTemplateEditor";
 import { createTemplate, loadEditableTemplate } from "@/modules/accounting/lib/postingTemplateRecords";
-import { postingTemplateEdited } from "@/modules/accounting/lib/postingTemplateDraft";
+import { postingTemplateEdited, watchTemplateCopy } from "@/modules/accounting/lib/postingTemplateDraft";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
@@ -35,10 +35,12 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
   const [tableId, setTableId] = useState("");
   const [sources, setSources] = useState<PostingTemplateSummary[]>([]);
   const [source, setSource] = useState(BLANK);
+  const [requestedSource, setRequestedSource] = useState<{ id: string; isCurrent: () => boolean }>();
   const [template, setTemplate] = useState<EditorTemplate>(blankEditorTemplate);
   const [initial, setInitial] = useState(template);
   const [advanced, setAdvanced] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loadingSources, setLoadingSources] = useState(false);
+  const loading = loadingSources || !!requestedSource;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const confirm = useConfirm();
@@ -53,7 +55,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
     if (!open || !session) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
-    setLoading(true); setError(""); setTableId(""); setSources([]);
+    setLoadingSources(true); setError(""); setTableId(""); setSources([]); setRequestedSource(undefined);
     void (async () => {
       const catalog = await session.tableCatalog(profile).fetch();
       if (!isCurrent()) return;
@@ -63,7 +65,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
       return { id: String(target.id), templates: postingTemplatesFromHits(response.hits ?? []) };
     })().then((result) => { if (result && isCurrent()) { setTableId(result.id); setSources(result.templates); } })
       .catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
-      .finally(() => { if (isCurrent()) setLoading(false); });
+      .finally(() => { if (isCurrent()) setLoadingSources(false); });
     return () => { cancelled = true; };
   }, [session, open, profile, table]);
 
@@ -73,7 +75,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
 
   function changeOpen(next: boolean) {
     if (saving || open === next) return;
-    if (next) { startDraft(BLANK, blankEditorTemplate()); setOpen(true); return; }
+    if (next) { setRequestedSource(undefined); startDraft(BLANK, blankEditorTemplate()); setOpen(true); return; }
     void guard(async (isCurrent) => {
       if (await confirmUnsavedChanges(dirty, discardDescription) && isCurrent()) setOpen(false);
     });
@@ -91,15 +93,22 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
       })) return;
       if (!isCurrent() || !session?.isCurrent()) return;
       if (next === BLANK) { startDraft(BLANK, blankEditorTemplate()); return; }
-      setLoading(true); setError(""); setAdvanced(false);
-      try {
-        const copy = await loadEditableTemplate(profile, next);
-        if (!isCurrent() || !session.isCurrent()) return;
-        if (copy) startDraft(next, { ...copy, name: "" });
-        else setAdvanced(true);
-      } catch (cause) { if (isCurrent()) setError(translateError(cause)); } finally { setLoading(false); }
+      setRequestedSource({ id: next, isCurrent });
     });
   }
+
+  // Only the discard decision holds the guard. Closing the editor ignores late results.
+  useEffect(() => {
+    if (!open || !requestedSource?.isCurrent() || !session?.isCurrent()) return;
+    setError(""); setAdvanced(false);
+    return watchTemplateCopy(loadEditableTemplate(profile, requestedSource.id), result => {
+      setRequestedSource(current => current === requestedSource ? undefined : current);
+      if (!requestedSource.isCurrent() || !session.isCurrent()) return;
+      if ("error" in result) setError(translateError(result.error));
+      else if (result.copy) startDraft(requestedSource.id, { ...result.copy, name: "" });
+      else setAdvanced(true);
+    });
+  }, [open, profile, table, session, requestedSource]);
 
   function changeLine(index: number, change: Partial<EditorLine>) {
     setTemplate((current) => ({ ...current, lines: current.lines.map((line, position) => position === index ? { ...line, ...change } : line) }));

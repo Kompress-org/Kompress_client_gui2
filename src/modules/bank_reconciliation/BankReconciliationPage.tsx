@@ -14,7 +14,7 @@ import { permissionsPermit } from "@/auth/authz";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { confirmDiscardUnsavedChanges, preparePageChange, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
-import { chooseAnalysisMode } from "./analysisChoice";
+import { chooseAnalysisMode, workspaceForPreview } from "./analysisChoice";
 import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
@@ -135,6 +135,9 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       if (!alive.current) return;
       const value = await bankReconciliationApi.bankPreviewImport(profile, "", file.name, contents);
       if (!alive.current) return;
+      const current = await workspaceForPreview(workspace, value.binding_id, () => bankReconciliationApi.bankWorkspace(profile));
+      if (!alive.current) return;
+      setWorkspace(current);
       setBindingId(value.binding_id); setPreview(value);
       if (value.existing_import_id && canAnalyse) await analyse(value.binding_id);
     }, "bank-reading-file");
@@ -146,9 +149,10 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     return guardAnalysis(async isCurrent => {
       if (!preparePageChange()) return;
       // Only a new review replaces these drafts. Keep setup and pending duplicate decisions intact.
-      const dirty = !!reviewArea.current?.querySelector("[data-dirty='true']");
+      const dirtyReview = () => !!reviewArea.current?.querySelector("[data-dirty='true']");
+      const dirty = dirtyReview();
       const mode = await chooseAnalysisMode(binding, importing, canConfirm, dirty);
-      if (!mode || !isCurrent()) return;
+      if (!mode || !isCurrent() || dirty !== dirtyReview()) return;
       await perform(async () => {
         const sameAccount = (latest: BankWorkspace) =>
           JSON.stringify(latest.bindings.find(item => item.id === binding.id)) === JSON.stringify(binding);

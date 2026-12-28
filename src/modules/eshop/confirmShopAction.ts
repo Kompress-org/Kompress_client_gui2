@@ -1,14 +1,14 @@
 import { translate as tr } from "@/i18n";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Binding, LinkedRecord, Table, Workspace } from "./api";
+import { sameShop } from "./shopIdentity";
 
 type ShopAction =
   | { kind: "publish"; binding: Binding; table: Table }
   | { kind: "order"; order: LinkedRecord; operation: 1 | 2 | 3 | 4 | 5 };
 
 function sameTarget(saved: Workspace, latest: Workspace, action: ShopAction) {
-  if (!latest.enabled || !latest.credential_configured || !latest.endpoint || latest.endpoint !== saved.endpoint
-    || latest.instance_id !== saved.instance_id || latest.revision !== saved.revision) return false;
+  if (!latest.enabled || !latest.credential_configured || !latest.endpoint || !sameShop(saved, latest)) return false;
   if (action.kind === "order") {
     const { order } = action;
     return latest.records.some(row => row.resource === "orders" && row.shop_key === order.shop_key
