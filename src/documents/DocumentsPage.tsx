@@ -49,6 +49,9 @@ function Templates() {
 }
 
 function useDocumentList(profile: string, table: string, refresh: number) {
+  const scope = JSON.stringify([profile, table]);
+  const [loadedScope, setLoadedScope] = useState("");
+  const loaded = loadedScope === scope;
   const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
   const [rows, setRows] = useState(new Map<string, { row_display_values?: string[]; row_display_columns?: string[] }>());
   const [error, setError] = useState("");
@@ -65,10 +68,14 @@ function useDocumentList(profile: string, table: string, refresh: number) {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    setError("");
+    setLoadedScope("");
     setDocs([]);
     setRows(new Map());
+  }, [scope]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError("");
     setBusy(!!profile);
     if (!profile) return;
     // A deep link may finish refreshing a draft before the list arrives.
@@ -83,11 +90,13 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         return refreshed ? openedListEntry(doc, refreshed) : doc;
       });
       setDocs(documents);
+      setLoadedScope(scope);
       setBusy(false);
       const sources = new Map(documents.flatMap((doc) => {
         const source = doc.source_records[0];
         return source ? [[documentSourceKey(source), source] as const] : [];
       }));
+      setRows((current) => new Map([...current].filter(([key]) => sources.has(key))));
       const entries = [...sources];
       for (let index = 0; index < entries.length && !cancelled; index += 8) {
         const batch = await Promise.all(entries.slice(index, index + 8).map(async ([key, source]) => {
@@ -99,7 +108,10 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         if (cancelled) return;
         setRows((current) => {
           const next = new Map(current);
-          for (const [key, row] of batch) if (row) next.set(key, row);
+          for (const [key, row] of batch) {
+            if (row) next.set(key, row);
+            else next.delete(key);
+          }
           return next;
         });
       }
@@ -107,16 +119,16 @@ function useDocumentList(profile: string, table: string, refresh: number) {
       if (!cancelled) { openedWhileLoading.current = null; setBusy(false); setError(translateError(cause)); }
     });
     return () => { cancelled = true; openedWhileLoading.current = null; };
-  }, [profile, table, refresh]);
+  }, [profile, table, refresh, scope]);
 
   function name(doc: DocumentSnapshot) {
     const source = doc.source_records[0];
     if (!source) return `#${doc.document_id}`;
-    const row = rows.get(documentSourceKey(source));
+    const row = loaded && rows.get(documentSourceKey(source));
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }
-  return { docs, name, busy, error, onOpened };
+  return { docs: loaded ? docs : [], name, busy, loaded, error, onOpened };
 }
 
 export default function DocumentsPage() {
@@ -205,7 +217,7 @@ export default function DocumentsPage() {
           {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser {...list} disabled={locked} selected={selected} onOpen={(id) => select(id)} />
+                <DocumentBrowser {...list} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={(id) => select(id)} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
