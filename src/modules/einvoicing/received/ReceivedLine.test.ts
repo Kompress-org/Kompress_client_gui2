@@ -114,7 +114,7 @@ test("a problem shows its reason and the way out of it", () => {
   const reason = translate("server-receipt-size");
   const missing = render(receipt({ not_fetched: true, supplier_name: "", document_id: "", total: null, answer_summary: null, archive_id: null,
     record_id: null, import_error: reason, provider_document_id: "812", kind: 0, due_date: "", ibans: [], copies: [] }));
-  for (const text of ["senderId", translate("postman-provider-id", { id: "812" }), reason, ">Problem</span>"]) assert.ok(missing.includes(text), text);
+  for (const text of [translate("postman-no-supplier"), "Peppol ID senderId", reason, ">Problem</span>"]) assert.ok(missing.includes(text), text);
   assert.match(missing, button(translate("postman-fetch-again")));
   assert.doesNotMatch(missing, /Show the PDF|Show the original XML|>Import<|>Approve</);
   const refused = receipt({ record_id: null, import_error: "No table", provider_approval: 2 });
@@ -140,11 +140,11 @@ test("details explain the warnings, show the IBAN and keep proof and identifiers
   const html = details(item, { channel: all });
   assert.doesNotMatch(html, /No match|received_invoices|Seller/);
   const advanced = html.indexOf("Advanced");
-  for (const text of ["IBAN changed", "Verify", "SK3112000000198742637541", formatTemporal(item.issue_date), "Previous postman", "Answer by ", "Read and download status"]) {
+  for (const text of ["IBAN changed", "Verify", "SK3112000000198742637541", formatTemporal(item.issue_date), "Previous postman", "Answer by "]) {
     assert.ok(html.includes(text) && html.indexOf(text) < advanced, text);
   }
   assert.match(html, /Answer by <time class="whitespace-nowrap"/);
-  for (const text of ["Transfer evidence", "Original envelope (SBDH)", "urn:spec", "urn:process"]) assert.ok(html.indexOf(text) > advanced, text);
+  for (const text of ["Transfer evidence", "Original envelope (SBDH)", "Read and download status", "urn:spec", "urn:process"]) assert.ok(html.indexOf(text) > advanced, text);
   const bare = details({ ...item, copies: [] });
   assert.doesNotMatch(bare, /Read and download status|Transfer evidence|Original envelope|Answer by/);
   // A saved envelope stays within reach when the postman is gone.

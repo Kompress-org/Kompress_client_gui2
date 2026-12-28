@@ -9,13 +9,11 @@ import { Label, labels, type RowState } from "./state";
 
 const danger = "border-destructive-text bg-destructive-surface text-destructive-surface-foreground";
 const warning = "border-warning-text bg-warning-surface text-warning-surface-foreground";
-const success = "border-success-text bg-success-surface text-success-surface-foreground";
 const notice = "border-border text-foreground";
 
 const stateClass: Record<RowState["kind"], string> = {
-  problem: danger, rejected: "border-destructive-text text-destructive-text", approve: warning,
-  import: "border-primary bg-primary-surface text-primary-surface-foreground", partial: warning, imported: success,
-  approved: "border-success-text text-success-text", received: "border-border text-muted-foreground",
+  problem: "text-destructive-text", rejected: "text-destructive-text", approve: "text-warning-text", import: "text-primary-text",
+  partial: "text-warning-text", imported: "text-success-text", approved: "text-success-text", received: "text-muted-foreground",
 };
 
 export function stateText(state: RowState) {
@@ -24,8 +22,9 @@ export function stateText(state: RowState) {
   return tr(`received-state-${state.kind}`);
 }
 
-export function StateBadge({ state }: { state: RowState }) {
-  return <Badge variant="outline" className={cn("rounded-md", stateClass[state.kind])}>{stateText(state)}</Badge>;
+/** Plain text with a dot, so it is not taken for one of the buttons around it. */
+export function StateText({ state }: { state: RowState }) {
+  return <span className={cn("inline-flex items-baseline gap-1.5 font-medium before:size-2 before:shrink-0 before:rounded-full before:bg-current", stateClass[state.kind])}>{stateText(state)}</span>;
 }
 
 const labelClass: Record<Label, string> = {

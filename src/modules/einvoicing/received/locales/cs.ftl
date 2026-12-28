@@ -27,6 +27,7 @@ received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturace
 received-belongs = patří do { $year }
+received-sender = Peppol ID { $id }
 
 received-state-problem = Problém
 received-state-rejected = Odmítnutá
@@ -48,6 +49,7 @@ received-label-other = poznámka pošťáka
 received-import = Importovat
 received-finish-import = Dokončit import
 received-show-import = Zobrazit import
+received-open-record = Otevřít v tabulce přijatých faktur
 received-approve = Schválit
 received-iban = IBAN dodavatele · { $iban }
 

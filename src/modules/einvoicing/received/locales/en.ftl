@@ -27,6 +27,7 @@ received-overdue = Overdue { $date }
 received-kind-credit = Credit note
 received-kind-self = Self-billing
 received-belongs = belongs to { $year }
+received-sender = Peppol ID { $id }
 
 received-state-problem = Problem
 received-state-rejected = Rejected
@@ -48,6 +49,7 @@ received-label-other = postman’s note
 received-import = Import
 received-finish-import = Finish import
 received-show-import = Show the import
+received-open-record = Open in the received invoices table
 received-approve = Approve
 received-iban = Supplier’s IBAN · { $iban }
 

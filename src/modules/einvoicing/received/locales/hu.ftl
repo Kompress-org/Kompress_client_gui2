@@ -27,6 +27,7 @@ received-overdue = Lejárt { $date }
 received-kind-credit = Jóváíró számla
 received-kind-self = Önszámlázás
 received-belongs = ide tartozik: { $year }
+received-sender = Peppol ID { $id }
 
 received-state-problem = Probléma
 received-state-rejected = Elutasítva
@@ -48,6 +49,7 @@ received-label-other = a postás megjegyzése
 received-import = Importálás
 received-finish-import = Importálás befejezése
 received-show-import = Importálás megjelenítése
+received-open-record = Megnyitás a beérkezett számlák táblájában
 received-approve = Jóváhagyás
 received-iban = A szállító IBAN-száma · { $iban }
 
