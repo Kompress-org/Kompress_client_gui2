@@ -23,6 +23,7 @@ import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
+import { PendingLabel } from "@/shared/ui/pending-label";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -451,7 +452,7 @@ export default function SettingsPage() {
             disabled={!isDirty || saving}
             onClick={() => void persistSettings()}
           >
-            {saving ? t("common-saving") : t("settings-save-changes")}
+            <PendingLabel pending={saving} label={t("settings-save-changes")} pendingLabel={t("common-saving")} />
           </Button>
         </div>}
       </PageHeaderRow>
