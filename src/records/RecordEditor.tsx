@@ -3633,6 +3633,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
               />
             ) : (
               <RecordFormFields
+                tabActive={isActive}
                 profile={profile}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}

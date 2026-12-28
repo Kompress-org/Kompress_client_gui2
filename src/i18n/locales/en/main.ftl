@@ -4211,6 +4211,7 @@ registry-field-terminated-on = Dissolved on
 registry-field-headquarters-address = Registered office
 registry-field-registration-authority = Registration authority
 companies-search = Search by company name or registration number
+companies-recent = Recent companies
 companies-manual = Manual
 companies-create-manual = Create manual company
 companies-verifying = Verifying company…
