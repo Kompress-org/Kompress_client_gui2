@@ -1307,6 +1307,7 @@ import-continue = Pokračovať
 import-read-columns = Načítať stĺpce
 import-carried = Import do tabuľky { $table } v rozsahu { $scope }.
 import-automatic-steps = Automatické kroky tejto tabuľky sa pre importované riadky nevykonajú: { $names }. Pre riadok sa vykonajú až vtedy, keď ho v programe zmeníte a uložíte.
+import-automatic-steps-hidden = Niektoré automatické kroky tejto tabuľky sa pre importované riadky nevykonajú. Ich názvy sa tu nezobrazia, lebo nemáte prístup ku všetkým tabuľkám, ktoré používajú. Pre riadok sa vykonajú až vtedy, keď ho v programe zmeníte a uložíte.
 import-error-title = CSV sa nepodarilo importovať
 import-import-rows = Importovať
 import-failure-no-rows-message = Nič sa neimportovalo.

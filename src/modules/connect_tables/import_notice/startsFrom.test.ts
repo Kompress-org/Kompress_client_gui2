@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group } from "../api";
-import { startsFrom } from "./startsFrom.ts";
+import { skipped, startsFrom } from "./startsFrom.ts";
 
 const table = (id: number, name: string, global = false) => ({ id, name, global });
 const orders = table(1, "Orders"), goods = table(2, "Goods"), parts = table(3, "Parts"), rates = table(4, "Rates"), decisions = table(5, "Decisions");
@@ -17,4 +17,13 @@ test("an import skips a connection for its source and the rows below it, never f
   assert.equal(startsFrom(connection, orders.name, true), false);
   assert.equal(startsFrom({ ...connection, source: table(1, "Orders", true) }, orders.name, true), true);
   assert.equal(startsFrom({ ...connection, follow: false }, orders.name, false), false);
+});
+
+test("steps the person may not see are reported without a name, and only for the table they start from", () => {
+  const lists = [{ connections: [connection, connection], hidden_starts: [goods] }, { connections: [], hidden_starts: [] }];
+  assert.deepEqual(skipped(lists, orders.name, false), { names: "State from dates", hidden: false });
+  assert.deepEqual(skipped(lists, goods.name, false), { names: "State from dates", hidden: true });
+  assert.deepEqual(skipped([{ connections: [], hidden_starts: [goods] }], goods.name, false), { names: "", hidden: true });
+  assert.equal(skipped(lists, goods.name, true).hidden, false);
+  assert.deepEqual(skipped([{ connections: [] }], goods.name, false), { names: "", hidden: false });
 });
