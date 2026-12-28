@@ -70,7 +70,7 @@ export function ReceivedLine({ profile, item, taken, reviewing, view, today, sel
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
         {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateText state={state} />}
       </div>
-      <div className="ml-auto grid min-w-0 @4xl:col-start-6 @4xl:row-start-1 @4xl:min-w-38">
+      <div className="ml-auto grid min-w-0 @4xl:col-start-6 @4xl:row-start-1 @4xl:ml-0 @4xl:min-w-38">
         {(deciding || !unknown) && <MainAction {...{ item, taken, deciding, mayImport, busy, actions }} />}
       </div>
     </div>
