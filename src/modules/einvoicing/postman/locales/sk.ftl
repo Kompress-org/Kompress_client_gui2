@@ -31,6 +31,7 @@ postman-anyway = Aj tak zmeniť
 postman-choose = Je pripojených viac poštárov. Pred odosielaním alebo prijímaním vyberte jedného zo zoznamu.
 postman-connect-first = Ak chcete odosielať faktúry, pripojte digitálneho poštára.
 postman-go-live = Pripojiť na skutočné odosielanie
+postman-go-live-help = Tento účet iPoštár je už zapnutý na skutočné odosielanie. Pripojte ho ešte raz pod vlastným názvom. Použije sa uložený kľúč a skúšobné faktúry zostanú pri { $name }.
 postman-duplicate = Poštár s týmto názvom už existuje. Zvoľte iný názov.
 postman-disconnected = Nie je pripojený žiadny digitálny poštár.
 postman-connect = Pripojiť

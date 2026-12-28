@@ -31,6 +31,7 @@ postman-anyway = Switch anyway
 postman-choose = Several postmen are connected. Choose one below before sending or receiving.
 postman-connect-first = Connect a digital postman to send invoices.
 postman-go-live = Connect for real sending
+postman-go-live-help = This iPoštár account now sends for real. Connect it once more under its own name. The saved key is used, and your sandbox invoices stay with { $name }.
 postman-duplicate = A postman already has this name. Choose another name.
 postman-disconnected = No digital postman is connected.
 postman-connect = Connect

@@ -65,6 +65,14 @@ test("only missing Peppol IDs are requested and rename never asks for the key", 
   assert.doesNotMatch(key, /<select|0245:1234567890/);
 });
 
+test("an activated sandbox account is connected once more under a free name with its stored key", () => {
+  const sandbox = { ...saved, disabled: false, name: "iPoštár", participant_id: "0245:1234567890" };
+  const html = render({ saved: sandbox, channels: [sandbox], mode: Change.GoLive });
+  assert.match(html, /<input [^>]*value="iPoštár 2"/);
+  assert.ok(html.includes(translate("postman-go-live")) && html.includes(translate("einvoicing-credential-keep")));
+  assert.doesNotMatch(html, /<select|<button[^>]*\sdisabled=""/);
+});
+
 test("history filters appear only for several accounts and sandbox rows stay marked", () => {
   const { ChannelPicker, PostmanName } = loadSource("modules/einvoicing/ChannelPicker.tsx") as typeof import("../ChannelPicker");
   const history = { filter: "", onFilter() {} };
@@ -158,6 +166,12 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   account.may_read_account = false;
   const limited = await loadSetup("global", false);
   assert.ok(!panel("postman", limited).includes(translate("postman-threshold-label")));
+  account.activated = true;
+  const activated = panel("postman", await loadSetup("global", false));
+  for (const key of ["postman-go-live", "postman-switch"]) assert.ok(activated.includes(translate(key)), key);
+  assert.ok(activated.includes(translate("postman-go-live-help", { name: "ipostar-test" })));
+  assert.ok(!activated.includes(translate("postman-change-key")));
+  account.activated = false;
   const draft = channelForSave({ ...activeChannel, credentials: {}, name: "Renamed" }, "");
   const outcome = await saveChannel(draft, Change.Rename, channels, {
     current: () => true, put: einvoicingApi.einvoicingPutChannel,

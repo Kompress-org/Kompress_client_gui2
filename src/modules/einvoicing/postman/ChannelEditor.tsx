@@ -46,6 +46,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const participantId = useId();
   const connecting = mode === Change.Connect;
   const rename = mode === Change.Rename;
+  const live = mode === Change.GoLive;
   const connectLabel = activeChannels(channels).length ? "postman-switch" : "postman-connect";
   const [preset, setPreset] = useState<SetupPreset | undefined>(presets[0]);
   function suggested(provider?: Provider) {
@@ -58,7 +59,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
     return name;
   }
   const [draft, setDraft] = useState<Channel>(() => {
-    if (saved) return { ...saved, credentials: {} };
+    if (saved) return { ...saved, credentials: {}, name: live ? suggested(knownProvider(providers, saved)) : saved.name };
     const provider = providers[0];
     return selectProvider({ ...emptyChannel(profile), ...preset?.route, name: suggested(provider) }, provider);
   });
@@ -66,12 +67,12 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const native = draft.protocol === Protocol.Ipostar;
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
-  const duplicate = channels.some(item => (!saved || item.account?.id !== saved.account?.id)
+  const duplicate = channels.some(item => (!saved || live || item.account?.id !== saved.account?.id)
     && item.name.toLowerCase() === draft.name.trim().toLowerCase());
   const ready = !!draft.name.trim() && !duplicate && (rename || (
-    !!draft.mapping && !!draft.format && canTestChannel(saved ?? emptyChannel(profile), draft)
+    !!draft.mapping && !!draft.format && canTestChannel(saved ?? emptyChannel(profile), live ? { ...draft, name: saved!.name } : draft)
     && (native && !needsId || !!draft.participant_id.trim())
-    && (connecting || !!draft.credentials[native ? "api_key" : "client_secret"]?.trim())
+    && (connecting || live || !!draft.credentials[native ? "api_key" : "client_secret"]?.trim())
   ));
   const participant = <div className="grid min-w-0 gap-1">
     <div className="flex items-center gap-1">
@@ -103,7 +104,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
           <option value="">{tr("postman-custom-sapi")}</option>
         </select>
       </div>}
-      {(connecting || rename) && <label className="grid min-w-0 gap-1">{tr("einvoicing-channel-name")}
+      {(connecting || rename || live) && <label className="grid min-w-0 gap-1">{tr("einvoicing-channel-name")}
         <Input value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} />
         {duplicate && <span className="text-destructive-text">{tr("postman-duplicate")}</span>}
       </label>}
@@ -113,7 +114,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
         return <label key={name} className="grid min-w-0 gap-1">
           {tr(native ? "postman-api-key" : name === "client_id" ? "postman-client-id" : "postman-client-secret")}
           <Input type={name === "client_id" ? "text" : "password"} autoComplete="off" spellCheck={false}
-            placeholder={stored && name === "client_id" ? tr("einvoicing-credential-keep") : ""}
+            placeholder={live || (stored && name === "client_id") ? tr("einvoicing-credential-keep") : ""}
             value={draft.credentials[name] ?? ""} onChange={event =>
               setDraft({ ...draft, credentials: { ...draft.credentials, [name]: event.target.value } })} />
         </label>;
@@ -158,7 +159,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
           {advanced}
         </Advanced></div>}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="submit" disabled={!ready}>{tr(rename ? "postman-rename" : connecting ? connectLabel : "postman-change-key")}</Button>
+        <Button type="submit" disabled={!ready}>{tr(rename ? "postman-rename" : connecting ? connectLabel : live ? "postman-go-live" : "postman-change-key")}</Button>
         {cancel && <Button type="button" variant="outline" onClick={cancel}>{tr("einvoicing-channel-cancel")}</Button>}
         {status && <LoadingStatus label={status} />}
       </div>

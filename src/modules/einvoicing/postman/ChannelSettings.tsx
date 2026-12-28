@@ -15,7 +15,7 @@ import type { SetupPreset } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
-import { knownProvider, Protocol, ProviderCapability, type Account, type Channel, type ChannelTest, type Provider } from "./model";
+import { knownProvider, Protocol, ProviderCapability, ProviderEnvironment, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
 
 export type Setup = {
@@ -71,7 +71,15 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const test = report && channel && report.name === channel.name && report.test.participant_id === channel.participant_id
     && (!channel.account?.environment || channel.account.environment === report.test.environment)
     ? report.test : undefined;
-  const mode = channel ? editor : Change.Connect;
+  const activated = !!channel?.account?.activated;
+  const mode = channel ? editor ?? (activated ? Change.GoLive : undefined) : Change.Connect;
+
+  /** Whatever just failed may have shown the server that the sandbox account now sends for real. */
+  async function activatedMeanwhile() {
+    if (activated || channel?.account?.environment !== ProviderEnvironment.Sandbox) return false;
+    const { id } = channel.account;
+    return (await einvoicingApi.einvoicingChannels(profile)).some(item => item.account?.id === id && item.account.activated);
+  }
 
   async function run(label: string, work: () => Promise<void>) {
     if (running.current || !current()) return;
@@ -80,7 +88,13 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     setError("");
     setShowReport(false);
     try { await work(); }
-    catch (cause) { if (current()) setError(translateError(cause)); }
+    catch (cause) {
+      if (!current()) return;
+      setError(translateError(cause));
+      if (!await activatedMeanwhile().catch(() => false) || !current()) return;
+      // Offer the step in place of the error, but never close a form for another postman.
+      await saved().then(() => { if (editor !== Change.Connect) edit(); }, () => {});
+    }
     finally {
       running.current = false;
       if (current()) setStatus("");
@@ -97,7 +111,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   }
 
   useEffect(() => {
-    if (admin && channel?.protocol === Protocol.Ipostar && !test) void probe(channel, false);
+    if (admin && channel?.protocol === Protocol.Ipostar && !activated && !test) void probe(channel, false);
   }, [admin, channel]);
 
   function edit(next?: Change) {
@@ -134,7 +148,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
 
   const form = admin && mode && <ChannelEditor {...setup} key={mode} mode={mode}
     saved={mode === Change.Connect ? undefined : channel} needsId={needsId} advanced={advanced}
-    status={status} submit={submit} cancel={channel ? () => edit() : undefined} />;
+    status={status} submit={submit} cancel={channel && editor ? () => edit() : undefined} />;
 
   return <section className="grid min-w-0 grid-cols-1 gap-3 text-sm [overflow-wrap:anywhere]">
     {activeChannels(channels).length > 1 && <FeedbackAlert tone="warning">{tr("postman-choose")}</FeedbackAlert>}
@@ -154,7 +168,10 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         </div>}
       </>}
       {!channel && !admin && <p>{tr("postman-disconnected")}</p>}
+      {channel && mode === Change.GoLive && <FeedbackAlert tone="warning">{tr("postman-go-live-help", { name: channel.name })}</FeedbackAlert>}
       {form}
+      {admin && mode === Change.GoLive && <Button size="sm" variant="outline" className="justify-self-start" disabled={!!status}
+        onClick={() => edit(Change.Connect)}>{tr("postman-switch")}</Button>}
       {!form && status && <LoadingStatus label={status} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {test && (showReport || !test.inbox_readable) && <FeedbackAlert tone={test.inbox_readable ? "success" : "warning"}>
@@ -177,7 +194,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
                 <span>{tr("postman-counts", { sent: totals.sent, received: totals.received })}</span>}
             </div>
             <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
-            {admin && canTestChannel(item) && <Button size="sm" variant="outline" disabled={!!status}
+            {admin && canTestChannel(item) && !item.account?.activated && <Button size="sm" variant="outline" disabled={!!status}
               onClick={() => submit(item, Change.UseAgain)}>{tr("postman-reuse")}</Button>}
           </div>;
         })}

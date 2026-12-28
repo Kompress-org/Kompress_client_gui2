@@ -21,7 +21,7 @@ export function canExchange(channel: Channel) {
   return !channel.disabled && canTestChannel(channel);
 }
 
-export const Change = { Connect: 1, UseAgain: 2, Rename: 3, ChangeKey: 4 } as const;
+export const Change = { Connect: 1, UseAgain: 2, Rename: 3, ChangeKey: 4, GoLive: 5 } as const;
 export type Change = typeof Change[keyof typeof Change];
 export const Waiting = { Fetch: 1, SwitchAnyway: 2 } as const;
 export type Waiting = typeof Waiting[keyof typeof Waiting];

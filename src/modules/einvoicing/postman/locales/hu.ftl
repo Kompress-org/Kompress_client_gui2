@@ -31,6 +31,7 @@ postman-anyway = Váltás így is
 postman-choose = Több postás csatlakozik. Küldés vagy fogadás előtt válasszon egyet a listából.
 postman-connect-first = A számlák küldéséhez csatlakoztasson egy digitális postást.
 postman-go-live = Csatlakoztatás valódi küldéshez
+postman-go-live-help = Ez az iPoštár fiók már élesben küld. Csatlakoztassa még egyszer saját néven. A program a mentett kulcsot használja, a tesztszámlák pedig { $name } néven maradnak meg.
 postman-duplicate = Már van ilyen nevű postás. Válasszon másik nevet.
 postman-disconnected = Nincs csatlakoztatott digitális postás.
 postman-connect = Csatlakozás
