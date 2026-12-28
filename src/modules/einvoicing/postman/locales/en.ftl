@@ -78,7 +78,9 @@ postman-review-rejected = Rejected at iPoštár
 postman-more = More invoices are waiting. Select Refresh again.
 postman-attach = Attach file
 postman-attachment-name = Choose a file with a valid name.
-postman-attachment-size = Choose a nonempty file of at most { $limit } MiB.
+postman-attachment-type = Choose a PDF, PNG, JPEG, CSV, XLSX or ODS file.
+postman-attachment-description = Description (optional)
+postman-attachment-size = Choose a file that is not empty. The finished invoice with all its files can have at most { $limit } MB.
 postman-attachment-added = Attached { $name }. Check the document again before sending.
 
 postman-money = { $amount } { $currency }
@@ -239,6 +241,8 @@ postman-refresh-answers = Refresh answers
 
 postman-several = Several records match. Check the details.
 postman-invoice-details = Invoice details and actions
+postman-files = Files in the invoice
+postman-file-unreadable = This file is damaged and cannot be opened.
 postman-inbox-id = Inbox #{ $id }
 postman-provider-id = Postman reference { $id }
 postman-sender-id = Sender { $id }

@@ -78,7 +78,9 @@ postman-review-rejected = Elutasítva az iPoštár szolgáltatásban
 postman-more = További számlák várnak. Válassza újra a Frissítés lehetőséget.
 postman-attach = Fájl csatolása
 postman-attachment-name = Válasszon érvényes nevű fájlt.
-postman-attachment-size = Válasszon egy nem üres, legfeljebb { $limit } MiB méretű fájlt.
+postman-attachment-type = Válasszon PDF, PNG, JPEG, CSV, XLSX vagy ODS fájlt.
+postman-attachment-description = Leírás (nem kötelező)
+postman-attachment-size = Válasszon nem üres fájlt. A kész számla az összes fájllal együtt legfeljebb { $limit } MB lehet.
 postman-attachment-added = A(z) { $name } fájl csatolva. Küldés előtt ellenőrizze újra a dokumentumot.
 
 postman-money = { $amount } { $currency }
@@ -235,6 +237,8 @@ postman-refresh-answers = Válaszok frissítése
 
 postman-several = Több rekord is megfelel. Ellenőrizze a részleteket.
 postman-invoice-details = Számla részletei és műveletei
+postman-files = A számlában lévő fájlok
+postman-file-unreadable = A fájl sérült, nem nyitható meg.
 postman-inbox-id = Beérkezett tétel azonosítója · { $id }
 postman-provider-id = A digitális postás hivatkozása · { $id }
 postman-sender-id = Feladó · { $id }

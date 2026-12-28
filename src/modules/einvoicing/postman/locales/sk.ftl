@@ -78,7 +78,9 @@ postman-review-rejected = Odmietnutá v službe iPoštár
 postman-more = Čakajú ďalšie faktúry. Znova vyberte Obnoviť.
 postman-attach = Priložiť súbor
 postman-attachment-name = Vyberte súbor s platným názvom.
-postman-attachment-size = Vyberte neprázdny súbor s veľkosťou najviac { $limit } MiB.
+postman-attachment-type = Vyberte súbor PDF, PNG, JPEG, CSV, XLSX alebo ODS.
+postman-attachment-description = Popis (nepovinný)
+postman-attachment-size = Vyberte súbor, ktorý nie je prázdny. Hotová faktúra so všetkými súbormi môže mať najviac { $limit } MB.
 postman-attachment-added = Súbor { $name } bol priložený. Pred odoslaním doklad znova skontrolujte.
 
 postman-money = { $amount } { $currency }
@@ -241,6 +243,8 @@ postman-refresh-answers = Obnoviť odpovede
 
 postman-several = Zodpovedá viacero záznamov. Skontrolujte podrobnosti.
 postman-invoice-details = Podrobnosti a možnosti faktúry
+postman-files = Súbory vo faktúre
+postman-file-unreadable = Súbor je poškodený a nedá sa otvoriť.
 postman-inbox-id = Záznam v schránke č. { $id }
 postman-provider-id = Odkaz digitálneho poštára · { $id }
 postman-sender-id = Odosielateľ · { $id }

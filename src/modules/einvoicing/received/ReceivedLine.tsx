@@ -10,6 +10,7 @@ import { InvoicePdf } from "../postman/InvoicePdf";
 import { OriginalDocument } from "../postman/OriginalDocument";
 import { DownloadHistory } from "../postman/DownloadHistory";
 import { DocumentSource, OriginalFile, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
+import { ReceivedFiles } from "./ReceivedFiles";
 import { AnswerDialog } from "../answers/AnswerDialog";
 import type { Answers } from "../answers/model";
 import { ProviderCapability } from "../postman/model";
@@ -70,6 +71,7 @@ export function ReceivedDetails({ profile, item, channel, children }: {
       {item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
         <DownloadHistory profile={profile} item={item} />}
     </div>
+    <ReceivedFiles profile={profile} item={item} />
     <Advanced>
       <div className="flex flex-wrap items-center gap-2">
         <OriginalDocument source={OriginalFile.Inbox} profile={profile} item={item} />

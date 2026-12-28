@@ -431,6 +431,7 @@ pub fn run() {
             commands::einvoicing::postman::einvoicing_get_delivery_evidence,
             commands::einvoicing::postman::einvoicing_pdf,
             commands::einvoicing::postman::einvoicing_download_history,
+            commands::einvoicing::postman::einvoicing_open_file,
             commands::einvoicing::postman::einvoicing_lookup,
             commands::einvoicing::postman::einvoicing_set_threshold,
             commands::einvoicing::postman::einvoicing_sandbox_invoice,
