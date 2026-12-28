@@ -17,7 +17,7 @@ export type InvoiceTemplateSummary = {
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
   existingTables?: TextTemplateAttachment;
-  // Fields and lists of an attached template whose column was removed.
+  // Fields and lists whose column was removed.
   lostFields?: string[];
 };
 

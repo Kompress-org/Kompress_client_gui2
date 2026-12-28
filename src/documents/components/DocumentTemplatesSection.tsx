@@ -502,6 +502,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
             </div>
             {enabledTemplates.map((template) => template.lostFields && <FeedbackAlert key={template.templateName} tone="warning">
               {tr("text-template-lost-column", { name: template.templateName, fields: template.lostFields.join(", ").replaceAll("[]", "") })}
+              {template.existingTables && <>{" "}{tr("text-template-attach-again")}</>}
             </FeedbackAlert>)}
             <div className="flex flex-wrap gap-2">
               <Select
