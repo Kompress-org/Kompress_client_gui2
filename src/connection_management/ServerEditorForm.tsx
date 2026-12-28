@@ -455,9 +455,14 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
           {uiMessage("conn-ssh-trust-host-key")}
         </Button>
       )}
-      <Button type="submit" disabled={disabled || !canSubmit}>
-        {testing && <Loader2 className="animate-spin" aria-hidden />}
-        {testing ? uiMessage("conn-connecting-action") : primaryLabel}
+      <Button type="submit" disabled={disabled || !canSubmit} aria-busy={testing}>
+        <span className="inline-grid place-items-center">
+          <span className={cn("col-start-1 row-start-1", testing && "invisible")}>{primaryLabel}</span>
+          {!authenticatedActive && <span className={cn("col-start-1 row-start-1 inline-flex items-center gap-2", !testing && "invisible")}>
+            <Loader2 className={testing ? "animate-spin" : undefined} aria-hidden />
+            {uiMessage("conn-connecting-action")}
+          </span>}
+        </span>
       </Button>
     </div>
   </form>;
