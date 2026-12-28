@@ -61,7 +61,7 @@ export function ReceivedLine({ profile, item, taken, reviewing, view, today, sel
       {item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}
     </span>
     <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @4xl:contents">
-      <div className="flex flex-wrap items-baseline gap-x-3 tabular-nums @4xl:col-start-3 @4xl:row-start-1 @4xl:grid">
+      <div className="flex basis-full flex-wrap items-baseline gap-x-3 tabular-nums @md:basis-auto @4xl:col-start-3 @4xl:row-start-1 @4xl:grid">
         <time dateTime={item.received_at} className="whitespace-nowrap">{formatLocalDateTime(item.received_at, "date")}</time>
         {item.due_date && <time dateTime={item.due_date} className={cn("whitespace-nowrap text-xs", overdue ? "font-medium text-destructive-text" : "text-muted-foreground")}>
           {tr(overdue ? "received-overdue" : "received-due", { date: formatTemporal(item.due_date) })}
