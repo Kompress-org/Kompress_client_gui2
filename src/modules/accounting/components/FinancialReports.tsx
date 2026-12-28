@@ -220,7 +220,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
       <div className="ml-auto flex flex-wrap gap-2">
         {screen !== "current" && <Button variant="outline" disabled={saving} onClick={() => showScreen("current")}><ArrowLeft aria-hidden className="size-4" />{t("financial-current")}</Button>}
         {screen !== "history" && <Button variant="outline" disabled={saving} onClick={() => showScreen("history")}><History aria-hidden className="size-4" />{t("financial-history")}</Button>}
-        <RefreshButton label={t("common-refresh")} loading={previewLoading || !!operation || (screen === "history" && historyBusy)} disabled={!available || (screen === "current" && !valid)} onRefresh={refresh} />
+        <RefreshButton loading={previewLoading || !!operation || (screen === "history" && historyBusy)} disabled={!available || (screen === "current" && !valid)} onRefresh={refresh} />
       </div>
     </div>
 
@@ -267,7 +267,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
     {(previewError || actionError) && <ErrorAlert>
       <p className="font-medium">{t(previewError ? "financial-calculation-failed" : saving || screen === "current" ? "financial-save-failed" : "financial-open-failed")}</p>
       <p>{previewError || actionError}</p>
-      {(previewError || screen === "saved") && <RefreshButton label={t("common-retry")} loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
+      {(previewError || screen === "saved") && <RefreshButton loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
       <Disclosure className="mt-2"><DisclosureTrigger className="cursor-pointer">{t("financial-help")}<Hint id="financial-class-help" /></DisclosureTrigger><DisclosureContent><div className="mt-2 space-y-2">
         <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
       </div></DisclosureContent></Disclosure>
@@ -307,7 +307,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
 
     {screen === "history" && available && <Card>
       <CardContent className="space-y-3">
-        {historyError && <ErrorAlert>{historyError}<RefreshButton label={t("common-retry")} loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
+        {historyError && <ErrorAlert>{historyError}<RefreshButton loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
         {history.length > 0 && <Table><TableHeader><TableRow><TableHead>{t("financial-period")}</TableHead><TableHead>{t("financial-created")}</TableHead><TableHead>{t("financial-author")}</TableHead><TableHead><span className="sr-only">{t("financial-open-saved")}</span></TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}>
           <TableCell>{formatTemporal(item.period_start)} – {formatTemporal(item.period_end)}</TableCell><TableCell>{formatTemporal(item.created_at)}</TableCell><TableCell className="max-w-40 truncate" title={item.created_by_user_id}>{item.created_by_user_id}</TableCell><TableCell><Button variant="outline" size="sm" disabled={!!operation || historyBusy} onClick={() => void openSaved(item.id)}>{t("financial-open-saved")} #{item.id}</Button></TableCell>
         </TableRow>)}</TableBody></Table>}

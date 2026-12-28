@@ -118,7 +118,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter, ope
       <h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
       {current && <PostmanName name={current.name} channel={current} />}
       <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
-      <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={busy} onRefresh={() => refresh("0", canImport)} />
+      <RefreshButton className="ml-auto" loading={busy} onRefresh={() => refresh("0", canImport)} />
     </div>
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman} />}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}

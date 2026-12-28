@@ -8,6 +8,7 @@ import { displayRecordCell } from "../lib/displayRecordCell";
 import { modeLabel } from "../components/LedgerChanges";
 import type { RecordCell, RecordFieldKind } from "../lib/recordCell";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { RecordPoint } from "./timelineFields";
@@ -271,7 +272,7 @@ export function RestoreVersion({ profile, point, disabled, onRestored }: {
           </div>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
-            {error && <Button type="button" disabled={busy || disabled} onClick={() => review(includeOwned)}>{tr("common-refresh")}</Button>}
+            {error && <RefreshButton disabled={busy || disabled} onRefresh={() => review(includeOwned)} />}
             {questions.some(item => item.selected) &&
               <Button type="button" variant="outline" disabled={busy} onClick={() => review(includeOwned)}>{tr("common-back")}</Button>}
             {branches && (unresolved || pending) && (

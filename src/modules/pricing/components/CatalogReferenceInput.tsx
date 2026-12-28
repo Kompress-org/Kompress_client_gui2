@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
 import type { CatalogChoice } from "@/modules/pricing/lib/catalogReferences";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
@@ -38,7 +39,7 @@ export function CatalogReferenceInput({ value, choices, onChange, label, loading
         </CommandList>
       </Command>
       {error && <p role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
-      <Button type="button" variant="ghost" className="[@media(pointer:coarse)]:min-h-11 max-md:w-full" disabled={loading} onClick={onRefresh}>{tr("msg-refresh")}</Button>
+      <RefreshButton loading={loading} disabled={loading} onRefresh={onRefresh} />
     </PopoverContent>
   </Popover>;
 }

@@ -83,7 +83,7 @@ export default function PricingPage() {
   return <PageLayout>
     <PageHeaderRow>
       <PageHeader title={tr("nav-pricing")} hint="pricing-description" />
-      <RefreshButton label={tr("msg-refresh")} loading={loading} disabled={!profile || blocked} onRefresh={load} />
+      <RefreshButton loading={loading} disabled={!profile || blocked} onRefresh={load} />
     </PageHeaderRow>
     {!profile && <Alert><AlertDescription>{tr("modules-choose-profile")}</AlertDescription></Alert>}
     {profile && <ModuleNotice state={modules} module={PRICING_MODULE} />}

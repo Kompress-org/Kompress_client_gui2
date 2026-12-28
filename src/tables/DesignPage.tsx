@@ -3524,7 +3524,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3">
-          <RefreshButton label={tr("gui-reload")} loading={historyLoading} disabled={!profile} onRefresh={loadHistory} />
+          <RefreshButton loading={historyLoading} disabled={!profile} onRefresh={loadHistory} />
           {history.length === 0 ? (
             <p className={uiText.help}>{tr("gui-no-renames-recorded")}</p>
           ) : (

@@ -2,6 +2,7 @@ import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge } from "@/shared/ui/badge";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -53,12 +54,12 @@ export function DevicesPanel() {
   }
   const statusLabel = (session: DeviceSession) => ({ signed_out: uiMessage("ui-message-80c6e7caffee"), expired: uiMessage("security-expired"), active: uiMessage("server-active") })[deviceSessionStatus(session)];
   const deviceLabel = (session: DeviceSession) => session.current ? uiMessage("security-device-current", { name: session.device_label }) : session.device_label;
-  return <Card>
+  return <Card role="group" aria-label={uiMessage("ui-message-d223f894cb67")}>
     <CardHeader className="max-sm:px-4"><CardTitle className="flex items-center gap-1.5">{uiMessage("ui-message-d223f894cb67")}<Hint id="ui-message-e8515e877987" /></CardTitle></CardHeader>
     <CardContent className="space-y-4 max-sm:px-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap gap-2 max-sm:flex-col max-sm:[&>button]:min-h-10">
-        <Button variant="outline" disabled={busy} onClick={() => void run(async () => setSessions(await api.sessions()))}>{uiMessage("ui-message-67f9239ead4a")}</Button>
+        <RefreshButton disabled={busy} onRefresh={() => run(async () => setSessions(await api.sessions()))} />
         <Button variant="outline" disabled={busy || !sessions?.some((session) => !session.current && deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "others" }); }}>{uiMessage("ui-message-e6a6e8627612")}</Button>
         <Button variant="destructive" disabled={busy || !sessions?.some((session) => deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>{uiMessage("ui-message-931629414a62")}</Button>
       </div>

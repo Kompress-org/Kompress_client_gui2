@@ -93,7 +93,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     </PageHeaderRow>
     <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
     {error && <ErrorAlert>{error}
-      <RefreshButton label={tr("common-refresh")} loading={modules.loading} onRefresh={modules.refresh} />
+      <RefreshButton loading={modules.loading} onRefresh={modules.refresh} />
     </ErrorAlert>}
     {!setup && !error && !modules.loading && <LoadingStatus label={tr("common-loading")} />}
     {setup && !modules.loading && <InvoiceTabs scope={scope} tab={tab} onSwitch={setTab} enabled={enabled}

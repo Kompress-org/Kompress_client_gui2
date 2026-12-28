@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, type SearchHit } from "@/records/api";
 import type { KeptEdits } from "@/records/buffers";
@@ -7,6 +7,7 @@ import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { Badge } from "@/shared/ui/badge";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -135,7 +136,7 @@ export function RecordRowRail({
 
   return (
     <aside className="record-row-rail flex min-h-0 flex-col border-r bg-card" aria-label={tr("record-rail-heading")}>
-      <div className="flex shrink-0 items-center gap-1.5 border-b px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
         <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {tr("record-rail-heading")}
         </span>
@@ -144,18 +145,7 @@ export function RecordRowRail({
             {totalHits}
           </Badge>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="ml-auto size-6"
-          disabled={loading}
-          aria-label={tr("common-refresh")}
-          title={tr("common-refresh")}
-          onClick={() => void fetchRows(false)}
-        >
-          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-        </Button>
+        <RefreshButton className="ml-auto" loading={loading} disabled={loading} onRefresh={() => fetchRows(false)} />
       </div>
       <div className="shrink-0 border-b px-2.5 py-2">
         <div className="relative flex items-center">

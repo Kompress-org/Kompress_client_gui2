@@ -14,6 +14,7 @@ import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { shopConnectionConfirmation } from "./connectionConfirmation";
@@ -109,7 +110,7 @@ function EshopScope({ profile }: { profile: string }) {
       {workspace.credential_configured && <>
         <div className="flex flex-wrap gap-3">
           <div className="flex items-center gap-1.5"><Button disabled={busy} onClick={() => void run(synchronize)}>{tr("eshop-sync")}</Button><Hint id="eshop-offline-help" /></div>
-          <Button variant="outline" disabled={busy} onClick={() => void load()}>{tr("msg-refresh")}</Button>
+          <RefreshButton disabled={busy} onRefresh={load} />
           <a className="underline self-center" href={workspace.endpoint} target="_blank" rel="noreferrer">{tr("eshop-open")}</a>
           {manage && workspace.bindings.length < workspace.resources.length && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
             accept(await eshopApi.eshopCreateTables(profile));

@@ -3,6 +3,7 @@ import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent } from "@/shared/ui/card";
@@ -153,7 +154,7 @@ function ConnectionSettings({ embedded, authenticated }: { embedded: boolean; au
     </div>
     {!registry && loading && !settingsError && <p role="status">{uiMessage("ui-message-c576e81d9285")}</p>}
     {!registry && settingsError && <div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={disabled} onClick={() => void run(reload)}>{uiMessage("msg-retry")}</Button>
+      <RefreshButton loading={loading} disabled={disabled} onRefresh={() => run(reload)} />
       {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
     </div>}
 

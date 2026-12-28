@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
+import { cn } from "@/shared/utils/utils";
 
 type RefreshButtonProps = {
-  label: string;
-  loading: boolean;
+  loading?: boolean;
   disabled?: boolean;
+  blocked?: { reason: string; explain: () => void };
+  title?: string;
   className?: string;
   type?: "button" | "submit";
   form?: string;
@@ -36,7 +39,8 @@ export function RefreshIcon({ busy }: { busy: boolean }) {
   );
 }
 
-export function RefreshButton({ label, loading, disabled = false, className, type = "button", form, onRefresh }: RefreshButtonProps) {
+export function RefreshButton({ loading = false, disabled = false, blocked, title, className, type = "button", form, onRefresh }: RefreshButtonProps) {
+  const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const busy = loading || pending;
 
@@ -47,11 +51,14 @@ export function RefreshButton({ label, loading, disabled = false, className, typ
       variant="outline"
       aria-busy={busy}
       disabled={disabled}
-      aria-disabled={disabled || busy}
-      className={className}
+      aria-disabled={disabled || busy || !!blocked}
+      title={blocked?.reason ?? title}
+      className={cn("w-fit", className, blocked && "cursor-not-allowed opacity-50")}
       onClick={async (event) => {
         if (type === "submit") event.preventDefault();
-        if (disabled || busy) return;
+        if (disabled) return;
+        if (blocked) { blocked.explain(); return; }
+        if (busy) return;
         setPending(true);
         try {
           await onRefresh();
@@ -61,7 +68,7 @@ export function RefreshButton({ label, loading, disabled = false, className, typ
       }}
     >
       <RefreshIcon busy={busy} />
-      {label}
+      {t("common-refresh")}
     </Button>
   );
 }

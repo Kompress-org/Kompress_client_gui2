@@ -9,6 +9,7 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
@@ -132,12 +133,12 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
           <Button variant="outline" disabled={busy || !dirty} onClick={() => { setDraft(saved); setError(""); }}>{tr("common-discard")}</Button>
         </div>}
       </>}
-      <Button variant="outline" disabled={busy} onClick={async () => {
+      <RefreshButton disabled={busy} onRefresh={async () => {
         if (!await confirmDiscardUnsavedChanges()) return;
         setBusy(true); setError(""); setSuccess(false);
         try { await load(); } catch (cause) { if (mounted.current) setError(translateError(cause)); }
         finally { if (mounted.current) setBusy(false); }
-      }}>{tr("transfer-policy-reload")}</Button>
+      }} />
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {success && <FeedbackAlert tone="success">{tr("transfer-policy-saved")}</FeedbackAlert>}
     </CardContent>

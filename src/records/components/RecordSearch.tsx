@@ -9,6 +9,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "
 import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
@@ -594,9 +595,8 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
           {tableMessage && (
             <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">
               {tableMessage}
-              <Button type="button" variant="outline" size="sm" disabled={tableLoading || !catalog} onClick={() => { setTableError(""); void loadCatalog(true); }}>
-                {tr("record-search-retry-tables")}
-              </Button>
+              <RefreshButton loading={tableLoading} disabled={tableLoading || !catalog}
+                onRefresh={() => { setTableError(""); return loadCatalog(true); }} />
             </p>
           )}
           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
@@ -821,9 +821,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
           {catalogError && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-destructive-text" role="alert">
               {catalogError}
-              <Button type="button" variant="outline" size="sm" onClick={() => void loadCatalog(true)}>
-                {tr("record-search-retry-tables")}
-              </Button>
+              <RefreshButton loading={catalogLoading} onRefresh={() => loadCatalog(true)} />
             </p>
           )}
           {navigationNumber && (

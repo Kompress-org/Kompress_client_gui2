@@ -11,6 +11,7 @@ import type { FormStateShape } from "@/records/lib/state";
 import { linkScope } from "@/records/linkScope/linkScope";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -69,6 +70,7 @@ export type RecordModalsProps = {
   onNoticesOpenChange: (open: boolean) => void;
   barError: string;
   pricingNotice: string;
+  pricingLoading: boolean;
   onRefreshPricing: () => void;
   fxHelp: string | null;
   onCopiedFields?: () => void;
@@ -102,6 +104,7 @@ export function RecordModals({
   onNoticesOpenChange,
   barError,
   pricingNotice,
+  pricingLoading,
   onRefreshPricing,
   fxHelp,
   onCopiedFields,
@@ -133,7 +136,7 @@ export function RecordModals({
             {pricingNotice && (
               <ErrorAlert>
                 {pricingNotice}
-                <Button type="button" variant="link" onClick={onRefreshPricing}>{tr("msg-refresh")}</Button>
+                <RefreshButton loading={pricingLoading} onRefresh={onRefreshPricing} />
               </ErrorAlert>
             )}
             {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}

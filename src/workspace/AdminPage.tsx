@@ -790,7 +790,7 @@ export default function AdminPage() {
               {tr("profile-create")}
             </Button>
           )}
-          <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={refresh} />
+          <RefreshButton loading={refreshing} onRefresh={refresh} />
         </div>
       )}
 

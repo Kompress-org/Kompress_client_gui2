@@ -229,9 +229,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id, report: current.summary.id })}>{t("reports-edit-report")}</Button>
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
         {!reportId && !tool && <Button variant="outline" disabled={!profile || working} onClick={() => changeSection("import")}>{t("reports-nav-import")}</Button>}
-        {!reportId && !tool && <RefreshButton label={t("reports-refresh")} loading={libraryLoading || working} disabled={!profile} onRefresh={() => setLibraryRefresh((value) => value + 1)} />}
+        {!reportId && !tool && <RefreshButton loading={libraryLoading || working} disabled={!profile} onRefresh={() => setLibraryRefresh((value) => value + 1)} />}
         {reportId && !tool && <div ref={setReportRefreshContainer}>
-          {!current && <RefreshButton label={t("reports-refresh")} loading={loading || working} disabled={!profile} onRefresh={refreshReport} />}
+          {!current && <RefreshButton loading={loading || working} disabled={!profile} onRefresh={refreshReport} />}
         </div>}
       </div>
     </PageHeaderRow>

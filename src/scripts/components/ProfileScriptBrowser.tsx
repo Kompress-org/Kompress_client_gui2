@@ -114,7 +114,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Badge variant="secondary">{count} {tr("msg-script-s")}</Badge>
           {profile && <Hint id="logic-profile-overview" args={{ profile }} />}
         </CardTitle>
-        <RefreshButton label={tr("common-refresh")} loading={!!loading} disabled={!profile || !session} onRefresh={() => load(true)} />
+        <RefreshButton loading={!!loading} disabled={!profile || !session} onRefresh={() => load(true)} />
       </div>
       {!profile && <CardDescription>{tr("logic-choose-profile")}</CardDescription>}
     </CardHeader>

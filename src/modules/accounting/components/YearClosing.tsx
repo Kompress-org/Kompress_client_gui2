@@ -12,6 +12,7 @@ import { accountId } from "@/modules/accounting/lib/carryForwardRecords";
 import type { Money } from "@/shared/utils/money";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { AccountNumber } from "./AccountNumber";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -103,10 +104,12 @@ export function YearClosing({ profile, period, revision, mode, canEdit, onJourna
   </tr>)}</tbody></table></div>;
   if (!eligible) return <FeedbackAlert tone="info">{t("year-closing-select-year")}</FeedbackAlert>;
   return <div className="space-y-4" data-dirty={yearClosingDirty(draft) || undefined}>
-    <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">{t("year-closing-title")}</h2><Button variant="outline" disabled={busy} onClick={() => void run()}>{t("msg-refresh")}</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold">{t("year-closing-title")}</h2>
+      <RefreshButton loading={busy} disabled={busy} onRefresh={() => run()} />
+    </div>
     {error && <FeedbackAlert tone="warning">{error}</FeedbackAlert>}
     {busy && <p role="status">{t("accounting-loading")}</p>}
-    {!data && !busy && <Button variant="outline" onClick={() => void run()}>{t("msg-refresh")}</Button>}
     {data && <>
       {frozen && <Badge variant="outline">{t("accounting-final")}</Badge>}
       <Disclosure open={settingsOpen ?? !data.settings} onOpenChange={setSettingsOpen} className="rounded-lg border p-3">

@@ -197,10 +197,10 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
             <PendingLabel pending={saving} label={tr("modules-save")} pendingLabel={tr("msg-working")} />
           </Button>
           <Hint id="modules-save-hint" />
-          <RefreshButton label={tr("msg-refresh")} loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
+          <RefreshButton loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
         </div>
       </>}
-      {!configuration && modules.error && <RefreshButton label={tr("msg-refresh")} loading={modules.loading} onRefresh={modules.refresh} />}
+      {!configuration && modules.error && <RefreshButton loading={modules.loading} onRefresh={modules.refresh} />}
       <div className="min-h-14" aria-live="polite">
         {modules.loading && <p className={uiText.help}>{tr("msg-loading")}</p>}
         {(error || modules.error) && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error || modules.error}</ErrorAlert>}
