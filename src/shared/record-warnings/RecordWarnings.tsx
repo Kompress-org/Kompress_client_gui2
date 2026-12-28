@@ -52,6 +52,9 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
             {icon}<span className={urgent ? "font-semibold" : undefined}>{tr("postman-message")}</span> · <bdi>{advisory(notice, true)}</bdi>
           </p>;
         }
+        if (!notice.message) return <p key={"notice-" + index} className={className}>
+          {icon}<span className={urgent ? "font-semibold" : undefined}>{advisory(notice)}</span>
+        </p>;
         return <details key={"notice-" + index} open={!compact} className={className}>
           <summary className={urgent ? "cursor-pointer font-semibold" : "cursor-pointer"}>
             {icon}{advisory(notice)}

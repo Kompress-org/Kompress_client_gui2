@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, useTranslation } from "@/i18n";
@@ -73,7 +73,7 @@ function InvoiceImport({ profile, target, asked, choice, back }: { profile: stri
   const [own, setOwn] = useState({ year: asked, selected });
   const year = own.selected === selected && own.year || selected;
   const openYear = (year: string) => setOwn({ year, selected });
-  const { item, error, busy, retry, importAgain } = useReceived(profile, target);
+  const { item, error, failed, busy, retry, importAgain } = useReceived(profile, target);
   const { error: reviewError, retry: readReviews, ...setup } = useReviews(year, item?.record_id);
   const state = readiness({ item, year: !!year && year !== profile, ...setup });
   // Without the original there is nothing to show beside the reason.
@@ -88,7 +88,7 @@ function InvoiceImport({ profile, target, asked, choice, back }: { profile: stri
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         {year !== selected && <FeedbackAlert>{tr("received-import-other-year", { year, selected })}</FeedbackAlert>}
         {state.kind === "ready" ? <IntoTables key={year} year={year} openYear={openYear} item={item!} reviews={state.reviews} choice={choice} back={back} />
-          : state.kind !== "loading" ? <NotReady obstacle={state} item={item ?? null} year={year} mayImport={mayImport} busy={busy}
+          : state.kind !== "loading" ? <NotReady obstacle={state} item={item ?? null} year={year} mayImport={mayImport} busy={busy} failed={failed}
             importAgain={importAgain} openYear={openYear} back={back} />
           : reviewError ? <ErrorAlert>{reviewError}<RefreshButton onRefresh={readReviews} /></ErrorAlert>
           : !error && <LoadingStatus label={tr("common-loading")} />}
@@ -118,17 +118,20 @@ function IntoTables({ year, openYear, item, reviews, choice, back }: { year: str
   const next = useNext(item, done);
 
   return <>
-    <div className="grid gap-1">
+    {!done && <div className="grid gap-1">
       <h2 className="text-lg font-semibold">{tr("received-import-into", { year })}</h2>
-      {!done && <p className="text-sm text-muted-foreground">{tr("received-import-help")}</p>}
-    </div>
-    {reviews.length > 1 && <Select value={connection.name} onValueChange={async name => {
-      if (await confirmDiscardUnsavedChanges()) choice.choose(name);
-    }}>
-      <SelectTrigger aria-label={tr("received-import-way")} className="min-w-0 max-w-full"><SelectValue /></SelectTrigger>
-      <SelectContent>{reviews.map(({ connection: { name } }) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
-    </Select>}
-    {done && <Written year={year} receipt={receipt} records={state.kind === "done" ? state.records : []} next={next} back={back}
+      <p className="text-sm text-muted-foreground">{tr("received-import-help")}</p>
+    </div>}
+    {reviews.length > 1 && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      {tr("received-import-way")}
+      <Select value={connection.name} onValueChange={async name => {
+        if (await confirmDiscardUnsavedChanges()) choice.choose(name);
+      }}>
+        <SelectTrigger aria-label={tr("received-import-way")} className="min-w-0 max-w-full"><SelectValue /></SelectTrigger>
+        <SelectContent>{reviews.map(({ connection: { name } }) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>}
+    {done && <Written year={year} groups={connection.groups} receipt={receipt} records={state.kind === "done" ? state.records : []} next={next} back={back}
       openNext={next => navigate(importRoute(next), { replace: true })} />}
     {!receipt && <ReviewDocument key={connection.name} profile={year} connection={connection} source={Number(item.record_id)} openYear={openYear}
       onAllowed={receipt => {
@@ -136,7 +139,8 @@ function IntoTables({ year, openYear, item, reviews, choice, back }: { year: str
         choice.choose(connection.name);
         setWritten({ connection: connection.name, receipt });
       }}
-      notice={!done && waitsForApproval(item) && <FeedbackAlert tone="warning">{tr("received-import-not-approved")}</FeedbackAlert>}
+      notice={!done && waitsForApproval(item) && <p className="flex items-start gap-2 text-sm font-medium text-warning-text">
+        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{tr("received-import-not-approved")}</p>}
       confirmAllow={warnings => isRejected({ ...item, warnings: [...item.warnings, ...warnings] }) ? {
         title: tr("received-import-confirm-rejected"), description: tr("received-import-confirm-rejected-help"),
         confirmLabel: tr("connect-review-allow"), tone: "warning",

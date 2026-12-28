@@ -13,7 +13,7 @@ import { useReview, type DocumentProps } from "./useReview";
 import { rowLabel } from "./values";
 import { OpenYearButton, YearNote } from "./YearNote";
 
-/** Without `back` the page around it names the document and leads away. `notice` stands right above Allow. */
+/** Without `back` the page around it names the document, explains its warnings and leads away. `notice` stands right above Allow. */
 export function ReviewDocument(props: DocumentProps & { back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const { profile, source, connection, back, next, notice } = props;
@@ -62,7 +62,7 @@ export function ReviewDocument(props: DocumentProps & { back?: () => void; next?
     <div className="sticky bottom-0 z-20 mt-auto grid min-w-0 gap-2 border-t bg-background py-3 text-foreground">
       {notice}
       {review && review.warnings.length > 0 && <RecordWarnings
-        profile={connection.source.global ? "global" : profile} warnings={review.warnings} />}
+        profile={connection.source.global ? "global" : profile} warnings={review.warnings} compact={!back && !held} inline={!back} />}
       {writeError && <ErrorAlert>{writeError}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}
         <div className="flex flex-wrap gap-2">

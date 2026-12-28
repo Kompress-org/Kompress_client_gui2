@@ -5,12 +5,19 @@ import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder }
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { ReceivedKind, type ReceivedDocument } from "../../api";
-import { approvalLabels, ProviderApproval } from "../../postman/model";
+import { ProviderApproval } from "../../postman/model";
+import { documentName, supplierName } from "../ReceivedLine";
+import { StateText } from "../RowState";
+import { isRejected } from "../state";
 
 export const kindLabels: Record<ReceivedKind, string> = {
   [ReceivedKind.Unspecified]: "received-read-invoice", [ReceivedKind.Invoice]: "received-read-invoice",
   [ReceivedKind.CreditNote]: "received-read-credit-note", [ReceivedKind.SelfBilling]: "received-read-self-billing",
 };
+
+const approvals = {
+  [ProviderApproval.Unspecified]: undefined, [ProviderApproval.Pending]: "approve", [ProviderApproval.Approved]: "approved", [ProviderApproval.Rejected]: "rejected",
+} as const;
 
 /** Who wants how much, until when and where. A changed bank account stands out at the account itself and in the warning below. */
 export function InvoiceHeader({ profile, item }: { profile: string; item: ReceivedDocument }) {
@@ -18,10 +25,11 @@ export function InvoiceHeader({ profile, item }: { profile: string; item: Receiv
   const changed = item.warnings.some(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged);
   // The review repeats a rejection right above Allow, here it is the state of approval.
   const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument);
+  const approval = isRejected(item) ? approvals[ProviderApproval.Rejected] : approvals[item.provider_approval];
   return <section className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
     <div>
-      <h2 className="text-lg font-semibold"><bdi>{item.supplier_name || item.sender_participant_id || tr("postman-no-supplier")}</bdi></h2>
-      <p>{tr(kindLabels[item.kind])} <bdi>{item.document_id || tr("postman-no-number")}</bdi></p>
+      <h2 className="text-lg font-semibold"><bdi>{supplierName(item)}</bdi></h2>
+      <p>{item.document_id && tr(kindLabels[item.kind])} <bdi>{documentName(item)}</bdi></p>
     </div>
     <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-2">
       <Field label="received-import-amount">{item.total
@@ -33,9 +41,9 @@ export function InvoiceHeader({ profile, item }: { profile: string; item: Receiv
         && <span className={cn("grid tabular-nums", changed && "rounded border-2 border-red-600 bg-red-50 px-2 font-semibold text-red-800 dark:border-red-400 dark:bg-red-950 dark:text-red-200")}>
           {item.ibans.map(iban => <bdi key={iban}>{iban}</bdi>)}
         </span>}</Field>
-      <Field label="received-import-approval">{item.provider_approval !== ProviderApproval.Unspecified && tr(approvalLabels[item.provider_approval])}</Field>
+      <Field label="received-import-approval">{approval && <StateText state={{ kind: approval }} />}</Field>
     </dl>
-    {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
+    {warnings.length > 0 && <RecordWarnings inline profile={profile} warnings={warnings} />}
   </section>;
 }
 
