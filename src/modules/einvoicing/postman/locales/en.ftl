@@ -144,6 +144,7 @@ postman-iban-changed = IBAN changed. Check with the supplier before paying.
 postman-sender-differs = The sender differs from the supplier.
 postman-new-supplier = First invoice from this supplier.
 postman-provider-warning = Provider warning
+postman-warnings-unchecked = The digital postman’s warnings could not be checked just now. Check the supplier’s IBAN yourself before paying.
 
 postman-answer-received = Received
 postman-answer-process = In process
@@ -192,7 +193,8 @@ postman-answer-by = Answer by { $date }
 
 postman-decided-by = Decided by { $name }
 postman-decided-at = Decision date · { $date }
-postman-history-incomplete = Answers sent from iPoštár’s website are not shown here.
+postman-history-incomplete = Some answers sent from iPoštár’s website may be missing here.
+postman-answer-listed = Found in iPoštár’s history
 postman-history-forbidden = This key does not have permission to read iPoštár’s history.
 postman-history-not-offered = iPoštár does not offer a history for this invoice. Showing saved answers.
 postman-history-temporary = iPoštár could not be checked. Please wait and try again.
@@ -271,6 +273,7 @@ postman-cannot-receive-test = { $name } cannot receive invoices as eFaktúra. Yo
 postman-can-receive = Can receive eFaktúra
 postman-can-receive-via = Can receive eFaktúra, their digital postman is { $name }.
 postman-customer-unknown = It is not known right now whether { $name } can receive eFaktúra.
+postman-customer-foreign = iPoštár cannot check a customer outside the Slovak register. Ask them whether they receive electronic invoices.
 postman-confirm-send = Send { $number }?
 postman-confirm-send-help = Once the digital postman accepts it, it is issued. After that you can correct it only with another document.
 postman-confirm-send-test = Test only. Nothing goes to the customer.

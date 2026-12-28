@@ -143,6 +143,7 @@ postman-iban-changed = Az IBAN megváltozott. Fizetés előtt egyeztesse a szál
 postman-sender-differs = A feladó nem egyezik meg a szállítóval.
 postman-new-supplier = Ez az első számla ettől a szállítótól.
 postman-provider-warning = Szolgáltatói figyelmeztetés
+postman-warnings-unchecked = A digitális postás figyelmeztetéseit most nem sikerült ellenőrizni. Fizetés előtt saját maga ellenőrizze a szállító bankszámláját.
 
 postman-answer-received = Átvéve
 postman-answer-process = Feldolgozás alatt
@@ -191,7 +192,8 @@ postman-answer-by = Válaszadási határidő · { $date }
 
 postman-decided-by = Döntéshozó · { $name }
 postman-decided-at = Döntés időpontja · { $date }
-postman-history-incomplete = Az iPoštár webhelyéről küldött válaszok itt nem jelennek meg.
+postman-history-incomplete = Az iPoštár webhelyéről küldött egyes válaszok itt hiányozhatnak.
+postman-answer-listed = Az iPoštár előzményeiből
 postman-history-forbidden = A kulcs nem jogosult az iPoštár válaszelőzményeinek megtekintésére.
 postman-history-not-offered = Az iPoštár nem biztosít válaszelőzményeket ehhez a számlához. A mentett válaszok láthatók.
 postman-history-temporary = Nem sikerült ellenőrizni a válaszokat az iPoštár szolgáltatásban. Várjon, majd próbálja újra.
@@ -270,6 +272,7 @@ postman-cannot-receive-test = { $name } nem tud elektronikus számlát fogadni. 
 postman-can-receive = A vevő tud elektronikus számlát fogadni
 postman-can-receive-via = A vevő tud elektronikus számlát fogadni. Digitális postása { $name }.
 postman-customer-unknown = Jelenleg nem ismert, fogadhat-e elektronikus számlát { $name }.
+postman-customer-foreign = Az iPoštár nem tudja ellenőrizni a szlovák nyilvántartáson kívüli vevőt. Kérdezze meg, fogad-e elektronikus számlát.
 postman-confirm-send = Elküldi a(z) { $number } bizonylatot?
 postman-confirm-send-help = Amint a digitális postás átveszi, a bizonylat kiállítottnak számít. Ezután már csak újabb bizonylattal javítható.
 postman-confirm-send-test = Ez csak teszt. A vevő nem kap semmit.

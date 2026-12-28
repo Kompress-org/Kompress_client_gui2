@@ -57,3 +57,4 @@ connect-review-linked = Taken
 connect-review-written = Created { $created } · Updated { $updated }
 connect-review-next = Next document
 connect-review-ready = Ready to write.
+connect-review-held = Nothing was saved yet. Read the warning and choose Allow again.

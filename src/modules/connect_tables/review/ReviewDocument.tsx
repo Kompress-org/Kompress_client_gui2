@@ -16,7 +16,7 @@ import { OpenYearButton, YearNote } from "./YearNote";
 export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean; openYear: (year: string) => void }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const { profile, source, connection, back, next } = props;
-  const { dirty, leave, review, lines, fields, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
+  const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
   const finished = tracked.length > 0 && tracked.every(({ row }) => row.state !== RowState.Waiting);
@@ -75,7 +75,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
               <CircleHelp />{first.group.label || first.group.targets[0].table.name}
               {first.group.each && ` ${lines.filter(l => l.group === first.group).indexOf(first) + 1}`} · {first.problem}<ArrowRight />
             </Button> : canAllow ? <span className="flex items-center gap-2"><CircleCheck className="size-4 shrink-0" />
-              {tr("connect-review-ready")}</span> : <span>{tr("connect-review-incomplete")}</span>)}
+              {tr(held ? "connect-review-held" : "connect-review-ready")}</span> : <span>{tr("connect-review-incomplete")}</span>)}
         {review && !finished && <Button className="ml-auto" disabled={!canAllow} onClick={allow}><Check />{tr("connect-review-allow")}</Button>}
       </div>
     </div>

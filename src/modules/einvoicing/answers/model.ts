@@ -27,6 +27,8 @@ export type Entry = {
   answer: Answer; created_at: string; delivery: Delivery; saved_decision: Decision | null;
   resolution: { finding: Finding; recorded_by: string; recorded_at: string } | null;
   retry_after_seconds: number | null;
+  /** Known only from iPoštár's own list, such as one sent from its website. */
+  from_postman: boolean;
 };
 export type AnswerSummary = { latest: Entry | null; answer_by: string; environment: ProviderEnvironment };
 export type Answers = {
@@ -92,7 +94,7 @@ function waitText(entry: Entry) {
 /** The answer a person can close by hand: an uncertain one, or else the newest still waiting at iPoštár. */
 export function openEntry(view: Answers) {
   if (!view.can_resolve) return undefined;
-  const newest = [...view.history].reverse();
+  const newest = view.history.filter(entry => !entry.from_postman).reverse();
   return newest.find(entry => entry.delivery === Delivery.Unknown) ?? newest.find(entry => entry.delivery === Delivery.Queued);
 }
 

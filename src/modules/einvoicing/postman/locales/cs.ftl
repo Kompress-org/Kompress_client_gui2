@@ -145,6 +145,7 @@ postman-iban-changed = IBAN se změnil. Před úhradou si ho ověřte u dodavate
 postman-sender-differs = Odesílatel se neshoduje s dodavatelem.
 postman-new-supplier = První faktura od tohoto dodavatele.
 postman-provider-warning = Upozornění poskytovatele
+postman-warnings-unchecked = Upozornění digitálního pošťáka se teď nepodařilo ověřit. Před úhradou si sami ověřte IBAN dodavatele.
 
 postman-answer-received = Přijatá
 postman-answer-process = Zpracovává se
@@ -193,7 +194,8 @@ postman-answer-by = Odpovězte do { $date }
 
 postman-decided-by = Rozhodl uživatel { $name }
 postman-decided-at = Datum rozhodnutí · { $date }
-postman-history-incomplete = Odpovědi odeslané z webu služby iPoštár se zde nezobrazují.
+postman-history-incomplete = Některé odpovědi odeslané z webu služby iPoštár zde mohou chybět.
+postman-answer-listed = Z historie služby iPoštár
 postman-history-forbidden = Tento klíč nemá oprávnění ke čtení historie odpovědí ve službě iPoštár.
 postman-history-not-offered = iPoštár neposkytuje historii odpovědí k této faktuře. Zobrazují se uložené odpovědi.
 postman-history-temporary = Odpovědi ve službě iPoštár se nepodařilo ověřit. Počkejte a zkuste to znovu.
@@ -272,6 +274,7 @@ postman-cannot-receive-test = { $name } nemůže přijímat elektronické faktur
 postman-can-receive = Odběratel může přijímat elektronické faktury
 postman-can-receive-via = Odběratel může přijímat elektronické faktury. Jeho digitální pošťák je { $name }.
 postman-customer-unknown = Momentálně není známo, zda { $name } může přijímat elektronické faktury.
+postman-customer-foreign = iPoštár neumí ověřit odběratele mimo slovenský registr. Zeptejte se ho, zda přijímá elektronické faktury.
 postman-confirm-send = Odeslat doklad { $number }?
 postman-confirm-send-help = Jakmile doklad přijme digitální pošťák, je vystavený. Potom ho opravíte už jen dalším dokladem.
 postman-confirm-send-test = Jde pouze o zkoušku. Odběrateli se nic neodešle.

@@ -65,6 +65,15 @@ test("unknown provider codes use the same severity in the received row and befor
   }
 });
 
+test("warnings that could not be checked are named before Allow and forbid nothing", () => {
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
+    profile: "global", warnings: [{ kind: { UncheckedWarnings: {} } }],
+  })));
+  assert.match(html, /dark:text-amber-200/);
+  assert.match(html, /warnings could not be checked just now/);
+  assert.doesNotMatch(html, /disabled=|rejection/);
+});
+
 test("rejection is advice before Allow", () => {
   const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(RecordWarnings, {
     profile: "global", warnings: [{ kind: { RejectedDocument: {} } }],

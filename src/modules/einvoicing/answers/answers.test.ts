@@ -54,7 +54,7 @@ test("a private decision never forwards a note and a sentence supplies Other", (
 test("a waiting answer can be closed by hand and a refused decision says so", () => {
   const entry = (delivery: Answers["history"][number]["delivery"], status: Answers["allowed"][number], created_at: string) => ({
     answer: { status, reason_code: null, reason: "" }, created_at, delivery, saved_decision: null, resolution: null,
-    retry_after_seconds: null as number | null,
+    retry_after_seconds: null as number | null, from_postman: false,
   });
   const queued = entry(Delivery.Queued, Status.Rejected, "2026-12-01T10:00:00Z");
   const view: Answers = {
@@ -72,9 +72,19 @@ test("a waiting answer can be closed by hand and a refused decision says so", ()
   const unknown = entry(Delivery.Unknown, Status.Disputed, "2026-11-30T10:00:00Z");
   assert.match(panel({ ...view, history: [unknown, queued] }), /“Disputed”/);
   assert.equal(panel({ ...view, can_resolve: false }), "");
+  // One sent from iPoštár’s website is not ours to close.
+  const listed = { ...entry(Delivery.Queued, Status.Paid, "2026-12-02T10:00:00Z"), from_postman: true };
+  assert.match(panel({ ...view, history: [queued, listed] }), /“Rejected”/);
+  assert.equal(panel({ ...view, history: [listed] }), "");
 
   const history = (props: Partial<Answers>) => renderToStaticMarkup(createElement(History, { view: { ...view, ...props } }));
   const problem = { kind: 4, message: translate("server-postman-why-limit"), until: "", since: "" } as const;
+  const website = history({ history: [listed] });
+  assert.ok(website.includes(translate("postman-answer-listed")) && website.includes(translate("postman-answer-paid")));
+  assert.ok(!waiting.includes(translate("postman-answer-listed")) && !history({}).includes(translate("postman-answer-listed")));
+  // iPoštár did not tell the approval. The saved one stays in sight.
+  const untold = history({ state: View.Incomplete });
+  assert.ok(untold.includes(translate("postman-review-pending")) && untold.includes(translate("postman-answer-incomplete")));
   const unsaved = history({ state: View.DecisionNotSaved, problem });
   for (const text of ["postman-decision-not-saved", "server-postman-why-limit", "postman-review-pending"]) {
     assert.ok(unsaved.includes(translate(text)), text);
@@ -94,7 +104,7 @@ test("confirmation and history distinguish the decision from dispatch", () => {
     decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "Check quantity" },
     summary: { environment: 2, latest: null, answer_by: "2026-12-04" },
     history: [{ answer: { status: Status.Rejected, reason_code: Reason.Quantity, reason: "Only two arrived." },
-      created_at: "2026-12-01T10:00:00Z", delivery: Delivery.NotSupported, saved_decision: null, retry_after_seconds: null,
+      created_at: "2026-12-01T10:00:00Z", delivery: Delivery.NotSupported, saved_decision: null, retry_after_seconds: null, from_postman: false,
       resolution: null }],
   };
   const rendered = renderToStaticMarkup(createElement(History, { view }));
