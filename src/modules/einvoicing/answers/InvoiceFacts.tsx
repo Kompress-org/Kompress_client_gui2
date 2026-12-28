@@ -35,7 +35,7 @@ function Ibans({ ibans, others }: { ibans: string[]; others?: string[] }) {
  * The earlier and the present account side by side. `help` says what to do about it, with the VAT ID the public list is searched by.
  * `verified` is the tick an approval needs.
  */
-export function ChangedAccount({ item, account: { ibans, before }, help, verified }: {
+export function ChangedAccount({ item, account: { ibans, before, since }, help, verified }: {
   item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void };
 }) {
   const messages = item.warnings.flatMap(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged ? warning.kind.ProviderWarning.message || [] : []);
@@ -54,6 +54,9 @@ export function ChangedAccount({ item, account: { ibans, before }, help, verifie
       <div className="min-w-0">
         <p className="text-muted-foreground">{tr("answer-iban-now")}</p>
         {ibans.length > 0 ? <Ibans ibans={ibans} others={before?.ibans} /> : <p>{tr("answer-iban-none")}</p>}
+        {since && <p className="text-muted-foreground"><bdi>{tr("answer-iban-since", {
+          number: since.number || tr("postman-no-number"), date: since.date ? formatTemporal(since.date) : "",
+        })}</bdi></p>}
       </div>
     </div>
     {!before && messages.map((message, index) => <p key={index} className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{message}</bdi></p>)}

@@ -41,6 +41,7 @@ answer-iban-changed = Dodavatel má jiný bankovní účet
 answer-iban-before = Dosud
 answer-iban-source = faktura { $number }, { $date }
 answer-iban-now = Na této faktuře
+answer-iban-since = už na faktuře { $number }, { $date }
 answer-iban-none = Bez IBAN
 answer-iban-not-ours = V našich fakturách předchozí účet není.
 answer-iban-help = Zavolejte dodavateli na číslo, které už znáte, ne na číslo z této faktury. Dodavatel, který je plátcem DPH, musí mít účet i ve veřejném seznamu slovenské finanční správy.

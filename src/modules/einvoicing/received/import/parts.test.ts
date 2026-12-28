@@ -53,6 +53,8 @@ test("a changed account stands beside the earlier one with what to do about it",
   // The address can be read and typed where the link does not open.
   assert.equal(html.split("https://www.financnasprava.sk/").length, 3);
   assert.ok(html.includes(tr("postman-new-supplier")) && !html.includes(tr("postman-iban-changed")));
+  const since = header({}, { ibans: item.ibans, before: { ibans: ["SK0212000000009876545671"], number: "FA-0", date: "2026-12-01" }, since: { number: "FA-0b", date: "2026-12-15" } });
+  assert.ok(since.includes(tr("answer-iban-since", { number: "FA-0b", date: formatTemporal("2026-12-15") })) && !html.includes("FA-0b"));
   // Our invoices do not hold the earlier one, so the words of the postman stand there.
   const unknown = header({ warnings: [{ kind: { ProviderWarning: { code: 1, severity: 1, unknown_code: "", message: "Until now …5671" } } }] }, { ibans: item.ibans });
   assert.ok(unknown.includes(tr("answer-iban-not-ours")) && unknown.includes("Until now …5671"));

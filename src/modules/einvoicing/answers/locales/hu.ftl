@@ -41,6 +41,7 @@ answer-iban-changed = A szállító bankszámlája megváltozott
 answer-iban-before = Eddig
 answer-iban-source = { $number } számla, { $date }
 answer-iban-now = Ezen a számlán
+answer-iban-since = már a(z) { $number } számlán is, { $date }
 answer-iban-none = Nincs IBAN
 answer-iban-not-ours = A saját számláinkban nincs meg a korábbi számla.
 answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító számlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.

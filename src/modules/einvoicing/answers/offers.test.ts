@@ -132,7 +132,9 @@ test("the account until now comes from the newest invoice of the same supplier n
   assert.equal(await change([[earlier("5", ["sk31 1200 0000 1987 4263 7541"])]]), null);
   // These prove nothing about the account.
   const doubtful = [earlier("9", [OLD], { provider_approval: 3 }), earlier("8", [OLD], { provider_approval: 1 }), earlier("7", [OLD], { provider_approval: 0, warnings: [providerWarning(1)] }),
-    earlier("6", [OLD], { sender_participant_id: "other" }), earlier("5", [OLD], { supplier_name: "Southwind" }), earlier("4", [])];
+    earlier("6", [OLD], { sender_participant_id: "other" }), earlier("5", [OLD], { supplier_name: "Southwind" }), earlier("4", []),
+    // On a document we issued for the supplier the account is ours.
+    earlier("3", [OLD], { kind: 3 })];
   assert.equal(await change([doubtful]), null);
   assert.deepEqual(await change([doubtful], warned), { ibans: [NEW] });
   // A changed account that somebody approved is the known one from then on.
@@ -140,10 +142,30 @@ test("the account until now comes from the newest invoice of the same supplier n
   // The postman may mean an older one, also on the next page.
   assert.deepEqual(await change([[earlier("9", [NEW])], [earlier("5", [OLD])]], warned), found);
   assert.deepEqual(asked.map(([, , before]) => before), ["90", "9"]);
+  // The same supplier written in another way.
+  const written = (supplier_name: string) => change([[earlier("5", [OLD], { supplier_name })]], receipt({ id: "90", supplier_name: "Železiarne, s. r. o." }));
+  assert.deepEqual([(await written("ZELEZIARNE s.r.o."))?.before?.number, await written("Železiarne Plus s.r.o.")], ["INV-5", null]);
   // Nothing is asked where nothing can be found.
   assert.equal(await change([], receipt({ kind: 3, warnings: warned.warnings })), null);
   assert.equal(await change([], receipt({ ibans: [] })), null);
   assert.deepEqual(asked, []);
+});
+
+test("at an account without approvals one doubtful invoice does not vouch for the next one", async t => {
+  let documents: ReceivedDocument[] = [];
+  t.mock.method(einvoicingApi, "einvoicingReceived", async () => ({ documents, next_before_id: "0", problem: null, counts: null }));
+  const inbox = (id: string, ibans: string[], changes: Partial<ReceivedDocument> = {}) => earlier(id, ibans, { provider_approval: 0, ...changes });
+  const change = (rows: ReceivedDocument[]) => { documents = rows; return accountChange("global", receipt({ id: "90", provider_approval: 0 })); };
+  const old = { ibans: [OLD], number: "INV-5", date: "2026-11-01" }, since = { number: "INV-8", date: "2026-12-10" };
+  // The page says since when the new account is used, also when the postman warned of it only then.
+  for (const warnings of [[], [providerWarning(1)]]) {
+    assert.deepEqual(await change([inbox("9", [NEW]), inbox("8", [NEW], { issue_date: "2026-12-10", warnings }), inbox("5", [OLD])]), { ibans: [NEW], before: old, since });
+  }
+  // An account nobody ever changed is all right, and so is one somebody accepted.
+  assert.equal(await change([inbox("9", [NEW]), inbox("8", [NEW])]), null);
+  const accepted = { environment: 2, latest: entry(Status.Accepted), answer_by: "" } as const;
+  assert.equal(await change([inbox("9", [NEW], { answer_summary: accepted }), inbox("5", [OLD])]), null);
+  assert.equal(await change([inbox("9", [NEW], { provider_approval: 2 }), inbox("5", [OLD])]), null);
 });
 
 test("accounts are written in fours so that two of them can be compared", () => {

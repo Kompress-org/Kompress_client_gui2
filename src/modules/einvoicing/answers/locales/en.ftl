@@ -41,6 +41,7 @@ answer-iban-changed = The supplier’s bank account has changed
 answer-iban-before = Until now
 answer-iban-source = invoice { $number }, { $date }
 answer-iban-now = On this invoice
+answer-iban-since = already on invoice { $number }, { $date }
 answer-iban-none = No IBAN
 answer-iban-not-ours = Our invoices do not hold the earlier account.
 answer-iban-help = Call the supplier on a number you already know, not the one on this invoice. A supplier who pays VAT must also have the account in the public list of the tax office.
