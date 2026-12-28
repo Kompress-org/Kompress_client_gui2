@@ -2024,7 +2024,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (id) void loadRecord(id);
   }
 
-  async function postOption({ def, index, value }: FieldView, option: string) {
+  async function postOption({ def, index, value }: FieldView, option: string | null) {
     if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
     ++loadGenerationRef.current;
     setBusy(true);
@@ -2032,7 +2032,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setSaveConfirmation(null);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision, def.enumPosting, option, auth.timezone);
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision,
+        { column: def.dataKey, state: value }, def.enumPosting, option, auth.timezone);
       if (!saved) return;
       announceRecordWrite();
       if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;

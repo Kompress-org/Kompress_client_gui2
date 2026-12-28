@@ -86,3 +86,13 @@ test("an overridable copied value stays editable and keeps its label", () => {
   assert.equal(field.isComputed, false);
   assert.deepEqual(field.linkedValue, { linkColumn: "Customer", sourceColumn: "Street", overridable: true });
 });
+
+test("a ledger keeps its words without an editable posting or access to the writer", () => {
+  const column = { name: "State", field_type: "enum_ledger(e, s, fs!)", enum_options: ["e", "s", "fs"] };
+  const [field] = buildRecordFieldDefinitions([column], { tables: [{
+    name: "Orders", columns: [column], column_behaviors: { State: { enum_labels: { s: "Zrušiť", fs: "Odoslané" } } },
+  }] }, "Orders");
+  assert.equal(field.enumPosting, undefined);
+  assert.equal(field.isComputed, true);
+  assert.equal(field.enumLabels?.fs, "Odoslané");
+});

@@ -1,6 +1,7 @@
 /** As declared in tables_data.proto. */
 export const RecordDelivery = {
   None: 0, Waiting: 1, Delivered: 2, ReceiverRefused: 3, Refused: 4, Tested: 5, Unknown: 6, Undelivered: 7, Accepted: 8,
+  NotSent: 9, SendAgain: 10,
 } as const;
 export type RecordDelivery = typeof RecordDelivery[keyof typeof RecordDelivery];
 
@@ -16,6 +17,9 @@ export function deliveryInfo(state: RecordDelivery, canUnlock: boolean): Deliver
       return { label: "einvoicing-receiver-refused", tone: "warning", notice: "einvoicing-correct-issued" };
     case RecordDelivery.Refused:
       return { label: "einvoicing-rejected", tone: "warning", notice: canUnlock ? "einvoicing-fix-refused" : undefined };
+    // What to do is in the reason. The record itself needs no change.
+    case RecordDelivery.NotSent: return { label: "einvoicing-not-sent", tone: "warning" };
+    case RecordDelivery.SendAgain: return { label: "einvoicing-uncertain", tone: "warning" };
     case RecordDelivery.Tested:
       return { label: "einvoicing-tested", tone: "warning", notice: "einvoicing-sandbox-detail" };
     case RecordDelivery.Unknown:
@@ -45,7 +49,7 @@ export type RecordAction = "lock" | "unlock" | "retire" | "restore";
 export function availableActions(row: RecordStatus): RecordAction[] {
   if (!row.supported || row.inherited || row.state === "sealed" || row.state === "unknown") return [];
   if (row.deliveryState !== RecordDelivery.None && row.deliveryState !== RecordDelivery.Refused
-    && row.deliveryState !== RecordDelivery.Tested) return [];
+    && row.deliveryState !== RecordDelivery.NotSent && row.deliveryState !== RecordDelivery.Tested) return [];
   if (row.retired) return ["restore"];
   const actions: RecordAction[] = [];
   if (row.manual) actions.push("unlock");

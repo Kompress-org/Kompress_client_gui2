@@ -8,7 +8,7 @@ import { useMatchRemoval } from "./useMatchRemoval";
 import { cn } from "@/shared/utils/utils";
 import type { Match, Pair, Table, Target, Value } from "../api";
 import { cellText } from "../review/values";
-import { Add, ColumnChoice, Conditions, Remove } from "./controls";
+import { Add, ColumnChoice, Conditions, Remove, Tick } from "./controls";
 import { emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
 import { useColumns, type Field } from "./tables";
 import { ValueEditor, useValues } from "./ValueEditor";
@@ -34,8 +34,8 @@ function describe({ kind }: Value, earlier: Target[]): string {
   return `(${describe(left, earlier)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier)})`;
 }
 
-export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, findOnly, onChange }: {
-  table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[]; fixedOnly?: boolean;
+export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, follow, findOnly, onChange }: {
+  table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[]; fixedOnly?: boolean; follow?: boolean;
   findOnly?: (pair: Pair) => void; onChange: (pairs: Pair[]) => void;
 }) {
   const { earlier, readOnly } = useValues();
@@ -51,7 +51,7 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, fin
       const open = readOnly || expanded === i;
       const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} fixedOnly={fixedOnly} onChange={value => {
         setExpanded(i);
-        const next = replace(pairs, i, { ...pair, value });
+        const next = replace(pairs, i, { ...pair, value, lock_empty: value.kind && "Source" in value.kind ? pair.lock_empty : undefined });
         onChange(pair.column.name || newColumns ? next : matchByName(next, columns));
       }} />;
       return <div key={i} className={cn(mappingStyles.destinationRow,
@@ -82,6 +82,10 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, fin
             onChange(pairs.filter((_, n) => n !== i));
           }} />
         </div>
+        {follow && kind && "Source" in kind && <div className="col-span-full">
+          <Tick label={tr("connect-setup-lock-empty")} checked={!!pair.lock_empty}
+            onChange={lock_empty => update({ lock_empty })} />
+        </div>}
         {complex && open && <div className="col-span-full min-w-0 space-y-2 border-t py-2">{editor}</div>}
       </div>;
     })}

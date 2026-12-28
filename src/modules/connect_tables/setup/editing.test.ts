@@ -88,6 +88,8 @@ test("switching to manual review omits seal writes without losing edits before s
   const draft: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates: [], follow: false,
     conditions: [], groups: [group("goods", [sealed])] };
   const original = structuredClone(draft);
+  assert.equal(connectionForSave({ ...draft, seal_source: true }).seal_source, false);
+  assert.equal(connectionForSave({ ...draft, follow: true, seal_source: true }).seal_source, true);
   assert.deepEqual(connectionForSave(draft).groups[0].targets, [{ ...item, on_seal: [], seal_date: null }]);
   assert.deepEqual(draft, original);
   assert.deepEqual(connectionForSave({ ...draft, follow: true }).groups, original.groups);
@@ -200,4 +202,13 @@ test("editing another question preserves every value kind, conditions and rememb
   const next = mapQuestions(original, ask => ask.key === "number" ? { ...ask, label: "Card" } : ask);
   assert.deepEqual(next, expected);
   assert.equal(questions(original).find(q => q.key === "number")?.label, "Number");
+});
+
+test("only a followed mapping keeps the empty source lock", () => {
+  const source = pair({ kind: { Source: named(record, "Date") } }, "Date");
+  const target = { ...row("entry"), pairs: [{ ...source, lock_empty: true }] };
+  const draft: Connection = { name: "Dates", revision: 1, profile: "Year", source: record,
+    year_dates: [], follow: true, conditions: [], groups: [group("dates", [target])] };
+  assert.deepEqual(connectionForSave({ ...draft, follow: false }).groups[0].targets[0].pairs, [source]);
+  assert.deepEqual(connectionForSave(draft).groups[0].targets[0].pairs, target.pairs);
 });

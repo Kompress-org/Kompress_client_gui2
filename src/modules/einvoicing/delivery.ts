@@ -22,7 +22,7 @@ export function statusLabel(status: DeliveryStatus) {
     case DeliveryStatus.Tested: return "einvoicing-tested";
     case DeliveryStatus.Accepted: return "einvoicing-accepted";
     case DeliveryStatus.Rejected: return "einvoicing-rejected";
-    case DeliveryStatus.Failed: return "einvoicing-failed";
+    case DeliveryStatus.Failed: return "einvoicing-uncertain";
     case DeliveryStatus.Pending: return "einvoicing-pending";
     case DeliveryStatus.Unconfirmed: return "einvoicing-unconfirmed";
   }
