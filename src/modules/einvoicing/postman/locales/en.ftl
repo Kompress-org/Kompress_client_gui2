@@ -184,7 +184,8 @@ postman-answer-by = Answer by { $date }
 
 postman-decided-by = Decided by { $name }
 postman-decided-at = Decision date · { $date }
-postman-history-incomplete = Answers sent from iPoštár’s website are not shown here.
+postman-history-incomplete = Some answers sent from iPoštár’s website may be missing here.
+postman-answer-listed = Found in iPoštár’s history
 postman-history-forbidden = This key does not have permission to read iPoštár’s history.
 postman-history-not-offered = iPoštár does not offer a history for this invoice. Showing saved answers.
 postman-history-temporary = iPoštár could not be checked. Please wait and try again.

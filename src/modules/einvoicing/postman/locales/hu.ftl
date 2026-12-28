@@ -183,7 +183,8 @@ postman-answer-by = Válaszadási határidő · { $date }
 
 postman-decided-by = Döntéshozó · { $name }
 postman-decided-at = Döntés időpontja · { $date }
-postman-history-incomplete = Az iPoštár webhelyéről küldött válaszok itt nem jelennek meg.
+postman-history-incomplete = Az iPoštár webhelyéről küldött egyes válaszok itt hiányozhatnak.
+postman-answer-listed = Az iPoštár előzményeiből
 postman-history-forbidden = A kulcs nem jogosult az iPoštár válaszelőzményeinek megtekintésére.
 postman-history-not-offered = Az iPoštár nem biztosít válaszelőzményeket ehhez a számlához. A mentett válaszok láthatók.
 postman-history-temporary = Nem sikerült ellenőrizni a válaszokat az iPoštár szolgáltatásban. Várjon, majd próbálja újra.

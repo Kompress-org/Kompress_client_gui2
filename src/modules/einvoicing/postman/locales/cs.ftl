@@ -185,7 +185,8 @@ postman-answer-by = Odpovězte do { $date }
 
 postman-decided-by = Rozhodl uživatel { $name }
 postman-decided-at = Datum rozhodnutí · { $date }
-postman-history-incomplete = Odpovědi odeslané z webu služby iPoštár se zde nezobrazují.
+postman-history-incomplete = Některé odpovědi odeslané z webu služby iPoštár zde mohou chybět.
+postman-answer-listed = Z historie služby iPoštár
 postman-history-forbidden = Tento klíč nemá oprávnění ke čtení historie odpovědí ve službě iPoštár.
 postman-history-not-offered = iPoštár neposkytuje historii odpovědí k této faktuře. Zobrazují se uložené odpovědi.
 postman-history-temporary = Odpovědi ve službě iPoštár se nepodařilo ověřit. Počkejte a zkuste to znovu.

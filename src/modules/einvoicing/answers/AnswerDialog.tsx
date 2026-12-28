@@ -59,6 +59,7 @@ export function History({ view }: { view: Answers }) {
           <time className="whitespace-nowrap text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
         </div>
         <p>{resultText(entry, view.summary.environment)}</p>
+        {entry.from_postman && <p className="text-muted-foreground">{tr("postman-answer-listed")}</p>}
         {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
         {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} omitNote={entry.saved_decision.note === entry.answer.reason} />}
