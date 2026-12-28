@@ -42,6 +42,9 @@ import { Written } from "./Written";
 
 type Scope = NonNullable<ReturnType<typeof useInvoiceScope>>;
 type Choice = { name: string; choose: (name: string) => void };
+/** What still runs, and whether the approval of the invoice is a part of it. */
+type Writing = { approves: boolean };
+type SetWriting = (writing?: Writing) => void;
 
 /** One received invoice beside what it becomes in the person's own tables. */
 export default function ReceivedImportPage() {
@@ -59,17 +62,17 @@ function ImportScope({ scope, profile, enabled }: Scope) {
   const read = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "read"));
   // Kept here, so the next invoice goes the same way.
   const [name, choose] = useState("");
-  // Whoever leaves during the write loses the approval that follows it.
-  const [writing, setWriting] = useState(false);
+  // The import finishes also without the page, only the approval that follows it is lost with it.
+  const [writing, setWriting] = useState<Writing>();
   async function back() {
     if (!await confirmDiscardUnsavedChanges()) return;
     showReceived(scope);
     navigate("/einvoicing");
   }
   return <PageLayout>
-    <PageHeaderRow data-dirty={writing || undefined} data-unsaved-description={tr("received-import-writing")}>
+    <PageHeaderRow data-dirty={!!writing || undefined} data-unsaved-description={tr("received-import-writing", { approves: writing?.approves ? "yes" : "no" })}>
       <PageHeader title={tr("received-import-title")} />
-      <Button variant="outline" size="sm" disabled={writing} onClick={back}><ArrowLeft />{tr("received-import-back")}</Button>
+      <Button variant="outline" size="sm" disabled={!!writing} onClick={back}><ArrowLeft />{tr("received-import-back")}</Button>
     </PageHeaderRow>
     {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
       : !read ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>
@@ -78,7 +81,7 @@ function ImportScope({ scope, profile, enabled }: Scope) {
 }
 
 function InvoiceImport({ profile, target, asked, choice, back, setWriting }: {
-  profile: string; target: Target; asked: string; choice: Choice; back: () => void; setWriting: (writing: boolean) => void;
+  profile: string; target: Target; asked: string; choice: Choice; back: () => void; setWriting: SetWriting;
 }) {
   const mayImport = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
   const selected = useWorkspace(state => state.selectedProfile);
@@ -142,7 +145,7 @@ function useNext({ channel, id }: Target, wanted: boolean) {
 /** The review of Connect tables without its own list. The page around it already says which invoice this is. */
 function IntoTables({ year, openYear, item, reviews, choice, decision, back, setWriting }: {
   year: string; openYear: (year: string) => void; item: ReceivedDocument; reviews: Review[]; choice: Choice; decision: Decision; back: () => void;
-  setWriting: (writing: boolean) => void;
+  setWriting: SetWriting;
 }) {
   const navigate = useNavigate();
   const { connection, state } = chosenReview(reviews, choice.name);
@@ -153,10 +156,11 @@ function IntoTables({ year, openYear, item, reviews, choice, decision, back, set
   const [saving, setSaving] = useState(false);
   const approval = useApproveToo(item, decision, saving);
   const writing = saving || approval.running;
+  const approves = approval.follows;
   useEffect(() => {
-    setWriting(writing);
-    return () => setWriting(false);
-  }, [writing]);
+    setWriting(writing ? { approves } : undefined);
+    return () => setWriting(undefined);
+  }, [writing, approves]);
 
   return <>
     {!done && <div className="grid gap-1">

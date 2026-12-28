@@ -104,10 +104,14 @@ received-import-approve-verified = { $kind ->
     }
 received-import-not-compared = the account has not been compared yet
 received-import-compare-failed = The account could not be compared with earlier invoices from this supplier.
-received-import-writing = The invoice is still being written into your tables. If you leave now, it may stay unapproved.
+received-import-writing = { $approves ->
+    [yes] The invoice is still being written into your tables. This will finish even if you leave now. The invoice may stay unapproved, though.
+   *[no] The invoice is still being written into your tables. This will finish even if you leave now.
+    }
 received-import-approving = Saving the approval…
 received-import-unapproved = The invoice is in your tables, but it is not approved yet.
 received-import-new-warning = A new warning came up while it was being written. Look at the invoice and approve it yourself.
+received-import-held-not-compared = The account has not been compared with earlier invoices from this supplier yet. Look at the invoice and approve it yourself.
 received-import-confirm-rejected = Write a rejected invoice into your tables?
 received-import-confirm-rejected-help = A rejection is recorded for this invoice. Write it only if you want to have it in your tables anyway.
 received-import-written = The invoice is written into your tables · { $year }

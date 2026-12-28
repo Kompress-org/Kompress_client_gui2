@@ -16,7 +16,7 @@ import { approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } fr
 
 /** `open` leads to the dialog, for an invoice the tick may not approve. */
 export type Decision = { mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; open: () => void };
-type Ended = { kind: "running" } | { kind: "approved" } | { kind: "held" } | { kind: "failed"; problem: string; verified: boolean };
+type Ended = { kind: "running" } | { kind: "approved" } | { kind: "held"; compared: boolean } | { kind: "failed"; problem: string; verified: boolean };
 
 /**
  * The import is written first and the approval follows it, so a warning that comes up at Allow still stops the approval. Until our own
@@ -45,12 +45,14 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
   function again() {
     if (ended?.kind !== "failed") return;
     // The warning about the account can also come between two tries.
-    if (!facts.settled || doubt === Doubt.Account && !ended.verified) setEnded({ kind: "held" });
+    if (!facts.settled || doubt === Doubt.Account && !ended.verified) setEnded({ kind: "held", compared: facts.settled });
     else void approve(ended.verified);
   }
 
   return {
     running: ended?.kind === "running",
+    /** Whether the approval runs or will after the import that is being written. */
+    follows: ended?.kind === "running" || saving && !!confirmed.current,
     /** What the postman and our own check said when the person confirmed the import. */
     allowing: (warnings: RecordWarning[]) => { confirmed.current = offered && ticked ? { warnings, doubt, chosen } : undefined; },
     imported() {
@@ -58,7 +60,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
       const { warnings, doubt, chosen } = confirmed.current;
       const { item, facts } = now.current;
       if (facts.settled && approvesToo(doubt, chosen, doubtOf([...item.warnings, ...warnings], facts))) void approve(doubt === Doubt.Account);
-      else setEnded({ kind: "held" });
+      else setEnded({ kind: "held", compared: facts.settled });
     },
     tick: offered ? <Tick checked={ticked} disabled={!facts.settled || saving} onChange={ticked => setTick({ doubt, ticked })} className="font-medium">
       {tr(doubt === Doubt.Account ? "received-import-approve-verified" : "received-import-approve-too", wordsOf(item))}
@@ -76,7 +78,7 @@ export function Result({ ended, item, again, open }: { ended: Ended; item: Recei
   if (item.provider_approval === ProviderApproval.Approved) return null;
   return <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
     <p className="font-medium">{tr("received-import-unapproved")}</p>
-    <p>{held ? tr("received-import-new-warning") : ended.problem}</p>
+    <p>{held ? tr(ended.compared ? "received-import-new-warning" : "received-import-held-not-compared") : ended.problem}</p>
     <Button type="button" size="sm" onClick={held ? open : again}>{tr(held ? "received-approve" : "postman-fetch-again")}</Button>
   </FeedbackAlert>;
 }

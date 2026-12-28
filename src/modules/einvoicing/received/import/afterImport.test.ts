@@ -80,6 +80,41 @@ test("the tick works only after the account was compared with our own invoices",
   assert.ok(atAllow({ vouched: {} }, [providerWarning(1)]).approves, "the postman warns of an account that was accepted before");
 });
 
+/** The page while the import is being written. `after` is what is known about the account and the warnings once it is written. */
+function duringWrite(ticked: boolean, after: Partial<Parameters<typeof useApproveToo>[1]["facts"]> = {}, item = receipt()) {
+  const nothing = { work: "" as const, error: "" };
+  const exchange = { ...nothing, current: () => nothing, read: async () => {}, send: async () => undefined, record: async () => undefined };
+  const follows: boolean[] = [];
+  let step = 0;
+  function Page() {
+    const facts = { ...unchanged, details: null, settled: true, error: "", retry() {}, ...step > 1 && after };
+    const hook = useApproveToo(item, { mayAnswer: true, answers: exchange, facts, open() {} }, true);
+    follows.push(hook.follows);
+    // The person sets the tick, confirms the import and it is written.
+    const set = () => (hook.tick as ReactElement<{ onChange: (ticked: boolean) => void }> | undefined)?.props.onChange(ticked);
+    if (step++ === 0) set();
+    else if (step === 2) { hook.allowing([]); set(); }
+    else if (step === 3) hook.imported();
+    return hook.result ?? null;
+  }
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(Page)));
+  return { html, follows: follows[2] };
+}
+
+test("an approval that waits for the comparison says so and does not speak of a new warning", () => {
+  const waiting = duringWrite(true, { settled: false }).html;
+  assert.ok(waiting.includes(tr("received-import-held-not-compared")) && !waiting.includes(tr("received-import-new-warning")));
+  const changed = duringWrite(true, { account }).html;
+  assert.ok(changed.includes(tr("received-import-new-warning")) && !changed.includes(tr("received-import-held-not-compared")));
+});
+
+test("whoever leaves during the write is told that it finishes, and of the approval only when there is one", () => {
+  assert.deepEqual([duringWrite(true).follows, duringWrite(false).follows], [true, false]);
+  const say = (approves: string) => tr("received-import-writing", { approves });
+  for (const approves of ["yes", "no"]) assert.match(say(approves), /will finish even if you leave now/);
+  assert.ok(/unapproved/.test(say("yes")) && !/approve/.test(say("no")));
+});
+
 const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
   allowed: [], can_decide: approval === 1, revision: "r", state: View.Current, history_read: 1, can_resolve: false, problem: null,
   decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
@@ -155,9 +190,9 @@ test("the page says that the invoice is in the tables but not approved, and offe
     renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(Result, { ended, item, again() {}, open() {} })));
   const failed = show({ kind: "failed", problem: down.message, verified: false });
   for (const text of [tr("received-import-unapproved"), down.message, tr("postman-fetch-again")]) assert.ok(failed.includes(text), text);
-  const held = show({ kind: "held" });
+  const held = show({ kind: "held", compared: true });
   assert.ok(held.includes(tr("received-import-unapproved")) && held.includes(tr("received-import-new-warning")) && held.includes(`>${tr("received-approve")}</button>`));
-  assert.equal(show({ kind: "held" }, receipt({ provider_approval: 2 })), "");
+  assert.equal(show({ kind: "held", compared: true }, receipt({ provider_approval: 2 })), "");
   assert.ok(show({ kind: "approved" }).includes("Approved. The supplier was not told."));
 });
 

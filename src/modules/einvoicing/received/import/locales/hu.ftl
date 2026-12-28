@@ -104,10 +104,14 @@ received-import-approve-verified = { $kind ->
     }
 received-import-not-compared = a bankszámla még nincs összehasonlítva
 received-import-compare-failed = A bankszámlát nem sikerült összehasonlítani a szállító korábbi számláival.
-received-import-writing = A számla beírása a tábláiba még tart. Ha most kilép, jóváhagyás nélkül maradhat.
+received-import-writing = { $approves ->
+    [yes] A számla beírása a tábláiba még tart. A beírás akkor is befejeződik, ha most kilép. A számla azonban jóváhagyás nélkül maradhat.
+   *[no] A számla beírása a tábláiba még tart. A beírás akkor is befejeződik, ha most kilép.
+    }
 received-import-approving = A jóváhagyás mentése…
 received-import-unapproved = A számla a tábláiban van, de még nincs jóváhagyva.
 received-import-new-warning = Írás közben új figyelmeztetés érkezett. Nézze meg a számlát, és hagyja jóvá saját maga.
+received-import-held-not-compared = A bankszámla még nincs összehasonlítva a szállító korábbi számláival. Nézze meg a számlát, és hagyja jóvá saját maga.
 received-import-confirm-rejected = Beírja az elutasított számlát a tábláiba?
 received-import-confirm-rejected-help = Ennél a számlánál elutasítás szerepel. Csak akkor írja be, ha mégis szeretné a tábláiban látni.
 received-import-written = A számla bekerült a tábláiba · { $year }

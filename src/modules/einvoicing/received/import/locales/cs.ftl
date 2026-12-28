@@ -104,10 +104,14 @@ received-import-approve-verified = { $kind ->
     }
 received-import-not-compared = účet ještě není porovnaný
 received-import-compare-failed = Účet se nepodařilo porovnat s dřívějšími fakturami tohoto dodavatele.
-received-import-writing = Faktura se ještě zapisuje do vašich tabulek. Pokud teď odejdete, může zůstat neschválená.
+received-import-writing = { $approves ->
+    [yes] Faktura se ještě zapisuje do vašich tabulek. Zápis se dokončí, i když teď odejdete. Faktura ale může zůstat neschválená.
+   *[no] Faktura se ještě zapisuje do vašich tabulek. Zápis se dokončí, i když teď odejdete.
+    }
 received-import-approving = Ukládá se schválení…
 received-import-unapproved = Faktura je ve vašich tabulkách, ale ještě není schválená.
 received-import-new-warning = Během zápisu přibylo nové upozornění. Podívejte se na fakturu a schvalte ji sami.
+received-import-held-not-compared = Účet ještě není porovnaný s dřívějšími fakturami tohoto dodavatele. Podívejte se na fakturu a schvalte ji sami.
 received-import-confirm-rejected = Zapsat odmítnutou fakturu do vašich tabulek?
 received-import-confirm-rejected-help = U této faktury je zaznamenáno odmítnutí. Zapište ji, jen pokud ji přesto chcete mít ve svých tabulkách.
 received-import-written = Faktura je zapsaná ve vašich tabulkách · { $year }
