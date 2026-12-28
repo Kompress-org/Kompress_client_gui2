@@ -21,6 +21,22 @@ test("a new answer replaces only the same source row in the same group", () => {
   assert.equal(original.length, 2);
 });
 
+test("review answers stay clean after clearing inputs and restoring the original choice", () => {
+  const clean = answerQuestion(line, "pieces");
+  assert.equal(hasReviewAnswers([], [line]), false);
+  assert.equal(hasReviewAnswers([line], [line]), true);
+  assert.equal(hasReviewAnswers([clean], [line]), false);
+  assert.equal(hasReviewAnswers([{ ...clean, choice: 2 }], [line]), true);
+  const typed = typeValue(clean, "delivery", 1, { kind: { Text: "new" } });
+  assert.equal(hasReviewAnswers([typed], [line]), true);
+  assert.equal(clearsReviewValues(typed, typeValue(typed, "delivery", 1)), false);
+  assert.equal(clearsReviewValues(typed, chooseTarget(typed, "other", 2)), false);
+  assert.equal(clearsReviewValues(typed, linkRows(typed, "delivery", [3])), true);
+  assert.equal(clearsReviewValues({ ...clean, main_rows: [4, 5] }, { ...clean, choice: 2 }), true);
+  const accepted = acceptDifference(clean, { target: "delivery", row: 3, column: 7 }, true);
+  assert.equal(clearsReviewValues(accepted, linkRows(accepted, "delivery", [4])), true);
+});
+
 test("adding a delivery keeps the suggestion and removing it clears only its accepted differences", () => {
   const first = { target: "delivery", row: 21, column: 8 };
   const second = { ...first, row: 22 };
@@ -103,20 +119,4 @@ test("a line keeps its name and discount with the original amount, ahead of othe
   assert.equal(summary.title, source[1]);
   assert.deepEqual(summary.visible, source.slice(2));
   assert.deepEqual(summary.rest, [source[0]]);
-});
-
-test("review answers stay clean after clearing inputs and restoring the original choice", () => {
-  const clean = answerQuestion(line, "pieces");
-  assert.equal(hasReviewAnswers([], [line]), false);
-  assert.equal(hasReviewAnswers([line], [line]), true);
-  assert.equal(hasReviewAnswers([clean], [line]), false);
-  assert.equal(hasReviewAnswers([{ ...clean, choice: 2 }], [line]), true);
-  const typed = typeValue(clean, "delivery", 1, { kind: { Text: "new" } });
-  assert.equal(hasReviewAnswers([typed], [line]), true);
-  assert.equal(clearsReviewValues(typed, typeValue(typed, "delivery", 1)), false);
-  assert.equal(clearsReviewValues(typed, chooseTarget(typed, "other", 2)), false);
-  assert.equal(clearsReviewValues(typed, linkRows(typed, "delivery", [3])), true);
-  assert.equal(clearsReviewValues({ ...clean, main_rows: [4, 5] }, { ...clean, choice: 2 }), true);
-  const accepted = acceptDifference(clean, { target: "delivery", row: 3, column: 7 }, true);
-  assert.equal(clearsReviewValues(accepted, linkRows(accepted, "delivery", [4])), true);
 });

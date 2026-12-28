@@ -12,6 +12,24 @@ export function withAnswer(answers: Answer[], next: Answer): Answer[] {
   return previous ? answers.map(item => item === previous ? next : item) : [...answers, next];
 }
 
+export function hasReviewAnswers(answers: Answer[], initial: Pick<ReviewRow, "group" | "source_row" | "choice">[]) {
+  return answers.some(answer => {
+    const row = initial.find(item => item.group === answer.group && item.source_row === answer.source_row);
+    return !!(answer.choice && answer.choice !== row?.choice || answer.main_rows.length || answer.create.length
+      || Object.keys(answer.rows).length || Object.keys(answer.inputs).length || answer.accepted.length || answer.typed?.length);
+  });
+}
+
+export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
+  if (!previous) return false;
+  const retargeted = previous.choice !== next.choice || previous.main_rows !== next.main_rows
+    || previous.rows !== next.rows || previous.create !== next.create;
+  return retargeted && (!!previous.typed?.some(item => !next.typed?.includes(item))
+    || previous.accepted.some(item => !next.accepted.includes(item))
+    || (previous.choice !== next.choice && previous.main_rows.some(id => !next.main_rows.includes(id)))
+    || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
+}
+
 export function chooseTarget(answer: Answer, target: string, row: number | "create"): Answer {
   const rows = { ...answer.rows };
   const create = answer.create.filter(key => key !== target);
@@ -86,22 +104,4 @@ export function sourceSummary(group: Group, source: ReviewRow["source"]) {
   }
   if (!visible.length) visible.push(...ordinary.slice(0, 2));
   return { title, visible, rest: source.filter(field => field !== title && !visible.includes(field)) };
-}
-
-export function hasReviewAnswers(answers: Answer[], initial: Pick<ReviewRow, "group" | "source_row" | "choice">[]) {
-  return answers.some(answer => {
-    const row = initial.find(item => item.group === answer.group && item.source_row === answer.source_row);
-    return !!(answer.choice && answer.choice !== row?.choice || answer.main_rows.length || answer.create.length
-      || Object.keys(answer.rows).length || Object.keys(answer.inputs).length || answer.accepted.length || answer.typed?.length);
-  });
-}
-
-export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
-  if (!previous) return false;
-  const retargeted = previous.choice !== next.choice || previous.main_rows !== next.main_rows
-    || previous.rows !== next.rows || previous.create !== next.create;
-  return retargeted && (!!previous.typed?.some(item => !next.typed?.includes(item))
-    || previous.accepted.some(item => !next.accepted.includes(item))
-    || (previous.choice !== next.choice && previous.main_rows.some(id => !next.main_rows.includes(id)))
-    || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
 }
