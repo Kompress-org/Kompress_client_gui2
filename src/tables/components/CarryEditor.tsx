@@ -17,6 +17,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/records/lib/state";
 import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/tables/lib/carryMappings";
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/tables/lib/carryForm";
+import { personalCarryReset } from "@/tables/lib/personalCarryReset";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 
@@ -79,6 +81,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
   const dirty = carry !== null && carryRulesFingerprint(working) !== carryRulesFingerprint(transfersFor(carry, scope));
+  const guard = useDraftAction([profile, viewTable, source, carry, scope, working, loading, saving]);
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
   const mappings: CarryFields = destination ? carryFieldsFor(working, destination.destination) : {};
@@ -343,8 +346,10 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     setViewTable(next);
   }
 
-  async function restoreDefaults(label: string) {
-    if (await discardDraft(label)) await updateRules(null);
+  function restoreDefaults(label: string) {
+    if (!carry || !source || loading || saving) return;
+    const warning = personalCarryReset(carry.rules, dirty, label, tr("carry-reset-personal", { table: viewTable }), tr("carry-reset-draft"));
+    if (warning) void guard(warning, () => updateRules(null));
   }
 
   async function keepMine() {

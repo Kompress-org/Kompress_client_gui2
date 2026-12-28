@@ -58,7 +58,7 @@ export function OpeningBalanceReview({ carryManual, profile, period, previous, o
       <DisclosureTrigger className="cursor-pointer font-semibold">{t("accounting-mappings")}</DisclosureTrigger><DisclosureContent className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-3">
         {canEdit && <div className="flex flex-wrap gap-2">{CARRY_FORWARD_TABLES.map((table) => <Button key={table} variant="outline" size="sm" onClick={() => onEdit(table)}>{t(TABLE_LABELS[table])}</Button>)}</div>}
       </div>
-      {opening && <CarryForwardStreams profile={profile} periodId={period.id} opening={opening} canEdit={canEdit && canChange} onOpenLine={onOpenLine} />}
+      {opening && <CarryForwardStreams key={`${profile}:${period.id}`} profile={profile} period={period} opening={opening} canEdit={canEdit && canChange} onOpenLine={onOpenLine} />}
       {!canEdit && <p className={uiText.help}>{t("accounting-catalog-unavailable")}</p>}
     </DisclosureContent>
     </Disclosure>}

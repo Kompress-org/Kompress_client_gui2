@@ -19,6 +19,7 @@
     "test:connections": "node --test --experimental-strip-types src/connection_management/*.test.ts",
     "test:forms": "node --test --experimental-strip-types src/records/lib/*.test.ts src/shared/utils/middleEllipsis.test.ts src/records/history/*.test.ts src/records/linkScope/*.test.ts src/tables/lib/*.test.ts src/tables/finder/*.test.ts src/scripts/lib/*.test.ts src/auth/permissionExplain.test.ts src/diagnostics/settings/*.test.ts src/modules/accounting/lib/journalPreview.test.ts src/modules/exchange_rates/revaluation.test.ts src/modules/pricing/lib/pricingState.test.ts",
     "test:i18n": "node --test --experimental-strip-types src/i18n/catalogue.test.ts",
+    "test:pdf": "node --test --experimental-strip-types src/shared/pdf/*.test.ts",
     "test:qr": "node --test --experimental-strip-types src/qr_scan/lib/*.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\""
@@ -51,6 +52,7 @@
     "libphonenumber-js": "^1.13.12",
     "lucide-react": "^0.468.0",
     "next-themes": "^0.4.6",
+    "pdfjs-dist": "6.5.438",
     "radix-ui": "^1.6.7",
     "react": "^19.0.0",
     "react-day-picker": "^9.14.0",

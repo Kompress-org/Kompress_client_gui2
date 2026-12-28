@@ -15,7 +15,7 @@ type PreviewedMove = OwnerMovePreview & {
   labels?: { old: string[]; next: string[]; types: string[] };
 };
 
-function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
+export function OwnerMoveReview({ table, moves }: { table: string; moves: readonly PreviewedMove[] }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   return <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
     {moves.map(move => (
@@ -63,10 +63,15 @@ export function saveRecordWithReview(
   profile: string, table: string, fields: readonly FieldDefinition[], id: string,
   data: Record<string, unknown>, revision: RowRevision,
   expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null,
+  beforeWrite?: () => void,
 ) {
   const row = [profile, table, id, data, revision] as const;
   return saveWithReview({
-    save: (profiles, token) => recordsApi.updateRecord(...row, profiles, pricingChoices, token),
+    save: (profiles, token) => {
+      // An owner or profile review can suspend a save before its next attempt.
+      beforeWrite?.();
+      return recordsApi.updateRecord(...row, profiles, pricingChoices, token);
+    },
     preview: profiles => recordsApi.previewOwnerMove(...row, profiles, pricingChoices),
     confirm: async preview => {
       const move: PreviewedMove = { ...preview, id };

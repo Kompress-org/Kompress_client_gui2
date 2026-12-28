@@ -121,6 +121,21 @@ export function sameRounding(left: CashRoundingDraft | null, right: CashRounding
     && left.methodColumnId === right.methodColumnId && left.increment === right.increment;
 }
 
+export function roundingSelection(setup: CashRoundingSetup, draft: CashRoundingDraft | null, paidColumnId: string | null) {
+  const saved = setup.record?.enabled ? setup.record.draft : null;
+  const initial = (id: string) => {
+    if (setup.record?.draft.paidColumnId === id) return setup.record.draft;
+    const methods = setup.table.columns.filter((column) => column.type === "accounting_payment_method");
+    return { paidColumnId: id, dueKey: "", methodColumnId: methods.length === 1 ? methods[0].id : "", increment: "0.05" };
+  };
+  return {
+    next: paidColumnId ? initial(paidColumnId) : null,
+    discardsEdits: !!draft && !sameRounding(draft, initial(draft.paidColumnId)),
+    removesSaved: !!saved && !paidColumnId,
+    replacesSaved: !!saved && !!paidColumnId && draft?.paidColumnId === saved.paidColumnId && saved.paidColumnId !== paidColumnId,
+  };
+}
+
 export function roundingData(setup: CashRoundingSetup, draft: CashRoundingDraft): Record<string, string | boolean | null> {
   const due = setup.dueOptions.find((option) => option.key === draft.dueKey);
   if (!setup.table.accounting || !paidColumns(setup.table).some((column) => column.id === draft.paidColumnId)

@@ -18,7 +18,7 @@ import { TabsContent } from "@/shared/ui/tabs";
 import { einvoicingApi, Protocol, type ChannelTest } from "./api";
 import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
-import { accountEnvironment, currentChannel } from "./postman/setup";
+import { accountEnvironment, currentChannel, invoiceSetup } from "./postman/setup";
 import type { HistoryFilter } from "./ChannelPicker";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
@@ -30,7 +30,8 @@ let lastTab: { scope: string; tab: Tab } | undefined;
 
 export function initialTab(channels: Awaited<ReturnType<typeof einvoicingApi.einvoicingChannels>>, selected: Tab = Tab.Send): Tab {
   const current = currentChannel(channels);
-  return !current || (current.protocol === Protocol.Ipostar && !current.account?.environment) ? Tab.Postman : selected;
+  // Invoices set up without an account can still be issued as PDF.
+  return !channels.length || (current?.protocol === Protocol.Ipostar && !current.account?.environment) ? Tab.Postman : selected;
 }
 
 export async function loadSetup(profile: string, blocked: boolean) {
@@ -149,7 +150,7 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
       ]}>
       <TabsContent {...panel(Tab.Send)}>
-        {unlocked && <ToSendTab profile={profile} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
+        {unlocked && <ToSendTab profile={profile} setup={invoiceSetup(postman.channels)} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
         {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}

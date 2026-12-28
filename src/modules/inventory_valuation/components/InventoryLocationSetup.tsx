@@ -1,3 +1,4 @@
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { InventoryQuantityTargetPicker } from "./InventoryQuantityTargetPicker";
 import type { InventoryColumnTarget, InventoryDocumentTable } from "@/modules/inventory_valuation/inventory";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { Hint } from "@/shared/ui/hint";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { InventoryQuantityType, type InventoryLocationRequest, type InventoryPool, type InventoryTable } from "@/modules/inventory_valuation/inventory";
 
 const displayColumns: string[] = [];
@@ -31,6 +32,7 @@ export function InventoryLocationSetup({ profile, pool, tables, documents, disab
   const request = useRef<{ input: string; key: string } | null>(null);
   const table = tables.find(table => table.id === tableId);
   const formatting = useRecordFormatting(profile);
+  const changeTable = useDraftAction([profile, tableId, rowId, busy]);
   const locked = disabled || busy;
   useEffect(() => { alive.current = true; return () => { alive.current = false; onBusy(false); }; }, [onBusy]);
   useEffect(() => registerUnsavedDiscardHandler(() => { setTableId(""); setRowId(""); setDisplay([]); setLedger(""); setColumnTarget(null); setQuantity("0"); setReason(""); setQuantityType(pool.quantity_type); setDirty(false); request.current = null; }), [pool.quantity_type]);
@@ -50,9 +52,12 @@ export function InventoryLocationSetup({ profile, pool, tables, documents, disab
     <summary className="cursor-pointer font-semibold">{tr("inventory-location-setup")}<Hint id="inventory-location-setup-help" /></summary>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setDirty(true)}>
-      <label className="grid gap-1 text-sm">{tr("inventory-location-table")}<select className="h-9 rounded-md border bg-background px-2" value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setDisplay([]); }}><option value="">—</option>{tables.filter(table => table.profile_name === profile).map(table => <option key={table.id} value={table.id}>{table.name}</option>)}</select></label>
+      <label className="grid gap-1 text-sm">{tr("inventory-location-table")}<select className="h-9 rounded-md border bg-background px-2" value={tableId} onChange={event => {
+            const id = event.target.value;
+            void changeTable(() => confirmUnsavedChanges(dirty && !!rowId), () => { setTableId(id); setRowId(""); setDisplay([]); });
+          }}><option value="">—</option>{tables.filter(table => table.profile_name === profile).map(table => <option key={table.id} value={table.id}>{table.name}</option>)}</select></label>
       {table && <label className="grid gap-1 text-sm">{tr("inventory-location")}<RecordLinkInput key={table.id} profile={profile} targetTable={table.name} displayColumns={displayColumns} selected={!!rowId} selectedDisplay={formatting.label({ row_display_values: display }, rowId, table.name)} onSelect={(id, values) => { if (!locked) { setRowId(id); setDisplay(values); setDirty(true); } }} onClearSelection={() => { if (!locked) { setRowId(""); setDisplay([]); setDirty(true); } }} /></label>}
-      <InventoryQuantityTargetPicker profile={profile} tables={documents} value={columnTarget} onChange={value => { setColumnTarget(value); setDirty(true); }} />
+      <InventoryQuantityTargetPicker dirty={dirty} profile={profile} tables={documents} value={columnTarget} onChange={value => { setColumnTarget(value); setDirty(true); }} />
       {!columnTarget && <label className="grid gap-1 text-sm">{tr("inventory-quantity-type")}<select className="h-9 rounded-md border bg-background px-2" value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option></select></label>}
       <>{!columnTarget && <label className="grid gap-1 text-sm">{tr("inventory-ledger")}<Input value={ledger} onChange={event => setLedger(event.target.value)} /></label>}<label className="grid gap-1 text-sm">{tr("inventory-existing-quantity")}<Input inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} /></label></>
       <label className="grid gap-1 text-sm">{tr("inventory-reason")}<Input value={reason} onChange={event => setReason(event.target.value)} /></label>

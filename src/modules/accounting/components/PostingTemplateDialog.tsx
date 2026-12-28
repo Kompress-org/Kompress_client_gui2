@@ -15,6 +15,10 @@ import {
   type PostingTemplateDescription, type PostingTemplateInput, type PostingTemplatePreview, type PostingTemplateSummary,
 } from "@/modules/accounting/lib/postingTemplates";
 import { useAuth } from "@/auth/store";
+import { postingInputChanges } from "@/modules/accounting/lib/postingTemplateDraft";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
@@ -43,9 +47,11 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<PostingTemplateSummary[] | null>(null);
   const [templateId, setTemplateId] = useState("");
+  const [requestedTemplate, setRequestedTemplate] = useState("");
   const [form, setForm] = useState<Form | null>(null);
   const [documentNumber, setDocumentNumber] = useState("");
   const [date, setDate] = useState("");
+  const [initialDate, setInitialDate] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
   const [displays, setDisplays] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<PostingTemplatePreview | null>(null);
@@ -56,11 +62,47 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   const [previewError, setPreviewError] = useState("");
   const operation = useRef<{ request: string; id: string; createdAt: string } | null>(null);
   const previewSequence = useRef(0);
+  const guard = useActionGuard(session, profile, table, open, templateId, documentNumber, date, values);
+  const confirm = useConfirm();
+  const changes = postingInputChanges(initialDate, documentNumber, date, values);
+  const dirty = open && changes.closing;
+  const name = form?.description.name || templates?.find((template) => template.id === templateId)?.name || table;
+  const discardDescription = dirty ? tr("template-posting-discard", { name, table }) : undefined;
+
+  useEffect(() => dirty ? registerUnsavedDiscardHandler(() => setOpen(false)) : undefined, [dirty]);
+
+  function changeOpen(next: boolean) {
+    if (applying || open === next) return;
+    if (next) {
+      const today = todayDateString(auth.timezone);
+      setTemplateId(""); setRequestedTemplate(""); setForm(null); setDocumentNumber(""); setDate(today); setInitialDate(today);
+      setValues({}); setDisplays({}); setPreview(null); setError(""); setPreviewError(""); operation.current = null;
+      setOpen(true);
+      return;
+    }
+    void guard(async (isCurrent) => {
+      if (await confirmUnsavedChanges(dirty, discardDescription) && isCurrent()) setOpen(false);
+    });
+  }
+
+  function chooseTemplate(next: string) {
+    const replacement = templates?.find((template) => template.id === next);
+    if (applying || loading || next === templateId || !replacement) return;
+    void guard(async (isCurrent) => {
+      if (changes.switching && !await confirm({
+        title: tr("gui-discard-unsaved-changes"),
+        description: tr("template-posting-switch", { name, replacement: replacement.name }),
+        confirmLabel: tr("template-posting-switch-label"), destructive: true,
+      })) return;
+      if (isCurrent() && session?.isCurrent()) setRequestedTemplate(next);
+    });
+  }
 
   useEffect(() => {
     if (!open || !session?.isCurrent()) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
+    setTemplateId(""); setRequestedTemplate(""); setForm(null);
     setTemplates(null); setError(""); setLoading(true);
     void (async () => {
       const catalog = await session.tableCatalog(profile).fetch();
@@ -75,12 +117,12 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   }, [open, profile, table, session]);
 
   useEffect(() => {
-    if (!open || !templateId || !session?.isCurrent()) return;
+    if (!open || !requestedTemplate || !session?.isCurrent()) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
-    setForm(null); setValues({}); setDisplays({}); setPreview(null); setPreviewError(""); setError(""); setLoading(true);
+    setError(""); setLoading(true);
     void Promise.all([
-      accountingApi.describePostingTemplate(profile, templateId),
+      accountingApi.describePostingTemplate(profile, requestedTemplate),
       tablesApi.getTableStructure(profile, table),
       session.profileDetails(profile).fetch(),
     ]).then(([description, structure, details]) => {
@@ -90,11 +132,12 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
         const field = input.kind === "record" ? fields.find((candidate) => candidate.dataKey === input.targetColumnName) : undefined;
         return field?.isLink && field.linkTargetTable ? [[input.key, field]] : [];
       }));
-      setForm({ description, links });
+      setTemplateId(requestedTemplate); setForm({ description, links });
+      setValues({}); setDisplays({}); setPreview(null); setPreviewError("");
     }).catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
-      .finally(() => { if (isCurrent()) setLoading(false); });
+      .finally(() => { if (isCurrent()) { setLoading(false); setRequestedTemplate(""); } });
     return () => { cancelled = true; };
-  }, [open, profile, table, templateId, session]);
+  }, [open, profile, table, requestedTemplate, session]);
 
   const request = postingTemplateRequest(documentNumber, date, values);
   const missing = !form || !request.document || !request.date
@@ -118,7 +161,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   }, [open, form, missing, profile, requestKey]);
 
   async function apply() {
-    if (!form || missing || !preview || applying) return;
+    if (!form || missing || !preview || applying || loading || requestedTemplate || disabled) return;
     if (operation.current?.request !== requestKey) operation.current = { request: requestKey, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setApplying(true); setError("");
     try {
@@ -158,20 +201,13 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     description: Object.entries(row.values).map(([column, value]) => `${column}: ${value}`).join(" · "),
   })) ?? [];
 
-  return <Dialog open={open} onOpenChange={(next) => {
-    if (applying) return;
-    if (next) {
-      setTemplateId(""); setForm(null); setDocumentNumber(""); setDate(todayDateString(auth.timezone));
-      setValues({}); setDisplays({}); setPreview(null); setError(""); setPreviewError(""); operation.current = null;
-    }
-    setOpen(next);
-  }}>
+  return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild><Button variant="outline" size="sm" disabled={disabled}>{tr("posting-template-apply")}</Button></DialogTrigger>
-    <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
+    <DialogContent data-dirty={dirty || undefined} data-unsaved-description={discardDescription} className="max-h-[90vh] overflow-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>{tr("posting-template-apply")}</DialogTitle><DialogDescription>{tr("posting-template-help", { table })}</DialogDescription></DialogHeader>
-      <fieldset disabled={applying} className="grid gap-3">
+      <fieldset disabled={applying || loading || !!requestedTemplate} className="grid gap-3">
         <label className="grid gap-1 text-sm">{tr("posting-template")}
-          <Select value={templateId} onValueChange={setTemplateId} disabled={!templates?.length}>
+          <Select value={templateId} onValueChange={chooseTemplate} disabled={!templates?.length}>
             <SelectTrigger><SelectValue placeholder={tr(templates && !templates.length ? "posting-template-none" : "posting-template-select")} /></SelectTrigger>
             <SelectContent>{templates?.map((template) => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}</SelectContent>
           </Select>
@@ -205,8 +241,8 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
         {preview && !previewing && !previewError && <LedgerTotals totalDebit={amountOf(preview.totalDebit)} totalCredit={amountOf(preview.totalCredit)} />}
       </section>}
       <DialogFooter>
-        <Button variant="outline" disabled={applying} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
-        <Button disabled={disabled || applying || missing || !preview || previewing} onClick={() => void apply()}>{tr(applying ? "msg-working" : "posting-template-post")}</Button>
+        <Button variant="outline" disabled={applying} onClick={() => changeOpen(false)}>{tr("common-cancel")}</Button>
+        <Button disabled={disabled || applying || loading || !!requestedTemplate || missing || !preview || previewing} onClick={() => void apply()}>{tr(applying ? "msg-working" : "posting-template-post")}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

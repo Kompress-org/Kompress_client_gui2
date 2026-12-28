@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expandedRemovalIds } from "./columnRemoval.ts";
+import { columnRemovalPlan, expandedRemovalIds } from "./columnRemoval.ts";
 
 const columns = [
   { column_id: "1", name: "primary.link", generated_from: "" },
@@ -37,4 +37,16 @@ test("removal expands through a copied FK into its dependents", () => {
     { column_id: "6", name: "Customer name", generated_from: "copied.fk.name", linked_value: { link_column: "copied.fk", source_column: "name" } },
   ];
   assert.deepEqual(expandedRemovalIds(chained, [1]), [1, 3, 5, 6]);
+});
+
+test("the removal review discloses every cascaded column in the submitted IDs exactly once", () => {
+  const all = [...columns,
+    { column_id: "5", name: "Copied FK", generated_from: "primary.link.customer", linked_value: { link_column: "primary.link", source_column: "customer" } },
+    { column_id: "6", name: "Customer", generated_from: "Copied FK.name", linked_value: { link_column: "Copied FK", source_column: "name" } },
+    { column_id: "7", name: "Suffix", generated_from: "Customer", linked_value: { link_column: "Copied FK", source_column: "suffix" } },
+  ];
+  assert.deepEqual(columnRemovalPlan(all, [1, 3]), {
+    ids: [1, 3, 5, 6, 7], selected: ["primary.link", "Address"], dependent: ["Copied FK", "Customer", "Suffix"],
+  });
+  assert.equal(columnRemovalPlan(all, [404]), null);
 });

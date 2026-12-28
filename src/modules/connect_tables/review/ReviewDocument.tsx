@@ -15,7 +15,7 @@ import { OpenYearButton, YearNote } from "./YearNote";
 export function ReviewDocument(props: DocumentProps & { back: () => void; next: boolean; openYear: (year: string) => void }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const { profile, source, connection, back, next } = props;
-  const { review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
+  const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
   const finished = tracked.length > 0 && tracked.every(({ row }) => row.state !== RowState.Waiting);
@@ -32,9 +32,9 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
     control?.focus({ preventScroll: true });
   }
 
-  return <div className="@container flex min-w-0 flex-col gap-3">
+  return <div data-dirty={dirty || undefined} className="@container flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Button variant="outline" size="sm" onClick={back}><ArrowLeft />{tr("connect-review-documents")}</Button>
+      <Button variant="outline" size="sm" disabled={saving} onClick={() => leave(back)}><ArrowLeft />{tr("connect-review-documents")}</Button>
       {review && <h2 className="min-w-0 flex-[1_1_16rem] text-lg font-semibold">
         {next && <>{tr("connect-review-next")} · </>}<bdi>{rowLabel(review.display, source)}</bdi>
       </h2>}
@@ -43,7 +43,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
     </div>
     {review?.other_year && <FeedbackAlert descriptionClassName="flex flex-wrap items-center justify-between gap-2">
       <YearNote year={review.other_year} />
-      {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={props.openYear} disabled={saving} />}
+      {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={year => leave(() => props.openYear(year))} disabled={saving} />}
     </FeedbackAlert>}
     {review && <fieldset ref={body} className="min-w-0 divide-y rounded-lg border" disabled={saving}>
       <div className="sticky top-0 z-10 hidden grid-cols-[32%_minmax(0,1fr)] rounded-t-lg bg-muted font-medium text-foreground @2xl:grid">

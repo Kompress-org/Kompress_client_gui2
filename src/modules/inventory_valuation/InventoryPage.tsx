@@ -1,4 +1,5 @@
 import { translateSystemMessage } from "@/i18n";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { InventoryQuantityTargetPicker } from "@/modules/inventory_valuation/components/InventoryQuantityTargetPicker";
 import type { InventoryColumnTarget } from "@/modules/inventory_valuation/inventory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -17,12 +18,14 @@ import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
+import { confirmInventoryRefresh } from "./confirmRefresh";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { Hint } from "@/shared/ui/hint";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { formatTemporal } from "@/shared/temporal/temporal";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import {
   InventoryWarningTargetRole, InventoryWarningTargetAvailability, InventoryRefreshState, InventoryCorrectionMode, InventoryFinality, InventoryMovementKind,
   InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
@@ -126,9 +129,11 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const operationRequest = useRef<{ input: string; key: string } | null>(null);
   const adoptionRequest = useRef<{ input: string; key: string } | null>(null);
   const pool = workspace?.pools.find(pool => pool.id === poolId);
+  const guardRefresh = useActionGuard(profile, workspace, poolId, historicalId, cutoff, busy);
   const precision = workspace?.cutover?.kind ?? InventoryTimeKind.Date;
   const movementById = new Map(position?.movements.map(movement => [movement.event_id, movement]));
   const selectedReceipt = movementById.get(receiptId);
+  const changeTable = useDraftAction([profile, tableId, rowId, busy]);
   const locked = busy || locationBusy || preview !== null;
   const itemTable = workspace?.item_tables.find(table => table.id === tableId);
   const itemFormatting = useRecordFormatting(itemTable?.profile_name ?? profile);
@@ -242,8 +247,21 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     setPreview(null); operationRequest.current = null; await load();
   }
 
+  function refreshInventory() {
+    if (busy) return;
+    return guardRefresh(async isCurrent => {
+      if (!await confirmInventoryRefresh(profile, workspace?.pools.length, isCurrent)) return;
+      await perform(async () => {
+        await inventoryValuationApi.inventoryRefresh(profile);
+        if (!alive.current) return;
+        await load();
+        if (alive.current) await loadPosition(poolId, historicalId, cutoff);
+      });
+    });
+  }
+
   return <div className="space-y-5" data-dirty={adoptionDirty || movementDirty ? "true" : undefined}>
-    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await inventoryValuationApi.inventoryRefresh(profile); await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("inventory-refresh")}</Button></PageHeaderRow>
+    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void refreshInventory()}>{tr("inventory-refresh")}</Button></PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <p role="status">{message}</p>}
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
@@ -273,10 +291,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
         </section>
         <details className="rounded-lg border p-4 max-sm:p-3"><summary className="cursor-pointer font-semibold"><span className="inline-flex items-center gap-1.5">{tr("inventory-add-item")}<Hint id="inventory-adoption-help" /></span></summary>
           <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setAdoptionDirty(true)}>
-            <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setItemDisplay([]); }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
+            <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => {
+            const id = event.target.value;
+            void changeTable(() => confirmUnsavedChanges(adoptionDirty && !!rowId), () => { setTableId(id); setRowId(""); setItemDisplay([]); });
+          }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
             {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { if (locked) return; setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { if (locked) return; setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
             <Field title={tr("inventory-unit")}><Input value={unit} onChange={event => setUnit(event.target.value)} /></Field>
-            <InventoryQuantityTargetPicker profile={profile} tables={workspace.document_tables} value={columnTarget} onChange={value => { setColumnTarget(value); setAdoptionDirty(true); }} />
+            <InventoryQuantityTargetPicker dirty={adoptionDirty} profile={profile} tables={workspace.document_tables} value={columnTarget} onChange={value => { setColumnTarget(value); setAdoptionDirty(true); }} />
             {!columnTarget && <Field title={tr("inventory-quantity-type")}><select className={selectClass} value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option></select></Field>}
             {!columnTarget && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
             <Field title={tr("inventory-existing-quantity")}><Input value={existingQuantity} onChange={event => setExistingQuantity(event.target.value)} inputMode="decimal" /></Field>

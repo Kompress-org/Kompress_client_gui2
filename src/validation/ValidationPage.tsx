@@ -4,6 +4,9 @@ import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolE
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { validationApi } from "@/validation/api";
+import { allowFieldChange } from "./fieldChange";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import type { FieldValidation } from "@/records/lib/validation";
 import { tablesApi } from "@/tables/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
@@ -24,6 +27,7 @@ import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 export default function ValidationPage() {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
+  const confirm = useConfirm();
   type ValidationTab = "field" | "rule" | "set";
   const [tab, setTab] = useState<ValidationTab>("field");
   const [builder, setBuilder] = useState<{ session: typeof session; tables: string[]; rules: string[]; sets: string[] }>();
@@ -57,6 +61,17 @@ export default function ValidationPage() {
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const builderLoad = useRef<{ session: typeof session; request: number } | null>(null);
+  const fieldSaving = useRef(false);
+  const field = JSON.stringify([dataKey, applySetName]);
+  const rule = JSON.stringify([ruleName, description]);
+  const set = JSON.stringify([setName, setDescription, setRules]);
+  const values = JSON.stringify([minimum, maximum, warnAt, countMode, allowedValues, maskPattern, maskInputChar,
+    maskTemplateChar, patternRules, patternDescription, required, allowEmpty, caseInsensitive, externalValidation, locked]);
+  const [saved, setSaved] = useState({ field, rule, set, values });
+  const dirty = saved.field !== field || saved.rule !== rule || saved.set !== set || saved.values !== values;
+  const selection = JSON.stringify([tab, selectedTable, field, values]);
+  const latestSelection = useRef(selection);
+  latestSelection.current = selection;
 
   const loadBuilder = useCallback(async () => {
     const load = builderLoad.current;
@@ -157,35 +172,63 @@ export default function ValidationPage() {
 
   async function saveField() {
     const sel = selectedTable.trim();
-    if (!builderIsActive() || !tables.includes(sel)) return;
+    if (!session || busy || fieldSaving.current || !builderIsActive() || !tables.includes(sel)) return;
     const dot = sel.indexOf(".");
     if (dot === -1) { setError(tr("msg-choose-a-table")); return; }
     const profile = sel.slice(0, dot);
     const table = sel.slice(dot + 1);
     const key = dataKey.trim();
     if (!key) { setError(tr("msg-enter-a-column")); return; }
+    const current = () => {
+      const active = useWorkspace.getState();
+      return !!builderIsActive() && latestSelection.current === selection && active.schemaRevision === ws.schemaRevision
+        && active.selectedTable === table && active.selectedProfile === ws.selectedProfile
+        && (active.selectedProfileForTable || active.selectedProfile) === profile;
+    };
+    fieldSaving.current = true;
     setBusy(true); setError(""); setOk("");
     try {
+      const setName = applySetName.trim();
+      const validation = setName ? null : buildValidationPayload();
       const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
-      const structure = await tablesApi.getTableStructure(metadataProfile, table);
-      if (structure.columns?.some((column: any) => column.name === key && column.child_reference)) {
-        throw new Error(tr("msg-choose-a-target-column"));
-      }
-      if (applySetName.trim()) {
-        const res: any = await validationApi.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
-        if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
-        if (!builderIsActive()) return;
-        if (res.success) setOk(tr("ui-validation-saved"));
-        else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
-      } else {
-        const validation = buildValidationPayload();
-        const res: any = await validationApi.updateFieldValidation(profile, table, key, validation);
-        if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
-        if (!builderIsActive()) return;
-        if (res.success) setOk(tr("ui-validation-saved"));
-        else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
-      }
-    } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
+      const [structure, details] = await Promise.all([
+        tablesApi.getTableStructure(metadataProfile, table),
+        session.profileDetails(metadataProfile).fetch({ force: true }),
+      ]);
+      if (!current()) return;
+      const column = structure.columns?.find((candidate: { name: string }) => candidate.name === key);
+      if (!column || column.child_reference) throw new Error(tr("msg-choose-a-target-column"));
+      const detail = details.tables?.find((candidate) => candidate.name === table) as
+        | { has_data?: boolean; hasData?: boolean; catalog_features?: number[] } | undefined;
+      if (!detail || !supportsCatalogFeature(detail, CatalogFeature.Validation)) throw new Error(tr("msg-choose-a-table"));
+      const hasData = detail.has_data ?? detail.hasData ?? (await session.recordCount(profile, table).fetch({ force: true })) > 0;
+      const action = tr(setName ? "msg-apply-set" : "msg-save-validation");
+      if (!await allowFieldChange({
+        hasData, validation, current,
+        saved: async () => {
+          const result = await validationApi.getTableValidation(profile, table);
+          return (result.fields ?? result.validations).find((item: FieldValidation) => item.data_key === key);
+        },
+        confirm: () => confirm({
+          title: setName ? `${action} · ${setName}` : action,
+          description: tr("validation-change-existing", { field: `${sel}.${key}` }),
+          confirmLabel: action,
+          tone: "warning",
+        }),
+      }) || !current()) return;
+      const res = validation
+        ? await validationApi.updateFieldValidation(profile, table, key, validation)
+        : await validationApi.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: setName });
+      if (res.success && session.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
+      if (!builderIsActive()) return;
+      if (res.success) {
+        setSaved((previous) => ({ ...previous, field, values: validation ? values : previous.values }));
+        setOk(tr("ui-validation-saved"));
+      } else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
+    } catch (e: any) { if (current()) setError(translateError(e)); } finally {
+      fieldSaving.current = false;
+      if (builderIsActive()) setBusy(false);
+    }
   }
 
   async function saveRule() {
@@ -199,7 +242,7 @@ export default function ValidationPage() {
       const res: any = await validationApi.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
       if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
-      if (res.success) { setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
+      if (res.success) { setSaved((previous) => ({ ...previous, rule, values })); setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
     } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
@@ -221,13 +264,13 @@ export default function ValidationPage() {
       });
       if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
-      if (res.success) { setOk(tr("ui-validation-set-saved")); await loadBuilder(); }
+      if (res.success) { setSaved((previous) => ({ ...previous, set })); setOk(tr("ui-validation-set-saved")); await loadBuilder(); }
       else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
     } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 
   return (
-    <PageLayout>
+    <PageLayout data-dirty={dirty || undefined}>
       <PageHeader title={tr("nav-validations")} />
       <FeedbackAlert tone="info">
           {tr("gui-field-validations-reusable-rules-and-sets-choose-a-tabl")}
@@ -260,13 +303,13 @@ export default function ValidationPage() {
                   placeholder={tr("td-column-label")}
                   className="w-full min-w-0 flex-1 sm:min-w-40"
                 />
-                <Select value={applySetName} onValueChange={setApplySetName}>
+                <Select value={applySetName ? `set:${applySetName}` : "none"} onValueChange={value => setApplySetName(value === "none" ? "" : value.slice(4))}>
                   <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-52">
                     <SelectValue placeholder={tr("gui-apply-set-optional")} />
                   </SelectTrigger>
                   <SelectContent>
                     {sets.map((s) => (
-                      <SelectItem key={s || "__none__"} value={s}>{s || tr("msg-no-set")}</SelectItem>
+                      <SelectItem key={s ? `set:${s}` : "none"} value={s ? `set:${s}` : "none"}>{s || tr("msg-no-set")}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

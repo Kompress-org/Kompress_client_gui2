@@ -20,6 +20,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -32,7 +33,7 @@ import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
 function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
   const root = document.source_records[0];
-  return !!root && permitsTable(permissions, profile, root.table_name, "update");
+  return !!root && permitsTable(permissions, root.profile_name || profile, root.table_name, "update");
 }
 
 function revisionLabel(draft: number | null) {
@@ -300,6 +301,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               <FileText />{tr("documents-apply-template")}
             </Button>}
             {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
+            {preview && preview.kind !== "text" && <PdfFullscreenButton source={preview} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>

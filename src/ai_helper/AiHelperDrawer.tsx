@@ -7,6 +7,7 @@ import type { AiHelperStreamEnvelope, AiHelperToolTrace } from "@/ai_helper/api"
 import { translateError, useTranslation } from "@/i18n";
 import { useKeymapModes } from "@/shared/keybindings/keybindings";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { cn } from "@/shared/utils/utils";
 import { uiText } from "@/shared/utils/uiText";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
@@ -59,6 +60,8 @@ export function AiHelperDrawer() {
   const providerLabel = useAiHelper((state) => state.providerLabel);
   const modelName = useAiHelper((state) => state.modelName);
   const messages = useAiHelper((state) => state.messages);
+  const clearing = useAiHelper((state) => state.clearing);
+  const clearHistory = useDraftAction([open, configured, messages.length, messages.at(-1)?.id]);
   const streaming = useAiHelper((state) => state.streaming);
   const activeTools = useAiHelper((state) => state.activeTools);
   const [input, setInput] = useState("");
@@ -96,7 +99,7 @@ export function AiHelperDrawer() {
   }, [open, messages, activeTools]);
 
   const send = (text: string) => {
-    if (!text.trim() || streaming) return;
+    if (!text.trim() || streaming || useAiHelper.getState().clearing) return;
     followLatest.current = true;
     setInput("");
     void useAiHelper.getState().send(text, language);
@@ -109,7 +112,13 @@ export function AiHelperDrawer() {
   };
 
   const clear = () => {
-    useAiHelper.getState().clear().catch((error) => toast.error(translateError(error)));
+    if (!messages.length || clearing) return;
+    void clearHistory({
+      title: t("ai-helper-clear"),
+      description: t(streaming ? "chat-clear-streaming" : "chat-clear-history", { count: messages.length }),
+      confirmLabel: t("ai-helper-clear"),
+      destructive: true,
+    }, () => useAiHelper.getState().clear(messages)).catch(error => toast.error(translateError(error)));
   };
 
   const stop = () => {
@@ -118,6 +127,7 @@ export function AiHelperDrawer() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
+      {input.trim() && <span hidden data-unsent-chat="" />}
       <SheetContent
         side="right"
         className="w-full gap-0 p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] sm:max-w-md flex flex-col max-sm:border-l-0"
@@ -133,7 +143,7 @@ export function AiHelperDrawer() {
             <Sparkles className="size-4 shrink-0 text-primary-text" aria-hidden />
             <SheetTitle className="min-w-0 flex-1 truncate">{t("ai-helper-title")}</SheetTitle>
             {configured && (
-              <Button variant="ghost" size="icon-sm" className="max-sm:size-9" aria-label={t("ai-helper-clear")} title={t("ai-helper-clear")} disabled={messages.length === 0} onClick={clear}>
+              <Button variant="ghost" size="icon-sm" className="max-sm:size-9" aria-label={t("ai-helper-clear")} title={t("ai-helper-clear")} disabled={clearing || messages.length === 0} onClick={clear}>
                 <Eraser />
               </Button>
             )}
@@ -204,7 +214,7 @@ export function AiHelperDrawer() {
                     <Square />
                   </Button>
                 ) : (
-                  <Button type="submit" size="icon" className="max-sm:size-11" aria-label={t("ai-helper-send")} title={t("ai-helper-send")} disabled={!input.trim()}>
+                  <Button type="submit" size="icon" className="max-sm:size-11" aria-label={t("ai-helper-send")} title={t("ai-helper-send")} disabled={clearing || !input.trim()}>
                     <Send />
                   </Button>
                 )}

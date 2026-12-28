@@ -83,11 +83,11 @@ export function mayCheckCustomers(channel?: Channel) {
 }
 
 /** Checks the customers of the shown invoices one after another. Every new list looks for expired answers. */
-export function useCustomers(channel: Channel, invoices: { recipient_participant_id: string }[]) {
+export function useCustomers(channel: Channel | undefined, invoices: { recipient_participant_id: string }[]) {
   const [, answered] = useState(0);
   const allowed = mayCheckCustomers(channel);
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || !channel) return;
     let active = true;
     void (async () => {
       for (const id of new Set(invoices.map(item => item.recipient_participant_id).filter(Boolean))) {
@@ -100,7 +100,7 @@ export function useCustomers(channel: Channel, invoices: { recipient_participant
     return () => { active = false; };
   }, [channel, invoices, allowed]);
   return {
-    problem: allowed ? accountProblem(channel) : undefined,
-    customerOf: (id: string) => allowed && id ? customer(channel, id) : undefined,
+    problem: allowed && channel ? accountProblem(channel) : undefined,
+    customerOf: (id: string) => allowed && channel && id ? customer(channel, id) : undefined,
   };
 }

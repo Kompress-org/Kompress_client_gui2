@@ -28,7 +28,13 @@ const workspace: Workspace = { accounting_currency: "EUR", comparatives: null, s
     { id: "11", name: "Old receivables", book: 2, line_id: "17", archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, line_id: "28", archived: false, revision: "1" }],
   revaluation_rules: [{ id: "13", revision: "1", cash_account_id: "", class_id: "9", mode: 2, reason: "", rate_policy: 1, rate_source: "", gain_category_id: "", loss_category_id: "" }] };
 const line = (target: number, item_id: string, amount_accounting: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_accounting: { amount: amount_accounting, currency: "EUR" }, amount: null, quantity: "" }) as PostingLine;
-const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
+const base = { profile: "books", period, workspace, busy: false, entryBlocked: false, onSave: async () => {}, onCancel() {} };
+
+test("a posting draft keeps Cancel available when permission or the open period is lost", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, entryBlocked: true, editor: { kind: "posting" } }));
+  assert.match(html, /<button[^>]*type="submit"[^>]*disabled=""/);
+  assert.match(html, /<button(?![^>]*\sdisabled=)[^>]*>Cancel<\/button>/);
+});
 
 test("existing obligation form shows the original date using the configured order and selected reporting class", () => {
   for (const order of ["year-month-day", "day-month-year"] as const) {

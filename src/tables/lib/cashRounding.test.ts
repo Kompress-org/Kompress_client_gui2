@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { CASH_ROUNDING_ACCOUNTS, CASH_ROUNDING_RULES, dueOptions, loadCashRounding, paidColumns,
-  parseRoundingRecord, roundingData, roundingId, roundingIncrement, roundingTables, saveCashRounding,
+  parseRoundingRecord, roundingData, roundingId, roundingIncrement, roundingSelection, roundingTables, saveCashRounding,
   type CashRoundingApi, type CashRoundingDraft } from "./cashRounding.ts";
 
 function metadata() {
@@ -98,6 +98,24 @@ test("missing or invalid edit revisions are rejected even with a valid history v
   for (const row_revision of [undefined, null, 0, "0", "-1", "1.5", "bad", Number.MAX_SAFE_INTEGER + 1, "9223372036854775808"]) {
     assert.throws(() => parseRoundingRecord({ ...row, data: { ...row.data, row_revision } }, "50", "10"), /cash-rounding-invalid-response/);
   }
+});
+
+test("cash rounding protects saved bindings and changed drafts while untouched defaults can be cleared", async () => {
+  const { api, writes } = fakeApi(record());
+  const setup = await loadCashRounding(api, "demo", "Payments");
+  assert.deepEqual(roundingSelection(setup, draft, null), {
+    next: null, removesSaved: true, replacesSaved: false, discardsEdits: false,
+  });
+  const moved = roundingSelection(setup, { ...draft, increment: "0.10" }, "102");
+  assert.equal(moved.replacesSaved, true);
+  assert.equal(moved.discardsEdits, true);
+  const empty = { ...setup, record: null };
+  const initial = roundingSelection(empty, null, "101");
+  assert.deepEqual(roundingSelection(empty, initial.next, null), {
+    next: null, removesSaved: false, replacesSaved: false, discardsEdits: false,
+  });
+  assert.ok(roundingSelection(empty, draft, null).discardsEdits);
+  assert.deepEqual(writes, []);
 });
 
 test("create saves selected column IDs and an internal enabled flag", async () => {

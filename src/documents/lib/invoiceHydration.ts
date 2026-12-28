@@ -6,6 +6,9 @@ export type TextSourceTable = {
   profileName?: string;
   // A module's own table. A name can go on through it, but not start there.
   linkOnly?: boolean;
+  // A shared table that its module issues documents from, so a name can start there too.
+  // The document belongs to a main table, a list only repeats inside it.
+  issued?: "main" | "list";
   rowDisplay?: string[];
   columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string } }>;
 };
@@ -60,16 +63,23 @@ export type TableMatch = ExistingTextTables
   | { kind: "noParent"; scope: string }
   | { kind: "noLink"; scope: string; table: string; parent: string };
 
+// A table of the profile itself comes before a shared one with the same name.
+export function startTable(tables: TextSourceTable[], name: string, profile: string) {
+  const named = tables.filter((table) => table.name === name && !table.linkOnly);
+  return named.find((table) => table.profileName === profile) ?? named.find((table) => table.issued);
+}
+
 export function matchTextTemplateTables(fields: string[], profile: string, tables: TextSourceTable[], collections: string[] = []): TableMatch {
   const scopes = new Map<string, TextSourceTable>();
   for (const path of fields) {
     const scope = fieldScope(path);
     const relative = scope ? path.slice(scope.length + 1) : path;
     const [name, column] = pathSegments(relative);
-    const table = tables.find((item) => item.name === name && item.profileName === profile && !item.linkOnly);
+    const table = startTable(tables, name, profile);
     if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
       return { kind: "unknown", path };
     }
+    if (table.issued && (table.issued === "list") !== Boolean(scope)) return { kind: "unknown", path };
     const previous = scopes.get(scope);
     if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
     const use = columnBehindLink(tables, relative, table);
@@ -129,7 +139,7 @@ export function changedList(match: ExistingTextTables, saved: TextTemplateAttach
 export function startTables(tables: TextSourceTable[], profile: string, attachment?: TextTemplateAttachment, scope = ""): TextSourceTable[] {
   const start = tables.filter((table) => !table.linkOnly);
   if (!attachment) return start;
-  const own = start.filter((table) => table.profileName === profile);
+  const own = start.filter((table) => startTable(tables, table.name, profile) === table);
   const name = scope ? attachment.lists.find((list) => list.collection_path === scope)?.table_name : attachment.root_table;
   if (name) return own.filter((table) => table.name === name);
   const parents = startTables(tables, profile, attachment, parentScope(scope) ?? "");
@@ -195,7 +205,7 @@ function columnBehindLink(tables: TextSourceTable[], relative: string, root: Tex
 
 export function textSourceRoute(tables: TextSourceTable[], relative: string, profile?: string) {
   const [name, ...columns] = pathSegments(relative);
-  const root = tables.find((candidate) => candidate.name === name && !candidate.linkOnly && (!profile || candidate.profileName === profile));
+  const root = profile ? startTable(tables, name, profile) : tables.find((candidate) => candidate.name === name && !candidate.linkOnly);
   if (!root || columns.length < 2) return null;
   let table: TextSourceTable = root;
   const steps: Array<{ column: string; target: TextSourceTable }> = [];

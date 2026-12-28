@@ -5,8 +5,9 @@ import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
-import { loadCashRounding, paidColumns, roundingData, sameRounding, saveCashRounding,
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { loadCashRounding, paidColumns, roundingData, roundingSelection, sameRounding, saveCashRounding,
   type CashRoundingApi, type CashRoundingDraft, type CashRoundingSetup } from "@/tables/lib/cashRounding";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -41,6 +42,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
   const request = useRef(0);
   const saved = setup?.record?.enabled ? setup.record.draft : null;
   const dirty = setup !== null && !sameRounding(saved, draft);
+  const review = useDraftAction([session, profile, table, revision, setup, draft, busy, disabled, needsReload]);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -104,6 +106,31 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
   const dueChoices = setup?.dueOptions.filter((option) => option.columnId !== draft?.paidColumnId) ?? [];
   const missingPaid = draft && !choices.some((column) => column.id === draft.paidColumnId);
 
+  const discard = {
+    title: tr("gui-discard-unsaved-changes"),
+    description: tr("design-discard-section", { table, section: tr("cash-rounding-title") }),
+    confirmLabel: tr("common-discard"),
+    destructive: true,
+  };
+
+  function selectPaidColumn(id: string | null) {
+    if (!setup || !editable || (draft?.paidColumnId ?? null) === id) return;
+    const { next, removesSaved, replacesSaved, discardsEdits } = roundingSelection(setup, draft, id);
+    const warning = removesSaved || replacesSaved ? {
+      title: `${tr("cash-rounding-title")} · ${table}`,
+      description: replacesSaved
+        ? tr("cash-rounding-replace-rule", { column: choices.find((item) => item.id === id)?.name ?? "" })
+        : tr("cash-rounding-remove-rule"),
+      children: discardsEdits && <p className="text-sm">{discard.description}</p>,
+      confirmLabel: tr(replacesSaved ? "cash-rounding-switch" : "common-remove"),
+      destructive: true,
+    } : discardsEdits ? discard : null;
+    void review(warning, () => {
+      setDraft(next);
+      setSuccess(false); setError("");
+    });
+  }
+
   function change(patch: Partial<CashRoundingDraft>) {
     setDraft((current) => current ? { ...current, ...patch } : null);
     setSuccess(false); setError("");
@@ -121,13 +148,7 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
         {choices.map((column) => <div key={column.id} className="space-y-3 rounded-lg border p-3">
           <Label className="flex items-center gap-3">
             <Checkbox checked={draft?.paidColumnId === column.id} disabled={!editable}
-              onCheckedChange={(checked) => {
-                setDraft(checked === true
-                  ? setup.record?.draft.paidColumnId === column.id ? { ...setup.record.draft }
-                    : { paidColumnId: column.id, dueKey: "", methodColumnId: methods.length === 1 ? methods[0].id : "", increment: "0.05" }
-                  : null);
-                setSuccess(false); setError("");
-              }} />
+              onCheckedChange={(checked) => selectPaidColumn(checked === true ? column.id : null)} />
             <span className="min-w-0 break-words font-semibold">{column.name}</span>
             <span className="font-normal text-muted-foreground">{tr("cash-rounding-apply")}</span>
           </Label>
@@ -156,21 +177,23 @@ export function CashRoundingSettings({ profile, table, revision, disabled = fals
         </div>)}
         {missingPaid && <div className="flex items-center gap-3">
           <p className="text-sm">{tr("cash-rounding-missing-column")}</p>
-          <Button variant="outline" disabled={!editable} onClick={() => { setDraft(null); setSuccess(false); }}>{tr("common-remove")}</Button>
+          <Button variant="outline" disabled={!editable} onClick={() => selectPaidColumn(null)}>{tr("common-remove")}</Button>
         </div>}
         <p className="flex items-center gap-1.5 text-sm font-medium">{tr("bank-setup")}<Hint id="cash-rounding-accounts-hint" /></p>
         {!setup.accountsReady && <p className="text-sm text-muted-foreground">{tr("cash-rounding-accounts-required")}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!editable || !dirty} onClick={() => void save()}>{tr(busy ? "common-saving" : "cash-rounding-save")}</Button>
-          <Button variant="outline" disabled={busy || !dirty} onClick={() => { setDraft(saved); setError(""); setSuccess(false); }}>{tr("common-discard")}</Button>
+          <Button disabled={!editable || !dirty} onClick={() => void review(null, save)}>{tr(busy ? "common-saving" : "cash-rounding-save")}</Button>
+          <Button variant="outline" disabled={busy || !dirty} onClick={() => void review(discard, () => {
+            setDraft(saved); setError(""); setSuccess(false);
+          })}>{tr("common-discard")}</Button>
         </div>
       </>}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {needsReload && setup && <p className="text-sm">{tr("cash-rounding-reload-before-save")}</p>}
       {success && <FeedbackAlert tone="success">{tr("cash-rounding-saved")}</FeedbackAlert>}
-      <Button variant="outline" disabled={busy || disabled} onClick={async () => {
-        if (await confirmUnsavedChanges(dirty)) await load();
-      }}>{tr("cash-rounding-reload")}</Button>
+      <Button variant="outline" disabled={busy || disabled} onClick={() => void review(
+        dirty ? { ...discard, confirmLabel: tr("cash-rounding-reload") } : null, load,
+      )}>{tr("cash-rounding-reload")}</Button>
     </CardContent>
   </Card>;
 }
