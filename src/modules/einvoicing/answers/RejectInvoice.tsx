@@ -8,7 +8,7 @@ import { approvalLine } from "./AnswerHistory";
 import { handoverText, prepareRejection, Silence } from "./decisions";
 import { Tick } from "./InvoiceFacts";
 import { DoubtfulIban, Reason, sideOf, subjects, subjectText, wantedChoices, type Subject, type Wanted } from "./model";
-import { approvalOf, isCurrent, permits } from "./offers";
+import { approvalOf, isCurrent } from "./offers";
 
 const silenceTexts = {
   [Silence.AlreadyAccepted]: "answer-reject-accepted", [Silence.NotPeppol]: "answer-end-not-peppol", [Silence.AlreadyAnswered]: "answer-only-decision",
@@ -21,7 +21,7 @@ export function SubjectField({ label, value, onChange }: { label: string; value:
     <Label htmlFor={id}>{label}</Label>
     <Select value={value === null ? "" : String(value)} onValueChange={chosen => onChange(subjects.find(subject => String(subject) === chosen)!)}>
       <SelectTrigger id={id} className="w-full min-w-0"><SelectValue placeholder={tr("postman-choose-reason")} /></SelectTrigger>
-      <SelectContent>{subjects.map(subject => <SelectItem key={subject} value={String(subject)}>{subjectText(subject)}</SelectItem>)}</SelectContent>
+      <SelectContent className="max-h-[min(30rem,var(--radix-select-content-available-height))]">{subjects.map(subject => <SelectItem key={subject} value={String(subject)}>{subjectText(subject)}</SelectItem>)}</SelectContent>
     </Select>
   </div>;
 }
@@ -42,7 +42,7 @@ export function RejectInvoice(props: AnswerDialogProps) {
   const reason = reasonWord(chosen.subject);
   const already = isCurrent(view) && decides && approvalOf(item, view) === ProviderApproval.Rejected;
   return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", { side, kind: titleArgs(item).kind })}
-    label={tr("postman-reject")} request={request} missing={missing} allowed={permits(view, request) && (told || !already)}
+    label={tr("postman-reject")} request={request} missing={missing} pointless={already && !told}
     blocked={already && silence ? approvalLine(item, view) : undefined}
     copy={handoverText(tr("answer-statement-rejected", titleArgs(item)), reason, message)}>
     {already && <p>{approvalLine(item, view)}</p>}

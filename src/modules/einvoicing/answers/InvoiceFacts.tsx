@@ -22,7 +22,7 @@ export const ibanInFours = (iban: string) => plainIban(iban).replace(/(.{4})(?=.
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
-  return <Button type="button" size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal"
+  return <Button type="button" size="sm" variant="outline" className="h-auto min-h-8 justify-self-start whitespace-normal"
     onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}>
     {copied ? <Check /> : <Copy />}{tr(copied ? "answer-copied" : label)}
   </Button>;
@@ -30,7 +30,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 function Ibans({ ibans, others }: { ibans: string[]; others?: string[] }) {
   const known = new Set(others?.map(plainIban));
-  return ibans.map(iban => <bdi key={iban} className={cn("block text-base font-semibold tabular-nums", others && known.has(plainIban(iban)) && "font-normal")}>{ibanInFours(iban)}</bdi>);
+  return ibans.map(iban => <bdi key={iban} className={cn("block font-semibold tabular-nums", others && known.has(plainIban(iban)) && "font-normal")}>{ibanInFours(iban)}</bdi>);
 }
 
 /**
@@ -89,6 +89,7 @@ export function InvoiceFacts({ profile, item, account, children }: {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const today = todayDateString(useAuth(state => state.timezone));
   const overdue = isOverdue(item, today);
+  const party = sideOf(item) === "customer" ? "received-read-customer" : "received-read-supplier";
   const isNew = (warning: ReceivedDocument["warnings"][number]) => warning.kind?.ProviderWarning?.code === Code.NewSupplier;
   // The changed account has its own block, and a rejection is already the state of the invoice.
   const warnings = item.warnings.filter(warning => !isNew(warning) && !warning.kind?.RejectedDocument
@@ -96,7 +97,7 @@ export function InvoiceFacts({ profile, item, account, children }: {
   return <div className="grid min-w-0 gap-3">
     <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-md bg-muted p-3">
       <div className="min-w-0">
-        <dt className="sr-only">{tr(sideOf(item) === "customer" ? "received-read-customer" : "received-read-supplier")}</dt>
+        <dt className="sr-only">{tr(party)}</dt>
         <dd className="font-semibold"><bdi>{item.supplier_name || item.sender_participant_id || tr("postman-no-supplier")}</bdi></dd>
         <dd>{tr(kindLabels[item.kind])} <bdi>{item.document_id || tr("postman-no-number")}</bdi></dd>
       </div>

@@ -7,7 +7,7 @@ import { approvalLine } from "./AnswerHistory";
 import { handoverText, prepareApproval } from "./decisions";
 import { ChangedAccount, Tick } from "./InvoiceFacts";
 import { sideOf } from "./model";
-import { approvalOf, isCurrent, permits } from "./offers";
+import { approvalOf, isCurrent } from "./offers";
 
 export function ApproveInvoice(props: AnswerDialogProps) {
   const { item, answers: { view }, facts } = props;
@@ -20,7 +20,7 @@ export function ApproveInvoice(props: AnswerDialogProps) {
   // Somebody was faster. Only the message can be left to do.
   const already = isCurrent(view) && approvalOf(item, view) === ProviderApproval.Approved;
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", { side })}
-    label={tr("received-approve")} request={request} missing={missing} allowed={permits(view, request) && facts.settled && (told || !already)}
+    label={tr("received-approve")} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
     blocked={already && !canTell ? approvalLine(item, view) : undefined}
     copy={handoverText(tr("answer-statement-accepted", { ...titleArgs(item), pays }), "", note.trim())}
     changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>

@@ -6,13 +6,14 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Label } from "@/shared/ui/label";
 import { Textarea } from "@/shared/ui/textarea";
+import { cn } from "@/shared/utils/utils";
 import { ReceivedKind, type ReceivedDocument } from "../api";
 import { ProviderEnvironment } from "../postman/model";
 import { FindingPanel } from "./AnswerHistory";
 import { Work } from "./exchange";
 import { ChangedAccount, CopyButton, InvoiceFacts } from "./InvoiceFacts";
-import { Delivery, noteLimit, notices, openEntry, sideOf, stoppedBefore, View, type Submission } from "./model";
-import { isCurrent } from "./offers";
+import { Delivery, matchesDecision, noteLimit, notices, openEntry, sideOf, stoppedBefore, View, type Submission } from "./model";
+import { isCurrent, permits } from "./offers";
 import { End, isFinished, needsContact, outcomeText, type Outcome } from "./outcome";
 import { isChecking, type AnswersOf } from "./useAnswers";
 import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
@@ -44,15 +45,17 @@ function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "a
  * One task about one invoice. It opens at once from our own data. Only the last button waits for the state at the postman, and what was
  * typed stays here whatever happens to it.
  */
-export function AnswerFrame({ title, help, label, request, missing, allowed, after, blocked, changed, copy, children, ...props }: AnswerDialogProps & {
+export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, after, blocked, changed, copy, children, ...props }: AnswerDialogProps & {
   title: string; help?: string;
   /** What the last button says. */
   label: string;
   request: Submission;
   /** What the person still has to fill in, in words. */
   missing?: string;
-  /** Whether the postman takes the request in its present state. */
-  allowed: boolean;
+  /** Our own invoices are still being asked about the account. */
+  waiting?: boolean;
+  /** Nothing would change, because somebody decided the same meanwhile. */
+  pointless?: boolean;
   /** One more sentence once it went out. */
   after?: string;
   /** Nothing can be confirmed here and why. */
@@ -63,25 +66,34 @@ export function AnswerFrame({ title, help, label, request, missing, allowed, aft
   copy: string;
   children?: ReactNode;
 }) {
-  const { profile, item, answers, facts, onClose } = props;
-  const { view, work, error, read, send, record } = answers;
+  const { profile, item, answers, facts, done, onClose } = props;
+  const { view, work, error, current, read, send, record } = answers;
   const { outcome, setOutcome, run, busy } = useConfirm(props, after);
   const side = sideOf(item);
-  const checking = isChecking(answers);
+  const checking = isChecking(answers) || !!waiting;
   const contact = outcome && needsContact(outcome);
   const open = view && openEntry(view);
   const unknown = open?.delivery === Delivery.Unknown;
   const stopped = view && stoppedBefore(view);
   const test = (view?.summary ?? item.answer_summary)?.environment === ProviderEnvironment.Sandbox;
   const again = outcome?.end === End.NotSent;
-  const ready = !checking && !busy && isCurrent(view) && allowed && !missing && !blocked && !unknown;
-  function readAgain() {
-    setOutcome(undefined);
-    void read();
+  // Until the state is read again nobody knows whether the decision was saved.
+  const uncertain = outcome?.end === End.Uncertain;
+  const permitted = permits(view, request);
+  const ready = !checking && !busy && permitted && !uncertain && !pointless && !missing && !blocked && !unknown;
+  const reread = !work && (!!error || !!facts.error || stopped || uncertain || !permitted && !unknown && !pointless);
+  async function readAgain() {
     if (facts.error) facts.retry();
+    setOutcome(undefined);
+    await read();
+    const { view: now } = current();
+    if (!uncertain || !now || stoppedBefore(now)) return;
+    // The decision went through after all.
+    const { status } = request.answer;
+    if (matchesDecision(now.decision.approval, status)) done([outcomeText({ end: End.Untold, decision: now.decision.approval }, side), after].filter(Boolean).join(" "));
   }
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
-    <DialogContent className="min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}
+    <DialogContent className={cn("min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl", facts.account && "sm:max-w-3xl")} showCloseButton={!busy}
       // A slip beside the dialog must not throw away what was typed.
       onInteractOutside={event => event.preventDefault()}
       onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}>
@@ -106,12 +118,12 @@ export function AnswerFrame({ title, help, label, request, missing, allowed, aft
         </div>
       </>}
       <DialogFooter className="items-center">
-        {!contact && missing && !checking && isCurrent(view) && !blocked && <p className="mr-auto min-w-0 flex-1 basis-40 text-muted-foreground">{missing}</p>}
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{tr(contact || blocked ? "received-close" : "common-cancel")}</Button>
-        {!contact && !work && (error || facts.error || stopped || !allowed && !blocked && !unknown || outcome?.end === End.Uncertain) &&
-          <Button type="button" variant="outline" onClick={readAgain}>{tr("postman-fetch-again")}</Button>}
+        {!contact && missing && !checking && isCurrent(view) && !blocked && <p className="mr-auto min-w-0 flex-1 basis-40 text-muted-foreground max-sm:basis-full">{missing}</p>}
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{tr(contact || blocked || outcome?.decision ? "received-close" : "common-cancel")}</Button>
+        {!contact && !blocked && reread && <Button type="button" variant="outline" onClick={() => void readAgain()}>
+          {tr(uncertain ? "common-refresh" : "postman-fetch-again")}</Button>}
         {!contact && !blocked && <Button type="button" className="h-auto min-h-(--control-height) whitespace-normal" disabled={!ready} onClick={() => run(send(request))}>
-          {checking ? tr("answer-checking") : busy ? tr("postman-contacting") : again ? tr("answer-send-again") : label}</Button>}
+          {checking && !facts.error ? tr("answer-checking") : busy ? tr("postman-contacting") : again ? tr("answer-send-again") : label}</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

@@ -5,7 +5,7 @@ import { ProviderApproval } from "../postman/model";
 import { AnswerFrame, TextField, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
 import { handoverText, prepareMessage } from "./decisions";
 import { defaultTelling, sideOf, Telling, tellings, type Subject } from "./model";
-import { approvalOf, maySend, permits } from "./offers";
+import { approvalOf, maySend } from "./offers";
 import { reasonWord, SubjectField } from "./RejectInvoice";
 
 /** The remaining messages. Only what is allowed now is shown. */
@@ -28,7 +28,7 @@ export function TellSupplier(props: AnswerDialogProps) {
   const seenNote = telling === Telling.Accepted && approval !== ProviderApproval.Unspecified;
   const statement = (value: Telling) => tr(value === Telling.Paid && credit ? "answer-tell-settled" : `answer-tell-${value}`, { pays, kind: titleArgs(item).kind });
   return <AnswerFrame {...props} title={tr("answer-tell-title", titleArgs(item))} label={tr("answer-tell-send")}
-    request={request} missing={missing} allowed={permits(view, request)}
+    request={request} missing={missing}
     after={conditional && approval === ProviderApproval.Pending ? tr("answer-condition-known", { side }) : undefined}
     blocked={telling ? undefined : tr("answer-tell-nothing", { side })}
     copy={telling ? handoverText(tr("answer-statement-other", { ...titleArgs(item), text: statement(telling) }), conditional ? reasonWord(subject ?? null) : "", message) : ""}>
