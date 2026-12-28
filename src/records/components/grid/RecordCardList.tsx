@@ -54,6 +54,7 @@ export function RecordCardList({ items, openedId, loading, emptyLabel, countLabe
                 type="button"
                 className="flex min-h-11 w-full min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3 text-left transition-colors active:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[opened=true]:border-ring"
                 data-opened={item.id !== "" && item.id === openedId ? "true" : undefined}
+                disabled={loading}
                 onClick={() => onOpen(item)}
               >
                 <span className="flex min-w-0 items-center gap-2">

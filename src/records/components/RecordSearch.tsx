@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "
 import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -221,11 +221,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     ? schemaColumns.filter((column) => column in selectedContent)
     : Object.keys(selectedContent).sort();
 
-  useEffect(() => {
-    if (!open || mode !== "data" || current === null) return;
-    document.getElementById(`${resultsId}-result-${current}`)?.scrollIntoView({ block: "nearest" });
-  }, [open, mode, current, resultsId]);
-
   const loadCatalog = useCallback(async (force = false) => {
     if (!catalog) return;
     const requestId = ++catalogSequence.current;
@@ -330,11 +325,16 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
+  // Hover updates the preview without pulling a partially visible row under the pointer.
+  const hoveredOption = useRef<string | null>(null);
+  const activeIndex = mode === "tables" ? tableCurrent : current;
+  const activeOption = open && activeIndex !== null ? `${resultsId}-${mode === "tables" ? "table" : "result"}-${activeIndex}` : null;
   useEffect(() => {
-    if (open && tableCurrent !== null && mode === "tables") {
-      document.getElementById(`${resultsId}-table-${tableCurrent}`)?.scrollIntoView({ block: "nearest" });
+    if (activeOption && hoveredOption.current !== activeOption) {
+      document.getElementById(activeOption)?.scrollIntoView({ block: "nearest" });
     }
-  }, [open, mode, resultsId, tableCurrent]);
+    hoveredOption.current = null;
+  }, [activeOption]);
 
   function changeMode(next: SearchMode) {
     if (next === mode) return;
@@ -613,7 +613,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   id={`${resultsId}-table-${index}`}
                   role="option"
                   aria-selected={tableCurrent === index}
-                  onMouseEnter={() => setTableHighlight(index)}
+                  onMouseEnter={(event) => {
+                    hoveredOption.current = event.currentTarget.id;
+                    setTableHighlight(index);
+                  }}
                   onClick={() => void openTable(table)}
                   className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
@@ -622,7 +625,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">
                     {[
                       table.profile,
-                      tableCurrent === index && tableRowCount !== null ? `${tr("record-search-rows")}: ${tableRowCount}` : "",
                       table.linksTo.length ? `${tr("record-search-links-to")}: ${table.linksTo.join(", ")}` : "",
                     ].filter(Boolean).join(" · ")}
                   </span>
@@ -691,11 +693,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </div>
             )}
             {/* Phones have no preview pane: the selected table's newest rows fold under the list instead. */}
-            {!tableLoading && selectedTable && sampleRows && sampleRows.length > 0 && (
-              <details className="group shrink-0 rounded-md border text-sm md:hidden">
+            {!tableLoading && selectedTable && selectedTableKey && (sampleRows?.length ? (
+              <details key={selectedTableKey} className="group shrink-0 rounded-md border text-sm md:hidden">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 active:bg-accent [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
                   <span className="min-w-0 flex-1 truncate">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
+                  {tableRowCount !== null && <span className="shrink-0 text-xs text-muted-foreground">{tr("record-search-rows")}: {tableRowCount}</span>}
                 </summary>
                 <div className="max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t">
                   {sampleRows.map((hit, index) => {
@@ -714,7 +717,16 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   })}
                 </div>
               </details>
-            )}
+            ) : (
+              <div className="shrink-0 rounded-md border text-sm md:hidden" aria-busy={sampleRows === undefined}>
+                <div className="flex min-h-11 items-center gap-2 px-3">
+                  <span className="min-w-0 flex-1 truncate pl-6">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {sampleRows === null ? tr("ui-unavailable") : `${tr("record-search-rows")}: ${tableRowCount ?? "…"}`}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ) : (
@@ -784,10 +796,14 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 ))}
               </SelectContent>
             </Select>
-            {!picking && results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
+            {!picking && results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable ? (
               <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={waiting} onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
+            ) : !picking && tableFilter === narrowTable && (
+              <span aria-hidden="true" className={buttonVariants({ size: "sm", variant: "ghost", className: "invisible [@media(pointer:coarse)]:min-h-11" })}>
+                {tr("record-search-show-only")}
+              </span>
             )}
           </div>
           {scopedFilter && (
@@ -856,7 +872,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
                     title={savedVersion ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
-                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onMouseEnter={(event) => {
+                      if (!waiting) hoveredOption.current = event.currentTarget.id;
+                      setHighlightedIndex(index);
+                    }}
                     onClick={() => { if (!unavailable) void openResult(r); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actionFilters, cellScalar, defaultValues, inputScalar, loadDatasets, lookupChoices, resultCsv } from "./runtime.ts";
+import { actionFilters, cellScalar, defaultValues, inputScalar, loadDatasets, lookupChoices, resultCsv, resultsForRequest } from "./runtime.ts";
 import { DataType, DefaultKind, FilterControl, type DashboardDefinition, type Parameter, type QueryResult } from "./contracts.ts";
 
 const parameter = (change: Partial<Parameter> = {}): Parameter => ({ key: "customer", label: "Customer", data_type: DataType.Integer,
@@ -41,6 +41,17 @@ test("drill actions map by field name and preserve exact IDs", () => {
   assert.deepEqual(actionFilters([{ column_key: "id", filter_key: "customer" }], response.rows[0], response.columns, dashboard),
     [{ key: "customer", values: [{ value: { Integer: "9007199254740993" } }] }]);
   assert.throws(() => actionFilters([{ column_key: "missing", filter_key: "customer" }], response.rows[0], response.columns, dashboard));
+});
+
+test("dashboard refresh keeps matching results visible only while waiting for replacement", () => {
+  const data = result();
+  const ready = { key: "sales", refresh: 1, results: { orders: { status: "ready" as const, result: data, completedAt: 1 } } };
+  const pending = resultsForRequest(ready, "sales", 2);
+  assert.deepEqual(pending.orders, { status: "loading", previous: data });
+  assert.deepEqual(resultsForRequest({ ...ready, refresh: 2, results: pending }, "sales", 3), pending);
+  assert.deepEqual(resultsForRequest(ready, "another filter", 2), {});
+  const failed = { orders: { status: "error" as const, error: "failed" } };
+  assert.equal(resultsForRequest({ ...ready, refresh: 2, results: failed }, "sales", 2), failed);
 });
 
 test("obsolete requests cannot publish results or start queued datasets", async () => {

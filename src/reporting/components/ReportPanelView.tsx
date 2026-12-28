@@ -15,7 +15,7 @@ import { DataType, PanelKind, cellText, type Cell, type DatasetDefinition, type 
 import { formatNumericCell } from "@/reporting/lib/numbers";
 import { uiText } from "@/shared/utils/uiText";
 
-export type PanelDataState = { status: "loading" } | { status: "error"; error: string } | { status: "ready"; result: QueryResult };
+export type PanelDataState = { status: "loading"; previous?: QueryResult } | { status: "error"; error: string } | { status: "ready"; result: QueryResult };
 type Props = {
   panel: Panel;
   dataset: DatasetDefinition;
@@ -37,7 +37,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, actionsDi
   const [chartMinimumWidth, setChartMinimumWidth] = useState(0);
   const disableActions = actionsDisabled || state.status !== "ready";
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
-  const result = state.status === "ready" ? state.result : null;
+  const result = state.status === "ready" ? state.result : state.status === "loading" ? state.previous : null;
   const panelKey = JSON.stringify(panel);
   const table = showTable || panel.kind === PanelKind.Table;
   const formatted = (row: Cell[], key: string, exact = false) => {
@@ -82,7 +82,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, actionsDi
 
   const graphActions = onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={disableActions} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>;
 
-  return <Card className="layout-report-panel gap-3 overflow-hidden py-4" style={{
+  return <Card aria-busy={state.status === "loading"} className="layout-report-panel gap-3 overflow-hidden py-4" style={{
     "--report-span": panel.width,
     "--report-min-width": chartMinimumWidth ? `calc(${chartMinimumWidth}px + 2rem + 2px)` : undefined,
   } as CSSProperties}>
@@ -100,7 +100,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, actionsDi
       </div>
     </CardHeader>
     <CardContent className="min-h-0 flex-1 space-y-3 px-4">
-      {state.status === "loading" && <LoadingStatus className="min-h-36 justify-center" label={t("reports-loading-data")} />}
+      {state.status === "loading" && !result && <LoadingStatus className="min-h-36 justify-center" label={t("reports-loading-data")} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {result?.truncated && <FeedbackAlert tone="info">{t("reports-truncated", { count: result.row_count })}</FeedbackAlert>}
       {result && !error && result.rows.length === 0 && <div className="flex min-h-36 items-center justify-center text-sm text-muted-foreground">{t("reports-no-data")}</div>}
@@ -134,7 +134,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, actionsDi
     <FullscreenView open={fullscreen} onOpenChange={setFullscreen} title={panel.title} description={panel.description} actions={graphActions} returnFocusRef={fullscreenButtonRef}>
       {(state.status === "error" || view.error || fullscreenError) && <ErrorAlert>{state.status === "error" ? state.error : view.error || fullscreenError}</ErrorAlert>}
       {result?.truncated && <FeedbackAlert tone="info">{t("reports-truncated", { count: result.row_count })}</FeedbackAlert>}
-      {state.status === "loading" && <LoadingStatus className="flex-1 justify-center" label={t("reports-loading-data")} />}
+      {state.status === "loading" && !result && <LoadingStatus className="flex-1 justify-center" label={t("reports-loading-data")} />}
       {result && result.rows.length === 0 && <p className="flex flex-1 items-center justify-center text-muted-foreground">{t("reports-no-data")}</p>}
       {result && result.rows.length > 0 && <ReportChart panel={panel} dataset={dataset} result={result} className="min-h-64 flex-1" onSelectRow={setSelectedRow} onError={setFullscreenError} />}
       {onAction && activeRow && panel.actions.length > 0 && <div className="flex max-h-[25dvh] shrink-0 flex-wrap items-center gap-2 overflow-auto border-t pt-3" aria-label={t("reports-details")}>

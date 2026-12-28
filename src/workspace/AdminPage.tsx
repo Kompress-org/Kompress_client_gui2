@@ -584,6 +584,7 @@ export default function AdminPage() {
                     <Button
                       key={kind}
                       size="sm"
+                      reserveBorder
                       variant={hiddenKinds.includes(kind) ? "outline" : "secondary"}
                       className={`h-7 px-2 text-xs ${hiddenKinds.includes(kind) ? "text-muted-foreground line-through" : ""}`}
                       aria-pressed={!hiddenKinds.includes(kind)}
