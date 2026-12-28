@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { translate as tr, useTranslation } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { amountOf, type Money } from "@/shared/utils/money";
+import { writtenAmount, type Money } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { readInvoice, type Adjustment, type Dated, type Entry, type Invoice, type Line, type Party, type Payment, type Vat } from "./invoice";
 
@@ -21,7 +21,7 @@ function unitText(code: string) {
 }
 
 function moneyText(money: Money | undefined) {
-  return money && tr("postman-money", { amount: amountOf(money), currency: money.currency });
+  return money && tr("postman-money", { amount: writtenAmount(money), currency: money.currency });
 }
 
 function dateText({ from, to }: Pick<Dated, "from" | "to">) {
@@ -34,9 +34,11 @@ function vatText({ percent, label }: Vat) {
   return [percent && `${percent} %`, label && tr(label)].filter(Boolean).join(" · ");
 }
 
-function adjustmentText({ label, reason, percent, amount }: Adjustment) {
-  return [tr(label), reason, percent && `${percent} %`, moneyText(amount)].filter(Boolean).join(" · ");
+function adjustmentText({ label, reason, percent, amount, vat }: Adjustment) {
+  return [tr(label), reason, percent && `${percent} %`, moneyText(amount), vat && `${tr("received-read-vat")} ${vatText(vat)}`].filter(Boolean).join(" · ");
 }
+/** With the unit price before it, because the one in the table is already lowered. */
+const priceAdjustmentText = (item: Adjustment) => `${[tr("received-read-price"), moneyText(item.base)].filter(Boolean).join(" ")} · ${adjustmentText(item)}`;
 
 /** A received invoice as a page to read, made only from its stored XML. It works without the postman and without a PDF. */
 export function ReadableInvoice({ xml }: { xml: string }) {
@@ -116,7 +118,7 @@ function PaymentFields({ payment: { way, reference, account, holder, bank, manda
     { label: "received-read-mandate", value: mandate }, { label: "received-read-payer", value: payer },
   ];
   return <Entries>
-    {way && <Field label="received-read-way">{tr(way)}</Field>}
+    {way && <Field label="received-read-way"><bdi>{way.label ? tr(way.label) : way.name || tr("received-read-way-code", { code: way.code })}</bdi></Field>}
     {fields.filter(({ value }) => value).map(({ label, value }) => <Field key={label} label={label}><bdi className="tabular-nums">{value}</bdi></Field>)}
   </Entries>;
 }
@@ -148,6 +150,7 @@ function Lines({ lines }: { lines: Line[] }) {
             <Codes entries={line.codes} />
             {line.properties.map((property, index) => <p key={index}><bdi className="text-muted-foreground">{property.name}</bdi> <bdi>{property.value}</bdi></p>)}
             {line.period && <p><span className="text-muted-foreground">{tr(line.period.label)}</span> {dateText(line.period)}</p>}
+            {line.priceAdjustments.map((item, index) => <p key={index}><bdi>{priceAdjustmentText(item)}</bdi></p>)}
             {line.adjustments.map((item, index) => <p key={index}><bdi>{adjustmentText(item)}</bdi></p>)}
             {line.notes.map((note, index) => <p key={index} className="whitespace-pre-wrap"><bdi>{note}</bdi></p>)}
           </td>

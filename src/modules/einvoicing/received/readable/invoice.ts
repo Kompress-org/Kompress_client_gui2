@@ -11,13 +11,15 @@ export type Party = { label: string; name: string; address: string[]; ids: Entry
 export type Reference = Entry & { date: string };
 export type Vat = { category: string; label: string; percent: string };
 /** A discount or a charge. */
-export type Adjustment = { label: string; reason: string; percent: string; amount?: Money };
+export type Adjustment = { label: string; reason: string; percent: string; amount?: Money; /** What it is counted from. */ base?: Money; vat?: Vat };
 export type Line = {
   id: string; name: string; description: string; notes: string[]; codes: Entry[]; properties: { name: string; value: string }[];
-  period?: Dated; quantity: string; unit: string; price?: Money; per: string; amount?: Money; vat?: Vat; adjustments: Adjustment[];
+  period?: Dated; quantity: string; unit: string; price?: Money; per: string; /** Already inside the unit price. */ priceAdjustments: Adjustment[]; amount?: Money; vat?: Vat; adjustments: Adjustment[];
 };
 export type VatRow = Vat & { base?: Money; amount?: Money; reason: string };
-export type Payment = { way: string; reference: string; account: string; holder: string; bank: string; mandate: string; payer: string };
+/** A way without a `label` is known only by its code or by what the supplier calls it. */
+export type Way = { label?: string; name: string; code: string };
+export type Payment = { way?: Way; reference: string; account: string; holder: string; bank: string; mandate: string; payer: string };
 export type Total = { label: string; amount: Money; payable?: boolean };
 export type Invoice = {
   title: string; number: string; /** The business process the sender follows. */ profile: string; dates: Dated[]; references: Reference[]; parties: Party[]; lines: Line[];
@@ -40,7 +42,7 @@ const vatLabels = new Map([
 const ways = new Map([
   ["10", "received-read-cash"], ["30", "received-read-transfer"], ["31", "received-read-transfer"], ["58", "received-read-transfer"],
   ["48", "received-read-card"], ["54", "received-read-card"], ["55", "received-read-card"],
-  ["49", "received-read-direct-debit"], ["59", "received-read-direct-debit"],
+  ["49", "received-read-direct-debit"], ["59", "received-read-direct-debit"], ["97", "received-read-set-off"],
 ]);
 
 function parseXml(xml: string): XmlNode | null {
@@ -113,9 +115,10 @@ function vat(node: XmlNode): Vat {
 }
 
 function adjustments(node: XmlNode | undefined): Adjustment[] {
-  return parts(node, "AllowanceCharge").map(item => ({
+  return parts(node, "AllowanceCharge").map(item => ({ item, category: part(item, "TaxCategory") })).map(({ item, category }) => ({
     label: text(item, "ChargeIndicator") === "true" ? "received-read-charge" : "received-read-discount",
     reason: text(item, "AllowanceChargeReason"), percent: text(item, "MultiplierFactorNumeric"), amount: money(item, "Amount"),
+    base: money(item, "BaseAmount"), vat: category && vat(category),
   }));
 }
 
@@ -135,7 +138,7 @@ function line(node: XmlNode): Line {
     properties: parts(item, "AdditionalItemProperty").map(property => ({ name: text(property, "Name"), value: text(property, "Value") })),
     period: period(node, "received-read-period")[0],
     quantity: content(quantity), unit: quantity?.getAttribute("unitCode")?.trim() ?? "",
-    price: money(price, "PriceAmount"), per: /^1(\.0+)?$/.test(per) ? "" : per,
+    price: money(price, "PriceAmount"), per: /^1(\.0+)?$/.test(per) ? "" : per, priceAdjustments: adjustments(price),
     amount: money(node, "LineExtensionAmount"), vat: category && vat(category), adjustments: adjustments(node),
   };
 }
@@ -144,8 +147,10 @@ function payments(root: XmlNode): Payment[] {
   return parts(root, "PaymentMeans").map(node => {
     const account = part(node, "PayeeFinancialAccount");
     const mandate = part(node, "PaymentMandate");
+    const [field] = fields(node, "PaymentMeansCode");
+    const code = content(field);
     return {
-      way: ways.get(text(node, "PaymentMeansCode")) ?? "", reference: text(node, "PaymentID"),
+      way: code ? { label: ways.get(code), name: field?.getAttribute("name")?.trim() ?? "", code } : undefined, reference: text(node, "PaymentID"),
       account: text(account, "ID"), holder: text(account, "Name"), bank: text(part(account, "FinancialInstitutionBranch"), "ID"),
       mandate: text(mandate, "ID"), payer: text(part(mandate, "PayerFinancialAccount"), "ID"),
     };

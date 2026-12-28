@@ -43,20 +43,36 @@ test("an invoice shows its parties, dates, items, payment and notes", () => {
 test("every VAT rate has its own row and the reverse charge says why", () => {
   const text = page(invoice);
   has(text, "23 % 18.00 EUR 4.14 EUR", "19 % 20.00 EUR 3.80 EUR", `0 % · ${tr("received-read-vat-reverse")} § 69 ods. 12 15.00 EUR 0.00 EUR`);
-  has(text, [tr("received-read-discount"), "Vernostná zľava", "10 %", "2.00 EUR"].join(" · "));
+  has(text, [tr("received-read-discount"), "Vernostná zľava", "10 %", "2.00 EUR", `${tr("received-read-vat")} 23 %`].join(" · "));
 });
 
-test("amounts stay as the supplier wrote them, also when they do not add up", () => {
+test("amounts are the supplier’s own, written out to the decimals of their currency, also when they do not add up", () => {
   has(page(invoice), "10.0004 EUR", `${tr("received-read-without-vat")} 53.00 EUR ${tr("received-read-vat")} 7.94 EUR ${tr("received-read-with-vat")} 60.94 EUR`,
     `${tr("received-read-prepaid")} 10.94 EUR ${tr("received-read-payable")} 50.00 EUR`);
   // Nothing was charged on top, so nobody has to read it.
   assert.ok(!page(invoice).includes(tr("received-read-charges")));
   const wrong = page(invoice.replace(">50.00<", ">49.9<"));
-  has(wrong, `${tr("received-read-payable")} 49.9 EUR`);
+  has(wrong, `${tr("received-read-payable")} 49.90 EUR`);
+  // Nothing is ever rounded, and every currency has its own decimals.
+  const written = (amount: string, currency: string) => page(invoice.replace('PayableAmount currencyID="EUR">50.00<', `PayableAmount currencyID="${currency}">${amount}<`));
+  for (const [amount, currency, text] of [["49.905", "EUR", "49.905"], ["49", "EUR", "49.00"], ["-7.5", "EUR", "-7.50"], ["1250", "JPY", "1250"], ["1250.0", "JPY", "1250"], ["1.5", "KWD", "1.500"],
+    ["1.50000", "EUR", "1.50"], ["12 000", "EUR", "12 000"], ["49.9", "?", "49.9"]]) has(written(amount, currency), `${tr("received-read-payable")} ${text} ${currency}`);
   assert.doesNotMatch(wrong, /50\.00/);
   const total = (xml: string) => readInvoice(xml)!.totals.at(-1);
   assert.deepEqual(total(invoice.replace('PayableAmount currencyID="EUR"', 'PayableAmount currencyID="USD"'))?.amount, { amount: "50.00", currency: "USD" });
   assert.equal(total(invoice.replace('PayableAmount currencyID="EUR"', "PayableAmount"))?.payable, undefined);
+});
+
+test("a discount inside the unit price is told beside it", () => {
+  const discounted = invoice.replace('<cbc:PriceAmount currencyID="EUR">15.00</cbc:PriceAmount>', `<cbc:PriceAmount currencyID="EUR">15.00</cbc:PriceAmount><cac:AllowanceCharge>
+    <cbc:ChargeIndicator>false</cbc:ChargeIndicator><cbc:Amount currencyID="EUR">5</cbc:Amount><cbc:BaseAmount currencyID="EUR">20</cbc:BaseAmount></cac:AllowanceCharge>`);
+  has(page(discounted), `Oceľové tyče ${tr("received-read-price")} 20.00 EUR · ${tr("received-read-discount")} · 5.00 EUR 1 XBX`, "15.00 EUR");
+});
+
+test("a way of payment the page has no word for is named by its code", () => {
+  has(page(invoice.replace("PaymentMeansCode>58<", "PaymentMeansCode>97<")), `${tr("received-read-way")} ${tr("received-read-set-off")}`);
+  has(page(invoice.replace("PaymentMeansCode>58<", "PaymentMeansCode>68<")), `${tr("received-read-way")} ${tr("received-read-way-code", { code: "68" })}`);
+  has(page(invoice.replace("PaymentMeansCode>58<", 'PaymentMeansCode name="Online portal">68<')), `${tr("received-read-way")} Online portal`);
 });
 
 test("a second VAT total in another currency is shown beside the first", () => {
