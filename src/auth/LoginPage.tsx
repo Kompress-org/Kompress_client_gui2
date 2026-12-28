@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "@/auth/api";
 import type { AuthSession } from "@/shared/api/transport";
 import { connectionsApi, type Connection } from "@/connection_management/api";
-import { defaultDeviceLabel, isAndroidPlatform, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
+import { defaultDeviceLabel, isAndroidPlatform, isSshEndpoint, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
 import { ServerPicker } from "@/connection_management/ServerPicker";
 import { AuthFrame } from "@/auth/AuthFrame";
 import { openSavedConnection } from "@/connection_management/workflow";
@@ -47,7 +47,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [deviceLabel, setDeviceLabel] = useState(() => defaultDeviceLabel());
   const [renamingDevice, setRenamingDevice] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [allowPersistent, setAllowPersistent] = useState(false);
+  const [persistentServer, setPersistentServer] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [loginMethod, setLoginMethod] = useState<"password" | "ssh">("password");
   const [secondFactor, setSecondFactor] = useState(false);
@@ -55,6 +55,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [submittedError, setSubmittedError] = useState("");
   const [trustOpen, setTrustOpen] = useState(false);
   const [trustBusy, setTrustBusy] = useState(false);
   const [identifierError, setIdentifierError] = useState(false);
@@ -69,6 +70,8 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const signedIn = () => resume ? !resume.active() : useAuth.getState().authenticated;
   const connectionBusy = conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
+  const serverKey = JSON.stringify([conn.active?.id, conn.endpoint]);
+  const allowPersistent = persistentServer === serverKey;
   const busy = auth.busy || connectionBusy;
   const sshAvailable = !isAndroidPlatform();
   const method = sshAvailable ? loginMethod : "password";
@@ -107,11 +110,18 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   }, [conn.endpoint, username]);
 
   useEffect(() => {
+    // Keep the same server's device controls mounted while signing in. Submission checks policy afresh.
+    if (auth.busy || connectionBusy || secondFactor) return;
+    if (!connectionReady) {
+      setPersistentServer(null);
+      return;
+    }
     let active = true;
-    setAllowPersistent(false);
-    if (connectionReady) void twoFactor.settings().then(policy => { if (active) setAllowPersistent(policy.allow_persistent_sign_in); }).catch(() => {});
+    void twoFactor.settings().then(policy => {
+      if (active) setPersistentServer(policy.allow_persistent_sign_in ? serverKey : null);
+    }).catch(() => { if (active) setPersistentServer(null); });
     return () => { active = false; };
-  }, [connectionReady, conn.endpoint]);
+  }, [auth.busy, connectionBusy, connectionReady, secondFactor, serverKey]);
 
   // Re-check a reachable server when the window regains focus. Error and picker screens never
   // refresh on their own, so they cannot change under the user's cursor; they offer Retry instead.
@@ -165,6 +175,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     setError("");
     try {
       await connectionsApi.selectUnauthenticated(server.id);
+      conn.setActive(server);
       closePicker();
       await openSavedConnection({
         connect: connectionsApi.retry,
@@ -189,6 +200,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     }
     requestInFlight.current = true;
     setIdentifierError(false);
+    setSubmittedError(formError);
     auth.setBusy(true); setError(""); conn.setSessionError("");
     try {
       await openSavedConnection({
@@ -199,7 +211,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       });
       if (signedIn() || useConnection.getState().status !== "ready") return;
       const policy = await twoFactor.settings();
-      setAllowPersistent(policy.allow_persistent_sign_in);
       const persistent = remember && policy.allow_persistent_sign_in;
       const device = deviceLabel.trim() || defaultDeviceLabel();
       const res = method === "ssh"
@@ -210,7 +221,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       await finishLogin(res.session);
     } catch (err: any) {
       setError(translateError(err));
-    } finally { auth.setBusy(false); requestInFlight.current = false; }
+    } finally { setSubmittedError(""); auth.setBusy(false); requestInFlight.current = false; }
   }
 
   async function finishLogin(res: AuthSession) {
@@ -231,7 +242,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   async function verifyCode(e: React.FormEvent) {
     e.preventDefault();
     if (requestInFlight.current || busy) return;
-    requestInFlight.current = true; auth.setBusy(true); setError("");
+    requestInFlight.current = true; auth.setBusy(true);
     try { await finishLogin(await twoFactor.complete(code, codeKind)); }
     catch (err) { setError(translateError(err)); }
     finally { setCode(""); auth.setBusy(false); requestInFlight.current = false; }
@@ -241,15 +252,20 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     if (requestInFlight.current || busy) return;
     requestInFlight.current = true;
     setError("");
+    if (retryInPlace) conn.setBusy(true);
     try {
       await openSavedConnection({
         connect: connectionsApi.retry,
         view: useConnection.getState(),
         acceptSession: finishLogin,
         formatError: translateError,
+        background: retryInPlace,
       });
       if (useConnection.getState().identityChange && !useConnection.getState().active?.managed) setTrustOpen(true);
-    } finally { requestInFlight.current = false; }
+    } finally {
+      if (retryInPlace) conn.setBusy(false);
+      requestInFlight.current = false;
+    }
   }
 
   async function trustServerIdentity() {
@@ -331,7 +347,10 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   );
 
   const identity = conn.identityChange;
-  const recovering = !!identity || (!connectionBusy && conn.status !== "ready");
+  // Only keep ordinary connection failures visible. Trust challenges use the normal reconnect flow.
+  const retryInPlace = conn.status === "error" && !identity && !conn.sessionError && !isSshEndpoint(conn.endpoint)
+    && ["refused", "timeout", "dns", "generic"].includes(summarizeConnectionError(conn.error).kind);
+  const recovering = retryInPlace || !!identity || (!connectionBusy && conn.status !== "ready");
   // Signing in reconnects first; the panel keeps showing the server as connected while it does.
   const connecting = !recovering && connectionBusy && !(conn.active && auth.busy);
   const summary = recovering && !identity ? summarizeConnectionError(conn.error) : null;
@@ -345,7 +364,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : connecting ? { Icon: LoaderCircle, label: t("login-connecting"), strong: false }
     : { Icon: Check, label: t("login-connected"), strong: false };
   // Trust failures belong to the server panel; sign-in failures to the form.
-  const formError = (recovering || secondFactor ? "" : error) || conn.sessionError;
+  const formError = auth.busy ? submittedError : (recovering || secondFactor ? "" : error) || conn.sessionError;
   const panelAction = "w-full";
   const spinner = <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
@@ -407,7 +426,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           {connectionBusy ? spinner : <RotateCw aria-hidden="true" />}
           {uiMessage("msg-retry")}
         </Button>}
-        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor} onClick={() => openPicker()}>
+        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor || (retryInPlace && conn.busy)} onClick={() => openPicker()}>
           <ChevronsUpDown aria-hidden="true" />
           {identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}
         </Button>}
@@ -422,7 +441,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const secondFactorForm = (
     <form onSubmit={verifyCode} className="min-w-0 space-y-4">
       <h2 className="flex items-center gap-1.5 text-base font-semibold">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></h2>
-      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {error && <ErrorAlert className={auth.busy ? "invisible" : undefined}>{error}</ErrorAlert>}
       <div className="min-w-0 space-y-2">
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
@@ -442,7 +461,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const loginForm = (
     <div className="min-w-0 space-y-4">
       <form id="login-form" onSubmit={(event) => void onLogin(event)} aria-busy={auth.busy} className="space-y-4" noValidate>
-        {formError && <ErrorAlert descriptionClassName="break-words leading-normal">{formError}</ErrorAlert>}
+        {formError && <ErrorAlert className={auth.busy ? "invisible" : undefined} descriptionClassName="break-words leading-normal">{formError}</ErrorAlert>}
         <Tabs value={method} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
           {sshAvailable && <div className="flex min-w-0 items-center gap-1.5">
             <TabsList className="min-w-0 flex-1">

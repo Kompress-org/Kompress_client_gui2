@@ -34,7 +34,7 @@ export default function RegisterPage() {
     if (password.length > 0 && password.length < 8) { setError(tr("msg-password-must-be-at-least-8-characters")); return; }
     if (password !== confirmation) { setError(tr("msg-passwords-do-not-match")); return; }
     if (!timezone.trim()) { setError(tr("msg-timezone-is-required-e-g-europe-bratislava")); return; }
-    auth.setBusy(true); setError("");
+    auth.setBusy(true);
     try {
       const res = await authApi.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
@@ -142,7 +142,7 @@ export default function RegisterPage() {
               />
             </div>
             {error && (
-              <ErrorAlert className="col-span-full" descriptionClassName="break-words leading-normal">{error}</ErrorAlert>
+              <ErrorAlert className={auth.busy ? "col-span-full invisible" : "col-span-full"} descriptionClassName="break-words leading-normal">{error}</ErrorAlert>
             )}
             <Button type="submit" className="col-span-full w-full" disabled={auth.busy}>
               {auth.busy ? t("register-creating") : t("register-button")}

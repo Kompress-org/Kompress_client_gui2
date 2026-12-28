@@ -142,7 +142,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const runDataset = (dataset: DatasetDefinition) => void perform(async () => {
     const key = query?.key ?? asset?.summary.id ?? "";
     setQueryErrors((errors) => ({ ...errors, [key]: "" }));
-    setData((current) => { const next = { ...current }; delete next[key]; return next; });
+    const clearPreview = () => setData((current) => { const next = { ...current }; delete next[key]; return next; });
+    if (data[key]?.key !== dataKey(dataset) || dataset.parameters.length) clearPreview();
     if (dataset.parameters.length) {
       const result = previewCurrent();
       if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); }
@@ -156,7 +157,9 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       updateDataset({ ...dataset, columns });
       setData((current) => ({ ...current, [key]: { key: dataKey(dataset), result } }));
     } catch (error) {
-      if (alive.current) setQueryErrors((errors) => ({ ...errors, [key]: translateError(error) }));
+      if (!alive.current) return;
+      clearPreview();
+      setQueryErrors((errors) => ({ ...errors, [key]: translateError(error) }));
     }
   });
   const exportDefinition = () => void perform(async () => {

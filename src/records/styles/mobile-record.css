@@ -421,17 +421,12 @@
     color: var(--foreground);
   }
 
-  .record-page .record-field-row[data-active="true"] .record-field-label {
-    color: var(--foreground);
-    font-weight: 500;
-  }
-
   .record-page .record-field-row[data-active="true"] .record-field-label::before {
     content: "";
-    flex-shrink: 0;
-    align-self: stretch;
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block: 0.25rem;
     width: 3px;
-    margin-block: 0.25rem;
     border-radius: 999px;
     background: var(--ring);
   }
@@ -578,6 +573,11 @@
       min-height: 2.75rem;
       padding-right: 0;
       font-size: var(--text-sm);
+    }
+
+    .record-page .record-field-row[data-active] .record-field-label {
+      align-content: center;
+      padding-top: 0;
     }
 
     .record-page .record-field-diagnostic {

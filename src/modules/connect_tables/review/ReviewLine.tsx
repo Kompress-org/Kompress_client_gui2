@@ -58,7 +58,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         {waiting && choices.length > 1 && <div role="radiogroup" aria-label={heading}
           className="flex min-w-0 max-w-full flex-wrap gap-1 rounded-lg bg-bufferline p-[3px] text-bufferline-foreground">
           {choices.map(({ choice, icon: Icon, label }) => <label key={choice}
-            className="flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 has-checked:bg-bufferline-active has-checked:font-semibold has-checked:text-bufferline-active-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
+            className="flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-medium has-checked:bg-bufferline-active has-checked:text-bufferline-active-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
             <input type="radio" name={choiceName} className="sr-only" checked={(answer.choice || row.choice) === choice}
               onChange={() => choose(choice)} />
             <Icon className="hidden size-4 shrink-0 @3xl:inline" />{label}

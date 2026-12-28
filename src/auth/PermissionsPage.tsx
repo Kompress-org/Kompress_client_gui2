@@ -6,6 +6,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authApi } from "@/auth/api";
 import { Button } from "@/shared/ui/button";
+import { PendingLabel } from "@/shared/ui/pending-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { TabsContent } from "@/shared/ui/tabs";
@@ -98,7 +99,7 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
   draft: RowDraft | undefined;
   busy: boolean;
   onStage: (row: GrantRow, patch: Partial<RowDraft>) => void;
-  onCell: (object: string, action: string) => void;
+  onCell?: (object: string, action: string) => void;
 }) {
   const presentation = grantRowPresentation(row);
   const state = draft ?? rowBase(row);
@@ -160,13 +161,13 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
             </button>
           );
         })}
-        {denyCell && <Cell cell={denyCell} onToggle={() => onCell(row.object, "deny_read")} />}
+        {denyCell && <Cell cell={denyCell} disabled={busy || !onCell} onToggle={() => onCell?.(row.object, "deny_read")} />}
       </div>
     </div>
   );
 }
 
-function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
+function Cell({ cell, disabled, onToggle }: { cell: GrantCell; disabled: boolean; onToggle: () => void }) {
   const bg = !cell.allowed ? "bg-muted text-muted-foreground"
     : cell.direct ? "bg-primary text-primary-foreground"
     : cell.inherited ? "bg-primary-surface text-primary-surface-foreground border border-ring"
@@ -176,7 +177,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
       variant="outline"
       size="sm"
       pressed={cell.direct}
-      disabled={!cell.allowed || cell.inherited}
+      disabled={disabled || !cell.allowed || cell.inherited}
       onClick={onToggle}
       className={`h-auto min-h-8 min-w-12 whitespace-normal px-2 py-1 text-xs ${bg}`}
       title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : cell.allowed ? tr("msg-click-to-toggle") : tr("msg-not-grantable")}
@@ -248,6 +249,7 @@ export default function PermissionsPage() {
   const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
   const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
   const draftCount = Object.keys(draft).length;
+  const canWriteDirectly = !grantsBusy && grantsLoadState === "ready" && draftCount === 0;
   const tableTotals = groups.reduce((sum, group) => {
     LEVELS.forEach((level) => { sum[level] += group.counts[level]; });
     return sum;
@@ -314,13 +316,18 @@ export default function PermissionsPage() {
     setPermissionObject(permissionObjects[0]?.object ?? "");
   }, [permissionObject, permissionObjects]);
 
-  async function loadPermissions() {
-    const requestId = ++catalogRequest.current;
-    grantsRequest.current += 1;
+  function clearGrants() {
+    setDraft({});
     setGroups([]);
     setGrantsParent("");
     setGrantsStructural(false);
     setHasDirect(false);
+  }
+
+  async function loadPermissions() {
+    const requestId = ++catalogRequest.current;
+    grantsRequest.current += 1;
+    clearGrants();
     setGrantsLoadError("");
     setGrantsLoadState("loading");
     setBusy(true); setError("");
@@ -396,24 +403,26 @@ export default function PermissionsPage() {
     setBusy(false);
   }
 
-  async function loadGrants(role: string, roleCatalog = roles) {
-    const requestId = ++grantsRequest.current;
+  function loadGrants(role: string, roleCatalog = roles) {
+    grantsRequest.current += 1;
     grantsRole.current = role;
     setSelectedGrantsRole(role);
-    setDraft({});
-    setGroups([]);
-    setGrantsParent("");
-    setGrantsStructural(false);
-    setHasDirect(false);
+    clearGrants();
     setGrantsLoadError("");
     if (!role) {
       setGrantsLoadState("idle");
       return;
     }
     setGrantsLoadState("loading");
+    void fetchGrants(role, roleCatalog);
+  }
+
+  async function fetchGrants(role: string, roleCatalog: any[]) {
+    const requestId = grantsRequest.current;
     try {
       const res: any = await authApi.listGrants(role);
       if (requestId !== grantsRequest.current) return;
+      setDraft({});
       setGroups(res.groups ?? []);
       setGrantsParent(res.grant_parent ?? "");
       setHasDirect(!!res.has_direct);
@@ -425,22 +434,28 @@ export default function PermissionsPage() {
       setPermissionRefresh((value) => value + 1);
     } catch (e: any) {
       if (requestId !== grantsRequest.current) return;
+      clearGrants();
       setGrantsLoadError(translateError(e));
       setGrantsLoadState("error");
     }
   }
 
-  function reloadSelectedGrants() {
-    if (grantsRole.current) void loadGrants(grantsRole.current);
+  async function updateGrants(write: () => Promise<unknown>) {
+    const requestId = ++grantsRequest.current;
+    setSavingGrants(true);
+    setError("");
+    try {
+      await write();
+      if (requestId === grantsRequest.current) await fetchGrants(selectedGrantsRole, roles);
+    } catch (error) {
+      if (requestId === grantsRequest.current) setError(translateError(error));
+    } finally {
+      setSavingGrants(false);
+    }
   }
 
-  async function applyGrantShortcut(shortcut: string) {
-    try {
-      await authApi.applyGrantShortcut(selectedGrantsRole, shortcut);
-      reloadSelectedGrants();
-    } catch (error) {
-      setError(translateError(error));
-    }
+  function applyGrantShortcut(shortcut: string) {
+    return updateGrants(() => authApi.applyGrantShortcut(selectedGrantsRole, shortcut));
   }
 
   async function selectRole(name: string) {
@@ -463,29 +478,15 @@ export default function PermissionsPage() {
     });
   }
 
-  async function saveGrantChanges() {
-    setSavingGrants(true);
-    setError("");
-    try {
-      await authApi.applyGrantChanges(
-        selectedGrantsRole,
-        Object.entries(draft).map(([object, change]) => ({ object, level: change.level, export: change.export, import: change.import })),
-      );
-      await loadGrants(selectedGrantsRole);
-    } catch (error) {
-      setError(translateError(error));
-    } finally {
-      setSavingGrants(false);
-    }
+  function saveGrantChanges() {
+    return updateGrants(() => authApi.applyGrantChanges(
+      selectedGrantsRole,
+      Object.entries(draft).map(([object, change]) => ({ object, level: change.level, export: change.export, import: change.import })),
+    ));
   }
 
-  async function toggleGrant(object: string, action: string) {
-    try {
-      await authApi.toggleGrantForRole(selectedGrantsRole, object, action);
-      reloadSelectedGrants();
-    } catch (error) {
-      setError(translateError(error));
-    }
+  function toggleGrant(object: string, action: string) {
+    return updateGrants(() => authApi.toggleGrantForRole(selectedGrantsRole, object, action));
   }
 
   async function createRole() {
@@ -759,7 +760,7 @@ export default function PermissionsPage() {
                     </SelectContent>
                   </Select>
                   <Button
-                    disabled={busy || !newRole}
+                    disabled={busy || savingGrants || !newRole}
                     onClick={createRole}
                   >
                     {busy ? tr("msg-working") : tr("msg-create-role")}
@@ -774,7 +775,7 @@ export default function PermissionsPage() {
                 <FeedbackAlert tone="info">{tr("gui-no-role-is-available-for-grant-inspection")}</FeedbackAlert>
               )}
               {selectedRole && (
-                <Card>
+                <Card aria-busy={grantsBusy}>
                   <CardHeader className="space-y-1 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <CardTitle className="break-all">{selectedRole.name}</CardTitle>
@@ -791,7 +792,7 @@ export default function PermissionsPage() {
                           {tr("common-revert")}
                         </Button>
                         <Button size="sm" disabled={savingGrants || draftCount === 0} onClick={() => void saveGrantChanges()}>
-                          {savingGrants ? tr("msg-working") : tr("common-save")}
+                          <PendingLabel pending={savingGrants} label={tr("common-save")} pendingLabel={tr("msg-working")} />
                         </Button>
                       </div>
                     </div>
@@ -813,20 +814,20 @@ export default function PermissionsPage() {
                         aria-label={tr("grants-find-table")}
                         className="w-full min-w-0 sm:max-w-xs sm:flex-1"
                       />
-                      <Button variant="outline" size="sm" disabled={grantsBusy} onClick={() => applyGrantShortcut("read-everything")}>
+                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => applyGrantShortcut("read-everything")}>
                         {tr("roles-access-read")}
                       </Button>
-                      <Button variant="outline" size="sm" disabled={grantsBusy} onClick={() => applyGrantShortcut("full-everything")}>
+                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => applyGrantShortcut("full-everything")}>
                         {tr("grants-full-access")}
                       </Button>
-                      <Button variant="ghost" size="sm" disabled={grantsBusy || !hasDirect} onClick={() => applyGrantShortcut("start-over")}>
+                      <Button variant="ghost" size="sm" disabled={!canWriteDirectly || !hasDirect} onClick={() => applyGrantShortcut("start-over")}>
                         {tr("gui-start-over")}
                       </Button>
                       <Button
                         variant="ghost"
                         size="sm"
                         className="ml-auto text-destructive-text"
-                        disabled={!selectedRole.removable || busy}
+                        disabled={!selectedRole.removable || busy || savingGrants}
                         title={selectedRole.reason || undefined}
                         onClick={() => removeRole(selectedRole.name)}
                       >
@@ -875,7 +876,7 @@ export default function PermissionsPage() {
                                 draft={draft[row.object]}
                                 busy={grantsBusy}
                                 onStage={stageRow}
-                                onCell={toggleGrant}
+                                onCell={canWriteDirectly ? toggleGrant : undefined}
                               />
                             ))}
                           </div>

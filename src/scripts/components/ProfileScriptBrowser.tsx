@@ -27,23 +27,33 @@ type Props = {
   onCreate: (table: ProfileScriptTable) => void;
 };
 
+function tableKey({ profile, table }: ProfileScriptTable) {
+  return JSON.stringify([profile, table]);
+}
+
+function byTable(a: ProfileScriptTable, b: ProfileScriptTable) {
+  return a.table.localeCompare(b.table) || a.profile.localeCompare(b.profile);
+}
+
 export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
   const session = useWorkspaceSession();
   const [tables, setTables] = useState<ProfileScriptTable[]>([]);
   const [groups, setGroups] = useState<ProfileScriptGroup[]>([]);
   const [failures, setFailures] = useState<{ table: string; message: string }[]>([]);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(Boolean(profile));
+  const [loading, setLoading] = useState<"initial" | "refresh" | null>(profile ? "initial" : null);
   const [search, setSearch] = useState("");
   const [createTable, setCreateTable] = useState("");
   const request = useRef(0);
 
   const load = useCallback(async (force = false) => {
     const current = ++request.current;
-    setGroups([]); setFailures([]); setError(""); setTables([]); setCreateTable("");
-    if (!session || !profile) { setLoading(false); return; }
+    if (!force) {
+      setGroups([]); setFailures([]); setError(""); setTables([]); setCreateTable("");
+    }
+    if (!session || !profile) { setLoading(null); return; }
     const isCurrent = () => request.current === current && session.isCurrent();
-    setLoading(true);
+    setLoading(force ? "refresh" : "initial");
     try {
       const details = await session.profileDetails(profile).fetch({ force });
       if (!isCurrent()) return;
@@ -59,19 +69,31 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
         seen.add(key);
         targets.push({ profile: resolution.profile, table: table.name });
       }
-      targets.sort((a, b) => a.table.localeCompare(b.table) || a.profile.localeCompare(b.profile));
-      setTables(targets);
+      targets.sort(byTable);
+      if (!force) setTables(targets);
+      const nextGroups: ProfileScriptGroup[] = [];
+      const nextFailures: typeof failures = [];
       await loadProfileScripts(targets, async (table) => formScriptsFromResponse(await scriptsApi.getTableScripts(table.profile, table.table)), (result) => {
         if (result.kind === "loaded") {
-          setGroups((previous) => [...previous, result.group].sort((a, b) => a.table.localeCompare(b.table) || a.profile.localeCompare(b.profile)));
+          nextGroups.push(result.group);
+          if (!force) setGroups([...nextGroups].sort(byTable));
         } else {
-          setFailures((previous) => [...previous, { table: `${result.table.profile}.${result.table.table}`, message: translateError(result.cause) }]);
+          nextFailures.push({ table: `${result.table.profile}.${result.table.table}`, message: translateError(result.cause) });
+          if (!force) setFailures([...nextFailures]);
         }
       }, isCurrent);
+      if (!isCurrent() || !force) return;
+      setError("");
+      setTables(targets);
+      setCreateTable((key) => targets.some((table) => tableKey(table) === key) ? key : "");
+      setGroups(nextGroups.sort(byTable));
+      setFailures(nextFailures);
     } catch (cause) {
-      if (isCurrent()) setError(translateError(cause));
+      if (!isCurrent()) return;
+      setGroups([]); setFailures([]); setTables([]); setCreateTable("");
+      setError(translateError(cause));
     } finally {
-      if (isCurrent()) setLoading(false);
+      if (isCurrent()) setLoading(null);
     }
   }, [session, profile]);
 
@@ -92,7 +114,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Badge variant="secondary">{count} {tr("msg-script-s")}</Badge>
           {profile && <Hint id="logic-profile-overview" args={{ profile }} />}
         </CardTitle>
-        <RefreshButton label={tr("common-refresh")} loading={loading} disabled={!profile || !session} onRefresh={() => load(true)} />
+        <RefreshButton label={tr("common-refresh")} loading={!!loading} disabled={!profile || !session} onRefresh={() => load(true)} />
       </div>
       {!profile && <CardDescription>{tr("logic-choose-profile")}</CardDescription>}
     </CardHeader>
@@ -103,13 +125,13 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Input className="pl-8" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
         </ToolbarField>
         <ToolbarGroup className="max-sm:w-full max-sm:shrink">
-          <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0}>
+          <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0 || loading === "refresh"}>
             <SelectTrigger className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
             <SelectContent>
-              {tables.map((table, index) => <SelectItem key={JSON.stringify([table.profile, table.table])} value={String(index)}>{table.table}</SelectItem>)}
+              {tables.map((table) => <SelectItem key={tableKey(table)} value={tableKey(table)}>{table.table}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Button disabled={!createTable} onClick={() => { const table = tables[Number(createTable)]; if (table) onCreate(table); }}>
+          <Button disabled={!createTable || loading === "refresh"} onClick={() => { const table = tables.find((item) => tableKey(item) === createTable); if (table) onCreate(table); }}>
             <Plus className="h-4 w-4" />{tr("msg-create-logic")}
           </Button>
         </ToolbarGroup>
@@ -121,8 +143,8 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           {failures.map((failure) => <li key={failure.table}>{failure.table}: {failure.message}</li>)}
         </ul>
       </FeedbackAlert>}
-      {loading && <LoadingStatus label={tr("gui-loading-scripts")} />}
-      {profile && !loading && !error && visible.length === 0 && <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
+      {loading === "initial" && <LoadingStatus label={tr("gui-loading-scripts")} />}
+      {profile && loading !== "initial" && !error && visible.length === 0 && <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
         <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
         <p className="flex items-center justify-center gap-1.5 text-sm font-medium">{search.trim() ? tr("logic-no-matching-scripts") : failures.length ? tr("logic-no-loaded-scripts") : tr("logic-no-profile-scripts")}<Hint id={search.trim() ? "logic-search-hint" : "logic-create-hint"} /></p>
       </div>}
@@ -144,7 +166,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
                   {item.description && <span className="min-w-0 truncate text-xs text-muted-foreground">{item.description}</span>}
                 </button>
               </CollapsibleTrigger>
-              <Button variant="ghost" size="sm" className="h-7 shrink-0 text-xs" onClick={() => onEdit(group, item)}>
+              <Button variant="ghost" size="sm" className="h-7 shrink-0 text-xs" disabled={loading === "refresh"} onClick={() => onEdit(group, item)}>
                 <Pencil className="h-3.5 w-3.5" />{tr("gui-edit")}
               </Button>
             </div>

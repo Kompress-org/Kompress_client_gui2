@@ -85,7 +85,18 @@ export function mergeFilters(current: ParameterBinding[], changes: ParameterBind
   return [...merged.values()];
 }
 
-export type DatasetState = { status: "loading" } | { status: "ready"; result: QueryResult; completedAt: number } | { status: "error"; error: unknown };
+export type DatasetState = { status: "loading"; previous?: QueryResult } | { status: "ready"; result: QueryResult; completedAt: number } | { status: "error"; error: unknown };
+
+export type ReportResults = { key: string; refresh: number; results: Record<string, DatasetState> };
+
+export function resultsForRequest(state: ReportResults, key: string, refresh: number): Record<string, DatasetState> {
+  if (state.key !== key) return {};
+  if (state.refresh === refresh) return state.results;
+  // Only a refresh of identical inputs may keep the last result visible. It is still loading for actions and lookups.
+  return Object.fromEntries(Object.entries(state.results).map(([id, entry]) => [
+    id, { status: "loading" as const, previous: entry.status === "ready" ? entry.result : entry.status === "loading" ? entry.previous : undefined },
+  ]));
+}
 
 export async function loadDatasets(ids: string[], execute: (id: string) => Promise<QueryResult>, publish: (id: string, state: DatasetState) => void, current: () => boolean): Promise<void> {
   const pending = [...new Set(ids)];

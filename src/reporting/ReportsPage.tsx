@@ -89,6 +89,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryReady, setLibraryReady] = useState(false);
   const [working, setWorking] = useState(false);
   const [importDirectory, setImportDirectory] = useState(() => {
     try { return localStorage.getItem(reportDirectoryKey) ?? ""; } catch { return ""; }
@@ -105,7 +106,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     let current = true;
     setLibraryLoading(true);
     void reportingApi.listReportAssets(profile, true).then((response) => {
-      if (current) { setAssets(response.assets); setCanManage(response.can_manage); }
+      if (current) { setAssets(response.assets); setCanManage(response.can_manage); setLibraryReady(true); }
     }).catch((error) => { if (current) setError(translateError(error)); }).finally(() => { if (current) setLibraryLoading(false); });
     return () => { current = false; };
   }, [profile, libraryRefresh]);
@@ -266,12 +267,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     </Card></TabsContent>
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
     <TabsContent value="view" className="space-y-4">
-      {loading && <LoadingStatus label={t("reports-loading-data")} />}
+      {loading && !current && <LoadingStatus label={t("reports-loading-data")} />}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} refreshing={loading} refreshContainer={reportRefreshContainer} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
     </TabsContent>
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-      {libraryLoading && <LoadingStatus label={t("reports-loading-data")} />}
       <SectionSwitcher
         value={libraryView}
         onSwitch={setLibraryView}
@@ -284,7 +284,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         {(["active", "archived"] as const).map((view) => {
           const reports = dashboards.filter((asset) => asset.archived === (view === "archived"));
           return <TabsContent key={view} value={view} className="space-y-3">
-            {!libraryLoading && !reports.length && <Placeholder bordered>{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</Placeholder>}
+            {!reports.length && (libraryLoading && !libraryReady ? <LoadingStatus label={t("reports-loading-data")} /> : <Placeholder bordered>{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</Placeholder>)}
             {reports.map((asset) => <Card key={asset.id} className="gap-0 py-4">
               <CardContent className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-[min(100%,16rem)] flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className={uiText.help}>{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>

@@ -51,11 +51,13 @@ import { WrappingInput } from "@/shared/ui/wrapping-input";
 function recordCanvasText(value: string, cursor: number | null, from: number, to: number) {
   const segments = recordCanvasSegments(value, cursor, from, to);
   if (!segments.length) return "\u00a0";
-  return segments.map((segment) => (
-    segment.kind === "plain"
-      ? segment.text
-      : <span key={segment.start} className={segment.kind === "caret" ? "record-canvas-caret" : "record-canvas-selection"}>{segment.text}</span>
-  ));
+  return segments.map((segment) => {
+    if (segment.kind === "plain") return segment.text;
+    if (segment.kind === "selection") return <span key={segment.start} className="record-canvas-selection">{segment.text}</span>;
+    // The synthetic end block can use the field's padding. Keep a real line box on an empty last line.
+    const afterText = segment.text === "\u00a0" && segment.start > 0 && !/[\r\n]$/.test(value) && segment.start === [...value].length;
+    return <span key={segment.start} className={afterText ? "record-canvas-caret absolute" : "record-canvas-caret"}>{segment.text}</span>;
+  });
 }
 
 export type RecordFormFieldsProps = {
@@ -521,6 +523,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value !== "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "true" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
@@ -536,6 +539,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value === "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "false" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
@@ -606,7 +610,7 @@ export function RecordFormFields({
                   ) : (
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
-                        className="record-field-text min-w-0 flex-1 truncate text-sm"
+                        className="record-field-text relative min-w-0 flex-1 truncate text-sm"
                         data-never-cut={neverCut || undefined}
                         title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                       >

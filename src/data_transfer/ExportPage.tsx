@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -33,8 +33,7 @@ export default function ExportPage() {
   const [previewRows, setPreviewRows] = useState<string[][]>([]);
   const [previewTotalRows, setPreviewTotalRows] = useState<number | null>(null);
   const [lines, setLines] = useState<string[]>([]);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [feedback, setFeedback] = useState<{ action: "preview" | "export"; tone: "error" | "success"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function pickDir() {
@@ -43,8 +42,11 @@ export default function ExportPage() {
   }
 
   async function preview() {
-    if (!profileName.trim() || !tableName.trim()) { setError(tr("msg-profile-and-table-are-required-for-preview")); return; }
-    setBusy(true); setError(""); setSuccess("");
+    if (!profileName.trim() || !tableName.trim()) {
+      setFeedback({ action: "preview", tone: "error", message: tr("msg-profile-and-table-are-required-for-preview") });
+      return;
+    }
+    setBusy(true);
     try {
       const res: any = await dataTransferApi.previewExport(profileName.trim(), tableName.trim(), includeSystem);
       setPreviewHeaders(res.headers ?? res.columns ?? []);
@@ -52,27 +54,31 @@ export default function ExportPage() {
       setPreviewRows(res.rows ?? []);
       setPreviewTotalRows(res.total_rows ?? res.totalRows ?? null);
       setLines(res.lines ?? []);
-      if ((res.rows ?? []).length === 0) setSuccess(tr("msg-preview-is-empty-table-has-no-rows"));
-      else setSuccess("");
+      setFeedback((res.rows ?? []).length === 0
+        ? { action: "preview", tone: "success", message: tr("msg-preview-is-empty-table-has-no-rows") }
+        : null);
     } catch (e: any) {
-      setError(translateError(e));
+      setFeedback({ action: "preview", tone: "error", message: translateError(e) });
       setPreviewHeaders([]);
       setPreviewRows([]);
     } finally { setBusy(false); }
   }
 
   async function doExport() {
-    if (!profileName.trim() || !tableName.trim()) { setError(tr("msg-profile-and-table-are-required-for-export")); return; }
-    if (!directory.trim()) { setError(tr("msg-choose-a-directory")); return; }
-    if (!filename.trim()) { setError(tr("msg-filename-is-required")); return; }
-    setBusy(true); setError(""); setSuccess("");
+    const fail = (message: string) => setFeedback({ action: "export", tone: "error", message });
+    if (!profileName.trim() || !tableName.trim()) { fail(tr("msg-profile-and-table-are-required-for-export")); return; }
+    if (!directory.trim()) { fail(tr("msg-choose-a-directory")); return; }
+    if (!filename.trim()) { fail(tr("msg-filename-is-required")); return; }
+    setBusy(true);
     try {
       const res: any = await dataTransferApi.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
-      setSuccess(tr("ui-exported-to-path", { path: res.path }));
-      setError("");
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+      setFeedback({ action: "export", tone: "success", message: tr("ui-exported-to-path", { path: res.path }) });
+    } catch (e: any) { fail(translateError(e)); } finally { setBusy(false); }
   }
 
+  const alert = feedback && (
+    <FeedbackAlert tone={feedback.tone} className={busy ? "invisible" : undefined}>{feedback.message}</FeedbackAlert>
+  );
   const hasPreview = previewHeaders.length > 0 || previewRows.length > 0;
 
   return (
@@ -82,17 +88,6 @@ export default function ExportPage() {
         title={tr("export-title")}
         hint="gui-preview-and-safely-export-the-table-to-a-csv-file-non-o"
       />
-      {error && (
-        <ErrorAlert descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {error}
-          </ErrorAlert>
-      )}
-      {success && (
-        <FeedbackAlert tone="success" descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {success}
-          </FeedbackAlert>
-      )}
-
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-1.5">{tr("builder-preview-th-source")}<Hint id="gui-profile-and-table-comma-separated-for-multi-table-expor" /></CardTitle>
@@ -147,6 +142,7 @@ export default function ExportPage() {
             )}
           </div>
 
+          {feedback?.action === "preview" && alert}
           {hasPreview && (
             <div className="space-y-2">
               {previewTableHeaders.length > 0 && (
@@ -270,6 +266,7 @@ export default function ExportPage() {
           </div>
         </CardContent>
       </Card>
+      {feedback?.action === "export" && alert}
     </PageLayout>
   );
 }

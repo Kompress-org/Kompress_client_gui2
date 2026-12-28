@@ -82,6 +82,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [failure, setFailure] = useState<FailedAttempt | null>(null);
+  const [pendingFeedback, setPendingFeedback] = useState<{ error: string; failure: FailedAttempt | null } | null>(null);
   const draftId = useRef(initial?.id ?? crypto.randomUUID());
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -117,7 +118,9 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
     : mode === "direct"
       ? Boolean(endpoint.trim())
       : Boolean(sshUser.trim() && sshHost.trim() && sshCredsSatisfied);
-  const sshHostKeyMismatch = failure ? parseSshHostKeyMismatch(failure.raw) : null;
+  const shownError = pendingFeedback?.error ?? error;
+  const shownFailure = pendingFeedback?.failure ?? failure;
+  const shownSshHostKeyMismatch = shownFailure ? parseSshHostKeyMismatch(shownFailure.raw) : null;
 
   useEffect(() => {
     mounted.current = true;
@@ -161,11 +164,12 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
   async function guarded(work: () => Promise<void>) {
     if (inFlight.current || useConnection.getState().busy) return;
     inFlight.current = true;
+    setPendingFeedback({ error, failure });
     setBusy(true); setError("");
     try { await work(); } catch (err) { if (mounted.current) setError(translateError(err)); }
     finally {
       inFlight.current = false;
-      if (mounted.current) { setBusy(false); setTesting(false); }
+      if (mounted.current) { setBusy(false); setTesting(false); setPendingFeedback(null); }
     }
   }
 
@@ -241,7 +245,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
 
   function trustSshHostKeyAndRetry() {
     const attempt = failure;
-    const mismatch = sshHostKeyMismatch;
+    const mismatch = attempt ? parseSshHostKeyMismatch(attempt.raw) : null;
     if (!attempt || !mismatch) return;
     void guarded(async () => {
       await api.trustSshHostKey(attempt.value.endpoint, mismatch.expected, mismatch.actual);
@@ -444,20 +448,25 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
       </div>
     )}
 
-    {error && <ErrorAlert>{error}</ErrorAlert>}
-    {failure && <ConnectionErrorSummary raw={failure.raw} />}
+    {shownError && <ErrorAlert>{shownError}</ErrorAlert>}
+    {shownFailure && <ConnectionErrorSummary raw={shownFailure.raw} />}
 
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
       {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{uiMessage("bank-cancel")}</Button>}
-      {failure && <Button type="button" variant="outline" disabled={disabled} onClick={saveOffline}>{uiMessage("conn-save-offline")}</Button>}
-      {failure && sshHostKeyMismatch && (
+      {shownFailure && <Button type="button" variant="outline" disabled={disabled} onClick={saveOffline}>{uiMessage("conn-save-offline")}</Button>}
+      {shownFailure && shownSshHostKeyMismatch && (
         <Button type="button" variant="outline" disabled={disabled} onClick={trustSshHostKeyAndRetry}>
           {uiMessage("conn-ssh-trust-host-key")}
         </Button>
       )}
-      <Button type="submit" disabled={disabled || !canSubmit}>
-        {testing && <Loader2 className="animate-spin" aria-hidden />}
-        {testing ? uiMessage("conn-connecting-action") : primaryLabel}
+      <Button type="submit" disabled={disabled || !canSubmit} aria-busy={testing}>
+        <span className="inline-grid place-items-center">
+          <span className={cn("col-start-1 row-start-1", testing && "invisible")}>{primaryLabel}</span>
+          {!authenticatedActive && <span className={cn("col-start-1 row-start-1 inline-flex items-center gap-2", !testing && "invisible")}>
+            <Loader2 className={testing ? "animate-spin" : undefined} aria-hidden />
+            {uiMessage("conn-connecting-action")}
+          </span>}
+        </span>
       </Button>
     </div>
   </form>;
