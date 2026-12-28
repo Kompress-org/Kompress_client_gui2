@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError } from "@/i18n";
@@ -104,7 +104,7 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <RefreshCw className="h-4 w-4" />
+          <RefreshIcon busy={busy !== null} />
           {tr("admin-reindex-title")}
           <Hint id="admin-reindex-description" />
         </CardTitle>
@@ -148,7 +148,7 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                 <div className="flex flex-wrap items-center gap-3 rounded-md border p-4">
                   <Button variant="outline" disabled={busy !== null || !table} onClick={() => setRecordPickerOpen(true)}>{tr("admin-reindex-pick-records")}</Button>
                   <span className={uiText.help}>{tr("admin-reindex-selection-count", { count: Object.keys(recordChoices).length })}</span>
-                  <Button disabled={busy !== null || Object.keys(recordChoices).length === 0} onClick={() => void run("rows")}>
+                  <Button aria-busy={busy === "rows"} disabled={busy !== null || Object.keys(recordChoices).length === 0} onClick={() => void run("rows")}>
                     {tr("admin-reindex-refresh-selected", { count: Object.keys(recordChoices).length })}
                   </Button>
                 </div>
@@ -159,14 +159,12 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
             )}
             <div className="flex flex-wrap gap-2">
               {canRebuildTables && (
-                <Button variant="secondary" disabled={busy !== null || !table} onClick={() => void run("table")}>
-                  {busy === "table" && <Loader2 className="animate-spin" />}
+                <Button variant="secondary" aria-busy={busy === "table"} disabled={busy !== null || !table} onClick={() => void run("table")}>
                   {tr("admin-reindex-whole-table")}
                 </Button>
               )}
               {canRebuildProfiles && (
-                <Button disabled={busy !== null} onClick={() => void run("profile")}>
-                  {busy === "profile" && <Loader2 className="animate-spin" />}
+                <Button aria-busy={busy === "profile"} disabled={busy !== null} onClick={() => void run("profile")}>
                   {tr("admin-reindex-whole-profile")}
                 </Button>
               )}
