@@ -23,6 +23,7 @@ import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
+import { PendingLabel } from "@/shared/ui/pending-label";
 import { Input } from "@/shared/ui/input";
 import { Hint } from "@/shared/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
@@ -75,8 +76,9 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const selected = review?.items.find((item) => item.entry.id === selectedEntry);
   const periodIssues = review?.issues.filter((issue) => !issue.entry_id) ?? [];
 
-  function acceptReview(value: AccountReview) {
-    setReview(value); setSelectedEntry(value.items.find(needsAttention)?.entry.id ?? ""); setDraft(null); setGeneration((value) => value + 1);
+  function acceptReview(value: AccountReview, preferredEntry?: string) {
+    const next = value.items.find((item) => item.entry.id === preferredEntry) ?? value.items.find(needsAttention);
+    setReview(value); setSelectedEntry(next?.entry.id ?? ""); setDraft(null); setGeneration((value) => value + 1);
   }
   function workBusy(value: boolean) { occupied.current = value; if (alive.current) setBusy(value); }
   async function perform(task: () => Promise<void>, label: string) {
@@ -86,11 +88,18 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     catch (error) { if (alive.current) setError(translateError(error)); }
     finally { workBusy(false); }
   }
-  async function analyse(id: string, automatic: boolean) {
+  async function analyse(id: string, automatic: boolean, refreshing = false) {
     if (!alive.current) return;
-    setReview(null); setProgress("bank-analysing");
-    const result = await bankReconciliationApi.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
-    if (alive.current) acceptReview(result);
+    const retain = refreshing && review?.binding_id === id;
+    if (!retain) setReview(null);
+    setProgress("bank-analysing");
+    try {
+      const result = await bankReconciliationApi.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
+      if (alive.current) acceptReview(result, retain ? selectedEntry : undefined);
+    } catch (error) {
+      if (alive.current) setReview(null);
+      throw error;
+    }
   }
   useEffect(() => registerUnsavedDiscardHandler(() => { setDuplicates([]); setEditor(null); setDraft(null); setGeneration((value) => value + 1); }), []);
   useEffect(() => {
@@ -143,8 +152,9 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     await perform(async () => {
       const value = await bankReconciliationApi.bankWorkspace(profile);
       if (!alive.current) return;
+      const updated = value.bindings.find((item) => item.id === bindingId);
       setWorkspace(value);
-      if (bindingId) await analyse(bindingId, true);
+      if (bindingId) await analyse(bindingId, true, !!updated && JSON.stringify(updated) === JSON.stringify(binding));
     }, "bank-analysing");
   }
   async function resolve(entryId: string, groups: ResolutionGroup[], reason: string) {
@@ -186,7 +196,9 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     <div className="flex flex-wrap items-end gap-3">
       {!!workspace?.bindings.length && <div className="min-w-64 flex-1"><BankSelect disabled={busy} label={tr("bank-account")} value={bindingId}
         options={workspace.bindings.map((binding) => ({ value: binding.id, label: `${binding.name} · ${binding.currency}` }))} onChange={(id) => void selectAccount(id)} /></div>}
-      <Button variant="outline" disabled={busy || !binding || !canAnalyse} onClick={() => void refresh()}>{tr("bank-analyse-again")}</Button>
+      <Button variant="outline" disabled={busy || !binding || !canAnalyse} onClick={() => void refresh()}>
+        <PendingLabel pending={busy && progress === "bank-analysing"} label={tr("bank-analyse-again")} pendingLabel={tr("bank-analysing")} />
+      </Button>
       <Button variant="ghost" disabled={busy} onClick={async () => { if (!setup || await confirmDiscardUnsavedChanges()) { if (alive.current) setSetup((value) => !value); } }}>{tr("bank-setup")}</Button>
     </div>
     {setup && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3">
@@ -215,7 +227,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {!workspace?.bindings.length && <p className="text-sm">{tr("bank-first-setup")}</p>}
       {workspace?.bindings.length && !canAnalyse ? <p className="text-sm">{tr("bank-review-permission")}</p> : null}
     </section>
-    {busy && <p role="status" aria-live="polite" className="rounded-lg bg-muted p-4">{tr(progress)}</p>}
+    {busy && <p role="status" aria-live="polite" className={review && progress === "bank-analysing" ? "sr-only" : "rounded-lg bg-muted p-4"}>{tr(progress)}</p>}
     {preview && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3">
       <h2 className="font-semibold">{preview.existing_import_id ? tr("bank-already-imported") : tr("bank-ready-import")}</h2>
       {binding && <p className="max-sm:break-words">{binding.name} · {binding.iban}</p>}
