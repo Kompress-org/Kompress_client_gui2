@@ -78,7 +78,7 @@ test("the answers of 28 December 2026 are read as they came", async t => {
   assert.doesNotMatch(registered, /role="alert"/);
   assert.ok((await shown("0245:2020123457")).includes(translate("postman-not-registered", { name: "Northwind" })));
   const foreign = await shown("9925:be0123456789");
-  assert.ok(foreign.includes(translate("postman-customer-unknown", { name: "Northwind" })));
+  assert.ok(foreign.includes(translate("postman-customer-foreign", { name: "Northwind" })));
   // A mistyped tax number is a mistake to correct, not a customer to send to anyway.
   const mistyped = await shown("0245:202012345");
   assert.ok(mistyped.includes(translate("server-postman-lookup-id")));
