@@ -13,10 +13,15 @@ import { useReview, type DocumentProps } from "./useReview";
 import { rowLabel } from "./values";
 import { OpenYearButton, YearNote } from "./YearNote";
 
+/** What the last button says, and the sentence that asks to choose it again after a new warning. */
+export type AllowWords = { button: string; again: string };
+
 /** Without `back` the page around it names the document, explains its warnings and leads away. `notice` stands right above Allow. */
-export function ReviewDocument(props: DocumentProps & { back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode }) {
+export function ReviewDocument(props: DocumentProps & {
+  back?: () => void; next?: boolean; openYear: (year: string) => void; notice?: ReactNode; words?: AllowWords;
+}) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const { profile, source, connection, back, next, notice } = props;
+  const { profile, source, connection, back, next, notice, words } = props;
   const { dirty, leave, review, lines, fields, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo } = useReview(props);
   const body = useRef<HTMLFieldSetElement>(null);
   const tracked = lines.filter(({ group }) => group.link_back || group.can_leave_out);
@@ -77,8 +82,8 @@ export function ReviewDocument(props: DocumentProps & { back?: () => void; next?
               <CircleHelp />{first.group.label || first.group.targets[0].table.name}
               {first.group.each && ` ${lines.filter(l => l.group === first.group).indexOf(first) + 1}`} · {first.problem}<ArrowRight />
             </Button> : canAllow ? <span className="flex items-center gap-2"><CircleCheck className="size-4 shrink-0" />
-              {tr(held ? "connect-review-held" : "connect-review-ready")}</span> : <span>{tr("connect-review-incomplete")}</span>)}
-        {review && !finished && <Button className="ml-auto" disabled={!canAllow} onClick={allow}><Check />{tr("connect-review-allow")}</Button>}
+              {held ? words?.again ?? tr("connect-review-held") : tr("connect-review-ready")}</span> : <span>{tr("connect-review-incomplete")}</span>)}
+        {review && !finished && <Button className="ml-auto" disabled={!canAllow} onClick={allow}><Check />{words?.button ?? tr("connect-review-allow")}</Button>}
       </div>
     </div>
   </div>;

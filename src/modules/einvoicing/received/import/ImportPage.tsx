@@ -160,13 +160,14 @@ function IntoTables({ year, openYear, item, reviews, choice, decision, back }: {
         setWritten({ connection: connection.name, receipt });
         approval.imported();
       }}
+      words={{ button: tr("received-import-write"), again: tr("received-import-write-again") }}
       notice={!done && waitsForApproval(item) && (approval.tick ?? <p className="flex items-start gap-2 text-sm font-medium text-warning-text">
         <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{tr("received-import-not-approved")}</p>)}
       confirmAllow={warnings => {
         approval.allowing(warnings);
         return isRejected({ ...item, warnings: [...item.warnings, ...warnings] }) ? {
           title: tr("received-import-confirm-rejected"), description: tr("received-import-confirm-rejected-help"),
-          confirmLabel: tr("connect-review-allow"), tone: "warning",
+          confirmLabel: tr("received-import-write"), tone: "warning",
         } : null;
       }} />}
   </>;

@@ -104,7 +104,9 @@ test("the review keeps its own heading unless the page around it has one, and th
   }));
   const own = review({ back() {}, next: false });
   assert.ok(own.includes(tr("connect-review-documents")) && own.includes("FA-1") && own.includes("Goods"));
-  const inside = review({ notice: "Not approved" });
+  const words = { button: tr("received-import-write"), again: tr("received-import-write-again") };
+  const inside = review({ notice: "Not approved", words });
   assert.ok(!inside.includes(tr("connect-review-documents")) && !inside.includes("Goods"));
-  assert.ok(inside.indexOf("Not approved") > 0 && inside.indexOf("Not approved") < inside.indexOf(tr("connect-review-allow")));
+  assert.ok(inside.indexOf("Not approved") > 0 && inside.indexOf("Not approved") < inside.indexOf(`${words.button}</button>`));
+  assert.ok(!inside.includes(tr("connect-review-allow")) && own.includes(`${tr("connect-review-allow")}</button>`));
 });

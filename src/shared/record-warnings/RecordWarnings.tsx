@@ -65,7 +65,7 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       if (warning.kind?.RejectedDocument || warning.kind?.UncheckedWarnings) {
         return <p key={"advice-" + index} className="rounded border-l-2 border-amber-600 bg-amber-50 px-2 py-1 text-sm font-medium text-amber-900 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-200">
           <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />{tr(warning.kind.UncheckedWarnings ? "postman-warnings-unchecked"
-            : compact ? "postman-rejected-short" : "postman-rejected-review")}
+            : compact || inline ? "postman-rejected-short" : "postman-rejected-review")}
         </p>;
       }
       const other = warning.kind?.SimilarDocument;
