@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "
 import { useShallow } from "zustand/react/shallow";
 import { recordsApi, type SearchField, type SearchHit } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -787,10 +787,14 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 ))}
               </SelectContent>
             </Select>
-            {!picking && results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable && (
+            {!picking && results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable ? (
               <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={waiting} onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
               </Button>
+            ) : !picking && tableFilter === narrowTable && (
+              <span aria-hidden="true" className={buttonVariants({ size: "sm", variant: "ghost", className: "invisible [@media(pointer:coarse)]:min-h-11" })}>
+                {tr("record-search-show-only")}
+              </span>
             )}
           </div>
           {scopedFilter && (
