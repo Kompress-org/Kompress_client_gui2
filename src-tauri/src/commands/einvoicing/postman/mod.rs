@@ -111,20 +111,6 @@ pub async fn einvoicing_sandbox_invoice(
     Ok(service.add_sandbox_invoice(request).await.map_err(command_error)?.into_inner())
 }
 
-#[tauri::command]
-pub async fn einvoicing_download_history(
-    state: State<'_, AppState>,
-    target: super::ReceivedTarget,
-) -> Result<api::DownloadHistory, String> {
-    let payload = api::GetReceivedDocumentRequest {
-        profile_name: target.profile_name, channel: target.channel, id: positive_id(&target.id)?,
-    };
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service.get_download_history(request).await.map_err(command_error)?.into_inner())
-}
-
 /// The formats an invoice may carry. The extension comes from here and never
 /// from the supplier's file name, so a received file cannot start a program.
 #[derive(Clone, Copy, serde::Deserialize)]
