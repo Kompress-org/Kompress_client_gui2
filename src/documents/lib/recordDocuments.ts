@@ -153,7 +153,11 @@ export function documentRevision(history: readonly DocumentEdition[], view: Docu
 
 // Refresh only the opened document. A changed LOOKUP can create the first
 // pending draft without an edit to the source record itself.
-export async function openDocumentView<T extends { history: DocumentEdition[]; version_number: number }>(
+export async function openDocumentView<T extends {
+  history: DocumentEdition[];
+  version_number: number;
+  issue_closure?: import("../api").IssueClosure;
+}>(
   view: DocumentView | undefined,
   read: (revision?: number) => Promise<T | null>,
   canEdit: (document: T) => boolean,
@@ -168,9 +172,10 @@ export async function openDocumentView<T extends { history: DocumentEdition[]; v
     const keepIssue = view === undefined && document.version_number !== draft;
     try {
       const working = await refresh(draft ?? document.version_number);
-      // The default view keeps the issued content, including its own archive
-      // entry. Only the history and Open draft action follow the working draft.
+      // Show a pending closure for review. Otherwise keep the issued content
+      // and its own archive entry until the user explicitly opens the draft.
       if (keepIssue && working && activeDraft(working.history) === working.version_number) {
+        if (working.issue_closure) return working;
         return { ...document, history: working.history };
       }
       return working;
@@ -183,6 +188,11 @@ export async function openDocumentView<T extends { history: DocumentEdition[]; v
       }
       document = await read();
       if (!document) return null;
+      const current = activeDraft(document.history);
+      if (view === undefined && current !== undefined && document.version_number !== current && canEdit(document)) {
+        const winner = await read(current).catch((cause) => { onRefreshError?.(cause); return null; });
+        if (winner?.version_number === current && activeDraft(winner.history) === current && winner.issue_closure) return winner;
+      }
     }
   }
   if (view === undefined) return document;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowMappingPreview, documentTemplateEdited, templateMappingKey } from "./templateDraft.ts";
+import { textTemplateAttachment } from "./invoiceHydration.ts";
+import { allowMappingPreview, attachmentChoices, attachmentLinkKey, documentTemplateEdited, templateMappingKey } from "./templateDraft.ts";
 
 const layout = {
   font_size_pt: 10, paper: "a4", orientation: "portrait",
@@ -37,6 +38,22 @@ test("a new preview retains mapping edits only for the same table, fields and ve
   assert.notEqual(templateMappingKey({ ...previous, fieldPaths: ["name|price"] }), key);
   assert.notEqual(templateMappingKey({ ...previous, inputTableName: "sales" }), key);
   assert.notEqual(templateMappingKey({ ...previous, templateVersionId: "2" }), key);
+});
+
+test("attachment drafts restore parent links only for the same list, tables and available link", () => {
+  const list = { scope: "lines[]", table: "Items", parent: "Orders", links: ["Order", "Replacement"] };
+  const match = { kind: "existing" as const, root: "Orders", lists: [list] };
+  const links = { [attachmentLinkKey(match.root, list)]: "Replacement" };
+  const restored = attachmentChoices({ ...match, lists: [{ ...list }] }, links);
+  assert.equal(textTemplateAttachment(match, restored)?.lists[0].parent_link, "Replacement");
+  for (const changed of [
+    { ...match, root: "Quotes" },
+    ...[{ scope: "extras[]" }, { table: "Parts" }, { parent: "Returns" }, { links: ["Order", "Original"] }]
+      .map(change => ({ ...match, lists: [{ ...list, ...change }] })),
+  ]) {
+    assert.equal(textTemplateAttachment(changed, attachmentChoices(changed, links)), undefined);
+  }
+  assert.equal(textTemplateAttachment(match, attachmentChoices(match, links))?.lists[0].parent_link, "Replacement");
 });
 
 test("a dismissed or stale mapping replacement keeps the draft and compatible previews skip the prompt", async () => {

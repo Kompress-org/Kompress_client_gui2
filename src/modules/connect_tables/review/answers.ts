@@ -84,6 +84,9 @@ export function sourceSummary(group: Group, source: ReviewRow["source"]) {
     visible.push(...amounts.filter(field => field !== amount && field.value?.kind &&
       "Money" in field.value.kind && field.value.kind.Money.amount.startsWith("-")));
   }
-  if (!visible.length) visible.push(...ordinary.slice(0, 2));
+  if (!visible.length) {
+    const display = source.filter(field => field.in_display);
+    visible.push(...(display.length ? display.filter(field => field !== title) : ordinary.slice(0, 2)));
+  }
   return { title, visible, rest: source.filter(field => field !== title && !visible.includes(field)) };
 }

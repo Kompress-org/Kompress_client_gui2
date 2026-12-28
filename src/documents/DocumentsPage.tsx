@@ -32,6 +32,7 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   const modules = useModuleConfiguration(moduleScope(profile));
   const canWrite = modules.configuration?.effective_modules.includes("documents_text");
   const [mode, setMode] = useState<DocumentTemplatesMode>("published");
+  const [attached, setAttached] = useState("");
   const active = mode === "new" && !canWrite && !modules.loading ? "published" : mode;
   const [reset, setReset] = useState(0);
   useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
@@ -47,7 +48,8 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
           </> : <Button variant="outline" onClick={() => switchMode("published")}><ChevronLeft />{tr("nav-document-templates")}</Button>}
         </div>
       </PageHeaderRow>
-      <DocumentTemplatesSection key={`${active}:${reset}`} mode={active} beforeLeave={beforeLeave} />
+      <DocumentTemplatesSection key={`${profile}:${active}:${reset}`} mode={active} beforeLeave={beforeLeave} initialTemplate={attached}
+        onAttached={(name) => { setAttached(name); setMode("published"); }} />
     </div>
   );
 }

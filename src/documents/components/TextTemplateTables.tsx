@@ -3,6 +3,10 @@ import { useMemo, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import type { TextTemplateAttachment } from "@/documents/api";
+import { textTemplateAttachment, type ExistingTextTables } from "@/documents/lib/invoiceHydration";
+import { attachmentChoices, attachmentLinkKey } from "@/documents/lib/templateDraft";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import {
   buildInvoiceTemplateMapping,
@@ -22,6 +26,52 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   onSubmit(mapping: ApplyInvoiceTemplateMapping): Promise<void>;
 };
+
+export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, onLinkChange, onSubmit }: {
+  match: ExistingTextTables;
+  saved?: TextTemplateAttachment;
+  busy: boolean;
+  parentLinks: Record<string, string>;
+  onLinkChange: (key: string, link: string) => void;
+  onSubmit: Props["onSubmit"];
+}) {
+  const [error, setError] = useState("");
+  const choices = attachmentChoices(match, parentLinks);
+  const selection = textTemplateAttachment(match, choices, saved);
+  return (
+    <div className="space-y-2 text-sm">
+      <h3 className="font-semibold">{tr("text-template-existing")}</h3>
+      <p>{tr("text-template-existing-record", { table: match.root })}</p>
+      {match.lists.map((list) => {
+        const { scope, table, parent, links } = list;
+        const label = tr("text-template-existing-list", { list: scope.replaceAll("[]", ""), table, parent });
+        const link = saved?.lists.find((item) => item.collection_path === scope)?.parent_link;
+        return (
+          <div className="flex flex-wrap items-center gap-2" key={scope}>
+            <span>{label}</span>
+            {links.length > 1 && (link ? <strong>{link}</strong> : (
+              <Select value={choices[scope] ?? ""} disabled={busy}
+                onValueChange={(value) => onLinkChange(attachmentLinkKey(match.root, list), value)}>
+                <SelectTrigger aria-label={label}><SelectValue placeholder={tr("text-template-choose-link")} /></SelectTrigger>
+                <SelectContent>
+                  {links.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            ))}
+          </div>
+        );
+      })}
+      {error && <p className="text-destructive-text">{error}</p>}
+      <Button type="button" disabled={busy || !selection} onClick={async () => {
+        if (!selection) return;
+        setError("");
+        try {
+          await onSubmit({ tables: [], fieldBindings: [], existingTables: selection });
+        } catch (cause) { setError(translateError(cause)); }
+      }}>{saved ? tr("invoice-update-layout") : tr("text-template-attach")}</Button>
+    </div>
+  );
+}
 
 // The tables a text template creates, each column with its type, and one way
 // to save them: every `{{ table.column }}` is read through a link, every other

@@ -2,7 +2,8 @@ import { translate as tr } from "@/i18n";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { calendarToday } from "@/shared/temporal/temporalCalendar";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import type { EnumPosting } from "./save";
+import type { Permission } from "@/auth/authz";
+import { canEditPosting, postingDecision, type EnumPosting } from "./save";
 
 type PostingChoice = {
   profile: string;
@@ -10,20 +11,35 @@ type PostingChoice = {
   id: string;
   posting?: EnumPosting;
   value: string;
-  option: string;
+  option: string | null;
+  permissions: Permission[];
   timezone: string;
 };
 
-/** Ordinary field edits stay in the draft. Only a separate, dated posting needs consent. */
+/** Ordinary field edits stay in the draft. A separate posting is written immediately. */
 export async function confirmEnumPosting(
-  { profile, table, id, posting, value, option, timezone }: PostingChoice,
+  { profile, table, id, posting, value, option, permissions, timezone }: PostingChoice,
   isCurrent: () => boolean,
 ) {
-  if (!id || !posting || option === value || !posting.options.includes(option) || !isCurrent()) return false;
+  if (!id || !posting || option === value || !isCurrent() || !canEditPosting(permissions, profile, posting)) return false;
+  if (posting.choices?.some(c => c.state === value && c.reserved)) return false;
+  const decision = postingDecision(posting, option);
+  if (!decision) return false;
+  const target = { profile, table, id, ledger: posting.table };
+  if (decision.mode !== "dated") {
+    const approved = await requestConfirm({
+      title: decision.mode === "automatic" ? tr("record-enum-auto-title") : tr("record-enum-manual-title", { option: decision.value }),
+      description: tr("record-enum-existing-description", target),
+      confirmLabel: tr(decision.mode === "automatic" ? "record-post-reset" : "record-enum-manual-action"),
+      cancelLabel: tr("common-cancel"),
+      tone: "warning",
+    });
+    return approved && isCurrent();
+  }
   const day = calendarToday(timezone);
   const approved = await requestConfirm({
-    title: tr("record-enum-post-title", { option: option || "—", date: formatTemporal(day) }),
-    description: tr("record-enum-post-description", { profile, table, id, ledger: posting.table }),
+    title: tr("record-enum-post-title", { option: decision.value || "—", date: formatTemporal(day) }),
+    description: tr("record-enum-post-description", target),
     confirmLabel: tr("record-enum-post-action"),
     cancelLabel: tr("common-cancel"),
     tone: "warning",

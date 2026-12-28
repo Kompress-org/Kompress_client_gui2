@@ -4,7 +4,8 @@ type TranslationArgs = Record<string, FluentVariable>;
 
 // Stored failures carry the English message. Structured errors use the same
 // lookup for the nested messages in their arguments.
-export function serverMessages(plain: string, templates: string, translate: (key: string, args?: TranslationArgs) => string) {
+export function serverMessages(plain: string, templates: string, translate: (key: string, args?: TranslationArgs) => string,
+  formatUntil: (value: string) => string = (value) => value) {
   const serverMessageKeys = new Map(new FluentResource(plain).body.flatMap((message) =>
     typeof message.value === "string" ? [[message.value, message.id] as const] : []));
   const serverMessagePatterns = new FluentResource(templates).body.flatMap((message) => {
@@ -30,8 +31,9 @@ export function serverMessages(plain: string, templates: string, translate: (key
 
   function translateMessageArgs(args: TranslationArgs, depth: number): TranslationArgs {
     return Object.fromEntries(Object.entries(args).map(([name, value]) => [name,
-      typeof value === "string" && /^(detail\d*|label\d*|unit)$/.test(name)
-        ? translateSystemMessage(value, depth + 1, name === "detail1" ? args.columnLabelKey : undefined)
+      typeof value !== "string" ? value
+        : /^(detail\d*|label\d*|unit)$/.test(name) ? translateSystemMessage(value, depth + 1, name === "detail1" ? args.columnLabelKey : undefined)
+        : name === "until" ? formatUntil(value)
         : value,
     ]));
   }

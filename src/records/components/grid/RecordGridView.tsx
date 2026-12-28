@@ -1,6 +1,6 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
-import { saveEnumPosting } from "@/records/enumPosting/save";
+import { canEditPosting, postingMenu, saveEnumPosting } from "@/records/enumPosting/save";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -12,6 +12,7 @@ import {
   type CellValueChangedEvent,
   type CellFocusedEvent,
   type ColDef,
+  type ValueGetterParams,
   type ColumnVisibleEvent,
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
@@ -674,7 +675,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
-  const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string) => {
+  const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string | null) => {
     const key = field.dataKey;
     if (!row.__id || !field.enumPosting || savingRef.current || option === row[key]) return;
     savingRef.current = true;
@@ -683,7 +684,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     onSaveStateChange(true, "");
     let message = "";
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision, field.enumPosting, option, auth.timezone);
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision,
+        { column: key, state: row[key] ?? "" }, field.enumPosting, option, auth.timezone);
       if (!saved) return;
       session?.invalidateCounts();
       bumpRecordDataRevision();
@@ -711,20 +713,22 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange]);
 
   const guardGridAction = useActionGuard(session, auth.timezone, auth.permissions, bufferKey, isActive, profile, table, fields);
-  const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string) => {
+  const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string | null) => {
     if (!isActive || savingRef.current || loadingRef.current || option === row[field.dataKey]) return;
     return guardGridAction(async isCurrent => {
-      const value = row[field.dataKey];
+      const { __id: id, __rowRevision: revision } = row;
+      const value = row[field.dataKey] ?? "";
       const generation = loadGenerationRef.current;
       const sameCell = () => isCurrent() && generation === loadGenerationRef.current && !loadingRef.current
-        && rowsRef.current.includes(row) && row[field.dataKey] === value && !isKept(row)
+        && rowsRef.current.includes(row) && row.__id === id && row.__rowRevision === revision
+        && (row[field.dataKey] ?? "") === value && !isKept(row)
         && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(row.__key));
       // stopEditing() can commit this cell during a grid save. Block the competing save.
       savingRef.current = true;
       try {
         if (!await confirmEnumPosting({
-          profile, table, id: row.__id, posting: field.enumPosting, value, option, timezone: auth.timezone,
-        }, sameCell)) return;
+          profile, table, id, posting: field.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+        }, sameCell) || !sameCell()) return;
       } catch (error) {
         if (isCurrent()) setError(translateError(error));
         return;
@@ -733,7 +737,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
       await saveOption(row, field, option);
     });
-  }, [guardGridAction, isActive, profile, table, auth.timezone, saveOption]);
+  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption]);
 
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
@@ -764,7 +768,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = field.enumPosting?.options ?? allowedFieldValues(validations[validationIndex]) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
+      const posting = field.enumPosting;
+      const menu = posting && canEditPosting(auth.permissions, profile, posting)
+        ? postingMenu(posting, tr("record-post-reset")) : undefined;
+      const choices = menu ? [...menu.keys()] : allowedFieldValues(validations[validationIndex])?.filter(v => !field.reservedOptions?.includes(v)) ?? (field.companySource ? ["", ...field.companySource.options.map((option) => option.value)] : field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       const tag = fieldTagInfo(field);
       return {
@@ -772,16 +779,21 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         headerName: field.originalDisplayName,
         ...(tag ? { headerTooltip: tag.title, headerComponentParams: { innerHeaderComponent: RecordGridHeaderLabel, innerHeaderComponentParams: { tag } } } : {}),
         ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
+        ...(posting || field.enumLabels ? { valueGetter: (params: ValueGetterParams<GridRow>) => {
+          const state = params.data?.[field.dataKey] ?? "";
+          return field.enumLabels?.[state] ?? posting?.choices?.find(c => c.state === state)?.value ?? state;
+        } } : {}),
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !loadingRef.current && !savingRef.current && (field.enumPosting ? !!params.data?.__id
+        editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && !posting.choices?.some(c => c.reserved && c.state === params.data?.[field.dataKey])
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
-        valueSetter: field.enumPosting ? params => {
-          void postOption(params.data, field, params.newValue);
+        valueSetter: posting ? params => {
+          const option = menu?.get(params.newValue);
+          if (option !== undefined) void postOption(params.data, field, option);
           return false;
         } : undefined,
         filter: true,
@@ -820,7 +832,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, postOption]);
+  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, postOption]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;

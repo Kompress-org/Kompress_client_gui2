@@ -2024,7 +2024,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (id) void loadRecord(id);
   }
 
-  async function postOption({ def, index, value }: FieldView, option: string) {
+  async function postOption({ def, index, value }: FieldView, option: string | null) {
     if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
     ++loadGenerationRef.current;
     setBusy(true);
@@ -2032,7 +2032,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setSaveConfirmation(null);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision, def.enumPosting, option, auth.timezone);
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision,
+        { column: def.dataKey, state: value }, def.enumPosting, option, auth.timezone);
       if (!saved) return;
       announceRecordWrite();
       if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;
@@ -2057,7 +2058,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   const guardPosting = useActionGuard(session, auth.timezone, auth.permissions, buffer.key, isActive, viewMode,
     busy, viewingSavedVersion, profile, table, form?.id, form?.rowRevision, form?.fields);
-  function requestPostOption(field: FieldView, option: string) {
+  function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || viewingSavedVersion) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
@@ -2066,8 +2067,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         && formRef.current?.fields[index] === def && (formRef.current?.values[index] ?? "") === value;
       try {
         if (await confirmEnumPosting({
-          profile, table, id: form.id, posting: def.enumPosting, value, option, timezone: auth.timezone,
-        }, sameField)) await postOption(field, option);
+          profile, table, id: form.id, posting: def.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+        }, sameField) && sameField()) await postOption(field, option);
       } catch (error) {
         if (isCurrent()) showSaveError(translateError(error));
       }

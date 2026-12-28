@@ -362,7 +362,15 @@ pub async fn get_document_output(
         document_id: positive_id(&document_id)?,
         expected_version_number: version_number,
     }).await.map_err(crate::commands::command_error)?;
-    Ok(tauri::ipc::Response::new(output.content))
+    match output.format() {
+        DocumentFormat::Typst => Ok(tauri::ipc::Response::new(output.content)),
+        DocumentFormat::PlainText => {
+            let text = std::str::from_utf8(&output.content).map_err(crate::commands::command_error)?;
+            let json = serde_json::to_string(text).map_err(crate::commands::command_error)?;
+            Ok(tauri::ipc::Response::new(json))
+        }
+        DocumentFormat::Unspecified => Err("Unknown document format".into()),
+    }
 }
 
 // Resolve both inputs from the reviewed revision. The server rechecks that
@@ -370,6 +378,7 @@ pub async fn get_document_output(
 async fn issue_document(
     client: &mut crate::grpc::GrpcClient,
     revision: DocumentRevisionRequest,
+    expected_closure: Option<common::proto::kompress::document_data::IssueClosure>,
 ) -> Result<(), String> {
     let draft = client.get_document_version(GetDocumentVersionRequest {
         profile_name: revision.profile_name.clone(),
@@ -398,6 +407,7 @@ async fn issue_document(
     client.finalize_document(FinalizeDocumentRequest {
         revision: Some(revision),
         pdf,
+        expected_closure,
     }).await.map_err(crate::commands::command_error)?;
     Ok(())
 }
@@ -418,6 +428,7 @@ pub async fn change_document_state(
     document_id: String,
     expected_version_number: i32,
     apply_template_version_id: Option<String>,
+    expected_closure: Option<common::proto::kompress::document_data::IssueClosure>,
 ) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -435,7 +446,7 @@ pub async fn change_document_state(
         }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
         DocumentAction::Finalize => {
-            issue_document(&mut client, request).await?;
+            issue_document(&mut client, request, expected_closure).await?;
             return document_detail(None);
         }
     }.map_err(crate::commands::command_error)?;
