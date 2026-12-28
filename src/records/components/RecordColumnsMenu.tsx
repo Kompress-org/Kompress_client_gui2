@@ -184,11 +184,13 @@ export function RecordColumnsMenu({
   };
 
   const triggerButton = (
-    <Button type="button" variant={hasActiveFilter ? "secondary" : "outline"} size="sm" className={triggerClassName ?? "h-7 max-md:h-9"}>
+    <Button type="button" reserveBorder variant={hasActiveFilter ? "secondary" : "outline"} size="sm" className={triggerClassName ?? "h-7 max-md:h-9"}>
       <Columns3 />
       <span className="max-md:sr-only">{tr("record-grid-columns")}</span>
       {hasActiveFilter && (
-        <span className="tabular-nums text-xs opacity-75">{visibleCount}/{fields.length}</span>
+        <span className="tabular-nums text-xs opacity-75">
+          <span className="inline-block text-right" style={{ width: `${String(fields.length).length}ch` }}>{visibleCount}</span>/{fields.length}
+        </span>
       )}
     </Button>
   );
