@@ -126,6 +126,15 @@ test("what iPoštár does not have any more is decided with us and says so", () 
   assert.match(section([entry(Status.Disputed, Delivery.Sent), kept]), /Question/);
 });
 
+test("a changed decision about an invoice whose content iPoštár deleted does not speak of messages nobody sent", () => {
+  const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "" } });
+  const emptied = (history: Entry[]) => answers({ allowed: [], decision: kept.saved_decision!, history });
+  const approve = (history: Entry[]) => prepareApproval(receipt({ provider_approval: 3 }), emptied(history), { account: null, details: null }, { tell: true, verified: false });
+  assert.deepEqual([approve([kept]).silence, approve([kept]).canTell, approve([kept]).request.notifySupplier], [Silence.Gone, false, false]);
+  assert.equal(prepareRejection(receipt(), emptied([kept]), null, { tell: true, text: "" }).silence, Silence.Gone);
+  assert.equal(approve([entry(Status.Rejected, Delivery.Sent), kept]).silence, Silence.AlreadyAnswered);
+});
+
 test("a decision of iPoštár that ours outweighs is no message that failed", () => {
   const listed = entry(Status.Rejected, Delivery.NotSent, { from_postman: true, saved_decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Boris", note: "Too much" } });
   const kept = entry(Status.Accepted, Delivery.NotFound, { created_at: "2026-12-02T10:00:00Z", saved_decision: { approval: 2, decided_at: "2026-12-02T10:00:00Z", decided_by: "Anna", note: "" } });

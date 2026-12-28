@@ -73,6 +73,8 @@ test("a decision kept only here can be told once iPoštár shows the document ag
   for (const changes of [undefined, { state: View.Offline, allowed: [], can_decide: false }, { state: View.NotFound, allowed: [] }]) {
     assert.deepEqual(offers(document(3, kept(3)), true, changes && view(3, { ...changes, history: [kept(3)] })), [Approve]);
   }
+  // iPoštár deleted the content and keeps only the row, so the server allows no message any more.
+  assert.deepEqual(offers(document(3, kept(3)), true, view(3, { allowed: [], history: [kept(3)] }), true), [Approve]);
   // The supplier knows it, or only the other decision was kept here.
   assert.deepEqual(offers(document(3, kept(3)), true, view(3, { allowed: [], history: [entry(Status.Rejected), kept(3)] })), [Approve]);
   assert.deepEqual(offers(document(3, kept(2)), true, view(3, { history: [kept(2)] })), [Approve]);

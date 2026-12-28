@@ -49,6 +49,8 @@ function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: St
   // An open message holds everything until somebody finds out how it ended.
   if (maySend(item, view, status) || (isCurrent(view) && openEntry(view)?.delivery === Delivery.Unknown)) return Silence.Possible;
   const said = (view?.history ?? [item.answer_summary?.latest]).flatMap(entry => entry && wentOut(entry) ? entry.answer.status : []);
+  // Nobody was ever told and still nobody may be, although it can be decided. iPoštár deleted the content and keeps only the row.
+  if (isCurrent(view) && view.can_decide && !view.allowed.length && !said.length) return Silence.Gone;
   return status === Status.Rejected && (said.includes(Status.Accepted) || said.includes(Status.Paid)) ? Silence.AlreadyAccepted : Silence.AlreadyAnswered;
 }
 
