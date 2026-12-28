@@ -12,12 +12,14 @@ type Preview =
 
 export function useDocumentPreview(profile: string, document: DocumentSnapshot | null) {
   const [template, setTemplate] = useState<Template>();
+  const [templatePending, setTemplatePending] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<Preview>();
 
   useEffect(() => {
     let cancelled = false;
     setTemplate(undefined);
+    setTemplatePending(!!document);
     setError("");
     setPreview(undefined);
     if (!document) return;
@@ -31,7 +33,8 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
       .then(({ template_version }: { template_version?: Template }) => {
         if (!cancelled) setTemplate(template_version);
         return template_version;
-      });
+      })
+      .finally(() => { if (!cancelled) setTemplatePending(false); });
     // The historical template is optional for Sources and PDF settings. It
     // must never delay or prevent printing an already issued document.
     const draft = document.state === DocumentState.Draft;
@@ -58,5 +61,5 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
   }, [profile, document]);
 
   const rendering = !!document && !error && !preview;
-  return { preview, rendering, error, template };
+  return { preview, rendering, error, template, templatePending };
 }
