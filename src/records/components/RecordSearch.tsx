@@ -221,11 +221,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     ? schemaColumns.filter((column) => column in selectedContent)
     : Object.keys(selectedContent).sort();
 
-  useEffect(() => {
-    if (!open || mode !== "data" || current === null) return;
-    document.getElementById(`${resultsId}-result-${current}`)?.scrollIntoView({ block: "nearest" });
-  }, [open, mode, current, resultsId]);
-
   const loadCatalog = useCallback(async (force = false) => {
     if (!catalog) return;
     const requestId = ++catalogSequence.current;
@@ -330,11 +325,16 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
+  // Hover updates the preview without pulling a partially visible row under the pointer.
+  const hoveredOption = useRef<string | null>(null);
+  const activeIndex = mode === "tables" ? tableCurrent : current;
+  const activeOption = open && activeIndex !== null ? `${resultsId}-${mode === "tables" ? "table" : "result"}-${activeIndex}` : null;
   useEffect(() => {
-    if (open && tableCurrent !== null && mode === "tables") {
-      document.getElementById(`${resultsId}-table-${tableCurrent}`)?.scrollIntoView({ block: "nearest" });
+    if (activeOption && hoveredOption.current !== activeOption) {
+      document.getElementById(activeOption)?.scrollIntoView({ block: "nearest" });
     }
-  }, [open, mode, resultsId, tableCurrent]);
+    hoveredOption.current = null;
+  }, [activeOption]);
 
   function changeMode(next: SearchMode) {
     if (next === mode) return;
@@ -613,7 +613,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   id={`${resultsId}-table-${index}`}
                   role="option"
                   aria-selected={tableCurrent === index}
-                  onMouseEnter={() => setTableHighlight(index)}
+                  onMouseEnter={(event) => {
+                    hoveredOption.current = event.currentTarget.id;
+                    setTableHighlight(index);
+                  }}
                   onClick={() => void openTable(table)}
                   className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
@@ -856,7 +859,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
                     title={savedVersion ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
-                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onMouseEnter={(event) => {
+                      if (!waiting) hoveredOption.current = event.currentTarget.id;
+                      setHighlightedIndex(index);
+                    }}
                     onClick={() => { if (!unavailable) void openResult(r); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
