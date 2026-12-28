@@ -47,11 +47,13 @@ export function InteractionDialog({ request, onChoose }: InteractionDialogProps)
             <Button
               key={button.id}
               type="button"
+              className="relative"
               variant={button.variant ?? "default"}
+              aria-busy={button.busy}
               disabled={Boolean(content?.busy || button.disabled)}
               onClick={() => onChoose(button.id)}
             >
-              {button.busy && <Loader2 className="animate-spin" />}
+              {button.busy && <span className="absolute start-0.5" aria-hidden><Loader2 className="size-3 animate-spin" /></span>}
               {button.label}
             </Button>
           ))}

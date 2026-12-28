@@ -1613,12 +1613,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const warnings = responseMessage.match(/\. Warnings:\s*(.+)$/s)?.[1]?.trim() ?? "";
         const success = { source: profile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
         setCopySuccess(success);
-        setCopyDestination("");
-        setCopyNewTarget("");
-        setCopySelectedTables([]);
-        setCopyTargetTables([]);
-        setCopyTargetLoading(false);
-        setCopyError("");
         void refreshProfiles().catch(() => undefined);
       } else {
         setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
@@ -1673,7 +1667,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           || table.global !== !!blueprintSource.blueprint.tables[Number(index)]?.global));
       if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
       if (updatedKeep || !blueprintPlan || !reviewedBlueprintPlan || !canImportBlueprint) {
-        setBlueprintPlan(null);
+        if (!updatedKeep) setBlueprintPlan(null);
         const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint), keep_existing_tables: updatedKeep ?? blueprintKeepExisting };
         const plan = await workspaceApi.planProfileBlueprintImport(payload);
         setBlueprintPlan({ session, schemaRevision: ws.schemaRevision, filePath: blueprintSource.filePath, payload, plan });
@@ -1691,6 +1685,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setBlueprintPlan(null);
       setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
+      if (updatedKeep) setBlueprintKeepExisting(updatedKeep);
       setBlueprintImporting(false);
       setBusy(false);
     }
@@ -1706,7 +1701,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     })) return;
     const keepExisting = blueprintKeepExisting.some((item) => item.name === table.name && item.global === table.global)
       ? blueprintKeepExisting : [...blueprintKeepExisting, table];
-    setBlueprintKeepExisting(keepExisting);
     await importAllBlueprint(keepExisting);
   }
 
@@ -2946,11 +2940,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <p className={`${uiText.help} break-all`}>{blueprintSource.filePath}</p>
                 </div>
               )}
-              {blueprintSource && (reviewedBlueprintPlan ? <BlueprintImportPlan actions={reviewedBlueprintPlan.actions} blueprint={blueprintSource.blueprint}
-                copySuggestions={reviewedBlueprintPlan.copy_suggestions} target={blueprintTarget.trim()} canImport={canImportBlueprint}
-                onKeepExisting={(table) => { void keepExistingBlueprintTable(table); }}>
-                {blueprintContents}
-              </BlueprintImportPlan> : blueprintContents)}
+              {blueprintSource && (reviewedBlueprintPlan ? <fieldset disabled={blueprintImporting} aria-busy={blueprintImporting} className="min-w-0">
+                <BlueprintImportPlan actions={reviewedBlueprintPlan.actions} blueprint={blueprintSource.blueprint}
+                  copySuggestions={reviewedBlueprintPlan.copy_suggestions} target={blueprintTarget.trim()} canImport={canImportBlueprint}
+                  onKeepExisting={(table) => { void keepExistingBlueprintTable(table); }}>
+                  {blueprintContents}
+                </BlueprintImportPlan>
+              </fieldset> : blueprintContents)}
               {blueprintSource && <div className="space-y-2">
                 <Button disabled={!!blueprintImportDisabledReason}
                   aria-describedby={blueprintImportDisabledReason ? "blueprint-import-disabled-reason" : undefined}
@@ -3327,7 +3323,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       <MessageDialog
         open={!!copySuccess}
         onOpenChange={(open) => {
-          if (!open) setCopySuccess(null);
+          if (open || !copySuccess) return;
+          setCopySuccess(null);
+          if (copySuccess.source !== profile || copySuccess.target !== copyTarget) return;
+          setCopyDestination("");
+          setCopyNewTarget("");
+          setCopySelectedTables([]);
+          setCopyTargetTables([]);
+          setCopyTargetLoading(false);
+          setCopyError("");
         }}
         title={(
           <span className="flex items-center gap-2">
