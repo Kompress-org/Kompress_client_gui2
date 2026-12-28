@@ -10,7 +10,8 @@ import { approvalOf, isCurrent } from "./offers";
 
 export function ApproveInvoice(props: AnswerDialogProps) {
   const { item, answers: { view }, facts } = props;
-  const [tell, setTell] = useState<boolean>();
+  // Once it is approved only the message is left. A colleague who approves it while the dialog is open must not set the tick.
+  const [tell, setTell] = useState(() => approvalOf(item, view) === ProviderApproval.Approved ? true : undefined);
   const [verified, setVerified] = useState(false);
   const words = wordsOf(item);
   const pays = words.side === "supplier" && words.kind === "invoice" ? "yes" : "no";

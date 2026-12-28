@@ -289,6 +289,23 @@ test("the two dialogs hold only what the decision needs", t => {
   assert.ok(copy!.startsWith("We reject invoice INV-4."));
 });
 
+test("telling the supplier of an approval that is already there needs no other click", t => {
+  const frame = loadSource("modules/einvoicing/answers/AnswerFrame") as typeof import("./AnswerFrame");
+  const { ApproveInvoice } = loadSource("modules/einvoicing/answers/ApproveInvoice") as typeof import("./ApproveInvoice");
+  let shown!: Parameters<typeof frame.AnswerFrame>[0];
+  t.mock.method(frame, "AnswerFrame", (props: typeof shown) => { shown = props; return createElement("div", {}, props.children); });
+  const open = (approval: 1 | 2, view?: Answers) => {
+    const html = renderToStaticMarkup(createElement(ApproveInvoice, { profile: "global", item: receipt({ provider_approval: approval }), answers: idle(view), done() {}, onClose() {},
+      facts: { details: null, account: null, vouched: null, settled: true, error: "", retry() {} } }));
+    return [html.includes('data-state="checked"'), shown.request.notifySupplier, shown.pointless];
+  };
+  // The message failed the first time. Before the postman answers it is known from our own data.
+  const approved = answers({ decision: { approval: 2, decided_at: "", decided_by: "", note: "" }, history: [entry(Status.Accepted, Delivery.RateLimited)] });
+  assert.deepEqual([open(2, approved), open(2), open(1, approved)], [[true, true, false], [true, true, false], [true, true, false]]);
+  // An invoice that waits is still approved without a word.
+  assert.deepEqual(open(1, answers()), [false, false, false]);
+});
+
 /** The texts of the dialogs and of the page as one person reads them. */
 function reader(locale: string) {
   const bundle = new FluentBundle(locale, { useIsolating: false });
