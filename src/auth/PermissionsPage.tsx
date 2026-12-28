@@ -5,6 +5,8 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authApi } from "@/auth/api";
+import { passwordReset, roleAssignment } from "./accountConfirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { Button } from "@/shared/ui/button";
 import { PendingLabel } from "@/shared/ui/pending-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -28,6 +30,10 @@ import {
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { confirmRoleChange, permissionDraftSummary, refreshAssignments, type RoleAction } from "./permissionChanges";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
@@ -190,6 +196,7 @@ function Cell({ cell, disabled, onToggle }: { cell: GrantCell; disabled: boolean
 export default function PermissionsPage() {
   type PermissionsTab = "roles" | "users" | "sign-in";
   const confirm = useConfirm();
+  const session = useWorkspaceSession();
   const isSuperadmin = useAuth((state) => state.role === "superadmin");
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -220,11 +227,15 @@ export default function PermissionsPage() {
   const [resetUser, setResetUser] = useState("");
   const [resetPw, setResetPw] = useState("");
   const [resetPw2, setResetPw2] = useState("");
+  const [policyDirty, setPolicyDirty] = useState(false);
   const [error, setError] = useState("");
   const [catalogWarning, setCatalogWarning] = useState("");
   const [busy, setBusy] = useState(false);
   const [canManageRoles, setCanManageRoles] = useState(true);
   const [canManageUsers, setCanManageUsers] = useState(true);
+  const userBusy = busy || !!savingUsername;
+  const guardUser = useGuardedAction(tab, users, editableRoles, editableUsernames, userRoleDrafts, resetUser, resetPw, resetPw2,
+    userBusy, canManageUsers);
   const [permissionSubject, setPermissionSubject] = useState("");
   const [permissionPayload, setPermissionPayload] = useState<unknown>(null);
   const [permissionLoadState, setPermissionLoadState] = useState<LoadState>("idle");
@@ -249,7 +260,17 @@ export default function PermissionsPage() {
   const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
   const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
   const draftCount = Object.keys(draft).length;
-  const canWriteDirectly = !grantsBusy && grantsLoadState === "ready" && draftCount === 0;
+  const canWriteDirectly = canManageRoles && !grantsBusy && grantsLoadState === "ready" && draftCount === 0;
+  const canRemove = canManageRoles && !!selectedRole?.removable && !catalogWarning && !grantsBusy;
+  const draftSummary = permissionDraftSummary({
+    role: selectedGrantsRole, grants: draftCount,
+    assignments: users.filter(u => (userRoleDrafts[u.username] ?? u.role) !== u.role).length,
+    newRole: !!newRole || newParent !== NO_PARENT || newAccess !== "none",
+    password: !!resetPw || !!resetPw2, policy: policyDirty,
+  });
+  const tabBusy = busy || savingGrants || !!savingUsername;
+  const guard = useActionGuard(session, tab, roles, users, selectedGrantsRole, draft, userRoleDrafts, tabBusy, isSuperadmin,
+    canManageUsers, canWriteDirectly, canRemove, hasDirect, newRole, newParent, newAccess, resetPw, resetPw2, policyDirty);
   const tableTotals = groups.reduce((sum, group) => {
     LEVELS.forEach((level) => { sum[level] += group.counts[level]; });
     return sum;
@@ -324,12 +345,52 @@ export default function PermissionsPage() {
     setHasDirect(false);
   }
 
-  async function loadPermissions() {
+  function discardDrafts() {
+    setDraft({});
+    setUserRoleDrafts(refreshAssignments([], usersCatalog.current, {}));
+    setNewRole("");
+    setNewParent(NO_PARENT);
+    setNewAccess("none");
+    setResetPw("");
+    setResetPw2("");
+  }
+
+  useEffect(() => registerUnsavedDiscardHandler(discardDrafts), []);
+
+  function confirmDiscard(description: string) {
+    return confirm({
+      title: tr("grants-discard-title"),
+      description,
+      confirmLabel: tr("common-discard"),
+      destructive: true,
+    });
+  }
+
+  function discardGrants() {
+    return confirmDiscard(tr("permissions-drop-grants", { role: selectedGrantsRole, count: draftCount }));
+  }
+
+  function switchTab(value: PermissionsTab) {
+    if (value === tab || tabBusy) return;
+    void guard(async isCurrent => {
+      if (draftSummary) {
+        if (!await confirmDiscard(draftSummary) || !isCurrent()) return;
+        discardDrafts();
+      }
+      setTab(value);
+      if (value === "roles" || value === "users") await loadPermissions({ discardGrants: true });
+    });
+  }
+
+  async function loadPermissions({ discardGrants = false } = {}) {
     const requestId = ++catalogRequest.current;
-    grantsRequest.current += 1;
-    clearGrants();
-    setGrantsLoadError("");
-    setGrantsLoadState("loading");
+    const keepGrants = !discardGrants && draftCount > 0;
+    if (!keepGrants) {
+      grantsRequest.current += 1;
+      clearGrants();
+      setGrantsLoadError("");
+      setGrantsLoadState("loading");
+    }
     setBusy(true); setError("");
     setCatalogWarning("");
     const [roleResult, userResult, authResult] = await Promise.allSettled([
@@ -375,9 +436,10 @@ export default function PermissionsPage() {
     }
     if (userList) {
       const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));
+      const previous = usersCatalog.current;
       usersCatalog.current = mappedUsers;
       setUsers(mappedUsers);
-      setUserRoleDrafts(Object.fromEntries(mappedUsers.map((user: any) => [user.username, user.role])));
+      setUserRoleDrafts((drafts) => refreshAssignments(previous, mappedUsers, drafts));
       setEditableUsernames(userList.map((x: any) => x.username));
     }
     setPermissionRefresh((value) => value + 1);
@@ -388,6 +450,10 @@ export default function PermissionsPage() {
       setCanManageUsers(has("struct:user"));
     }
 
+    if (keepGrants) {
+      setBusy(false);
+      return;
+    }
     let nextRole = grantsRole.current;
     let rolesForGrant = rolesCatalog.current;
     if (roleList) {
@@ -440,7 +506,7 @@ export default function PermissionsPage() {
     }
   }
 
-  async function updateGrants(write: () => Promise<unknown>) {
+  async function updateGrants(write: () => Promise<unknown>, kind: "shortcut" | "changes" | "single" = "single") {
     const requestId = ++grantsRequest.current;
     setSavingGrants(true);
     setError("");
@@ -448,24 +514,57 @@ export default function PermissionsPage() {
       await write();
       if (requestId === grantsRequest.current) await fetchGrants(selectedGrantsRole, roles);
     } catch (error) {
-      if (requestId === grantsRequest.current) setError(translateError(error));
+      if (requestId !== grantsRequest.current) return;
+      if (kind === "shortcut") await fetchGrants(selectedGrantsRole, roles);
+      if (requestId !== grantsRequest.current) return;
+      const detail = translateError(error);
+      setError(kind === "single" ? detail : tr("permissions-partial-error", { role: selectedGrantsRole, detail }));
     } finally {
       setSavingGrants(false);
     }
   }
 
-  function applyGrantShortcut(shortcut: string) {
-    return updateGrants(() => authApi.applyGrantShortcut(selectedGrantsRole, shortcut));
+  function changeRole(action: RoleAction) {
+    if (tab !== "roles" || !selectedRole) return;
+    const role = selectedGrantsRole;
+    void guard(async isCurrent => {
+      if (!await confirmRoleChange(action, { role, draftCount, canWriteDirectly, hasDirect, canRemove }, confirm, isCurrent)) return;
+      if (action !== "remove") {
+        await updateGrants(() => authApi.applyGrantShortcut(role, action), "shortcut");
+        return;
+      }
+      setBusy(true);
+      setError("");
+      try {
+        await authApi.removeRole(role);
+        await loadPermissions({ discardGrants: true });
+      } catch (e) {
+        setError(translateError(e));
+        setBusy(false);
+      }
+    });
   }
 
-  async function selectRole(name: string) {
-    if (name === selectedGrantsRole) return;
-    if (draftCount > 0 && !await confirm({
-      title: tr("grants-discard-title"),
-      description: tr("grants-discard-description", { role: selectedGrantsRole }),
-      destructive: true,
-    })) return;
-    void loadGrants(name);
+  function selectRole(name: string) {
+    if (busy || savingGrants || name === selectedGrantsRole) return;
+    void guard(async isCurrent => {
+      if (draftCount > 0 && !await discardGrants()) return;
+      if (isCurrent()) loadGrants(name);
+    });
+  }
+
+  function revertGrants() {
+    void guard(async isCurrent => {
+      if (draftCount && !grantsBusy && await discardGrants() && isCurrent()) setDraft({});
+    });
+  }
+
+  function revertAssignment(username: string, role: string) {
+    void guard(async isCurrent => {
+      if (busy || savingUsername || userRoleDrafts[username] === role) return;
+      if (!await confirmDiscard(tr("permissions-revert-user", { username, role })) || !isCurrent()) return;
+      setUserRoleDrafts((drafts) => ({ ...drafts, [username]: role }));
+    });
   }
 
   function stageRow(row: GrantRow, patch: Partial<RowDraft>) {
@@ -482,7 +581,7 @@ export default function PermissionsPage() {
     return updateGrants(() => authApi.applyGrantChanges(
       selectedGrantsRole,
       Object.entries(draft).map(([object, change]) => ({ object, level: change.level, export: change.export, import: change.import })),
-    ));
+    ), "changes");
   }
 
   function toggleGrant(object: string, action: string) {
@@ -490,39 +589,37 @@ export default function PermissionsPage() {
   }
 
   async function createRole() {
+    setBusy(true);
     try {
       await authApi.createRole(newRole, newParent === NO_PARENT ? "" : newParent, newAccess);
-      grantsRole.current = newRole;
+      if (!draftCount) grantsRole.current = newRole;
       setNewRole("");
-      loadPermissions();
-    } catch (e: any) {
-      setError(translateError(e));
-    }
-  }
-
-  async function removeRole(name: string) {
-    try {
-      await authApi.removeRole(name);
-      loadPermissions();
-    } catch (e: any) {
-      setError(translateError(e));
-    }
-  }
-
-  async function saveUserRole(username: string, currentRole: string) {
-    const role = userRoleDrafts[username] ?? currentRole;
-    if (role === currentRole) return;
-    setSavingUsername(username);
-    setError("");
-    try {
-      await authApi.assignUserRole(username, role);
-      setSessionNotice(username);
+      setNewParent(NO_PARENT);
+      setNewAccess("none");
       await loadPermissions();
     } catch (e: any) {
       setError(translateError(e));
-    } finally {
-      setSavingUsername("");
+      setBusy(false);
     }
+  }
+
+  async function saveUserRole(username: string, currentRole: string | undefined) {
+    const role = userRoleDrafts[username] ?? currentRole;
+    if (tab !== "users" || userBusy || !canManageUsers || !username?.trim() || !role?.trim() || role === currentRole
+      || !editableRoles.includes(role) || !users.some(user => user.editable && user.username === username && user.role === currentRole)) return;
+    await guardUser(roleAssignment(username, currentRole, role), async () => {
+      setSavingUsername(username);
+      setError("");
+      try {
+        await authApi.assignUserRole(username, role);
+        setSessionNotice(username);
+        await loadPermissions();
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setSavingUsername("");
+      }
+    });
   }
 
   async function revokeUserSessions(username: string) {
@@ -545,19 +642,28 @@ export default function PermissionsPage() {
   }
 
   async function resetUserPassword() {
-    try {
-      await authApi.resetUserPassword(resetUser, resetPw, resetPw2);
-      setResetPw("");
-      setResetPw2("");
-    } catch (e: any) {
-      setError(translateError(e));
-    }
+    if (tab !== "users" || userBusy || !canManageUsers || !resetUser.trim() || !editableUsernames.includes(resetUser) || !resetPw || !resetPw2) return;
+    if (resetPw !== resetPw2) return setError(tr("msg-passwords-do-not-match"));
+    await guardUser(passwordReset(resetUser), async () => {
+      setBusy(true);
+      setError("");
+      try {
+        await authApi.resetUserPassword(resetUser, resetPw, resetPw2);
+        setResetPw("");
+        setResetPw2("");
+        setSessionNotice(resetUser);
+      } catch (e: any) {
+        setError(translateError(e));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   useEffect(() => { loadPermissions(); }, []);
 
   return (
-    <PageLayout>
+    <PageLayout data-dirty={!!draftSummary} data-unsaved-description={draftSummary || undefined}>
       <PageHeader title={tr("nav-permissions")} />
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
@@ -566,19 +672,16 @@ export default function PermissionsPage() {
 
       <SectionSwitcher
         value={tab}
-        onSwitch={(value) => {
-          setTab(value);
-          if (value === "roles" || value === "users") loadPermissions();
-        }}
+        onSwitch={switchTab}
         label={tr("nav-permissions")}
         sections={[
-          { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles },
-          { value: "users", label: tr("users-heading"), hidden: !canManageUsers },
-          { value: "sign-in", label: tr("perm-sign-in-requirements"), hidden: !isSuperadmin },
+          { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles, disabled: tabBusy },
+          { value: "users", label: tr("users-heading"), hidden: !canManageUsers, disabled: tabBusy },
+          { value: "sign-in", label: tr("perm-sign-in-requirements"), hidden: !isSuperadmin, disabled: tabBusy },
         ]}
       >
 
-        {isSuperadmin && <TabsContent value="sign-in"><SignInRequirementsSection /></TabsContent>}
+        {isSuperadmin && <TabsContent value="sign-in"><SignInRequirementsSection onDirtyChange={setPolicyDirty} /></TabsContent>}
 
         <TabsContent value="roles" className="space-y-4">
           <Card>
@@ -705,7 +808,7 @@ export default function PermissionsPage() {
                       key={r.name}
                       type="button"
                       aria-current={r.name === selectedGrantsRole}
-                      disabled={savingGrants}
+                      disabled={busy || savingGrants}
                       onClick={() => void selectRole(r.name)}
                       className={`flex flex-col gap-0.5 rounded-md px-3 py-2 text-left text-sm hover:bg-muted ${r.name === selectedGrantsRole ? "bg-primary-surface text-primary-surface-foreground" : ""}`}
                     >
@@ -734,11 +837,12 @@ export default function PermissionsPage() {
                 <CardContent className="flex flex-col gap-2">
                   <Input
                     value={newRole}
+                    disabled={busy}
                     onChange={(e) => setNewRole(e.target.value)}
                     placeholder={tr("gui-role-name")}
                     className="w-full"
                   />
-                  <Select value={newParent} onValueChange={setNewParent}>
+                  <Select value={newParent} disabled={busy} onValueChange={setNewParent}>
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -749,7 +853,7 @@ export default function PermissionsPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Select value={newAccess} onValueChange={setNewAccess}>
+                  <Select value={newAccess} disabled={busy} onValueChange={setNewAccess}>
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -788,10 +892,10 @@ export default function PermissionsPage() {
                         <span className={`text-sm max-sm:mr-auto ${draftCount > 0 ? "font-medium" : "text-muted-foreground"}`}>
                           {draftCount > 0 ? tr("grants-unsaved", { count: draftCount }) : tr("grants-no-changes")}
                         </span>
-                        <Button variant="outline" size="sm" disabled={savingGrants || draftCount === 0} onClick={() => setDraft({})}>
+                        <Button variant="outline" size="sm" disabled={grantsBusy || draftCount === 0} onClick={revertGrants}>
                           {tr("common-revert")}
                         </Button>
-                        <Button size="sm" disabled={savingGrants || draftCount === 0} onClick={() => void saveGrantChanges()}>
+                        <Button size="sm" disabled={grantsBusy || draftCount === 0} onClick={() => void saveGrantChanges()}>
                           <PendingLabel pending={savingGrants} label={tr("common-save")} pendingLabel={tr("msg-working")} />
                         </Button>
                       </div>
@@ -814,22 +918,22 @@ export default function PermissionsPage() {
                         aria-label={tr("grants-find-table")}
                         className="w-full min-w-0 sm:max-w-xs sm:flex-1"
                       />
-                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => applyGrantShortcut("read-everything")}>
+                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => changeRole("read-everything")}>
                         {tr("roles-access-read")}
                       </Button>
-                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => applyGrantShortcut("full-everything")}>
+                      <Button variant="outline" size="sm" disabled={!canWriteDirectly} onClick={() => changeRole("full-everything")}>
                         {tr("grants-full-access")}
                       </Button>
-                      <Button variant="ghost" size="sm" disabled={!canWriteDirectly || !hasDirect} onClick={() => applyGrantShortcut("start-over")}>
+                      <Button variant="ghost" size="sm" disabled={!canWriteDirectly || !hasDirect} onClick={() => changeRole("start-over")}>
                         {tr("gui-start-over")}
                       </Button>
                       <Button
                         variant="ghost"
                         size="sm"
                         className="ml-auto text-destructive-text"
-                        disabled={!selectedRole.removable || busy || savingGrants}
+                        disabled={!canRemove}
                         title={selectedRole.reason || undefined}
-                        onClick={() => removeRole(selectedRole.name)}
+                        onClick={() => changeRole("remove")}
                       >
                         {tr("common-remove")}
                       </Button>
@@ -922,7 +1026,7 @@ export default function PermissionsPage() {
                           <Select
                             value={userRoleDrafts[u.username] ?? u.role}
                             onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
-                            disabled={!u.editable || busy || savingUsername === u.username}
+                            disabled={!u.editable || userBusy}
                           >
                             <SelectTrigger className="w-full min-w-0 sm:w-[200px]">
                               <SelectValue />
@@ -935,10 +1039,10 @@ export default function PermissionsPage() {
                           </Select>
                           <span
                             className={`hidden w-32 min-w-0 truncate text-xs text-muted-foreground sm:inline ${(userRoleDrafts[u.username] ?? u.role) === u.role ? "invisible" : ""}`}
-                            title={tr("permissions-previous-role", { role: u.role })}
+                            title={tr("permissions-previous-role", { role: u.role || tr("msg-no-role") })}
                             aria-hidden={(userRoleDrafts[u.username] ?? u.role) === u.role}
                           >
-                            {tr("permissions-previous-role", { role: u.role })}
+                            {tr("permissions-previous-role", { role: u.role || tr("msg-no-role") })}
                           </span>
                           <div className="flex flex-wrap gap-2">
                             <Button
@@ -949,14 +1053,14 @@ export default function PermissionsPage() {
                               aria-hidden={(userRoleDrafts[u.username] ?? u.role) === u.role}
                               tabIndex={(userRoleDrafts[u.username] ?? u.role) === u.role ? -1 : 0}
                               disabled={!u.editable || busy || !!savingUsername}
-                              onClick={() => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: u.role }))}
+                              onClick={() => revertAssignment(u.username, u.role)}
                             >
                               {tr("common-revert")}
                             </Button>
                             <Button
                               type="button"
                               size="sm"
-                              disabled={!u.editable || busy || !!savingUsername || (userRoleDrafts[u.username] ?? u.role) === u.role}
+                              disabled={!u.editable || userBusy || (userRoleDrafts[u.username] ?? u.role) === u.role}
                               onClick={() => saveUserRole(u.username, u.role)}
                             >
                               {savingUsername === u.username ? tr("msg-working") : tr("common-save")}
@@ -998,7 +1102,7 @@ export default function PermissionsPage() {
               <CardTitle>{tr("users-th-reset")}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Select value={resetUser} onValueChange={setResetUser}>
+              <Select value={resetUser} onValueChange={setResetUser} disabled={userBusy}>
                 <SelectTrigger className="w-full sm:w-[200px]">
                   <SelectValue placeholder={tr("users-th-user")} />
                 </SelectTrigger>
@@ -1011,6 +1115,7 @@ export default function PermissionsPage() {
               <Input
                 type="password"
                 value={resetPw}
+                disabled={userBusy}
                 onChange={(e) => setResetPw(e.target.value)}
                 placeholder={tr("field-new-password")}
                 className="w-full sm:max-w-xs"
@@ -1018,12 +1123,13 @@ export default function PermissionsPage() {
               <Input
                 type="password"
                 value={resetPw2}
+                disabled={userBusy}
                 onChange={(e) => setResetPw2(e.target.value)}
                 placeholder={tr("register-confirm-password")}
                 className="w-full sm:max-w-xs"
               />
               <Button
-                disabled={busy || !resetUser}
+                disabled={userBusy || !editableUsernames.includes(resetUser) || !resetUser.trim() || !resetPw || !resetPw2}
                 onClick={resetUserPassword}
               >
                 {busy ? tr("msg-working") : tr("msg-reset")}

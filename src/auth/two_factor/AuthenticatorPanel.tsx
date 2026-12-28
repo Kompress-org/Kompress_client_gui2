@@ -14,7 +14,11 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { useAuth } from "@/auth/store";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { hasUnsavedCodes, markCodesSaved, noteCodesCopied } from "./recoveryCopies";
 import { twoFactor, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
+import { authenticatorChange } from "../accountConfirmations";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 
 export function AuthenticatorPanel() {
   useUiLanguage();
@@ -27,8 +31,22 @@ export function AuthenticatorPanel() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
+  const username = useAuth(state => state.username);
+  const guard = useGuardedAction(username, status, password, code, kind, busy);
   const codes = useAuth((state) => state.enrollmentCodes);
   const setEnrollmentCodes = useAuth((state) => state.setEnrollmentCodes);
+  const dismiss = useDraftAction([codes, busy]);
+  function closeCodes(acknowledged = false) {
+    if (busy || !codes.length) return;
+    void dismiss(!acknowledged && hasUnsavedCodes(codes) ? {
+      title: uiMessage("recovery-close-title"),
+      description: uiMessage("recovery-close-detail", { count: codes.length }),
+      confirmLabel: uiMessage("recovery-close-without-saving"),
+      destructive: true,
+    } : null, () => {
+      if (useAuth.getState().enrollmentCodes === codes) setEnrollmentCodes([]);
+    });
+  }
   useEffect(() => { let active = true; twoFactor.settings().then(value => { if (active) setSettings(value); }).catch(e => { if (active) setError(translateError(e)); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; twoFactor.status().then(value => { if (active) setStatus(value); }).catch(e => { if (active) setError(translateError(e)); }); return () => { active = false; }; }, []);
   async function run(action: () => Promise<void>) {
@@ -42,12 +60,18 @@ export function AuthenticatorPanel() {
     setEnrollmentCodes(result.codes);
     return result;
   }
+  function manage(action: "disable" | "replace", work: () => Promise<void>) {
+    if (!status?.enabled || busy) return;
+    void guard(authenticatorChange(username, status.recovery_codes_remaining, action), () => run(work));
+  }
   async function download() {
     const path = await save({ defaultPath: "kompress-recovery-codes.txt", filters: [{ name: uiMessage("reports-datatype-text"), extensions: ["txt"] }] });
-    if (path) await writeTextFile(path, "Kompress recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
+    if (!path) return;
+    await writeTextFile(path, "Kompress recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
+    markCodesSaved(codes);
   }
   return <>
-    <Dialog open={codes.length > 0} onOpenChange={(open) => { if (!open) setEnrollmentCodes([]); }}>
+    <Dialog open={codes.length > 0} onOpenChange={(open) => { if (!open) closeCodes(); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{uiMessage("ui-message-1f23ad399235")}</DialogTitle>
@@ -56,10 +80,12 @@ export function AuthenticatorPanel() {
         </DialogHeader>
         <p className="text-sm font-medium text-destructive-text">
            {uiMessage("ui-message-57651de0abda")} </p>
-        <pre className="select-text overflow-x-auto rounded border p-3 text-sm max-sm:max-h-[40dvh] max-sm:overflow-y-auto max-sm:text-center max-sm:text-base max-sm:leading-relaxed">{codes.join("\n")}</pre>
+        <pre onCopy={event => {
+          if (event.isTrusted && !event.defaultPrevented) noteCodesCopied(codes, window.getSelection()?.toString() ?? "");
+        }} className="select-text overflow-x-auto rounded border p-3 text-sm max-sm:max-h-[40dvh] max-sm:overflow-y-auto max-sm:text-center max-sm:text-base max-sm:leading-relaxed">{codes.join("\n")}</pre>
         <DialogFooter>
           <Button disabled={busy} onClick={() => void run(download)}>{uiMessage("ui-message-0688eccda2ca")}</Button>
-          <Button variant="outline" onClick={() => setEnrollmentCodes([])}>{uiMessage("ui-message-9fba0361ea67")}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => closeCodes(true)}>{uiMessage("ui-message-9fba0361ea67")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -92,7 +118,7 @@ export function AuthenticatorPanel() {
           <div className="flex items-center gap-2"><Checkbox id="totp-recovery" checked={kind === "recovery"} onCheckedChange={v => { setKind(v === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="totp-recovery">{uiMessage("ui-message-883b556c7c47")}</Label></div>
           {status.can_replace_codes_from_recovery_session && <div className="space-y-2 rounded border p-3">
             <p>{uiMessage("ui-message-5a34996ece82")}</p>
-            <Button disabled={busy} onClick={() => void run(async () => {
+            <Button disabled={busy} onClick={() => manage("replace", async () => {
               const result = await receiveCodes(() => twoFactor.recoverCodes(password));
               setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>{uiMessage("ui-message-b30a9babb89c")}</Button>
@@ -102,10 +128,10 @@ export function AuthenticatorPanel() {
             <Button disabled={busy || (!password && !code)} onClick={() => void run(async () => {
               await twoFactor.verifyAction(password, code, kind); setStatus(await twoFactor.status()); setMessage(uiMessage("ui-message-732d3e040231"));
             })}>{uiMessage("ui-message-01c93513bf9a")}</Button>
-            <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+            <Button variant="outline" disabled={busy} onClick={() => manage("replace", async () => {
               const result = await receiveCodes(() => twoFactor.regenerate(password, code, kind)); setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>{uiMessage("ui-message-f203d58751e7")}</Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
+            <Button variant="destructive" disabled={busy} onClick={() => manage("disable", async () => {
               setStatus(await twoFactor.disable(password, code, kind)); setMessage(uiMessage("ui-message-b460c83fee7a"));
             })}>{uiMessage("ui-message-1c91497982ab")}</Button>
           </div>

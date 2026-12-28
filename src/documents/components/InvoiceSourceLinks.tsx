@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { translate as tr } from "@/i18n";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey } from "@/tables/lib/linkMode";
 import { sourceLinkModes, type InvoiceTemplateMappingDraft } from "@/documents/lib/invoiceTemplateMapping";
 
-export function useInvoiceSourceLinks(draft: InvoiceTemplateMappingDraft, busy: boolean) {
+export function useInvoiceSourceLinks(draft: InvoiceTemplateMappingDraft, busy: boolean, onDirtyChange: (dirty: boolean) => void) {
+  const signature = useMemo(() => JSON.stringify(draft), [draft]);
+  const [initial] = useState(signature);
   const [choices, setChoices] = useState<Record<string, LinkMode>>({});
   const mapping = { ...draft, linkModes: choices };
   const links = sourceLinkModes(mapping);
+  const dirty = signature !== initial || Array.from(links.values()).some((mode) => mode !== LinkMode.Copied);
+  useLayoutEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   const controls = draft.tables.flatMap((table) => table.columns.map((column) => {
     const mode = links.get(column.id);
     if (mode === undefined) return null;

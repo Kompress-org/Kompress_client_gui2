@@ -7,6 +7,8 @@ import { ArrowLeft, SlidersHorizontal, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { reportingApi } from "@/reporting/api";
+import { selectionConfirmation } from "@/reporting/lib/reportConfirmation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { accountingApi } from "@/modules/accounting/api";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
@@ -33,6 +35,8 @@ import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, r
 import { uiText } from "@/shared/utils/uiText";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { changedPanelCount } from "@/reporting/lib/draftChanges";
 
 type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onViewPeriodChange?: (period: ViewPeriod | null) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
@@ -58,6 +62,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
       action: initialSelection?.version === asset.version ? initialSelection.action : { panel_id: "", action_index: 0 }, version: asset.version };
   });
   const { filters, draft, panels: preferences, selectedView, viewTitle, purpose, action } = selection;
+  const restoreLayout = useDraftAction([asset, preferences]);
   const [lookupFilters, setLookupFilters] = useState(draft);
   useEffect(() => {
     const timer = window.setTimeout(() => setLookupFilters(draft), 250);
@@ -92,6 +97,8 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const results = useReportResults(asset, panelIds, filters, purpose, refresh, action, runnable, viewPeriod);
   const choices = useReportResults(asset, lookupIds, lookupFilters, purpose, refresh, action);
   const lookupPending = !sameFilters(lookupFilters, draft);
+  const savedView = views.find(view => view.id === selectedView);
+  const guardSelection = useGuardedAction(asset.profile_name, asset.summary.id, asset.version, savedView, selection, pending, runnable, busy);
 
   useEffect(() => {
     if (!dashboard || selection.version === asset.version) return;
@@ -180,13 +187,16 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
       onSelectionChange?.(selection); onOpen(destination, next);
     }
   });
-  const saveView = (create = false) => void perform(async () => {
-    if (pending) return;
-    const previous = create ? undefined : views.find((view) => view.id === selectedView);
-    const saved = await reportingApi.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? 0 });
-    if (!alive.current) return;
-    setViews((views) => [saved, ...views.filter((view) => view.id !== saved.id)]); update({ selectedView: saved.id }); setNotice(t("reports-view-saved"));
-  });
+  const saveView = (create = false) => {
+    if (pending || !runnable || (!create && selectedView && !savedView)) return;
+    const previous = create ? undefined : savedView;
+    const request = previous ? selectionConfirmation(t, asset.summary.title, previous.title, viewTitle) : null;
+    void guardSelection(request, () => perform(async () => {
+      const saved = await reportingApi.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? 0 });
+      if (!alive.current) return;
+      setViews((views) => [saved, ...views.filter((view) => view.id !== saved.id)]); update({ selectedView: saved.id }); setNotice(t("reports-view-saved"));
+    }));
+  };
   const selectView = (id: string) => {
     changeViewPeriod(null);
     const view = views.find((view) => view.id === id);
@@ -205,6 +215,18 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     const rank = (panel: Panel) => { const index = preferences.findIndex((item) => item.panel_id === panel.id); return index < 0 ? preferences.length + dashboard.panels.indexOf(panel) : index; };
     return rank(left) - rank(right);
   });
+  const resetLayout = () => {
+    const count = changedPanelCount(dashboard.panels, ordered.map(preference));
+    if (!count) return;
+    const saved = views.find(view => view.id === selectedView);
+    const recoverable = saved && JSON.stringify(saved.panels) === JSON.stringify(preferences);
+    void restoreLayout(recoverable ? null : {
+      title: t("reports-reset-layout"),
+      description: t("reports-reset-layout-detail", { count, report: dashboard.title }),
+      confirmLabel: t("reports-reset-layout"),
+      destructive: true,
+    }, () => update({ panels: [] }));
+  };
   const move = (index: number, delta: number) => {
     const layout = ordered.map(preference);
     [layout[index], layout[index + delta]] = [layout[index + delta], layout[index]];
@@ -289,16 +311,14 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         </ChoiceField>
           <Input aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} disabled={busy} onChange={(event) => update({ viewTitle: event.target.value })} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
+          <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable || (!!selectedView && !savedView)} onClick={() => saveView()}>{t("reports-save-view")}</Button>
           {selectedView && <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView(true)}>{t("reports-save-new-view")}</Button>}
           <Hint id="reports-selection-save-help" className="self-center" />
-          {selectedView && <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
-            const view = views.find((view) => view.id === selectedView);
-            if (!view) return;
-            await reportingApi.deleteReportPersonalView(reference, view.id, view.revision);
+          {savedView && <Button variant="ghost" disabled={busy} onClick={() => void guardSelection(selectionConfirmation(t, asset.summary.title, savedView.title), () => perform(async () => {
+            await reportingApi.deleteReportPersonalView(reference, savedView.id, savedView.revision);
             if (!alive.current) return;
-            setViews((views) => views.filter((item) => item.id !== view.id)); update({ selectedView: "", viewTitle: "" });
-          })}>{t("reports-delete-view")}</Button>}
+            setViews((views) => views.filter((item) => item.id !== savedView.id)); update({ selectedView: "", viewTitle: "" });
+          }))}>{t("reports-delete-view")}</Button>}
         </div>
         {pending && <p className="text-sm text-muted-foreground">{t("reports-apply-before-save")}</p>}
           </PopoverContent>
@@ -306,7 +326,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={layoutControlsId}><SlidersHorizontal />{t("reports-customize")}</Button>
       </Toolbar>
       {customizing && <div id={layoutControlsId} className="space-y-3 rounded-lg border p-4">
-        <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
+        <Button variant="ghost" size="sm" onClick={resetLayout}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
           <ToggleField label={panel.title} value={!settings.hidden} onChange={(visible) => updatePreference(panel, { hidden: !visible })} />
           <ChoiceField className="w-40 max-w-full" value={String(settings.width)} label={t("reports-panel-width")} hideLabel onChange={([width]) => updatePreference(panel, { width: Number(width) })}>
@@ -318,7 +338,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         </div>; })}
       </div>}
     </div>}
-    {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
+    {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={resetLayout}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="flex flex-wrap gap-4">
       {ordered.map((panel) => {
         const settings = preference(panel);

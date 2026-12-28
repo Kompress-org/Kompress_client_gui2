@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Camera, ImagePlus, RefreshCw, Square, Upload } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { decodeQrFromImageFile, decodeQrFromVideoFrame, type QrDecodeResult } from "@/qr_scan/lib/qrImageDecoder";
@@ -6,7 +6,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 
 type CameraQrScannerProps = {
-  onDecoded: (result: QrDecodeResult, previewUrl: string | null) => void;
+  onDecoded: (result: QrDecodeResult, previewUrl: string | null) => void | Promise<boolean>;
   disabled?: boolean;
 };
 
@@ -56,12 +56,21 @@ export function CameraQrScanner({ onDecoded, disabled = false }: CameraQrScanner
     };
   }, [stopCamera]);
 
-  const emitPreviewUrl = useCallback((nextUrl: string | null) => {
+  const latestDecoded = useRef<typeof onDecoded | null>(null);
+  useLayoutEffect(() => {
+    latestDecoded.current = onDecoded;
+    return () => { latestDecoded.current = null; };
+  }, [onDecoded]);
+  const emitPreviewUrl = useCallback(async (decoded: QrDecodeResult, nextUrl: string | null) => {
+    const receive = latestDecoded.current;
+    if (!receive || await receive(decoded, nextUrl) === false || !latestDecoded.current) {
+      if (nextUrl) URL.revokeObjectURL(nextUrl);
+      return;
+    }
     if (activePreviewUrlRef.current && activePreviewUrlRef.current !== nextUrl) {
       URL.revokeObjectURL(activePreviewUrlRef.current);
     }
     activePreviewUrlRef.current = nextUrl;
-    return nextUrl;
   }, []);
 
   const decodeFile = useCallback(async (file: File) => {
@@ -76,14 +85,14 @@ export function CameraQrScanner({ onDecoded, disabled = false }: CameraQrScanner
         return;
       }
       stopCamera();
-      onDecoded(decoded, emitPreviewUrl(objectUrl));
+      await emitPreviewUrl(decoded, objectUrl);
     } catch {
       URL.revokeObjectURL(objectUrl);
       setError(tr("qr-scan-photo-read-error"));
     } finally {
       setDecodingImage(false);
     }
-  }, [emitPreviewUrl, onDecoded, stopCamera]);
+  }, [emitPreviewUrl, stopCamera]);
 
   const startCamera = useCallback(async (requestedFacing: FacingMode) => {
     if (disabled) return;
@@ -158,8 +167,7 @@ export function CameraQrScanner({ onDecoded, disabled = false }: CameraQrScanner
             snapshotUrl = null;
           }
           stopCamera();
-          emitPreviewUrl(null);
-          onDecoded(decoded, snapshotUrl);
+          return emitPreviewUrl(decoded, snapshotUrl);
         })
         .catch(() => {})
         .finally(() => {
@@ -173,7 +181,7 @@ export function CameraQrScanner({ onDecoded, disabled = false }: CameraQrScanner
         scanTimerRef.current = null;
       }
     };
-  }, [cameraActive, emitPreviewUrl, onDecoded, stopCamera]);
+  }, [cameraActive, emitPreviewUrl, stopCamera]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {

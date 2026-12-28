@@ -38,6 +38,7 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   busy: boolean;
   submitLabel: string;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit: (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
 };
 
@@ -57,7 +58,7 @@ function nextColumnId(scope: string): string {
 
 export function InvoiceTemplateMappingEditor(props: Props) {
   const [draft, setDraft] = useState<InvoiceTemplateMappingDraft>(() => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables));
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
   const [sourceTableName, setSourceTableName] = useState("");
   const [selectedSource, setSelectedSource] = useState<{ table: string; column: string } | null>(null);
   const [draggedSource, setDraggedSource] = useState<{ table: string; column: string } | null>(null);
@@ -195,7 +196,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4" inert={props.busy}>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           <Badge variant="secondary">{tr("invoice-mapping-mapped-count", { count: mappedCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>

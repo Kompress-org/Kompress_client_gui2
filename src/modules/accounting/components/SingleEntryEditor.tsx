@@ -1,6 +1,8 @@
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { useEffect, useRef, useState } from "react";
 import { accountingApi } from "@/modules/accounting/api";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { postingReview } from "@/modules/accounting/lib/ledgerConfirmation";
 import { translate as tr } from "@/i18n";
 import { Hint } from "@/shared/ui/hint";
 import * as book from "@/modules/accounting/lib/singleEntryAccounting";
@@ -22,8 +24,8 @@ export function BookChoice<T extends number>({ label, choices, prefix, value, on
 /** Posting kinds a user records directly; reversals and closing-rate valuations have their own operations. */
 const userKinds = { Ordinary: book.PostingKind.Ordinary, Opening: book.PostingKind.Opening, Closing: book.PostingKind.Closing };
 
-export function SingleEntryEditor({ editor, profile, period, workspace, busy, onSave, onCancel }: {
-  editor: BookEditor; profile: string; period?: book.Period; workspace: book.Workspace; busy: boolean;
+export function SingleEntryEditor({ editor, profile, period, workspace, busy, entryBlocked, onSave, onCancel }: {
+  editor: BookEditor; profile: string; period?: book.Period; workspace: book.Workspace; busy: boolean; entryBlocked: boolean;
   onSave: (operation: () => Promise<unknown>) => Promise<void>; onCancel: () => void;
 }) {
   const prior = editor.kind === "account" ? editor.account : editor.kind === "obligation" ? editor.obligation : editor.kind === "register" ? editor.item
@@ -50,6 +52,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   const [ratePolicy, setRatePolicy] = useState<book.RatePolicy>(editor.kind === "rule" && editor.rule?.rate_policy || book.RatePolicy.Published);
   const [postingKind, setPostingKind] = useState<book.PostingKind>(book.PostingKind.Ordinary);
   const [lines, setLines] = useState<book.PostingLine[]>(editor.kind === "posting" ? editor.lines ?? [] : []);
+  const guard = useGuardedAction(profile, period, workspace, editor, busy, entryBlocked, fields, lines, postingKind, classId, lineId, obligationKind);
   useEffect(() => registerUnsavedDiscardHandler(onCancel), [onCancel]);
   const operation = useRef<{ body: string; key: string } | null>(null);
   const set = (name: string, value: string) => setFields((fields) => ({ ...fields, [name]: value }));
@@ -148,7 +151,12 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: moneyIn("0", accounting) } });
     }
   }
-  return <form className="rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>
+  return <form className="rounded-lg border p-4 max-sm:p-3" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => {
+    event.preventDefault();
+    if (busy || entryBlocked) return;
+    const review = postingReview(editor, profile, period, fields, lines.length, postingKind, automatic);
+    void guard(review, () => onSave(submit));
+  }}>
     <h2 className="mb-4 flex items-center gap-1.5 font-semibold">{tr(`single-entry-editor-${editor.kind}`)}{editor.kind === "category" && <Hint id="single-entry-category-help" />}{editor.kind === "class" && <Hint id="single-entry-class-help" />}{editor.kind === "line" && <Hint id="single-entry-line-help" />}{editor.kind === "rule" && <Hint id="single-entry-rule-help" />}{editor.kind === "obligation" && !editor.obligation && <Hint id="single-entry-obligation-posting-help" />}{editor.kind === "revalue" && <Hint id={automatic ? "single-entry-revalue-automatic-help" : "single-entry-revalue-help"} />}</h2>
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       {editor.kind === "period" && <>{field("starts_on", "single-entry-start", { type: "date" })}{field("ends_on", "single-entry-end", { type: "date" })}</>}
@@ -212,7 +220,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         </>}
       {editor.kind === "register" && <>{classSelect(book.ClassBook.Register, editor.item?.class_id ?? "")}
         {field("name", "single-entry-name")}{field("reference", "single-entry-reference")}{field("description", "single-entry-description", { required: false })}{field("quantity_unit", "single-entry-unit", { required: false })}</>}
-      <div className="flex gap-2 md:col-span-2"><Button type="submit">{tr("single-entry-save")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(proceed => { if (proceed) onCancel(); }); }}>{tr("common-cancel")}</Button></div>
+      <div className="flex gap-2 md:col-span-2"><Button type="submit" disabled={entryBlocked}>{tr("single-entry-save")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(proceed => { if (proceed) onCancel(); }); }}>{tr("common-cancel")}</Button></div>
     </fieldset>
   </form>;
 }

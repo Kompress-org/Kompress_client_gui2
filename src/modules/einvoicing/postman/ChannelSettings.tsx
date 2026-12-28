@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, translateRefusal, translateSystemMessage } from "@/i18n";
@@ -8,6 +8,8 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { accountSelection, saveReviewedChannel } from "../confirmations";
 import { Advanced } from "../Advanced";
 import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
@@ -16,7 +18,7 @@ import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
 import { knownProvider, Protocol, ProviderCapability, ProviderEnvironment, type Account, type Channel, type ChannelTest, type Provider } from "./model";
-import { activeChannels, canTestChannel, Change, currentChannel, saveChannel } from "./setup";
+import { activeChannels, canTestChannel, Change, currentChannel } from "./setup";
 
 export type Setup = {
   profile: string; channels: Channel[]; formats: Format[]; mappings: XmlMappingSummary[]; providers: Provider[];
@@ -26,7 +28,7 @@ export type Setup = {
 
 type Settings = Setup & {
   current: () => boolean; saved: () => Promise<void>; advanced: ReactNode;
-  prepare: (preset: SetupPreset, progress: (label: string) => void) => Promise<void>;
+  prepare: (preset: SetupPreset, progress: (label: string) => void, valid: () => boolean) => Promise<void>;
 };
 
 function Identity({ channel, providers, test }: { channel: Channel; providers: Provider[]; test?: ChannelTest }) {
@@ -68,13 +70,13 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   const [showReport, setShowReport] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const running = useRef(false);
   const test = report && channel && report.name === channel.name && report.test.participant_id === channel.participant_id
     && (!channel.account?.environment || channel.account.environment === report.test.environment)
     ? report.test : undefined;
   const activated = !!channel?.account?.activated;
   const mode = !channel && editor !== Change.GoLive ? Change.Connect : editor ?? (activated ? Change.GoLive : undefined);
   const live = mode === Change.GoLive ? sandbox ?? channel : undefined;
+  const guard = useActionGuard(profile, admin, accountSelection(channels), mode, live?.account?.id, needsId);
 
   /** A refusal may have shown the server that a sandbox account now sends for real. The page then offers that step. */
   async function offerGoLive(refused: Channel) {
@@ -85,28 +87,27 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     await saved().then(() => edit(Change.GoLive, refused), () => {});
   }
 
-  async function run(label: string, work: () => Promise<void>, asked?: Channel) {
-    if (running.current || !current()) return;
-    running.current = true;
-    setStatus(tr(label));
-    setError("");
-    setShowReport(false);
-    try { await work(); }
-    catch (cause) {
-      if (!current()) return;
-      setError(translateRefusal(cause));
-      if (asked) await offerGoLive(asked);
-    }
-    finally {
-      running.current = false;
-      if (current()) setStatus("");
-    }
+  function run(label: string, work: (valid: () => boolean) => Promise<void>, asked?: Channel) {
+    return guard(async unchanged => {
+      const valid = () => unchanged() && current();
+      if (!valid()) return;
+      setStatus(tr(label));
+      try { await work(valid); }
+      catch (cause) {
+        if (!current()) return;
+        setError(translateRefusal(cause));
+        if (asked) await offerGoLive(asked);
+      }
+      finally { if (current()) setStatus(""); }
+    });
   }
 
   function probe(target: Channel, show: boolean) {
-    return run("postman-testing", async () => {
+    return run("postman-testing", async valid => {
+      setError("");
+      setShowReport(false);
       const result = await einvoicingApi.einvoicingTestChannel(profile, target.name);
-      if (!current()) return;
+      if (!valid()) return;
       verified(target.name, result);
       setShowReport(show);
     }, target);
@@ -127,17 +128,16 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
   function submit(draft: Channel, change: Change, preset?: SetupPreset) {
     const label = change === Change.Rename ? "common-saving" : "postman-connecting";
     const asked = change === Change.ChangeKey || change === Change.UseAgain ? draft : undefined;
-    void run(label, async () => {
-      if (preset) await prepare(preset, setStatus);
-      if (!current()) return;
+    void run("msg-working", async valid => {
       const switching = activeChannels(channels).some(item => item.account?.id !== draft.account?.id);
-      setStatus(tr(switching ? "postman-switching" : label));
-      const response = await saveChannel(draft, change, channels, {
-        current, put: einvoicingApi.einvoicingPutChannel,
-        confirm: () => confirm({
-          title: tr("postman-waiting-title"), description: tr("postman-waiting"),
-          confirmLabel: tr("postman-anyway"),
-        }),
+      const response = await saveReviewedChannel(draft, change, channels, providers, {
+        current, reviewed: valid, put: einvoicingApi.einvoicingPutChannel, confirm, preset,
+        prepare: async () => {
+          setError("");
+          setShowReport(false);
+          if (preset) await prepare(preset, setStatus, valid);
+          if (valid()) setStatus(tr(switching ? "postman-switching" : label));
+        },
       });
       if (!response || !current()) return;
       if ("ParticipantRequired" in response) return setNeedsId(true);
@@ -154,7 +154,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     }, asked);
   }
 
-  const form = admin && mode && <ChannelEditor {...setup} key={`${mode} ${live?.account?.id ?? ""}`} mode={mode}
+  const form = admin && mode && <ChannelEditor {...setup} key={`${mode} ${(live ?? channel)?.account?.id ?? ""}`} mode={mode}
     saved={mode === Change.Connect ? undefined : live ?? channel} needsId={needsId} advanced={advanced}
     status={status} submit={submit} cancel={editor && live?.account?.id !== channel?.account?.id ? () => edit() : undefined} />;
 

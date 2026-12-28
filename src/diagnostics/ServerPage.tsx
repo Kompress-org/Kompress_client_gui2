@@ -24,9 +24,14 @@ import { uiText } from "@/shared/utils/uiText";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { Placeholder } from "@/shared/layout/Placeholder";
+import { databaseCreationReview, isManagedDatabaseName } from "./databaseCreation";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { SearchIndexCard } from "@/diagnostics/components/SearchIndexCard";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { confirmDisablePgBackRest } from "./confirmDisablePgBackRest";
 
 type CompanyFeedProgress = {
   step: "full_export" | "daily_files" | "tax_list" | "cz_file" | "cz_changes";
@@ -152,11 +157,6 @@ type DumpInfo = {
   owner: string;
 };
 
-function isManagedDatabaseName(name: string) {
-  return /^[a-z][a-z0-9_]{0,62}$/.test(name)
-    && !["postgres", "template0", "template1"].includes(name);
-}
-
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -273,6 +273,9 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
   const [searchDetailsOpen, setSearchDetailsOpen] = useState(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
   const pollTimer = useRef<number | null>(null);
+  const session = useWorkspaceSession();
+  const guardDisable = useActionGuard(session, tab, canManageServer, health?.endpoint, health?.pgbackrest_enabled,
+    health?.pgbackrest_settings?.stanza, health?.pgbackrest_settings?.repository_path, busy, restoreBusy);
 
   async function loadHealth() {
     setLoading(true);
@@ -299,19 +302,24 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
     }
   }
 
-  async function disablePgBackRest() {
-    if (!health?.pgbackrest_settings) return;
-    setBusy(true);
-    setError("");
-    try {
-      await diagnosticsApi.disablePgBackRest();
-      setBackupSettings(null);
-      await loadHealth();
-    } catch (cause) {
-      setError(translateError(cause));
-    } finally {
-      setBusy(false);
-    }
+  function disablePgBackRest() {
+    const settings = health?.pgbackrest_settings;
+    if (!health?.pgbackrest_enabled || !settings || !canManageServer || busy || loading || restoreBusy) return;
+    return guardDisable(async isCurrent => {
+      if (!await confirmDisablePgBackRest(health.endpoint, settings.stanza, confirm, isCurrent) || !session?.isCurrent()) return;
+      setBusy(true);
+      setError("");
+      try {
+        await diagnosticsApi.disablePgBackRest();
+        if (!session.isCurrent()) return;
+        setBackupSettings(null);
+        await loadHealth();
+      } catch (cause) {
+        if (session.isCurrent()) setError(translateError(cause));
+      } finally {
+        setBusy(false);
+      }
+    });
   }
 
   async function loadServerDumps() {
@@ -326,20 +334,25 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
     }
   }
 
+  const guardCreateDatabase = useGuardedAction(auth.serverId, auth.userId, tab, canManageServer, newDatabase, databaseBusy, restoreBusy);
   async function createDatabase() {
-    const name = newDatabase.trim();
-    if (!name) return;
-    setDatabaseBusy(name);
-    setError("");
-    try {
-      await diagnosticsApi.createServerDatabase(name);
-      setNewDatabase("");
-      await loadDatabases();
-    } catch (cause) {
-      setError(translateError(cause));
-    } finally {
-      setDatabaseBusy("");
-    }
+    if (!canManageServer || databaseBusy || restoreBusy) return;
+    const name = newDatabase;
+    const review = databaseCreationReview(tr, name);
+    if (!review) return;
+    await guardCreateDatabase(review, async () => {
+      setDatabaseBusy(name);
+      setError("");
+      try {
+        await diagnosticsApi.createServerDatabase(name);
+        setNewDatabase("");
+        await loadDatabases();
+      } catch (cause) {
+        setError(translateError(cause));
+      } finally {
+        setDatabaseBusy("");
+      }
+    });
   }
 
   function canMigrateDatabase(database: DatabaseInfo) {

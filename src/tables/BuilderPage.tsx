@@ -1,3 +1,5 @@
+import { profileCreationReview } from "@/workspace/profileCreationReview";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import { ColumnBindingField, emptyExchangeRate, ExchangeRateFields, rateBindingOptions } from "@/tables/components/ExchangeRateFields";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
@@ -8,6 +10,9 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { discardColumns } from "@/tables/lib/discardColumns";
+import { hasTableDraft } from "@/tables/lib/designDraft";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { exchangeRatesApi } from "@/modules/exchange_rates/api";
@@ -125,6 +130,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingAccountingNameColumn, setPendingAccountingNameColumn] = useState("");
   const [pendingAccountingDateColumn, setPendingAccountingDateColumn] = useState("");
   const [createdTable, setCreatedTable] = useState<string | null>(null);
+  const [createdDefaults, setCreatedDefaults] = useState("");
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
@@ -139,6 +145,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [profiles, setProfiles] = useState<string[]>([]);
   const [sharedProfileName, setSharedProfileName] = useState("");
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
+  const removeDraftColumn = useDraftAction([session, profile, global, newProfile, newProfileName, tableName, columns, ownerLink,
+    generatedAliases, rowDisplayColumns, uniqueGroups, generatedIndexes, pendingRate, pendingFromLink, pendingFromSource,
+    pendingAccountingNameColumn, pendingAccountingAmount, pendingAccountingDateColumn, busy]);
 
   useEffect(() => {
     loadBuilder();
@@ -395,6 +404,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   function removeColumn(index: number) {
     const removedColumn = columns[index];
+    if (!removedColumn || busy) return;
     const removedAliasSources = aliasableGeneratedColumnsFor(removedColumn).map((candidate) => candidate.source);
     const removedNames = new Set(
       columns.filter((column, columnIndex) => columnIndex === index || projectionLinkFromColumn(column) === removedColumn.name).map((column) => column.name),
@@ -414,17 +424,20 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         };
       });
     const available = new Set(rowDisplayNamesFor(nextColumns));
-    setColumns(nextColumns);
-    if (removedNames.has(pendingRate.basis_date_column) || !bindings.currencies.includes(pendingRate.currency_column)) setPendingRate(emptyExchangeRate);
-    if (ownerLink !== null && removedNames.has(ownerLink)) setOwnerLink(null);
-    if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
-    if (removedNames.has(pendingAccountingNameColumn)) setPendingAccountingNameColumn("");
-    if (removedNames.has(pendingAccountingAmount)) setPendingAccountingAmount("");
-    if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
-    setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
-    setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
-    setUniqueGroups((current) => current.filter((group) => group.columns.every((name) => available.has(name))));
-    setGeneratedIndexes((current) => current.filter((column) => available.has(column)));
+    const names = columns.filter((column) => !nextColumns.some((item) => item.name === column.name)).map((column) => column.name);
+    void removeDraftColumn(discardColumns(names), () => {
+      setColumns(nextColumns);
+      if (removedNames.has(pendingRate.basis_date_column) || !bindings.currencies.includes(pendingRate.currency_column)) setPendingRate(emptyExchangeRate);
+      if (ownerLink !== null && removedNames.has(ownerLink)) setOwnerLink(null);
+      if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
+      if (removedNames.has(pendingAccountingNameColumn)) setPendingAccountingNameColumn("");
+      if (removedNames.has(pendingAccountingAmount)) setPendingAccountingAmount("");
+      if (removedNames.has(pendingAccountingDateColumn)) setPendingAccountingDateColumn("");
+      setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
+      setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
+      setUniqueGroups((current) => current.filter((group) => group.columns.every((name) => available.has(name))));
+      setGeneratedIndexes((current) => current.filter((column) => available.has(column)));
+    });
   }
 
   function toggleColumnIndex(index: number) {
@@ -434,8 +447,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     }));
   }
 
+  const guardCreation = useGuardedAction(session, global, newProfile, newProfileName, profile, tableName, columns,
+    generatedAliases, rowDisplayColumns, ownerLink, generatedIndexes, uniqueGroups, rateSource, foreignCurrencies,
+    accountingCurrency, tableCurrency, modules.configuration, modules.loading, modules.error, blueprintSource, blueprintError);
+
   async function create() {
-    setCreatedTable(null);
+    if (busy || blueprintError) return;
     if (!hasValidTableNameSyntax(tableName.trim())) { showErrorDialog(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
     if (!global && (!effProfile || effProfile === "global" || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
@@ -456,33 +473,39 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     });
     const invalidAlias = aliases.find(({ alias }) => !hasValidColumnDisplayNameBoundary(alias));
     if (invalidAlias) { showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return; }
-    setBusy(true);
-    try {
-      const res = await tablesApi.createTable({
-        table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
-        unique_groups: uniqueGroups,
-        indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
-        profile_name: effProfile,
-        row_display_columns: rowDisplayColumns,
-        accounting_currency: !global && newProfile && (accountingEnabled || ratesEnabled) ? acctCurr : tableCurrency,
-        global,
-        rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
-        foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
-        generated_aliases: aliases,
-      }, ownerLink, nonnegativeLedgerColumns(columns));
-      if (res.success) {
-        if (session && !session.isCurrent()) return;
-        session?.invalidateAll();
-        useWorkspace.getState().bumpSchemaRevision();
-        const name = tableName.trim();
-        if (blueprintSource && tableIndex !== undefined) {
-          setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
-            created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
-        }
-        setCreatedTable(name);
-      } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
-    } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
+    const currency = !global && newProfile && (accountingEnabled || ratesEnabled) ? acctCurr : tableCurrency;
+    const review = !global && newProfile ? profileCreationReview(tr, effProfile, currency, false, tableName.trim()) : null;
+    await guardCreation(review, async () => {
+      if (session && !session.isCurrent()) return;
+      setCreatedTable(null);
+      setBusy(true);
+      try {
+        const res = await tablesApi.createTable({
+          table_name: tableName.trim(),
+          columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
+          unique_groups: uniqueGroups,
+          indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
+          profile_name: effProfile,
+          row_display_columns: rowDisplayColumns,
+          accounting_currency: currency,
+          global,
+          rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
+          foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
+          generated_aliases: aliases,
+        }, ownerLink, nonnegativeLedgerColumns(columns));
+        if (res.success) {
+          if (session && !session.isCurrent()) return;
+          session?.invalidateAll();
+          useWorkspace.getState().bumpSchemaRevision();
+          const name = tableName.trim();
+          if (blueprintSource && tableIndex !== undefined) {
+            setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
+              created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
+          }
+          setCreatedTable(name);
+        } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
+      } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
+    });
   }
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
@@ -529,11 +552,19 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     }
   }
 
+  const tableDefaults = JSON.stringify([newProfile ? newProfileName.trim() : "", tableCurrency, foreignCurrencies]);
+  const defaultsChanged = createdDefaults ? tableDefaults !== createdDefaults
+    : !!(newProfile && newProfileName.trim()) || !!tableCurrency || foreignCurrencies.length > 0;
+  const pendingColumn = !!(pendingName.trim() || pendingEnumOptions.trim() || pendingLinkTarget || pendingFromLink
+    || pendingCurrency || pendingPerRow || pendingRate.currency_column || pendingRate.basis_date_column
+    || pendingAccountingAmount || pendingAccountingNameColumn || pendingAccountingDateColumn
+    || pendingPush || pendingIndexed || pendingQuantityLedger || pendingBooleanLedger || pendingRequired || pendingUnique || pendingRounded);
+  const dirty = hasTableDraft({ created: createdTable !== null, name: tableName, columns, pending: pendingColumn, defaultsChanged });
   const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
-    <PageLayout data-dirty={!!blueprintSource && createdTable === null && (columns.length > 0 || !!tableName)}>
+    <PageLayout data-dirty={dirty || undefined}>
       <PageHeader
         title={tr("builder-create-table")}
         hint={["builder-create-description", !!blueprintSource && "blueprint-create-scope"]}
@@ -1226,6 +1257,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         open={createdTable !== null}
         onOpenChange={(open) => {
           if (open || createdTable === null) return;
+          setCreatedDefaults(tableDefaults);
           setCreatedTable(null);
           setOwnerLink(null);
           setUniqueGroups([]);

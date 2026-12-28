@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { tablesApi } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { fieldsOf, type Field } from "../setup/tables";
 import { CellState, Choice, connectApi, type Answer, type Connection, type Review, type ReviewRequest, type ReviewRow, type Table } from "../api";
-import { answerFor, withAnswer } from "./answers";
+import { answerFor, clearsReviewValues, hasReviewAnswers, withAnswer } from "./answers";
 import type { Receipt } from "./useDocuments";
 
 export type DocumentProps = {
@@ -22,12 +24,18 @@ function coversReview(connection: Connection, review: Review) {
 export function useReview({ profile, connection, source, onAllowed }: DocumentProps) {
   const session = useWorkspaceSession();
   const [request, setRequest] = useState<ReviewRequest>({ profile, connection: connection.name, source, answers: [] });
+  const initialRows = useRef<ReviewRow[]>([]);
   const [shown, setShown] = useState<{ request: ReviewRequest; review: Review; definition: Connection }>();
   const fields = useRef(new Map<number, Field[]>());
   const definition = useRef<Connection | null>(connection);
   const [previewError, setPreviewError] = useState("");
   const [writeError, setWriteError] = useState("");
   const [saving, setSaving] = useState(false);
+  const guard = useDraftAction([profile, connection, source, request, saving]);
+  const dirty = hasReviewAnswers(request.answers, initialRows.current);
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    if (dirty) setRequest(previous => ({ ...previous, answers: [] }));
+  }), [dirty]);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -61,6 +69,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
         if (active) fields.current.set(table.id, fieldsOf(table, structure.columns));
       }));
       if (!active) return;
+      if (!request.answers.length) initialRows.current = review.rows;
       setShown({ request, review, definition: definition.current });
     }).catch(cause => {
       if (active) setPreviewError(translateError(cause));
@@ -68,9 +77,23 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
     return () => { active = false; };
   }, [request, profile]);
 
+  function confirmDiscard() {
+    return {
+      title: tr("connect-confirm-answers", { name: connection.name, source: String(source) }),
+      description: tr("connect-confirm-answers-warning"),
+      confirmLabel: tr("common-discard"), destructive: true,
+    };
+  }
   function change(answer: Answer) {
-    setWriteError("");
-    setRequest(current => ({ ...current, answers: withAnswer(current.answers, answer) }));
+    if (saving) return;
+    const warning = clearsReviewValues(answerFor(request.answers, answer), answer);
+    void guard(warning ? confirmDiscard() : null, () => {
+      setWriteError("");
+      setRequest(current => ({ ...current, answers: withAnswer(current.answers, answer) }));
+    });
+  }
+  function leave(action: () => void) {
+    if (!saving) void guard(dirty ? confirmDiscard() : null, action);
   }
 
   // Keep the last review mounted during editing. Only the exact request that produced it can be allowed.
@@ -126,7 +149,9 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
     return { row, group, answer, problem };
   }) ?? [];
 
-  const undo = shown && shown.request.answers !== request.answers ? () => setRequest({ ...shown.request }) : undefined;
+  const undo = shown && shown.request.answers !== request.answers ? () => {
+    void guard(dirty ? { ...confirmDiscard(), confirmLabel: tr("connect-review-undo") } : null, () => setRequest({ ...shown.request }));
+  } : undefined;
   const missing = lines.filter(line => line.problem);
-  return { review, lines, fields: fields.current, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
+  return { dirty, leave, review, lines, fields: fields.current, current, missing, saving, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
 }

@@ -6,6 +6,8 @@ import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { Input } from "@/shared/ui/input";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { clearedInventorySettings } from "../mappingReset";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import {
   InventoryCostBasis, InventoryDocumentEffect as Effect, InventoryDocumentTrigger as Trigger,
@@ -54,6 +56,19 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => { setDraft(initial); setProvisional(!!initial.provisional_column_id); }), [initial]);
   const update = (patch: Partial<InventoryBinding>) => setDraft(current => ({ ...current, ...patch }));
+  const guard = useDraftAction([profile, initial, draft, provisional, busy]);
+  function resetMappings(changed: keyof InventoryBinding | null, patch: Partial<InventoryBinding>, nextProvisional = provisional) {
+    if (busy || saving.current || (changed && draft[changed] === patch[changed])) return;
+    const count = clearedInventorySettings(draft, patch, newInventoryBinding(), changed);
+    void guard(count ? {
+      title: tr("inventory-confirm-reset", { name: draft.name || tr("inventory-document-workflow") }),
+      description: tr("inventory-reset-warning", { count }),
+      confirmLabel: tr("inventory-reset-mappings"), destructive: true,
+    } : null, () => {
+      setProvisional(nextProvisional);
+      update(patch);
+    });
+  }
   const documentTables = tables.filter(table => table.table.profile_name === profile);
   const source = documentTables.find(table => table.table.id === draft.source_table_id);
   const header = documentTables.find(table => table.table.id === draft.header_table_id);
@@ -85,15 +100,13 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("inventory-workflow-name")}<Input required maxLength={200} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>
       <Select title={tr("inventory-operation")} value={String(draft.effect)} required options={[Effect.Opening, Effect.Receipt, Effect.Delivery, Effect.Scrap, Effect.CustomerReturn, Effect.SupplierReturn, Effect.Transfer, Effect.Dispatch, Effect.Arrival, Effect.StockCount].map(effect => ({ value: String(effect), label: tr(inventoryDocumentLabels[effect]) }))} onChange={value => {
-        setProvisional(false);
-        update({ effect: Number(value) as Effect, trigger: Number(value) === Effect.Opening ? Trigger.RowWrite : draft.trigger, amount_column_id: "", original_column_id: "", destination_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" });
+        resetMappings("effect", { effect: Number(value) as Effect, trigger: Number(value) === Effect.Opening ? Trigger.RowWrite : draft.trigger, amount_column_id: "", original_column_id: "", destination_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" }, false);
       }} />
       <Select title={tr("inventory-source-table")} value={draft.source_table_id} required options={documentTables.map(table => ({ value: table.table.id, label: table.table.name }))} onChange={source_table_id => {
         const blank = newInventoryBinding();
-        setProvisional(false);
-        update({ ...blank, id: draft.id, revision: draft.revision, name: draft.name, effect: draft.effect, trigger: draft.effect === Effect.Opening ? Trigger.RowWrite : blank.trigger, enabled: draft.enabled, source_table_id });
+        resetMappings("source_table_id", { ...blank, id: draft.id, revision: draft.revision, name: draft.name, effect: draft.effect, trigger: draft.effect === Effect.Opening ? Trigger.RowWrite : blank.trigger, enabled: draft.enabled, source_table_id }, false);
       }} />
-      <Select title={tr("inventory-header-table")} value={draft.header_table_id} options={documentTables.filter(table => table.table.id !== draft.source_table_id).map(table => ({ value: table.table.id, label: table.table.name }))} onChange={header_table_id => update({ header_table_id, header_link_column_id: "", date_column_id: "", posting_column_id: "", location_column_id: "", destination_column_id: "", ownership_column_id: "", accounting_date_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" })} />
+      <Select title={tr("inventory-header-table")} value={draft.header_table_id} options={documentTables.filter(table => table.table.id !== draft.source_table_id).map(table => ({ value: table.table.id, label: table.table.name }))} onChange={header_table_id => resetMappings("header_table_id", { header_table_id, header_link_column_id: "", date_column_id: "", posting_column_id: "", location_column_id: "", destination_column_id: "", ownership_column_id: "", accounting_date_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" })} />
       {header && mapped("header_link_column_id", "inventory-header-link", fields([source], [Kind.Link], field => field.linked_table_id === header.table.id), true)}
       {mapped("item_column_id", "inventory-item-link", sourceFields([Kind.Link]), true)}
       {mapped("quantity_column_id", count ? "inventory-counted-quantity-field" : "inventory-quantity-field", sourceFields([Kind.Integer, Kind.Decimal]), true)}
@@ -102,7 +115,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
         { value: String(Trigger.QuantityContribution), label: tr("inventory-trigger-contribution") },
         { value: String(Trigger.RowWrite), label: tr("inventory-trigger-row") },
         { value: String(Trigger.PostingFlag), label: tr("inventory-posting-flag") },
-      ]} onChange={value => update({ trigger: Number(value) as Trigger, posting_column_id: "" })} />
+      ]} onChange={value => resetMappings("trigger", { trigger: Number(value) as Trigger, posting_column_id: "" })} />
       {draft.trigger === Trigger.PostingFlag && mapped("posting_column_id", "inventory-posting-flag", fields([header ?? source], [Kind.Boolean]), true)}
       {mapped("location_column_id", "inventory-location-field", allFields([Kind.Link]), transfer)}
       {transfer && mapped("destination_column_id", "inventory-destination-field", allFields([Kind.Link]), true)}
@@ -112,7 +125,10 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
         <Select title={count ? <span className="inline-flex items-center gap-1.5">{tr("inventory-cost-basis")}<Hint id="inventory-count-mapping-help" /></span> : tr("inventory-cost-basis")} value={String(draft.cost_basis)} required options={[{ value: String(InventoryCostBasis.LineTotal), label: tr("inventory-line-total") }, { value: String(InventoryCostBasis.UnitCost), label: tr("inventory-input-unit-cost") }]} onChange={value => update({ cost_basis: Number(value) as InventoryCostBasis })} />
       </>}
       {receipt && <>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={provisional} onChange={event => { setProvisional(event.target.checked); if (!event.target.checked) update({ provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" }); }} />{tr("inventory-provisional-mapping")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={provisional} onChange={event => {
+          if (event.target.checked) setProvisional(true);
+          else resetMappings(null, { provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" }, false);
+        }} />{tr("inventory-provisional-mapping")}</label>
         {provisional && <>
           {mapped("provisional_column_id", "inventory-provisional-flag", allFields([Kind.Boolean]), true)}
           {mapped("estimate_reason_column_id", "inventory-estimate-reason-field", allFields([Kind.Text]), true)}
@@ -120,14 +136,14 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
         </>}
       </>}
       {mapped("accounting_date_column_id", "inventory-accounting-date-field", allFields([Kind.Date]))}
-      <Select title={tr("inventory-stock-ownership")} value={String(draft.ownership)} required options={[{ value: String(InventoryOwnership.Profile), label: tr("inventory-profile-owned") }, { value: String(InventoryOwnership.Flag), label: tr("inventory-owned-flag") }]} onChange={value => update({ ownership: Number(value) as InventoryOwnership, ownership_column_id: "" })} />
+      <Select title={tr("inventory-stock-ownership")} value={String(draft.ownership)} required options={[{ value: String(InventoryOwnership.Profile), label: tr("inventory-profile-owned") }, { value: String(InventoryOwnership.Flag), label: tr("inventory-owned-flag") }]} onChange={value => resetMappings("ownership", { ownership: Number(value) as InventoryOwnership, ownership_column_id: "" })} />
       {draft.ownership === InventoryOwnership.Flag && mapped("ownership_column_id", "inventory-owned-flag", allFields([Kind.Boolean]), true)}
       <label className="grid gap-1 text-sm">{tr("inventory-unit")}<Input required value={draft.base_unit} onChange={event => update({ base_unit: event.target.value })} /></label>
       <label className="grid gap-1 text-sm"><span className="flex items-center gap-1.5">{tr("inventory-document-unit")}<Hint id="inventory-unit-conversion-help" /></span><Input required value={draft.input_unit} onChange={event => update({ input_unit: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{tr("inventory-unit-numerator")}<Input required inputMode="decimal" value={draft.unit_numerator} onChange={event => update({ unit_numerator: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">{tr("inventory-unit-denominator")}<Input required inputMode="decimal" value={draft.unit_denominator} onChange={event => update({ unit_denominator: event.target.value })} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={event => update({ enabled: event.target.checked })} />{tr("inventory-enable-workflow")}</label>
-      <div className="flex gap-2"><Button type="submit">{tr("inventory-save-workflow")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(discard => { if (discard && alive.current) onCancel(); }); }}>{tr("common-cancel")}</Button></div>
+      <div className="flex gap-2"><Button type="submit">{tr("inventory-save-workflow")}</Button><Button type="button" variant="outline" onClick={() => void guard(() => confirmUnsavedChanges(dirty), onCancel)}>{tr("common-cancel")}</Button></div>
     </fieldset>
   </form>;
 }
