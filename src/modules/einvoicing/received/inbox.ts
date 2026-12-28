@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { connectApi } from "@/modules/connect_tables/api";
+import { sourceState } from "@/modules/connect_tables/review/sourceState";
 import { isCanonicalDate } from "@/shared/temporal/temporal";
 import { einvoicingApi, InboxView, type InboxCounts, type ReceivedDocument, type ReceivedQuery, type ReviewScope } from "../api";
 import { holds } from "./state";
@@ -95,19 +97,26 @@ export function viewCount(view: InboxView, counts: InboxCounts | null) {
   }
 }
 
+/** The other year a waiting document belongs to. The page says it too, so nothing is lost when it can not be read here. */
+async function otherYear({ profile, connections }: ReviewScope, record: string | null) {
+  const found = await Promise.all(connections.map(name => connectApi.sources(profile, name, { ids: [Number(record)] }))).catch(() => []);
+  const waiting = found.flatMap(({ sources }) => sources.map(sourceState)).find(({ kind }) => kind === "waiting");
+  return waiting?.kind === "waiting" && waiting.year || "";
+}
+
 /**
- * The next document to import after the current one, in the order, the view and the filter of the list.
+ * The next document to import after the current one, in the order, the view and the filter of the list, with the year it opens in.
  * The server says what waits, so it also finds a document the list has not loaded yet and skips one imported meanwhile.
  */
-export async function nextWaiting(current: { channel: string; id: string }): Promise<ReceivedDocument | undefined> {
+export async function nextWaiting(current: { channel: string; id: string }): Promise<{ item: ReceivedDocument; year: string } | undefined> {
   const inbox = useInbox.getState();
   const { review, view = InboxView.ToImport } = inbox;
   if (!inbox.profile || !review) return undefined;
   let before = current.id;
   do {
     const page = await einvoicingApi.einvoicingReceived(receivedQuery(inbox, InboxView.ToImport, before));
-    const next = page.documents.find(item => holds(view, item));
-    if (next) return next;
+    const item = page.documents.find(item => holds(view, item));
+    if (item) return { item, year: await otherYear(review, item.record_id) };
     before = page.next_before_id;
   } while (before !== "0");
   return undefined;

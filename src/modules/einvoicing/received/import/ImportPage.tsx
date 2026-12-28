@@ -118,12 +118,13 @@ function InvoiceImport({ profile, target, asked, choice, back, setWriting }: {
   </div>;
 }
 
+/** The way to the next one that waits. */
 function useNext({ channel, id }: Target, wanted: boolean) {
-  const [next, setNext] = useState<Target | null>();
+  const [next, setNext] = useState<string | null>();
   useEffect(() => {
     if (!wanted) return;
     let active = true;
-    void nextWaiting({ channel, id }).then(found => { if (active) setNext(found ?? null); }, () => { if (active) setNext(null); });
+    void nextWaiting({ channel, id }).then(found => { if (active) setNext(found ? importRoute(found.item, found.year) : null); }, () => { if (active) setNext(null); });
     return () => { active = false; };
   }, [channel, id, wanted]);
   return next;
@@ -164,7 +165,7 @@ function IntoTables({ year, openYear, item, reviews, choice, decision, back, set
     </div>}
     {approval.result}
     {done && <Written year={year} groups={connection.groups} receipt={receipt} records={state.kind === "done" ? state.records : []} next={approval.running ? undefined : next} back={back}
-      openNext={next => navigate(importRoute(next), { replace: true })} />}
+      openNext={route => navigate(route, { replace: true })} />}
     {!receipt && <ReviewDocument key={connection.name} profile={year} connection={connection} source={Number(item.record_id)} openYear={openYear} onSaving={setSaving}
       onAllowed={receipt => {
         // The next way that still waits must not take the place of the summary.

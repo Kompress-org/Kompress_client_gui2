@@ -2,6 +2,7 @@ import type { Connection } from "@/modules/connect_tables/api";
 import type { SourceState } from "@/modules/connect_tables/review/sourceState";
 import type { SourceReview } from "@/modules/connect_tables/review/useSourceReviews";
 import { Code } from "@/shared/record-warnings/RecordWarnings";
+import { Delivery, Status, wentOut } from "../answers/model";
 import { CopyKind, CopyState, InboxView, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderCapability } from "../postman/model";
 
@@ -33,8 +34,15 @@ export function hasProblem(item: ReceivedDocument) {
   return item.not_fetched || !item.settled || !!item.import_error;
 }
 
-export function isRejected(item: ReceivedDocument) {
-  return item.provider_approval === ProviderApproval.Rejected || item.warnings.some(warning => warning.kind?.RejectedDocument);
+/**
+ * Rejected by the decision or by a message that went out or waits to. Without an approval at the account also by one that nobody could
+ * deliver. As the server's `INBOX_VIEW_REJECTED`, which marks only documents with a record by a warning.
+ */
+export function isRejected({ provider_approval, answer_summary, warnings }: ReceivedDocument) {
+  if (provider_approval === ProviderApproval.Rejected || warnings.some(warning => warning.kind?.RejectedDocument)) return true;
+  const latest = answer_summary?.latest;
+  return latest?.answer.status === Status.Rejected && (wentOut(latest)
+    || provider_approval === ProviderApproval.Unspecified && (latest.delivery === Delivery.NotSupported || latest.delivery === Delivery.NotPeppol));
 }
 
 export function waitsForApproval(item: ReceivedDocument) {

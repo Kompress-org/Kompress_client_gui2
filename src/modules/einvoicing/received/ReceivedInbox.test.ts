@@ -7,6 +7,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { Channel, InboxCounts, ReceivedDocument, ReviewScope } from "../api";
 import type { PostmanProblem } from "../postman/model";
 import type { SourceReview } from "../../connect_tables/review/useSourceReviews";
+import type { SourceState } from "../../connect_tables/review/sourceState";
 import { receipt } from "./testDocument.ts";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
@@ -29,13 +30,13 @@ const channel = (name: string): Channel => ({ ...emptyChannel("global"), name, p
 let asked: ReviewScope | null;
 const counts: InboxCounts = { all: 80, to_approve: 12, rejected: 0, problem: 3, to_import: 7 };
 
-function page(t: TestContext, { entries = [], view, connections = [connection], channels = [channel("One")], ...list }: {
-  entries?: ReceivedDocument[]; view?: 0 | 1 | 2 | 3 | 4; connections?: SourceReview["connection"][]; channels?: Channel[];
+function page(t: TestContext, { entries = [], view, connections = [connection], channels = [channel("One")], waiting = { kind: "waiting" }, ...list }: {
+  entries?: ReceivedDocument[]; view?: 0 | 1 | 2 | 3 | 4; connections?: SourceReview["connection"][]; channels?: Channel[]; waiting?: SourceState;
   outdated?: boolean; problem?: PostmanProblem; listError?: string; older?: string;
 }) {
   t.mock.method(authz, "permitsTable", () => true);
   t.mock.method(reviews, "useReviewSetup", () => ({ connections, pending: false }));
-  t.mock.method(reviews, "useReviewStates", () => connections.map(connection => ({ connection, states: new Map([["98767", { kind: "waiting" as const }]]) })));
+  t.mock.method(reviews, "useReviewStates", () => connections.map(connection => ({ connection, states: new Map([["98767", waiting]]) })));
   t.mock.method(lists, "useReceivedList", (options: Parameters<typeof lists.useReceivedList>[0]) => (asked = options.review, {
     entries, older: "0", counts, loaded: view !== undefined, outdated: false, problem: null, reading: false, receiving: false, listError: "", error: "",
     setError() {}, message: "", more: async () => {}, refresh: async () => {}, update() {}, reload: async () => {}, ...list,
@@ -58,6 +59,12 @@ test("the views are tabs with their counts and the rows stand below them", t => 
   assert.ok(html.includes("Northwind") && html.includes(">Import</button>") && html.includes("Shown 1 of 7"));
   assert.ok(html.indexOf(">All<") < html.indexOf("Northwind"));
   assert.doesNotMatch(html, /Load more|Invoice history by postman|<select/);
+});
+
+test("an invoice of a later year waits here too and its row says where it goes", t => {
+  const html = page(t, { entries: [receipt({ provider_approval: 2 })], view: InboxView.ToImport, waiting: { kind: "waiting", year: "2027" } });
+  assert.match(html, tab("To import", 7));
+  assert.ok(html.includes("To import into 2027") && html.includes(">Import</button>") && !html.includes(translate("received-empty-import")));
 });
 
 test("without a connection there is no view of the import but every invoice still has its button", t => {

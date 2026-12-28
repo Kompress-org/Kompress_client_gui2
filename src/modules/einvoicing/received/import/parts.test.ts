@@ -92,7 +92,7 @@ test("after Allow every written record is counted and linked, then the next invo
   const receipt = { source: 42, display: "FA-1", rows: [
     { table: table(1, "Faktura"), row: 5, created: true }, { table: table(2, "Tovar"), row: 8, created: true }, { table: table(2, "Tovar"), row: 9, created: false },
   ] };
-  const html = written({ receipt, next: { channel: "ipostar", id: "6" } });
+  const html = written({ receipt, next: "/einvoicing/import?channel=ipostar&id=6" });
   for (const text of [tr("received-import-written", { year: "rok_2027" }), "Faktura", `>${tr("received-import-created", { count: 1 })}<`,
     `${tr("received-import-created", { count: 1 })} · ${tr("received-import-updated", { count: 1 })}`, tr("connect-review-updated", { table: "Tovar" })]) assert.ok(html.includes(text), text);
   assert.ok(html.indexOf(tr("received-import-next")) < html.indexOf(tr("received-import-back")));

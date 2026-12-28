@@ -39,6 +39,16 @@ test("without a connection, or when its answer is missing, nothing is claimed ab
   assert.equal(takenOf(receipt({ record_id: null }), [review("Purchases", { kind: "waiting" })]), undefined);
 });
 
+test("a rejection that went out counts also when the document has no record to mark", () => {
+  const answered = (status: 5 | 6, delivery: 1 | 2 | 3 | 4 | 5 | 6 | 9, provider_approval: 0 | 1 | 2 = 1) => receipt({ provider_approval, record_id: null, answer_summary: { environment: 2, answer_by: "", latest: {
+    answer: { status, reason_code: 7, reason: "Too much" }, created_at: "2026-12-26T10:00:00Z", delivery, saved_decision: null, resolution: null, retry_after_seconds: null, from_postman: false } } });
+  for (const delivery of [1, 2, 3] as const) assert.deepEqual(rowState(answered(5, delivery, 0)), { kind: "rejected" });
+  // Nobody could deliver it. Without approvals it is still the only decision there is.
+  for (const delivery of [5, 6] as const) assert.deepEqual([rowState(answered(5, delivery, 0)).kind, rowState(answered(5, delivery)).kind], ["rejected", "approve"]);
+  for (const other of [answered(5, 4, 0), answered(5, 9, 0), answered(6, 1, 0)]) assert.equal(rowState(other).kind, "received");
+  assert.ok(!isOverdue({ ...answered(5, 1, 0), due_date: "2026-12-01" }, "2026-12-28", false));
+});
+
 test("a connection that still waits for the document speaks before one that has it", () => {
   const item = receipt();
   const done = { kind: "done", records: [] } as const;

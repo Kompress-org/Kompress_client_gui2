@@ -7,7 +7,6 @@ import type { Receipt } from "@/modules/connect_tables/review/useDocuments";
 import { rowLabel } from "@/modules/connect_tables/review/values";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
-import type { Target } from "./useReceived";
 
 function counted(rows: Receipt["rows"]) {
   const created = rows.filter(row => row.created).length;
@@ -15,9 +14,9 @@ function counted(rows: Receipt["rows"]) {
     .filter(Boolean).join(" · ");
 }
 
-/** What the invoice became, and the way to the next one that waits. `next` is undefined until it is known. */
+/** What the invoice became, and the way to the next one that waits. `next` is its page, undefined until it is known. */
 export function Written({ year, groups, receipt, records, next, openNext, back }: {
-  year: string; groups: Group[]; receipt?: Receipt; records: LinkedRecord[]; next: Target | null | undefined; openNext: (next: Target) => void; back: () => void;
+  year: string; groups: Group[]; receipt?: Receipt; records: LinkedRecord[]; next: string | null | undefined; openNext: (route: string) => void; back: () => void;
 }) {
   const tables = new Map<number, Receipt["rows"]>();
   for (const row of receipt?.rows ?? []) tables.set(row.table.id, [...tables.get(row.table.id) ?? [], row]);
