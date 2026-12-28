@@ -209,12 +209,16 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     }
   }
   async function checkDocument() {
-    setCheck(null);
-    const result = await einvoicingApi.einvoicingCheck(profile, channel, record);
-    if (currentChannel.current === selected) setCheck(result);
+    try {
+      const result = await einvoicingApi.einvoicingCheck(profile, channel, record);
+      if (currentChannel.current === selected) setCheck(result);
+    } catch (cause) {
+      if (currentChannel.current === selected) setCheck(null);
+      throw cause;
+    }
   }
   async function sendDocument() {
-    if (!check || !canSend) return;
+    if (busy || !check || !canSend) return;
     let sent;
     try { sent = await einvoicingApi.einvoicingSend(profile, channel, record, check.xml_sha256); }
     catch (cause) {
@@ -299,8 +303,8 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
             onClick={() => void confirmSend()}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
-        {busy && <LoadingStatus label={tr("common-loading")} />}
-        {check && <div className="grid min-w-0 grid-cols-1 gap-2">
+        {busy && <LoadingStatus className={check ? "sr-only" : undefined} label={tr("common-loading")} />}
+        {check && <div aria-busy={busy} inert={busy} className="grid min-w-0 grid-cols-1 gap-2 aria-busy:opacity-60">
           {checkedDelivery && <FeedbackAlert tone={checkedDelivery.tone}>
             {!(again && check.delivery_reason) && tr(checkedDelivery.label)} <bdi>{check.delivery_reason && translateError(check.delivery_reason)}</bdi>
             {checkedDelivery.notice && <p>{tr(checkedDelivery.notice)}</p>}
@@ -355,7 +359,7 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
           <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
         </CollapsibleContent>
       </Collapsible> : <p className="text-sm text-muted-foreground">{tr("postman-check-xml")}</p>}
-      {selected.layouts.length ? check?.xml && <Button size="sm" className="justify-self-start" variant="outline" disabled={xmlExport.busy}
+      {selected.layouts.length ? check?.xml && <Button size="sm" className="justify-self-start" variant="outline" disabled={busy || xmlExport.busy}
         onClick={() => xmlExport.run(() => exportXml(selected.name, check.xml))}>{tr("einvoicing-export-xml")}</Button>
         : mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
         {mappings.map(mapping => <Button key={mapping.name} className="h-auto max-w-full whitespace-normal" size="sm" variant="outline" disabled={xmlExport.busy || !chosen} onClick={() => xmlExport.run(() => exportXml(mapping.name))}>{mapping.name}</Button>)}</div>}

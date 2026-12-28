@@ -1,4 +1,7 @@
-import { useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
+import { recordsApi } from "@/records/api";
+import { useAuth } from "@/auth/store";
+import { canEditPosting, type EnumPosting } from "@/records/enumPosting/save";
+import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -17,7 +20,7 @@ import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
-import { acceptsOverride, hasManualValue } from "@/records/lib/computedScripts";
+import { acceptsOverride, hasManualValue, valueOverridesFromResponse } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
@@ -48,11 +51,13 @@ import { WrappingInput } from "@/shared/ui/wrapping-input";
 function recordCanvasText(value: string, cursor: number | null, from: number, to: number) {
   const segments = recordCanvasSegments(value, cursor, from, to);
   if (!segments.length) return "\u00a0";
-  return segments.map((segment) => (
-    segment.kind === "plain"
-      ? segment.text
-      : <span key={segment.start} className={segment.kind === "caret" ? "record-canvas-caret" : "record-canvas-selection"}>{segment.text}</span>
-  ));
+  return segments.map((segment) => {
+    if (segment.kind === "plain") return segment.text;
+    if (segment.kind === "selection") return <span key={segment.start} className="record-canvas-selection">{segment.text}</span>;
+    // The synthetic end block can use the field's padding. Keep a real line box on an empty last line.
+    const afterText = segment.text === "\u00a0" && segment.start > 0 && !/[\r\n]$/.test(value) && segment.start === [...value].length;
+    return <span key={segment.start} className={afterText ? "record-canvas-caret absolute" : "record-canvas-caret"}>{segment.text}</span>;
+  });
 }
 
 export type RecordFormFieldsProps = {
@@ -95,7 +100,7 @@ export type RecordFormFieldsProps = {
   onFinishFieldEdit: () => void;
   onEditFieldByTouch: (field: FieldView) => boolean;
   onSetBooleanFieldDirectly: (field: FieldView, value: string) => void;
-  onPostOption: (field: FieldView, option: string) => void;
+  onPostOption: (field: FieldView, option: string | null) => void;
   onFieldChoiceKeyDown: (event: ReactKeyboardEvent) => void;
   onUpdateField: (dataKey: string, value: string, pin?: boolean) => void;
   onFillTodayWord: (dataKey: string, text: string) => void;
@@ -159,6 +164,7 @@ export function RecordFormFields({
   onEnterEditAtField,
 }: RecordFormFieldsProps) {
   // What was last typed into each link field, so Pick… searches for it like the list's own last row does.
+  const permissions = useAuth(state => state.permissions);
   const typedLinkQueries = useRef<Record<string, string>>({});
 
   return (
@@ -176,8 +182,11 @@ export function RecordFormFields({
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
-            const posting = form.id && !viewingSavedVersion ? f.def.enumPosting : undefined;
+            const posting = form.id && !viewingSavedVersion && f.def.enumPosting
+              && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
+            const label = (state: string) => posting?.choices?.find(c => c.state === state)?.value ?? (state || "—");
+            const closed = posting?.choices?.some(c => c.state === f.value && c.reserved);
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
@@ -384,9 +393,10 @@ export function RecordFormFields({
                       </SelectContent>
                     </Select>
                   ) : choices && (posting || editingField) ? (
+                    <div className="flex min-w-0 flex-wrap items-center gap-1">
                     <Select
                       value={`choice:${f.value}`}
-                      disabled={!!posting && busy}
+                      disabled={!!posting && (busy || closed)}
                       defaultOpen={!posting && (isPhone || touch) && openedByTapRef.current === f.index}
                       onOpenChange={(open) => { if (!open && openedByTapRef.current === f.index) openedByTapRef.current = null; }}
                       onValueChange={(value) => {
@@ -399,10 +409,15 @@ export function RecordFormFields({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
-                        {!choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
-                        {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
+                        {!choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{label(f.value)}</SelectItem>}
+                        {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{label(value)}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    {posting?.overridable && form.id && !closed && (
+                      <PostingMode key={JSON.stringify([profile, form.id, posting.table, posting.value])} profile={profile} id={form.id} posting={posting} busy={busy}
+                        reset={() => onPostOption(f, null)} />
+                    )}
+                    </div>
                   ) : editingField && f.def.isAccountNumber ? (
                     <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                       <AccountNumberInput
@@ -508,6 +523,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value !== "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "true" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
@@ -523,6 +539,7 @@ export function RecordFormFields({
                         autoFocus={!isPhone && editingField && f.value === "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
+                        reserveBorder
                         variant={f.value === "false" ? "default" : "outline"}
                         disabled={busy}
                         onClick={(event) => {
@@ -593,7 +610,7 @@ export function RecordFormFields({
                   ) : (
                     <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
-                        className="record-field-text min-w-0 flex-1 truncate text-sm"
+                        className="record-field-text relative min-w-0 flex-1 truncate text-sm"
                         data-never-cut={neverCut || undefined}
                         title={f.def.isAccountNumber ? undefined : f.linkDisplay ?? f.displayValue}
                       >
@@ -814,4 +831,28 @@ export function RecordFieldDetails({
       </Sheet>
     </>
   );
+}
+
+function PostingMode({ profile, id, posting, busy, reset }: {
+  profile: string; id: string; posting: EnumPosting; busy: boolean; reset: () => void;
+}) {
+  const [manual, setManual] = useState<boolean>();
+  useEffect(() => {
+    let current = true;
+    if (!busy) void recordsApi.searchTableByColumn(profile, posting.table, posting.link, id, 2)
+      .then(async ({ hits, total_count }) => {
+        if (total_count !== 1 || hits.length !== 1) {
+          if (current) setManual(undefined);
+          return;
+        }
+        const row = await recordsApi.getRecord(profile, posting.table, hits[0].id);
+        if (current) setManual(hasManualValue(valueOverridesFromResponse(row)[posting.value]));
+      }).catch(() => { if (current) setManual(undefined); });
+    return () => { current = false; };
+  }, [profile, id, posting, busy]);
+  if (manual === undefined) return null;
+  return <span className="flex items-center gap-1 text-xs">
+    {tr(manual ? "record-posted-manually" : "record-posted-automatically")}
+    {manual && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={reset}>{tr("record-post-reset")}</Button>}
+  </span>;
 }

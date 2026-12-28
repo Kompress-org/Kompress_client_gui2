@@ -1,3 +1,4 @@
+import { serverMessages } from "./serverMessages.ts";
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import { useCallback, useSyncExternalStore } from "react";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
@@ -56,25 +57,13 @@ const sources: Record<Language, string> = {
   cs: csSource + "\n" + localValidationCs + "\n" + postmanCs + "\n" + connectSetupCs + "\n" + connectReviewCs + "\n" + salesCs + "\n" + tableFinderCs + "\n" + serverCs + "\n" + messagesCs + "\n" + hintsCs + "\n" + appMessagesCs,
   hu: huSource + "\n" + localValidationHu + "\n" + postmanHu + "\n" + connectSetupHu + "\n" + connectReviewHu + "\n" + salesHu + "\n" + tableFinderHu + "\n" + serverHu + "\n" + messagesHu + "\n" + hintsHu + "\n" + appMessagesHu,
 };
-const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + localValidationEn + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn).body.flatMap((message) =>
-  typeof message.value === "string" ? [[message.value, message.id] as const] : []));
-const serverMessagePatterns = new FluentResource(serverEn + "\n" + messagesEn + "\n" + appMessagesEn).body.flatMap((message) => {
-  if (!Array.isArray(message.value)) return [];
-  const variables: string[] = [];
-  let pattern = "^";
-  let specificity = 0;
-  for (const part of message.value) {
-    if (typeof part === "string") {
-      pattern += part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      specificity += part.length;
-    }
-    else if (part.type === "var") {
-      variables.push(part.name);
-      pattern += "([\\s\\S]*?)";
-    } else return [];
-  }
-  return [{ key: message.id, variables, specificity, pattern: new RegExp(pattern + "$") }];
-}).sort((left, right) => right.specificity - left.specificity);
+const { serverMessageKeys, translateMessageArgs, translateSystemMessage } = serverMessages(
+  enSource + "\n" + localValidationEn + "\n" + messagesEn + "\n" + serverEn + "\n" + appMessagesEn,
+  serverEn + "\n" + messagesEn + "\n" + appMessagesEn,
+  translate,
+  (value) => formatLocalDateTime(value, "minute"),
+);
+export { translateSystemMessage };
 const bundles: Partial<Record<Language, FluentBundle>> = {};
 
 function getBundle(language: Language): FluentBundle {
@@ -324,27 +313,6 @@ function translateRawError(message: string): string | null {
   const grpcOperation = /^([A-Z][A-Za-z0-9]+) failed: (.+)$/.exec(message);
   if (grpcOperation) return translate("error-server-operation-failed", { operation: grpcOperation[1], detail: grpcOperation[2] });
   return null;
-}
-
-function translateMessageArgs(args: TranslationArgs, depth: number): TranslationArgs {
-  return Object.fromEntries(Object.entries(args).map(([name, value]) => [name,
-    typeof value !== "string" ? value
-      : /^(detail\d*|label\d*)$/.test(name) ? translateSystemMessage(value, depth + 1)
-      : name === "until" ? formatLocalDateTime(value, "minute")
-      : value,
-  ]));
-}
-
-export function translateSystemMessage(message: string, depth = 0): string {
-  if (depth > 8) return message;
-  const key = serverMessageKeys.get(message);
-  if (key) return translate(key);
-  for (const template of serverMessagePatterns) {
-    const match = template.pattern.exec(message);
-    if (match) return translate(template.key, translateMessageArgs(Object.fromEntries(template.variables.map((name, index) => [name, match[index + 1]])), depth));
-  }
-  if (message.includes("\n")) return message.split("\n").map((line) => translateSystemMessage(line, depth + 1)).join("\n");
-  return message;
 }
 
 export function translateAccountingDescription(description: string): string {

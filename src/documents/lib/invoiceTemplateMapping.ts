@@ -2,7 +2,8 @@ import { translate as uiMessage } from "../../i18n";
 import { canonicalTableName, hasValidTableNameSyntax } from "../../tables/lib/tableNames.ts";
 import { hasValidColumnDisplayNameBoundary } from "../../tables/lib/columnDisplayNames.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
-import { pathSegments } from "./invoiceHydration.ts";
+import { collectionScopes, fieldScope, parentScope, pathSegments } from "./invoiceHydration.ts";
+import type { TextTemplateAttachment } from "../api";
 
 import type { ModuleColumnRole, ModuleDescriptor } from "../../modules/shared/modules.ts";
 
@@ -50,6 +51,7 @@ export type InvoiceTemplateMappingDraft = {
 export type ApplyInvoiceTemplateMapping = {
   tables: any[];
   fieldBindings: any[];
+  existingTables?: TextTemplateAttachment;
 };
 
 function identifier(value: string, fallback: string): string {
@@ -61,20 +63,6 @@ function identifier(value: string, fallback: string): string {
   return (prefixed || fallback).slice(0, 63);
 }
 
-export function collectionScopes(fieldPath: string): string[] {
-  const scopes: string[] = [];
-  const prefix: string[] = [];
-  for (const segment of pathSegments(fieldPath)) {
-    prefix.push(segment);
-    if (segment.endsWith("[]")) scopes.push(prefix.join("."));
-  }
-  return scopes;
-}
-
-export function fieldScope(fieldPath: string): string {
-  return collectionScopes(fieldPath).at(-1) ?? "";
-}
-
 function uniqueName(base: string, used: Set<string>): string {
   let candidate = base;
   let suffix = 2;
@@ -84,11 +72,6 @@ function uniqueName(base: string, used: Set<string>): string {
   }
   used.add(candidate);
   return candidate;
-}
-
-function parentScope(scope: string): string | null {
-  if (!scope) return null;
-  return collectionScopes(scope.slice(0, -2)).at(-1) ?? "";
 }
 
 function defaultTableName(inputTableName: string, scope: string): string {

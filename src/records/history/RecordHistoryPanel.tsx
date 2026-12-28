@@ -37,7 +37,11 @@ export type RecordHistoryPanelProps = {
   onOpenVersion: (target: ExactRecordTarget) => void;
 };
 
-export function RecordHistoryPanel({
+export function RecordHistoryPanel(props: RecordHistoryPanelProps) {
+  return <RecordHistory key={JSON.stringify([props.profile, props.table, props.recordId])} {...props} />;
+}
+
+function RecordHistory({
   profile,
   table,
   recordId,
@@ -45,7 +49,7 @@ export function RecordHistoryPanel({
   recordDataRevision,
   onOpenVersion,
 }: RecordHistoryPanelProps) {
-  const [rows, setRows] = useState<HistoryEntryRow[]>([]);
+  const [rows, setRows] = useState<HistoryEntryRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [expandedKey, setExpandedKey] = useState("");
@@ -83,6 +87,9 @@ export function RecordHistoryPanel({
       }
       mapped.sort((left, right) => right.version.length - left.version.length || right.version.localeCompare(left.version));
       setRows(mapped);
+      const keys = new Set(mapped.map((row) => row.key));
+      setExpandedKey((key) => keys.has(key) ? key : "");
+      setSnapshots((current) => Object.fromEntries(Object.entries(current).filter(([key]) => keys.has(key))));
     } catch (cause) {
       if (req === requestSeq.current) setError(translateError(cause));
     } finally {
@@ -91,9 +98,6 @@ export function RecordHistoryPanel({
   }, [profile, recordId, table]);
 
   useEffect(() => {
-    setRows([]);
-    setExpandedKey("");
-    setSnapshots({});
     void loadHistory();
     return () => { requestSeq.current += 1; };
   }, [loadHistory, recordDataRevision]);
@@ -104,22 +108,20 @@ export function RecordHistoryPanel({
       return;
     }
     setExpandedKey(entry.key);
-    if (snapshots[entry.key]?.status === "data") return;
-    setSnapshots((current) => ({ ...current, [entry.key]: { status: "loading" } }));
+    if (snapshots[entry.key]?.status === "data" || snapshots[entry.key]?.status === "loading") return;
+    const pending: SnapshotState = { status: "loading" };
+    setSnapshots((current) => ({ ...current, [entry.key]: pending }));
+    function finish(snapshot: SnapshotState) {
+      setSnapshots((current) => current[entry.key] === pending ? { ...current, [entry.key]: snapshot } : current);
+    }
     try {
       const data = await recordsApi.getRecordVersion(entry.target.profile, entry.target.table, entry.target.id, entry.version);
       const payload = normalizeHistoryPreview(data);
-      setSnapshots((current) => ({
-        ...current,
-        [entry.key]: payload
-          ? { status: "data", payload }
-          : { status: "error", message: tr("ui-saved-version-no-readable-payload") },
-      }));
+      finish(payload
+        ? { status: "data", payload }
+        : { status: "error", message: tr("ui-saved-version-no-readable-payload") });
     } catch (cause) {
-      setSnapshots((current) => ({
-        ...current,
-        [entry.key]: { status: "error", message: translateError(cause) },
-      }));
+      finish({ status: "error", message: translateError(cause) });
     }
   }
 
@@ -138,7 +140,7 @@ export function RecordHistoryPanel({
           {tr("record-inspector-tab-history")}
         </h3>
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
-          {rows.length}
+          {rows?.length ?? 0}
         </Badge>
         <Button
           type="button"
@@ -158,12 +160,12 @@ export function RecordHistoryPanel({
         <ErrorAlert descriptionClassName="break-words text-xs whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
-      {loading && rows.length === 0 ? (
+      {rows === null && !error ? (
         <div className="space-y-2">
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-12 w-full" />
         </div>
-      ) : rows.length === 0 ? (
+      ) : !rows?.length ? (
         <div className="rounded-md border border-dashed bg-muted px-3 py-4 text-center text-xs text-muted-foreground">
           <p className="font-medium">{tr("record-history-empty")}</p>
           <p className="mt-1">{tr("record-history-automatic")}</p>

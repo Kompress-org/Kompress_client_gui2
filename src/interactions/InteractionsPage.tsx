@@ -138,7 +138,7 @@ export default function InteractionsPage() {
     void loadTables();
   }, [loadTables]);
 
-  const loadTableData = useCallback(async (force = false) => {
+  const loadTableData = useCallback(async (force = false, selectedName?: string) => {
     const seq = ++loadSeq.current;
     setError("");
     setOk("");
@@ -162,7 +162,8 @@ export default function InteractionsPage() {
       setColumns(columnsFromStructure(structure, details, table));
       setRules(loaded.rules);
       setRowVersion(loaded.row_version);
-      setSelectedIndex(loaded.rules.length > 0 ? 0 : -1);
+      const match = loaded.rules.findIndex((rule) => rule.name === selectedName);
+      setSelectedIndex(loaded.rules.length ? Math.max(0, match) : -1);
     } catch (err) {
       if (seq === loadSeq.current && session.isCurrent()) setError(translateError(err));
     } finally {
@@ -302,7 +303,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          <RefreshButton label={tr("common-refresh")} loading={busy} onRefresh={() => loadTableData(true)} />
+          <RefreshButton label={tr("common-refresh")} loading={busy} onRefresh={() => loadTableData(true, selectedRule?.name)} />
           <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || busy || saving}>
             <Save className="mr-1.5 size-4" />
             {saving ? tr("interactions-saving") : tr("interactions-save")}

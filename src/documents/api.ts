@@ -1,6 +1,11 @@
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
+export type TextTemplateAttachment = {
+  root_table: string;
+  lists: { collection_path: string; table_name: string; parent_link: string }[];
+};
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -36,6 +41,11 @@ export const DEFAULT_TEXT_PDF_LAYOUT: TextPdfLayout = {
   margin_top_mm: 25, margin_right_mm: 15, margin_bottom_mm: 20, margin_left_mm: 25,
 };
 
+export type IssueClosure = {
+  state_column: string; when_state: string; posting_table: string;
+  link_column: string; posting_column: string; final_state: string;
+};
+
 export type InvoiceTemplateFormat = "typst" | "text";
 
 type DocumentResponse = { document: DocumentSnapshot | null };
@@ -58,17 +68,18 @@ export const documentsApi = {
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<DocumentResponse>("get_document_version", { profileName, id: wireRecordId(id), version }),
   getDocumentOutput: (profileName: string, documentId: RecordId, versionNumber: number) =>
-    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
+    invoke<string | ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
-  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string) =>
+  changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string, expectedClosure?: IssueClosure) =>
     invoke<DocumentResponse>("change_document_state", {
-      action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber, applyTemplateVersionId,
+      action, profileName, documentId: wireRecordId(documentId), expectedVersionNumber, applyTemplateVersionId, expectedClosure,
     }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
-  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>
-    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings }),
+  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[],
+    { existingTables, detach = false, issueClosure }: { existingTables?: TextTemplateAttachment; detach?: boolean; issueClosure?: IssueClosure | null } = {}) =>
+    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderTextPdf: (text: string, layout: TextPdfLayout | null) =>

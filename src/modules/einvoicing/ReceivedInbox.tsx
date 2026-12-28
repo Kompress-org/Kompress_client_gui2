@@ -43,7 +43,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter, ope
   const refresh = useCallback(async (before = "0", fetchNew = false, keepRows = 0) => {
     const request = ++sequence.current;
     setBusy(true);
-    if (!keepRows) { setError(""); setMessage(""); }
+    if (!keepRows) { setError(""); if (before === "0") setMessage(""); }
     try {
       let stopped: PostmanProblem | null = null;
       if (fetchNew && current) {
@@ -123,7 +123,7 @@ export function ReceivedInbox({ profile, active, channels, filter, onFilter, ope
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman} />}
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {busy && <LoadingStatus label={tr("common-loading")} />}
+    {busy && <LoadingStatus className={entries.length ? "sr-only" : undefined} label={tr("common-loading")} />}
     {!error && !problem && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
       <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_fit-content(13rem)_max-content_minmax(0,1.25fr)_minmax(8.5rem,1.65fr)_auto_auto]">

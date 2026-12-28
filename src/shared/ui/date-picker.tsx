@@ -65,6 +65,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
           timeZone="UTC"
           locale={locale}
           weekStartsOn={1}
+          fixedWeeks
           autoFocus
           captionLayout="dropdown-months"
           month={calendarDate(cursor)}

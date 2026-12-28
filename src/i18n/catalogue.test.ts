@@ -1,3 +1,4 @@
+import { serverMessages } from "./serverMessages.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -258,4 +259,126 @@ test("blueprint review localizes both COPIED recommendations with the server's s
     });
     assert.notEqual(labels[0], labels[1], language);
   }
+});
+
+function desktopServerMessages(language: typeof languages[number]) {
+  const catalogue = (locale: typeof languages[number]) => {
+    const server = readFileSync(resolve(sourceRoot, "../../server/locales", locale, "main.ftl"), "utf8");
+    const messages = readFileSync(resolve(root, locale, "messages.ftl"), "utf8");
+    const app = readFileSync(resolve(sourceRoot, "../../kompress-app/locales", locale, "messages.ftl"), "utf8");
+    const desktop = readFileSync(resolve(root, locale, "main.ftl"), "utf8");
+    const validation = readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", locale + ".ftl"), "utf8");
+    return { plain: [desktop, validation, messages, server, app].join("\n"), templates: [server, messages, app].join("\n") };
+  };
+  const english = catalogue("en");
+  const bundle = new FluentBundle(language, { useIsolating: false });
+  bundle.addResource(new FluentResource(catalogue(language).plain));
+  const format = (key: string, args?: Record<string, import("@fluent/bundle").FluentVariable>) => {
+    const pattern = bundle.getMessage(key)?.value;
+    assert.ok(pattern, key);
+    const errors: Error[] = [];
+    const value = bundle.formatPattern(pattern, args, errors);
+    assert.deepEqual(errors, [], key);
+    return value;
+  };
+  return { format, ...serverMessages(english.plain, english.templates, format) };
+}
+
+test("desktop translations leave column, table and record names unchanged", () => {
+  const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("Review"), "Skontrolovať");
+  assert.equal(translateSystemMessage("Name"), "Názov");
+  const args = { caption: "Review", number: "4", table: "Name", text: "", detail2: "\nNot filled in: Name.",
+    detail1: "Review in Name is not one of the allowed options." };
+  assert.equal(format("server-calculated-record", translateMessageArgs(args, 0)),
+    "Zmenu nemožno uložiť pre záznam „Review“ (č. 4) v tabuľke Name.\nReview v tabuľke Name nepatrí medzi povolené možnosti.\nNevyplnené: Name.");
+  assert.equal(translateSystemMessage("Name in Review is too long. Maximum length: 10 characters."),
+    "Name v tabuľke Review je príliš dlhé, povolených je najviac 10 znakov.");
+  assert.equal(translateMessageArgs({
+    detail1: "A calculated value in Review is not one of the allowed options.", columnLabelKey: "server-calculated-value",
+  }, 0).detail1, "Vypočítaná hodnota v tabuľke Review nepatrí medzi povolené možnosti.");
+});
+
+test("ordinary import rule titles use the desktop language", () => {
+  const { translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("value is not an allowed option"), "hodnota nie je povolená možnosť");
+  assert.equal(translateSystemMessage("value is too long"), "hodnota je príliš dlhá");
+  assert.equal(translateSystemMessage("value is required"), "hodnota je povinná");
+});
+
+test("calculation details name the output and translate the original reason", () => {
+  const { translateSystemMessage } = desktopServerMessages("sk");
+  assert.equal(translateSystemMessage("In table basket: Script execution failed for 'total': Cannot combine different currencies in 'item.price'."),
+    "V tabuľke basket: Vykonanie skriptu pre „total“ zlyhalo: V stĺpci 'item.price' nemožno kombinovať rôzne meny.");
+  assert.equal(translateSystemMessage("Name in Review is outside the allowed range.\nnumber too large to fit in target type"),
+    "Name v tabuľke Review je mimo povoleného rozsahu.\nčíslo je pre cieľový typ príliš veľké");
+});
+
+test("stored and structured calculated failures use the same translated sentences", () => {
+  for (const language of languages) {
+    const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages(language);
+    const reason = "Meno in Customers is too long. Maximum length: 10 characters.";
+    const hidden = "This column is not on the form. Contact an administrator.";
+    const option = "Meno in Customers is not one of the allowed options.";
+    const invoice = "Fakturovať sa dá až po vyplnení dátumov dodania, vystavenia a splatnosti na zákazke.";
+    const dates = "Datum_dodania, Datum_vystavenia, Datum_splatnosti.";
+    const name = "\nCustomer full name.";
+    for (const [detail1, text, detail2] of [
+      [reason, "", ""], [reason, name, ""], [reason, "", "\n" + hidden], [reason, name, "\n" + hidden],
+      [option, "", ""], [option, name, ""], [option, "", "\n" + hidden],
+      ["", invoice, "\nNot filled in on Zakazka: " + dates],
+      ["", invoice, "\nNot filled in on Zakazka: C.Faktury"],
+      ["", invoice, "\n" + hidden],
+      ["", "Doplňte poznámku.", "\nNot filled in: Comment."],
+    ]) {
+      const saved = detail1 + text + detail2;
+      const translated = format("server-calculated-check", translateMessageArgs({ detail1, text, detail2 }, 0));
+      assert.equal(translateSystemMessage(saved), translated);
+      if (language !== "en") assert.notEqual(translated, saved);
+    }
+    assert.equal(format("server-calculated-check", translateMessageArgs({
+      detail1: "", text: "Customer full name.", detail2: "",
+    }, 0)), "Customer full name.");
+    const args = { caption: "INV 2026/04", number: "4", table: "Invoices",
+      detail1: "Review in Invoices is not one of the allowed options.", text: "\nExplain the change.", detail2: "\nNot filled in: Comment." };
+    const record = format("server-calculated-record", translateMessageArgs(args, 0));
+    const stored = "The change cannot be saved because of record “INV 2026/04” (no. 4) in Invoices.\n" + args.detail1 + args.text + args.detail2;
+    assert.equal(translateSystemMessage(stored), record);
+    if (language === "sk") {
+      assert.equal(translateSystemMessage(invoice + "\nNot filled in on Zakazka: " + dates),
+        invoice + "\nNevyplnené v tabuľke Zakazka: " + dates);
+      const number = "V tabuľke Zakazka vyplňte dátum dodania (Datum_dodania) a číslo faktúry (C.Faktury). Samotné medzery nestačia.";
+      assert.equal(translateSystemMessage(number + "\nNot filled in on Zakazka: C.Faktury"),
+        number + "\nNevyplnené v tabuľke Zakazka: C.Faktury");
+      assert.equal(translateSystemMessage("Doplňte poznámku.\nNot filled in: Comment."), "Doplňte poznámku.\nNevyplnené: Comment.");
+      assert.equal(translateSystemMessage(reason), "Meno v tabuľke Customers je príliš dlhé, povolených je najviac 10 znakov.");
+      assert.equal(translateSystemMessage(option), "Meno v tabuľke Customers nepatrí medzi povolené možnosti.");
+      assert.equal(translateSystemMessage(hidden), "Stĺpec nie je vo formulári, obráťte sa na správcu.");
+      assert.equal(record, "Zmenu nemožno uložiť pre záznam „INV 2026/04“ (č. 4) v tabuľke Invoices.\nReview v tabuľke Invoices nepatrí medzi povolené možnosti.\nExplain the change.\nNevyplnené: Comment.");
+      assert.equal(translateSystemMessage("In table Polozky: Cennik → Cenniky:5 has no Cena, and Suma needs it"),
+        "V tabuľke Polozky: Cennik → Cenniky:5 nemá Cena, ktoré potrebuje Suma");
+      assert.equal(translateSystemMessage("Not filled in on Zakazka: Datum_dodania, Datum_splatnosti."),
+        "Nevyplnené v tabuľke Zakazka: Datum_dodania, Datum_splatnosti.");
+      assert.equal(translateSystemMessage("The change would violate a rule in a table you cannot access. Contact an administrator."),
+        "Zmena by porušila kontrolu v tabuľke, ku ktorej nemáte prístup. Obráťte sa na správcu.");
+    }
+  }
+});
+
+test("an ordinary refusal of another record names it in the desktop language", () => {
+  const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages("sk");
+  const detail1 = "Column 'C.Karty' must be unique, and another row already has this value.";
+  const expected = "Zmenu nemožno uložiť pre nový záznam v tabuľke Karty.\nStĺpec „C.Karty“ musí byť jedinečný a iný riadok už má túto hodnotu.";
+  assert.equal(format("server-calculated-new", translateMessageArgs({ table: "Karty", detail1, text: "", detail2: "" }, 0)), expected);
+  assert.equal(translateSystemMessage("The change cannot be saved because of a new record in Karty.\n" + detail1), expected);
+});
+
+test("a withheld name leaves the administrator as the next step", () => {
+  const { format, translateMessageArgs } = desktopServerMessages("sk");
+  const args = { detail1: "A calculated value in Fakturacia is not one of the allowed options.", text: "", columnLabelKey: "server-calculated-value" };
+  const reason = "Vypočítaná hodnota v tabuľke Fakturacia nepatrí medzi povolené možnosti.";
+  assert.equal(format("server-calculated-check", translateMessageArgs({ ...args, detail2: "\nThis column is not on the form. Contact an administrator." }, 0)),
+    reason + "\nStĺpec nie je vo formulári, obráťte sa na správcu.");
+  assert.equal(format("server-calculated-check", translateMessageArgs({ ...args, detail2: "\nContact an administrator." }, 0)),
+    reason + "\nObráťte sa na správcu.");
 });

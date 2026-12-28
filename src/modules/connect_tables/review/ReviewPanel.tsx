@@ -44,12 +44,12 @@ export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: ()
 }
 
 function Documents({ profile, connection, source }: { profile: string; connection: Connection; source: number }) {
-  const { all, showAll, page, error, receipt, allowed, dismiss, back, open, refresh, hasNewer, newer, older } =
+  const { all, showAll, page, scope, refreshing, error, receipt, allowed, dismiss, back, open, refresh, hasNewer, newer, older } =
     useDocuments(profile, connection.name, source);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView();
-  }, [source, page]);
+  }, [source, scope]);
 
   const written = new Map<number, Receipt["rows"]>();
   for (const row of receipt?.rows ?? []) {
@@ -89,11 +89,11 @@ function Documents({ profile, connection, source }: { profile: string; connectio
           <Switch checked={all} onCheckedChange={showAll} />
           {tr("connect-review-all")}
         </label>
-        <Button variant="outline" size="sm" onClick={refresh}><RefreshCw />{tr("gui-refresh")}</Button>
+        <Button variant="outline" size="sm" disabled={refreshing} onClick={refresh}><RefreshCw className={refreshing ? "motion-safe:animate-spin" : undefined} />{tr("gui-refresh")}</Button>
       </div>
       {error ? <ErrorAlert>{error}</ErrorAlert> : !page ? <LoadingStatus label={tr("common-loading")} />
         : !page.sources.length ? <FeedbackAlert>{tr(all ? "connect-review-empty" : "connect-review-none-waiting")}</FeedbackAlert>
-        : <ul className="min-w-0 divide-y rounded-lg border">
+        : <ul aria-busy={refreshing} className="min-w-0 divide-y rounded-lg border">
           <li className="hidden grid-cols-[1fr_9rem_8rem_15rem] gap-3 rounded-t-lg bg-muted px-4 py-2 font-medium text-foreground @3xl:grid">
             <span>{tr("connect-review-document")}</span>
             <span className="text-right">{tr("connect-review-linked")}</span>
@@ -110,22 +110,22 @@ function Documents({ profile, connection, source }: { profile: string; connectio
             <div className="col-start-2 row-span-2 row-start-2 max-w-48 justify-self-end text-right @3xl:col-auto @3xl:row-auto @3xl:max-w-full">
               {item.taken_by ? <span className="text-muted-foreground">{tr("connect-review-taken-by", { year: item.taken_by })}</span>
                 : item.other_year?.profile ? <div className="flex flex-col items-end gap-1">
-                  <OpenYearButton year={item.other_year.profile} onOpen={year => open(item.id, year)} />
-                  <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal" onClick={() => open(item.id)}>
+                  <OpenYearButton disabled={refreshing} year={item.other_year.profile} onOpen={year => open(item.id, year)} />
+                  <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal" disabled={refreshing} onClick={() => open(item.id)}>
                     {tr("connect-review-open-here")}
                   </Button>
                 </div>
-                : <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => open(item.id)}>
+                : <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" disabled={refreshing} onClick={() => open(item.id)}>
                   {tr(item.linked + item.left_out === item.rows ? "gui-open" : "connect-review-open")}<ChevronRight />
                 </Button>}
             </div>
           </li>)}
         </ul>}
       {(hasNewer || !!page?.next_before) && <div className="flex flex-wrap justify-between gap-2">
-        <Button size="sm" variant="outline" disabled={!hasNewer} onClick={newer}>
+        <Button size="sm" variant="outline" disabled={refreshing || !hasNewer} onClick={newer}>
           <ChevronLeft />{tr("connect-review-newer")}
         </Button>
-        <Button size="sm" variant="outline" disabled={!page?.next_before} onClick={older}>
+        <Button size="sm" variant="outline" disabled={refreshing || !page?.next_before} onClick={older}>
           {tr("connect-review-older")}<ChevronRight />
         </Button>
       </div>}
