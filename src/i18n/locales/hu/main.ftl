@@ -68,6 +68,7 @@ recent-record-retry-saved-version = A(z) { $profile } { $table } tábla { $id } 
 recent-record-open-current = Megnyitás: { $profile } { $table }, { $id }. rekord, aktuális verzió
 recent-record-open-saved-version = A(z) { $profile } { $table } tábla { $id } rekordja, { $version }. mentett verzió megnyitása
 record-changed-after-load = Ez a rekord a betöltése óta megváltozott.
+record-save-before-state = A rekordot előbb egyszer menteni kell. Módosítson benne egy értéket, mentse el, majd válassza ki az állapotot.
 record-field-details = Típus: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [automatikus]" }
 record-link-newer = Újabb értékek érhetők el a(z) { $link } kapcsolaton keresztül

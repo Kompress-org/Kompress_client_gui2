@@ -70,6 +70,7 @@ recent-record-retry-saved-version = Retry { $profile } { $table } record { $id }
 recent-record-open-current = Open { $profile } { $table } record { $id }, current
 recent-record-open-saved-version = Open { $profile } { $table } record { $id }, saved version { $version }
 record-changed-after-load = This record changed after it was loaded.
+record-save-before-state = This record must be saved once first. Change a value in it, save it, and then choose the state.
 record-field-details = Type: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [auto]" }
 record-link-newer = Newer values available through { $link }

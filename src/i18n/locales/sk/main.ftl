@@ -70,6 +70,7 @@ recent-record-retry-saved-version = Znova načítať uloženú verziu { $version
 recent-record-open-current = Otvoriť aktuálny záznam { $id } v { $profile } { $table }
 recent-record-open-saved-version = Otvoriť uloženú verziu { $version } záznamu { $id } v { $profile } { $table }
 record-changed-after-load = Tento záznam sa po načítaní zmenil.
+record-save-before-state = Záznam treba najprv raz uložiť. Zmeňte v ňom niektorý údaj, uložte ho a potom vyberte stav.
 record-field-details = Typ: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [automatické]" }
 record-link-newer = Novšie hodnoty cez { $link }
