@@ -21,11 +21,12 @@ type Props = {
   dataset: DatasetDefinition;
   state: PanelDataState;
   selectionKey?: string;
+  actionsDisabled?: boolean;
   onAction?: (actionIndex: number, row: Cell[]) => void;
   onExport?: () => void;
 };
 
-export function ReportPanelView({ panel, dataset, state, selectionKey, onAction, onExport }: Props) {
+export function ReportPanelView({ panel, dataset, state, selectionKey, actionsDisabled, onAction, onExport }: Props) {
   const { t, language } = useTranslation();
   const [fullscreen, setFullscreen] = useState(false);
   const [showTable, setShowTable] = useState(false);
@@ -34,6 +35,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
   const [fullscreenError, setFullscreenError] = useState("");
   const [page, setPage] = useState(0);
   const [chartMinimumWidth, setChartMinimumWidth] = useState(0);
+  const disableActions = actionsDisabled || state.status !== "ready";
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
   const result = state.status === "ready" ? state.result : null;
   const panelKey = JSON.stringify(panel);
@@ -78,7 +80,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
   const error = state.status === "error" ? state.error : contentError || view.error || chartError;
   const activeRow = selectedRow !== null ? result?.rows[selectedRow] : undefined;
 
-  const graphActions = onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={!result} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>;
+  const graphActions = onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={disableActions} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>;
 
   return <Card className="layout-report-panel gap-3 overflow-hidden py-4" style={{
     "--report-span": panel.width,
@@ -94,7 +96,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
         {panel.kind !== PanelKind.Table && <Button size="icon" variant="ghost" onClick={() => setShowTable(!showTable)} title={t(table ? "reports-show-chart" : "reports-show-data")} aria-label={t(table ? "reports-show-chart" : "reports-show-data")}>
           {table ? <BarChart3 /> : <Table2 />}
         </Button>}
-        {onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={!result} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>}
+        {onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={disableActions} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>}
       </div>
     </CardHeader>
     <CardContent className="min-h-0 flex-1 space-y-3 px-4">
@@ -107,7 +109,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
           <Table aria-label={panel.title}>
             <TableHeader><TableRow>{onAction && panel.actions.length > 0 && <TableHead>{t("reports-details")}</TableHead>}{fields.map((key) => <TableHead key={key}>{dataset.columns.find((column) => column.key === key)?.label ?? key}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{tableRows.map((row) => <TableRow key={row.index} data-state={selectedRow === row.index ? "selected" : undefined}>
-              {onAction && panel.actions.length > 0 && <TableCell><div className="flex flex-wrap gap-1">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[row.index])}>{action.label}</Button>)}</div></TableCell>}
+              {onAction && panel.actions.length > 0 && <TableCell><div className="flex flex-wrap gap-1">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" disabled={disableActions} onClick={() => onAction(index, result.rows[row.index])}>{action.label}</Button>)}</div></TableCell>}
               {row.values.map((value, index) => <TableCell key={fields[index]} className="whitespace-nowrap tabular-nums" title={value.exact}>{value.text}</TableCell>)}
             </TableRow>)}</TableBody>
           </Table>
@@ -121,12 +123,12 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       {result && !error && !table && panel.kind === PanelKind.Kpi && kpi && <div className="flex min-h-28 flex-col justify-center gap-2">
         <div className="break-words text-4xl font-semibold tracking-tight tabular-nums" title={formatted(result.rows[0], panel.y_fields[0], true)}>{kpi}</div>
         <span className={uiText.hint}>{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
-        {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
+        {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" disabled={disableActions} onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
       {result && !table && panel.kind !== PanelKind.Kpi && <ReportChart panel={panel} dataset={dataset} result={result} embedded onSelectRow={setSelectedRow} onError={setChartError} onMinimumWidthChange={setChartMinimumWidth} />}
       {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}
-        {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}
+        {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" disabled={disableActions} onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}
       </div>}
     </CardContent>
     <FullscreenView open={fullscreen} onOpenChange={setFullscreen} title={panel.title} description={panel.description} actions={graphActions} returnFocusRef={fullscreenButtonRef}>
@@ -137,7 +139,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       {result && result.rows.length > 0 && <ReportChart panel={panel} dataset={dataset} result={result} className="min-h-64 flex-1" onSelectRow={setSelectedRow} onError={setFullscreenError} />}
       {onAction && activeRow && panel.actions.length > 0 && <div className="flex max-h-[25dvh] shrink-0 flex-wrap items-center gap-2 overflow-auto border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="break-words text-sm">{formatted(activeRow, panel.x_field)}</span>}
-        {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}
+        {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" disabled={disableActions} onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}
       </div>}
     </FullscreenView>
   </Card>;
