@@ -61,6 +61,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const [error, setError] = useState("");
   const [savedImport, setSavedImport] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [historyAction, setHistoryAction] = useState("");
   const [progress, setProgress] = useState("bank-loading");
   const alive = useRef(true);
   const occupied = useRef(false);
@@ -81,12 +82,12 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     setReview(value); setSelectedEntry(next?.entry.id ?? ""); setDraft(null); setGeneration((value) => value + 1);
   }
   function workBusy(value: boolean) { occupied.current = value; if (alive.current) setBusy(value); }
-  async function perform(task: () => Promise<void>, label: string) {
+  async function perform(task: () => Promise<void>, label: string, action = "") {
     if (occupied.current || !alive.current) return;
-    workBusy(true); setProgress(label); setError("");
+    workBusy(true); setHistoryAction(action); setProgress(label); setError("");
     try { await task(); }
     catch (error) { if (alive.current) setError(translateError(error)); }
-    finally { workBusy(false); }
+    finally { if (alive.current) setHistoryAction(""); workBusy(false); }
   }
   async function analyse(id: string, automatic: boolean, refreshing = false) {
     if (!alive.current) return;
@@ -180,14 +181,14 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   async function openItem(id: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current) { setSelectedEntry(id); setDraft(null); }
   }
-  async function download(importId: string) {
+  async function download(importId: string, statementId: string) {
     await perform(async () => {
       const file = await bankReconciliationApi.bankSourceFile(profile, importId);
       if (!alive.current) return;
       const url = URL.createObjectURL(new Blob([Uint8Array.from(file.contents)], { type: "application/xml" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = file.filename; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, "bank-loading");
+    }, "bank-loading", `download:${statementId}`);
   }
 
   return <div className="grid gap-5" aria-busy={busy} data-dirty={duplicates.length ? "true" : undefined}>
@@ -227,7 +228,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {!workspace?.bindings.length && <p className="text-sm">{tr("bank-first-setup")}</p>}
       {workspace?.bindings.length && !canAnalyse ? <p className="text-sm">{tr("bank-review-permission")}</p> : null}
     </section>
-    {busy && <p role="status" aria-live="polite" className={review && progress === "bank-analysing" ? "sr-only" : "rounded-lg bg-muted p-4"}>{tr(progress)}</p>}
+    {busy && <p role="status" aria-live="polite" className={historyAction || (review && progress === "bank-analysing") ? "sr-only" : "rounded-lg bg-muted p-4"}>{tr(progress)}</p>}
     {preview && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3">
       <h2 className="font-semibold">{preview.existing_import_id ? tr("bank-already-imported") : tr("bank-ready-import")}</h2>
       {binding && <p className="max-sm:break-words">{binding.name} · {binding.iban}</p>}
@@ -297,8 +298,12 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     {!!workspace?.statements.length && <details className="rounded-xl border p-5 max-sm:p-3"><summary className="cursor-pointer font-medium">{tr("bank-history")}</summary>
       <div className="mt-3 grid gap-3">{workspace.statements.filter((statement) => statement.binding_id === bindingId).map((statement) => <div key={statement.id} className="flex flex-wrap items-center gap-3 text-sm">
         <span className="flex-1 max-sm:basis-full max-sm:break-all">{statement.filename} · {formatTemporal(statement.from_date)} – {formatTemporal(statement.to_date)}</span>
-        <Button variant="outline" disabled={busy || !permission("bank_imports", "read")} onClick={() => void download(statement.import_id)}>{tr("bank-download")}</Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => { const detail = await bankReconciliationApi.bankStatement(profile, statement.id); if (alive.current) setDetail(detail); }, "bank-loading")}>{tr("bank-details")}</Button>
+        <Button variant="outline" disabled={busy || !permission("bank_imports", "read")} onClick={() => void download(statement.import_id, statement.id)}>
+          <PendingLabel pending={historyAction === `download:${statement.id}`} label={tr("bank-download")} pendingLabel={tr("bank-loading")} />
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => { const detail = await bankReconciliationApi.bankStatement(profile, statement.id); if (alive.current) setDetail(detail); }, "bank-loading", `details:${statement.id}`)}>
+          <PendingLabel pending={historyAction === `details:${statement.id}`} label={tr("bank-details")} pendingLabel={tr("bank-loading")} />
+        </Button>
       </div>)}</div>
       {detail && <ul className="mt-4 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(`bank-action-${event.action}`)} · {event.reason}</li>)}</ul>}
     </details>}
