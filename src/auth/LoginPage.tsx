@@ -55,6 +55,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [submittedError, setSubmittedError] = useState("");
   const [trustOpen, setTrustOpen] = useState(false);
   const [trustBusy, setTrustBusy] = useState(false);
   const [identifierError, setIdentifierError] = useState(false);
@@ -198,6 +199,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     }
     requestInFlight.current = true;
     setIdentifierError(false);
+    setSubmittedError(formError);
     auth.setBusy(true); setError(""); conn.setSessionError("");
     try {
       await openSavedConnection({
@@ -218,7 +220,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       await finishLogin(res.session);
     } catch (err: any) {
       setError(translateError(err));
-    } finally { auth.setBusy(false); requestInFlight.current = false; }
+    } finally { setSubmittedError(""); auth.setBusy(false); requestInFlight.current = false; }
   }
 
   async function finishLogin(res: AuthSession) {
@@ -239,7 +241,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   async function verifyCode(e: React.FormEvent) {
     e.preventDefault();
     if (requestInFlight.current || busy) return;
-    requestInFlight.current = true; auth.setBusy(true); setError("");
+    requestInFlight.current = true; auth.setBusy(true);
     try { await finishLogin(await twoFactor.complete(code, codeKind)); }
     catch (err) { setError(translateError(err)); }
     finally { setCode(""); auth.setBusy(false); requestInFlight.current = false; }
@@ -353,7 +355,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     : connecting ? { Icon: LoaderCircle, label: t("login-connecting"), strong: false }
     : { Icon: Check, label: t("login-connected"), strong: false };
   // Trust failures belong to the server panel; sign-in failures to the form.
-  const formError = (recovering || secondFactor ? "" : error) || conn.sessionError;
+  const formError = auth.busy ? submittedError : (recovering || secondFactor ? "" : error) || conn.sessionError;
   const panelAction = "w-full";
   const spinner = <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
@@ -430,7 +432,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const secondFactorForm = (
     <form onSubmit={verifyCode} className="min-w-0 space-y-4">
       <h2 className="flex items-center gap-1.5 text-base font-semibold">{uiMessage("ui-message-7c00476e6d90")}<Hint id="ui-message-ee0b98132eca" /></h2>
-      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {error && <ErrorAlert className={auth.busy ? "invisible" : undefined}>{error}</ErrorAlert>}
       <div className="min-w-0 space-y-2">
         <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
@@ -450,7 +452,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const loginForm = (
     <div className="min-w-0 space-y-4">
       <form id="login-form" onSubmit={(event) => void onLogin(event)} aria-busy={auth.busy} className="space-y-4" noValidate>
-        {formError && <ErrorAlert descriptionClassName="break-words leading-normal">{formError}</ErrorAlert>}
+        {formError && <ErrorAlert className={auth.busy ? "invisible" : undefined} descriptionClassName="break-words leading-normal">{formError}</ErrorAlert>}
         <Tabs value={method} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
           {sshAvailable && <div className="flex min-w-0 items-center gap-1.5">
             <TabsList className="min-w-0 flex-1">
