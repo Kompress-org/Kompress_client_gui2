@@ -417,8 +417,8 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
       {carry && <div className="flex flex-wrap items-center gap-2">
         {carry.can_edit_defaults && <div role="group" aria-label={tr("settings-carry-rules")} className="flex gap-1">
-          <Button size="sm" variant={scope === "everyone" ? "default" : "outline"} aria-pressed={scope === "everyone"} disabled={saving || loading} onClick={() => void changeScope("everyone")}>{tr("carry-scope-everyone")}</Button>
-          <Button size="sm" variant={scope === "me" ? "default" : "outline"} aria-pressed={scope === "me"} disabled={saving || loading} onClick={() => void changeScope("me")}>{tr("carry-scope-me")}</Button>
+          <Button size="sm" reserveBorder variant={scope === "everyone" ? "default" : "outline"} aria-pressed={scope === "everyone"} disabled={saving || loading} onClick={() => void changeScope("everyone")}>{tr("carry-scope-everyone")}</Button>
+          <Button size="sm" reserveBorder variant={scope === "me" ? "default" : "outline"} aria-pressed={scope === "me"} disabled={saving || loading} onClick={() => void changeScope("me")}>{tr("carry-scope-me")}</Button>
         </div>}
         {carry.rules.mine && <>
           <span className="text-sm font-medium">{tr("carry-personal-active")}</span>
