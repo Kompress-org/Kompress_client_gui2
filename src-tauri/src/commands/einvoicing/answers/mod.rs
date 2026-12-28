@@ -30,12 +30,16 @@ pub async fn einvoicing_send_answer(
     target: ReceivedTarget,
     revision: String,
     answer: api::InvoiceAnswer,
+    notify_supplier: bool,
+    approval_note: String,
 ) -> Result<api::InvoiceAnswers, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::SendInvoiceAnswerRequest {
         document: Some(document(target)?),
         revision,
         answer: Some(answer),
+        notify_supplier,
+        approval_note,
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

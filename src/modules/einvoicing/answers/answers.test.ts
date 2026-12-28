@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { Answers } from "./model";
 
-const { choices, combined, ready, Reason, reasons, Status, Delivery, HistoryRead, View, summaryText } =
+const { choices, combined, ready, submission, Reason, reasons, Status, Delivery, HistoryRead, View, summaryText } =
   loadSource("modules/einvoicing/answers/model") as typeof import("./model");
 const { Confirmation, History } = loadSource("modules/einvoicing/answers/AnswerDialog.tsx") as typeof import("./AnswerDialog");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
@@ -19,16 +19,39 @@ test("only permitted answers appear and writes never replay", () => {
   assert.deepEqual(choices([]), { main: [], more: [] });
   assert.equal(Object.keys(reasons).length, 14);
   assert.ok(combined(3, Status.Accepted) && !combined(0, Status.Rejected) && !combined(1, Status.Disputed));
-  assert.ok(!ready({ status: Status.Disputed, reason_code: null, reason: "Price" }));
+  assert.ok(!ready({ status: Status.Disputed, reason_code: null, reason: "  " }));
   assert.ok(!ready({ status: Status.Paid, reason_code: Reason.PartialPayment, reason: "  " }));
   assert.ok(ready({ status: Status.Paid, reason_code: Reason.PartialPayment, reason: "First payment" }));
   assert.ok(isReadCommand("einvoicing_get_answers"));
   assert.ok(!isReadCommand("einvoicing_send_answer") && !isReadCommand("einvoicing_resolve_answer"));
 });
 
+test("a private decision never forwards a note and a sentence supplies Other", () => {
+  assert.deepEqual(choices([Status.Paid], true), {
+    main: [Status.Accepted, Status.Rejected, Status.Paid], more: [],
+  });
+  const saved = submission(1, Status.Rejected, false, "For accounts", Reason.Price, "Wrong price");
+  assert.deepEqual(saved, {
+    answer: { status: Status.Rejected, reason_code: null, reason: "" },
+    notifySupplier: false, approvalNote: "For accounts",
+  });
+  const accepted = submission(1, Status.Accepted, true, "Reviewed", null, "");
+  assert.equal(accepted.approvalNote, "Reviewed");
+  assert.equal(accepted.answer.reason, "");
+  for (const status of [Status.Disputed, Status.Conditional, Status.Rejected]) {
+    const sent = submission(1, status, true, "For accounts", null, "Wrong price");
+    assert.ok(sent.notifySupplier);
+    assert.equal(sent.approvalNote, "");
+    assert.equal(sent.answer.reason_code, Reason.Other);
+    assert.ok(ready(sent.answer));
+    assert.ok(ready({ status, reason_code: null, reason: "Wrong price" }));
+  }
+  assert.ok(submission(0, Status.Rejected, false, "", Reason.Price, "").notifySupplier);
+});
+
 test("confirmation and history distinguish the decision from dispatch", () => {
   const view: Answers = {
-    allowed: [Status.Rejected], revision: "a", state: View.LimitedHistory, history_read: HistoryRead.Incomplete, can_resolve: false,
+    allowed: [Status.Rejected, Status.Disputed], can_decide: true, revision: "a", state: View.LimitedHistory, history_read: HistoryRead.Incomplete, can_resolve: false,
     decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "Check quantity" },
     summary: { environment: 2, latest: null, answer_by: "2026-12-04" },
     history: [{ answer: { status: Status.Rejected, reason_code: Reason.Quantity, reason: "Only two arrived." },
@@ -51,7 +74,16 @@ test("confirmation and history distinguish the decision from dispatch", () => {
   }
   const preview = renderToStaticMarkup(createElement(Confirmation, { view, status: Status.Rejected, cancel() {}, send() {} }));
   assert.match(preview, /Confirm “Reject”/);
-  assert.match(preview, />Send Reject<\/button>/);
+  assert.match(preview, />Save “Reject”<\/button>/);
+  assert.match(preview, /type="checkbox"/);
+  assert.match(preview, /Tell the supplier/);
+  assert.doesNotMatch(preview, /checked|cannot be taken back|also rejects/);
+  assert.match(preview, /without sending a message/);
+  const changed = renderToStaticMarkup(createElement(Confirmation, {
+    view: { ...view, allowed: [] }, status: Status.Accepted, cancel() {}, send() {},
+  }));
+  assert.match(changed, /type="checkbox"[^>]*disabled/);
+  assert.match(changed, /earlier answer to the supplier still stands/);
   const dispute = renderToStaticMarkup(createElement(Confirmation, {
     view, status: Status.Disputed, cancel() {}, send() {},
   }));
@@ -65,8 +97,9 @@ test("confirmation and history distinguish the decision from dispatch", () => {
   const line = summaryText({ ...view.summary, environment: 1, latest, answer_by: "" }, 3);
   assert.equal(line.split("Rejected").length, 2);
   assert.ok(line.includes("Test only"));
-  assert.match(preview, /cannot be taken back/);
-  assert.match(preview, /also rejects/);
+  assert.match(dispute, /cannot be taken back/);
+  assert.match(dispute, /Choose a reason or explain it/);
+  assert.doesNotMatch(dispute, /Tell the supplier/);
   assert.doesNotMatch(preview, /Partial payment/);
   assert.match(summaryText({ ...view.summary, environment: 1 }, 1), /Test only · Answer by/);
 });

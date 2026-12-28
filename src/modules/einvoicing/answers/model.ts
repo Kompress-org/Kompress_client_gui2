@@ -30,7 +30,7 @@ export type Entry = {
 export type AnswerSummary = { latest: Entry | null; answer_by: string; environment: ProviderEnvironment };
 export type Answers = {
   summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
-  state: View; history_read: HistoryRead; can_resolve: boolean;
+  state: View; history_read: HistoryRead; can_resolve: boolean; can_decide: boolean;
 };
 
 export const actions: Record<Status, string> = {
@@ -99,10 +99,13 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
   return parts.join(" · ");
 }
 
-export function choices(allowed: Status[]) {
+export function choices(allowed: Status[], canDecide = false) {
   const main: Status[] = [Status.Accepted, Status.Disputed, Status.Rejected];
   if (allowed.length === 1 && allowed[0] === Status.Paid) main.push(Status.Paid);
-  return { main: main.filter(status => allowed.includes(status)), more: allowed.filter(status => !main.includes(status)) };
+  return {
+    main: main.filter(status => allowed.includes(status) || (canDecide && (status === Status.Accepted || status === Status.Rejected))),
+    more: allowed.filter(status => !main.includes(status)),
+  };
 }
 
 export function needsReason(status: Status) {
@@ -110,11 +113,24 @@ export function needsReason(status: Status) {
 }
 export function ready(answer: Answer) {
   if (answer.reason_code === Reason.PartialPayment) return answer.status === Status.Paid && !!answer.reason.trim();
-  return !needsReason(answer.status) || answer.reason_code !== null;
+  return !needsReason(answer.status) || answer.reason_code !== null || !!answer.reason.trim();
 }
 
 export function combined(approval: ProviderApproval, status: Status) {
   return approval !== ProviderApproval.Unspecified && (status === Status.Accepted || status === Status.Rejected);
+}
+
+export type Submission = { answer: Answer; notifySupplier: boolean; approvalNote: string };
+
+export function submission(approval: ProviderApproval, status: Status, notify: boolean, note: string,
+  code: Reason | null, text: string): Submission {
+  const decision = combined(approval, status);
+  const notifySupplier = !decision || notify;
+  const privateNote = decision && (!notifySupplier || status === Status.Accepted);
+  // A note entered before ticking “tell the supplier” is never copied into a rejection message.
+  const reason = privateNote ? "" : text.trim();
+  const reason_code = privateNote ? null : code ?? (reason ? Reason.Other : null);
+  return { answer: { status, reason_code, reason }, notifySupplier, approvalNote: privateNote ? note.trim() : "" };
 }
 
 export function rejected(view: Answers) {

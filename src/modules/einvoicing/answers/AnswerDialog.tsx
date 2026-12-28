@@ -13,7 +13,7 @@ import type { ReceivedDocument } from "../api";
 import { approvalLabels, ProviderApproval, ProviderEnvironment } from "../postman/model";
 import {
   actions, answerText, choices, combined, Finding, HistoryRead, matchesDecision, needsReason, notices, ready, Reason, reasons,
-  rejected, resultText, Status, summaryText, View, type Answer, type Answers, type Decision,
+  rejected, resultText, Status, submission, summaryText, View, type Submission, type Answers, type Decision,
 } from "./model";
 
 function DatedText({ text, date, value }: { text: string; date: string; value: string }) {
@@ -80,24 +80,41 @@ const descriptions: Record<Status, string> = {
 };
 
 export function Confirmation({ view, status, cancel, send }: {
-  view: Answers; status: Status; cancel: () => void; send: (answer: Answer) => void;
+  view: Answers; status: Status; cancel: () => void; send: (request: Submission) => void;
 }) {
   const [code, setCode] = useState<Reason | null>(null);
   const [text, setText] = useState("");
-  const both = combined(view.decision.approval, status);
-  const test = view.summary.environment === ProviderEnvironment.Sandbox;
+  const [notify, setNotify] = useState(false);
+  const [note, setNote] = useState("");
+  const approval = combined(view.decision.approval, status);
+  const canNotify = view.allowed.includes(status);
+  const request = submission(view.decision.approval, status, canNotify && notify, note, code, text);
+  const { answer, notifySupplier } = request;
+  const test = notifySupplier && view.summary.environment === ProviderEnvironment.Sandbox;
   const partial = code === Reason.PartialPayment;
-  const implicitOther = !needsReason(status) && !code && !!text.trim();
-  const answer = { status, reason_code: implicitOther ? Reason.Other : code, reason: text.trim() };
+  const implicitOther = !code && !!text.trim();
   const action = tr(partial ? "postman-answer-partial" : actions[status]);
   return <section className="grid min-w-0 grid-cols-1 gap-3">
     <h3 className="font-semibold">{tr(test ? "postman-test-answer" : "postman-confirm-answer", { action })}</h3>
-    <p>{tr(partial ? "postman-preview-partial" : descriptions[status])}</p>
-    {!(both && status === Status.Accepted) && <>
+    {approval && <>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={notify && canNotify} disabled={!canNotify}
+          onChange={event => setNotify(event.target.checked)} />
+        {tr("postman-tell-supplier")}
+      </label>
+      {!canNotify && <p>{tr("postman-decision-only")}</p>}
+      {(!notifySupplier || status === Status.Accepted) && <label className="grid gap-1">
+        {tr("postman-approval-note")}
+        <Textarea value={note} onChange={event => setNote(event.target.value)} />
+      </label>}
+    </>}
+    {notifySupplier && <p>{tr(partial ? "postman-preview-partial" : descriptions[status])}</p>}
+    {notifySupplier && !(approval && status === Status.Accepted) && <>
+      {needsReason(status) && <p>{tr("postman-reason-or-text")}</p>}
       <label className="grid gap-1">{tr(needsReason(status) ? "postman-answer-reason" : "postman-optional-reason")}
         <select className="min-w-0 rounded-md border bg-background p-2" value={code ?? ""}
           onChange={event => setCode(Object.values(Reason).find(value => String(value) === event.target.value) ?? null)}>
-          <option value="">{tr(needsReason(status) ? "postman-choose-reason" : implicitOther ? "postman-implicit-other" : "postman-no-reason")}</option>
+          <option value="">{tr(implicitOther ? "postman-implicit-other" : needsReason(status) ? "postman-choose-reason" : "postman-no-reason")}</option>
           {Object.values(Reason).filter(value => value !== Reason.PartialPayment || status === Status.Paid)
             .map(value => <option key={value} value={value}>{tr(reasons[value])}</option>)}
         </select>
@@ -106,13 +123,13 @@ export function Confirmation({ view, status, cancel, send }: {
         <Textarea value={text} onChange={event => setText(event.target.value)} />
       </label>
     </>}
-    {both && <p>{tr(status === Status.Accepted ? "postman-also-approve" : "postman-also-reject")}</p>}
+    {approval && notifySupplier && <p>{tr(status === Status.Accepted ? "postman-also-approve" : "postman-also-reject")}</p>}
     {status === Status.Paid && <p>{tr("postman-no-payment")}</p>}
-    <p>{tr(test ? "postman-test-warning" : "postman-irreversible")}</p>
+    <p>{tr(!notifySupplier ? "postman-private-decision" : test ? "postman-test-warning" : "postman-irreversible")}</p>
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" onClick={cancel}>{tr("common-cancel")}</Button>
-      <Button className="h-auto max-w-full whitespace-normal" disabled={!ready(answer)} onClick={() => send(answer)}>
-        {tr(test ? "postman-send-test-answer" : "postman-send-answer", { action })}
+      <Button className="h-auto max-w-full whitespace-normal" disabled={notifySupplier ? !canNotify || !ready(answer) : !view.can_decide} onClick={() => send(request)}>
+        {tr(!notifySupplier ? "postman-save-decision" : test ? "postman-send-test-answer" : "postman-send-answer", { action })}
       </Button>
     </div>
   </section>;
@@ -125,7 +142,7 @@ function AnswerLabel({ item }: { item: ReceivedDocument }) {
   return <span>{summary && date ? <DatedText text={label} date={date} value={summary.answer_by} /> : label}</span>;
 }
 
-type Operation = { answer: Answer } | { finding: Finding };
+type Operation = Submission | { finding: Finding };
 export function AnswerDialog({ profile, item, mayAnswer, update }: {
   profile: string; item: ReceivedDocument; mayAnswer: boolean; update: (view: Answers) => void;
 }) {
@@ -135,6 +152,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   const [choice, setChoice] = useState<Status>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savedPrivate, setSavedPrivate] = useState(false);
   const sequence = useRef(0);
   const pending = useRef(false);
   useEffect(() => () => { sequence.current++; }, []);
@@ -145,6 +163,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     const request = ++sequence.current;
     pending.current = true;
     setBusy(true);
+    setSavedPrivate(false);
     setError("");
     setChoice(undefined);
     const read = () => invoke<Answers>("einvoicing_get_answers", { target });
@@ -154,6 +173,8 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
         try {
           const command = "answer" in operation ? "einvoicing_send_answer" : "einvoicing_resolve_answer";
           result = await invoke<Answers>(command, { target, revision: view.revision, ...operation });
+          if (sequence.current === request && "answer" in operation && !operation.notifySupplier &&
+              (result.state === View.Current || result.state === View.LimitedHistory)) setSavedPrivate(true);
         } catch (cause) {
           if (sequence.current !== request) return;
           setError(translateError(cause));
@@ -167,7 +188,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     } catch (cause) {
       if (sequence.current === request) {
         setError(translateError(cause));
-        setView(previous => previous && { ...previous, allowed: [], can_resolve: false });
+        setView(previous => previous && { ...previous, allowed: [], can_resolve: false, can_decide: false });
       }
     } finally {
       if (sequence.current === request) { pending.current = false; setBusy(false); }
@@ -175,7 +196,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   }
 
   const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument);
-  const { main, more } = choices(view?.allowed ?? []);
+  const { main, more } = choices(view?.allowed ?? [], view?.can_decide);
   function button(status: Status) {
     return <Button key={status} variant={status === Status.Accepted ? "default" : "outline"}
       size="sm" onClick={() => setChoice(status)}>{tr(actions[status])}</Button>;
@@ -203,6 +224,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
       {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {busy && <p role="status">{tr("postman-contacting")}</p>}
+      {savedPrivate && !choice && <p role="status">{tr("postman-saved-private")}</p>}
       {view && <History view={view} />}
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
         {view && mayAnswer && view.can_resolve && <div className="grid gap-2">
@@ -213,7 +235,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
           </div>
         </div>}
         {view && mayAnswer && (choice
-          ? <Confirmation view={view} status={choice} cancel={() => setChoice(undefined)} send={answer => load({ answer })} />
+          ? <Confirmation view={view} status={choice} cancel={() => setChoice(undefined)} send={request => load(request)} />
           : <div className="flex flex-wrap gap-2">
               {main.map(button)}
               {more.length > 0 && <details className="self-center">
