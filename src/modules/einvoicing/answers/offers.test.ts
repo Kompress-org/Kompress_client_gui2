@@ -42,6 +42,18 @@ test("an invoice can be accepted also where only a message does it", () => {
   assert.deepEqual(offers(document(2, null, { sender_participant_id: "" }), true, undefined, true), [Reject]);
 });
 
+test("a decision whose message failed can be told later", () => {
+  assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.RateLimited)), true), [Reject, Approve]);
+  assert.deepEqual(offers(document(3), true, view(3, { history: [entry(Status.Received), entry(Status.Rejected, Delivery.Failed)] })), [Reject, Approve]);
+  assert.deepEqual(offers(document(2, entry(Status.Accepted, Delivery.Failed)), true), [Approve, Reject]);
+  // It was told, nobody wanted to tell it, or Peppol does not reach the supplier at all.
+  assert.deepEqual(offers(document(3, entry(Status.Rejected)), true), [Approve]);
+  assert.deepEqual(offers(document(3), true, view(3)), [Approve]);
+  assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.NotPeppol)), true), [Approve]);
+  // One that failed on iPoštár’s website is not ours.
+  assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.Failed, { from_postman: true })), true), [Approve]);
+});
+
 test("without the right or without a postman that takes answers there is no button", () => {
   assert.deepEqual(offers(document(1), false), []);
   assert.deepEqual(offers(receipt({ answer_summary: null }), true), []);

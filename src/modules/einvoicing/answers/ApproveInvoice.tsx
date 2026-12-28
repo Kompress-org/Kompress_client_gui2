@@ -18,9 +18,8 @@ export function ApproveInvoice(props: AnswerDialogProps) {
   const { silence, decides, canTell, told, request, missing } = prepareApproval(item, view, facts, { tell, verified });
   // Somebody was faster. Only the message can be left to do.
   const already = isCurrent(view) && approvalOf(item, view) === ProviderApproval.Approved;
-  const acts = tr(already ? "answer-tell" : "received-approve", { side });
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", { side })}
-    label={acts} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
+    label={tr(already ? "answer-tell" : "received-approve", { side })} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
     blocked={already && !canTell ? approvalLine(item, view) : undefined}
     changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>
     {already && <p>{approvalLine(item, view)}</p>}

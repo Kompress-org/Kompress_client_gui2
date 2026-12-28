@@ -27,8 +27,9 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   const Dialog = act && dialogs[act];
   const approval = approvalOf(item, answers.view);
   const labels: Record<Act, string> = {
-    [Act.Approve]: approval === ProviderApproval.Approved ? tr("answer-tell", { side }) : tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
-    [Act.Reject]: tr(approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject"),
+    // Once it is decided so, only the message is left.
+    [Act.Approve]: tr(approval === ProviderApproval.Approved ? "answer-tell" : approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve", { side }),
+    [Act.Reject]: tr(approval === ProviderApproval.Rejected ? "answer-tell" : approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject", { side }),
   };
   async function find(finding: Finding) {
     setSaid(undefined);

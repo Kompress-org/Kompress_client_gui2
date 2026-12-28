@@ -34,7 +34,7 @@ export function RejectInvoice(props: AnswerDialogProps) {
   const { silence, decides, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
   const already = isCurrent(view) && decides && approvalOf(item, view) === ProviderApproval.Rejected;
   return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", { side, kind: titleArgs(item).kind })}
-    label={tr("postman-reject")} request={request} missing={missing} pointless={already && !told}
+    label={tr(already ? "answer-tell" : "postman-reject", { side })} request={request} missing={missing} pointless={already && !told}
     blocked={already && silence ? approvalLine(item, view) : undefined}
     copy={`${tr("answer-statement-rejected", titleArgs(item))} ${words}`}>
     {already && <p>{approvalLine(item, view)}</p>}

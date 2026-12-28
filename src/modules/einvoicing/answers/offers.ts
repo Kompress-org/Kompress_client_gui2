@@ -53,18 +53,25 @@ function mayDecide(item: Document, view?: Answers) {
   return !(latest?.delivery === Delivery.Unknown && !latest.from_postman);
 }
 
+/** Our last message says `status`, but it did not get out. */
+function failedToTell(item: Document, view: Answers | undefined, status: Status) {
+  const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman);
+  return last?.answer.status === status && !wentOut(last);
+}
+
 /**
  * The buttons of a document in their order. What is not possible any more is left out. `asksResponse` marks an invoice whose sender
- * has to be answered. Accepting is always offered where otherwise nothing could do it.
+ * has to be answered. Accepting is always offered where otherwise nothing could do it, and a decision whose message failed can be told again.
  */
 export function offers(item: Document, mayAnswer: boolean, view?: Answers, asksResponse = false): Act[] {
   if (!mayAnswer || !item.answer_summary) return [];
   const may = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status);
+  const untold = (status: Status) => may(status) && failedToTell(item, view, status);
   const decide = mayDecide(item, view);
   switch (approvalOf(item, view)) {
     case ProviderApproval.Pending: return decide ? [Act.Approve, Act.Reject] : [];
-    case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
-    case ProviderApproval.Rejected: return decide ? [Act.Approve] : [];
+    case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) || untold(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
+    case ProviderApproval.Rejected: return !decide ? [] : untold(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
     // Without an approval at the account the message is the whole decision.
     case ProviderApproval.Unspecified: return [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
   }
