@@ -160,15 +160,16 @@ function ErrorBrowser() {
         <CardHeader>
           <CardTitle className="flex items-center gap-1.5">{t("diagnostics-lookup")}<Hint id="diagnostics-lookup-help" /></CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3" aria-busy={lookupBusy}>
           <form className="flex gap-2" onSubmit={async (event) => {
             event.preventDefault();
-            setLookup(null);
-            setLookupError("");
+            if (lookupBusy || !referenceId.trim()) return;
             setLookupBusy(true);
             try {
               setLookup(await diagnosticsApi.getInternalError(referenceId.trim()));
+              setLookupError("");
             } catch (cause) {
+              setLookup(null);
               setLookupError(translateError(cause));
             } finally {
               setLookupBusy(false);
