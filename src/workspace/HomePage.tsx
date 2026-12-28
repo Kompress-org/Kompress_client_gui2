@@ -455,8 +455,9 @@ export default function HomePage() {
                       type="button"
                       size="sm"
                       variant={unavailable ? "outline" : "ghost"}
-                      className="max-sm:h-10 max-sm:min-w-16"
+                      className={`max-sm:h-10 max-sm:min-w-16 ${unavailable ? "" : "border border-transparent"}`}
                       disabled={!!openingRecent}
+                      aria-busy={opening}
                       aria-label={tr(
                         unavailable
                           ? target.version ? "recent-record-retry-saved-version" : "recent-record-retry-current"
@@ -471,7 +472,11 @@ export default function HomePage() {
                       onFocus={warm}
                       onClick={() => openRecent(target)}
                     >
-                      {opening ? tr("msg-checking") : unavailable ? tr("msg-retry") : tr("msg-open")}
+                      <span className="inline-grid justify-items-center">
+                        <span className={`col-start-1 row-start-1 ${opening || unavailable ? "invisible" : ""}`}>{tr("msg-open")}</span>
+                        <span className={`col-start-1 row-start-1 ${opening || !unavailable ? "invisible" : ""}`}>{tr("msg-retry")}</span>
+                        <span className={`col-start-1 row-start-1 ${opening ? "" : "invisible"}`}>{tr("msg-checking")}</span>
+                      </span>
                     </Button>
                   </div>
                 );
