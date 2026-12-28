@@ -2,6 +2,14 @@ import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type M
 
 export type PricingRules = { missing: MissingPriceValue; manual: ManualPriceValue; requireReason: boolean };
 
+export function loosenedRules(before: PricingRules, after: PricingRules) {
+  const changes: string[] = [];
+  if (before.missing === MissingPrice.RequireMatch && after.missing === MissingPrice.AllowManual) changes.push("pricing-relax-missing");
+  if (before.manual === ManualPrice.Forbidden && after.manual === ManualPrice.Allowed) changes.push("pricing-relax-manual");
+  if (before.requireReason && !after.requireReason) changes.push("pricing-relax-reason");
+  return changes;
+}
+
 const LINKS = ["source_id", "policy_id", "default_list_id"];
 const PLAIN = [
   "name", "sale_table_id", "item_column_id", "customer_link_column_id", "customer_column_id", "quantity_column_id",
@@ -15,6 +23,11 @@ export function linkId(value: unknown): string {
 }
 
 const flag = (value: unknown) => value === true || value === "true" || value === "t";
+
+export function policyMatches(data: Record<string, unknown>, rules: PricingRules) {
+  return data.missing_price === rules.missing && data.manual_price === rules.manual
+    && flag(data.require_manual_reason) === rules.requireReason;
+}
 
 /** The binding as a save sends it, with the policy link given as a bare id so it follows the policy's current version. */
 export function bindingSave(data: Record<string, unknown>): Record<string, string | boolean> {

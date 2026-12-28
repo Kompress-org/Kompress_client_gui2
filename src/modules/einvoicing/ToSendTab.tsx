@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { einvoicingApi } from "@/modules/einvoicing/api";
+import { useInvoiceCheck } from "./useInvoiceCheck";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
@@ -200,7 +201,11 @@ export function ToSendTab({ profile, channels, mappings, revision }: {
       setError(tr(result, { limit: attachmentLimitMiB }));
     }
   }
+  const reviewCheck = useInvoiceCheck(profile, selected, sourceTable, recordId);
   async function checkDocument() {
+    return reviewCheck(check, checkApprovedDocument);
+  }
+  async function checkApprovedDocument() {
     try {
       const result = await einvoicingApi.einvoicingCheck(profile, channel, record());
       if (currentChannel.current === selected) setCheck(result);

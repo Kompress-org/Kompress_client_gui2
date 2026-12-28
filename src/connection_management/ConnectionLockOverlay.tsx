@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { LoaderCircle } from "lucide-react";
 
 import type { AuthSession } from "@/shared/api/transport";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
+import { DialogPortalContainer } from "@/shared/ui/dialog";
+import { pageHasUnsavedChanges } from "@/shared/utils/unsaved";
+import { hasUnsavedCodes } from "@/auth/two_factor/recoveryCopies";
+import { useAuth } from "@/auth/store";
+import { currentGeneration } from "./context";
+import { lockSignOutReview, sameLockReview } from "./lockSignOut";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { useTranslation } from "@/i18n";
@@ -21,7 +28,12 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
   const { t } = useTranslation();
   const endpoint = useConnection((state) => state.endpoint);
   const [leaving, setLeaving] = useState(false);
+  const signingOut = useRef(false);
+  const container = useRef<HTMLDivElement>(null);
+  const codes = useAuth(state => state.enrollmentCodes);
+  const [review, setReview] = useState<ReturnType<typeof lockSignOutReview>>();
   const locked = lock !== "none";
+  useEffect(() => { setReview(undefined); }, [lock, codes, endpoint]);
 
   useEffect(() => {
     if (!locked) return;
@@ -36,15 +48,23 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
 
   if (!locked) return null;
 
-  const signOut = <Button type="button" variant="outline" size="sm" className="max-sm:h-10 max-sm:w-full" disabled={leaving} onClick={() => {
+  function leave() {
+    if (signingOut.current) return;
+    signingOut.current = true;
     setLeaving(true);
-    void onSignOut().finally(() => setLeaving(false));
+    void onSignOut().finally(() => { signingOut.current = false; setLeaving(false); });
+  }
+  const signOut = <Button type="button" variant="outline" size="sm" className="max-sm:h-10 max-sm:w-full" disabled={leaving || !!review} onClick={() => {
+    const pending = lockSignOutReview(lock, currentGeneration(), codes, pageHasUnsavedChanges(), !!document.querySelector("[data-unsent-chat]"));
+    if (pending) setReview(pending);
+    else leave();
   }}>{t("nav-sign-out")}</Button>;
 
   return (
     <DialogPrimitive.Root open modal>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
+          ref={container}
           aria-describedby={undefined}
           className="fixed inset-0 z-[100] overflow-y-auto bg-muted outline-hidden"
           onEscapeKeyDown={(event) => event.preventDefault()}
@@ -69,6 +89,19 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
               notice: <FeedbackAlert tone="warning"><div className="space-y-2"><p>{t("connection-lost-sign-in")}</p>{signOut}</div></FeedbackAlert>,
             }} />
           )}
+          {review && container.current && <DialogPortalContainer.Provider value={container.current}>
+            <ConfirmDialog open destructive
+              title={t("lock-discard-title")}
+              description={review.pageDirty || review.chatDirty ? t("lock-discard-detail") : undefined}
+              confirmLabel={t("nav-sign-out")}
+              onOpenChange={open => { if (!open) setReview(undefined); }}
+              onConfirm={() => {
+                setReview(undefined);
+                if (sameLockReview(review, lock, currentGeneration(), useAuth.getState().enrollmentCodes)) leave();
+              }}>
+              {hasUnsavedCodes(codes) && <p className="text-sm">{t("recovery-close-detail", { count: codes.length })}</p>}
+            </ConfirmDialog>
+          </DialogPortalContainer.Provider>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

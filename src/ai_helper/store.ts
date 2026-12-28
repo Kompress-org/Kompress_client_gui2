@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { aiHelperApi, type AiHelperStreamEnvelope, type AiHelperToolTrace } from "@/ai_helper/api";
 import { translateError } from "@/i18n";
+import { sameChatHistory } from "./chatHistory";
 
 export type AiHelperMessage = {
   id: string;
@@ -29,7 +30,8 @@ type AiHelperState = {
   send: (text: string, language: string) => Promise<void>;
   handleStreamEvent: (envelope: AiHelperStreamEnvelope) => void;
   stop: () => Promise<void>;
-  clear: () => Promise<void>;
+  clearing: boolean;
+  clear: (reviewed: AiHelperMessage[]) => Promise<void>;
 };
 
 /** The assistant reply of a request shares the request's id. */
@@ -51,6 +53,7 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
   providerLabel: "",
   modelName: "",
   messages: [],
+  clearing: false,
   streaming: false,
   activeRequestId: null,
   activeTools: [],
@@ -74,7 +77,7 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
 
   send: async (text, language) => {
     const message = text.trim();
-    if (!message || get().streaming) return;
+    if (!message || get().streaming || get().clearing) return;
     const requestId = crypto.randomUUID();
     set((state) => ({
       messages: [
@@ -147,9 +150,15 @@ export const useAiHelper = create<AiHelperState>((set, get) => ({
     await aiHelperApi.aiHelperCancel(requestId);
   },
 
-  clear: async () => {
-    await get().stop();
-    await aiHelperApi.aiHelperClearHistory();
-    set({ messages: [] });
+  clear: async (reviewed) => {
+    if (get().clearing || !get().open || !sameChatHistory(reviewed, get().messages)) return;
+    set({ clearing: true });
+    try {
+      await get().stop();
+      await aiHelperApi.aiHelperClearHistory();
+      set({ messages: [] });
+    } finally {
+      set({ clearing: false });
+    }
   },
 }));

@@ -10,7 +10,7 @@ import {
   selectQrTargetTable,
   serverQrMappingRecord,
 } from "./qrTableConfig.ts";
-import { buildRecordPayload, qrRecordWrites, suggestQrColumnMappings } from "./qrTableMapping.ts";
+import { buildRecordPayload, editedQrValues, qrSubmissionIssues, qrRecordWrites, suggestQrColumnMappings } from "./qrTableMapping.ts";
 
 test("Pay by Square TSV parser extracts invoice payment fields cleanly", () => {
   const tsv = [
@@ -192,4 +192,18 @@ test("direct QR inserts pin only mapped overrides and keep ordinary inputs plain
   assert.deepEqual(qrRecordWrites({ Total: "15", Reference: "A", Rate: "1.25", ReadOnly: "excluded" }, writable), {
     Total: { mode: "manual", value: "15" }, Reference: "A", Rate: { mode: "manual", value: "1.25" },
   });
+});
+
+test("QR submission separates ignored fields, required gaps and draft overwrites without counting the raw copy", () => {
+  const parsed = parseQrPayload('{"name":"ACME","amount":"3"}');
+  const required = [{ name: "supplier", validation: { required: true } }] as ColumnInfo[];
+  const mapping = { name: "supplier", amount: "total" };
+  const payload = buildRecordPayload(parsed.entries, mapping, {});
+  assert.deepEqual(qrSubmissionIssues(parsed, mapping, payload, required), { missing: [], ignored: [], overwritten: [] });
+  assert.deepEqual(qrSubmissionIssues(parsed, mapping, { total: "3" }, required),
+    { missing: ["supplier"], ignored: ["name"], overwritten: [] });
+  assert.deepEqual(qrSubmissionIssues(parsed, mapping, { total: "3" }, required, { total: "1", supplier: "ACME" }),
+    { missing: [], ignored: ["name"], overwritten: ["total"] });
+  assert.equal(editedQrValues(parsed, { amount: "3" }), false);
+  assert.equal(editedQrValues(parsed, { amount: "" }), true);
 });

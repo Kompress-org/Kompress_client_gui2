@@ -1,12 +1,15 @@
-import { requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import { recordsApi } from "@/records/api";
-import { bindingSave, linkId, policySave, type PricingRules } from "@/modules/pricing/lib/pricingRules";
+import { requireRowRevision, type RowRevision } from "../../../records/lib/rowRevision.ts";
+import type { recordsApi } from "@/records/api";
+import type { PricingBinding } from "./pricing.ts";
+import { bindingSave, linkId, loosenedRules, policyMatches, policySave, type PricingRules } from "./pricingRules.ts";
 
 const BINDINGS = "price_links";
 const POLICIES = "price_rules";
 
-async function load(profile: string, table: string, id: string): Promise<{ data: Record<string, unknown>; revision: RowRevision }> {
-  const response = await recordsApi.getRecord(profile, table, id);
+type Records = Pick<typeof recordsApi, "getRecord" | "updateRecord">;
+
+async function load(api: Records, profile: string, table: string, id: string): Promise<{ data: Record<string, unknown>; revision: RowRevision }> {
+  const response = await api.getRecord(profile, table, id);
   const data = ((response?.row ?? response)?.data ?? response?.data ?? {}) as Record<string, unknown>;
   const revision = requireRowRevision(data.row_revision);
   return { data, revision };
@@ -17,12 +20,28 @@ async function load(profile: string, table: string, id: string): Promise<{ data:
  * the policy's new version. The policy is saved first: a failure there leaves
  * everything as it was.
  */
-export async function savePricingRules(profile: string, bindingId: string, rules: PricingRules): Promise<void> {
-  const binding = await load(profile, BINDINGS, bindingId);
+export async function savePricingRules({ api, profile, target, before, rules, confirm, current }: {
+  api: Records; profile: string; target: Pick<PricingBinding, "id" | "revision">; before: PricingRules; rules: PricingRules;
+  confirm: (changes: string[]) => Promise<boolean>; current: () => boolean;
+}): Promise<boolean> {
+  if (!current()) return false;
+  if (before.manual === rules.manual && before.missing === rules.missing && before.requireReason === rules.requireReason) return false;
+  const changes = loosenedRules(before, rules);
+  if (changes.length && !await confirm(changes)) return false;
+  if (!current()) return false;
+  const binding = await load(api, profile, BINDINGS, target.id);
+  if (!current()) return false;
+  if (binding.revision !== target.revision) throw { i18n_key: "row-status-stale" };
   const policyId = linkId(binding.data.policy_id);
   if (!policyId) throw new Error("The pricing connection has no rules");
-  const policy = await load(profile, POLICIES, policyId);
-  await recordsApi.updateRecord(profile, POLICIES, policyId, policySave(policy.data, rules), policy.revision);
+  const policy = await load(api, profile, POLICIES, policyId);
+  if (!current()) return false;
+  if (!policyMatches(policy.data, rules)) {
+    if (!policyMatches(policy.data, before)) throw { i18n_key: "row-status-stale" };
+    await api.updateRecord(profile, POLICIES, policyId, policySave(policy.data, rules), policy.revision);
+  }
+  if (!current()) return false;
   const row = bindingSave(binding.data);
-  await recordsApi.updateRecord(profile, BINDINGS, bindingId, row, binding.revision);
+  await api.updateRecord(profile, BINDINGS, target.id, row, binding.revision);
+  return true;
 }

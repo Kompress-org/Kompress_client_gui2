@@ -18,6 +18,8 @@ import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { AssetKind, ExecutionPurpose, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding, type ViewPeriod } from "@/reporting/lib/contracts";
 import { newDataset, newPanel, nextKey } from "@/reporting/lib/designer";
+import { hasQuerySetup } from "@/reporting/lib/draftChanges";
+import { useReportRemoval } from "./useReportRemoval";
 import { completeDefinition, definitionText, EditorTab, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery, temporaryAsset, SourceSection } from "@/reporting/lib/authoring";
 import { resultCsv } from "@/reporting/lib/runtime";
 import { datasetViewPeriod } from "@/reporting/lib/viewPeriod";
@@ -70,6 +72,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const selectedDataset = query?.definition ?? (definition && "Dataset" in definition.content ? definition.content.Dataset : null);
   const reference = { profile_name: profile, asset_id: asset?.summary.id ?? "" };
   const archived = asset?.summary.archived ?? false;
+  const remove = useReportRemoval(definition, profile, busy || archived);
   const change = (next: Definition) => { setDefinition(next); setPreview((current) => current ? restylePreview(current, next) : null); setNotice(""); setError(""); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { setQueryName(query?.key ?? ""); }, [query?.key]);
@@ -262,7 +265,11 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
                   const key = nextKey("query", dashboard.queries.map((q) => q.key)); const next = newDataset(key);
                   if ("Dataset" in next.content) { change({ ...definition, content: { Dashboard: { ...dashboard, queries: [...dashboard.queries, { key, definition: next.content.Dataset }] } } }); setQueryKey(key); }
                 }}>{t("reports-add-query")}</Button>
-                {query && <Button variant="ghost" disabled={queryUsed(dashboard, query.key)} title={t("reports-remove-query-help")} onClick={() => change({ ...definition, content: { Dashboard: { ...dashboard, queries: dashboard.queries.filter((q) => q.key !== query.key) } } })}>{t("reports-remove-query")}</Button>}
+                {query && <Button variant="ghost" disabled={queryUsed(dashboard, query.key)} title={t("reports-remove-query-help")} onClick={() => {
+                  if (queryUsed(dashboard, query.key)) return;
+                  remove(hasQuerySetup(query) || queryName !== query.key, t("reports-remove-query"), query.definition.title || query.key,
+                    () => change({ ...definition, content: { Dashboard: { ...dashboard, queries: dashboard.queries.filter((q) => q.key !== query.key) } } }));
+                }}>{t("reports-remove-query")}</Button>}
               </div>
               {query && <div className="space-y-2"><label className="space-y-1 text-sm">{t("reports-query-key")}<Input value={queryName} onChange={(event) => setQueryName(event.target.value)} /></label><Button variant="outline" disabled={queryName === query.key} onClick={() => { try { change({ ...definition, content: { Dashboard: renameQuery(dashboard, query.key, queryName) } }); setQueryKey(queryName); } catch (error) { setError(translateError(error)); } }}>{t("reports-rename-query")}</Button></div>}
             </EditorSection>}

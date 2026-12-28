@@ -211,3 +211,17 @@ export function saveQrMapping(profile: string, table: string, mapping: QrColumnM
     // Ignore storage quota / private mode errors.
   }
 }
+
+export function editedQrValues(parsed: ParsedQrData | null, overrides: Record<string, string>, submitted?: Record<string, string> | null) {
+  return !!parsed?.entries.some(({ key, value }) => (overrides[key] ?? value) !== (submitted?.[key] ?? value));
+}
+
+export function qrSubmissionIssues(parsed: ParsedQrData | null, mapping: QrColumnMapping, payload: Record<string, string>,
+  writable: readonly ColumnInfo[], current: Record<string, string> = {}) {
+  const filled = (name: string) => Object.hasOwn(current, name) && current[name]?.trim();
+  const missing = writable.filter(col => col.validation?.required && !Object.hasOwn(payload, col.name) && !filled(col.name)).map(col => col.name);
+  // raw_payload duplicates the entire scan and is always added by the parser.
+  const ignored = parsed?.entries.filter(({ key }) => key !== "raw_payload" && (!mapping[key] || !Object.hasOwn(payload, mapping[key]))).map(({ key }) => key) ?? [];
+  const overwritten = Object.keys(payload).filter(name => filled(name) && current[name] !== payload[name]);
+  return { missing, ignored, overwritten };
+}

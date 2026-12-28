@@ -24,6 +24,8 @@ import { editableTableColumns, tableParts } from "@/tables/lib/tableColumns";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
 import { interactionsApi } from "./api";
+import { changedRules, configuredRule } from "./ruleDraft";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import {
   DIALOG_TONES,
   type DialogTone,
@@ -104,6 +106,7 @@ export default function InteractionsPage() {
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [columns, setColumns] = useState<InteractionColumn[]>([]);
   const [rules, setRules] = useState<TableInteractionRule[]>([]);
+  const [baseline, setBaseline] = useState({ table: "", rules: [] as TableInteractionRule[] });
   const [rowVersion, setRowVersion] = useState("1");
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [busy, setBusy] = useState(false);
@@ -111,6 +114,15 @@ export default function InteractionsPage() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const loadSeq = useRef(0);
+  const dirty = baseline.table === selectedTable && changedRules(rules, baseline.rules);
+  const guard = useDraftAction([selectedTable, rules, baseline, busy, saving, session]);
+  function discardFor(action: string) {
+    return dirty ? {
+      title: tr("gui-discard-unsaved-changes"),
+      description: tr("interaction-discard-detail", { table: selectedTable }),
+      confirmLabel: action, destructive: true,
+    } : null;
+  }
 
   const loadTables = useCallback(async () => {
     if (!session?.isCurrent()) return;
@@ -146,6 +158,7 @@ export default function InteractionsPage() {
     if (!session?.isCurrent() || !parts) {
       setColumns([]);
       setRules([]);
+      setBaseline({ table: "", rules: [] });
       setSelectedIndex(0);
       return;
     }
@@ -161,6 +174,7 @@ export default function InteractionsPage() {
       if (seq !== loadSeq.current || !session.isCurrent()) return;
       setColumns(columnsFromStructure(structure, details, table));
       setRules(loaded.rules);
+      setBaseline({ table: selectedTable, rules: loaded.rules });
       setRowVersion(loaded.row_version);
       const match = loaded.rules.findIndex((rule) => rule.name === selectedName);
       setSelectedIndex(loaded.rules.length ? Math.max(0, match) : -1);
@@ -173,6 +187,7 @@ export default function InteractionsPage() {
 
   useEffect(() => {
     void loadTableData();
+    return () => { loadSeq.current++; };
   }, [loadTableData]);
 
   const steelColumns = useMemo(
@@ -184,8 +199,8 @@ export default function InteractionsPage() {
 
   function handleSelectTable(value: string) {
     const parts = tableParts(value);
-    if (!parts) return;
-    ws.setSelectedTable(parts.table, parts.profile);
+    if (!parts || value === selectedTable || saving || busy) return;
+    void guard(discardFor(tr("interaction-switch-table")), () => ws.setSelectedTable(parts.table, parts.profile));
   }
 
   function updateSelectedRule(patch: Partial<TableInteractionRule>) {
@@ -217,10 +232,18 @@ export default function InteractionsPage() {
   }
 
   function removeRule(index: number) {
-    const next = rules.filter((_, idx) => idx !== index).map((rule, idx) => ({ ...rule, position: idx }));
-    setRules(next);
-    setSelectedIndex(next.length === 0 ? -1 : Math.min(index, next.length - 1));
-    setOk("");
+    const rule = rules[index];
+    if (!rule || busy || saving) return;
+    const remaining = rules.filter((_, idx) => idx !== index);
+    void guard(configuredRule(rule, createNewRule(remaining, columns), baseline.rules) ? {
+      title: tr("interaction-remove-rule"),
+      description: tr("interaction-remove-detail", { name: rule.name || tr("interactions-unnamed-rule"), table: selectedTable }),
+      confirmLabel: tr("interaction-remove-rule"), destructive: true,
+    } : null, () => {
+      setRules(remaining.map((rule, idx) => ({ ...rule, position: idx })));
+      setSelectedIndex(remaining.length === 0 ? -1 : Math.min(index, remaining.length - 1));
+      setOk("");
+    });
   }
 
   function moveRule(index: number, direction: -1 | 1) {
@@ -265,7 +288,8 @@ export default function InteractionsPage() {
 
   async function saveRules() {
     const parts = tableParts(selectedTable);
-    if (!parts) return;
+    if (!parts || saving || busy || baseline.table !== selectedTable) return;
+    const seq = loadSeq.current;
     setError("");
     setOk("");
     const normalized = rules.map((rule, index) => ({
@@ -277,8 +301,11 @@ export default function InteractionsPage() {
     setSaving(true);
     try {
       await interactionsApi.validateTableInteractionRules(parts.table, normalized, columns);
+      if (seq !== loadSeq.current || !session?.isCurrent()) return;
       const saved = await interactionsApi.setTableInteractions(parts.profile, parts.table, normalized, rowVersion);
+      if (seq !== loadSeq.current || !session.isCurrent()) return;
       setRules(normalized);
+      setBaseline({ table: selectedTable, rules: normalized });
       setRowVersion(saved.row_version);
       setOk(tr("interactions-saved"));
     } catch (err) {
@@ -289,11 +316,11 @@ export default function InteractionsPage() {
   }
 
   return (
-    <PageLayout>
+    <PageLayout data-dirty={dirty || undefined}>
       <PageHeaderRow>
         <PageHeader title={tr("nav-interactions")} description={tr("interactions-subtitle")} />
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={selectedTable} onValueChange={handleSelectTable}>
+          <Select value={selectedTable} disabled={saving || busy} onValueChange={handleSelectTable}>
             <SelectTrigger className="w-[260px]">
               <SelectValue placeholder={tr("logic-choose-table")} />
             </SelectTrigger>
@@ -303,8 +330,9 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          <RefreshButton label={tr("common-refresh")} loading={busy} onRefresh={() => loadTableData(true, selectedRule?.name)} />
-          <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || busy || saving}>
+          <RefreshButton label={tr("common-refresh")} loading={busy} disabled={saving}
+            onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />
+          <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || baseline.table !== selectedTable || busy || saving}>
             <Save className="mr-1.5 size-4" />
             {saving ? tr("interactions-saving") : tr("interactions-save")}
           </Button>
@@ -321,7 +349,7 @@ export default function InteractionsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <fieldset disabled={busy || saving || baseline.table !== selectedTable} className="grid min-w-0 gap-4 lg:grid-cols-[280px_1fr]">
           <Card className="h-fit">
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">{tr("interactions-rules-list")}</CardTitle>
@@ -428,6 +456,7 @@ export default function InteractionsPage() {
                 </CardHeader>
                 <CardContent className="space-y-2">
                   <SteelEditor
+                    disabled={busy || saving || baseline.table !== selectedTable}
                     value={selectedRule.condition_script}
                     onChange={(condition_script) => updateSelectedRule({ condition_script })}
                     columns={steelColumns}
@@ -513,7 +542,7 @@ export default function InteractionsPage() {
               </Card>
             </div>
           )}
-        </div>
+        </fieldset>
       )}
     </PageLayout>
   );

@@ -208,3 +208,13 @@ export function assignAccount(lines: CarryLine[], account: string, target: strin
   }
   return { shape: { kind: "simple", source: { kind: "accounts", accounts: [account] }, except: [], sign: "any", target: wanted } };
 }
+
+export function carryLineChanged(initial: SimpleLine | TypedLine, line: SimpleLine | TypedLine) {
+  function values(value: SimpleLine | TypedLine) {
+    return value.kind === "typed"
+      ? [value.kind, value.amount, value.target, value.counterAccount || ""]
+      : [value.kind, value.source.kind, value.source.kind === "accounts" ? value.source.accounts : [],
+        value.except, value.sign, value.target.kind, value.target.kind === "account" ? value.target.number : "", value.counterAccount || ""];
+  }
+  return JSON.stringify(values(line)) !== JSON.stringify(values(initial));
+}

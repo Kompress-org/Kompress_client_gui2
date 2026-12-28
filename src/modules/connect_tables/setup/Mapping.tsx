@@ -4,11 +4,12 @@ import { Button } from "@/shared/ui/button";
 import { translate as tr } from "@/i18n";
 import { Input } from "@/shared/ui/input";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { cn } from "@/shared/utils/utils";
 import type { Match, Pair, Table, Target, Value } from "../api";
 import { cellText } from "../review/values";
 import { Add, ColumnChoice, Conditions, Remove } from "./controls";
-import { emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
+import { configuredMatch, emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
 import { useColumns, type Field } from "./tables";
 import { ValueEditor, useValues } from "./ValueEditor";
 
@@ -92,6 +93,14 @@ export function Matches({ table, find, onChange, childrenOnly, mapped }: {
 }) {
   const { source, conditions } = useValues();
   const fields = useColumns(table);
+  const guard = useDraftAction([table, find]);
+  function removeRule(match: Match, index: number) {
+    void guard(configuredMatch(match) ? {
+      title: tr("connect-setup-remove-rule"),
+      description: tr("connect-discard-match", { table: table.name, rule: index + 1, count: match.pairs.length }),
+      confirmLabel: tr("connect-setup-remove-rule"), destructive: true,
+    } : null, () => onChange(find.filter((_, n) => n !== index)));
+  }
   function fresh(): Pair {
     return childrenOnly ? fixedPair(table) : emptyPair(table);
   }
@@ -102,12 +111,12 @@ export function Matches({ table, find, onChange, childrenOnly, mapped }: {
         {i > 0 && <p className="text-center text-xs font-medium">{tr("connect-setup-or")}</p>}
         <Pairs table={table} fields={fields} pairs={match.pairs} mapped={mapped} onChange={pairs => {
           if (pairs.length) update({ pairs });
-          else onChange(find.filter((_, n) => n !== i));
+          else removeRule(match, i);
         }} />
         <div className="flex flex-wrap items-start gap-2">
           <Add label={tr("connect-setup-and")} onClick={() => update({ pairs: [...match.pairs, fresh()] })} />
           {match.pairs.length > 1 && <Button variant="ghost" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal"
-            onClick={() => onChange(find.filter((_, n) => n !== i))}>{tr("connect-setup-remove-rule")}</Button>}
+            onClick={() => removeRule(match, i)}>{tr("connect-setup-remove-rule")}</Button>}
           <details className="min-w-0 flex-[1_1_10rem] text-xs" open={match.only_when.length > 0 || undefined}>
             <summary className="cursor-pointer py-2 text-muted-foreground">{tr("connect-setup-only-when")}</summary>
             <Conditions source={source} columns={conditions} conditions={match.only_when} onChange={only_when => update({ only_when })} />

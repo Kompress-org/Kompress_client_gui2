@@ -111,3 +111,5 @@ export function discardWorkspaceChanges(): void {
     recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),
   }));
 }
+
+export { pageHasUnsavedChanges };

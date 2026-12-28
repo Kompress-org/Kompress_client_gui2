@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { CarryForwardAllocation } from "./accounting.ts";
-import { assignAccount, buildStreams, conditionChanges, lineConditions, lineRecord, lineShape, type CarryConditionRow, type CarryLine, type CarryLineRow, type SimpleLine } from "./carryForwardStreams.ts";
+import { carryLineChanged, assignAccount, buildStreams, conditionChanges, lineConditions, lineRecord, lineShape, type CarryConditionRow, type CarryLine, type CarryLineRow, type SimpleLine } from "./carryForwardStreams.ts";
 
 function row(id: string, fields: Partial<CarryLineRow> = {}): CarryLineRow {
   return {
@@ -121,4 +121,14 @@ test("counter accounts survive line editing and same-account counters remain sep
   assert.equal(view.streams[0].target, "701");
   assert.equal(view.streams[0].entries[0].isCounter, true);
   assert.equal(view.streams[0].entries[0].amount, "-1000.00");
+});
+
+test("carry-forward lines are clean after restoring accounts, amount and optional counter-account", () => {
+  const simple: SimpleLine = { kind: "simple", source: { kind: "accounts", accounts: ["321"] }, except: [], sign: "any", target: { kind: "same" } };
+  assert.equal(carryLineChanged(simple, { ...simple, counterAccount: "" }), false);
+  assert.equal(carryLineChanged(simple, { ...simple, except: ["325"] }), true);
+  assert.equal(carryLineChanged(simple, { ...simple, source: { kind: "income" } }), true);
+  const typed = { kind: "typed" as const, amount: "12", target: "431" };
+  assert.equal(carryLineChanged(typed, { ...typed, amount: "13" }), true);
+  assert.equal(carryLineChanged(typed, { ...typed }), false);
 });

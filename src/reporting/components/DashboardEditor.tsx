@@ -4,6 +4,8 @@ import { Input } from "@/shared/ui/input";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, type AssetSummary, type DashboardDefinition, type DatasetSnapshot, type Panel } from "@/reporting/lib/contracts";
 import { EditorTab } from "@/reporting/lib/authoring";
 import { newPanel, nextKey, replaceAt } from "@/reporting/lib/designer";
+import { hasActionSetup, hasPanelSetup } from "@/reporting/lib/draftChanges";
+import { useReportRemoval } from "./useReportRemoval";
 import { ActionEditor } from "./ActionEditor";
 import { ParameterEditor } from "./ParameterEditor";
 import { PeriodEditor } from "./PeriodEditor";
@@ -12,6 +14,7 @@ import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField, ToggleF
 
 export function DashboardEditor({ section, profile, dashboard: d, datasets, dashboards, onChange }: { section: EditorTab; profile: string; dashboard: DashboardDefinition; datasets: DatasetSnapshot[]; dashboards: AssetSummary[]; onChange: (dashboard: DashboardDefinition) => void }) {
   const { t } = useTranslation();
+  const remove = useReportRemoval(d, profile);
   const update = (change: Partial<DashboardDefinition>) => {
     const next = { ...d, ...change };
     const used = new Set([...next.panels.map((panel) => panel.dataset_id), ...next.filters.flatMap((filter) => filter.parameter.lookup ? [filter.parameter.lookup.dataset_id] : [])]);
@@ -66,13 +69,17 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
           <div className="flex flex-wrap gap-4">{cartesian && <ToggleField label={t("reports-stacked")} value={panel.stacked} onChange={(stacked) => change({ stacked })} />}<ToggleField label={t("reports-show-legend")} value={panel.show_legend} onChange={(show_legend) => change({ show_legend })} /><ToggleField label={t("reports-show-labels")} value={panel.show_labels} onChange={(show_labels) => change({ show_labels })} /></div>
           <div className="space-y-3">{(["height", ...(measures ? ["axis_min", "axis_max"] as const : [])] as const).map((key) => <label key={key} className="space-y-1 text-sm">{t(`reports-${key}`)}<Input type="number" value={panel[key] ?? ""} onChange={(event) => change({ [key]: event.target.value === "" && key.startsWith("axis_") ? null : Number(event.target.value) })} /></label>)}</div>
           </EditorSection>
-          <EditorSection className="space-y-3" title={<>{t("reports-click-actions")}</>}><div className="space-y-3">{panel.actions.map((action, actionIndex) => <div key={actionIndex}><ActionEditor profile={profile} action={action} columns={dataset?.columns ?? []} dashboard={d} dashboards={dashboards} onChange={(action) => change({ actions: replaceAt(panel.actions, actionIndex, action) })} /><Button variant="ghost" size="sm" onClick={() => change({ actions: panel.actions.filter((_, current) => current !== actionIndex) })}>{t("reports-remove-action")}</Button></div>)}
+          <EditorSection className="space-y-3" title={<>{t("reports-click-actions")}</>}><div className="space-y-3">{panel.actions.map((action, actionIndex) => <div key={actionIndex}><ActionEditor profile={profile} action={action} columns={dataset?.columns ?? []} dashboard={d} dashboards={dashboards} onChange={(action) => change({ actions: replaceAt(panel.actions, actionIndex, action) })} /><Button variant="ghost" size="sm" onClick={() =>
+            remove(hasActionSetup(action, t("reports-new-action")), t("reports-remove-action"), action.label || panel.title,
+              () => change({ actions: panel.actions.filter((_, current) => current !== actionIndex) }))}>{t("reports-remove-action")}</Button></div>)}
             <Button variant="outline" disabled={panel.actions.length >= 8} onClick={() => change({ actions: [...panel.actions, { label: t("reports-new-action"), target: { Filter: { bindings: [] } } }] })}>{t("reports-add-action")}</Button>
           </div>
           </EditorSection>
           <div className="flex flex-wrap gap-2"><Button variant="ghost" disabled={d.panels.length >= 32} onClick={() => update({ panels: [...d.panels, { ...structuredClone(panel), id: newPanel(panel.dataset_id, panel.title).id, title: t("reports-copy-name", { name: panel.title }) }] })}>{t("reports-duplicate-chart")}</Button><Button variant="ghost" disabled={index === 0} onClick={() => { const panels = [...d.panels]; [panels[index - 1], panels[index]] = [panels[index], panels[index - 1]]; update({ panels }); }}>{t("reports-move-up")}</Button>
             <Button variant="ghost" disabled={index === d.panels.length - 1} onClick={() => { const panels = [...d.panels]; [panels[index + 1], panels[index]] = [panels[index], panels[index + 1]]; update({ panels }); }}>{t("reports-move-down")}</Button>
-            <Button variant="ghost" disabled={d.panels.length === 1} onClick={() => update({ panels: d.panels.filter((_, current) => current !== index) })}>{t("reports-remove-panel")}</Button></div>
+            <Button variant="ghost" disabled={d.panels.length === 1} onClick={() =>
+              remove(hasPanelSetup(panel, t("reports-new-panel"), datasets[0]?.dataset_id ?? ""), t("reports-remove-panel"), panel.title || panel.id,
+                () => update({ panels: d.panels.filter((_, current) => current !== index) }))}>{t("reports-remove-panel")}</Button></div>
           </EditorSection>
         </EditorSection>;
       })}
@@ -98,7 +105,8 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
           const checked = filter.targets.some((target) => target.dataset_id === dataset.dataset_id && target.parameter_key === parameter.key);
           return <ToggleField key={`${dataset.dataset_id}:${parameter.key}`} label={`${dataset.definition.title} · ${parameter.label}`} disabled={d.filters.some((other, otherIndex) => otherIndex !== index && other.targets.some((target) => target.dataset_id === dataset.dataset_id && target.parameter_key === parameter.key))} value={checked} onChange={(value) => update({ filters: replaceAt(d.filters, index, { ...filter, targets: value ? [...filter.targets, { dataset_id: dataset.dataset_id, parameter_key: parameter.key }] : filter.targets.filter((target) => target.dataset_id !== dataset.dataset_id || target.parameter_key !== parameter.key) }) })} />;
         }))}</div>
-        <Button variant="ghost" onClick={() => update({ filters: d.filters.filter((_, current) => current !== index) })}>{t("reports-remove-filter")}</Button>
+        <Button variant="ghost" onClick={() => remove(true, t("reports-remove-filter"), filter.parameter.label || filter.parameter.key,
+          () => update({ filters: d.filters.filter((_, current) => current !== index) }))}>{t("reports-remove-filter")}</Button>
       </div>)}
       <Button variant="outline" disabled={d.filters.length >= 32 || !availableTarget} onClick={() => {
         if (!availableTarget) return;

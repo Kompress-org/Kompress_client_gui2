@@ -18,6 +18,8 @@ import { navigationBoundsFromResponse } from "@/records/lib/openExactRecord";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety";
 import { useImportDraftField, useImportDrafts } from "@/data_transfer/importDrafts";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -133,6 +135,20 @@ export default function ImportPage() {
   const tables = scopes.find((scope) => scope.name === profile)?.tables ?? [];
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
+  const suggested = useMemo(() => mapSourcesByNameThenPosition(destinations, sources, false), [inspection]);
+  const guard = useDraftAction([session, draftScope, profile, table, inspection, csvData, dateFormat, rowOrder, mapping, defaults, linkMatches, preview, progress?.status]);
+  const editedMapping = replacesCustomMapping(suggested, mapping, suggested) || resetsImportOptions(destinations, defaults, linkMatches);
+  const editedPreparation = editedMapping || rowOrder.kind !== "file";
+
+  function replacePreparation(warn: boolean, action: () => void | Promise<void>, label = "import-replace-mapping") {
+    if (progress?.status === "running") return;
+    return guard(warn ? {
+      title: tr("import-confirm-replace", { table: table || tr("import-csv-data") }),
+      description: label === "import-replace-file" ? tr("import-replace-file-warning") : tr("import-replace-mapping-warning"),
+      destructive: true, confirmLabel: tr(label),
+    } : null, action);
+  }
+
   const verificationDestinations = useMemo(() => destinations.filter((destination) => destination.verification), [destinations]);
   const usedSources = useMemo(() => new Map(Object.entries(mapping).filter((entry): entry is [string, number] => entry[1] != null).map(([key, position]) => [position, destinations.find((destination) => destination.key === key)?.name ?? ""])), [destinations, mapping]);
   const orderedSelectedSources = useMemo(() => sources.filter((source) => selectedSources.has(source.position)).map((source) => source.position), [selectedSources, sources]);
@@ -241,7 +257,9 @@ export default function ImportPage() {
   function clearImportedData() {
     setCsvData(""); setFileName(""); resetPreparation();
   }
-  function changeProfile(value: string) { setProfile(value); setTable(""); resetPreparation(); }
+  function changeProfile(value: string) {
+    if (value !== profile) void replacePreparation(editedPreparation, () => { setProfile(value); setTable(""); resetPreparation(); });
+  }
   async function inspectCsv(nextCsv = csvData, nextTable = table) {
     if (!session?.isCurrent() || !profile || !nextTable || !nextCsv.trim()) return;
     const request = ++inspectionRequest.current;
@@ -292,8 +310,11 @@ export default function ImportPage() {
     try {
       const data = await dataTransferApi.readImportCsv(selected);
       if (request !== inspectionRequest.current) return;
-      setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
-      if (profile && table) await inspectCsv(data, table);
+      await replacePreparation(editedPreparation || (!fileName && !!csvData.trim() && data !== csvData), async () => {
+        if (request !== inspectionRequest.current) return;
+        setCsvData(data); setFileName(selected.split(/[\\/]/).pop() ?? selected); resetPreparation();
+        if (profile && table) await inspectCsv(data, table);
+      }, "import-replace-file");
     }
     catch (cause) { if (request === inspectionRequest.current) showError(cause); } finally { if (request === inspectionRequest.current) setBusy(false); }
   }
@@ -324,26 +345,28 @@ export default function ImportPage() {
     if (!selected.length) return;
     const assigned = mapSourcesByNameThenPosition(targetDestinations, selected);
     const lastAssignedIndex = targetDestinations.reduce((last, destination, index) => assigned[destination.key] == null ? last : index, -1);
-    setMapping((current) => {
-      const next = { ...current };
-      for (const key of Object.keys(next)) if (next[key] != null && positions.includes(next[key]!)) next[key] = null;
-      for (const destination of targetDestinations.slice(0, lastAssignedIndex + 1)) next[destination.key] = assigned[destination.key];
-      return next;
-    });
-    setPreview(null);
-    setSelectedSources(new Set()); setSelectionAnchor(null);
+    const next = { ...mapping };
+    for (const key of Object.keys(next)) if (next[key] != null && positions.includes(next[key]!)) next[key] = null;
+    for (const destination of targetDestinations.slice(0, lastAssignedIndex + 1)) next[destination.key] = assigned[destination.key];
+    remap(next, "import-replace-mapping");
   }
   function setDestination(key: string, raw: string) {
     const value = raw === "unmapped" ? null : Number(raw);
-    setMapping((current) => {
-      const next = { ...current };
-      if (value != null) for (const candidate of Object.keys(next)) if (candidate !== key && next[candidate] === value) next[candidate] = null;
-      next[key] = value; return next;
+    if (mapping[key] === value) return;
+    const next = { ...mapping, [key]: value };
+    if (value != null) for (const candidate of Object.keys(next)) if (candidate !== key && next[candidate] === value) next[candidate] = null;
+    void replacePreparation(replacesCustomMapping(suggested, mapping, next), () => {
+      setMapping(next);
+      setPreview(null);
     });
-    setPreview(null);
   }
-  function mapInOrder() { setMapping(mapSourcesByNameThenPosition(destinations, sources)); setSelectedSources(new Set()); setPreview(null); }
-  function clearMappings() { setMapping(Object.fromEntries(destinations.map((destination) => [destination.key, null]))); setPreview(null); }
+  function remap(next: MappingState, label: string) {
+    void replacePreparation(replacesCustomMapping(suggested, mapping, next), () => {
+      setMapping(next); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null);
+    }, label);
+  }
+  function mapInOrder() { remap(mapSourcesByNameThenPosition(destinations, sources), "import-map-in-order"); }
+  function clearMappings() { remap(Object.fromEntries(destinations.map((destination) => [destination.key, null])), "import-clear-all-mappings"); }
   function selectAllSources() { setSelectedSources(new Set(sources.map((source) => source.position))); setSelectionAnchor(sources[0]?.position ?? null); }
   function clearSourceSelection() { setSelectedSources(new Set()); setSelectionAnchor(null); }
   async function preparePreview(order: ImportRowOrder = rowOrder) {
@@ -356,6 +379,9 @@ export default function ImportPage() {
         recordsApi.getLastRecord(profile, table, "position"),
       ]);
       if (request !== previewRequest.current) return;
+      const draft = useImportDrafts.getState().drafts[draftScope];
+      if (!draft || draft.inspection !== inspection || draft.mapping !== mapping || draft.defaults !== defaults ||
+        draft.linkMatches !== linkMatches || draft.dateFormat !== dateFormat || draft.rowOrder !== order) return;
       const navigation = navigationBoundsFromResponse(lastRecord);
       if (!navigation) throw new Error("Table row positions are unavailable");
       setPreview({ ...prepared, existingRows: navigation.total });
@@ -367,8 +393,19 @@ export default function ImportPage() {
     try { const path = await save({ defaultPath: `${table}_prepared.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] }); if (path) await writeTextFile(path, preview.csv); }
     catch (cause) { showError(cause); }
   }
-  async function startImport() {
-    if (!session?.isCurrent() || !inspection) return;
+  function startImport() {
+    if (!preview || !inspection || !session?.isCurrent() || busy || progress?.status === "running") return;
+    void guard(importNeedsWarning(preview) ? {
+      title: tr("import-confirm-incomplete", { table, rows: preview.sourceRows }),
+      description: [
+        preview.missingRequired.length ? tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") }) : "",
+        ignoredLabels.length ? tr("import-confirm-ignored", { columns: ignoredLabels.join(", ") }) : "",
+      ].filter(Boolean).join(" "),
+      tone: "warning", confirmLabel: tr("import-import-rows"),
+    } : null, submitImport);
+  }
+  async function submitImport() {
+    if (!session?.isCurrent() || !inspection || !preview || useImportDrafts.getState().drafts[draftScope]?.preview !== preview) return;
     setBusy(true); setError("");
     try {
       const started = await dataTransferApi.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
@@ -379,9 +416,11 @@ export default function ImportPage() {
     } catch (cause) { if (session.isCurrent()) showError(cause); } finally { if (session.isCurrent()) setBusy(false); }
   }
   function changeTable(value: string) {
-    setTable(value);
-    resetPreparation();
-    if (csvData.trim()) void inspectCsv(csvData, value);
+    if (value !== table) void replacePreparation(editedPreparation, () => {
+      setTable(value);
+      resetPreparation();
+      if (csvData.trim()) void inspectCsv(csvData, value);
+    });
   }
 
   function changeDateFormat(value: string) {
@@ -399,9 +438,11 @@ export default function ImportPage() {
   }
 
   function changeCsvData(value: string) {
-    setCsvData(value);
-    setFileName("");
-    resetPreparation();
+    void replacePreparation(editedPreparation, () => {
+      setCsvData(value);
+      setFileName("");
+      resetPreparation();
+    });
   }
 
   function allowSourceDrop(event: ReactDragEvent<HTMLDivElement>) {
@@ -548,7 +589,7 @@ export default function ImportPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="layout-fields grid gap-4">
+          <div className="layout-fields grid gap-4" inert={busy || progress?.status === "running"}>
             <div className="space-y-2">
               <Label>{tr("import-scope")}</Label>
               <Select value={profile} onValueChange={changeProfile} disabled={busy}>
@@ -623,14 +664,14 @@ export default function ImportPage() {
           <div className="flex justify-between gap-2">
             <Button variant="ghost" onClick={() => navigate("/")}>{tr("common-cancel")}</Button>
             <Button
-              onClick={() => void inspectCsv()}
-              disabled={busy || !profile || !table || !csvData.trim()}
+              onClick={() => void replacePreparation(editedMapping, () => inspectCsv(), "import-read-columns")}
+              disabled={busy || progress?.status === "running" || !profile || !table || !csvData.trim()}
             >
               {tr("import-read-columns")}
             </Button>
           </div>
           {inspection && (
-            <section className="space-y-4 border-t pt-5">
+            <section className="space-y-4 border-t pt-5" inert={busy || progress?.status === "running"}>
               <div>
                 <h2 className="flex items-center gap-1.5 text-lg font-semibold">{tr("import-mapping-heading", { table })}<Hint id={["import-mapping-hint", "import-default-value-hint"]} /></h2>
               </div>

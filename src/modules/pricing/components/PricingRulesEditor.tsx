@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
+import { currentGeneration } from "@/connection_management/context";
+import { recordsApi } from "@/records/api";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { ManualPricePolicy, MissingPricePolicy, type PricingBinding } from "@/modules/pricing/lib/pricing";
 import { rulesOf, type PricingRules } from "@/modules/pricing/lib/pricingRules";
 import { savePricingRules } from "@/modules/pricing/lib/pricingRulesRecords";
@@ -14,14 +17,30 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
   const rules = rulesOf(binding, ManualPricePolicy.Allowed, MissingPricePolicy.AllowManual);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const confirm = useConfirm();
+  const running = useRef(false);
+  const revision = useRef(0);
+  useLayoutEffect(() => () => { revision.current++; }, [profile, binding, disabled]);
 
   async function change(patch: Partial<PricingRules>) {
-    if (busy) return;
+    if (disabled || running.current) return;
+    running.current = true;
+    const request = revision.current;
+    const generation = currentGeneration();
+    const current = () => request === revision.current && generation === currentGeneration();
     setBusy(true); setError("");
     try {
-      await savePricingRules(profile, binding.id, { ...rules, ...patch });
-      onSaved();
-    } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+      const saved = await savePricingRules({
+        api: recordsApi, profile, target: binding, before: rules, rules: { ...rules, ...patch }, current,
+        confirm: changes => confirm({
+          title: tr("pricing-relax-title", { binding: binding.name }),
+          description: changes.map(key => tr(key)).join(" "),
+          confirmLabel: tr("pricing-relax-action"), tone: "warning",
+        }),
+      });
+      if (saved && current()) onSaved();
+    } catch (cause) { if (current()) setError(translateError(cause)); }
+    finally { running.current = false; setBusy(false); }
   }
 
   return <div className="space-y-3 rounded-md border p-4 max-sm:p-3">

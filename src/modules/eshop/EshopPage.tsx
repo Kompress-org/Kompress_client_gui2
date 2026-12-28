@@ -17,7 +17,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Hint } from "@/shared/ui/hint";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
-import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
+import { Resolution, type Conflict, type Resource, type Workspace } from "./api";
+import { synchronizeShop } from "./synchronizeShop";
 
 /** Bindings and their field rows are records of these module tables. */
 const BINDINGS = "shop_links";
@@ -57,14 +58,11 @@ function EshopScope({ profile }: { profile: string }) {
   // Receives the shop's changes; queued ERP changes are sent in the
   // background and reported by the eshop toast.
   async function synchronize() {
-    let result: SyncResult;
-    let received = 0;
-    do {
-      result = await eshopApi.eshopSynchronize(profile); received += result.received;
-      if (!alive.current) return;
-      accept(result.workspace);
-    } while (result.has_more);
-    setMessage(tr(result.workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received }));
+    if (!workspace || blocked) return;
+    const serial = sequence.current;
+    const current = () => alive.current && sequence.current === serial;
+    const result = await synchronizeShop(profile, current, workspace, accept);
+    if (result && current()) setMessage(tr(result.workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received: result.received }));
   }
   async function open(table: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table)) navigate("/record?view=grid");

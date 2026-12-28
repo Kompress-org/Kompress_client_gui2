@@ -12,14 +12,17 @@ import { ParameterEditor } from "./ParameterEditor";
 import { ViewPeriodSettings } from "./ViewPeriodSettings";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
 import { Hint } from "@/shared/ui/hint";
-import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { replacesQuerySetup } from "@/reporting/lib/draftChanges";
+import { useReportRemoval } from "./useReportRemoval";
 
 type CatalogColumn = { name: string; field_type: string; currency?: string };
 type CatalogTable = { name: string; columns: CatalogColumn[] };
 const columnLabel = (column: CatalogColumn) => [column.name, column.field_type, column.currency].filter(Boolean).join(" · ");
 export function DatasetEditor({ profile, dataset, onChange, onRun, running = false, error = "", showViewPeriodSettings = true }: { profile: string; dataset: DatasetDefinition; onChange: (dataset: DatasetDefinition) => void; onRun?: (dataset: DatasetDefinition) => void; running?: boolean; error?: string; showViewPeriodSettings?: boolean }) {
   const { t } = useTranslation();
-  const confirm = useConfirm();
+  const chooseTable = useDraftAction([dataset, profile, running]);
+  const remove = useReportRemoval(dataset, profile, running);
   const [catalog, setCatalog] = useState<CatalogTable[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [search, setSearch] = useState("");
@@ -42,18 +45,18 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
   const table = catalog.find((table) => table.name === selectedTable);
   const totalColumns = (operation: Aggregate) => (table?.columns ?? []).filter((column) => ![Aggregate.Sum, Aggregate.Average].some((numeric) => numeric === operation) || /^(money|numeric|decimal|bigint|integer|int|smallint|real|float|double)/i.test(column.field_type));
   const changeGuided = (patch: Partial<GuidedQuery>) => { if (guided) update({ sql: guidedSql({ ...guided, ...patch }), columns: [] }); };
-  const selectSourceTable = async (name: string) => {
-    if (!name) return;
-    if (!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value") {
-      if (!await confirm({
-        title: t("users-confirm"),
-        description: t("reports-replace-custom-sql"),
-        destructive: true,
-      })) return;
-    }
-    const next = { ...dataset, sql: tableQuery(name), parameters: [], columns: [] };
-    onChange(next);
-    onRun?.(next);
+  const selectSourceTable = (name: string) => {
+    if (!name || name === selectedTable || running) return;
+    void chooseTable(replacesQuerySetup(dataset) ? {
+      title: t("analytics-replace-title"),
+      description: t("reports-replace-setup", { table: name }),
+      confirmLabel: t("analytics-use-starter"),
+      destructive: true,
+    } : null, () => {
+      const next = { ...dataset, sql: tableQuery(name), parameters: [], columns: [] };
+      onChange(next);
+      onRun?.(next);
+    });
   };
   return <div className="space-y-4">
     {onRun && <div className="space-y-2">
@@ -76,7 +79,8 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
           {total.operation === Aggregate.Count && <ChoiceOption value="">{t("reports-all-rows")}</ChoiceOption>}
           {totalColumns(total.operation).map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
         </ChoiceField>
-        <Button variant="ghost" size="sm" onClick={() => changeGuided({ totals: guided.totals.filter((_, current) => current !== index) })}>{t("reports-remove-calculation")}</Button>
+        <Button variant="ghost" size="sm" onClick={() => remove(!!total.column || total.operation !== Aggregate.Count, t("reports-remove-calculation"), total.column || total.operation,
+          () => changeGuided({ totals: guided.totals.filter((_, current) => current !== index) }))}>{t("reports-remove-calculation")}</Button>
       </div>)}
       <Button variant="outline" size="sm" onClick={() => changeGuided({ totals: [...guided.totals, { operation: Aggregate.Count, column: "" }], columns: [] })}>{t("reports-add-calculation")}</Button>
       <EditorSection title={t("reports-row-filters")}>
@@ -89,7 +93,8 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
             if (comparison) changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, comparison }) });
           }}>{Object.entries(Comparison).map(([name, value]) => <ChoiceOption key={name} value={value}>{t(`reports-comparison-${name.toLowerCase()}`)}</ChoiceOption>)}</ChoiceField>
           <TextField label={t("reports-value")} value={filter.value} onChange={(value) => changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, value }) })} />
-          <Button variant="ghost" size="sm" onClick={() => changeGuided({ filters: guided.filters.filter((_, current) => current !== index) })}>{t("reports-remove-filter")}</Button>
+          <Button variant="ghost" size="sm" onClick={() => remove(!!filter.value || filter.comparison !== Comparison.Equal || filter.column !== table.columns[0]?.name,
+            t("reports-remove-filter"), filter.column, () => changeGuided({ filters: guided.filters.filter((_, current) => current !== index) }))}>{t("reports-remove-filter")}</Button>
         </div>)}
         <Button variant="outline" size="sm" disabled={!table.columns.length} onClick={() => changeGuided({ filters: [...guided.filters, { column: table.columns[0].name, comparison: Comparison.Equal, value: "" }] })}>{t("reports-add-filter")}</Button>
       </EditorSection>
@@ -120,7 +125,8 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
     <section className="space-y-3"><h3 className="font-medium">{t("reports-parameters")}</h3>
       {dataset.parameters.map((parameter, index) => <div key={index} className="space-y-3 rounded-lg border p-4">
         <ParameterEditor parameter={parameter} onChange={(parameter) => update({ parameters: replaceAt(dataset.parameters, index, parameter) })} />
-        <Button variant="ghost" size="sm" onClick={() => update({ parameters: dataset.parameters.filter((_, current) => current !== index) })}>{t("reports-remove-parameter")}</Button>
+        <Button variant="ghost" size="sm" onClick={() => remove(!/^parameter_\d+$/.test(parameter.key) || JSON.stringify(parameter) !== JSON.stringify(newParameter(parameter.key)),
+          t("reports-remove-parameter"), parameter.label || parameter.key, () => update({ parameters: dataset.parameters.filter((_, current) => current !== index) }))}>{t("reports-remove-parameter")}</Button>
       </div>)}
       <Button variant="outline" disabled={dataset.parameters.length >= 32} onClick={() => update({ parameters: [...dataset.parameters, newParameter(nextKey("parameter", dataset.parameters.map((parameter) => parameter.key)))] })}>{t("reports-add-parameter")}</Button>
     </section>
@@ -139,7 +145,8 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
             <TextField label={t("reports-currency-code")} value={column.currency} onChange={(currency) => change({ currency: currency.toUpperCase(), currency_field: "" })} />
             <ChoiceField label={t("reports-currency-field")} value={column.currency_field} onChange={([currency_field]) => change({ currency_field, currency: "" })}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{dataset.columns.filter((candidate) => candidate.data_type === DataType.Text).map((candidate) => <ChoiceOption key={candidate.key} value={candidate.key}>{candidate.label}</ChoiceOption>)}</ChoiceField>
           </div>}
-          <Button variant="ghost" size="sm" disabled={dataset.columns.length === 1} onClick={() => update({ columns: dataset.columns.filter((_, current) => current !== index) })}>{t("reports-remove-column")}</Button>
+          <Button variant="ghost" size="sm" disabled={dataset.columns.length === 1} onClick={() => remove(!/^column_\d+$/.test(column.key) || JSON.stringify(column) !== JSON.stringify(newColumn(column.key)),
+            t("reports-remove-column"), column.label || column.key, () => update({ columns: dataset.columns.filter((_, current) => current !== index) }))}>{t("reports-remove-column")}</Button>
         </div>;
       })}
       <Button variant="outline" disabled={dataset.columns.length >= 128} onClick={() => update({ columns: [...dataset.columns, newColumn(nextKey("column", dataset.columns.map((column) => column.key)))] })}>{t("reports-add-column")}</Button>

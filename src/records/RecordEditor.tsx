@@ -79,7 +79,8 @@ import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { recordTabCanClose } from "@/records/lib/recordTabStatus";
-import { confirmDatesOutsidePeriod } from "@/records/components/confirmDatesOutsidePeriod";
+import { useConfirmRecordChanges } from "@/records/components/confirmDatesOutsidePeriod";
+import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -522,6 +523,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
   const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
+  const confirmRecordChanges = useConfirmRecordChanges(profile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
@@ -2208,9 +2210,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     // A changed date outside the accounting period is allowed once the user confirms it.
     // The retry that saves for other profiles follows a save that was confirmed already.
     // Global tables have no accounting period, and a posting date outside it is a hard error.
-    if (!form.isGlobal && profile !== "global") {
+    const resets = resetFields(table, form.id, pendingValueModes(form.fields, form.valueOverrides ?? {}));
+    const checkDates = !form.isGlobal && profile !== "global";
+    if (checkDates || resets.length > 1) {
       const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-      const dates = form.fields.flatMap((field, index) => {
+      const dates = !checkDates ? [] : form.fields.flatMap((field, index) => {
         const value = saveValues[index] ?? "";
         return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
           && !field.childReference && field.dataKey !== postingDateColumn
@@ -2220,14 +2224,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           ? [{ index, label: field.displayName, value }]
           : [];
       });
-      let declined: number | null;
+      let declined: number | "cancel" | null;
       try {
-        declined = await confirmDatesOutsidePeriod(profile, dates);
+        declined = await confirmRecordChanges(dates, resets);
       } catch (error) {
         showSaveError(translateError(error));
         return;
       }
-      if (declined !== null) { setActive(dates[declined].index); return; }
+      if (declined !== null) { if (declined !== "cancel") setActive(dates[declined].index); return; }
     }
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
@@ -3826,6 +3830,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           metadataProfile={metadataProfile}
           table={table}
           qrConfig={qrInputConfig}
+          draft={editing && form && !form.id ? form : null}
           onApplyValues={handleApplyQrValues}
         />
       )}

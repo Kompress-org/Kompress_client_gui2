@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
-  asSource, changeSource, connectionForSave, earlierRows, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
+  asSource, changeSource, configuredMatch, connectionForSave, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
 } from "./editing.ts";
 
 const record: Table = { name: "Original", global: true, id: 1 };
 const lines: Table = { name: "Lines", global: true, id: 2 };
 const own: Table = { name: "List", global: false, id: 3 };
 const via = named(lines, "Original");
+test("removing a match rule protects configured pairs and conditions but skips blank rows", () => {
+  const blank = [emptyPair(own), fixedPair(own)];
+  assert.equal(configuredMatch({ pairs: blank, only_when: [] }), false);
+  assert.equal(configuredMatch({ pairs: blank, only_when: [{ column: via, values: ["x"] }] }), true);
+  assert.equal(configuredMatch({ pairs: [{ ...blank[0], column: via }], only_when: [] }), true);
+});
 const pair = (value: Value, name = ""): Pair => ({ value, column: named(own, name) });
 const row = (key: string): Target => ({ key, label: key, table: own, pairs: [], find: [], can_create: true });
 const group = (key: string, targets: Target[]): Group => ({
