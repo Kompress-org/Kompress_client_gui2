@@ -408,7 +408,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
         </TabsContent>
         <TabsContent value="reports">
-          <FinancialReports key={`${selectedPeriodId}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
+          <FinancialReports key={JSON.stringify([profile, selectedPeriodId, selectedPeriod.status, modules.revision])} revision={revision} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
             onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
             initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
             onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />

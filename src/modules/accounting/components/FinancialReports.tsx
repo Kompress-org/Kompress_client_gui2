@@ -31,8 +31,9 @@ import { Switch } from "@/shared/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 type Screen = "current" | "history" | "saved";
-type Preview = { key: string } & ({ state: "loading" } | { state: "ready"; report: FinancialReportBundle } | { state: "error"; message: string });
+type Preview = { key: string; attempt: string } & ({ state: "ready"; report: FinancialReportBundle } | { state: "error"; message: string });
 type Props = {
+  revision: number;
   profile: string;
   period?: AccountingPeriod;
   journals: JournalSummary[];
@@ -47,7 +48,7 @@ type Props = {
 };
 const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [ReportIssue.Opening]: "financial-issue-opening", [ReportIssue.Movement]: "financial-issue-movement", [ReportIssue.Closing]: "financial-issue-closing", [ReportIssue.OpenPeriod]: "financial-issue-open" } as const;
 
-export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, initialView, onSettings, onAccount, onAccountRecords }: Props) {
+export function FinancialReports({ revision, profile, period, journals, modules, onCatalogue, onPeriods, onJournals, initialView, onSettings, onAccount, onAccountRecords }: Props) {
   const { t } = useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [screen, setScreen] = useState<Screen>("current");
@@ -77,16 +78,18 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   const request: FinancialReportRequest = { profile_name: profile, period_id: period?.id ?? "", first_period_id: "0", basis, closing_journals: basis !== ReportBasis.BeforeClosing ? [] : selections.map(({ key, ...selection }) => selection) };
   // The full request key keeps unrelated renders from triggering another calculation.
   const requestKey = financialRequestKey(request);
-  const valid = validFinancialRequest(request) && !(basis === ReportBasis.BeforeClosing && closingAccessMissing);
-  const currentPreview = preview?.key === requestKey ? preview : null;
+  const closedJournals = journals.filter((journal) => journal.closed && journal.accounting_period_id === period?.id);
+  const valid = validFinancialRequest(request) && !(basis === ReportBasis.BeforeClosing && closingAccessMissing)
+    && request.closing_journals.every((entry) => closedJournals.some((journal) => journal.journal_id === entry.journal_id));
+  const attempt = `${revision}:${previewRevision}`;
+  const currentPreview = valid && preview?.key === requestKey ? preview : null;
   const report = screen === "saved" ? saved?.report : screen === "current" && currentPreview?.state === "ready" ? currentPreview.report : undefined;
-  const previewLoading = screen === "current" && available && valid && (!currentPreview || currentPreview.state === "loading");
-  const previewError = screen === "current" && currentPreview?.state === "error" ? currentPreview.message : "";
+  const previewLoading = screen === "current" && available && valid && currentPreview?.attempt !== attempt;
+  const previewError = screen === "current" && !previewLoading && currentPreview?.state === "error" ? currentPreview.message : "";
   const saving = operation === "save";
   const saveBlock = report ? finalizationBlock(report) : null;
   const hasOpenPeriods = report ? report.source.period.status !== PERIOD_CLOSED || report.source.periods.some((source) => source.status !== PERIOD_CLOSED) : period?.status !== PERIOD_CLOSED;
   const provisional = basis === ReportBasis.IncludeOpen || hasOpenPeriods;
-  const closedJournals = journals.filter((journal) => journal.closed && journal.accounting_period_id === period?.id);
   const openJournals = journals.filter((journal) => !journal.closed && journal.accounting_period_id === period?.id);
   const shownPeriod = screen === "saved" ? saved?.report.source.period : screen === "current" ? period : undefined;
   const reconciliationIssues = report?.issues.filter((issue) => issue.kind !== ReportIssue.UnexpectedSide && issue.kind !== ReportIssue.OpenPeriod) ?? [];
@@ -99,24 +102,31 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   useEffect(() => {
     if (screen !== "current" || !available || !valid) { setPreview(null); return; }
     let cancelled = false;
-    setPreview({ key: requestKey, state: "loading" });
+    setPreview((previous) => previous?.key === requestKey ? previous : null);
     setActionError("");
     const timer = setTimeout(() => {
       void accountingApi.previewFinancialReports(request).then((result) => {
         validateSource(result, request.period_id);
         if (result.source.basis !== request.basis) throw new Error("Invalid financial report basis");
-        if (!cancelled) setPreview({ key: requestKey, state: "ready", report: result });
+        if (!cancelled) setPreview({ key: requestKey, attempt, state: "ready", report: result });
       }).catch((cause) => {
-        if (!cancelled) setPreview({ key: requestKey, state: "error", message: translateError(cause) });
+        if (!cancelled) setPreview({ key: requestKey, attempt, state: "error", message: translateError(cause) });
       });
     }, basis === ReportBasis.BeforeClosing ? 300 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [requestKey, available, valid, screen, previewRevision]);
+  }, [requestKey, available, valid, screen, attempt]);
   useEffect(() => {
-    if (screen !== "history" || !available) return;
+    if (!available) { setHistory([]); setHistoryLoaded(false); setNextBefore("0"); return; }
+    if (screen !== "history") return;
     void loadHistory("0");
     return () => { historySequence.current++; };
-  }, [screen, profile, available]);
+  }, [screen, profile, available, revision]);
+  const lastRevision = useRef(revision);
+  useEffect(() => {
+    if (lastRevision.current === revision || operation || !available) return;
+    lastRevision.current = revision;
+    if (screen === "saved" && savedId) void openSaved(savedId);
+  }, [revision, screen, savedId, operation, available]);
 
   function validateSource(result: FinancialReportBundle, periodId?: string) {
     if (result.source.period.profile_name !== profile || result.source.periods.some((source) => source.profile_name !== profile)) throw new Error("Invalid financial report profile");
@@ -134,13 +144,16 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   async function loadHistory(cursor: string) {
     const token = ++historySequence.current;
     setHistoryBusy(true); setHistoryError("");
-    if (cursor === "0") { setHistory([]); setNextBefore("0"); setHistoryLoaded(false); }
     try {
       const page = await accountingApi.listFinancialReports(profile, cursor);
       if (token !== historySequence.current) return;
       setHistory((previous) => cursor === "0" ? page.reports : [...previous, ...page.reports.filter((item) => !previous.some((existing) => existing.id === item.id))]);
       setNextBefore(page.next_before_id); setHistoryLoaded(true);
-    } catch (cause) { if (token === historySequence.current) setHistoryError(translateError(cause)); }
+    } catch (cause) {
+      if (token !== historySequence.current) return;
+      if (cursor === "0") { setHistory([]); setNextBefore("0"); setHistoryLoaded(false); }
+      setHistoryError(translateError(cause));
+    }
     finally { if (token === historySequence.current) setHistoryBusy(false); }
   }
 
@@ -148,18 +161,21 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     if (actionBusy.current || !available) return;
     const token = ++actionSequence.current;
     actionBusy.current = true;
-    setScreen("saved"); setSavedId(id); setSaved(null); setActionError(""); setOperation("open"); setQuery("");
+    if (screen !== "saved" || savedId !== id) { setSaved(null); setQuery(""); }
+    setScreen("saved"); setSavedId(id); setActionError(""); setOperation("open");
     try {
       const result = await accountingApi.getFinancialReport(profile, id);
       validateSource(result.report);
       if (result.id !== id) throw new Error("Invalid saved financial report identity");
       if (token === actionSequence.current) setSaved(result);
-    } catch (cause) { if (token === actionSequence.current) setActionError(translateError(cause)); }
+    } catch (cause) {
+      if (token === actionSequence.current) { setSaved(null); setActionError(translateError(cause)); }
+    }
     finally { if (token === actionSequence.current) { actionBusy.current = false; setOperation(null); } }
   }
 
   async function saveSnapshot() {
-    if (actionBusy.current || screen !== "current" || !available || !valid || currentPreview?.state !== "ready" || saveBlock) return;
+    if (actionBusy.current || screen !== "current" || !available || !valid || previewLoading || currentPreview?.state !== "ready" || saveBlock) return;
     const token = ++actionSequence.current;
     actionBusy.current = true;
     setOperation("save"); setActionError("");
@@ -249,15 +265,15 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
       </div></DisclosureContent></Disclosure>
     </ErrorAlert>}
-    {(previewLoading || operation) && <LoadingStatus className="py-6" label={t(saving ? "financial-saving" : "financial-loading")} />}
+    {(previewLoading || operation) && <LoadingStatus className={report ? "sr-only" : "py-6"} label={t(saving ? "financial-saving" : "financial-loading")} />}
 
-    {screen === "saved" && saved && <div className="space-y-2 rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground p-4">
+    {screen === "saved" && available && saved && <div className="space-y-2 rounded-lg border border-ring bg-primary-surface text-primary-surface-foreground p-4">
       <div className="flex flex-wrap items-center gap-2"><Badge>{t("financial-saved-title")} #{saved.id}</Badge>{saved.period_state === SavedPeriodState.Same && <Hint id="financial-saved-unchanged" />}<span className="text-sm">{t("financial-saved-by", { date: formatTemporal(saved.created_at), user: saved.created_by_user_id })}</span></div>
       {saved.period_state !== SavedPeriodState.Same && <p className={uiText.help}>{t(saved.period_state === SavedPeriodState.Changed ? "financial-saved-changed" : "financial-saved-removed")}</p>}
       <p className={uiText.help}>{t(saved.report.source.basis === ReportBasis.BeforeClosing ? "financial-before-closing" : "financial-posted-only")}</p>
     </div>}
 
-    {report && available && <>
+    {report && available && <div className="space-y-4" inert={previewLoading || operation === "open"}>
       {reconciliationIssues.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
@@ -280,15 +296,16 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         <p id="report-save-help" className={uiText.help}>{t(saveBlock ? hasOpenPeriods || saveBlock === "open" ? "financial-save-open" : saveBlock === "drafts" ? "financial-save-drafts" : "financial-save-issues" : "financial-save-ready")}</p>
         <div className="flex flex-wrap gap-2">{(hasOpenPeriods || saveBlock === "open") && <Button variant="ghost" disabled={saving} onClick={onPeriods}>{t("accounting-tab-closing")}</Button>}<Button disabled={saving || previewLoading || !valid || !!saveBlock} aria-describedby="report-save-help" onClick={() => void saveSnapshot()}><Save aria-hidden className="size-4" />{t("financial-save")}</Button></div>
       </div>}
-    </>}
+    </div>}
 
-    {screen === "history" && <Card>
+    {screen === "history" && available && <Card>
       <CardContent className="space-y-3">
         {historyError && <ErrorAlert>{historyError}<RefreshButton label={t("common-retry")} loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
         {history.length > 0 && <Table><TableHeader><TableRow><TableHead>{t("financial-period")}</TableHead><TableHead>{t("financial-created")}</TableHead><TableHead>{t("financial-author")}</TableHead><TableHead><span className="sr-only">{t("financial-open-saved")}</span></TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}>
-          <TableCell>{formatTemporal(item.period_start)} – {formatTemporal(item.period_end)}</TableCell><TableCell>{formatTemporal(item.created_at)}</TableCell><TableCell className="max-w-40 truncate" title={item.created_by_user_id}>{item.created_by_user_id}</TableCell><TableCell><Button variant="outline" size="sm" disabled={!!operation || !available} onClick={() => void openSaved(item.id)}>{t("financial-open-saved")} #{item.id}</Button></TableCell>
+          <TableCell>{formatTemporal(item.period_start)} – {formatTemporal(item.period_end)}</TableCell><TableCell>{formatTemporal(item.created_at)}</TableCell><TableCell className="max-w-40 truncate" title={item.created_by_user_id}>{item.created_by_user_id}</TableCell><TableCell><Button variant="outline" size="sm" disabled={!!operation || historyBusy} onClick={() => void openSaved(item.id)}>{t("financial-open-saved")} #{item.id}</Button></TableCell>
         </TableRow>)}</TableBody></Table>}
-        {historyBusy ? <LoadingStatus label={t("financial-loading")} /> : historyLoaded && !history.length && !historyError && available && <Placeholder>{t(nextBefore === "0" ? "financial-no-saved" : "financial-history-page-empty")}</Placeholder>}
+        {historyBusy && !historyLoaded && <LoadingStatus label={t("financial-loading")} />}
+        {historyLoaded && !history.length && !historyError && <Placeholder>{t(nextBefore === "0" ? "financial-no-saved" : "financial-history-page-empty")}</Placeholder>}
         {nextBefore !== "0" && <Button variant="outline" disabled={historyBusy || !!operation || !available} onClick={() => void loadHistory(nextBefore)}>{t("financial-more-saved")}</Button>}
       </CardContent>
     </Card>}
