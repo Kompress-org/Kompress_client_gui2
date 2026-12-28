@@ -436,7 +436,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
             {t("conn-ssh-trust-host-key")}
           </Button>
         )}
-        {recovering && <RefreshButton className={panelAction} label={t("login-refresh-connection")}
+        {recovering && <RefreshButton className={panelAction} label={t("common-refresh")}
           loading={connectionBusy} disabled={busy || trustBusy} onRefresh={retryConnection} />}
         {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor || (retryInPlace && conn.busy)} onClick={() => openPicker()}>
           <ChevronsUpDown aria-hidden="true" />

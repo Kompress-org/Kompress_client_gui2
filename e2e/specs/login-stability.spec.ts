@@ -86,7 +86,7 @@ describe("login layout", () => {
       (window as LoginWindow).loginStability.connection = "offline";
       window.dispatchEvent(new Event("focus"));
     });
-    const refresh = $("button=Refresh connection");
+    const refresh = $("button=Refresh");
     await refresh.waitForEnabled();
     await expect($(submit)).toBeDisabled();
     await browser.execute(() => { (window as LoginWindow).loginStability.connection = "pending"; });
