@@ -72,8 +72,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const selectedDataset = query?.definition ?? (definition && "Dataset" in definition.content ? definition.content.Dataset : null);
   const reference = { profile_name: profile, asset_id: asset?.summary.id ?? "" };
   const archived = asset?.summary.archived ?? false;
-  const remove = useReportRemoval(definition, profile, busy || archived);
   const change = (next: Definition) => { setDefinition(next); setPreview((current) => current ? restylePreview(current, next) : null); setNotice(""); setError(""); };
+  const remove = useReportRemoval(definition, profile, busy || archived);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { setQueryName(query?.key ?? ""); }, [query?.key]);
   useEffect(() => registerUnsavedDiscardHandler(() => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AssetKind, ReadMode, type Asset, type AssetSummary, type DatasetDefinition } from "../../reporting/lib/contracts.ts";
 import { newDashboard } from "../../reporting/lib/designer.ts";
-import { renameDependencies, reportUsesTable } from "./renameDependencies.ts";
+import { approveTableRename, renameDependencies, reportUsesTable, sameDesignSelection } from "./renameDependencies.ts";
 
 const summary: AssetSummary = {
   id: "1", title: "Outstanding", description: "", kind: AssetKind.Dataset, draft_revision: 1,
@@ -92,4 +92,41 @@ test("rename warns on incomplete metadata and stops report reads for stale selec
   }, () => active);
   assert.equal(result.incomplete, true);
   assert.equal(reads, 0);
+});
+
+test("rename asks once for dependencies and discarded edits and skips clean tables", async () => {
+  let prompts = 0;
+  const populated = () => assert.fail("unexpected populated table");
+  const approve = async () => { prompts++; return true; };
+  const current = () => true;
+  assert.ok(await approveTableRename("book", "Sales", sources, current, false, populated, approve));
+  assert.equal(prompts, 0);
+  assert.ok(await approveTableRename("book", "Sales", sources, current, true, populated, approve));
+  assert.equal(prompts, 1);
+  const dependent = { ...sources, listReportAssets: async () => ({ assets: [summary], can_manage: true }),
+    getReportAsset: async () => report("SELECT * FROM Sales") };
+  assert.ok(await approveTableRename("book", "Sales", dependent, current, true, populated, approve));
+  assert.equal(prompts, 2);
+  assert.equal(await approveTableRename("book", "Sales", dependent, current, false, populated, async () => false), false);
+});
+
+test("rename rejects populated tables and stale approvals without changing the new selection", async () => {
+  const before = { selectedProfile: "book", selectedTable: "Sales", selectedProfileForTable: "" };
+  let active = { ...before, selectedProfileForTable: "book" };
+  const current = () => sameDesignSelection(before, active);
+  const unexpected = () => assert.fail("unexpected review");
+  let blocked = false;
+  assert.equal(await approveTableRename("book", "Sales", {
+    ...sources,
+    getTableDeletionPlan: async () => ({ tableRevision: 7, removals: [],
+      blockers: [{ kind: "hasRows", message: "", column: "", profileName: "book", table: "Sales" }] }),
+  }, current, true, () => { blocked = true; }, unexpected), false);
+  assert.equal(blocked, true);
+  assert.equal(await approveTableRename("book", "Sales", sources, current, true, unexpected, async () => {
+    active = { ...active, selectedTable: "Lines" };
+    return true;
+  }), false);
+  assert.equal(current(), false);
+  assert.equal(sameDesignSelection(before, { ...before, selectedProfileForTable: "global" }), false);
+  assert.equal(sameDesignSelection(before, { ...before, selectedProfile: "other" }), false);
 });

@@ -5,10 +5,8 @@ import { recordsApi } from "@/records/api";
 import { translateError, useTranslation } from "@/i18n";
 import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHIND, CARRY_ISSUE_MATCHES_NOTHING, CARRY_ISSUE_MISSING_TARGET, CARRY_ISSUE_QUANTITY_NOT_CARRIED, CARRY_ISSUE_REST_CONFLICT, CARRY_ISSUE_UNBALANCED, CARRY_ISSUE_USED_TWICE, OPENING_FINAL, type CarryForward, type CarryForwardIssue } from "@/modules/accounting/lib/accounting";
 import { isBalanced } from "@/modules/accounting/lib/accountingWorkspace";
-import { useDraftAction } from "@/shared/utils/useDraftAction";
-import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { amountOf } from "@/shared/utils/money";
-import { carryLineChanged, assignAccount, buildStreams, type CarryLine, type CarryLineShape, type CarrySign, type SimpleLine, type Stream, type StreamEntry, type TypedLine } from "@/modules/accounting/lib/carryForwardStreams";
+import { carryLineChanged, assignAccount, buildStreams, type CarryLine, type CarryLineShape, type CarrySign, type LineDraft, type SimpleLine, type Stream, type StreamEntry, type TypedLine } from "@/modules/accounting/lib/carryForwardStreams";
 import { deleteCarryLine, loadCarryLines, saveCarryLine } from "@/modules/accounting/lib/carryForwardRecords";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { MoneySum } from "@/modules/accounting/components/MoneySum";
@@ -20,6 +18,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { useCarryEditor } from "./useCarryEditor";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { uiText } from "@/shared/utils/uiText";
 import { uiTable } from "@/shared/utils/uiTable";
 
@@ -71,15 +71,12 @@ function AccountList({ profile, accounts, draft, setDraft, onChange, label }: { 
   </div>;
 }
 
-type Draft = { line: SimpleLine | TypedLine; existing?: CarryLine };
-
 /** Edits one line of a stream. The target is typed only for a new stream. */
-function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onCancel, onDelete }: {
+function LineEditor({ profile, draft, targetEditable, busy, onSave, onCancel, onDelete }: {
   profile: string;
-  draft: Draft;
+  draft: LineDraft;
   targetEditable: boolean;
   busy: boolean;
-  onDirty: (dirty: boolean) => void;
   onSave: (line: SimpleLine | TypedLine) => void;
   onCancel: () => void;
   onDelete?: () => void;
@@ -90,11 +87,8 @@ function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onC
   const [pendingException, setPendingException] = useState("");
   const pendingAccount = !!(pendingSource || pendingException);
   const dirty = pendingAccount || carryLineChanged(draft.line, line);
-  useLayoutEffect(() => {
-    onDirty(dirty);
-    return () => onDirty(false);
-  }, [dirty, onDirty]);
-  const guard = useDraftAction([profile, draft, line, pendingSource, pendingException, busy]);
+  useLayoutEffect(() => draft.onDirty(dirty), [dirty, draft]);
+  const editLine = useDraftAction([profile, draft, line, pendingSource, pendingException, busy]);
   const [advanced, setAdvanced] = useState(draft.line.kind === "simple" && draft.line.sign !== "any");
   const [error, setError] = useState("");
   const target = line.kind === "typed" ? line.target : line.target.kind === "account" ? line.target.number : "";
@@ -105,7 +99,7 @@ function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onC
     const dropsValues = line.kind === "typed" ? !!line.amount :
       !!(pendingSource || (line.source.kind === "accounts" && line.source.accounts.length)
         || (kind === "typed" && (pendingException || line.except.length || line.sign !== "any")));
-    void guard(dropsValues ? {
+    void editLine(dropsValues ? {
       title: t("accounting-carry-source"), description: t("carry-change-source-warning"),
       confirmLabel: t("common-discard"), destructive: true,
     } : null, () => {
@@ -119,10 +113,11 @@ function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onC
   }
 
   async function save() {
+    if (busy || pendingAccount) return;
     if (targetEditable && !target.trim()) return setError(t("accounting-carry-need-target"));
     if (line.kind === "typed") {
       let value = "";
-      return guard(async () => {
+      return editLine(async () => {
         const amount = await accountingApi.decimalParse(line.amount.replace(/\s/g, "").replace(",", ".")).catch(() => null);
         if (!amount || amount.is_zero) { setError(t("accounting-carry-need-amount")); return false; }
         value = amount.value;
@@ -130,13 +125,10 @@ function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onC
       }, () => onSave({ ...line, amount: value, target }));
     }
     if (line.source.kind === "accounts" && line.source.accounts.length === 0) return setError(t("accounting-carry-need-account"));
-    void guard(pendingAccount ? {
-      title: t("accounting-mappings"), description: t("carry-add-pending-account"),
-      confirmLabel: t("common-save"), tone: "warning",
-    } : null, () => onSave(line.target.kind === "account" ? { ...line, target: { kind: "account", number: target } } : line));
+    void editLine(null, () => onSave(line.target.kind === "account" ? { ...line, target: { kind: "account", number: target } } : line));
   }
 
-  return <div className="space-y-3 rounded-md border bg-muted p-3">
+  return <fieldset disabled={busy} className="min-w-0 space-y-3 rounded-md border bg-muted p-3">
     {targetEditable && <div className="space-y-1"><Label>{t("accounting-carry-target")}</Label><AccountNumberInput profile={profile} value={target} onChange={setTarget} autoFocus /></div>}
     <div className="space-y-1"><Label>{t("accounting-carry-counter-account")}</Label><AccountNumberInput profile={profile} value={line.counterAccount ?? ""} onChange={(counterAccount) => setLine({ ...line, counterAccount })} /></div>
     {(targetEditable || line.kind === "simple") && <div className="space-y-1"><Label>{t("accounting-carry-source")}</Label>
@@ -162,17 +154,15 @@ function LineEditor({ profile, draft, targetEditable, busy, onDirty, onSave, onC
         </Select>
       </div> : <Button type="button" variant="link" className="h-auto p-0" onClick={() => setAdvanced(true)}>{t("accounting-carry-advanced")} ›</Button>}
     </>}
+    {pendingAccount && <p className={uiText.help}>{t("carry-add-pending-account")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <div className="flex flex-wrap gap-2">
-      <Button type="button" size="sm" disabled={busy} onClick={() => void save()}>{t("common-save")}</Button>
+      <Button type="button" size="sm" disabled={busy || pendingAccount} onClick={() => void save()}>{t("common-save")}</Button>
       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancel}>{t("common-cancel")}</Button>
       {onDelete && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onDelete}>{t("common-remove")}</Button>}
     </div>
-  </div>;
+  </fieldset>;
 }
-
-/** Where an editor is open: a line of a stream, a new line of a stream, or a new stream. */
-type Editing = { key: string; draft: Draft; targetEditable: boolean };
 
 const newSource = (target: SimpleLine["target"]): SimpleLine => ({ kind: "simple", source: { kind: "accounts", accounts: [] }, except: [], sign: "any", target });
 
@@ -188,24 +178,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   const [lines, setLines] = useState<CarryLine[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [assigning, setAssigning] = useState<{ key: string; target: string; initial: string } | null>(null);
-  const [lineDirty, setLineDirty] = useState(false);
-  const dirty = lineDirty || !!(assigning && assigning.target !== assigning.initial);
-  const guard = useDraftAction([profile, periodId, editing, assigning, dirty, busy, lines, canEdit]);
-  useEffect(() => registerUnsavedDiscardHandler(() => {
-    if (dirty) { setEditing(null); setAssigning(null); }
-  }), [dirty]);
-  function switchEditor(next: Editing | null, assignment: typeof assigning = null) {
-    if (busy) return;
-    void guard(dirty ? {
-      title: t("accounting-mappings"), description: t("carry-discard-line", { profile }),
-      confirmLabel: t("common-discard"), destructive: true,
-    } : null, () => {
-      setEditing(next);
-      setAssigning(assignment);
-    });
-  }
+  const { editing, assigning, dirty, setEditing, setAssigning, finish } = useCarryEditor(profile, periodId, opening, lines, canEdit, busy);
   const [showUnchanged, setShowUnchanged] = useState<Record<string, boolean>>({});
 
   useEffect(() => { setOpening(initial); }, [initial]);
@@ -216,15 +189,19 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   }, [profile, periodId]);
   useEffect(() => { void reload(false).catch((cause) => setError(translateError(cause))); }, [reload]);
 
-  async function run(action: () => Promise<void>, preserveEditor = false) {
+  async function run(action: () => Promise<void | "balance-sheet">) {
+    if (busy || !canEdit) return;
     setBusy(true); setError("");
-    try { await action(); if (!preserveEditor) { setEditing(null); setAssigning(null); } await reload(true); }
+    try { finish(await action()); await reload(true); }
     catch (cause) { setError(translateError(cause)); }
     finally { setBusy(false); }
   }
 
   /** Carries every balance sheet account to the same account of this year. */
-  const carryBalanceSheet = (transferId: string) => saveCarryLine(profile, transferId, { kind: "simple", source: { kind: "balance-sheet" }, except: [], sign: "any", target: { kind: "same" } });
+  async function carryBalanceSheet(transferId: string) {
+    await saveCarryLine(profile, transferId, { kind: "simple", source: { kind: "balance-sheet" }, except: [], sign: "any", target: { kind: "same" } });
+    return "balance-sheet" as const;
+  }
   /** Starts the transfer from the previous year, with the balance sheet carried over. */
   const startCarryForward = () => run(async () => {
     const created = await recordsApi.createRecord(profile, "carryovers", {});
@@ -241,7 +218,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   if (!lines) return error ? <ErrorAlert>{error}</ErrorAlert> : <LoadingStatus label={t("accounting-loading")} />;
 
   const editor = (key: string, transferId: string) => editing?.key === key && <LineEditor key={`${key}:${editing.draft.line.kind}`} profile={profile} draft={editing.draft} targetEditable={editing.targetEditable} busy={busy}
-    onDirty={setLineDirty} onCancel={() => switchEditor(null)}
+    onCancel={() => setEditing(null)}
     onSave={(line) => void run(() => saveCarryLine(profile, transferId, line, editing.draft.existing))}
     onDelete={editing.draft.existing ? () => void run(() => deleteCarryLine(profile, editing.draft.existing!)) : undefined} />;
 
@@ -253,7 +230,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
       <span className={uiText.hint}>{describe(line, line.row.id, t, displayAccount)}{line.row.counterNumber && <> · {t("accounting-carry-counter-account")}: <AccountNumber value={line.row.counterNumber} /></>}</span>
       {canEdit && (shape.kind === "other"
         ? <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenLine(line.row.id)}>{t("accounting-carry-open-record")}</Button>
-        : <Button type="button" variant="link" className="h-auto p-0" disabled={busy} onClick={() => switchEditor({ key, draft: { line: shape, existing: line }, targetEditable: false })}>{t("accounting-carry-edit")}</Button>)}
+        : <Button type="button" variant="link" className="h-auto p-0" disabled={busy} onClick={() => setEditing({ key, draft: { line: shape, existing: line }, targetEditable: false })}>{t("accounting-carry-edit")}</Button>)}
     </div>;
   };
 
@@ -267,8 +244,8 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
       {stream.lines.length > 0 && <div className="space-y-1 border-t pt-2">{stream.lines.map((line) => lineRow(line, transferId))}</div>}
       {editor(`${key}:new`, transferId)}
       {canEdit && editing?.key !== `${key}:new` && <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => switchEditor({ key: `${key}:new`, draft: { line: newSource({ kind: "account", number: stream.target }) }, targetEditable: false })}>{t("accounting-carry-add-source")}</Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => switchEditor({ key: `${key}:new`, draft: { line: { kind: "typed", amount: "", target: stream.target } }, targetEditable: false })}>{t("accounting-carry-add-typed")}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ key: `${key}:new`, draft: { line: newSource({ kind: "account", number: stream.target }) }, targetEditable: false })}>{t("accounting-carry-add-source")}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ key: `${key}:new`, draft: { line: { kind: "typed", amount: "", target: stream.target } }, targetEditable: false })}>{t("accounting-carry-add-typed")}</Button>
       </div>}
     </div>;
   };
@@ -276,6 +253,11 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   return <div className="space-y-4" data-dirty={dirty || undefined}>
     <h3 className="flex items-center gap-1.5 font-semibold">{t("accounting-mappings")}<Hint id="accounting-carry-streams-help" /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
+    {assigning && dirty && !opening.issues.some(issue => issue.kind === CARRY_ISSUE_LEFT_BEHIND
+      && assigning.key === `assign:${issue.transfer_id}:${issue.account}`) && <FeedbackAlert tone="warning">
+      <p>{t("carry-assignment-resolved", { account: assigning.initial, target: assigning.target || "—" })}</p>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-discard")}</Button>
+    </FeedbackAlert>}
     {opening.sources.length === 0 && <div className="space-y-2">
       <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>
       {canEdit && <div className="flex items-center gap-1.5"><Button type="button" disabled={busy} onClick={() => void startCarryForward()}>{t("accounting-carry-start")}</Button><Hint id="accounting-carry-start-help" /></div>}
@@ -311,19 +293,19 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
             return <tr key={key}><td className="py-0.5 align-top"><AccountNumber value={issue.account} /></td>
               <td className={`${uiTable.numericCell} align-top`}>{issue.amount?.amount} {issue.amount?.currency}{issue.quantity && ` · ${amountOf(issue.quantity)} ${issue.denomination_currency}`}</td>
               {canEdit && <td className="py-0.5 pl-2 text-right align-top">{assigning?.key === key
-                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target, initial: issue.account })} autoFocus />
+                ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
                     <Hint id="accounting-carry-to-account-help" />
                     <Button type="button" size="sm" disabled={busy || !assigning.target.trim()} onClick={() => {
                       const plan = assignAccount(own, issue.account, assigning.target);
                       void run(() => saveCarryLine(profile, transferId, plan.shape, plan.line));
                     }}>{t("accounting-carry-add")}</Button>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => switchEditor(null)}>{t("common-cancel")}</Button></div></div>
-                : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => switchEditor(null, { key, target: issue.account, initial: issue.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
+                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-cancel")}</Button></div></div>
+                : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAssigning({ key, target: issue.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
             </tr>;
           })}</tbody></table></div>
         </div>}
 
-        {canEdit && own.length === 0 && <Button type="button" disabled={busy} onClick={() => void run(() => carryBalanceSheet(transferId), true)}>{t("accounting-carry-balance-sheet-action")}</Button>}
+        {canEdit && own.length === 0 && <Button type="button" disabled={busy} onClick={() => void run(() => carryBalanceSheet(transferId))}>{t("accounting-carry-balance-sheet-action")}</Button>}
 
         {opening.allocations.some((allocation) => allocation.transfer_id === transferId && allocation.is_counter) && <div className="max-md:overflow-x-auto"><table className="w-full text-sm">
           <caption className="text-left font-semibold">{t("accounting-carry-allocations")}</caption>
@@ -348,7 +330,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
           </tbody></table></div>}
           {view.unchanged.lines.length > 0 && <div className="space-y-1 border-t pt-2">{view.unchanged.lines.map((line) => lineRow(line, transferId))}</div>}
           {editor(unchangedKey, transferId)}
-          {canEdit && editing?.key !== unchangedKey && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => switchEditor({ key: unchangedKey, draft: { line: newSource({ kind: "same" }) }, targetEditable: false })}>{t("accounting-carry-add-source")}</Button>}
+          {canEdit && editing?.key !== unchangedKey && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing({ key: unchangedKey, draft: { line: newSource({ kind: "same" }) }, targetEditable: false })}>{t("accounting-carry-add-source")}</Button>}
         </div>
 
         {view.others.length > 0 && <div className="space-y-1 rounded-lg border p-3">
@@ -357,7 +339,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
         </div>}
 
         {canEdit && (editing?.key === newKey ? editor(newKey, transferId)
-          : <Button type="button" disabled={busy} onClick={() => switchEditor({ key: newKey, draft: { line: newSource({ kind: "account", number: "" }) }, targetEditable: true })}>{t("accounting-carry-new-target")}</Button>)}
+          : <Button type="button" disabled={busy} onClick={() => setEditing({ key: newKey, draft: { line: newSource({ kind: "account", number: "" }) }, targetEditable: true })}>{t("accounting-carry-new-target")}</Button>)}
       </div>;
     })}
     {!isBalanced(amountOf(opening.opening_total)) && <FeedbackAlert tone="warning">{t("accounting-carry-not-balanced", { amount: amountOf(opening.opening_total), currency: opening.currency })}</FeedbackAlert>}

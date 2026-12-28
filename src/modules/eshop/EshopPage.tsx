@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { eshopApi } from "@/modules/eshop/api";
+import { synchronizeShop } from "./synchronizeShop";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
@@ -17,8 +18,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Hint } from "@/shared/ui/hint";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
-import { Resolution, type Conflict, type Resource, type Workspace } from "./api";
-import { synchronizeShop } from "./synchronizeShop";
+import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
 
 /** Bindings and their field rows are records of these module tables. */
 const BINDINGS = "shop_links";
@@ -62,7 +62,10 @@ function EshopScope({ profile }: { profile: string }) {
     const serial = sequence.current;
     const current = () => alive.current && sequence.current === serial;
     const result = await synchronizeShop(profile, current, workspace, accept);
-    if (result && current()) setMessage(tr(result.workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received: result.received }));
+    if (result && current()) showSyncResult(result);
+  }
+  function showSyncResult({ workspace, received }: Pick<SyncResult, "workspace" | "received">) {
+    setMessage(tr(workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received }));
   }
   async function open(table: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table)) navigate("/record?view=grid");

@@ -1,38 +1,22 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type DependencyList } from "react";
+import { useCallback, type DependencyList } from "react";
 import { requestConfirm, type ConfirmRequest } from "./confirmService.ts";
+import { useActionGuard } from "./useActionGuard.ts";
 
 type Confirmation = ConfirmRequest | (() => Promise<boolean>) | null;
 
-export function createDraftAction() {
-  let target: object | null = null;
-  let pending = false;
-  function bind(scope: object = {}) {
-    target = scope;
-    return () => { if (target === scope) target = null; };
-  }
-  async function run(confirmation: Confirmation, action: () => void | Promise<void>, scope = target) {
-    if (!target || target !== scope || pending) return false;
-    const original = target;
-    pending = true;
-    try {
+/** A draft can need a dialog, an existing unsaved-work check, or no review at all. */
+export function useDraftAction(dependencies: DependencyList) {
+  const guard = useActionGuard(...dependencies);
+  return useCallback(async (confirmation: Confirmation, action: () => void | Promise<void>) => {
+    let applied = false;
+    await guard(async current => {
       if (confirmation) {
         const accepted = await (typeof confirmation === "function" ? confirmation() : requestConfirm(confirmation));
-        if (!accepted || target !== original) return false;
+        if (!accepted || !current()) return;
       }
       await action();
-      return true;
-    } finally {
-      pending = false;
-    }
-  }
-  return { bind, run };
-}
-
-/** Keep one action in flight. Changing the draft or target invalidates a pending answer. */
-export function useDraftAction(dependencies: DependencyList) {
-  const [guard] = useState(createDraftAction);
-  const scope = useMemo(() => ({}), dependencies);
-  useLayoutEffect(() => guard.bind(scope), [guard, scope]);
-  return useCallback((confirmation: Confirmation, action: () => void | Promise<void>) =>
-    guard.run(confirmation, action, scope), [guard, scope]);
+      applied = true;
+    });
+    return applied;
+  }, [guard]);
 }

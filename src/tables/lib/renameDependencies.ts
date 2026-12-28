@@ -120,3 +120,26 @@ export async function renameDependencies(profile: string, table: string, sources
 
   return { scripts: [...scripts], templates: [...templates], reports: [...reports], incomplete, hasRows };
 }
+
+type Selection = { selectedProfile: string; selectedTable: string; selectedProfileForTable: string };
+
+export function sameDesignSelection(before: Selection, current: Selection) {
+  return before.selectedProfile === current.selectedProfile && before.selectedTable === current.selectedTable
+    && (before.selectedProfileForTable || before.selectedProfile) === (current.selectedProfileForTable || current.selectedProfile);
+}
+
+export async function approveTableRename(
+  profile: string, table: string, sources: RenameSources, current: () => boolean, discardsEdits: boolean,
+  populated: () => void, confirm: (references: Awaited<ReturnType<typeof renameDependencies>>) => Promise<boolean>,
+) {
+  if (!current()) return false;
+  const references = await renameDependencies(profile, table, sources, current);
+  if (!current()) return false;
+  if (references.hasRows) {
+    populated();
+    return false;
+  }
+  const { scripts, templates, reports, incomplete } = references;
+  if (!scripts.length && !templates.length && !reports.length && !incomplete && !discardsEdits) return true;
+  return await confirm(references) && current();
+}

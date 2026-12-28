@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { aiHelperApi, type AiHelperConfig, type AiProviderKind, type AiProviderPreset, type ConnectionTestResult, type ModelInfo } from "@/ai_helper/api";
+import { approveSavedKeyDestination } from "./savedKeyDestination";
+import { currentGeneration } from "@/connection_management/context";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { translateError, useTranslation } from "@/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -12,9 +15,6 @@ import { Switch } from "@/shared/ui/switch";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { uiText } from "@/shared/utils/uiText";
-import { currentGeneration } from "@/connection_management/context";
-import { requestConfirm } from "@/shared/utils/confirmService";
-import { approveSavedKeyDestination } from "./savedKeyDestination";
 import { useAiHelper } from "./store";
 
 type TestOutcome = { result: ConnectionTestResult } | { error: string };

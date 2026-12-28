@@ -218,3 +218,24 @@ export function carryLineChanged(initial: SimpleLine | TypedLine, line: SimpleLi
   }
   return JSON.stringify(values(line)) !== JSON.stringify(values(initial));
 }
+
+/** Where an editor is open: a line of a stream, a new line of a stream, or a new stream. */
+export type LineSelection = {
+  key: string;
+  draft: { line: SimpleLine | TypedLine; existing?: CarryLine };
+  targetEditable: boolean;
+};
+
+export type LineDraft = LineSelection["draft"] & { onDirty: (dirty: boolean) => void };
+export type CarryEditor =
+  | (LineSelection & { draft: LineDraft; dirty: boolean })
+  | { key: string; initial: string; target: string }
+  | null;
+
+export function carryEditorDirty(editor: CarryEditor) {
+  return !!editor && ("draft" in editor ? editor.dirty : editor.target !== editor.initial);
+}
+
+export function afterCarryWrite(current: CarryEditor, submitted: CarryEditor, result: "balance-sheet" | void) {
+  return result === "balance-sheet" || current !== submitted ? current : null;
+}

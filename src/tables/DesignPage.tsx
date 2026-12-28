@@ -1,11 +1,12 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { documentsApi } from "@/documents/api";
 import { reportingApi } from "@/reporting/api";
-import { renameDependencies } from "@/tables/lib/renameDependencies";
+import { approveTableRename, sameDesignSelection } from "@/tables/lib/renameDependencies";
 import { columnDraftChanges, losesDesignEdits } from "@/tables/lib/designDraft";
 import { discardColumns } from "@/tables/lib/discardColumns";
 import { hasValidTableNameSyntax } from "@/tables/lib/tableNames";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import type { ChildReferenceDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
@@ -181,8 +182,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const auth = useAuth();
   const endpoint = useConnection((state) => state.endpoint);
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
-  const ws = useWorkspace();
+  const workspace = useWorkspace();
   const session = useWorkspaceSession();
+  const followRename = useActionGuard(session, workspace.selectedProfile, workspace.selectedProfileForTable, workspace.selectedTable);
+  const ws = useMemo(() => ({
+    ...workspace,
+    setSelectedTable(name: string, owner: string) {
+      if (!name) return workspace.setSelectedTable(name, owner);
+      // A late rename may only follow the table that is still open in this editor.
+      void followRename(async () => {
+        if (session?.isCurrent() && sameDesignSelection(workspace, useWorkspace.getState())) workspace.setSelectedTable(name, owner);
+      });
+    },
+  }), [workspace, session, followRename]);
   const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
   const presentationProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const table = profileSettings ? "" : ws.selectedTable;
@@ -221,6 +233,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [physicalRows, setPhysicalRows] = useState<PhysicalEntry[]>([]);
   const [physicalDirty, setPhysicalDirty] = useState(false);
   const [newTableName, setNewTableName] = useState("");
+  const [reviewingRename, setReviewingRename] = useState(false);
 
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState("text");
@@ -464,11 +477,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const pendingColumn = !!(newName.trim() || newCurrency || newPerRow || newPush || newIndexed || newUnique
     || newQuantityLedger || newBooleanLedger || newRequired || newRounded || newFromOverridable);
   const designSelectionDirty = losesDesignEdits(drafts) || staged.length > 0 || pendingColumn;
-  const designAction = useDraftAction([
+  const designTargets = [
     session, profile, presentationProfile, table, visibleTab, ws.schemaRevision, rowVersion, canManageTables,
+    canAdjustDefinition, busy, switchingTable, featureTable, auth.permissions,
     columns, staged, stagedUnique, ledgerEditor, stagedRequired, groups, stagedOwner, pendingLedger, physicalRows,
-    stagedRowDisplayColumns, stagedTableIndexes, stagedAliases, stagedColumnOrder, stagedOptionAliases, newTableName, newName,
-  ]);
+    stagedRowDisplayColumns, stagedTableIndexes, stagedAliases, stagedColumnOrder, stagedOptionAliases, newTableName, newName, pendingColumn,
+  ];
+  const designAction = useDraftAction(designTargets);
+  const prepareRename = useActionGuard(...designTargets);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -511,6 +527,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function load() {
+    // Selecting the new name schedules its own load. An old response must not reload the old table.
+    if (!profileSettings && !sameDesignSelection(ws, useWorkspace.getState())) return;
     const request = ++loadRequest.current;
     setColumnPolicy(null);
     setPendingLedger(null);
@@ -922,8 +940,56 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function currentDesign(request: number) {
     const active = useWorkspace.getState();
     return !!session?.isCurrent() && request === loadRequest.current && active.schemaRevision === ws.schemaRevision
-      && active.selectedProfile === ws.selectedProfile
-      && (profileSettings || (active.selectedTable === table && (active.selectedProfileForTable || active.selectedProfile) === profile));
+      && (profileSettings ? active.selectedProfile === ws.selectedProfile : sameDesignSelection(ws, active));
+  }
+
+  function renameTable() {
+    const name = newTableName.trim();
+    if (busy || reviewingRename || switchingTable || !canManageTables || !canAdjustDefinition || !name || name === table) return;
+    const request = loadRequest.current;
+    void prepareRename(async active => {
+      const current = () => active() && currentDesign(request);
+      setReviewingRename(true);
+      try {
+        if (await reviewRename(name, current) && current()) await applyDefinition("rename");
+      } finally {
+        setReviewingRename(false);
+      }
+    });
+  }
+
+  async function reviewRename(name: string, current: () => boolean) {
+    if (!session) return false;
+    if (!hasValidTableNameSyntax(name)) { setError(tr("msg-invalid-or-reserved-table-name")); return false; }
+    const discarded = losesDesignEdits(drafts, "rename") || staged.length > 0 || pendingColumn;
+    return approveTableRename(profile, table, {
+      getTableDeletionPlan: tablesApi.getTableDeletionPlan,
+      listEnabledDocumentTemplates: documentsApi.listEnabledDocumentTemplates,
+      listReportAssets: reportingApi.listReportAssets,
+      getReportAsset: reportingApi.getReportAsset,
+      catalog: () => session.tableCatalog(profile === "global" ? undefined : profile).fetch({ force: true }),
+      profiles: async () => (await session.profileTree.fetch({ force: true })).profiles?.map((item) => item.name) ?? [],
+    }, current, discarded, () => setError(tr("design-rename-table-populated-hint")), ({ scripts, reports, templates, incomplete }) => {
+      const references = [
+        [tr("td-scripts"), scripts],
+        [tr("accounting-tab-reports"), reports],
+        [tr("nav-document-templates"), templates],
+      ] as const;
+      const warnings = references.flatMap(([label, names]) => names.length
+        ? [`${label} (${names.length}) · ${names.slice(0, 5).join(", ")}${names.length > 5 ? "…" : ""}`] : []);
+      return confirm({
+        title: tr("design-rename-table-title"),
+        description: tr("design-confirm-rename", { table: `${profile}.${table}`, name }),
+        children: <div className="space-y-2 break-words text-sm">
+          {warnings.length > 0 && <p>{tr("design-rename-references")}</p>}
+          {warnings.map((line) => <p key={line}>{line}</p>)}
+          {incomplete && <p>{tr("design-rename-incomplete")}</p>}
+          {discarded && <p>{tr("design-reload-discards", { table })}</p>}
+        </div>,
+        confirmLabel: tr("design-rename-table-button"),
+        destructive: true,
+      });
+    });
   }
 
   function revertDraft(section: string, reset: () => void) {
@@ -985,58 +1051,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     });
   }
 
-  function renameTable() {
-    const name = newTableName.trim();
-    if (busy || switchingTable || !canManageTables || !canAdjustDefinition || !name || name === table) return;
-    const request = loadRequest.current;
-    void designAction(async () => {
-      setBusy(true);
-      try {
-        return await reviewRename(name) && currentDesign(request);
-      } finally {
-        if (loadRequest.current === request) setBusy(false);
-      }
-    }, () => applyDefinition("rename"));
-  }
-
-  async function reviewRename(name: string) {
-    if (!session) return false;
-    if (!hasValidTableNameSyntax(name)) { setError(tr("msg-invalid-or-reserved-table-name")); return false; }
-    const request = loadRequest.current;
-    const current = () => currentDesign(request);
-    const { scripts, reports, templates, incomplete, hasRows } = await renameDependencies(profile, table, {
-      getTableDeletionPlan: tablesApi.getTableDeletionPlan,
-      listEnabledDocumentTemplates: documentsApi.listEnabledDocumentTemplates,
-      listReportAssets: reportingApi.listReportAssets,
-      getReportAsset: reportingApi.getReportAsset,
-      catalog: () => session.tableCatalog(profile === "global" ? undefined : profile).fetch({ force: true }),
-      profiles: async () => (await session.profileTree.fetch({ force: true })).profiles?.map((item) => item.name) ?? [],
-    }, current);
-    if (!current()) return false;
-    if (hasRows) { setError(tr("design-rename-table-populated-hint")); return false; }
-    const discarded = losesDesignEdits(drafts, "rename") || staged.length > 0 || pendingColumn;
-    const references = [
-      [tr("td-scripts"), scripts],
-      [tr("accounting-tab-reports"), reports],
-      [tr("nav-document-templates"), templates],
-    ] as const;
-    const warnings = references.flatMap(([label, names]) => names.length
-      ? [`${label} (${names.length}) · ${names.slice(0, 5).join(", ")}${names.length > 5 ? "…" : ""}`] : []);
-    if (!warnings.length && !incomplete && !discarded) return true;
-    return confirm({
-      title: tr("design-rename-table-title"),
-      description: tr("design-confirm-rename", { table: `${profile}.${table}`, name }),
-      children: <div className="space-y-2 break-words text-sm">
-        {warnings.length > 0 && <p>{tr("design-rename-references")}</p>}
-        {warnings.map((line) => <p key={line}>{line}</p>)}
-        {incomplete && <p>{tr("design-rename-incomplete")}</p>}
-        {discarded && <p>{tr("design-reload-discards", { table })}</p>}
-      </div>,
-      confirmLabel: tr("design-rename-table-button"),
-      destructive: true,
-    });
-  }
-
   async function applyDefinition(operation: "add" | "remove" | "rename") {
     if (operation === "add" && (modules.loading || modules.error || staged.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? ""))))) {
       setError(modules.error || tr("modules-type-unavailable")); return;
@@ -1072,15 +1086,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
       const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
-        const request = loadRequest.current;
         const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
-        if (isRename && !currentDesign(request)) return;
         if (res.success) {
           schemaChanged();
           if (operation === "add") setStaged([]);
           setOk(res.sql || tr("ui-structural-changes-applied"));
-          if (isRename) ws.setSelectedTable(effectiveNewName, profile);
-          else load();
+          if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
+          load();
         } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
       } else {
         const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
@@ -2344,17 +2356,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       id="new-table-name"
                       value={newTableName}
                       onChange={(e) => setNewTableName(e.target.value)}
-                      disabled={busy || !canAdjustDefinition}
+                      disabled={busy || reviewingRename || !canAdjustDefinition}
                     />
                   </div>
                   <div className="flex justify-end border-t pt-3">
                     <Button
                       variant="outline"
-                      disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
+                      disabled={busy || reviewingRename || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
                       onClick={renameTable}
                     >
                       <Save />
-                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
+                      {busy || reviewingRename ? tr("msg-applying") : tr("design-rename-table-button")}
                     </Button>
                   </div>
                 </CardContent>
