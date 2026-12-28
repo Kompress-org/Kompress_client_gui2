@@ -81,14 +81,14 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     // A deep link may finish refreshing a draft before the list arrives.
     const opened = new Map<string, DocumentSnapshot>();
     openedWhileLoading.current = opened;
+    const mergeOpened = (doc: DocumentSnapshot) => {
+      const refreshed = opened.get(doc.document_id);
+      return refreshed ? openedListEntry(doc, refreshed) : doc;
+    };
     void documentsApi.listDocuments(profile, table || null).then(async (response) => {
       if (cancelled) return;
+      const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => mergeOpened(readDocument(item)));
       openedWhileLoading.current = null;
-      const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => {
-        const doc = readDocument(item);
-        const refreshed = opened.get(doc.document_id);
-        return refreshed ? openedListEntry(doc, refreshed) : doc;
-      });
       setDocs(documents);
       setLoadedScope(scope);
       setBusy(false);
@@ -116,7 +116,13 @@ function useDocumentList(profile: string, table: string, refresh: number) {
         });
       }
     }).catch((cause) => {
-      if (!cancelled) { openedWhileLoading.current = null; setBusy(false); setError(translateError(cause)); }
+      if (cancelled) return;
+      if (openedWhileLoading.current === opened && opened.size) {
+        setDocs((current) => current.map(mergeOpened));
+      }
+      openedWhileLoading.current = null;
+      setBusy(false);
+      setError(translateError(cause));
     });
     return () => { cancelled = true; openedWhileLoading.current = null; };
   }, [profile, table, refresh, scope]);
