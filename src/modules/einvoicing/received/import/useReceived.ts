@@ -17,6 +17,7 @@ export async function readReceived(profile: string, { channel, id }: Target): Pr
 export function useReceived(profile: string, { channel, id }: Target) {
   const [item, setItem] = useState<ReceivedDocument | null>();
   const [error, setError] = useState("");
+  const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -35,12 +36,12 @@ export function useReceived(profile: string, { channel, id }: Target) {
 
   async function importAgain() {
     setBusy(true);
-    setError("");
+    setFailed("");
     try {
       setItem(await einvoicingApi.importAgain({ profile_name: profile, channel, id }));
     } catch (cause) {
-      setError(translateRefusal(cause));
+      setFailed(translateRefusal(cause));
     } finally { setBusy(false); }
   }
-  return { item, error, busy, retry, importAgain };
+  return { item, error, failed, busy, retry, importAgain };
 }

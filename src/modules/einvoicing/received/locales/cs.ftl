@@ -27,6 +27,7 @@ received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturace
 received-belongs = patří do { $year }
+received-sender = Odesílatel s Peppol ID { $id }
 
 received-state-problem = Problém
 received-state-rejected = Odmítnutá
@@ -48,6 +49,7 @@ received-label-other = poznámka pošťáka
 received-import = Importovat
 received-finish-import = Dokončit import
 received-show-import = Zobrazit import
+received-open-record = Otevřít v tabulce přijatých faktur
 received-approve = Schválit
 received-iban = IBAN dodavatele · { $iban }
 
@@ -76,6 +78,9 @@ received-saved = Uložené soubory: { $files }. Složka: { $folder }
 received-saved-without-pdf = Tyto faktury nemají PDF, proto se uložilo jen XML:
 received-not-saved = Tyto soubory se neuložily:
 received-not-fetched = Doklad se od pošťáka ještě nepodařilo stáhnout.
+received-disk-full = Na disku není místo.
+received-folder-denied = Do této složky nemůžete zapisovat.
+received-folder-gone = Složka už neexistuje.
 
 received-approve-title = Schválit vybrané faktury
 received-approve-ready = Schválí se: { $count }

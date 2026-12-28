@@ -30,6 +30,15 @@ export function alreadyExists(cause: unknown) {
   return /\(os error (17|80|183)\)/.test(cause instanceof Error ? cause.message : String(cause));
 }
 
+const systemReasons: [string, number[]][] = [["received-disk-full", [28, 112]], ["received-folder-denied", [5, 13, 30]], ["received-folder-gone", [2, 3]]];
+
+/** The system speaks its own language, so the usual reasons are told by their number. */
+export function savingProblem(cause: unknown) {
+  const code = Number(/\(os error (\d+)\)/.exec(cause instanceof Error ? cause.message : String(cause))?.[1]);
+  const known = systemReasons.find(([, codes]) => codes.includes(code));
+  return known ? tr(known[0]) : translateRefusal(cause);
+}
+
 export type Extension = "pdf" | "xml";
 const files = {
   pdf: async (target: { profile_name: string; channel: string; id: string }) => (await einvoicingApi.invoicePdf(DocumentSource.Inbox, target)).bytes,
@@ -69,7 +78,7 @@ export async function saveDocuments(profile: string, folder: string, items: Rece
       try {
         result.saved.push(await writeNew(api.write, folder, fileStem(item), extension, await api[extension](target)));
       } catch (cause) {
-        result.errors.push(`${extension.toUpperCase()} · ${translateRefusal(cause)}`);
+        result.errors.push(`${extension.toUpperCase()} · ${savingProblem(cause)}`);
       }
     }
     results.push(result);

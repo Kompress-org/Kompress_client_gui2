@@ -23,10 +23,10 @@ const has = (text: string, ...parts: string[]) => { for (const part of parts) as
 test("an invoice shows its parties, dates, items, payment and notes", () => {
   const text = page(invoice);
   has(text, `${tr("received-read-invoice")} FA-27-114`);
-  has(text, `${tr("received-read-supplier")} Železiarne Test s. r. o. Železiareň U Nás Hlavná 14 81101 Bratislava SK`,
+  has(text, `${tr("received-read-supplier")} Železiarne Test s. r. o. Železiareň U Nás Hlavná 14 81101 Bratislava Slovakia`,
     `${tr("received-read-company-id")} 36123456`, `${tr("received-read-vat-id")} SK2020123456`, `${tr("received-read-tax-id")} 2020123456`,
     `${tr("received-read-address-id")} 0245:2020123456`, "Jana Skúšobná jana@example.test");
-  has(text, `${tr("received-read-customer")} Test B Žilina SK`, `${tr("received-read-place")} Krátka 8 Martin`);
+  has(text, `${tr("received-read-customer")} Test B Žilina Slovakia`, `${tr("received-read-place")} Krátka 8 Martin`);
   for (const [label, date] of [["issued", "2027-03-01"], ["due", "2027-03-15"], ["tax-date", "2027-02-28"], ["delivered", "2027-02-27"]]) {
     has(text, `${tr("received-read-" + label)} ${formatTemporal(date)}`);
   }

@@ -64,7 +64,7 @@ function notice(obstacle: Obstacle, permissions = everything, props: Partial<Com
   Object.assign(useAuth.getInitialState(), { permissions });
   Object.assign(useWorkspace.getInitialState(), { profiles: ["rok_2026", "rok_2027"] });
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(NotReady, {
-    obstacle, item, year: "rok_2027", mayImport: true, busy: false, importAgain() {}, openYear() {}, back() {}, ...props,
+    obstacle, item, year: "rok_2027", mayImport: true, busy: false, failed: "", importAgain() {}, openYear() {}, back() {}, ...props,
   })));
 }
 
@@ -101,6 +101,9 @@ test("who may not solve it is told whom to ask instead of a button that would fa
   const html = notice({ kind: "refused" }, [], { mayImport: false, item: { ...item, record_id: null, import_error: "Reason" } });
   assert.ok(html.includes(tr("received-import-ask-import")) && html.includes("Reason"));
   assert.doesNotMatch(html, /<button/);
+  // The reason of a new try takes the place of the older one.
+  const again = notice({ kind: "refused" }, everything, { item: { ...item, record_id: null, import_error: "Reason" }, failed: "Still full" });
+  assert.ok(again.includes(tr("received-import-failed-again", { reason: "Still full" })) && !again.includes("Reason"));
   // A year the person cannot open is named, but not offered.
   assert.doesNotMatch(notice({ kind: "taken", year: "rok_2020" }), /<button/);
 });

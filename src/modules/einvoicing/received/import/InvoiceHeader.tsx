@@ -3,22 +3,35 @@ import { translate as tr } from "@/i18n";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { amountOf } from "@/shared/utils/money";
-import { approvalLine } from "../../answers/AnswerHistory";
+import { decidedBy } from "../../answers/AnswerHistory";
 import { ChangedAccount, ibanInFours } from "../../answers/InvoiceFacts";
 import type { Answers } from "../../answers/model";
+import { approvalOf } from "../../answers/offers";
 import type { InvoiceFacts } from "../../answers/useInvoiceFacts";
 import type { ReceivedDocument } from "../../api";
-import { kindLabels } from "../state";
+import { ProviderApproval } from "../../postman/model";
+import { documentName, supplierName } from "../ReceivedLine";
+import { StateText } from "../RowState";
+import { isRejected, kindLabels } from "../state";
+
+const approvals = {
+  [ProviderApproval.Unspecified]: undefined, [ProviderApproval.Pending]: "approve", [ProviderApproval.Approved]: "approved", [ProviderApproval.Rejected]: "rejected",
+} as const;
 
 /** Who wants how much, until when and where. A changed bank account stands beside the earlier one in its own block. */
-export function InvoiceHeader({ profile, item, view, facts: { account, details } }: { profile: string; item: ReceivedDocument; view?: Answers; facts: Pick<InvoiceFacts, "account" | "details"> }) {
+export function InvoiceHeader({ profile, item, view, facts: { account, details } }: {
+  profile: string; item: ReceivedDocument; view?: Answers; facts: Pick<InvoiceFacts, "account" | "details">;
+}) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   // The review repeats a rejection right above Allow, here it is the state of approval.
   const warnings = item.warnings.filter(warning => !warning.kind?.RejectedDocument && !(account && warning.kind?.ProviderWarning?.code === Code.IbanChanged));
+  const approval = isRejected(item) ? approvals[ProviderApproval.Rejected] : approvals[approvalOf(item, view)];
+  // A rejection the supplier already got stays the state, whatever was decided later.
+  const decided = approval === approvals[approvalOf(item, view)] && decidedBy(item, view);
   return <section className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
     <div>
-      <h2 className="text-lg font-semibold"><bdi>{item.supplier_name || item.sender_participant_id || tr("postman-no-supplier")}</bdi></h2>
-      <p>{tr(kindLabels[item.kind])} <bdi>{item.document_id || tr("postman-no-number")}</bdi></p>
+      <h2 className="text-lg font-semibold"><bdi>{supplierName(item)}</bdi></h2>
+      <p>{item.document_id && tr(kindLabels[item.kind])} <bdi>{documentName(item)}</bdi></p>
     </div>
     <dl className="flex min-w-0 flex-wrap gap-x-6 gap-y-2">
       <Field label="received-import-amount">{item.total
@@ -28,10 +41,11 @@ export function InvoiceHeader({ profile, item, view, facts: { account, details }
       <Field label="received-import-received">{item.received_at && <span className="tabular-nums">{formatLocalDateTime(item.received_at, "date")}</span>}</Field>
       <Field label="received-read-account">{!account && item.ibans.length > 0
         && <span className="grid tabular-nums">{item.ibans.map(iban => <bdi key={iban}>{ibanInFours(iban)}</bdi>)}</span>}</Field>
-      <Field label="received-import-approval">{approvalLine(item, view)}</Field>
+      <Field label="received-import-approval">{approval && <span className="flex flex-wrap items-baseline gap-x-2">
+        <StateText state={{ kind: approval }} />{decided && <bdi className="text-muted-foreground">{decided}</bdi>}</span>}</Field>
     </dl>
     {account && <ChangedAccount item={item} account={account} help={{ vatId: details?.vatId }} />}
-    {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
+    {warnings.length > 0 && <RecordWarnings inline profile={profile} warnings={warnings} />}
   </section>;
 }
 

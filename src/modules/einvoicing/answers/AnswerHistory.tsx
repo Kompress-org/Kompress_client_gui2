@@ -87,13 +87,17 @@ export function FindingPanel({ view, record }: { view: Answers; record: (finding
   </div>;
 }
 
-/** The state of approval in one line, with who and when once the postman told it. */
+/** Who decided and when, once the postman told it. */
+export function decidedBy(item: ReceivedDocument, view?: Answers) {
+  if (!view || view.decision.approval !== approvalOf(item, view)) return "";
+  const { decided_by, decided_at } = view.decision;
+  return [decided_by, decided_at && formatLocalDateTime(decided_at, "minute")].filter(Boolean).join(" · ");
+}
+
+/** The state of approval in one line. */
 export function approvalLine(item: ReceivedDocument, view?: Answers) {
   const approval = approvalOf(item, view);
-  if (approval === ProviderApproval.Unspecified) return "";
-  const { decided_by, decided_at } = view?.decision ?? { decided_by: "", decided_at: "" };
-  const known = view?.decision.approval === approval;
-  return [tr(approvalLabels[approval]), known && decided_by, known && decided_at && formatLocalDateTime(decided_at, "minute")].filter(Boolean).join(" · ");
+  return approval === ProviderApproval.Unspecified ? "" : [tr(approvalLabels[approval]), decidedBy(item, view)].filter(Boolean).join(" · ");
 }
 
 /** The messages to the supplier so far. It opens by itself only when somebody has to find out how one ended. */

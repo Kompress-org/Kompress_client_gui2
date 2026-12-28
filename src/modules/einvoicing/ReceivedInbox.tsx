@@ -29,7 +29,7 @@ import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
 import { ownRecord } from "./received/OwnRecord";
 import { documentName, ReceivedLine } from "./received/ReceivedLine";
-import { storedName } from "./received/saving";
+import { savingProblem, storedName } from "./received/saving";
 import { offersAnswers, rowKey, takenOf } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
@@ -94,12 +94,14 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const filtered = hasFilter(channel, filter);
   useEffect(() => setSelected(new Set()), [view, channel, filter]);
 
+  // The rows get their final height only with what the connections know about them.
+  const settled = reviewIds.every(id => !isUnread(id));
   useLayoutEffect(() => {
     const { place } = useInbox.getState();
     if (!list.loaded || !active || !place) return;
     viewport()?.scrollTo({ top: place.top });
-    useInbox.setState({ place: undefined });
-  }, [list.loaded, active]);
+    if (settled) useInbox.setState({ place: undefined });
+  }, [list.loaded, active, settled]);
 
   function leave(route: string) {
     useInbox.setState({ place: { rows: entries.length, top: viewport()?.scrollTop ?? 0 } });
@@ -126,7 +128,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     list.setError("");
     try {
       await saveOriginal(StoredFile.Inbox, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, StoredFile.Inbox));
-    } catch (cause) { list.setError(translateRefusal(cause)); }
+    } catch (cause) { list.setError(savingProblem(cause)); }
   }
   async function startApproving() {
     setBusy(true);
@@ -148,13 +150,11 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const allSelected = chosen.length === entries.length;
   const total = view === undefined ? undefined : viewCount(view, counts);
   const live = opened && (entries.find(item => rowKey(item) === rowKey(opened.item)) ?? opened.item);
-  return <section ref={root} className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-center gap-3">
-      <h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
-      {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
-      <RefreshButton className="ml-auto" loading={list.receiving} onRefresh={() => { setAnswered(""); return list.refresh(canImport); }} />
-    </div>
-    <FilterBar channels={channels} filter={channel} onFilter={onFilter} />
+  return <section ref={root} aria-label={tr("einvoicing-received")} className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere]">
+    {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
+    <FilterBar channels={channels} filter={channel} onFilter={onFilter}>
+      <RefreshButton loading={list.receiving} onRefresh={() => { setAnswered(""); return list.refresh(canImport); }} />
+    </FilterBar>
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman}>{tr("received-only-new-missing")}</ProblemNotice>}
     {[list.message, answered].filter(Boolean).map((message, index) => <FeedbackAlert key={index} tone="success">{message}</FeedbackAlert>)}
     {[list.listError, list.error, files.error].filter(Boolean).map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}
@@ -174,14 +174,17 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
               {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
             </div>}
           </Placeholder> : <div className="@container min-w-0 rounded-lg border">
-            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(12rem)_max-content_fit-content(14rem)_auto]">
+            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(13.5rem)_max-content_max-content_auto]">
               <li className="col-span-full grid min-h-12 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-t-lg bg-muted px-3 py-2 @4xl:grid-cols-subgrid">
                 <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
                   onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
                 {chosen.length > 0 ? <div className="@4xl:col-start-2 @4xl:col-end-[-1]">
                   <BulkBar count={chosen.length} mayAnswer={canImport && chosen.some(item => offersAnswers(item, channelOf(item)))} busy={working} approve={startApproving} clear={() => setSelected(new Set())}
                     save={async () => { const results = await files.save(chosen); if (results) keepSelected(results, ({ errors }) => errors.length > 0); }} />
-                </div> : columns.map((column, index) => <span key={column} className={cn("font-medium", index > 0 && "hidden @4xl:block", index === 2 && "text-right")}>{tr(column)}</span>)}
+                </div> : <>
+                  <span aria-hidden className="text-muted-foreground @4xl:hidden">{tr("received-select-all")}</span>
+                  {columns.map((column, index) => <span key={column} className={cn("hidden font-medium @4xl:block", index === 2 && "text-right", index === 3 && "pl-3")}>{tr(column)}</span>)}
+                </>}
               </li>
               {entries.map(item => {
                 const key = rowKey(item);
@@ -192,7 +195,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
                   actions={{
                     open: leave, importAgain: () => importAgain(item), saveXml: () => saveXml(item),
                     decide: act => { setAnswered(""); setOpened({ item, act }); },
-                  }} details={source && <Button variant="link" size="sm" onClick={() => openInboxRecord(source)}>{tr("gui-open-record")} #{source}</Button>} />;
+                  }} details={source && <Button variant="link" size="sm" className="px-0" onClick={() => openInboxRecord(source)}>{tr("received-open-record")}</Button>} />;
               })}
             </ul>
           </div>}

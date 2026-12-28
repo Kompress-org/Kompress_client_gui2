@@ -12,8 +12,10 @@ import { kindLabels } from "../state";
 import type { Obstacle } from "./readiness";
 
 /** One sentence about what is missing and one way to solve it. Who may not solve it is told whom to ask. */
-export function NotReady({ obstacle, item, year, mayImport, busy, importAgain, openYear, back }: {
+export function NotReady({ obstacle, item, year, mayImport, busy, failed, importAgain, openYear, back }: {
   obstacle: Obstacle; item: ReceivedDocument | null; year: string; mayImport: boolean; busy: boolean;
+  /** Why the last try to solve it did not help. */
+  failed: string;
   importAgain: () => void; openYear: (year: string) => void; back: () => void;
 }) {
   const navigate = useNavigate();
@@ -54,7 +56,8 @@ export function NotReady({ obstacle, item, year, mayImport, busy, importAgain, o
   const { text, action } = solution();
   return <FeedbackAlert tone={obstacle.kind === "taken" ? "info" : "warning"} descriptionClassName="grid justify-items-start gap-2">
     <p className="font-medium">{text}</p>
-    {item?.import_error && !item.record_id && <p>{translateError(item.import_error)}</p>}
+    {failed ? <p>{tr("received-import-failed-again", { reason: failed })}</p>
+      : item?.import_error && !item.record_id && <p>{translateError(item.import_error)}</p>}
     {action}
   </FeedbackAlert>;
 }

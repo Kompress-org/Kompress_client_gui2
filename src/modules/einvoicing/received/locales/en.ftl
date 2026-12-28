@@ -27,6 +27,7 @@ received-overdue = Overdue { $date }
 received-kind-credit = Credit note
 received-kind-self = Self-billing
 received-belongs = belongs to { $year }
+received-sender = Sender with Peppol ID { $id }
 
 received-state-problem = Problem
 received-state-rejected = Rejected
@@ -48,6 +49,7 @@ received-label-other = postman’s note
 received-import = Import
 received-finish-import = Finish import
 received-show-import = Show the import
+received-open-record = Open in the received invoices table
 received-approve = Approve
 received-iban = Supplier’s IBAN · { $iban }
 
@@ -76,6 +78,9 @@ received-saved = Files saved: { $files }. Folder: { $folder }
 received-saved-without-pdf = There is no PDF of these invoices, so only the XML was saved:
 received-not-saved = These files were not saved:
 received-not-fetched = The document has not been fetched from the postman yet.
+received-disk-full = The disk is full.
+received-folder-denied = You may not write into this folder.
+received-folder-gone = The folder does not exist any more.
 
 received-approve-title = Approve selected invoices
 received-approve-ready = Will be approved: { $count }

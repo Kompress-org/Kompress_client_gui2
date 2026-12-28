@@ -32,9 +32,9 @@ const warning = (code: 1 | 2) => ({ kind: { ProviderWarning: { code, severity: 1
 test("the header says who wants how much, until when and where", () => {
   const html = header();
   for (const text of ["Northwind", "FA-1", tr("received-read-invoice"), "12.50 EUR", formatTemporal("2027-01-05"), formatTemporal("2027-01-19"),
-    formatLocalDateTime("2027-01-06T11:00:00Z", "date"), "SK31 1200 0000 1987 4263 7541", tr("postman-review-pending")]) assert.ok(html.includes(text), text);
+    formatLocalDateTime("2027-01-06T11:00:00Z", "date"), "SK31 1200 0000 1987 4263 7541", tr("received-state-approve")]) assert.ok(html.includes(text), text);
   const bare = header({ total: null, issue_date: "", due_date: "", ibans: [], provider_approval: 0, supplier_name: "", document_id: "" });
-  assert.ok(bare.includes("0245:1") && bare.includes(tr("postman-no-number")));
+  assert.ok(bare.includes(tr("postman-no-supplier")) && bare.includes(tr("postman-no-number")));
   for (const label of ["received-import-amount", "received-read-issued", "received-read-due", "received-read-account", "received-import-approval"]) {
     assert.ok(!bare.includes(tr(label)), label);
   }
@@ -58,12 +58,13 @@ test("a changed account stands beside the earlier one with what to do about it",
 
 test("the state of approval says who decided once the postman told it", () => {
   const view = { state: 1, decision: { approval: 2, decided_by: "Anna", decided_at: "2027-01-07T10:00:00Z", note: "" } } as unknown as Answers;
-  assert.ok(header({ provider_approval: 2 }, null, view).includes(`${tr("postman-review-approved")} · Anna · ${formatLocalDateTime("2027-01-07T10:00:00Z", "minute")}`));
+  const html = header({ provider_approval: 2 }, null, view);
+  assert.ok(html.includes(tr("received-state-approved")) && html.includes(`Anna · ${formatLocalDateTime("2027-01-07T10:00:00Z", "minute")}`));
 });
 
 const table = (id: number, name: string) => ({ id, name, global: false });
 const written = (props: Partial<ComponentProps<typeof Written>>) => markup(createElement(Written, {
-  year: "rok_2027", records: [], next: undefined, openNext() {}, back() {}, ...props,
+  year: "rok_2027", groups: [], records: [], next: undefined, openNext() {}, back() {}, ...props,
 }));
 
 test("after Allow every written record is counted and linked, then the next invoice is offered", () => {
@@ -71,8 +72,8 @@ test("after Allow every written record is counted and linked, then the next invo
     { table: table(1, "Faktura"), row: 5, created: true }, { table: table(2, "Tovar"), row: 8, created: true }, { table: table(2, "Tovar"), row: 9, created: false },
   ] };
   const html = written({ receipt, next: { channel: "ipostar", id: "6" } });
-  for (const text of [tr("received-import-written", { year: "rok_2027" }), "Faktura", tr("connect-review-written", { created: 1, updated: 0 }),
-    tr("connect-review-written", { created: 1, updated: 1 }), tr("connect-review-updated", { table: "Tovar" })]) assert.ok(html.includes(text), text);
+  for (const text of [tr("received-import-written", { year: "rok_2027" }), "Faktura", `>${tr("received-import-created", { count: 1 })}<`,
+    `${tr("received-import-created", { count: 1 })} · ${tr("received-import-updated", { count: 1 })}`, tr("connect-review-updated", { table: "Tovar" })]) assert.ok(html.includes(text), text);
   assert.ok(html.indexOf(tr("received-import-next")) < html.indexOf(tr("received-import-back")));
   const last = written({ receipt, next: null });
   assert.ok(!last.includes(tr("received-import-next")) && last.includes(tr("received-import-back")));

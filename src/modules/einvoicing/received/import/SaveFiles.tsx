@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { ChevronDown, FileDown } from "lucide-react";
-import { translate as tr, translateRefusal } from "@/i18n";
+import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { CopyKind, CopyState, type ReceivedDocument } from "../../api";
 import { saveOriginal, StoredFile, storedFileLabels } from "../../postman/saveOriginal";
-import { storedName } from "../saving";
+import { savingProblem, storedName } from "../saving";
 
 /** The files the invoice has. One that is at the postman only is asked for there. */
 export function storedFiles({ copies, provider_document_id }: Pick<ReceivedDocument, "copies" | "provider_document_id">): StoredFile[] {
@@ -25,7 +25,7 @@ export function SaveFiles({ profile, item }: { profile: string; item: ReceivedDo
     setError("");
     try {
       await saveOriginal(file, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, file));
-    } catch (cause) { setError(translateRefusal(cause)); }
+    } catch (cause) { setError(savingProblem(cause)); }
     finally { setBusy(false); }
   }
   return <>

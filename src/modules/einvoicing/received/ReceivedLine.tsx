@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Check, ChevronDown, FileCode, FileText } from "lucide-react";
+import { ChevronDown, ExternalLink, Eye } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordHeading } from "@/modules/connect_tables/review/sourceState";
 import { openRecord } from "@/modules/connect_tables/review/RecordButton";
@@ -17,7 +17,7 @@ import { summaryText } from "../answers/model";
 import { Act } from "../answers/offers";
 import { ProviderCapability } from "../postman/model";
 import { ReceivedFiles } from "./ReceivedFiles";
-import { RowLabels, StateBadge } from "./RowState";
+import { RowLabels, StateText } from "./RowState";
 import { storedName } from "./saving";
 import { hasProblem, importRoute, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, yearOf, type Taken } from "./state";
 
@@ -32,12 +32,13 @@ export type RowActions = {
   importAgain: () => void;
 };
 
+/** Of a document that is not here yet only the electronic address of the sender is known. */
 export function documentName(item: ReceivedDocument) {
-  return item.document_id || (item.not_fetched ? tr("postman-provider-id", { id: item.provider_document_id }) : tr("postman-no-number"));
+  return item.document_id || (item.not_fetched && item.sender_participant_id ? tr("received-sender", { id: item.sender_participant_id }) : tr("postman-no-number"));
 }
 
 export function supplierName(item: ReceivedDocument) {
-  return item.supplier_name || (item.not_fetched && item.sender_participant_id) || tr("postman-no-supplier");
+  return item.supplier_name || tr("postman-no-supplier");
 }
 
 /** With `reviewing` it is still being read how far the document is in the person's own tables. */
@@ -59,50 +60,55 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
   // Where the person came to approve, that is the main thing to do.
   const approveFirst = approving && view === InboxView.ToApprove;
   const hasPdf = pdfAccess(item, channel) !== PdfAccess.None;
-  return <li className={cn("col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-3 py-3 @4xl:grid-cols-subgrid @4xl:items-center",
+  const openPage = () => actions.open(importRoute(item, yearOf(taken)));
+  // The narrow row is a card. In the wide one every part has its own column of the list.
+  return <li className={cn("col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-3 py-2.5 @4xl:grid-cols-subgrid @4xl:items-center",
     selected && "bg-muted")}>
     <Checkbox className="mt-0.5 @4xl:mt-0" checked={selected} onCheckedChange={value => select(value === true)}
       aria-label={tr("received-select", { document: `${supplierName(item)} ${documentName(item)}` })} />
-    <div className="grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]">
-      <button type="button" className="grid min-w-0 cursor-pointer justify-items-start gap-1 rounded-sm text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
-        onClick={() => actions.open(importRoute(item, yearOf(taken)))}>
-        <bdi className="font-medium">{supplierName(item)}</bdi>
-        <span className="text-muted-foreground"><bdi>{documentName(item)}</bdi>{kind && ` · ${tr(kind)}`}{otherYear && ` · ${tr("received-belongs", { year: otherYear })}`}</span>
-      </button>
-      <span className="flex min-w-0 flex-wrap gap-1 empty:hidden"><RowLabels profile={profile} item={item} /></span>
+    <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+      <button type="button" className="min-w-0 cursor-pointer justify-self-start rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+        title={supplierName(item)} onClick={openPage}><bdi className="line-clamp-2">{supplierName(item)}</bdi></button>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-muted-foreground"><button type="button" className="cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+          onClick={openPage}><bdi>{documentName(item)}</bdi></button>{kind && ` · ${tr(kind)}`}{otherYear && ` · ${tr("received-belongs", { year: otherYear })}`}</span>
+        <RowLabels profile={profile} item={item} />
+      </div>
     </div>
-    <div className="col-start-2 row-start-2 grid tabular-nums @4xl:col-auto @4xl:row-auto">
-      <time dateTime={item.received_at} className="whitespace-nowrap">{formatLocalDateTime(item.received_at, "date")}</time>
-      {item.due_date && <time dateTime={item.due_date} className={cn("whitespace-nowrap text-xs", overdue ? "font-medium text-destructive-text" : "text-muted-foreground")}>
-        {tr(overdue ? "received-overdue" : "received-due", { date: formatTemporal(item.due_date) })}
-      </time>}
-    </div>
-    <span className="col-start-3 row-start-1 text-right font-medium whitespace-nowrap tabular-nums @4xl:col-auto @4xl:row-auto">
+    <span className="text-right font-medium whitespace-nowrap tabular-nums @4xl:col-start-4 @4xl:row-start-1">
       {item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}
     </span>
-    <div className="col-start-3 row-start-2 grid justify-items-end gap-1 @4xl:col-auto @4xl:row-auto @4xl:justify-items-start">
-      {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateBadge state={state} />}
-      {approving && <div className="flex flex-wrap gap-1">
-        <Button size="xs" variant={approveFirst ? "default" : "outline"} disabled={busy} onClick={() => actions.decide(Act.Approve)}>{tr("received-approve")}</Button>
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => actions.decide(Act.Reject)}>{tr("postman-reject")}</Button>
-      </div>}
-    </div>
-    <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-2 @4xl:contents">
-      <div className="flex">
-        {!item.not_fetched && <>
-          <Button size="icon-sm" variant="ghost" title={tr(hasPdf ? "received-show-pdf" : "received-show-readable")}
-            aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, yearOf(taken), hasPdf))}><FileText /></Button>
-          <Button size="icon-sm" variant="ghost" title={tr("postman-save-xml")} aria-label={tr("postman-save-xml")}
-            onClick={actions.saveXml}><FileCode /></Button>
-        </>}
+    <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @4xl:contents">
+      <div className="flex flex-wrap items-baseline gap-x-3 tabular-nums @4xl:col-start-3 @4xl:row-start-1 @4xl:grid">
+        <time dateTime={item.received_at} className="whitespace-nowrap">{formatLocalDateTime(item.received_at, "date")}</time>
+        {item.due_date && <time dateTime={item.due_date} className={cn("whitespace-nowrap text-xs", overdue ? "font-medium text-destructive-text" : "text-muted-foreground")}>
+          {tr(overdue ? "received-overdue" : "received-due", { date: formatTemporal(item.due_date) })}
+        </time>}
       </div>
-      <div className="flex min-w-0 justify-start">
-        {!unknown && <MainAction item={item} taken={taken} secondary={approveFirst || state.kind === "rejected"} mayImport={mayAnswer} busy={busy} actions={actions} />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
+        {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateText state={state} />}
+        {approving && <div className="flex gap-1">
+          <Button size="xs" variant={approveFirst ? "default" : "outline"} disabled={busy} onClick={() => actions.decide(Act.Approve)}>{tr("received-approve")}</Button>
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => actions.decide(Act.Reject)}>{tr("postman-reject")}</Button>
+        </div>}
       </div>
-      <Button variant="ghost" size="icon-sm" className="ml-auto" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
-        title={tr("postman-invoice-details")} onClick={() => setExpanded(!expanded)}>
-        <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
-      </Button>
+      <div className="ml-auto flex items-center gap-2 @4xl:contents">
+        <div className="flex justify-end @4xl:col-start-6 @4xl:row-start-1">
+          {!item.not_fetched && <>
+            <Button size="sm" variant="ghost" className="px-1.5" title={tr(hasPdf ? "received-show-pdf" : "received-show-readable")}
+              aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, yearOf(taken), hasPdf))}>{hasPdf ? "PDF" : <Eye />}</Button>
+            <Button size="sm" variant="ghost" className="px-1.5" title={tr("postman-save-xml")} aria-label={tr("postman-save-xml")}
+              onClick={actions.saveXml}>XML</Button>
+          </>}
+        </div>
+        <div className="grid min-w-0 @4xl:col-start-7 @4xl:row-start-1 @4xl:min-w-38">
+          {!unknown && <MainAction item={item} taken={taken} secondary={approveFirst || state.kind === "rejected"} mayImport={mayAnswer} busy={busy} actions={actions} />}
+        </div>
+        <Button variant="ghost" size="icon-sm" className="@4xl:col-start-8 @4xl:row-start-1" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
+          title={tr("postman-invoice-details")} onClick={() => setExpanded(!expanded)}>
+          <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
+        </Button>
+      </div>
     </div>
     {reasons.length > 0 && <div className="col-span-2 col-start-2 grid gap-1 text-warning-text [overflow-wrap:anywhere] @4xl:col-end-[-1]">
       {reasons.map((reason, index) => <p key={index}>{reason}</p>)}
@@ -126,9 +132,14 @@ function MainAction({ item, taken, secondary, mayImport, busy, actions }: {
     onClick={() => actions.open(importRoute(item, yearOf(taken)))}>{tr(begun ? "received-finish-import" : "received-import")}</Button>;
   const { profile, groups } = taken!.connection;
   const [record] = state.records;
-  return <Button size="sm" variant="link" className="h-auto min-h-8 max-w-56 px-0 text-left whitespace-normal text-success-text [overflow-wrap:anywhere]"
+  const label = () => {
+    const heading = recordHeading(groups, record.table);
+    // The row already shows the number once.
+    return record.display === item.document_id ? heading : `${heading} ${rowLabel(record.display, record.row)}`;
+  };
+  return <Button size="sm" variant="link" className="h-auto min-h-8 max-w-48 px-0 whitespace-normal [overflow-wrap:anywhere]"
     onClick={() => record ? openRecord(profile, record.table, record.row, actions.open) : actions.open(importRoute(item))}>
-    <Check aria-hidden /><bdi>{record ? `${recordHeading(groups, record.table)} ${rowLabel(record.display, record.row)}` : tr("received-show-import")}</bdi>
+    <bdi>{record ? label() : tr("received-show-import")}</bdi>{record && <ExternalLink aria-hidden />}
   </Button>;
 }
 
