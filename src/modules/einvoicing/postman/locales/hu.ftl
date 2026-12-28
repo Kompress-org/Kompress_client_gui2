@@ -263,6 +263,7 @@ postman-cannot-receive-test = { $name } nem tud elektronikus számlát fogadni. 
 postman-can-receive = A vevő tud elektronikus számlát fogadni
 postman-can-receive-via = A vevő tud elektronikus számlát fogadni. Digitális postása { $name }.
 postman-customer-unknown = Jelenleg nem ismert, fogadhat-e elektronikus számlát { $name }.
+postman-customer-foreign = Az iPoštár nem tudja ellenőrizni a szlovák nyilvántartáson kívüli vevőt. Kérdezze meg, fogad-e elektronikus számlát.
 postman-confirm-send = Elküldi a(z) { $number } bizonylatot?
 postman-confirm-send-help = Amint a digitális postás átveszi, a bizonylat kiállítottnak számít. Ezután már csak újabb bizonylattal javítható.
 postman-confirm-send-test = Ez csak teszt. A vevő nem kap semmit.

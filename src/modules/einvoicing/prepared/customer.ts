@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
-import { translateError } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { accountTarget, ProblemKind, ProviderCapability, type Channel, type PostmanProblem } from "../postman/model";
 
@@ -57,7 +57,12 @@ export async function checkCustomer(channel: Channel, participant: string) {
   entry.request ??= invoke<Participant>("einvoicing_lookup", { account: accountTarget(channel), participantId: participant })
     .then(answer => {
       const { problem } = answer;
-      if (!problem || problem.kind === ProblemKind.NoAnswer) return customerOf(answer);
+      if (!problem || problem.kind === ProblemKind.NoAnswer) {
+        const found = customerOf(answer);
+        // iPoštár knows only the Slovak register. Asking again later would not help.
+        return !problem && found.state === CustomerState.Unknown && !participant.startsWith("0245:")
+          ? { ...found, error: tr("postman-customer-foreign") } : found;
+      }
       stopped.set(channel, { problem, until: problem.until ? Date.parse(problem.until) : Date.now() + 5 * minute });
     }, (cause): Customer => ({ state: CustomerState.Unknown, postman: "", error: ofCustomer(cause) ? translateError(cause) : "" }))
     .then(customer => {

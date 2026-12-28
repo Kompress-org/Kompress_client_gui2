@@ -161,6 +161,14 @@ test("each customer is asked once an hour and again after five minutes without a
   assert.ok(!mayCheckCustomers({ ...channel, account: { ...channel.account, may_lookup_participant: false } }));
 });
 
+test("a customer outside the Slovak register is not called unregistered", async t => {
+  const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
+  t.mock.method(transport, "invoke", async () => ({ registered: null, receives_invoices: null, access_point: null, problem: null }));
+  for (const id of ["0208:0467189018", "0245:3"]) await checkCustomer(channel, id);
+  assert.equal(customer(channel, "0208:0467189018")?.error, translate("postman-customer-foreign"));
+  assert.equal(customer(channel, "0245:3")?.error, "");
+});
+
 test("a finding names the problem and keeps its XML path under Advanced", () => {
   const html = renderToStaticMarkup(createElement(CheckFindings, { check: { provider_findings_omitted: 0, issues: [
     { severity: 1, path: "cac:AccountingCustomerParty/cac:Party/cbc:EndpointID", message: "Northwind has no address" },

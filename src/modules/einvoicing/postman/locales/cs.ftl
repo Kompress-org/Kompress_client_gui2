@@ -265,6 +265,7 @@ postman-cannot-receive-test = { $name } nemůže přijímat elektronické faktur
 postman-can-receive = Odběratel může přijímat elektronické faktury
 postman-can-receive-via = Odběratel může přijímat elektronické faktury. Jeho digitální pošťák je { $name }.
 postman-customer-unknown = Momentálně není známo, zda { $name } může přijímat elektronické faktury.
+postman-customer-foreign = iPoštár neumí ověřit odběratele mimo slovenský registr. Zeptejte se ho, zda přijímá elektronické faktury.
 postman-confirm-send = Odeslat doklad { $number }?
 postman-confirm-send-help = Jakmile doklad přijme digitální pošťák, je vystavený. Potom ho opravíte už jen dalším dokladem.
 postman-confirm-send-test = Jde pouze o zkoušku. Odběrateli se nic neodešle.

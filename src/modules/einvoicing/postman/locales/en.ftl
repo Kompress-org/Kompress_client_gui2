@@ -264,6 +264,7 @@ postman-cannot-receive-test = { $name } cannot receive invoices as eFaktúra. Yo
 postman-can-receive = Can receive eFaktúra
 postman-can-receive-via = Can receive eFaktúra, their digital postman is { $name }.
 postman-customer-unknown = It is not known right now whether { $name } can receive eFaktúra.
+postman-customer-foreign = iPoštár cannot check a customer outside the Slovak register. Ask them whether they receive electronic invoices.
 postman-confirm-send = Send { $number }?
 postman-confirm-send-help = Once the digital postman accepts it, it is issued. After that you can correct it only with another document.
 postman-confirm-send-test = Test only. Nothing goes to the customer.
