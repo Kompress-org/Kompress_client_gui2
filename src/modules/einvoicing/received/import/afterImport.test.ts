@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSource } from "../../../../shared/test/loadSource.ts";
+import type { Answers, Submission } from "../../answers/model";
+import { providerWarning, receipt, similarWarning } from "../testDocument.ts";
+
+const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
+const { approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } = loadSource("modules/einvoicing/received/import/afterImport") as typeof import("./afterImport");
+const { Result } = loadSource("modules/einvoicing/received/import/ApproveToo") as typeof import("./ApproveToo");
+const { storedFiles } = loadSource("modules/einvoicing/received/import/SaveFiles") as typeof import("./SaveFiles");
+const { createExchange } = loadSource("modules/einvoicing/answers/exchange") as typeof import("../../answers/exchange");
+const { View } = loadSource("modules/einvoicing/answers/model") as typeof import("../../answers/model");
+const { translate: tr } = loadSource("i18n") as typeof import("../../../../i18n");
+
+const unchecked = { kind: { UncheckedWarnings: {} } };
+const account = { ibans: ["SK31"] };
+
+test("the tick stands there only for an invoice that waits and a person who may decide", () => {
+  assert.ok(offersTick(receipt(), true) && !offersTick(receipt(), false));
+  for (const other of [receipt({ provider_approval: 0 }), receipt({ provider_approval: 2 }), receipt({ provider_approval: 3 }), receipt({ answer_summary: null })]) assert.ok(!offersTick(other, true));
+});
+
+test("the tick is set only when nobody has any doubt", () => {
+  assert.equal(doubtOf([], null), Doubt.None);
+  for (const warning of [providerWarning(2), providerWarning(3), providerWarning(0), similarWarning, unchecked]) assert.equal(doubtOf([warning], null), Doubt.Some);
+  assert.equal(doubtOf([providerWarning(2), providerWarning(1)], null), Doubt.Account);
+  // Our own invoices know it before the postman does.
+  assert.equal(doubtOf([], account), Doubt.Account);
+  assert.deepEqual([isTicked(Doubt.None, undefined), isTicked(Doubt.Some, undefined), isTicked(Doubt.Account, undefined)], [true, false, false]);
+  assert.deepEqual([isTicked(Doubt.None, false), isTicked(Doubt.Account, true)], [false, true]);
+});
+
+test("a warning that comes up at Allow stops an approval that did not speak about it", () => {
+  const { None, Some, Account } = Doubt;
+  assert.ok(approvesToo(None, undefined, None) && approvesToo(Some, true, Some) && approvesToo(Account, true, Account));
+  assert.ok(!approvesToo(None, false, None) && !approvesToo(Some, undefined, Some));
+  // The account changed while the plain tick stood there, set by the program or by the person.
+  assert.ok(!approvesToo(None, undefined, Account) && !approvesToo(None, true, Account) && !approvesToo(Some, true, Account));
+  // Another warning came up, and only a person who set the tick has read it.
+  assert.ok(!approvesToo(None, undefined, Some) && approvesToo(None, true, Some));
+});
+
+const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
+  allowed: [], can_decide: approval === 1, revision: "r", state: View.Current, history_read: 1, can_resolve: false, problem: null,
+  decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
+});
+const down = { kind: 5, message: "iPoštár did not answer", until: "", since: "" } as const;
+
+/** The approval after an import that is already written. */
+async function approve(reads: (Answers | string)[], writes: (Answers | string)[], note = "", times = 1) {
+  const asked: (string | Submission)[] = [];
+  const take = (replies: (Answers | string)[]) => {
+    const reply = replies.shift();
+    if (reply === undefined) assert.fail("nothing more may be asked or sent");
+    if (typeof reply === "string") throw reply;
+    return reply;
+  };
+  const exchange = createExchange({ profile_name: "global", channel: "One", id: "7" }, () => {}, {
+    read: async () => { asked.push("read"); return take(reads); },
+    send: async (_target, _view, request) => { asked.push(request); return take(writes); },
+    record: async () => assert.fail(),
+  });
+  const problems: string[] = [];
+  for (let i = 0; i < times; i++) problems.push(await approveImported(exchange, note));
+  return { asked, problems };
+}
+const sent = (asked: (string | Submission)[]) => asked.filter(item => typeof item !== "string");
+
+test("after the import the invoice is approved without a word to the supplier", async () => {
+  const { asked, problems } = await approve([answers(1)], [answers(2)], "New account verified: SK31");
+  assert.deepEqual(problems, [""]);
+  assert.deepEqual(asked, ["read", { answer: { status: 6, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "New account verified: SK31" }]);
+});
+
+test("an approval that fails after the import says why and works on the next try", async () => {
+  const offline = answers(1, { state: View.Offline, can_decide: false, problem: down });
+  const { asked, problems } = await approve([offline, answers(1)], [answers(2)], "", 2);
+  assert.deepEqual(problems, [down.message, ""]);
+  assert.equal(sent(asked).length, 1);
+  const refused = await approve([answers(1), answers(1)], [answers(1, { state: View.DecisionNotSaved, problem: down }), answers(2)], "", 2);
+  assert.deepEqual(refused.problems, [down.message, ""]);
+});
+
+test("an approval whose reply was lost is looked up and not sent twice", async () => {
+  const found = await approve([answers(1), answers(2)], ["The connection is gone"]);
+  assert.deepEqual([found.problems, sent(found.asked).length], [[""], 1]);
+  // Nobody can read the state. The next try reads it first and finds the invoice approved.
+  const lost = await approve([answers(1), "Still gone", answers(2)], ["The connection is gone"], "", 2);
+  assert.equal(lost.problems[0], `The connection is gone ${tr("postman-decision-uncertain")}`);
+  assert.deepEqual([lost.problems[1], sent(lost.asked).length], ["", 1]);
+});
+
+test("an invoice decided meanwhile is not decided again", async () => {
+  assert.deepEqual((await approve([answers(2)], [])).problems, [""]);
+  const rejected = await approve([answers(3)], []);
+  assert.deepEqual([rejected.problems, sent(rejected.asked)], [[tr("postman-decision-not-saved")], []]);
+});
+
+test("the page says that the invoice is in the tables but not approved, and offers it again", () => {
+  const show = (ended: Parameters<typeof Result>[0]["ended"], item = receipt()) =>
+    renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(Result, { ended, item, again() {}, open() {} })));
+  const failed = show({ kind: "failed", problem: down.message, verified: false });
+  for (const text of [tr("received-import-unapproved"), down.message, tr("postman-fetch-again")]) assert.ok(failed.includes(text), text);
+  const held = show({ kind: "held" });
+  assert.ok(held.includes(tr("received-import-unapproved")) && held.includes(tr("received-import-new-warning")) && held.includes(`>${tr("received-approve")}</button>`));
+  assert.equal(show({ kind: "held" }, receipt({ provider_approval: 2 })), "");
+  assert.ok(show({ kind: "approved" }).includes("Approved. The supplier was not told."));
+});
+
+test("only files that exist are offered for saving", () => {
+  assert.deepEqual(storedFiles(receipt()), ["pdf", "Inbox", "Evidence", "Envelope"]);
+  assert.deepEqual(storedFiles(receipt({ copies: [{ kind: 1, state: 3 }, { kind: 2, state: 3 }], provider_document_id: "" })), ["Inbox"]);
+});

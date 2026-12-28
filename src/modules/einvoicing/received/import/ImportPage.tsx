@@ -19,10 +19,16 @@ import { cn } from "@/shared/utils/utils";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { Act } from "../../answers/offers";
+import { useAnswers } from "../../answers/useAnswers";
+import { useInvoiceFacts } from "../../answers/useInvoiceFacts";
 import type { ReceivedDocument } from "../../api";
 import { showReceived, useInvoiceScope } from "../../EinvoicingPage";
 import { nextWaiting } from "../inbox";
+import { ownRecord } from "../OwnRecord";
 import { importRoute, isRejected, waitsForApproval } from "../state";
+import { useApproveToo, type Decision } from "./ApproveToo";
+import { InvoiceActions } from "./InvoiceActions";
 import { InvoiceHeader } from "./InvoiceHeader";
 import { InvoiceSide } from "./InvoiceSide";
 import { NotReady } from "./NotReady";
@@ -62,11 +68,11 @@ function ImportScope({ scope, profile, enabled }: Scope) {
     </PageHeaderRow>
     {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
       : !read ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>
-      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} asked={params.get("year") ?? ""} choice={{ name, choose }} back={back} />}
+      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} asked={params.get("year") ?? ""} pdf={params.get("view") === "pdf"} choice={{ name, choose }} back={back} />}
   </PageLayout>;
 }
 
-function InvoiceImport({ profile, target, asked, choice, back }: { profile: string; target: Target; asked: string; choice: Choice; back: () => void }) {
+function InvoiceImport({ profile, target, asked, pdf, choice, back }: { profile: string; target: Target; asked: string; pdf: boolean; choice: Choice; back: () => void }) {
   const mayImport = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
   const selected = useWorkspace(state => state.selectedProfile);
   // The year of this one invoice, until another one is chosen for the whole program.
@@ -75,19 +81,27 @@ function InvoiceImport({ profile, target, asked, choice, back }: { profile: stri
   const openYear = (year: string) => setOwn({ year, selected });
   const { item, error, busy, retry, importAgain } = useReceived(profile, target);
   const { error: reviewError, retry: readReviews, ...setup } = useReviews(year, item?.record_id);
+  const answers = useAnswers(profile, { ...target, answer_summary: item?.answer_summary }, view => {
+    if (view.decision.approval !== item?.provider_approval || JSON.stringify(view.summary) !== JSON.stringify(item.answer_summary)) retry();
+  });
+  const facts = useInvoiceFacts(profile, item);
+  const [act, setAct] = useState<Act>();
   const state = readiness({ item, year: !!year && year !== profile, ...setup });
   // Without the original there is nothing to show beside the reason.
   const original = item && !item.not_fetched;
   return <div className="@container grid min-w-0 grid-cols-1 gap-4">
     {error && <ErrorAlert>{error}<RefreshButton onRefresh={retry} /></ErrorAlert>}
-    {item && <InvoiceHeader profile={profile} item={item} />}
+    {item && <InvoiceHeader profile={profile} item={item} view={answers.view} facts={facts} />}
+    {original && <InvoiceActions {...{ profile, item, answers, facts, act, setAct }} mayAnswer={mayImport}
+      record={state.kind === "ready" ? state.reviews.map(ownRecord).find(Boolean) : undefined} />}
     <div className={cn("grid min-w-0 grid-cols-1 gap-6", original && "@5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
       {original && <div className="min-w-0 @5xl:sticky @5xl:top-0 @5xl:h-[calc(var(--visual-viewport-height,100dvh)-6rem)] @5xl:self-start">
-        <InvoiceSide profile={profile} item={item} />
+        <InvoiceSide profile={profile} item={item} pdf={pdf} />
       </div>}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         {year !== selected && <FeedbackAlert>{tr("received-import-other-year", { year, selected })}</FeedbackAlert>}
-        {state.kind === "ready" ? <IntoTables key={year} year={year} openYear={openYear} item={item!} reviews={state.reviews} choice={choice} back={back} />
+        {state.kind === "ready" ? <IntoTables key={year} year={year} openYear={openYear} item={item!} reviews={state.reviews} choice={choice} back={back}
+          decision={{ mayAnswer: mayImport, answers, facts, open: () => setAct(Act.Approve) }} />
           : state.kind !== "loading" ? <NotReady obstacle={state} item={item ?? null} year={year} mayImport={mayImport} busy={busy}
             importAgain={importAgain} openYear={openYear} back={back} />
           : reviewError ? <ErrorAlert>{reviewError}<RefreshButton onRefresh={readReviews} /></ErrorAlert>
@@ -109,13 +123,16 @@ function useNext({ channel, id }: Target, wanted: boolean) {
 }
 
 /** The review of Connect tables without its own list. The page around it already says which invoice this is. */
-function IntoTables({ year, openYear, item, reviews, choice, back }: { year: string; openYear: (year: string) => void; item: ReceivedDocument; reviews: Review[]; choice: Choice; back: () => void }) {
+function IntoTables({ year, openYear, item, reviews, choice, decision, back }: {
+  year: string; openYear: (year: string) => void; item: ReceivedDocument; reviews: Review[]; choice: Choice; decision: Decision; back: () => void;
+}) {
   const navigate = useNavigate();
   const { connection, state } = chosenReview(reviews, choice.name);
   const [written, setWritten] = useState<{ connection: string; receipt: Receipt }>();
   const receipt = written?.connection === connection.name ? written.receipt : undefined;
   const done = !!receipt || state.kind === "done";
   const next = useNext(item, done);
+  const approval = useApproveToo(item, decision);
 
   return <>
     <div className="grid gap-1">
@@ -128,18 +145,23 @@ function IntoTables({ year, openYear, item, reviews, choice, back }: { year: str
       <SelectTrigger aria-label={tr("received-import-way")} className="min-w-0 max-w-full"><SelectValue /></SelectTrigger>
       <SelectContent>{reviews.map(({ connection: { name } }) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
     </Select>}
-    {done && <Written year={year} receipt={receipt} records={state.kind === "done" ? state.records : []} next={next} back={back}
+    {approval.result}
+    {done && <Written year={year} receipt={receipt} records={state.kind === "done" ? state.records : []} next={approval.running ? undefined : next} back={back}
       openNext={next => navigate(importRoute(next), { replace: true })} />}
     {!receipt && <ReviewDocument key={connection.name} profile={year} connection={connection} source={Number(item.record_id)} openYear={openYear}
       onAllowed={receipt => {
         // The next way that still waits must not take the place of the summary.
         choice.choose(connection.name);
         setWritten({ connection: connection.name, receipt });
+        approval.imported();
       }}
-      notice={!done && waitsForApproval(item) && <FeedbackAlert tone="warning">{tr("received-import-not-approved")}</FeedbackAlert>}
-      confirmAllow={warnings => isRejected({ ...item, warnings: [...item.warnings, ...warnings] }) ? {
-        title: tr("received-import-confirm-rejected"), description: tr("received-import-confirm-rejected-help"),
-        confirmLabel: tr("connect-review-allow"), tone: "warning",
-      } : null} />}
+      notice={!done && waitsForApproval(item) && (approval.tick ?? <FeedbackAlert tone="warning">{tr("received-import-not-approved")}</FeedbackAlert>)}
+      confirmAllow={warnings => {
+        approval.allowing(warnings);
+        return isRejected({ ...item, warnings: [...item.warnings, ...warnings] }) ? {
+          title: tr("received-import-confirm-rejected"), description: tr("received-import-confirm-rejected-help"),
+          confirmLabel: tr("connect-review-allow"), tone: "warning",
+        } : null;
+      }} />}
   </>;
 }

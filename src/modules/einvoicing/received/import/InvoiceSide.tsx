@@ -14,9 +14,9 @@ const View = { Pdf: "pdf", Data: "data" } as const;
 type View = typeof View[keyof typeof View];
 
 /** The invoice as it came. A PDF kept with us is shown first. The page made from the XML always works. */
-export function InvoiceSide({ profile, item }: { profile: string; item: Item }) {
+export function InvoiceSide({ profile, item, pdf }: { profile: string; item: Item; /** The person came for the PDF, also when it is not kept yet. */ pdf?: boolean }) {
   const copy = item.copies.find(({ kind }) => kind === CopyKind.Pdf)?.state;
-  const [view, setView] = useState<View>(copy === CopyState.Saved ? View.Pdf : View.Data);
+  const [view, setView] = useState<View>(copy === CopyState.Saved || (pdf && copy === CopyState.Waiting) ? View.Pdf : View.Data);
   // The PDF stays open behind the other view. One that is not kept yet is asked for only when somebody wants it.
   const [opened, setOpened] = useState(view === View.Pdf);
   const readable = <Readable profile={profile} item={item} />;

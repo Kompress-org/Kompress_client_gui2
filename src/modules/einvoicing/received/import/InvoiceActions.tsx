@@ -1,0 +1,46 @@
+import { useState, type ReactNode } from "react";
+import { translate as tr } from "@/i18n";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import type { ReceivedDocument } from "../../api";
+import { AnswerDialog } from "../../answers/AnswerDialogs";
+import { AnswersSection } from "../../answers/AnswerHistory";
+import { sideOf, type Finding } from "../../answers/model";
+import { Act, approvalOf, offers } from "../../answers/offers";
+import { outcomeText } from "../../answers/outcome";
+import type { AnswersOf } from "../../answers/useAnswers";
+import type { InvoiceFacts } from "../../answers/useInvoiceFacts";
+import { ProviderApproval } from "../../postman/model";
+import { SaveFiles } from "./SaveFiles";
+
+/** What can be done with the invoice besides the import: the decision, a message to the supplier and its files. */
+export function InvoiceActions({ profile, item, mayAnswer, answers, facts, record, act, setAct }: {
+  profile: string; item: ReceivedDocument; mayAnswer: boolean; answers: AnswersOf; facts: InvoiceFacts; record?: ReactNode;
+  /** The open dialog. The import can open the approval too. */
+  act: Act | undefined; setAct: (act?: Act) => void;
+}) {
+  const [said, setSaid] = useState("");
+  const side = sideOf(item);
+  const approval = approvalOf(item, answers.view);
+  const labels: Record<Act, string> = {
+    [Act.Approve]: tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
+    [Act.Ask]: tr("answer-ask", { side }), [Act.Tell]: tr("answer-tell", { side }),
+    [Act.Reject]: tr(approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject"),
+  };
+  async function find(finding: Finding) {
+    setSaid("");
+    const outcome = await answers.record(finding);
+    if (outcome) setSaid(outcomeText(outcome, side));
+  }
+  return <section className="grid min-w-0 gap-3">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {offers(item, mayAnswer, answers.view).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
+        variant={offer === Act.Approve && approval === ProviderApproval.Pending ? "default" : "outline"}
+        onClick={() => { setSaid(""); setAct(offer); }}>{labels[offer]}</Button>)}
+      <SaveFiles profile={profile} item={item} />
+    </div>
+    {said && <FeedbackAlert tone="success">{said}</FeedbackAlert>}
+    <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={!!facts.details?.asksResponse} record={find} />
+    {act && <AnswerDialog key={act} {...{ act, profile, item, answers, facts, record }} done={text => { setSaid(text); setAct(undefined); }} onClose={() => setAct(undefined)} />}
+  </section>;
+}

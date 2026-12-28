@@ -23,7 +23,7 @@ export function ApproveInvoice(props: AnswerDialogProps) {
     label={tr("received-approve")} request={request} missing={missing} allowed={permits(view, request) && facts.settled && (told || !already)}
     blocked={already && !canTell ? approvalLine(item, view) : undefined}
     copy={handoverText(tr("answer-statement-accepted", { ...titleArgs(item), pays }), "", note.trim())}
-    changed={facts.account && <ChangedAccount item={item} account={facts.account} vatId={facts.details?.vatId} verified={{ checked: verified, set: setVerified }} />}>
+    changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>
     {already && <p>{approvalLine(item, view)}</p>}
     {canTell && <div className="grid gap-1">
       <Tick checked={told} onChange={setTell}>{tr("answer-approve-tell", { side, pays })}</Tick>

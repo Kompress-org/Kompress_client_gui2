@@ -5,6 +5,8 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Connection } from "../../../connect_tables/api";
+import type { AccountChange } from "../../answers/accounts";
+import type { Answers } from "../../answers/model";
 import type { ReceivedDocument } from "../../api";
 
 const require = createRequire(import.meta.url);
@@ -22,13 +24,15 @@ const item = {
   total: { amount: "12.50", currency: "EUR" }, issue_date: "2027-01-05", due_date: "2027-01-19", received_at: "2027-01-06T11:00:00Z",
   ibans: ["SK3112000000198742637541"], provider_approval: 1, warnings: [], record_id: "42",
 } as unknown as ReceivedDocument;
-const header = (change: Partial<ReceivedDocument> = {}) => markup(createElement(InvoiceHeader, { profile: "global", item: { ...item, ...change } }));
+const header = (change: Partial<ReceivedDocument> = {}, account: AccountChange | null = null, view?: Answers) => markup(createElement(InvoiceHeader, {
+  profile: "global", item: { ...item, ...change }, view, facts: { account, details: { vatId: "SK2020123456", contact: [], asksResponse: false } },
+}));
 const warning = (code: 1 | 2) => ({ kind: { ProviderWarning: { code, severity: 1 as const, unknown_code: "", message: "" } } });
 
 test("the header says who wants how much, until when and where", () => {
   const html = header();
   for (const text of ["Northwind", "FA-1", tr("received-read-invoice"), "12.50 EUR", formatTemporal("2027-01-05"), formatTemporal("2027-01-19"),
-    formatLocalDateTime("2027-01-06T11:00:00Z", "date"), "SK3112000000198742637541", tr("postman-review-pending")]) assert.ok(html.includes(text), text);
+    formatLocalDateTime("2027-01-06T11:00:00Z", "date"), "SK31 1200 0000 1987 4263 7541", tr("postman-review-pending")]) assert.ok(html.includes(text), text);
   const bare = header({ total: null, issue_date: "", due_date: "", ibans: [], provider_approval: 0, supplier_name: "", document_id: "" });
   assert.ok(bare.includes("0245:1") && bare.includes(tr("postman-no-number")));
   for (const label of ["received-import-amount", "received-read-issued", "received-read-due", "received-read-account", "received-import-approval"]) {
@@ -36,14 +40,25 @@ test("the header says who wants how much, until when and where", () => {
   }
 });
 
-test("a changed IBAN is marked at the account itself and explained below it", () => {
-  const html = header({ warnings: [warning(2), warning(1)] });
-  assert.match(html, /border-red-600[^>]*><bdi>SK3112000000198742637541/);
-  assert.ok(html.indexOf(tr("postman-iban-changed")) > html.indexOf("SK3112000000198742637541"));
-  assert.ok(html.indexOf(tr("postman-iban-changed")) < html.indexOf(tr("postman-new-supplier")));
-  assert.doesNotMatch(header({ warnings: [warning(2)] }), /border-red-600[^>]*><bdi>SK/);
+test("a changed account stands beside the earlier one with what to do about it", () => {
+  const html = header({ warnings: [warning(2), warning(1)] }, { ibans: item.ibans, before: { ibans: ["SK0212000000009876545671"], number: "FA-0", date: "2026-12-01" } });
+  const places = [tr("answer-iban-changed"), "SK02 1200 0000 0098 7654 5671", tr("answer-iban-source", { number: "FA-0", date: formatTemporal("2026-12-01") }),
+    "SK31 1200 0000 1987 4263 7541", tr("answer-iban-help"), "SK2020123456"].map(text => html.indexOf(text));
+  assert.ok(places.every(place => place > 0) && places.join() === [...places].sort((a, b) => a - b).join(), places.join());
+  // The address can be read and typed where the link does not open.
+  assert.equal(html.split("https://www.financnasprava.sk/").length, 3);
+  assert.ok(html.includes(tr("postman-new-supplier")) && !html.includes(tr("postman-iban-changed")));
+  // Our invoices do not hold the earlier one, so the words of the postman stand there.
+  const unknown = header({ warnings: [{ kind: { ProviderWarning: { code: 1, severity: 1, unknown_code: "", message: "Until now …5671" } } }] }, { ibans: item.ibans });
+  assert.ok(unknown.includes(tr("answer-iban-not-ours")) && unknown.includes("Until now …5671"));
+  assert.ok(!header({ warnings: [warning(2)] }).includes(tr("answer-iban-changed")));
   // A rejection is the state of approval here and a warning above Allow.
   assert.ok(!header({ provider_approval: 3, warnings: [{ kind: { RejectedDocument: {} } }] }).includes(tr("postman-rejected-short")));
+});
+
+test("the state of approval says who decided once the postman told it", () => {
+  const view = { state: 1, decision: { approval: 2, decided_by: "Anna", decided_at: "2027-01-07T10:00:00Z", note: "" } } as unknown as Answers;
+  assert.ok(header({ provider_approval: 2 }, null, view).includes(`${tr("postman-review-approved")} · Anna · ${formatLocalDateTime("2027-01-07T10:00:00Z", "minute")}`));
 });
 
 const table = (id: number, name: string) => ({ id, name, global: false });

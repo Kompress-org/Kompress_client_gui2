@@ -6,7 +6,7 @@ import type { Answers } from "./model";
 export type AnswersOf = ExchangeState & Pick<Exchange, "current" | "read" | "send" | "record">;
 
 /** Reads the answers in the background, so whatever stands around it opens at once from our own data. */
-export function useAnswers(profile: string, { channel, id, answer_summary }: ReceivedDocument, update: (view: Answers) => void): AnswersOf {
+export function useAnswers(profile: string, { channel, id, answer_summary }: Pick<ReceivedDocument, "channel" | "id"> & Partial<ReceivedDocument>, update: (view: Answers) => void): AnswersOf {
   const latest = useRef(update);
   latest.current = update;
   const [exchange] = useState(() => createExchange({ profile_name: profile, channel, id }, view => latest.current(view)));

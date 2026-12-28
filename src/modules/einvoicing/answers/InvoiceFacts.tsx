@@ -34,11 +34,11 @@ function Ibans({ ibans, others }: { ibans: string[]; others?: string[] }) {
 }
 
 /**
- * The earlier and the present account side by side. `verified` adds what to do about it and the tick the approval needs.
- * `vatId` is what the public list is searched by.
+ * The earlier and the present account side by side. `help` says what to do about it, with the VAT ID the public list is searched by.
+ * `verified` is the tick an approval needs.
  */
-export function ChangedAccount({ item, account: { ibans, before }, vatId, verified }: {
-  item: ReceivedDocument; account: AccountChange; vatId?: string; verified?: { checked: boolean; set: (checked: boolean) => void };
+export function ChangedAccount({ item, account: { ibans, before }, help, verified }: {
+  item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void };
 }) {
   const messages = item.warnings.flatMap(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged ? warning.kind.ProviderWarning.message || [] : []);
   return <section className="grid min-w-0 gap-3 rounded-md border-2 border-destructive-text p-3">
@@ -59,17 +59,17 @@ export function ChangedAccount({ item, account: { ibans, before }, vatId, verifi
       </div>
     </div>
     {!before && messages.map((message, index) => <p key={index} className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{message}</bdi></p>)}
-    {verified && <>
+    {help && <>
       <p>{tr("answer-iban-help")}</p>
       <div className="grid min-w-0 gap-1">
         <a className="inline-flex items-center gap-1 justify-self-start font-medium text-primary-text underline" href={accountList} target="_blank" rel="noreferrer">
           {tr("answer-iban-list")}<ExternalLink aria-hidden className="size-4" /></a>
         <span className="text-xs break-all text-muted-foreground select-all">{accountList}</span>
-        {vatId && <span className="flex flex-wrap items-center gap-2">{tr("received-read-vat-id")} <bdi className="font-medium select-all">{vatId}</bdi>
-          <CopyButton text={vatId} label="answer-copy-short" /></span>}
+        {help.vatId && <span className="flex flex-wrap items-center gap-2">{tr("received-read-vat-id")} <bdi className="font-medium select-all">{help.vatId}</bdi>
+          <CopyButton text={help.vatId} label="answer-copy-short" /></span>}
       </div>
-      <Tick checked={verified.checked} onChange={verified.set} className="font-medium">{tr("answer-iban-verified")}</Tick>
     </>}
+    {verified && <Tick checked={verified.checked} onChange={verified.set} className="font-medium">{tr("answer-iban-verified")}</Tick>}
   </section>;
 }
 
