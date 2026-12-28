@@ -131,7 +131,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr(doc?.issue_closure ? "documents-finalize-close" : "documents-finalize");
-  const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
+  const latestIssue = doc?.history.filter((item) => item.finalized).at(-1);
+  const latestTemplate = latestIssue?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
   useEffect(() => {
@@ -292,7 +293,9 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
             </Button>}
-            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
+            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
+              {tr("documents-latest")}
+            </Button>}
             {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}

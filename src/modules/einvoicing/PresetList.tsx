@@ -12,11 +12,10 @@ function installed(preset: Preset, channels: PresetChannel[]) {
   try { required = JSON.parse(preset.blueprint_json)?.profile?.einvoicing?.channels; }
   catch { return false; }
 
-  // Provider settings change after installation. Match the document routing instead.
+  // The name and provider settings belong to the user. Match the document routing instead.
   return Array.isArray(required) && required.length > 0 && required.every(item =>
-    typeof item?.name === "string" && typeof item.mapping === "string" && typeof item.format === "string"
-    && channels.some(channel => channel.name.toLowerCase() === item.name.toLowerCase()
-      && channel.mapping.toLowerCase() === item.mapping.toLowerCase()
+    typeof item?.mapping === "string" && typeof item.format === "string"
+    && channels.some(channel => channel.mapping.toLowerCase() === item.mapping.toLowerCase()
       && channel.format.toLowerCase() === item.format.toLowerCase()));
 }
 

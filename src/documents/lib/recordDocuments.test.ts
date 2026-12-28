@@ -187,6 +187,35 @@ test("editors refresh only the working head while pinned and read-only views nev
   assert.equal(documentActions(refreshed.history, 5, false).issue, true);
 });
 
+test("an editor opens the closing draft even when the previous copy looks identical", async () => {
+  const issued: DocumentSnapshot = {
+    document_id: "9", state: DocumentState.Finalized, version_number: 1, document_version: 1,
+    draft_version: 0, template_version_id: "7", archive_entry_id: "31", data_json: '{"number":"1508"}',
+    history: [{ document_version: 1, first_revision: 1, last_revision: 1, finalized: true }],
+    source_records: [], created_at: "", updated_at: "",
+  };
+  const closing: DocumentSnapshot = {
+    ...issued, state: DocumentState.Draft, version_number: 2, document_version: 2, draft_version: 1,
+    archive_entry_id: null, issue_closure: {
+      state_column: "State", when_state: "f", posting_table: "decisions",
+      link_column: "Order", posting_column: "Value", final_state: "fs",
+    },
+    history: [...issued.history, { document_version: 2, first_revision: 2, last_revision: 2, finalized: false }],
+  };
+  const read = async (version?: number) => version === 2 ? closing : issued;
+  const opened = await openDocumentView(undefined, read, () => true, async () => closing);
+  assert.equal(opened, closing);
+  const actions = documentActions(closing.history, closing.version_number, false);
+  assert.ok(actions.issue && actions.openIssued && !actions.output);
+  assert.equal(await openDocumentView(1, read, () => true, async () => closing), issued);
+  assert.equal(await openDocumentView(undefined, read, () => false, async () => closing), issued);
+  const pending = openedListEntry(issued, closing);
+  assert.equal(pending.archive_entry_id, issued.archive_entry_id);
+  const concurrent = await openDocumentView(undefined, async (version) => version === 2 ? closing : pending,
+    () => true, async () => { throw JSON.stringify({ kind: "grpc", code: 10 }); });
+  assert.equal(concurrent, closing);
+});
+
 test("opening the first draft refreshes once and a reverted draft returns to the issued document", async () => {
   const draft = { history: [{ document_version: 1, first_revision: 1, last_revision: 3, finalized: false }], version_number: 3 };
   const issued = { history: [{ ...draft.history[0], finalized: true }], version_number: 3 };
