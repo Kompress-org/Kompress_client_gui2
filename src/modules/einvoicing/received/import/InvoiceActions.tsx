@@ -24,7 +24,6 @@ export function InvoiceActions({ profile, item, imported, mayAnswer, answers, fa
   const approval = approvalOf(item, answers.view);
   const labels: Record<Act, string> = {
     [Act.Approve]: tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
-    [Act.Ask]: tr("answer-ask", { side }), [Act.Tell]: tr("answer-tell", { side }),
     [Act.Reject]: tr(approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject"),
   };
   async function find(finding: Finding) {

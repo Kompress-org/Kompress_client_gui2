@@ -136,17 +136,6 @@ test("without a PDF the readable invoice is offered in its place", () => {
   assert.ok(render(receipt(), { channel: undefined }).includes("Show the PDF"));
 });
 
-test("a question that went out leaves the row waiting for the supplier", () => {
-  const latest = { answer: { status: 3, reason_code: 14, reason: "Why?" }, created_at: "2026-12-26T10:00:00Z", delivery: 1, saved_decision: null, resolution: null,
-    retry_after_seconds: null, from_postman: false } as const;
-  const asked = receipt({ answer_summary: { environment: 2, latest, answer_by: "" } });
-  const html = render(asked);
-  assert.ok(html.includes(">To approve</span>") && html.includes(">waiting for the supplier</span>"));
-  assert.match(html, button("Approve"));
-  assert.ok(render({ ...asked, kind: 3 }).includes(">waiting for the customer</span>"));
-  assert.doesNotMatch(render({ ...asked, provider_approval: 2 }) + render(receipt()), /waiting for the/);
-});
-
 test("the supplier and the number open the page of the invoice", () => {
   assert.match(render(receipt()), /<button type="button"[^>]*><bdi[^>]*>Northwind<\/bdi><\/button>.*<button type="button"[^>]*><bdi>INV-4<\/bdi><\/button>/);
 });

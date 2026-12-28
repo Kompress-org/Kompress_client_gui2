@@ -32,12 +32,12 @@ export const titleArgs = (item: ReceivedDocument) =>
   ({ number: item.document_id || tr("postman-no-number"), kind: item.kind === ReceivedKind.CreditNote ? "credit" : "invoice" });
 
 /** Sends what the person confirmed and keeps how it ended until the next try. */
-function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "answers" | "done">, after?: string) {
+function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "answers" | "done">) {
   const [outcome, setOutcome] = useState<Outcome>();
   async function run(work: Promise<Outcome | undefined>) {
     setOutcome(undefined);
     const result = await work;
-    if (result && isFinished(result)) done([outcomeText(result, sideOf(item)), after].filter(Boolean).join(" "));
+    if (result && isFinished(result)) done(outcomeText(result, sideOf(item)));
     else setOutcome(result);
   }
   return { outcome, setOutcome, run, busy: answers.work === Work.Sending };
@@ -47,8 +47,8 @@ function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "a
  * One task about one invoice. It opens at once from our own data. Only the last button waits for the state at the postman, and what was
  * typed stays here whatever happens to it.
  */
-export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, after, blocked, changed, copy, children, ...props }: AnswerDialogProps & {
-  title: string; help?: string;
+export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, blocked, changed, copy, children, ...props }: AnswerDialogProps & {
+  title: string; help: string;
   /** What the last button says. */
   label: string;
   request: Submission;
@@ -58,8 +58,6 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   waiting?: boolean;
   /** Nothing would change, because somebody decided the same meanwhile. */
   pointless?: boolean;
-  /** One more sentence once it went out. */
-  after?: string;
   /** Nothing can be confirmed here and why. */
   blocked?: string;
   /** The changed account with its tick. */
@@ -70,7 +68,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
 }) {
   const { profile, item, imported, answers, facts, done, onClose } = props;
   const { view, work, error, current, read, send, record } = answers;
-  const { outcome, setOutcome, run, busy } = useConfirm(props, after);
+  const { outcome, setOutcome, run, busy } = useConfirm(props);
   const side = sideOf(item);
   const checking = isChecking(answers) || !!waiting;
   const contact = outcome && needsContact(outcome);
@@ -92,7 +90,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
     if (!uncertain || !now || stoppedBefore(now)) return;
     // The decision went through after all.
     const { status } = request.answer;
-    if (matchesDecision(now.decision.approval, status)) done([outcomeText({ end: End.Untold, decision: now.decision.approval }, side), after].filter(Boolean).join(" "));
+    if (matchesDecision(now.decision.approval, status)) done(outcomeText({ end: End.Untold, decision: now.decision.approval }, side));
   }
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
     <DialogContent className={cn("min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl", facts.account && "sm:max-w-3xl")} showCloseButton={!busy}
@@ -101,7 +99,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
       onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}>
       <DialogHeader>
         <DialogTitle className="leading-snug"><bdi>{title}</bdi></DialogTitle>
-        <DialogDescription className={help ? undefined : "sr-only"}>{help ?? title}</DialogDescription>
+        <DialogDescription>{help}</DialogDescription>
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", { side })}</FeedbackAlert>}
       <InvoiceFacts profile={profile} item={item} imported={imported} account={facts.account}>

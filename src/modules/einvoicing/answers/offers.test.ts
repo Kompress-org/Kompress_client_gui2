@@ -6,7 +6,7 @@ import { providerWarning, receipt } from "../received/testDocument.ts";
 import type { Answers, Entry } from "./model";
 
 const { Delivery, Reason, Status, View } = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { Act, cameThroughPeppol, maySend, offers, permits, waitsForSupplier } = loadSource("modules/einvoicing/answers/offers") as typeof import("./offers");
+const { Act, cameThroughPeppol, maySend, offers, permits } = loadSource("modules/einvoicing/answers/offers") as typeof import("./offers");
 const { accountChange } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
 const { ibanInFours } = loadSource("modules/einvoicing/answers/InvoiceFacts") as typeof import("./InvoiceFacts");
 const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
@@ -15,7 +15,7 @@ const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"] = 
   answer: { status, reason_code: null, reason: "" }, created_at: "2026-12-01T10:00:00Z", delivery, saved_decision: null, resolution: null,
   retry_after_seconds: null, from_postman: false, ...changes,
 });
-const { Approve, Ask, Reject, Tell } = Act;
+const { Approve, Reject } = Act;
 const document = (approval: 0 | 1 | 2 | 3, latest: Entry | null = null, changes: Partial<ReceivedDocument> = {}) =>
   receipt({ provider_approval: approval, answer_summary: { environment: 2, latest, answer_by: "" }, ...changes });
 const view = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
@@ -24,10 +24,10 @@ const view = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answers 
 });
 
 test("a document offers the buttons of its state in their order", () => {
-  assert.deepEqual(offers(document(1), true), [Approve, Ask, Reject, Tell]);
-  assert.deepEqual(offers(document(2), true), [Ask, Tell, Reject]);
+  assert.deepEqual(offers(document(1), true), [Approve, Reject]);
+  assert.deepEqual(offers(document(2), true), [Reject]);
   assert.deepEqual(offers(document(3), true), [Approve]);
-  assert.deepEqual(offers(document(0), true), [Ask, Reject, Tell]);
+  assert.deepEqual(offers(document(0), true), [Reject]);
 });
 
 test("without the right or without a postman that takes answers there is no button", () => {
@@ -36,13 +36,12 @@ test("without the right or without a postman that takes answers there is no butt
 });
 
 test("what the supplier can not be told any more is not offered", () => {
-  assert.deepEqual(offers(document(2, entry(Status.Accepted)), true), [Tell, Reject]);
   // Everything was said, only the decision can change.
   assert.deepEqual(offers(document(2, entry(Status.Paid)), true), [Reject]);
   assert.deepEqual(offers(document(0, entry(Status.Rejected)), true), []);
-  assert.deepEqual(offers(document(1, entry(Status.Disputed)), true), [Approve, Ask, Reject, Tell]);
+  assert.deepEqual(offers(document(1, entry(Status.Disputed)), true), [Approve, Reject]);
   // One that never left does not count.
-  assert.deepEqual(offers(document(1, entry(Status.Rejected, Delivery.Failed)), true), [Approve, Ask, Reject, Tell]);
+  assert.deepEqual(offers(document(1, entry(Status.Rejected, Delivery.Failed)), true), [Approve, Reject]);
 });
 
 test("a message whose end is not known holds every button until somebody finds out", () => {
@@ -60,8 +59,8 @@ test("a document that did not come through Peppol can be decided but nobody is t
 });
 
 test("the state read at the postman counts more than our summary, unless it could not be read", () => {
-  assert.deepEqual(offers(document(1), true, view(2, { allowed: [Status.Paid] })), [Tell, Reject]);
-  assert.deepEqual(offers(document(1), true, view(1, { state: View.Offline, allowed: [], can_decide: false })), [Approve, Ask, Reject, Tell]);
+  assert.deepEqual(offers(document(1), true, view(2, { allowed: [Status.Paid] })), [Reject]);
+  assert.deepEqual(offers(document(1), true, view(1, { state: View.Offline, allowed: [], can_decide: false })), [Approve, Reject]);
   const quiet = { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "" };
   assert.ok(permits(view(1), quiet) && !permits(undefined, quiet) && !permits(view(1, { state: View.Offline }), quiet) && !permits(view(1, { can_decide: false }), quiet));
   assert.ok(!permits(view(1, { allowed: [] }), { ...quiet, notifySupplier: true }));
@@ -71,13 +70,6 @@ test("a part of a payment may follow another one", () => {
   const part = entry(Status.Paid, Delivery.Sent, { answer: { status: Status.Paid, reason_code: Reason.PartialPayment, reason: "Half" } });
   assert.ok(maySend(document(2, part), undefined, Status.Paid) && !maySend(document(2, part), undefined, Status.Accepted));
   assert.ok(!maySend(document(2, entry(Status.Paid)), undefined, Status.Paid));
-});
-
-test("after a question the row waits for the supplier until somebody decides", () => {
-  assert.ok(waitsForSupplier(document(1, entry(Status.Disputed))));
-  assert.ok(waitsForSupplier(document(1, entry(Status.Disputed, Delivery.Queued))) && waitsForSupplier(document(0, entry(Status.Disputed, Delivery.Sandbox))));
-  for (const other of [document(1), document(2, entry(Status.Disputed)), document(3, entry(Status.Disputed)), document(1, entry(Status.Disputed, Delivery.Failed)),
-    document(1, entry(Status.Received)), receipt({ answer_summary: null })]) assert.ok(!waitsForSupplier(other));
 });
 
 const OLD = "SK02 1200 0000 0098 7654 5671";

@@ -123,7 +123,7 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
   return parts.join(" · ");
 }
 
-/** What a rejection, a question or a condition is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
+/** What a rejection is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
 export const DoubtfulIban = "iban";
 export type Subject = Exclude<Reason, typeof Reason.NoIssue | typeof Reason.PartialPayment> | typeof DoubtfulIban;
 export const subjects: Subject[] = [
@@ -152,38 +152,6 @@ export function finishedMessage(subject: Subject | null, text: string, wanted: W
     .map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
 }
 
-/** The messages without a button of their own. */
-export const Telling = { Received: "received", InProcess: "process", Accepted: "accepted", Conditional: "conditional", Paid: "paid", PartlyPaid: "partly" } as const;
-export type Telling = typeof Telling[keyof typeof Telling];
-export const tellingStatus: Record<Telling, Status> = {
-  [Telling.Received]: Status.Received, [Telling.InProcess]: Status.InProcess, [Telling.Accepted]: Status.Accepted,
-  [Telling.Conditional]: Status.Conditional, [Telling.Paid]: Status.Paid, [Telling.PartlyPaid]: Status.Paid,
-};
-
-/** Accepting needs the approval first and paying can not come before it. On a self-billed document the customer pays us. */
-export function tellings(may: (status: Status) => boolean, approval: ProviderApproval, kind: ReceivedKind): Telling[] {
-  const approved = approval === ProviderApproval.Approved || approval === ProviderApproval.Unspecified;
-  return Object.values(Telling).filter(telling => may(tellingStatus[telling]) && (
-    telling === Telling.Accepted ? approved
-      : telling === Telling.Paid ? approved && kind !== ReceivedKind.SelfBilling
-      : telling === Telling.PartlyPaid ? approved && kind !== ReceivedKind.SelfBilling && kind !== ReceivedKind.CreditNote
-      : true));
-}
-export function defaultTelling(choices: Telling[], approval: ProviderApproval): Telling | undefined {
-  return approval === ProviderApproval.Approved && choices.includes(Telling.Accepted) ? Telling.Accepted : choices[0];
-}
-
-export function needsReason(status: Status) {
-  return status === Status.Disputed || status === Status.Rejected || status === Status.Conditional;
-}
-/** The checking rules T111 of Peppol, and a text with Other, which Peppol only recommends. */
-export function ready({ status, reason_code, reason }: Answer) {
-  const text = !!reason.trim();
-  if (reason_code === Reason.PartialPayment) return status === Status.Paid && text;
-  if (reason_code === Reason.Other && !text) return false;
-  return !needsReason(status) || (reason_code !== null && reason_code !== Reason.NoIssue);
-}
-
 export function combined(approval: ProviderApproval, status: Status) {
   return approval !== ProviderApproval.Unspecified && (status === Status.Accepted || status === Status.Rejected);
 }
@@ -197,8 +165,7 @@ export function submission(approval: ProviderApproval, status: Status, notify: b
   const privateNote = decision && (!notifySupplier || status === Status.Accepted);
   // A note entered before ticking “tell the supplier” is never copied into a rejection message.
   const reason = privateNote ? "" : text.trim();
-  // “No problem” only carries the text of an answer that needs no reason.
-  const reason_code = privateNote ? null : code ?? (!reason ? null : needsReason(status) ? Reason.Other : Reason.NoIssue);
+  const reason_code = privateNote ? null : code;
   return { answer: { status, reason_code, reason }, notifySupplier, approvalNote: privateNote ? note.trim() : "" };
 }
 

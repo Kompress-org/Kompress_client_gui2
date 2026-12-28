@@ -85,70 +85,8 @@ answer-reject-accepted = { $side ->
     }
 answer-record-stays = Váš záznam v tabuľkách zostane.
 
-answer-ask = { $side ->
-    [customer] Opýtať sa odberateľa
-   *[supplier] Opýtať sa dodávateľa
-    }
-answer-ask-title = { $kind ->
-    [credit] Opýtať sa na dobropis { $number }
-   *[invoice] Opýtať sa na faktúru { $number }
-    }
-answer-ask-help = { $side ->
-    [customer] Faktúra počká, kým ju odberateľ vysvetlí. Odpovedať tu nemôže, preto napíšte, ako vás zastihne.
-   *[supplier] Faktúra počká, kým ju dodávateľ vysvetlí. Odpovedať tu nemôže, preto napíšte, ako vás zastihne.
-    }
-answer-ask-about = Čoho sa to týka
-answer-question = Vaša otázka
-answer-ask-send = Odoslať otázku
-answer-ask-iban = { $side ->
-    [customer] Odpoveď na túto otázku účet neoverí. Zavolajte odberateľovi.
-   *[supplier] Odpoveď na túto otázku účet neoverí. Zavolajte dodávateľovi.
-    }
-answer-waiting = { $side ->
-    [customer] čaká na odberateľa
-   *[supplier] čaká na dodávateľa
-    }
-
-answer-tell-title = { $kind ->
-    [credit] Správa k dobropisu { $number }
-   *[invoice] Správa k faktúre { $number }
-    }
-answer-tell-received = { $kind ->
-    [credit] Prijali sme ho
-   *[invoice] Prijali sme ju
-    }
-answer-tell-process = { $kind ->
-    [credit] Spracúvame ho, odpoveď pošleme neskôr
-   *[invoice] Spracúvame ju, odpoveď pošleme neskôr
-    }
-answer-tell-accepted = { $pays ->
-    [no] { $kind ->
-        [credit] Schvaľujeme ho
-       *[invoice] Schvaľujeme ju
-    }
-   *[yes] Schvaľujeme ju a uhradíme v lehote splatnosti
-    }
-answer-tell-conditional = { $kind ->
-    [credit] Prijímame ho s podmienkou
-   *[invoice] Prijímame ju s podmienkou
-    }
-answer-tell-paid = Zadali sme úhradu
-answer-tell-settled = Tento dobropis je vybavený
-answer-tell-partly = Zadali sme časť úhrady
-answer-tell-bank = Kompress neuhrádza. Vyberte to, až keď zadáte úhradu v banke.
-answer-tell-send = Odoslať
-answer-tell-nothing = { $side ->
-    [customer] K tejto faktúre už odberateľovi nemožno nič oznámiť.
-   *[supplier] K tejto faktúre už dodávateľovi nemožno nič oznámiť.
-    }
-answer-condition-known = { $side ->
-    [customer] Odberateľ pozná vašu podmienku. Faktúra ešte čaká na vaše schválenie.
-   *[supplier] Dodávateľ pozná vašu podmienku. Faktúra ešte čaká na vaše schválenie.
-    }
-
 answer-missing-reason = Najprv vyberte dôvod.
 answer-missing-message = Najprv napíšte správu.
-answer-missing-question = Najprv napíšte otázku.
 answer-missing-verified = Najprv overte nový účet.
 
 answer-decision-approved = Schválená.
@@ -197,14 +135,6 @@ answer-statement-accepted = { $pays ->
 answer-statement-rejected = { $kind ->
     [credit] Odmietame dobropis { $number }.
    *[invoice] Odmietame faktúru { $number }.
-    }
-answer-statement-asked = { $kind ->
-    [credit] Máme otázku k dobropisu { $number }.
-   *[invoice] Máme otázku k faktúre { $number }.
-    }
-answer-statement-other = { $kind ->
-    [credit] Dobropis { $number }: { $text }.
-   *[invoice] Faktúra { $number }: { $text }.
     }
 
 answer-change-approved = Zmeniť na schválenú

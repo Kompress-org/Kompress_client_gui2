@@ -85,70 +85,8 @@ answer-reject-accepted = { $side ->
     }
 answer-record-stays = Your record stays in your tables.
 
-answer-ask = { $side ->
-    [customer] Ask the customer
-   *[supplier] Ask the supplier
-    }
-answer-ask-title = { $kind ->
-    [credit] Ask about credit note { $number }
-   *[invoice] Ask about invoice { $number }
-    }
-answer-ask-help = { $side ->
-    [customer] The invoice waits until the customer explains it. They cannot reply here, so write how to reach you.
-   *[supplier] The invoice waits until the supplier explains it. They cannot reply here, so write how to reach you.
-    }
-answer-ask-about = What it is about
-answer-question = Your question
-answer-ask-send = Send the question
-answer-ask-iban = { $side ->
-    [customer] An answer to this does not verify the account. Call the customer.
-   *[supplier] An answer to this does not verify the account. Call the supplier.
-    }
-answer-waiting = { $side ->
-    [customer] waiting for the customer
-   *[supplier] waiting for the supplier
-    }
-
-answer-tell-title = { $kind ->
-    [credit] Message about credit note { $number }
-   *[invoice] Message about invoice { $number }
-    }
-answer-tell-received = { $kind ->
-    [credit] We have received it
-   *[invoice] We have received it
-    }
-answer-tell-process = { $kind ->
-    [credit] We are working on it, the answer will follow
-   *[invoice] We are working on it, the answer will follow
-    }
-answer-tell-accepted = { $pays ->
-    [no] { $kind ->
-        [credit] We approve it
-       *[invoice] We approve it
-    }
-   *[yes] We approve it and will pay it when due
-    }
-answer-tell-conditional = { $kind ->
-    [credit] We accept it with a condition
-   *[invoice] We accept it with a condition
-    }
-answer-tell-paid = We have ordered the payment
-answer-tell-settled = This credit note is settled
-answer-tell-partly = We have ordered a part of the payment
-answer-tell-bank = Kompress does not pay. Choose this only after you have ordered the payment at your bank.
-answer-tell-send = Send
-answer-tell-nothing = { $side ->
-    [customer] There is nothing more to tell the customer about this invoice.
-   *[supplier] There is nothing more to tell the supplier about this invoice.
-    }
-answer-condition-known = { $side ->
-    [customer] The customer knows your condition. The invoice still waits for your approval.
-   *[supplier] The supplier knows your condition. The invoice still waits for your approval.
-    }
-
 answer-missing-reason = Choose a reason first.
 answer-missing-message = Write the message first.
-answer-missing-question = Write the question first.
 answer-missing-verified = Verify the new account first.
 
 answer-decision-approved = Approved.
@@ -197,14 +135,6 @@ answer-statement-accepted = { $pays ->
 answer-statement-rejected = { $kind ->
     [credit] We reject credit note { $number }.
    *[invoice] We reject invoice { $number }.
-    }
-answer-statement-asked = { $kind ->
-    [credit] We have a question about credit note { $number }.
-   *[invoice] We have a question about invoice { $number }.
-    }
-answer-statement-other = { $kind ->
-    [credit] Credit note { $number }: { $text }.
-   *[invoice] Invoice { $number }: { $text }.
     }
 
 answer-change-approved = Change to approved

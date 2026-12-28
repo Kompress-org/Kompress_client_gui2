@@ -2,15 +2,13 @@ import type { ReactNode } from "react";
 import type { ReceivedDocument } from "../api";
 import type { AnswerDialogProps } from "./AnswerFrame";
 import { ApproveInvoice } from "./ApproveInvoice";
-import { AskSupplier } from "./AskSupplier";
 import type { Answers } from "./model";
 import { Act } from "./offers";
 import { RejectInvoice } from "./RejectInvoice";
-import { TellSupplier } from "./TellSupplier";
 import { useAnswers } from "./useAnswers";
 import { useInvoiceFacts } from "./useInvoiceFacts";
 
-const dialogs = { [Act.Approve]: ApproveInvoice, [Act.Reject]: RejectInvoice, [Act.Ask]: AskSupplier, [Act.Tell]: TellSupplier };
+const dialogs = { [Act.Approve]: ApproveInvoice, [Act.Reject]: RejectInvoice };
 
 export function AnswerDialog({ act, ...props }: AnswerDialogProps & { act: Act }) {
   const Dialog = dialogs[act];

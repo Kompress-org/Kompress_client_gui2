@@ -1,11 +1,11 @@
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, Reason, Status, stoppedBefore, tellings, type Answers, type Entry, type Submission } from "./model";
+import { Delivery, Reason, Status, stoppedBefore, type Answers, type Entry, type Submission } from "./model";
 
 /** What a person can do with a received document. Each one has its own dialog. */
-export const Act = { Approve: "approve", Ask: "ask", Reject: "reject", Tell: "tell" } as const;
+export const Act = { Approve: "approve", Reject: "reject" } as const;
 export type Act = typeof Act[keyof typeof Act];
-type Document = Pick<ReceivedDocument, "answer_summary" | "provider_approval" | "sender_participant_id" | "kind">;
+type Document = Pick<ReceivedDocument, "answer_summary" | "provider_approval" | "sender_participant_id">;
 
 const { Received, InProcess, Disputed, Conditional, Rejected, Accepted, Paid } = Status;
 /** Table 3 of the Peppol Invoice Response, as `may_follow` of the server. */
@@ -63,24 +63,11 @@ export function offers(item: Document, mayAnswer: boolean, view?: Answers): Act[
   const approval = approvalOf(item, view);
   const may = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status);
   const decide = approval === ProviderApproval.Unspecified ? may(Rejected) : mayDecide(item, view);
-  const found = {
-    [Act.Approve]: decide,
-    [Act.Ask]: may(Disputed),
-    [Act.Reject]: decide,
-    [Act.Tell]: tellings(may, approval, item.kind).length > 0,
-  };
   const order: Record<ProviderApproval, Act[]> = {
-    [ProviderApproval.Pending]: [Act.Approve, Act.Ask, Act.Reject, Act.Tell],
-    [ProviderApproval.Approved]: [Act.Ask, Act.Tell, Act.Reject],
+    [ProviderApproval.Pending]: [Act.Approve, Act.Reject],
+    [ProviderApproval.Approved]: [Act.Reject],
     [ProviderApproval.Rejected]: [Act.Approve],
-    [ProviderApproval.Unspecified]: [Act.Ask, Act.Reject, Act.Tell],
+    [ProviderApproval.Unspecified]: [Act.Reject],
   };
-  return order[approval].filter(act => found[act]);
-}
-
-/** After a question the invoice waits until the supplier explains it, unless somebody decided meanwhile. */
-export function waitsForSupplier(item: Document) {
-  const latest = item.answer_summary?.latest;
-  return !!latest && latest.answer.status === Disputed && wentOut(latest)
-    && (item.provider_approval === ProviderApproval.Pending || item.provider_approval === ProviderApproval.Unspecified);
+  return decide ? order[approval] : [];
 }

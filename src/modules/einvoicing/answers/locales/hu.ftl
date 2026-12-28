@@ -85,70 +85,8 @@ answer-reject-accepted = { $side ->
     }
 answer-record-stays = A bejegyzése a tábláiban marad.
 
-answer-ask = { $side ->
-    [customer] Kérdés a vevőnek
-   *[supplier] Kérdés a szállítónak
-    }
-answer-ask-title = { $kind ->
-    [credit] Kérdés a(z) { $number } jóváíró számláról
-   *[invoice] Kérdés a(z) { $number } számláról
-    }
-answer-ask-help = { $side ->
-    [customer] A számla addig vár, amíg a vevő meg nem magyarázza. Itt nem tud válaszolni, ezért írja meg, hogyan érheti el Önt.
-   *[supplier] A számla addig vár, amíg a szállító meg nem magyarázza. Itt nem tud válaszolni, ezért írja meg, hogyan érheti el Önt.
-    }
-answer-ask-about = Mire vonatkozik
-answer-question = A kérdése
-answer-ask-send = A kérdés elküldése
-answer-ask-iban = { $side ->
-    [customer] Az erre adott válasz nem igazolja a számlát. Hívja fel a vevőt.
-   *[supplier] Az erre adott válasz nem igazolja a számlát. Hívja fel a szállítót.
-    }
-answer-waiting = { $side ->
-    [customer] a vevőre vár
-   *[supplier] a szállítóra vár
-    }
-
-answer-tell-title = { $kind ->
-    [credit] Üzenet a(z) { $number } jóváíró számláról
-   *[invoice] Üzenet a(z) { $number } számláról
-    }
-answer-tell-received = { $kind ->
-    [credit] Megkaptuk
-   *[invoice] Megkaptuk
-    }
-answer-tell-process = { $kind ->
-    [credit] Dolgozunk rajta, a választ később küldjük
-   *[invoice] Dolgozunk rajta, a választ később küldjük
-    }
-answer-tell-accepted = { $pays ->
-    [no] { $kind ->
-        [credit] Jóváhagyjuk
-       *[invoice] Jóváhagyjuk
-    }
-   *[yes] Jóváhagyjuk és határidőre kifizetjük
-    }
-answer-tell-conditional = { $kind ->
-    [credit] Feltétellel elfogadjuk
-   *[invoice] Feltétellel elfogadjuk
-    }
-answer-tell-paid = Elindítottuk a kifizetést
-answer-tell-settled = Ezt a jóváíró számlát rendeztük
-answer-tell-partly = A kifizetés egy részét elindítottuk
-answer-tell-bank = A Kompress nem fizet. Csak azután válassza ezt, hogy a bankban elindította a kifizetést.
-answer-tell-send = Küldés
-answer-tell-nothing = { $side ->
-    [customer] Erről a számláról már nem lehet mit közölni a vevővel.
-   *[supplier] Erről a számláról már nem lehet mit közölni a szállítóval.
-    }
-answer-condition-known = { $side ->
-    [customer] A vevő ismeri a feltételét. A számla még a jóváhagyására vár.
-   *[supplier] A szállító ismeri a feltételét. A számla még a jóváhagyására vár.
-    }
-
 answer-missing-reason = Előbb válasszon indokot.
 answer-missing-message = Előbb írja meg az üzenetet.
-answer-missing-question = Előbb írja meg a kérdést.
 answer-missing-verified = Előbb ellenőrizze az új számlát.
 
 answer-decision-approved = Jóváhagyva.
@@ -197,14 +135,6 @@ answer-statement-accepted = { $pays ->
 answer-statement-rejected = { $kind ->
     [credit] A(z) { $number } jóváíró számlát elutasítjuk.
    *[invoice] A(z) { $number } számlát elutasítjuk.
-    }
-answer-statement-asked = { $kind ->
-    [credit] Kérdésünk van a(z) { $number } jóváíró számláról.
-   *[invoice] Kérdésünk van a(z) { $number } számláról.
-    }
-answer-statement-other = { $kind ->
-    [credit] { $number } jóváíró számla: { $text }.
-   *[invoice] { $number } számla: { $text }.
     }
 
 answer-change-approved = Módosítás jóváhagyottra

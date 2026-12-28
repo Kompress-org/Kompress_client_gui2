@@ -9,10 +9,10 @@ import type { Answers, Entry, Submission } from "./model";
 import { receipt } from "../received/testDocument.ts";
 
 const model = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { codeOf, combined, defaultTelling, defaultWanted, Delivery, DoubtfulIban, finishedMessage, HistoryRead, ready, Reason, reasons, Status, subjects,
-  submission, summaryText, Telling, tellings, View, Wanted, wantedChoices } = model;
+const { codeOf, combined, defaultWanted, Delivery, DoubtfulIban, finishedMessage, HistoryRead, Reason, reasons, Status, subjects,
+  summaryText, View, Wanted, wantedChoices } = model;
 const { FindingPanel, History, approvalLine } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
-const { approvalNote, prepareApproval, prepareMessage, prepareQuestion, prepareRejection, Silence } =
+const { approvalNote, prepareApproval, prepareRejection, Silence } =
   loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../i18n");
 const { formatLocalDateTime } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
@@ -44,15 +44,13 @@ test("whatever a person fills in meets the rules of Peppol or can not be sent ye
   const check = ({ request, missing }: { request: Submission; missing?: string }) => {
     if (missing) return;
     sent++;
-    if (request.notifySupplier) { meetsRules(request); assert.ok(ready(request.answer)); }
+    if (request.notifySupplier) meetsRules(request);
     else assert.deepEqual([request.answer.reason_code, request.answer.reason], [null, ""]);
   };
   for (const document of [item, inbox]) for (const text of ["", "  ", "Only two arrived"]) for (const subject of [undefined, ...subjects]) {
     for (const tell of [true, false]) for (const wanted of [undefined, ...Object.values(Wanted)]) {
       check(prepareRejection(document, undefined, null, { tell, note: "for us", subject, wanted, text }));
     }
-    if (subject) check(prepareQuestion(document, undefined, subject, text));
-    for (const telling of Object.values(Telling)) check(prepareMessage(document, undefined, telling, { subject, text }));
   }
   assert.ok(sent > 200);
 });
@@ -138,49 +136,10 @@ test("approving tells nobody by itself and a changed account needs its tick", ()
   assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), asks, input).told);
 });
 
-test("a question needs its words and a message only where Peppol asks for them", () => {
-  const item = receipt();
-  assert.equal(prepareQuestion(item, undefined, Reason.Other, " ").missing, tr("answer-missing-question"));
-  const question = prepareQuestion(item, undefined, DoubtfulIban, "Is it yours?");
-  assert.deepEqual(question.request.answer, { status: Status.Disputed, reason_code: Reason.Other, reason: "Incorrect or unverified IBAN. Is it yours?" });
-  const say = (telling: Parameters<typeof prepareMessage>[2], text = "", subject?: Parameters<typeof codeOf>[0]) => prepareMessage(item, undefined, telling, { subject, text });
-  assert.deepEqual(say(Telling.Received).request.answer, { status: Status.Received, reason_code: null, reason: "" });
-  assert.deepEqual(say(Telling.Paid, "Today").request.answer, { status: Status.Paid, reason_code: Reason.NoIssue, reason: "Today" });
-  assert.equal(say(Telling.PartlyPaid).missing, tr("answer-missing-message"));
-  assert.deepEqual(say(Telling.PartlyPaid, "Half").request.answer, { status: Status.Paid, reason_code: Reason.PartialPayment, reason: "Half" });
-  assert.equal(say(Telling.Conditional, "Due in March").missing, tr("answer-missing-reason"));
-  assert.equal(say(Telling.Conditional, "", Reason.PaymentTerms).missing, tr("answer-missing-message"));
-  assert.equal(say(Telling.Conditional, "Due in March", Reason.PaymentTerms).missing, undefined);
-  // The words beside an approval are its note.
-  const accepted = say(Telling.Accepted, "Thank you").request;
-  assert.deepEqual([accepted.answer.reason, accepted.approvalNote, accepted.notifySupplier], ["", "Thank you", true]);
-});
-
-test("the remaining messages show only what may follow and what makes sense for the document", () => {
-  const any = () => true;
-  const T = Telling;
-  assert.deepEqual(tellings(any, 2, 1), Object.values(T));
-  assert.deepEqual(tellings(any, 0, 1), Object.values(T));
-  // Paying and accepting come after the approval.
-  assert.deepEqual(tellings(any, 1, 1), [T.Received, T.InProcess, T.Conditional]);
-  assert.deepEqual(tellings(any, 2, 2), [T.Received, T.InProcess, T.Accepted, T.Conditional, T.Paid]);
-  // On a self-billed document the customer pays us.
-  assert.ok(!tellings(any, 2, 3).includes(T.Paid) && !tellings(any, 2, 3).includes(T.PartlyPaid));
-  assert.deepEqual(tellings(status => status === Status.Paid, 2, 1), [T.Paid, T.PartlyPaid]);
-  assert.equal(defaultTelling(tellings(any, 2, 1), 2), T.Accepted);
-  assert.equal(defaultTelling(tellings(any, 1, 1), 1), T.Received);
-  assert.equal(defaultTelling([T.Paid, T.PartlyPaid], 2), T.Paid);
-  assert.equal(defaultTelling([], 2), undefined);
-});
-
-test("writes never replay and a note never becomes a reason", () => {
+test("writes never replay", () => {
   assert.ok(isReadCommand("einvoicing_get_answers"));
   assert.ok(!isReadCommand("einvoicing_send_answer") && !isReadCommand("einvoicing_resolve_answer"));
   assert.ok(combined(3, Status.Accepted) && !combined(0, Status.Rejected) && !combined(1, Status.Disputed));
-  assert.equal(submission(0, Status.Received, true, "", null, "Hello").answer.reason_code, Reason.NoIssue);
-  assert.equal(submission(0, Status.Disputed, true, "", null, "Hello").answer.reason_code, Reason.Other);
-  assert.ok(!ready({ status: Status.Disputed, reason_code: null, reason: "  " }));
-  assert.ok(!ready({ status: Status.Rejected, reason_code: Reason.NoIssue, reason: "Fine" }));
 });
 
 test("a waiting answer can be closed by hand and a refused decision says so", () => {

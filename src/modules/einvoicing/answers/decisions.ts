@@ -3,7 +3,7 @@ import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
 import type { AccountChange } from "./accounts";
 import {
-  codeOf, defaultWanted, Delivery, DoubtfulIban, finishedMessage, openEntry, ready, Reason, Status, submission, Telling, tellingStatus, type Answers, type Subject, type Submission, type Wanted,
+  codeOf, defaultWanted, Delivery, DoubtfulIban, finishedMessage, openEntry, Reason, Status, submission, type Answers, type Subject, type Submission, type Wanted,
 } from "./model";
 import { approvalOf, cameThroughPeppol, isCurrent, maySend, wentOut } from "./offers";
 import type { Details } from "./useInvoiceFacts";
@@ -56,26 +56,6 @@ export function prepareRejection(item: ReceivedDocument, view: Answers | undefin
   const missing = !told ? undefined : !subject ? tr("answer-missing-reason")
     : subject === Reason.Other && !input.text.trim() ? tr("answer-missing-message") : undefined;
   return { silence, decides, told, subject, wanted, message, request, missing };
-}
-
-export function prepareQuestion(item: ReceivedDocument, view: Answers | undefined, subject: Subject, question: string): Prepared & { message: string } {
-  const message = finishedMessage(subject, question);
-  return {
-    message, request: submission(approvalOf(item, view), Status.Disputed, true, "", codeOf(subject), message),
-    missing: question.trim() ? undefined : tr("answer-missing-question"),
-  };
-}
-
-export type Informing = { subject?: Subject; text: string };
-export function prepareMessage(item: ReceivedDocument, view: Answers | undefined, telling: Telling | undefined, { subject, text }: Informing): Prepared & { message: string } {
-  const approval = approvalOf(item, view);
-  const conditional = telling === Telling.Conditional;
-  const code = telling === Telling.PartlyPaid ? Reason.PartialPayment : conditional && subject ? codeOf(subject) : null;
-  const message = conditional && subject ? finishedMessage(subject, text) : text.trim();
-  const request = submission(approval, telling ? tellingStatus[telling] : Status.Received, true, text, code, message);
-  const missing = conditional && !subject ? tr("answer-missing-reason")
-    : (conditional || telling === Telling.PartlyPaid) && !text.trim() ? tr("answer-missing-message") : undefined;
-  return { message, request, missing: missing ?? (ready(request.answer) ? undefined : tr("answer-missing-message")) };
 }
 
 /** What a person can paste into an e-mail when Peppol does not reach the supplier. */
