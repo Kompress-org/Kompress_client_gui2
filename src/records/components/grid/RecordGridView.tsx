@@ -393,6 +393,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   fieldsRef.current = fields;
   const dirtyKeysRef = useRef(dirtyKeys);
   dirtyKeysRef.current = dirtyKeys;
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
   const keptRef = useRef(kept);
   keptRef.current = kept;
   const isKept = (row: GridRow) => keptRef.current.some((edits) => sameRow(edits.row, rowKeyOf(row)));
@@ -736,7 +738,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !savingRef.current && (field.enumPosting ? !!params.data?.__id
+        editable: (params) => !loadingRef.current && !savingRef.current && (field.enumPosting ? !!params.data?.__id
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data)
@@ -1185,7 +1187,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   // Keymap motions over the cells; keys the keymap leaves alone stay with the grid.
   useEffect(() => {
     if (!isActive) return;
-    const grid = () => gridRef.current?.api;
+    const grid = () => loadingRef.current ? undefined : gridRef.current?.api;
     const moveTo = (rowDelta: number, columnDelta: number) => () => {
       const api = grid();
       const columns = api?.getAllDisplayedColumns() ?? [];
@@ -1557,7 +1559,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           onOpen={openCard}
         />
       ) : (
-      <div className={isPhone ? "relative min-h-0 flex-1" : "h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}>
+      <div
+        className={isPhone ? "relative min-h-0 flex-1" : "h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}
+        aria-busy={loading}
+        inert={loading && rows.length > 0}
+      >
         <AgGridReact<GridRow>
           ref={gridRef}
           // On phones the grid fills its flexed box exactly, so the page itself never scrolls.
@@ -1590,7 +1596,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           singleClickEdit={isPhone}
           stopEditingWhenCellsLoseFocus
           rowSelection={{ mode: "singleRow", checkboxes: false, enableClickSelection: true }}
-          loading={loading}
+          loading={loading && rows.length === 0}
           onCellValueChanged={handleCellChange}
           onColumnVisible={(event: ColumnVisibleEvent<GridRow>) => {
             if (!USER_COLUMN_VISIBLE_SOURCES.has(event.source)) return;
