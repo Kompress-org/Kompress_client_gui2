@@ -241,7 +241,6 @@ postman-nothing-to-send = Na odoslanie nečakajú žiadne faktúry.
 postman-envelope = Pôvodná obálka (SBDH)
 postman-save-xml = Uložiť pôvodné XML
 postman-save-evidence = Uložiť doklad o prenose
-postman-save-envelope = Uložiť pôvodnú obálku
 postman-cap-warnings = Upozornenia na faktúrach
 postman-cap-credit = Upozornenie na nízky kredit
 postman-message = Správa od digitálneho poštára

@@ -143,8 +143,6 @@ answer-section = { $side ->
     [customer] Answers to the customer
    *[supplier] Answers to the supplier
     }
-answer-section-none = nothing sent yet
-answer-recommended-by = Peppol recommends a first answer by { $date }. The law does not require it.
 answer-asked-by = { $side ->
     [customer] The customer asks for an answer by { $date }.
    *[supplier] The supplier asks for an answer by { $date }.

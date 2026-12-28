@@ -240,7 +240,6 @@ postman-nothing-to-send = No invoices are waiting to be sent.
 postman-envelope = Original envelope (SBDH)
 postman-save-xml = Save the original XML
 postman-save-evidence = Save the proof of transfer
-postman-save-envelope = Save the original envelope
 postman-cap-warnings = Invoice warnings
 postman-cap-credit = Low credit warning
 postman-message = Message from the digital postman

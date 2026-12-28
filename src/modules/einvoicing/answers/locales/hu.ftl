@@ -143,8 +143,6 @@ answer-section = { $side ->
     [customer] Válaszok a vevőnek
    *[supplier] Válaszok a szállítónak
     }
-answer-section-none = még semmi sem ment el
-answer-recommended-by = A Peppol az első választ eddig ajánlja: { $date }. A törvény nem írja elő.
 answer-asked-by = { $side ->
     [customer] A vevő eddig kér választ: { $date }.
    *[supplier] A szállító eddig kér választ: { $date }.

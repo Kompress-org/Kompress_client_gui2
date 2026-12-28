@@ -70,7 +70,7 @@ export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
 export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
 export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
-export const OriginalFile = { ...DocumentSource, Evidence: "Evidence", Envelope: "Envelope" } as const;
+export const OriginalFile = { ...DocumentSource, Evidence: "Evidence" } as const;
 export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
 /** As declared in einvoicing.proto. */
 export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3 } as const;

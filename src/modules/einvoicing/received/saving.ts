@@ -2,7 +2,6 @@ import { join } from "@tauri-apps/api/path";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { translate as tr, translateRefusal } from "@/i18n";
 import { DocumentSource, einvoicingApi, OriginalFile, type Channel, type ReceivedDocument } from "../api";
-import { StoredFile } from "../postman/saveOriginal";
 import { PdfAccess, pdfAccess } from "./state";
 
 const reserved = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
@@ -16,10 +15,6 @@ export function fileStem(item: Pick<ReceivedDocument, "id" | "supplier_name" | "
   const stem = name.join("").replace(/^[. ]+|[. ]+$/g, "");
   return !stem ? `invoice ${item.id}` : reserved.test(stem) ? `invoice ${stem}` : stem;
 }
-
-/** The envelope is an XML too, so it needs its own name beside the invoice. */
-export const storedName = (item: Parameters<typeof fileStem>[0], file: StoredFile) =>
-  file === StoredFile.Envelope ? `${fileStem(item)} SBDH` : fileStem(item);
 
 export function numberedName(stem: string, extension: string, copy: number) {
   return copy > 1 ? `${stem} (${copy}).${extension}` : `${stem}.${extension}`;

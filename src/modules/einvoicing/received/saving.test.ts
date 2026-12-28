@@ -4,7 +4,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedDocument } from "../api";
 import { receipt } from "./testDocument.ts";
 
-const { alreadyExists, fileStem, numberedName, saveDocuments, storedName } = loadSource("modules/einvoicing/received/saving") as typeof import("./saving");
+const { alreadyExists, fileStem, numberedName, saveDocuments } = loadSource("modules/einvoicing/received/saving") as typeof import("./saving");
 const { saveOriginal, StoredFile, storedFileLabels } = loadSource("modules/einvoicing/postman/saveOriginal") as typeof import("../postman/saveOriginal");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
@@ -82,14 +82,14 @@ test("without a PDF only the XML is saved, and a document that never came is tol
 
 test("one stored file is saved unchanged under a name of its own, and a missing proof is told", async () => {
   const written: Record<string, string> = {};
-  const stored: Record<string, string> = { Inbox: "<Invoice>€</Invoice>", Envelope: "<SBD/>", Evidence: "" };
+  const stored: Record<string, string> = { Inbox: "<Invoice>€</Invoice>", Evidence: "" };
   const target = { profile_name: "global", channel: "One", id: "7" };
-  const keep = (file: typeof StoredFile[keyof typeof StoredFile]) => saveOriginal(file, target, storedName(receipt(), file), {
+  const keep = (file: typeof StoredFile[keyof typeof StoredFile]) => saveOriginal(file, target, fileStem(receipt()), {
     pdf: async () => new TextEncoder().encode("%PDF"), original: async source => stored[source],
     write: async (name, extension, bytes) => { written[`${name}.${extension}`] = new TextDecoder().decode(bytes); },
   });
-  for (const file of [StoredFile.Pdf, StoredFile.Inbox, StoredFile.Envelope]) await keep(file);
-  assert.deepEqual(written, { "Northwind INV-4.pdf": "%PDF", "Northwind INV-4.xml": stored.Inbox, "Northwind INV-4 SBDH.xml": stored.Envelope });
+  for (const file of [StoredFile.Pdf, StoredFile.Inbox]) await keep(file);
+  assert.deepEqual(written, { "Northwind INV-4.pdf": "%PDF", "Northwind INV-4.xml": stored.Inbox });
   await assert.rejects(keep(StoredFile.Evidence), { message: translate("postman-no-evidence") });
   stored.Evidence = "{}";
   await keep(StoredFile.Evidence);

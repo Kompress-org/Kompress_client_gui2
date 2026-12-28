@@ -119,6 +119,6 @@ test("the page says that the invoice is in the tables but not approved, and offe
 });
 
 test("only files that exist are offered for saving", () => {
-  assert.deepEqual(storedFiles(receipt()), ["pdf", "Inbox", "Evidence", "Envelope"]);
+  assert.deepEqual(storedFiles(receipt()), ["pdf", "Inbox", "Evidence"]);
   assert.deepEqual(storedFiles(receipt({ copies: [{ kind: 1, state: 3 }, { kind: 2, state: 3 }], provider_document_id: "" })), ["Inbox"]);
 });

@@ -143,8 +143,6 @@ answer-section = { $side ->
     [customer] Odpovědi odběrateli
    *[supplier] Odpovědi dodavateli
     }
-answer-section-none = zatím se nic neodeslalo
-answer-recommended-by = Peppol doporučuje první odpověď do { $date }. Zákon ji nevyžaduje.
 answer-asked-by = { $side ->
     [customer] Odběratel žádá odpověď do { $date }.
    *[supplier] Dodavatel žádá odpověď do { $date }.

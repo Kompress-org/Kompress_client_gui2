@@ -322,7 +322,6 @@ pub enum OriginalFile {
     Inbox,
     Delivery,
     Evidence,
-    Envelope,
 }
 
 #[tauri::command]
@@ -334,15 +333,12 @@ pub async fn einvoicing_get_received(
     let id = positive_id(&target.id)?;
     let (mut service, token) = service(&state)?;
     match source {
-        OriginalFile::Inbox | OriginalFile::Evidence | OriginalFile::Envelope => {
+        OriginalFile::Inbox | OriginalFile::Evidence => {
             let input = api::GetReceivedDocumentRequest {
                 profile_name: target.profile_name, channel: target.channel, id,
             };
             let request = kompress_app::transport::authenticated_request(token.as_deref(), input)
                 .map_err(command_error)?;
-            if matches!(source, OriginalFile::Envelope) {
-                return Ok(service.get_received_envelope(request).await.map_err(command_error)?.into_inner().xml);
-            }
             let document = service.get_received_document(request).await.map_err(command_error)?.into_inner();
             Ok(if matches!(source, OriginalFile::Evidence) { document.evidence_json } else { document.xml })
         }

@@ -8,7 +8,7 @@ export const StoredFile = { Pdf: "pdf", ...OriginalFile } as const;
 export type StoredFile = typeof StoredFile[keyof typeof StoredFile];
 export const storedFileLabels: Record<StoredFile, string> = {
   [StoredFile.Pdf]: "print-invoice-save-pdf", [StoredFile.Inbox]: "postman-save-xml", [StoredFile.Delivery]: "postman-save-xml",
-  [StoredFile.Evidence]: "postman-save-evidence", [StoredFile.Envelope]: "postman-save-envelope",
+  [StoredFile.Evidence]: "postman-save-evidence",
 };
 
 const files = {

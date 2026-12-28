@@ -239,7 +239,6 @@ postman-nothing-to-send = Nincs elküldésre váró számla.
 postman-envelope = Eredeti boríték (SBDH)
 postman-save-xml = Eredeti XML mentése
 postman-save-evidence = Átviteli igazolás mentése
-postman-save-envelope = Eredeti boríték mentése
 postman-cap-warnings = Számlákra vonatkozó figyelmeztetések
 postman-cap-credit = Figyelmeztetés alacsony egyenlegre
 postman-message = A digitális postás üzenete

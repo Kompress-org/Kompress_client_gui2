@@ -11,11 +11,11 @@ import { receipt } from "../received/testDocument.ts";
 const model = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
 const { codeOf, combined, defaultWanted, Delivery, DoubtfulIban, finishedMessage, HistoryRead, Reason, reasons, Status, subjects,
   summaryText, View, Wanted, wantedChoices } = model;
-const { FindingPanel, History, approvalLine } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
+const { AnswersSection, FindingPanel, History, approvalLine } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
 const { approvalNote, prepareApproval, prepareRejection, Silence } =
   loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../i18n");
-const { formatLocalDateTime } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
+const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 
 const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"], changes: Partial<Entry> = {}): Entry => ({
@@ -188,6 +188,17 @@ test("the history says who decided, what was sent and why some of it may be miss
   assert.equal(approvalLine(receipt({ provider_approval: 3 }), view), `${tr("postman-review-rejected")} · Anna · ${formatLocalDateTime("2026-12-01T10:00:00Z", "minute")}`);
   assert.equal(approvalLine(receipt({ provider_approval: 2 })), tr("postman-review-approved"));
   assert.equal(approvalLine(receipt({ provider_approval: 0 })), "");
+});
+
+test("the answers take a line only when there is one or the sender requires it", () => {
+  const section = (item: ReturnType<typeof receipt>, asksResponse = false) => renderToStaticMarkup(createElement(AnswersSection, {
+    item, asksResponse, mayAnswer: true, record() {}, answers: { work: "", error: "", current: () => ({ work: "", error: "" }), read: async () => {}, send: async () => undefined, record: async () => undefined },
+  }));
+  assert.equal(section(receipt()), "");
+  assert.equal(section(receipt({ answer_summary: null }), true), "");
+  assert.ok(section(receipt(), true).replace(/<[^>]*>/g, "").includes(tr("answer-asked-by", { side: "supplier", date: formatTemporal("2026-12-29") })));
+  const told = section(receipt({ answer_summary: { environment: 2, latest: entry(Status.Disputed, Delivery.Sent), answer_by: "" } }));
+  assert.ok(told.includes(tr("answer-section", { side: "supplier" })) && told.includes(tr("postman-answer-disputed")));
 });
 
 test("the last answer is told in one line without a deadline the law does not know", () => {

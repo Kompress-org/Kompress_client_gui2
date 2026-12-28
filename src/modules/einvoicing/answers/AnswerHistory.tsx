@@ -100,7 +100,10 @@ export function approvalLine(item: ReceivedDocument, view?: Answers) {
   return approval === ProviderApproval.Unspecified ? "" : [tr(approvalLabels[approval]), decidedBy(item, view)].filter(Boolean).join(" · ");
 }
 
-/** The messages to the supplier so far. It opens by itself only when somebody has to find out how one ended. */
+/**
+ * The messages to the supplier so far. Without one there is nothing to tell, unless the sender requires an answer. It opens by
+ * itself only when somebody has to find out how one ended.
+ */
 export function AnswersSection({ item, answers, mayAnswer, asksResponse, record }: {
   item: ReceivedDocument; answers: AnswersOf; mayAnswer: boolean; asksResponse: boolean; record: (finding: Finding) => void;
 }) {
@@ -109,13 +112,16 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
   const { view, work, error, read } = answers;
   const summary = view?.summary ?? item.answer_summary;
   if (!summary) return null;
-  const { latest, answer_by } = summary;
+  const { latest } = summary;
+  const answerBy = !latest && asksResponse ? summary.answer_by : "";
+  if (!latest && !answerBy) return null;
   const unknown = latest?.delivery === Delivery.Unknown && !latest.from_postman;
   const side = sideOf(item);
   return <details key={String(unknown)} open={unknown} className="group min-w-0 rounded-md border text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer px-3 py-2">
       <span id={heading} className="font-medium">{tr("answer-section", { side })}</span>
-      <span className="text-muted-foreground"> · {latest ? summaryText(summary, ProviderApproval.Unspecified) : tr("answer-section-none")}</span>
+      <span className="text-muted-foreground"> · {latest ? summaryText(summary, ProviderApproval.Unspecified)
+        : <DatedText value={answerBy} date={formatTemporal(answerBy)} text={tr("answer-asked-by", { side, date: formatTemporal(answerBy) })} />}</span>
     </summary>
     <div role="region" aria-labelledby={heading} className="grid min-w-0 gap-3 border-t p-3">
       {view && <History view={view} />}
@@ -124,8 +130,6 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
       <fieldset disabled={!!work} className="grid min-w-0 gap-3 empty:hidden">
         {view && mayAnswer && <FindingPanel view={view} record={record} />}
       </fieldset>
-      {answer_by && !latest && <p className="text-muted-foreground"><DatedText value={answer_by} date={formatTemporal(answer_by)}
-        text={tr(asksResponse ? "answer-asked-by" : "answer-recommended-by", { side, date: formatTemporal(answer_by) })} /></p>}
       <RefreshButton className="justify-self-start" disabled={!!work} onRefresh={read} />
     </div>
   </details>;

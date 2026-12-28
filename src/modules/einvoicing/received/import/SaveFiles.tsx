@@ -6,15 +6,12 @@ import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { CopyKind, CopyState, type ReceivedDocument } from "../../api";
 import { saveOriginal, StoredFile, storedFileLabels } from "../../postman/saveOriginal";
-import { savingProblem, storedName } from "../saving";
+import { fileStem, savingProblem } from "../saving";
 
 /** The files the invoice has. One that is at the postman only is asked for there. */
 export function storedFiles({ copies, provider_document_id }: Pick<ReceivedDocument, "copies" | "provider_document_id">): StoredFile[] {
-  const has = (kind: CopyKind) => copies.some(copy => copy.kind === kind && (copy.state === CopyState.Saved || copy.state === CopyState.Waiting));
-  return [
-    ...has(CopyKind.Pdf) ? [StoredFile.Pdf] : [], StoredFile.Inbox,
-    ...provider_document_id ? [StoredFile.Evidence] : [], ...has(CopyKind.Envelope) ? [StoredFile.Envelope] : [],
-  ];
+  const pdf = copies.some(({ kind, state }) => kind === CopyKind.Pdf && (state === CopyState.Saved || state === CopyState.Waiting));
+  return [...pdf ? [StoredFile.Pdf] : [], StoredFile.Inbox, ...provider_document_id ? [StoredFile.Evidence] : []];
 }
 
 export function SaveFiles({ profile, item }: { profile: string; item: ReceivedDocument }) {
@@ -24,7 +21,7 @@ export function SaveFiles({ profile, item }: { profile: string; item: ReceivedDo
     setBusy(true);
     setError("");
     try {
-      await saveOriginal(file, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, file));
+      await saveOriginal(file, { profile_name: profile, channel: item.channel, id: item.id }, fileStem(item));
     } catch (cause) { setError(savingProblem(cause)); }
     finally { setBusy(false); }
   }
