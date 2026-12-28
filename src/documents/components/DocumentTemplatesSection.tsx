@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
-import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
+import { changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
 import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
@@ -353,7 +353,8 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
 
   async function detachTemplate(template: InvoiceTemplateSummary) {
     const title = tr("text-template-detach");
-    const description = tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName });
+    const description = tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
+      + (template.issueClosure ? " " + tr("text-template-detach-closing") : "");
     if (!await requestConfirm({ title, description, confirmLabel: title })) return;
     setBusy(true); setError(""); setOk("");
     try {
@@ -447,7 +448,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
   );
 
   const tableStep = matched && (conflict && published
-    ? <FeedbackAlert tone="warning">{tr("text-template-name-used", { name: published.templateName, table: published.inputTableName })}</FeedbackAlert>
+    ? <FeedbackAlert tone="warning">{templateConflict(published, matched)}</FeedbackAlert>
     : <ExistingTextTemplateTables key={JSON.stringify([templatePath, matched, attached])} match={matched} saved={attached}
         busy={busy || templateCatalogueLoading || !templateName.trim()} onSubmit={applyReviewedTemplateMapping} />);
 
@@ -891,6 +892,14 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       />
     </div>
   );
+}
+
+function templateConflict({ templateName: name, inputTableName, existingTables: saved }: InvoiceTemplateSummary, match: ExistingTextTables) {
+  if (!saved) return tr("text-template-name-used", { name, table: inputTableName });
+  if (match.root !== saved.root_table) return tr("text-template-root-changed", { name, saved: saved.root_table, table: match.root });
+  const list = changedList(match, saved);
+  return list ? tr("text-template-list-changed", { name, list: list.scope.replaceAll("[]", ""), saved: list.saved, table: list.table })
+    : tr("text-template-attach-again");
 }
 
 function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachableField, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachableField, changedList, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);
@@ -130,7 +130,10 @@ test("a replacement file keeps its saved link and cannot redirect a list", () =>
   assert.equal(textTemplateAttachment(match, {}, saved), undefined);
   assert.deepEqual(textTemplateAttachment(match, { "items[]": "A", "added[]": "A" }, saved)?.lists,
     [list, { ...list, collection_path: "added[]", parent_link: "A" }]);
-  assert.ok(!matchesSavedTables(match, { ...saved, lists: [{ ...list, table_name: "Other" }] }));
+  const other = { ...saved, lists: [{ ...list, table_name: "Other" }] };
+  assert.ok(!matchesSavedTables(match, other));
+  assert.deepEqual(changedList(match, other), { scope: "items[]", table: "Tovar", saved: "Other" });
+  assert.equal(changedList(match, saved), undefined);
   assert.ok(!matchesSavedTables(match, { ...saved, lists: [{ ...list, parent_link: "Missing" }] }));
 });
 

@@ -116,6 +116,14 @@ export function matchesSavedTables(match: ExistingTextTables, saved: TextTemplat
   });
 }
 
+// The first list that the new text reads from another table than the attached one.
+export function changedList(match: ExistingTextTables, saved: TextTemplateAttachment) {
+  for (const { scope, table } of match.lists) {
+    const previous = saved.lists.find((list) => list.collection_path === scope)?.table_name;
+    if (previous && previous !== table) return { scope, table, saved: previous };
+  }
+}
+
 // The tables a name can start from. An attached template reads one table outside
 // its lists, where the scope is empty, and one in each list.
 export function startTables(tables: TextSourceTable[], profile: string, attachment?: TextTemplateAttachment, scope = ""): TextSourceTable[] {
