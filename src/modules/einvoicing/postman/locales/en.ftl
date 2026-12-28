@@ -1,6 +1,15 @@
 postman-title = Digital Postman
 postman-to-send = To send
 postman-received = Received
+postman-tables = Invoice tables
+postman-tables-description = Adds shared tables for issued and received invoices and sets up their XML formats and mappings.
+postman-tables-profile = Shared profile for all years: { $profile }
+postman-tables-empty = No invoice table sets are available.
+postman-tables-apply = Set up
+postman-tables-ready = Already set up
+postman-tables-conflict = Setup cannot continue because these tables or settings differ from the ones required.
+postman-tables-admin = Ask an administrator to check and set up the invoice tables.
+postman-tables-success = The invoice tables are ready. You can now import the profile for the year, add your own company to einvoice_adresar and connect a digital postman.
 postman-advanced = Advanced
 postman-no-access = Ask your administrator for access to received documents.
 postman-show-xml = Show XML

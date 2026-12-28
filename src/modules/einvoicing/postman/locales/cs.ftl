@@ -1,6 +1,15 @@
 postman-title = Digitální pošťák
 postman-to-send = K odeslání
 postman-received = Přijaté
+postman-tables = Tabulky faktur
+postman-tables-description = Přidá společné tabulky pro vystavené a přijaté faktury a nastaví jejich formáty a mapování XML.
+postman-tables-profile = Společný profil pro všechny roky: { $profile }
+postman-tables-empty = Nejsou k dispozici žádné sady tabulek faktur.
+postman-tables-apply = Připravit
+postman-tables-ready = Už připraveno
+postman-tables-conflict = Příprava nemůže pokračovat, protože se tyto tabulky nebo nastavení liší od požadovaných.
+postman-tables-admin = Požádejte správce, aby zkontroloval a připravil tabulky faktur.
+postman-tables-success = Tabulky faktur jsou připravené. Teď můžete importovat profil pro daný rok, přidat vlastní firmu do tabulky einvoice_adresar a připojit digitálního pošťáka.
 postman-advanced = Rozšířené
 postman-no-access = Požádejte správce o přístup k přijatým dokladům.
 postman-show-xml = Zobrazit XML

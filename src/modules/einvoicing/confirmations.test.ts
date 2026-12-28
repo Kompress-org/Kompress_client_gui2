@@ -25,7 +25,8 @@ const custom: Channel = {
   ...emptyChannel("Books"), name: "New provider", credentials: { client_id: "private-name", client_secret: "private-key" },
   headers: { Authorization: "private-header" }, endpoint: "https://private-name:private-pass@new.invalid/private-path?private-query",
 };
-const preset = { name: "Billing", blueprint: "private-blueprint", route: { mapping: "Ledger", format: "XML", layouts: [] } };
+const preset = { name: "Billing", description: "", blueprint_json: "private-blueprint", withoutChannel: "private-blueprint",
+  route: { mapping: "Ledger", format: "XML", layouts: [] } };
 const unexpected = async (): Promise<never> => assert.fail("Unexpected preparation or channel change");
 afterEach(() => registerInteractionDialogHandler(null));
 
