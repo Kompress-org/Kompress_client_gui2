@@ -15,15 +15,19 @@ export type Prepared = { request: Submission; missing?: string };
 export const approvalNote = (account: AccountChange | null) => account ? tr("answer-iban-note", { iban: account.ibans.join(", ") }) : "";
 
 export type Approving = { tell?: boolean; verified: boolean };
-/** Approving tells nobody unless the person or the kind of invoice asks for it. A changed account needs its tick. */
+/**
+ * Approving tells nobody unless the person or the kind of invoice asks for it, or the account has no approval and the message is all
+ * there is. A changed account needs its tick.
+ */
 export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, { account, details }: { account: AccountChange | null; details: Details | null },
-  { tell, verified }: Approving): Prepared & { silence: Silence; canTell: boolean; told: boolean } {
+  { tell, verified }: Approving): Prepared & { silence: Silence; decides: boolean; canTell: boolean; told: boolean } {
   const approval = approvalOf(item, view);
   const silence = silenceOf(item, view, Status.Accepted);
   const canTell = !silence && maySend(item, view, Status.Accepted);
-  const told = canTell && (tell ?? !!details?.asksResponse);
+  const decides = approval !== ProviderApproval.Unspecified;
+  const told = !decides || (canTell && (tell ?? !!details?.asksResponse));
   return {
-    silence, canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account), null, ""),
+    silence, decides, canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account), null, ""),
     missing: account && !verified ? tr("answer-missing-verified") : undefined,
   };
 }

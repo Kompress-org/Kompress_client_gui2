@@ -100,6 +100,14 @@ test("without an approval at the account a rejection is only a message", () => {
   assert.ok(!alone.decides && alone.told && alone.request.notifySupplier && alone.request.approvalNote === "");
 });
 
+test("without an approval at the account accepting is a message too, and a changed account needs its tick there as well", () => {
+  const inbox = receipt({ provider_approval: 0 });
+  const plain = prepareApproval(inbox, undefined, { account: null, details: null }, { tell: false, verified: false });
+  assert.ok(plain.told && !plain.decides && !plain.missing);
+  assert.deepEqual(plain.request, { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: true, approvalNote: "" });
+  assert.equal(prepareApproval(inbox, undefined, { account, details: null }, { verified: false }).missing, tr("answer-missing-verified"));
+});
+
 test("a supplier who heard that we accept is not told of a rejection any more", () => {
   const told = (status: Entry["answer"]["status"], view?: Answers) => prepareRejection(receipt({ provider_approval: 2,
     answer_summary: { environment: 2, latest: entry(status, Delivery.Sent), answer_by: "" } }), view, null, { tell: true, text: "" });

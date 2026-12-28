@@ -53,17 +53,19 @@ function mayDecide(item: Document, view?: Answers) {
   return !(latest?.delivery === Delivery.Unknown && !latest.from_postman);
 }
 
-/** The buttons of a document in their order. What is not possible any more is left out. */
-export function offers(item: Document, mayAnswer: boolean, view?: Answers): Act[] {
+/**
+ * The buttons of a document in their order. What is not possible any more is left out. `asksResponse` marks an invoice whose sender
+ * has to be answered. Accepting is always offered where otherwise nothing could do it.
+ */
+export function offers(item: Document, mayAnswer: boolean, view?: Answers, asksResponse = false): Act[] {
   if (!mayAnswer || !item.answer_summary) return [];
-  const approval = approvalOf(item, view);
   const may = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status);
-  const decide = approval === ProviderApproval.Unspecified ? may(Rejected) : mayDecide(item, view);
-  const order: Record<ProviderApproval, Act[]> = {
-    [ProviderApproval.Pending]: [Act.Approve, Act.Reject],
-    [ProviderApproval.Approved]: [Act.Reject],
-    [ProviderApproval.Rejected]: [Act.Approve],
-    [ProviderApproval.Unspecified]: [Act.Reject],
-  };
-  return decide ? order[approval] : [];
+  const decide = mayDecide(item, view);
+  switch (approvalOf(item, view)) {
+    case ProviderApproval.Pending: return decide ? [Act.Approve, Act.Reject] : [];
+    case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
+    case ProviderApproval.Rejected: return decide ? [Act.Approve] : [];
+    // Without an approval at the account the message is the whole decision.
+    case ProviderApproval.Unspecified: return [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
+  }
 }

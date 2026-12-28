@@ -27,7 +27,7 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   const Dialog = act && dialogs[act];
   const approval = approvalOf(item, answers.view);
   const labels: Record<Act, string> = {
-    [Act.Approve]: tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
+    [Act.Approve]: approval === ProviderApproval.Approved ? tr("answer-tell", { side }) : tr(approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve"),
     [Act.Reject]: tr(approval === ProviderApproval.Approved ? "answer-change-rejected" : "postman-reject"),
   };
   async function find(finding: Finding) {
@@ -37,8 +37,8 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   }
   return <section className="grid min-w-0 gap-3">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {offers(item, mayAnswer, answers.view).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
-        variant={offer === Act.Approve && approval === ProviderApproval.Pending ? "default" : "outline"}
+      {offers(item, mayAnswer, answers.view, facts.details?.asksResponse).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
+        variant={offer === Act.Approve && (approval === ProviderApproval.Pending || approval === ProviderApproval.Approved) ? "default" : "outline"}
         onClick={() => { setSaid(undefined); setAct(offer); }}>{labels[offer]}</Button>)}
       <SaveFiles profile={profile} item={item} />
     </div>

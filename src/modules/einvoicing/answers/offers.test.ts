@@ -27,7 +27,19 @@ test("a document offers the buttons of its state in their order", () => {
   assert.deepEqual(offers(document(1), true), [Approve, Reject]);
   assert.deepEqual(offers(document(2), true), [Reject]);
   assert.deepEqual(offers(document(3), true), [Approve]);
-  assert.deepEqual(offers(document(0), true), [Reject]);
+  assert.deepEqual(offers(document(0), true), [Approve, Reject]);
+});
+
+test("an invoice can be accepted also where only a message does it", () => {
+  // Without an approval at the account the message is the whole acceptance.
+  assert.deepEqual(offers(document(0, entry(Status.Received)), true), [Approve, Reject]);
+  assert.deepEqual(offers(document(0, entry(Status.Accepted)), true), []);
+  // The sender of this kind of invoice has to be answered, although it is approved already.
+  assert.deepEqual(offers(document(2), true, undefined, true), [Approve, Reject]);
+  assert.deepEqual(offers(document(2), true, view(2), true), [Approve, Reject]);
+  assert.deepEqual(offers(document(2, entry(Status.Accepted)), true, undefined, true), [Reject]);
+  assert.deepEqual(offers(document(2), true, view(2, { allowed: [Status.Paid] }), true), [Reject]);
+  assert.deepEqual(offers(document(2, null, { sender_participant_id: "" }), true, undefined, true), [Reject]);
 });
 
 test("without the right or without a postman that takes answers there is no button", () => {
