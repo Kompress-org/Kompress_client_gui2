@@ -575,6 +575,11 @@
       font-size: var(--text-sm);
     }
 
+    .record-page .record-field-row[data-active] .record-field-label {
+      align-content: center;
+      padding-top: 0;
+    }
+
     .record-page .record-field-diagnostic {
       grid-column: 2;
     }
