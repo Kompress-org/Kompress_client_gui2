@@ -1,10 +1,7 @@
 import type { eshopApi, SyncResult, Workspace } from "./api.ts";
+import { sameShop } from "./shopIdentity.ts";
 
 const running = new Set<string>();
-
-function sameShop(a: Workspace, b: Workspace) {
-  return a.instance_id === b.instance_id && a.endpoint === b.endpoint && a.revision === b.revision;
-}
 
 /** Both manual entry points share a lock and one approval for all pages. */
 export async function runManualSync({ profile, api, current, expected, confirm, accept }: {
@@ -26,7 +23,7 @@ export async function runManualSync({ profile, api, current, expected, confirm, 
       const latest = await api.eshopWorkspace(profile);
       if (!current()) return;
       if (!latest.enabled || !latest.credential_configured || !sameShop(shop, latest)
-        || latest.cursor !== shop.cursor || latest.pending !== shop.pending) {
+        || latest.cursor !== shop.cursor || latest.pending > shop.pending) {
         throw { i18n_key: "eshop-manual-changed" };
       }
     }

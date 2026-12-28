@@ -7,7 +7,7 @@ import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { ConfirmDialog } from "@/shared/layout/ConfirmDialog";
 import { DialogPortalContainer } from "@/shared/ui/dialog";
 import { pageHasUnsavedChanges } from "@/shared/utils/unsaved";
-import { hasUnsavedCodes } from "@/auth/two_factor/recoveryCopies";
+import { signOutDescription } from "@/auth/two_factor/recoveryCopies";
 import { useAuth } from "@/auth/store";
 import { currentGeneration } from "./context";
 import { lockSignOutReview, sameLockReview } from "./lockSignOut";
@@ -92,15 +92,14 @@ export function ConnectionLockOverlay({ lock, signInActive, onSession, onSignOut
           {review && container.current && <DialogPortalContainer.Provider value={container.current}>
             <ConfirmDialog open destructive
               title={t("lock-discard-title")}
-              description={review.pageDirty || review.chatDirty ? t("lock-discard-detail") : undefined}
+              description={signOutDescription(codes, review.pageDirty || review.chatDirty ? t("lock-discard-detail") : "",
+                count => t("recovery-close-detail", { count }))}
               confirmLabel={t("nav-sign-out")}
               onOpenChange={open => { if (!open) setReview(undefined); }}
               onConfirm={() => {
                 setReview(undefined);
                 if (sameLockReview(review, lock, currentGeneration(), useAuth.getState().enrollmentCodes)) leave();
-              }}>
-              {hasUnsavedCodes(codes) && <p className="text-sm">{t("recovery-close-detail", { count: codes.length })}</p>}
-            </ConfirmDialog>
+              }} />
           </DialogPortalContainer.Provider>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

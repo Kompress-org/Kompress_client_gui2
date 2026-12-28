@@ -38,7 +38,8 @@ import { applyTypography } from "@/shared/theme/typography";
 import { getCuratedThemes } from "@/shared/theme/themeCatalog";
 import { ThemePreviewCard } from "@/shared/theme/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/diagnostics/settings/config";
-import { confirmDiscardWorkspaceChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useSignOut } from "@/auth/useSignOut";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import { uiText } from "@/shared/utils/uiText";
@@ -136,6 +137,7 @@ export default function SettingsPage() {
   const keybindings = useKeybindingSettings((state) => state.value);
   const [presetSaving, setPresetSaving] = useState(false);
   const auth = useAuth();
+  const signOut = useSignOut();
   const conn = useConnection();
   const ws = useWorkspace();
   const nav = useNavigate();
@@ -785,13 +787,7 @@ export default function SettingsPage() {
               <Button
                 variant="destructive"
                 className="max-sm:min-h-11 max-sm:w-full"
-                onClick={async () => {
-                  if (!await confirmDiscardWorkspaceChanges()) return;
-                  await authApi.logout();
-                  auth.clear();
-                  ws.clearRecordBuffers();
-                  nav("/login", { replace: true });
-                }}
+                onClick={() => void signOut(() => nav("/login", { replace: true }))}
               >
                 {t("nav-sign-out")}
               </Button>

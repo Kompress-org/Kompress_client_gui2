@@ -10,7 +10,7 @@ export function loosenedRules(before: PricingRules, after: PricingRules) {
   return changes;
 }
 
-const LINKS = ["source_id", "policy_id", "default_list_id"];
+const LINKS = ["source_id", "default_list_id"];
 const PLAIN = [
   "name", "sale_table_id", "item_column_id", "customer_link_column_id", "customer_column_id", "quantity_column_id",
   "date_link_column_id", "date_column_id", "price_column_id",
@@ -29,9 +29,11 @@ export function policyMatches(data: Record<string, unknown>, rules: PricingRules
     && flag(data.require_manual_reason) === rules.requireReason;
 }
 
-/** The binding as a save sends it, with the policy link given as a bare id so it follows the policy's current version. */
-export function bindingSave(data: Record<string, unknown>): Record<string, string | boolean> {
-  const row: Record<string, string | boolean> = {};
+/** An unchanged bare link ID keeps its old version. Accept exactly the policy that was reviewed. */
+export function bindingSave(data: Record<string, unknown>, policyVersion: string) {
+  const row: Record<string, string | boolean | { id: string; version: string }> = {
+    policy_id: { id: linkId(data.policy_id), version: policyVersion },
+  };
   for (const key of PLAIN) {
     const value = data[key];
     if (value !== null && value !== undefined && String(value) !== "") row[key] = String(value);

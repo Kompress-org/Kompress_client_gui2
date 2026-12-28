@@ -2,6 +2,7 @@ import { peekTableMetadata } from "@/records/lib/recordPrefetch";
 import { documentsApi } from "@/documents/api";
 import { reportingApi } from "@/reporting/api";
 import { approveTableRename, sameDesignSelection } from "@/tables/lib/renameDependencies";
+import { finishVisibilitySave, refreshDesign } from "@/tables/lib/refreshDesign";
 import { columnDraftChanges, losesDesignEdits } from "@/tables/lib/designDraft";
 import { discardColumns } from "@/tables/lib/discardColumns";
 import { hasValidTableNameSyntax } from "@/tables/lib/tableNames";
@@ -204,7 +205,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [tab, setTab] = useState(location.state?.blueprintSource ? "profile" : location.state?.tab === "modules" && profileSettings ? "modules" : initialTab);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [loadingDefinition, setLoadingDefinition] = useState(false);
+  const busy = saving || loadingDefinition;
   const [columns, setColumns] = useState<DetailColumn[]>([]);
   const [ledgerEditor, setLedgerEditor] = useState<{ columnId: string; postings: LedgerPostingDefinition[] } | null>(null);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
@@ -526,19 +529,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     return (tree.profiles ?? []).map((p) => p.name).filter(Boolean);
   }
 
-  async function load() {
+  async function load(mode: "structural" | "reset" = "structural") {
     // Selecting the new name schedules its own load. An old response must not reload the old table.
     if (!profileSettings && !sameDesignSelection(ws, useWorkspace.getState())) return;
     const request = ++loadRequest.current;
+    const preserve = mode === "structural" && !switchingTable && !!table && losesDesignEdits(drafts);
     setColumnPolicy(null);
-    setPendingLedger(null);
+    if (!preserve) { setPendingLedger(null); setLedgerEditor(null); }
     setBalanceBlockers(null);
-    if (!session?.isCurrent()) return;
+    if (!session?.isCurrent()) { setLoadingDefinition(false); return; }
     const isCurrent = () => request === loadRequest.current && session.isCurrent();
     if (!profile || !table) setFeatureTable(null);
     if (!profile) {
-      setBusy(false);
-      setLedgerEditor(null);
+      setLoadingDefinition(false);
       setExistingProjectionLinks([]);
       setTablesWithRows(new Set());
       setProjectionSourceTables([]);
@@ -547,7 +550,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setCopyDependencies({});
       return;
     }
-    setBusy(true);
+    setLoadingDefinition(true);
     setError("");
     try {
       const detailsResource = session.profileDetails(presentationProfile);
@@ -560,7 +563,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         cached?.structure ?? (table ? tablesApi.getTableStructure(presentationProfile, table).catch(() => null) : null),
       ]);
       if (!isCurrent()) return;
-      setLedgerEditor(null);
       const registry = types as typeof types & { column_types?: unknown[]; columnTypes?: unknown[] };
       const typeList = registry.column_types ?? registry.columnTypes ?? (Array.isArray(types) ? types : []);
       const typeMeta: Record<string, any> = {};
@@ -640,7 +642,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) !== ManagedTableKind.Dynamic);
       setIsGlobalTable(!!detail.global);
-      setNewTableName(detail.name ?? table);
+      if (!preserve || !drafts.rename) setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
       const loadedIndexes: string[] = detail.indexes ?? [];
@@ -697,36 +699,45 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           setError(translateError(e));
         }
       }
-      setColumns(cols);
+      const refreshed = refreshDesign(cols, {
+        owner: detail.owner_link_column ?? null, display: loadedRowDisplayColumns,
+        indexes: loadedIndexes, groups: detail.unique_groups ?? [],
+      }, preserve ? {
+        columns, aliases: stagedAliases, order: stagedColumnOrder, options: stagedOptionAliases,
+        required: stagedRequired, unique: stagedUnique, ledger: ledgerDirty ? ledgerEditor : null, pendingLedger,
+        owner: stagedOwner !== ownerLink ? stagedOwner : undefined,
+        display: rowDisplayDirty ? stagedRowDisplayColumns : undefined, groups: groupsDirty ? groups : undefined,
+        indexes: indexesDirty ? { saved: tableIndexes, draft: stagedTableIndexes } : undefined,
+      } : undefined);
+      setColumns(refreshed.columns);
+      setPendingLedger(refreshed.pendingLedger);
+      setLedgerEditor(refreshed.ledger);
       setOwnerLink(detail.owner_link_column ?? null);
-      setStagedOwner(detail.owner_link_column ?? null);
+      setStagedOwner(refreshed.owner);
       setOwnerChoices(ownerLinks(cols, catalog
         .filter((target) => target.name !== table && !!target.global === !!detail.global
           && (target.table_kind ?? target.tableKind) === ManagedTableKind.Dynamic)
         .map((target) => String(target.name))));
       setPhysicalRows(initialPhysicalEntries(cols.filter((column) => !column.child_reference)));
       setPhysicalDirty(false);
-      setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
-      setStagedColumnOrder(cols.map((column) => column.column_id));
+      setStagedAliases(refreshed.aliases);
+      setStagedColumnOrder(refreshed.order);
       setRowDisplayColumns(loadedRowDisplayColumns);
-      setStagedRowDisplayColumns(loadedRowDisplayColumns);
-      setGroups(detail.unique_groups ?? []);
+      setStagedRowDisplayColumns(refreshed.display);
+      setGroups(refreshed.groups);
       setSavedGroups(detail.unique_groups ?? []);
       setTableIndexes(loadedIndexes);
-      setStagedTableIndexes(loadedIndexes);
-      setStagedRequired(Object.fromEntries(cols.map((column) => [column.column_id, column.required])));
-      setStagedUnique(Object.fromEntries(cols.map((column) => [column.column_id, column.unique])));
-      setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
-        col.column_id,
-        Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
-      ])));
+      setStagedTableIndexes(refreshed.indexes);
+      setStagedRequired(refreshed.required);
+      setStagedUnique(refreshed.unique);
+      setStagedOptionAliases(refreshed.options);
       setFeatureTable({ session, profile, presentationProfile, table, catalog_features: detail.catalog_features });
     } catch (e: any) {
       if (!isCurrent()) return;
       if (switchingTable) setFeatureTable(null);
       setError(translateError(e));
     } finally {
-      if (isCurrent()) setBusy(false);
+      if (isCurrent()) setLoadingDefinition(false);
     }
   }
 
@@ -781,6 +792,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   useEffect(() => {
     // Staged additions belong to one table and must not follow the next selection.
+    setBusy(false);
     setStaged([]);
     setNewName("");
     changeNewType("text");
@@ -789,7 +801,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewLinkMode(LinkMode.Lookup);
     setNewFromMode(LinkMode.Lookup);
     setNewFromOverridable(false);
-    void load();
+    void load("reset");
     return () => { loadRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, presentationProfile, table, session]);
@@ -1222,7 +1234,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (res.success) {
         schemaChanged();
         setOk(tr("msg-saved"));
-        await load();
+        await load("reset");
       } else setError(res.message ? translateError(res.message) : tr("gui-presentation-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
@@ -1597,7 +1609,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (res.success) {
         schemaChanged();
         setOk(tr("option-aliases-saved"));
-        await load();
+        await load("reset");
       } else {
         setError(res.message ? translateError(res.message) : tr("option-aliases-refused"));
       }
@@ -1632,16 +1644,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         hidden_from_forms: hiddenFromForms,
         expected_row_version: rowVersion,
       });
-      if (!currentDesign(request)) return;
+      if (!finishVisibilitySave(res.success, () => currentDesign(request), schemaChanged)) return;
       if (res.success) {
-        schemaChanged();
         setOk(tr("msg-saved"));
-        await load();
+        await load("reset");
       } else {
         setError(res.message ? translateError(res.message) : tr("ui-the-visibility-change-was-refused"));
       }
     } catch (e: any) {
-      setError(translateError(e));
+      if (currentDesign(request)) setError(translateError(e));
     } finally {
       setBusy(false);
     }

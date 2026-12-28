@@ -209,18 +209,9 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
       setError(tr(result, { limit: documentLimitMB }));
     }
   }
-  const reviewCheck = useInvoiceCheck(profile, selected, sourceTable, recordId);
-  async function checkDocument() {
-    return reviewCheck(check, checkApprovedDocument);
-  }
-  async function checkApprovedDocument() {
-    try {
-      const result = await einvoicingApi.einvoicingCheck(profile, channel, record);
-      if (currentChannel.current === selected) setCheck(result);
-    } catch (cause) {
-      if (currentChannel.current === selected) setCheck(null);
-      throw cause;
-    }
+  const reviewCheck = useInvoiceCheck(profile, selected, sourceTable, chosen);
+  function checkDocument() {
+    return reviewCheck(check, setCheck);
   }
   async function sendDocument() {
     if (busy || !check || !canSend) return;

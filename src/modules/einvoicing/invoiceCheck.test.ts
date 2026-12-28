@@ -1,31 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveInvoiceCheck, RowFreezeState } from "./validation.ts";
+import { invoiceCheckTitle, runInvoiceCheck, RowFreezeState } from "./validation.ts";
 
 const open = { state: "open", retired: null, revision: "18" } as const;
 const following = { freeze_state: RowFreezeState.Open, can_send: true, already_sent: false };
+const invoice = { record_id: "42", number: "INV-2026-27", customer: "Northwind" };
+const unexpected = async () => assert.fail("unexpected action");
+const request = {
+  source: {}, invoice, status: async () => open, current: () => true,
+  confirm: unexpected, check: async (id: number) => { assert.equal(id, 42); return following; },
+};
 
 test("invoice checks ask only for a possible new lock", async () => {
-  const unexpected = async () => assert.fail("unexpected confirmation");
   for (const state of ["locked", "sealed"] as const) {
-    assert.equal(await approveInvoiceCheck(true, null, async () => ({ ...open, state }), unexpected, () => true), true);
+    assert.ok(await runInvoiceCheck({ ...request, status: async () => ({ ...open, state }) }));
   }
-  assert.equal(await approveInvoiceCheck(false, null, unexpected, unexpected, () => true), true);
-  assert.equal(await approveInvoiceCheck(true, following, async () => open, unexpected, () => true), true);
   for (const row of [open, undefined, { ...open, state: "unknown" as const }]) {
-    const invalid = { ...following, can_send: false };
-    assert.equal(await approveInvoiceCheck(true, invalid, async () => row, async () => false, () => true), false);
-    assert.equal(await approveInvoiceCheck(true, null, async () => row, async () => true, () => true), true);
+    const setup = { ...request, status: async () => row };
+    assert.equal(await runInvoiceCheck({ ...setup, confirm: async () => false, check: unexpected }), undefined);
+    assert.ok(await runInvoiceCheck({ ...setup, confirm: async () => true }));
   }
 });
 
 test("an invoice approval expires when the target or record revision changes", async () => {
   let current = true;
-  assert.equal(await approveInvoiceCheck(true, null, async () => open, async () => {
-    current = false;
-    return true;
-  }, () => current), false);
+  assert.equal(await runInvoiceCheck({ ...request, current: () => current, check: unexpected,
+    confirm: async () => { current = false; return true; } }), undefined);
   let revision = 1;
-  await assert.rejects(approveInvoiceCheck(true, null, async () => ({ ...open, revision: String(revision++) }),
-    async () => true, () => true), { i18n_key: "row-status-stale" });
+  await assert.rejects(runInvoiceCheck({ ...request, status: async () => ({ ...open, revision: String(revision++) }),
+    confirm: async () => true, check: unexpected }), { i18n_key: "row-status-stale" });
+});
+
+test("only an open following invoice with the same source and fresh revision skips another warning", async () => {
+  const previous = await runInvoiceCheck({ ...request, confirm: async () => true });
+  assert.ok(await runInvoiceCheck({ ...request, previous }));
+  for (const change of [{ source: {} }, { status: async () => ({ ...open, revision: "19" }) },
+    { status: async () => undefined }, { status: async () => ({ ...open, revision: "0" }) }]) {
+    assert.equal(await runInvoiceCheck({ ...request, previous, ...change, confirm: async () => false }), undefined);
+  }
+});
+
+test("invoice review names the prepared number and customer and refuses unsafe internal IDs", async () => {
+  const title = invoiceCheckTitle(invoice, (_, args) => "Check " + args?.number);
+  assert.equal(title, "Check INV-2026-27 · Northwind");
+  assert.equal(invoiceCheckTitle({ ...invoice, number: "" }, key => key), "einvoicing-check · Northwind");
+  await assert.rejects(runInvoiceCheck({ ...request, invoice: { ...invoice, record_id: "9007199254740993" }, status: unexpected }),
+    { i18n_key: "einvoicing-check-invalid-id" });
 });

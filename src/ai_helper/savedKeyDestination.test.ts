@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AiHelperConfig, AiProviderKind } from "./api.ts";
-import { approveSavedKeyDestination } from "./savedKeyDestination.ts";
+import { approveSavedKeyDestination, effectiveAddress, hasReplacementKey } from "./savedKeyDestination.ts";
 
 const presets = [{ kind: "open_ai" as const, default_base_url: "https://provider.test/v1" }];
 const config: AiHelperConfig = {
@@ -45,4 +45,13 @@ test("AI requests stop on stale key lookups, edited destinations and unreadable 
     async () => { current = false; return true; }), false);
   await assert.rejects(approveSavedKeyDestination({ ...draft, base_url: "invalid" }, presets, "", api,
     () => true, async () => true), { i18n_key: "ai-helper-invalid-address" });
+});
+
+test("AI destination and replacement key helpers use provider defaults and Rust whitespace rules", () => {
+  assert.equal(effectiveAddress({ ...config, base_url: " \u0085 " }, presets)?.href, "https://provider.test/v1");
+  assert.equal(effectiveAddress({ ...draft, base_url: " HTTPS://OTHER.test:443/v1// " }, presets)?.href, "https://other.test/v1");
+  assert.equal(effectiveAddress({ ...draft, base_url: "file:///local" }, presets), undefined);
+  assert.equal(hasReplacementKey(" \u0085\u2003"), false);
+  assert.equal(hasReplacementKey("\ufeff"), true);
+  assert.equal(hasReplacementKey("  new key  "), true);
 });

@@ -19,5 +19,5 @@ export function RecordButton({ profile, table, row, label }: {
   const navigate = useNavigate();
   const guard = useDraftAction([profile, table.id, row]);
   return <Button type="button" size="sm" variant="link" className="h-auto min-h-7 max-w-full whitespace-normal px-0 text-left"
-    onClick={() => void guard(confirmLeaveUnsavedChanges, () => openRecord(profile, table, row, navigate))}>{label || table.name}<ExternalLink /></Button>;
+    onClick={() => void guard(() => confirmLeaveUnsavedChanges(), () => openRecord(profile, table, row, navigate))}>{label || table.name}<ExternalLink /></Button>;
 }

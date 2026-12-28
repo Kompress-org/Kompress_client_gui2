@@ -1,11 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import { currentGeneration } from "@/connection_management/context";
+import { toast } from "sonner";
+import { useAuth } from "@/auth/store";
+import { pricingApi } from "@/modules/pricing/api";
+import { currentGeneration, isSwitching } from "@/connection_management/context";
 import { recordsApi } from "@/records/api";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { ManualPricePolicy, MissingPricePolicy, type PricingBinding } from "@/modules/pricing/lib/pricing";
 import { rulesOf, type PricingRules } from "@/modules/pricing/lib/pricingRules";
-import { savePricingRules } from "@/modules/pricing/lib/pricingRulesRecords";
+import { PricingBindingPending, savePricingRules } from "@/modules/pricing/lib/pricingRulesRecords";
 import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type MissingPrice as MissingPriceValue } from "@/modules/pricing/lib/pricingSetup";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Hint } from "@/shared/ui/hint";
@@ -27,11 +30,21 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
     running.current = true;
     const request = revision.current;
     const generation = currentGeneration();
-    const current = () => request === revision.current && generation === currentGeneration();
+    const { userId, serverId } = useAuth.getState();
+    const connected = () => {
+      const auth = useAuth.getState();
+      return generation === currentGeneration() && !isSwitching() && auth.authenticated && auth.userId === userId && auth.serverId === serverId;
+    };
+    const current = () => request === revision.current && connected();
     setBusy(true); setError("");
     try {
       const saved = await savePricingRules({
-        api: recordsApi, profile, target: binding, before: rules, rules: { ...rules, ...patch }, current,
+        api: recordsApi, profile, target: binding, before: rules, rules: { ...rules, ...patch }, current, connected,
+        pinned: async () => {
+          const setup = await pricingApi.getPricingSetup(profile);
+          const fresh = setup.bindings.find(item => item.id === binding.id && item.revision === binding.revision);
+          return fresh && rulesOf(fresh, ManualPricePolicy.Allowed, MissingPricePolicy.AllowManual);
+        },
         confirm: changes => confirm({
           title: tr("pricing-relax-title", { binding: binding.name }),
           description: changes.map(key => tr(key)).join(" "),
@@ -39,7 +52,12 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
         }),
       });
       if (saved && current()) onSaved();
-    } catch (cause) { if (current()) setError(translateError(cause)); }
+    } catch (cause) {
+      const message = cause instanceof PricingBindingPending
+        ? [tr("pricing-binding-pending"), translateError(cause.cause)].join("\n") : translateError(cause);
+      if (current()) setError(message);
+      else if (cause instanceof PricingBindingPending) toast.error(tr("pricing-binding-pending"));
+    }
     finally { running.current = false; setBusy(false); }
   }
 

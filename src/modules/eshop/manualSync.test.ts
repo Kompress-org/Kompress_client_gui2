@@ -62,3 +62,16 @@ test("the shop page and Waiting toast cannot start overlapping manual runs", asy
   await runManualSync({ ...switched, confirm: async () => true, current: () => current, accept: () => { current = false; } });
   assert.deepEqual(switched.pages, [1]);
 });
+
+test("manual shop sync accepts a draining queue but rejects a new cursor or destination", async () => {
+  for (const change of [{ pending: 1 }, { pending: 0 }, { cursor: "0.0" }, { endpoint: "https://other.test" }]) {
+    const request = setup("7.4", 3);
+    const run = runManualSync({ ...request, confirm: async () => { Object.assign(request.shop, change); return true; } });
+    if ("pending" in change) {
+      assert.equal((await run)?.received, 20);
+    } else {
+      await assert.rejects(run, { i18n_key: "eshop-manual-changed" });
+      assert.deepEqual(request.pages, []);
+    }
+  }
+});

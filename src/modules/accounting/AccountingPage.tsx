@@ -196,7 +196,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
 
   const guard = useDraftAction([session, profile, selectedPeriodId, activeTab]);
   function leaveOpening(action: () => void) {
-    void guard(activeTab === "opening" ? confirmLeaveUnsavedChanges : null, action);
+    void guard(activeTab === "opening" ? () => confirmLeaveUnsavedChanges() : null, action);
   }
 
   function view(next: AccountingView, account = "", closing = false) {
