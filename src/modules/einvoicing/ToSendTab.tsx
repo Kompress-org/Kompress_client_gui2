@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { canManage, STRUCT_TABLE } from "@/auth/authz";
+import { useAuth } from "@/auth/store";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { useWorkspace } from "@/workspace/store";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { translate as tr, translateError, translateRefusal } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -34,21 +36,18 @@ import { currentChannel as currentPostman } from "./postman/setup";
 import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
 import { PreparedInvoices, sendConfirmation, usePreparedInvoices } from "./prepared/PreparedInvoices";
-import { forgetAccountProblem } from "./prepared/customer";
+import { forgetAccountProblem, useCustomers } from "./prepared/customer";
+import { DeliveryPdf } from "./printed/DeliveryPdf";
+import { DocumentPdfDialog, type PdfEdition } from "./printed/DocumentPdf";
+import { objection, templateToUse, usableTemplates, Way, wayLabels, type InvoiceTarget, type InvoiceTemplate } from "./printed/model";
+import { PickDialog } from "./printed/PickDialog";
+import { onlyPdfConfirmation, PrintInvoice } from "./printed/PrintInvoice";
+import { PrintedInvoices, usePrintedInvoices } from "./printed/PrintedInvoices";
+import { TemplateChoice } from "./printed/TemplateChoice";
+import { useInvoiceAction } from "./useInvoiceAction";
 
-function useInvoiceAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function run<T>(work: () => Promise<T>) {
-    setBusy(true); setError("");
-    try { return await work(); }
-    catch (cause) { setError(translateRefusal(cause)); }
-    finally { setBusy(false); }
-  }
-  return { busy, error, setError, run };
-}
-
-function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, onRecovered }: {
+function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, onRecovered, children }: {
+  children: ReactNode;
   profile: string; delivery: Delivery; open: boolean; toggle: () => void; channel?: Channel;
   createDraft: (delivery: Delivery, kind: DraftKind) => Promise<void>; onRecovered: () => Promise<void>;
 }) {
@@ -65,6 +64,7 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
     </Button>)}
     <DeliveryTrackingPanel profile={profile} delivery={delivery} open={open} toggle={toggle}
       mayReadAccount={channel?.account?.may_read_account} />
+    {children}
     <InvoicePdf source={DocumentSource.Delivery} profile={profile} item={delivery} channel={channel} />
     <OriginalDocument source={DocumentSource.Delivery} profile={profile} item={delivery} />
     <DeliveryRecovery profile={profile} delivery={delivery} busy={busy}
@@ -72,13 +72,20 @@ function DeliveryEntry({ profile, delivery, open, toggle, channel, createDraft, 
   </div>;
 }
 
-export function ToSendTab({ profile, channels, mappings, filter, onFilter, openPostman }: HistoryFilter & {
+export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter, openPostman }: HistoryFilter & {
   openPostman: () => void;
+  /** Names the invoice tables. Missing until eFaktúra is set up, but known without an account. */
+  setup?: Channel;
   profile: string; channels: Channel[]; mappings: XmlMappingSummary[];
 }) {
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
   const [recordId, setRecordId] = useState("");
+  const [way, setWay] = useState<Way>();
+  const [picking, setPicking] = useState(false);
+  const [pickedTemplate, setTemplate] = useState<InvoiceTemplate>();
+  const [pdf, setPdf] = useState<PdfEdition>();
+  const mayAttach = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState<PostmanProblem | null>(null);
@@ -98,23 +105,23 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     setMessage(""); setSubmitted(undefined); setProblem(null);
     return runDocument(work);
   }
-  async function createDraft(delivery: Delivery, kind: DraftKind) {
-    const route = channels.find(item => item.name === delivery.channel);
+  async function createDraft(target: InvoiceTarget, route: Channel | undefined, kind: DraftKind) {
     const sourceTable = mappings.find(item => item.name === route?.mapping)?.table_name;
-    if (creatingDraft.current.has(delivery.id) || !sourceTable) return;
-    creatingDraft.current.add(delivery.id);
+    const source = JSON.stringify(target);
+    if (creatingDraft.current.has(source) || !sourceTable) return;
+    creatingDraft.current.add(source);
     try {
-      const key = JSON.stringify([delivery.id, kind]);
+      const key = JSON.stringify([target, kind]);
       const operation = draftKeys.current.get(key) ?? crypto.randomUUID();
       draftKeys.current.set(key, operation);
-      const draft = await einvoicingApi.createDraft(profile, delivery.id, kind, operation);
+      const draft = await einvoicingApi.createDraft(profile, target, kind, operation);
       if (!alive.current) return;
       if (!useWorkspace.getState().openExactRecord(profile, sourceTable, draft.record_id)) {
         throw new Error(tr("msg-cannot-open-the-selected-record"));
       }
       draftKeys.current.delete(key);
       navigate("/record?view=form");
-    } finally { creatingDraft.current.delete(delivery.id); }
+    } finally { creatingDraft.current.delete(source); }
   }
 
   const selected = currentPostman(channels);
@@ -123,15 +130,24 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   useLayoutEffect(() => {
     currentChannel.current = selected;
     setCheck(null); setTracked(undefined); setSubmitted(undefined); setProblem(null);
+    setWay(undefined); setPicking(false);
   }, [selected]);
-  const prepared = usePreparedInvoices(profile, selected);
+  const prepared = usePreparedInvoices(profile, setup);
   const loadPrepared = prepared.load;
+  const printed = usePrintedInvoices(profile, setup);
+  const loadPrinted = printed.load;
+  const customers = useCustomers(selected, prepared.invoices);
+  const sandbox = selected?.account?.environment === ProviderEnvironment.Sandbox;
   const chosen = prepared.invoices.find(item => item.record_id === recordId);
+  const template = chosen && templateToUse(chosen.templates, pickedTemplate);
+  const templateMissing = !!chosen && !template && usableTemplates(chosen.templates).length > 0;
+  const against = way && chosen && objection(way, chosen.suggestion);
   function choose(record: string) {
     setRecordId(record);
+    setWay(undefined); setPicking(false); setTemplate(undefined);
     setCheck(null); setError(""); setMessage(""); setSubmitted(undefined); setProblem(null);
   }
-  const sourceTable = mappings.find(item => item.name === selected?.mapping)?.table_name;
+  const sourceTable = mappings.find(item => item.name === setup?.mapping)?.table_name;
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
   useEffect(() => {
     setFiles(undefined);
@@ -173,14 +189,14 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   useEffect(() => {
     if (!profile) return;
     return onRecordChanges((_activeProfile, rows) => {
-      if (!rows || (sourceTable && rows.has(sourceTable))) void loadPrepared();
+      if (!rows || (sourceTable && rows.has(sourceTable))) { void loadPrepared(); void loadPrinted(); }
       if (!rows || (sourceTable && rows.has(sourceTable) && (!deliveries.length ||
         deliveries.some(item => affectsRecord(rows, sourceTable, item.record_id))))) {
         void reloadDeliveries();
       }
       return false;
     });
-  }, [profile, channel, sourceTable, deliveries, reloadDeliveries, loadPrepared]);
+  }, [profile, channel, sourceTable, deliveries, reloadDeliveries, loadPrepared, loadPrinted]);
   useEffect(() => {
     if (check?.delivery_state !== RecordDelivery.Waiting) return;
     const latest = deliveries.find(item => item.channel === channel && item.record_id === recordId && !item.retried);
@@ -218,9 +234,9 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     }
   }
   async function sendDocument() {
-    if (busy || !check || !canSend) return;
+    if (busy || !check || !canSend || templateMissing) return;
     let sent;
-    try { sent = await einvoicingApi.einvoicingSend(profile, channel, record, check.xml_sha256); }
+    try { sent = await einvoicingApi.einvoicingSend(profile, channel, record, check.xml_sha256, template ?? null); }
     catch (cause) {
       // Nothing else than what was checked goes out. The person looks at the changed invoice again.
       if (alive.current && currentChannel.current === selected) {
@@ -243,6 +259,11 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
     } else if (delivery?.status === DeliveryStatus.Accepted) {
       setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
+      if (delivery.printed) setPdf({ document: delivery.printed, number: delivery.number });
+      else if (template) toast.warning(tr("printed-missing", { number: delivery.number }), { duration: Infinity });
+    } else if (delivery?.status === DeliveryStatus.Tested) {
+      // Unlike an accepted invoice it stays in the list.
+      setMessage(tr("einvoicing-tested"));
     }
     if (!delivery || !filter) await reloadDeliveries();
     if (!delivery) { setError(tr(sent.check?.already_sent ? "einvoicing-already-sent" : "einvoicing-blocked")); return; }
@@ -255,10 +276,19 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   }
   async function confirmSend() {
     if (!chosen || !selected) return;
-    const sandbox = selected.account?.environment === ProviderEnvironment.Sandbox;
-    if (!await requestConfirm(sendConfirmation(chosen, sandbox))) return;
+    if (!await requestConfirm(sendConfirmation(chosen, sandbox, template?.template_name))) return;
     if (alive.current && currentChannel.current === selected) await run(sendDocument);
   }
+  function pick(picked: Way) {
+    setPicking(false);
+    if (picked === way) return;
+    setWay(picked);
+    setCheck(null); setError(""); setMessage(""); setProblem(null);
+  }
+  const openTemplates = mayAttach ? (year: string) => {
+    if (year) useWorkspace.getState().setSelectedProfile(year);
+    navigate("/documents?section=templates");
+  } : undefined;
   async function exportXml(mapping: string, checkedXml?: string) {
     const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record);
     const path = await save({ defaultPath: `${mapping}-${recordId}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
@@ -273,33 +303,53 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
   </>;
 
   return <div className="grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]">
-    {!selected ? <>
+    {!setup ? <>
       {results}
       <Button variant="link" className="justify-self-start px-0" onClick={openPostman}>{tr("postman-connect-first")}</Button>
     </> : <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
-        <PostmanName name={channel} channel={selected} />
+        {selected && <PostmanName name={channel} channel={selected} />}
         <RefreshButton className="ml-auto" label={tr("common-refresh")} loading={prepared.loading || refreshing}
           onRefresh={() => {
-            forgetAccountProblem(selected);
-            return Promise.all([loadPrepared(), reloadDeliveries()]);
+            if (selected) forgetAccountProblem(selected);
+            return Promise.all([loadPrepared(), loadPrinted(), reloadDeliveries()]);
           }} />
       </div>
       {!chosen && results}
-      {selected.account?.activated && !problem && <ProblemNotice problem={activatedProblem()} openPostman={openPostman} />}
+      {selected?.account?.activated && !problem && <ProblemNotice problem={activatedProblem()} openPostman={openPostman} />}
       {prepared.error && <ErrorAlert>{prepared.error}</ErrorAlert>}
       {!prepared.loading && !prepared.error && !prepared.invoices.length &&
         <p className="text-sm text-muted-foreground">{tr("postman-nothing-to-send")}</p>}
-      {prepared.invoices.length > 0 && <PreparedInvoices channel={selected} invoices={prepared.invoices}
+      {prepared.invoices.length > 0 && <PreparedInvoices customers={customers} sandbox={sandbox} invoices={prepared.invoices}
         chosen={recordId} disabled={busy} onChoose={choose} said={problem?.kind} openPostman={openPostman}>
         {results}
+        <div className="flex flex-wrap items-center gap-3">
+          {way && <strong>{tr(wayLabels[way])}</strong>}
+          <Button size={way ? "sm" : "default"} variant={way ? "outline" : "default"} disabled={busy} onClick={() => setPicking(true)}>
+            {tr(way ? "printed-pick-again" : "printed-pick")}
+          </Button>
+        </div>
+        {against && <FeedbackAlert tone="warning">{tr(against)}</FeedbackAlert>}
+        {way === Way.OnlyPdf && chosen && <PrintInvoice key={recordId} profile={profile} target={{ Record: recordId }} number={chosen.number}
+          templates={chosen.templates} year={chosen.source_profile} busy={busy} run={run} openTemplates={openTemplates}
+          confirm={() => requestConfirm(onlyPdfConfirmation(chosen))}
+          onRefused={() => { void loadPrepared(); void loadPrinted(); }}
+          onIssued={document => {
+            void loadPrepared(); void loadPrinted();
+            choose("");
+            setMessage(tr("printed-issued", { number: chosen.number }));
+            setPdf({ document, number: chosen.number });
+          }} />}
+        {way === Way.Electronic && chosen && <>
+        <TemplateChoice templates={chosen.templates} year={chosen.source_profile} chosen={template} disabled={busy}
+          onChoose={setTemplate} openTemplates={openTemplates}><p>{tr("printed-send-without")}</p></TemplateChoice>
         <div className="flex flex-wrap items-end gap-3">
           {attachment && <AttachFile described={!!attachment.description}
             disabled={busy || (!!check && check.freeze_state !== RowFreezeState.Open)}
             onAttach={(file, description) => run(() => attach(file, description))} />}
           <Button variant="outline" disabled={busy} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
-          <Button disabled={busy || !canSend}
+          <Button disabled={busy || !canSend || templateMissing || !prepared.maySend}
             onClick={() => void confirmSend()}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
@@ -320,30 +370,42 @@ export function ToSendTab({ profile, channels, mappings, filter, onFilter, openP
             ? <OfficialReport report={check.official_validation} context="current" />
             : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
         </div>}
+        </>}
       </PreparedInvoices>}
+      {picking && chosen && <PickDialog invoice={chosen} channel={selected} problem={customers.problem}
+        customer={customers.customerOf(chosen.recipient_participant_id)} maySend={prepared.maySend} mayIssue={prepared.mayIssue}
+        onPick={pick} onClose={() => setPicking(false)} openPostman={() => { setPicking(false); openPostman(); }} />}
       {prepared.older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={prepared.loading}
         onClick={() => loadPrepared(prepared.older)}>{tr("gui-load-more")}</Button>}
     </section>}
+    {pdf && <DocumentPdfDialog {...pdf} onClose={() => setPdf(undefined)} />}
 
     {channels.length > 0 && <section className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-deliveries")}</h2>
         <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={refreshing} />
-        {!selected && <RefreshButton label={tr("common-refresh")} loading={refreshing} onRefresh={() => reloadDeliveries()} />}
       </div>
       {following && <ProblemNotice problem={following} stopped="postman-following-stopped" openPostman={openPostman} />}
       {deliveryError && <ErrorAlert>{deliveryError}</ErrorAlert>}
       {!refreshing && !deliveryError && deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
       {deliveries.map(delivery => <DeliveryEntry key={delivery.id} profile={profile} delivery={delivery}
         open={tracked === delivery.id} toggle={() => setTracked(tracked === delivery.id ? undefined : delivery.id)}
-        channel={channels.find(item => item.name === delivery.channel)} createDraft={createDraft} onRecovered={async () => {
+        channel={channels.find(item => item.name === delivery.channel)}
+        createDraft={(source, kind) => createDraft({ Delivery: source.id }, channels.find(item => item.name === source.channel), kind)}
+        onRecovered={async () => {
           if (currentChannel.current === selected) setCheck(null);
           void loadPrepared();
           await reloadDeliveries();
-        }} />)}
+        }}>
+        <DeliveryPdf profile={profile} delivery={delivery} mayIssue={prepared.mayIssue} openPdf={setPdf}
+          openTemplates={openTemplates} reload={() => void reloadDeliveries()} />
+      </DeliveryEntry>)}
       {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={refreshing}
         onClick={() => reloadDeliveries(older)}>{tr("gui-load-more")}</Button>}
     </section>}
+
+    {setup && <PrintedInvoices pages={printed} openPdf={setPdf}
+      createDraft={(record, kind) => createDraft({ Record: record }, setup, kind)} />}
 
     {selected && <Advanced>
       {xmlExport.busy && <LoadingStatus label={tr("common-loading")} />}

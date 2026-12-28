@@ -6,6 +6,7 @@ import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
+import type { ClosedInvoice, InvoiceSuggestion, InvoiceTarget, InvoiceTemplate, PrintedCheck, PrintedInvoice, ReviewedDraft } from "./printed/model";
 import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, PostmanProblem, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -43,7 +44,13 @@ export type PreparedInvoice = {
   issue_date: string; recipient_participant_id: string;
   /** The record can not be written as XML. Only its number is known. */
   unreadable: boolean;
+  suggestion: InvoiceSuggestion;
+  templates: InvoiceTemplate[];
+  /** The year of the record this invoice follows. Empty for one written by hand. */
+  source_profile: string;
 };
+/** One page, newest first. A `next_before_id` of 0 means there are no older ones. */
+export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_send?: boolean; may_issue?: boolean };
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
   billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;
@@ -53,6 +60,8 @@ export type Delivery = {
   archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
+  /** The company's own PDF of an accepted invoice, or while there is none the templates it can be issued with. */
+  printed: PrintedInvoice | null; templates: InvoiceTemplate[];
 };
 /** With a `problem` nothing was handed over and the checked invoice can be sent again. */
 export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null; problem: PostmanProblem | null };
@@ -96,14 +105,19 @@ export const einvoicingApi = {
       .then((items): Channel[] => items.map(({ channel, account }) => ({ ...channel, account }))),
   einvoicingPutChannel: ({ account, ...channel }: Channel, change: Change, expected: string[], waiting: Waiting) =>
     invoke<ChannelOutcome>("einvoicing_put_channel", { channel, change, target: account?.id ?? null, expected, waiting }),
-  /** One page, newest first. A `next_before_id` of 0 means there are no older ones. */
-  preparedInvoices: (profileName: string, channel: string, beforeId: string) =>
-    invoke<{ invoices: PreparedInvoice[]; next_before_id: string }>("einvoicing_list_prepared", {
-      profileName, channel, beforeId,
-    }),
+  /** The invoices that were neither sent nor issued. No account has to be connected. */
+  preparedInvoices: (profileName: string, beforeId: string) =>
+    invoke<InvoicePage<PreparedInvoice>>("einvoicing_list_prepared", { profileName, beforeId }),
+  /** The invoices issued only as PDF. */
+  printedInvoices: (profileName: string, beforeId: string) =>
+    invoke<InvoicePage<ClosedInvoice>>("einvoicing_list_printed", { profileName, beforeId }),
+  checkPrinted: (profileName: string, target: InvoiceTarget, template: InvoiceTemplate) =>
+    invoke<PrintedCheck>("einvoicing_check_printed", { profileName, target, template }),
+  issuePrinted: (profileName: string, target: InvoiceTarget, revision: ReviewedDraft) =>
+    invoke<PrintedInvoice>("einvoicing_issue_printed", { profileName, target, revision }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
+  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string, template: InvoiceTemplate | null) =>
+    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 }, template }),
   einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
     invoke<{ deliveries: Delivery[]; next_before_id: string; problem: PostmanProblem | null }>("einvoicing_list_deliveries", {
       profileName, channel, beforeId,
@@ -118,8 +132,8 @@ export const einvoicingApi = {
   einvoicingPresets: () => invoke<{ presets: Preset[] }>("einvoicing_list_presets", { payload: {} }).then(r => r.presets),
   einvoicingProviders: () => invoke<{ providers: Provider[] }>("einvoicing_list_providers", { payload: {} }).then(r => r.providers),
   einvoicingTestChannel: (profile_name: string, channel: string) => invoke<ChannelTest>("einvoicing_test_channel", { payload: { profile_name, channel } }),
-  createDraft: (profileName: string, deliveryId: string, kind: DraftKind, operationId: string) =>
-    invoke<{ record_id: string }>("einvoicing_create_draft", { profileName, deliveryId, kind, operationId }),
+  createDraft: (profileName: string, target: InvoiceTarget, kind: DraftKind, operationId: string) =>
+    invoke<{ record_id: string }>("einvoicing_create_draft", { profileName, target, kind, operationId }),
   einvoicingReceive: (profile_name: string, channel: string) => invoke<Received>("einvoicing_receive", { payload: { profile_name, channel } }),
   einvoicingReceived: (profileName: string, channel: string, beforeId = "0") =>
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),

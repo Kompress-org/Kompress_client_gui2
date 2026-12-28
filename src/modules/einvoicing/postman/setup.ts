@@ -35,6 +35,11 @@ export function currentChannel(channels: Channel[]) {
   return active.length === 1 && canExchange(active[0]) ? active[0] : undefined;
 }
 
+/** Names the invoice tables and layouts also while no account is connected. */
+export function invoiceSetup(channels: Channel[]): Channel | undefined {
+  return currentChannel(channels) ?? channels.find(channel => !channel.endpoint) ?? channels[0];
+}
+
 export function accountEnvironment(channel: Channel, providers: Provider[]) {
   if (Object.keys(knownProvider(providers, channel)?.test_credentials ?? {}).length) return ProviderEnvironment.Sandbox;
   return channel.account?.environment ?? ProviderEnvironment.Unspecified;

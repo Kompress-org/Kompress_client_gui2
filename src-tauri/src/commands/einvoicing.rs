@@ -3,6 +3,7 @@
 pub mod answers;
 pub mod local_validation;
 pub mod postman;
+pub mod printed;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
@@ -112,11 +113,11 @@ pub async fn einvoicing_put_channel(
 pub async fn einvoicing_list_prepared(
     state: State<'_, AppState>,
     profile_name: String,
-    channel: String,
     before_id: String,
 ) -> Result<serde_json::Value, String> {
     let payload = api::ListPreparedInvoicesRequest {
-        profile_name, channel,
+        // Without a name the list needs no account and keeps the invoices tried in the sandbox.
+        profile_name, channel: String::new(),
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
     };
     let (mut service, token) = service(&state)?;
@@ -143,8 +144,10 @@ pub async fn einvoicing_check(
 #[tauri::command]
 pub async fn einvoicing_send(
     state: State<'_, AppState>,
-    payload: api::SendDocumentRequest,
+    mut payload: api::SendDocumentRequest,
+    template: Option<printed::TemplateChoice>,
 ) -> Result<serde_json::Value, String> {
+    payload.template = template.map(printed::TemplateChoice::proto).transpose()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -220,13 +223,18 @@ pub async fn einvoicing_test_channel(
 pub async fn einvoicing_create_draft(
     state: State<'_, AppState>,
     profile_name: String,
-    delivery_id: String,
+    target: printed::InvoiceTarget,
     kind: i32,
     operation_id: String,
 ) -> Result<serde_json::Value, String> {
+    let (delivery_id, record_id) = match target {
+        printed::InvoiceTarget::Delivery(id) => (positive_id(&id)?, 0),
+        printed::InvoiceTarget::Record(id) => (0, positive_id(&id)?),
+    };
     let payload = api::CreateInvoiceDraftRequest {
         profile_name,
-        delivery_id: positive_id(&delivery_id)?,
+        delivery_id,
+        record_id,
         kind,
         operation_id,
     };
