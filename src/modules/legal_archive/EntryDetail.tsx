@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { translate as tr, useTranslation } from "@/i18n";
+import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import type { Entry } from "./api";
@@ -34,6 +35,7 @@ export function EntryDetail({ entry, onSave, onClose, busy = false }: { entry: E
       <span className="text-xs text-muted-foreground">{tr("legal-archive-archived-at", { date: formatLocalDateTime(entry.archived_at) })}</span>
       {entry.archived_by && <span className="text-xs text-muted-foreground">{tr("legal-archive-archived-by", { user: entry.archived_by })}</span>}
       <Button size="sm" className="ml-auto" disabled={busy} onClick={() => onSave(entry)}>{tr("legal-archive-save")}</Button>
+      {isPdf && pdfUrl && <PdfFullscreenButton source={{ url: pdfUrl }} />}
       <Button size="sm" variant="outline" onClick={onClose}>{tr("legal-archive-close")}</Button></div>
     {hasMetadata && <div className="grid gap-1 max-sm:grid-cols-1">
       <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setShowMetadata(shown => !shown)}>

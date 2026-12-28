@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { uiText } from "@/shared/utils/uiText";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
 
 const TYPE_DISPLAY_ORDER = [
   "text", "boolean", "money", "account", "accounting",
@@ -896,6 +897,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
               {templatePreviewCompiler && (
                 <span className={uiText.hint}>{templatePreviewCompiler}</span>
               )}
+              {templatePreviewUrl && <PdfFullscreenButton source={{ url: templatePreviewUrl }} />}
             </div>
             {(!templateSource || !templateName.trim() || !templateTable.trim()) && (
               <p className="text-xs text-warning-text">
