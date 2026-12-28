@@ -123,7 +123,6 @@ postman-own-pdf = Vloženo ve vaší faktuře
 postman-open-pdf = Otevřít PDF
 postman-pdf = Faktura ve formátu PDF
 postman-opening-pdf = Otevírání PDF…
-postman-save-help = Uložte PDF a otevřete ho ve čtečce PDF.
 postman-embedded-pdf = Vložené PDF
 postman-generated-pdf = Vygenerované PDF
 postman-pdf-filter = Dokument PDF

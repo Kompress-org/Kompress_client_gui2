@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
+import { PdfViewer } from "@/shared/pdf/PdfViewer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 /** Real paper sizes in millimetres, portrait. */
@@ -77,13 +77,10 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
           ))}
         </div>
       </fieldset>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(() => ({ ...DEFAULT_TEXT_PDF_LAYOUT }))}>{tr("text-template-pdf-reset")}</Button>
-        {url && <PdfFullscreenButton source={{ url }} />}
-      </div>
+      <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(() => ({ ...DEFAULT_TEXT_PDF_LAYOUT }))}>{tr("text-template-pdf-reset")}</Button>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pages) })}</FeedbackAlert>}
-      {url && <object data={url} type="application/pdf" className="h-[clamp(24rem,55vh,46rem)] w-full max-sm:h-[70dvh]"><p>{tr("print-invoice-preview-unavailable")}</p></object>}
+      {url && <PdfViewer live url={url} title={tr("gui-preview")} allowOutput className="h-[clamp(24rem,55vh,46rem)] w-full max-sm:h-[70dvh]" />}
     </div>
   );
 }

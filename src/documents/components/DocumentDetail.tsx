@@ -20,7 +20,8 @@ import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
+import { DraftFullscreen } from "@/shared/pdf/DraftFullscreen";
+import { PdfViewer, type PdfPrint } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -119,7 +120,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
-  const pdfViewer = useRef<HTMLObjectElement>(null);
+  const [pdfPrinter, setPdfPrinter] = useState<PdfPrint | null>(null);
   const active = useRef(true);
   const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
   const [availableTemplateId, setAvailableTemplateId] = useState<string>();
@@ -218,13 +219,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   function printDocument() {
     if (!actions.output || !ready || !preview) return;
     if (preview.kind === "pdf") {
-      try {
-        const viewer = pdfViewer.current?.contentWindow;
-        if (!viewer) throw new Error();
-        viewer.print();
-      } catch {
-        setError(tr("print-invoice-preview-unavailable"));
-      }
+      void pdfPrinter?.print().catch(() => setError(tr("print-invoice-preview-unavailable")));
       return;
     }
     if (preview.kind !== "text") return;
@@ -290,7 +285,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
-            {actions.output && <Button size="sm" disabled={changing || !ready} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
+            {actions.output && <Button size="sm" disabled={changing || !ready || (preview?.kind === "pdf" && !pdfPrinter)} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
             </Button>}
@@ -301,7 +296,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
               <FileText />{tr("documents-apply-template")}
             </Button>}
             {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
-            {preview && preview.kind !== "text" && <PdfFullscreenButton source={preview} />}
+            {preview?.kind === "draft" && <DraftFullscreen pages={preview.pages} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
@@ -338,9 +333,9 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
             {preview?.kind === "text" && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
             {preview?.kind === "pdf" && (
-              <object ref={pdfViewer} data={preview.url} type="application/pdf" aria-label={tr("record-documents-preview")} className="h-[max(21rem,calc(100dvh-22rem))] w-full">
-                <p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p>
-              </object>
+              <PdfViewer url={preview.url} title={tr("record-documents-preview")} allowOutput={actions.output}
+                onSave={() => download()} onPrintReady={setPdfPrinter}
+                className="h-[max(21rem,calc(100dvh-22rem))] w-full" />
             )}
           </div>
       </div>

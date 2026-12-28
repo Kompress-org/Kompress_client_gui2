@@ -4,7 +4,7 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { translate as tr, translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
+import { PdfViewer } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DocumentSource, type Channel } from "../api";
@@ -64,14 +64,9 @@ export function InvoicePdf({ source, profile, item, channel }: {
         {file && <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {file.label && tr(file.label)}
-            <div className="flex items-center gap-2">
-              <PdfFullscreenButton source={file} />
-              <Button size="sm" onClick={() => download(file)}>{tr("print-invoice-save-pdf")}</Button>
-            </div>
+            <Button size="sm" onClick={() => download(file)}>{tr("print-invoice-save-pdf")}</Button>
           </div>
-          <object data={file.url} type="application/pdf" aria-label={tr("postman-pdf")} className="h-[60dvh] w-full">
-            {tr("postman-save-help")}
-          </object>
+          <PdfViewer url={file.url} title={tr("postman-pdf")} allowOutput onSave={() => download(file)} className="h-[60dvh] w-full" />
         </>}
         <Advanced>
           <div className="flex flex-wrap gap-2">

@@ -121,7 +121,6 @@ postman-own-pdf = Saját számlájába ágyazva
 postman-open-pdf = PDF megnyitása
 postman-pdf = Számla PDF formátumban
 postman-opening-pdf = PDF megnyitása…
-postman-save-help = Mentse a dokumentumot, majd nyissa meg a PDF olvasójában.
 postman-embedded-pdf = Beágyazott PDF
 postman-generated-pdf = Előállított PDF
 postman-pdf-filter = PDF dokumentum
