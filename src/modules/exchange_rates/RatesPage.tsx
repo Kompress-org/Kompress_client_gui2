@@ -15,6 +15,7 @@ import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { ConversionPreview } from "@/modules/exchange_rates/components/ConversionPreview";
 import { ConversionEvidence } from "@/modules/exchange_rates/components/ConversionEvidence";
 import { Button } from "@/shared/ui/button";
+import { PendingLabel } from "@/shared/ui/pending-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
 import { Input } from "@/shared/ui/input";
@@ -113,7 +114,8 @@ export default function RatesPage() {
   const [evidenceSummary, setEvidenceSummary] = useState("");
   const [evidenceRows, setEvidenceRows] = useState<{ title: string; detail: string; moduleId: string; providerEvidenceJson: string }[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"refresh" | "enable" | "evidence" | null>(null);
+  const busy = pending !== null;
   const context = JSON.stringify([auth.serverId, auth.username, profile, moduleBlocked, modules.revision]);
   const currentContext = useRef(context);
   currentContext.current = context;
@@ -139,7 +141,7 @@ export default function RatesPage() {
     if (!profile || moduleBlocked) return;
     const sequence = ++loadSequence.current;
     const current = () => context === currentContext.current && sequence === loadSequence.current;
-    setBusy(true);
+    setPending("refresh");
     try {
       const res: any = await exchangeRatesApi.getEcbStatus(25);
       if (!current()) return;
@@ -213,7 +215,7 @@ export default function RatesPage() {
         if (!newSource && providers.sources?.[0]) setNewSource(providers.sources[0].id ?? providers.sources[0]);
       }
       setError("");
-    } catch (e: any) { if (current()) setError(translateError(e)); } finally { if (current()) setBusy(false); }
+    } catch (e: any) { if (current()) setError(translateError(e)); } finally { if (current()) setPending(null); }
   }
 
   const timerRef = useRef<number | null>(null);
@@ -231,7 +233,7 @@ export default function RatesPage() {
     setEvidenceRows([]);
     setEvidenceSummary("");
     setError("");
-    setBusy(false);
+    setPending(null);
     if (profile && !moduleBlocked) void load();
   }, [profile, moduleBlocked, modules.revision]);
 
@@ -408,7 +410,7 @@ export default function RatesPage() {
                   setError(tr("msg-choose-a-rate-provider"));
                   return;
                 }
-                setBusy(true);
+                setPending("enable");
                 try {
                   await recordsApi.createRecord(profile, CURRENCY_SOURCES_TABLE, {
                     foreign_currency: newCurrency,
@@ -421,11 +423,11 @@ export default function RatesPage() {
                 } catch (e: any) {
                   if (context === currentContext.current) setError(translateError(e));
                 } finally {
-                  if (context === currentContext.current) setBusy(false);
+                  if (context === currentContext.current) setPending(null);
                 }
               }}
             >
-              {busy ? tr("msg-working") : tr("msg-enable")}
+              <PendingLabel pending={pending === "enable"} label={tr("msg-enable")} pendingLabel={tr("msg-working")} />
             </Button>
           </CardContent>
         </Card>
@@ -470,7 +472,7 @@ export default function RatesPage() {
                   setError(tr("msg-choose-a-profile-first"));
                   return;
                 }
-                setBusy(true);
+                setPending("evidence");
                 try {
                   const res: any = await exchangeRatesApi.listEvidence(
                     {
@@ -517,11 +519,11 @@ export default function RatesPage() {
                 } catch (e: any) {
                   if (context === currentContext.current) setError(translateError(e));
                 } finally {
-                  if (context === currentContext.current) setBusy(false);
+                  if (context === currentContext.current) setPending(null);
                 }
               }}
             >
-              {busy ? tr("msg-working") : tr("msg-find-evidence")}
+              <PendingLabel pending={pending === "evidence"} label={tr("msg-find-evidence")} pendingLabel={tr("msg-working")} />
             </Button>
           </div>
           {evidenceSummary && (
