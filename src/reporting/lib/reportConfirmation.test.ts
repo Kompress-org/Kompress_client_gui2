@@ -29,7 +29,7 @@ test("restoring a report warns about the saved draft even when clean and include
     return null;
   });
   const request = restoreConfirmation(t, report, 2, true);
-  assert.equal(await runGuardedAction({ current: false }, () => true, request, () => assert.fail()), false);
+  assert.equal(await runGuardedAction(() => true, request, () => assert.fail()), false);
   assert.equal(decisions, 1);
 });
 
@@ -41,6 +41,6 @@ test("selection replacement names both titles and cancellation prevents overwrit
   assert.equal(remove.title, "reports-delete-view · Last week");
   registerInteractionDialogHandler(async () => "cancel");
   for (const request of [replace, remove]) {
-    assert.equal(await runGuardedAction({ current: false }, () => true, request, () => assert.fail()), false);
+    assert.equal(await runGuardedAction(() => true, request, () => assert.fail()), false);
   }
 });

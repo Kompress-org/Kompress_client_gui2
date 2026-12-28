@@ -1,21 +1,20 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback } from "react";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { runGuardedAction, type ActionReview } from "./guardedAction";
+import { useActionGuard } from "./useActionGuard";
 
-/** Pass stable target and draft dependencies, as for useCallback. A change or
- * unmount invalidates even a confirmation that is already on screen. */
+/** Keep one action guard through preflight, confirmation and the write.
+ * A connection switch can invalidate the target even before React rerenders. */
 export function useGuardedAction(...dependencies: unknown[]) {
-  const pending = useRef(false);
   const generation = currentGeneration();
-  const target = useMemo(() => ({ generation }), [generation, ...dependencies]);
-  const active = useRef<object | null>(null);
-  useLayoutEffect(() => {
-    active.current = target;
-    return () => { active.current = null; };
-  }, [target]);
+  const guard = useActionGuard(generation, ...dependencies);
 
-  return useCallback((review: ActionReview, action: (isCurrent: () => boolean) => unknown) => {
-    const isCurrent = () => active.current === target && isCurrentGeneration(target.generation) && !isSwitching();
-    return runGuardedAction(pending, isCurrent, review, action);
-  }, [target]);
+  return useCallback(async (review: ActionReview, action: (isCurrent: () => boolean) => unknown) => {
+    let ran = false;
+    await guard(async current => {
+      const isCurrent = () => current() && isCurrentGeneration(generation) && !isSwitching();
+      ran = await runGuardedAction(isCurrent, review, action);
+    });
+    return ran;
+  }, [generation, guard]);
 }

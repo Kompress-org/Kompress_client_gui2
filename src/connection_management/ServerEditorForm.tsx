@@ -10,7 +10,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { credentialChange, reviewSshChange, type ConnectionSave } from "./sshCredentialReview";
+import { credentialChange, remainingCredentialChange, reviewSshChange, type ConnectionSave, type CredentialChange } from "./sshCredentialReview";
 import { cn } from "@/shared/utils/utils";
 import { useConnection } from "@/connection_management/store";
 import { translateError } from "@/i18n";
@@ -51,7 +51,7 @@ export function ConnectionErrorSummary({ raw }: { raw: string }) {
   </FeedbackAlert>;
 }
 
-type FailedAttempt = { value: Connection; raw: string };
+type FailedAttempt = { value: Connection; raw: string; remainingChange: CredentialChange };
 type TransportMode = "direct" | "ssh";
 
 export function ServerEditorForm({ initial = null, authenticatedActive = false, submitLabel, onCancel, onSaved, onDirtyChange }: ServerEditorFormProps) {
@@ -165,7 +165,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
 
   const guardSave = useGuardedAction(initial?.id, initial?.endpoint, authenticatedActive, connectionBusy, mode,
     endpoint, currentSshEndpoint, name, sshAuthKind, privateKeyPem, passphrase, sshPassword, authStatus, failure);
-  const change = mode === "ssh" && !authenticatedActive ? credentialChange(sshAuthKind,
+  const change = failure ? failure.remainingChange : mode === "ssh" && !authenticatedActive ? credentialChange(sshAuthKind,
     authKindTouched.current || (sameSavedSshEndpoint && !!authStatus && authStatus.kind !== "auto"),
     !!privateKeyPem.trim(), !!sshPassword) : null;
 
@@ -247,7 +247,7 @@ export function ServerEditorForm({ initial = null, authenticatedActive = false, 
         const raw = translateError(err);
         // A typo must not leave an unreachable entry behind: restore the previous state.
         try { if (initial) await api.save(initial); else await api.remove(value.id); } catch { /* keep the connection error visible */ }
-        if (mounted.current) setFailure({ value, raw });
+        if (mounted.current) setFailure({ value, raw, remainingChange: remainingCredentialChange(change, !initial) });
         return;
       }
     }

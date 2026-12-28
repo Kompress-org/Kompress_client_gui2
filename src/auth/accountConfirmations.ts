@@ -12,10 +12,10 @@ export function authenticatorChange(username: string, count: number, action: "di
   };
 }
 
-export function roleChange(username: string, currentRole: string, role: string): ConfirmRequest {
+export function roleAssignment(username: string, currentRole: string | undefined, role: string): ConfirmRequest {
   return {
     title: uiMessage("users-th-change"),
-    description: uiMessage("impact-access-role", { username, currentRole, role }),
+    description: uiMessage("impact-access-role", { username, currentRole: currentRole?.trim() || uiMessage("msg-no-role"), role }),
     confirmLabel: uiMessage("users-th-change"),
     tone: "warning",
   };

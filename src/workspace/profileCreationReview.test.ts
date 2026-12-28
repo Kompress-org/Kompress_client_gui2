@@ -17,7 +17,7 @@ test("profile and table creation disclose locked currency and combine draft loss
   let decisions = 0;
   registerInteractionDialogHandler(async () => { decisions++; return null; });
   for (const review of [admin, builder]) {
-    assert.equal(await runGuardedAction({ current: false }, () => true, review, () => assert.fail()), false);
+    assert.equal(await runGuardedAction(() => true, review, () => assert.fail()), false);
   }
   assert.equal(decisions, 2);
 });

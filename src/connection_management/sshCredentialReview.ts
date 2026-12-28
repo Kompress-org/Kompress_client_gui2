@@ -9,6 +9,12 @@ export function credentialChange(kind: SshTunnelAuthKind, clear: boolean, hasKey
   return null;
 }
 
+// Rolling back an edit only restores connection metadata. Removing a new
+// connection also clears tunnel auth, so it needs a fresh review before retry.
+export function remainingCredentialChange(change: CredentialChange, newConnection: boolean): CredentialChange {
+  return newConnection ? change : null;
+}
+
 export async function reviewSshChange(
   change: CredentialChange,
   operation: ConnectionSave,

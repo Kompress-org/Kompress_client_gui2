@@ -20,7 +20,7 @@ test("database creation rejects reserved names and requires explicit approval fo
       assert.deepEqual(writes, []);
       return result;
     });
-    await runGuardedAction({ current: false }, () => true, review, () => writes.push("books_2026"));
+    await runGuardedAction(() => true, review, () => writes.push("books_2026"));
   }
   assert.deepEqual(writes, ["books_2026"]);
 });

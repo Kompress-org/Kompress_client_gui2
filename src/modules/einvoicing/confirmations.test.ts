@@ -43,7 +43,7 @@ test("dismissing Change key prevents even the first channel write", async () => 
     return null;
   });
   const review = channelEditConfirmation(live, draft, true, true);
-  assert.equal(await runGuardedAction({ current: false }, actions.current, review,
+  assert.equal(await runGuardedAction(actions.current, review,
     () => changeKey(draft, live, undefined, actions)), false);
   assert.equal(draft.credentials.client_secret, "private-key");
 });

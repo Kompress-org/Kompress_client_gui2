@@ -12,7 +12,6 @@ const { newPosting } = loadSource("modules/accounting/lib/singleEntryDrafts") as
 const { configureDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 const period: Period = { id: "14", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
 const fields = { document_number: "INV-4", counterparty: "Acme", booked_on: "2026-03-26", exchange_rate: "0.91" };
-const pending = { current: false };
 afterEach(() => {
   registerInteractionDialogHandler(null);
   configureDateOrder("day-month-year");
@@ -35,7 +34,7 @@ test("carry-forward removal discloses every condition and dismissal preserves th
       assert.equal(dialog.buttons[1].variant, "destructive");
       return choice;
     });
-    await runGuardedAction(pending, () => true, review, () => { editing = false; });
+    await runGuardedAction(() => true, review, () => { editing = false; });
     assert.ok(editing);
   }
 });
@@ -52,7 +51,7 @@ test("starting carry-forward and adding a balance sheet rule each require one ap
       assert.deepEqual(writes, []);
       return prompts === 1 ? "cancel" : "confirm";
     });
-    const save = () => runGuardedAction(pending, () => true, review, () => {
+    const save = () => runGuardedAction(() => true, review, () => {
       if (!transfer) writes.push("transfer");
       writes.push("rule");
     });
@@ -82,7 +81,7 @@ test("reopening policy and transit line changes combine draft loss with the acco
       return null;
     });
     const review = setupReview(impact.label, impact.change, true);
-    assert.equal(await runGuardedAction(pending, () => true, review, () => assert.fail()), false);
+    assert.equal(await runGuardedAction(() => true, review, () => assert.fail()), false);
     assert.equal(prompts, 1);
   }
 });
@@ -97,7 +96,7 @@ test("a financial snapshot identifies the period and basis and rejects stale app
     current = false;
     return "confirm";
   });
-  assert.equal(await runGuardedAction(pending, () => current, review, () => assert.fail()), false);
+  assert.equal(await runGuardedAction(() => current, review, () => assert.fail()), false);
 });
 
 test("only obligations with posting lines require posting approval and a refusal preserves the draft", async () => {
@@ -107,7 +106,7 @@ test("only obligations with posting lines require posting approval and a refusal
   assert.equal(review?.confirmLabel, "Save and post");
   assert.match(String(review?.description), /INV-4.*Acme.*books.*26-03-2026.*\(2\)/);
   registerInteractionDialogHandler(async () => "cancel");
-  assert.equal(await runGuardedAction(pending, () => true, review, () => assert.fail()), false);
+  assert.equal(await runGuardedAction(() => true, review, () => assert.fail()), false);
 });
 
 test("posting, reversal and revaluation identify the document, target and applicable date", () => {

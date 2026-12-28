@@ -119,8 +119,9 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
     () => templateCatalogue.find((candidate) => candidate.templateName === selectedCatalogueTemplateName),
     [templateCatalogue, selectedCatalogueTemplateName],
   );
+  const activationBusy = busy || templateCatalogueLoading;
   const guardActivation = useGuardedAction(
-    session, profile, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, invoiceSourceTables, templateCatalogueLoading,
+    session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, invoiceSourceTables, templateCatalogueLoading,
     templateSource, templateName, templateTable, templateSampleJson, changedPdfLayout, reviewedTemplateSignature,
   );
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
@@ -262,7 +263,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
   async function applyTemplate(mapping: ApplyInvoiceTemplateMapping, published: InvoiceTemplateSummary | undefined, isCurrent: () => boolean) {
     if (!profile) throw new Error(tr("error-profile-required"));
     const target = published ? { ...published, candidate: false, versionLabel: versionLabel(published), fieldPaths: [] } : templateMapping;
-    if (busy || !target) return;
+    if (activationBusy || !target) return;
     const current = () => isCurrent() && session?.isCurrent() === true && useWorkspace.getState().selectedProfile === profile;
     if (!current()) return;
     if (!target.candidate && (selectedCatalogueTemplate?.templateVersionId !== target.templateVersionId || (!published && selectedEnabled))) {
@@ -455,7 +456,6 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
             </div>
             <div className="flex flex-wrap gap-2">
               <Select
-                disabled={busy || templateCatalogueLoading}
                 value={selectedCatalogueTemplateName}
                 onValueChange={(name) => {
                   const selected = templateCatalogue.find((candidate) => candidate.templateName === name);
@@ -471,7 +471,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
                   clearTemplatePreview();
                 }}
               >
-                <SelectTrigger className="min-w-0 flex-1 max-sm:basis-full">
+                <SelectTrigger disabled={activationBusy} className="min-w-0 flex-1 max-sm:basis-full">
                   <SelectValue placeholder={tr("invoice-select-published-template")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -497,7 +497,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
                   setTemplateCompilerVersion(selectedEnabled.compilerVersion);
                 }}>{selectedEnabled.format === "text" ? tr("gui-edit") : tr("invoice-update-layout")}</Button>
                 {selectedCatalogueTemplate && selectedEnabled.templateVersionId !== selectedCatalogueTemplate.templateVersionId && (
-                  <Button variant="outline" disabled={busy || templateCatalogueLoading}
+                  <Button variant="outline" disabled={activationBusy}
                     onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] }, selectedCatalogueTemplate)
                       .catch((cause) => setError(translateError(cause)))}>{tr("invoice-use-layout")}</Button>
                 )}
@@ -728,7 +728,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
       </Card>
       {updating && <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm">{tr("invoice-update-description")}</p>
-        <Button disabled={busy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
+        <Button disabled={activationBusy} onClick={() => void applyReviewedTemplateMapping({ tables: [], fieldBindings: [] })
           .catch((cause) => setError(translateError(cause)))}>{tr("invoice-update-layout")}</Button>
       </div>}
       {templateMapping && !updating && documentFormat === "text" && templateMapping.candidate && (
@@ -739,7 +739,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
           profileName={profile}
           sourceTables={invoiceSourceTables}
           moduleMapping={{ modules: modules.configuration?.modules.filter((module) => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta }}
-          busy={busy}
+          busy={activationBusy}
           onSubmit={applyReviewedTemplateMapping}
         />
       )}
@@ -757,7 +757,7 @@ export function DocumentTemplatesSection({ mode: pageMode }: { mode: DocumentTem
           columnTypeGroups={columnTypeGroups}
           linkTargets={linkTargets}
           sourceTables={invoiceSourceTables}
-          busy={busy}
+          busy={activationBusy}
           submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
           onSubmit={applyReviewedTemplateMapping}
         />
