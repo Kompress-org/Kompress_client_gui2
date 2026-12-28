@@ -35,6 +35,8 @@ import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, r
 import { uiText } from "@/shared/utils/uiText";
 import { Placeholder } from "@/shared/layout/Placeholder";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { changedPanelCount } from "@/reporting/lib/draftChanges";
 
 type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onViewPeriodChange?: (period: ViewPeriod | null) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
@@ -60,6 +62,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
       action: initialSelection?.version === asset.version ? initialSelection.action : { panel_id: "", action_index: 0 }, version: asset.version };
   });
   const { filters, draft, panels: preferences, selectedView, viewTitle, purpose, action } = selection;
+  const restoreLayout = useDraftAction([asset, preferences]);
   const [lookupFilters, setLookupFilters] = useState(draft);
   useEffect(() => {
     const timer = window.setTimeout(() => setLookupFilters(draft), 250);
@@ -212,6 +215,18 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     const rank = (panel: Panel) => { const index = preferences.findIndex((item) => item.panel_id === panel.id); return index < 0 ? preferences.length + dashboard.panels.indexOf(panel) : index; };
     return rank(left) - rank(right);
   });
+  const resetLayout = () => {
+    const count = changedPanelCount(dashboard.panels, ordered.map(preference));
+    if (!count) return;
+    const saved = views.find(view => view.id === selectedView);
+    const recoverable = saved && JSON.stringify(saved.panels) === JSON.stringify(preferences);
+    void restoreLayout(recoverable ? null : {
+      title: t("reports-reset-layout"),
+      description: t("reports-reset-layout-detail", { count, report: dashboard.title }),
+      confirmLabel: t("reports-reset-layout"),
+      destructive: true,
+    }, () => update({ panels: [] }));
+  };
   const move = (index: number, delta: number) => {
     const layout = ordered.map(preference);
     [layout[index], layout[index + delta]] = [layout[index + delta], layout[index]];
@@ -311,7 +326,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={layoutControlsId}><SlidersHorizontal />{t("reports-customize")}</Button>
       </Toolbar>
       {customizing && <div id={layoutControlsId} className="space-y-3 rounded-lg border p-4">
-        <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
+        <Button variant="ghost" size="sm" onClick={resetLayout}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
           <ToggleField label={panel.title} value={!settings.hidden} onChange={(visible) => updatePreference(panel, { hidden: !visible })} />
           <ChoiceField className="w-40 max-w-full" value={String(settings.width)} label={t("reports-panel-width")} hideLabel onChange={([width]) => updatePreference(panel, { width: Number(width) })}>
@@ -323,7 +338,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         </div>; })}
       </div>}
     </div>}
-    {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
+    {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={resetLayout}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="flex flex-wrap gap-4">
       {ordered.map((panel) => {
         const settings = preference(panel);

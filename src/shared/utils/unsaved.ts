@@ -43,6 +43,8 @@ export function discardRecordBuffer(bufferKey: string): void {
   useWorkspace.getState().updateRecordBuffer(bufferKey, { dirty: false, saveError: "" });
 }
 
+export { pageHasUnsavedChanges, waitForSavingBuffers };
+
 export function hasUnsavedWorkspaceChanges(): boolean {
   return pendingRecordBufferCount(useWorkspace.getState().recordBuffers) > 0
     || document.querySelector("[data-dirty='true']") !== null;

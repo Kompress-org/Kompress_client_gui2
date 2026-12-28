@@ -9,7 +9,7 @@ import { TableLabel } from "@/tables/finder/TableLabel";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
-import { authApi } from "@/auth/api";
+import { useSignOut } from "@/auth/useSignOut";
 import type { Availability } from "@/shared/api/transport";
 import { useModuleTree, useModuleConfiguration, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
@@ -46,7 +46,7 @@ import {
   STRUCT_PROFILE,
   STRUCT_VALIDATION,
 } from "@/auth/authz";
-import { confirmDiscardUnsavedChanges, confirmDiscardWorkspaceChanges } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useTranslation } from "@/i18n";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { tableProfile } from "@/tables/lib/tableTarget";
@@ -521,11 +521,11 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
 
 export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const auth = useAuth();
+  const signOut = useSignOut();
   const { setOpenMobile, isMobile } = useSidebar();
   const onClose = useCallback(() => setOpenMobile(false), [setOpenMobile]);
   const ws = useWorkspace(useShallow((state) => ({
     selectedProfile: state.selectedProfile,
-    clearRecordBuffers: state.clearRecordBuffers,
     setSelectedProfile: state.setSelectedProfile,
     setSelectedTable: state.setSelectedTable,
     setTables: state.setTables,
@@ -679,17 +679,13 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={async () => {
-                    if (!await confirmDiscardWorkspaceChanges()) return;
-                    await authApi.logout();
-                    auth.clear();
-                    ws.clearRecordBuffers();
+                  onClick={() => void signOut(() => {
                     ws.setSelectedProfile("");
                     ws.setSelectedTable("", "");
                     ws.setTables([]);
                     nav("/login");
                     onClose();
-                  }}
+                  })}
                 >
                   <LogOut />
                   {t("nav-sign-out")}

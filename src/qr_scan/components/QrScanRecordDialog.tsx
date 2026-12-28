@@ -8,9 +8,8 @@ import { decodePayBySquareTsv, type QrDecodeResult } from "@/qr_scan/lib/qrImage
 import { looksLikePayBySquare } from "@/qr_scan/lib/payBySquare";
 import { parseQrPayload, type ParsedQrData, type QrPayloadFormat } from "@/qr_scan/lib/qrPayloadParser";
 import {
-  buildRecordPayload,
+  buildRecordPayload, editedQrValues, qrSubmissionIssues,
   loadSavedQrMapping,
-  saveQrMapping,
   suggestQrColumnMappings,
   writableQrColumns,
   type QrColumnMapping,
@@ -21,6 +20,9 @@ import {
   type QrFieldKey,
   type TableQrInputConfig,
 } from "@/qr_scan/lib/qrTableConfig";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { changeQrMapping, discardQrEdits, qrConfirmation } from "../lib/qrConfirmation";
+import type { FormStateShape } from "@/records/lib/state";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -53,6 +55,7 @@ export function QrScanRecordDialog({
   metadataProfile,
   table,
   qrConfig,
+  draft,
   onApplyValues,
 }: {
   open: boolean;
@@ -61,6 +64,7 @@ export function QrScanRecordDialog({
   metadataProfile: string;
   table: string;
   qrConfig: TableQrInputConfig;
+  draft: FormStateShape | null;
   onApplyValues: (valuesByColumn: Record<string, string>) => boolean;
 }) {
   const [columns, setColumns] = useState<ColumnInfo[]>([]);
@@ -106,17 +110,20 @@ export function QrScanRecordDialog({
     [parsed, mapping, overrides],
   );
 
-  const missingRequiredColumns = useMemo(() => {
-    const filled = new Set(Object.keys(payload));
-    return writableColumns
-      .filter((col) => col.validation?.required && !filled.has(col.name))
-      .map((col) => col.name);
-  }, [payload, writableColumns]);
+  const current = draft ? Object.fromEntries(draft.fields.map((field, i) => [field.dataKey, draft.values[i]])) : {};
+  const issues = qrSubmissionIssues(parsed, mapping, payload, writableColumns, current);
+  const missingRequiredColumns = issues.missing;
+  const dirty = editedQrValues(parsed, overrides);
+  const decode = useDraftAction([open, profile, metadataProfile, table, parsed]);
+  const guard = useDraftAction([open, profile, metadataProfile, table, columns, parsed, mapping, overrides, draft]);
+  function close() {
+    if (open) void guard(discardQrEdits(table, dirty), () => onOpenChange(false));
+  }
 
-  async function handleDecoded(result: QrDecodeResult) {
-    setError("");
-    try {
-      let pbsTsv: string | null = null;
+  function handleDecoded(result: QrDecodeResult) {
+    if (!open || parsed) return Promise.resolve(false);
+    let pbsTsv: string | null = null;
+    return decode(async () => {
       if (looksLikePayBySquare(result.text)) {
         try {
           pbsTsv = await decodePayBySquareTsv(result.text);
@@ -124,41 +131,36 @@ export function QrScanRecordDialog({
           pbsTsv = null;
         }
       }
-      const next = parseQrPayload(result.text, pbsTsv);
-      setParsed(next);
-      setOverrides({});
-      toast.success(tr("qr-scan-decoded-toast"));
-    } catch (cause) {
-      setError(translateError(cause));
-    }
-  }
-
-  function handleMappingChange(fieldKey: string, columnName: string) {
-    setMapping((prev) => {
-      const next = { ...prev };
-      if (columnName === UNMAPPED_VALUE) {
-        delete next[fieldKey];
-      } else {
-        for (const [k, v] of Object.entries(next)) {
-          if (k !== fieldKey && v === columnName) delete next[k];
-        }
-        next[fieldKey] = columnName;
+      return true;
+    }, () => {
+      try {
+        const next = parseQrPayload(result.text, pbsTsv);
+        setError("");
+        setParsed(next);
+        setOverrides({});
+        toast.success(tr("qr-scan-decoded-toast"));
+      } catch (cause) {
+        setError(translateError(cause));
       }
-      saveQrMapping(profile, table, next);
-      return next;
     });
   }
 
+  function handleMappingChange(fieldKey: string, columnName: string) {
+    const value = columnName === UNMAPPED_VALUE ? "" : columnName;
+    const change = changeQrMapping(profile, table, mapping, fieldKey, value, fieldLabel, setMapping);
+    void guard(change.warning, change.apply);
+  }
+
   function handleApply() {
-    if (Object.keys(payload).length === 0) return;
-    if (onApplyValues(payload)) {
-      onOpenChange(false);
-    }
+    if (!open || !writableColumns.length || !Object.keys(payload).length) return;
+    void guard(qrConfirmation(table, issues, fieldLabel, tr("qr-scan-apply-to-record")), () => {
+      if (onApplyValues(payload)) onOpenChange(false);
+    });
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+    <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
+      <DialogContent data-dirty={dirty || undefined} className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-primary-text" />
@@ -170,7 +172,7 @@ export function QrScanRecordDialog({
         {error && <ErrorAlert>{error}</ErrorAlert>}
 
         {!parsed ? (
-          <CameraQrScanner onDecoded={(result) => void handleDecoded(result)} />
+          <CameraQrScanner onDecoded={handleDecoded} />
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -179,10 +181,10 @@ export function QrScanRecordDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
+                onClick={() => void guard(discardQrEdits(table, dirty), () => {
                   setParsed(null);
                   setOverrides({});
-                }}
+                })}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {tr("qr-scan-scan-another")}
@@ -249,10 +251,10 @@ export function QrScanRecordDialog({
             )}
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={close}>
                 {tr("common-cancel")}
               </Button>
-              <Button type="button" disabled={Object.keys(payload).length === 0} onClick={handleApply}>
+              <Button type="button" disabled={!writableColumns.length || Object.keys(payload).length === 0} onClick={handleApply}>
                 <Check className="h-4 w-4" />
                 {tr("qr-scan-apply-to-record")}
               </Button>

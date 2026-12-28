@@ -45,7 +45,8 @@ import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
-import { confirmDatesOutsidePeriod, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
+import { useConfirmRecordChanges, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
+import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -408,6 +409,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   rowsRef.current = rows;
   fieldsRef.current = fields;
   const dirtyKeysRef = useRef(dirtyKeys);
+  const confirmRecordChanges = useConfirmRecordChanges(profile, bufferKey, isActive);
   dirtyKeysRef.current = dirtyKeys;
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -1099,8 +1101,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     // that passed their checks. Only submitted dates count; global tables have no period, and a posting
     // date outside it is a hard server error rather than a question.
     const { global, postingDateColumn } = periodCheckRef.current;
-    if (!global && profile !== "global") {
-      const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
+    const resets = ready.flatMap(({ row }) => row.__new === "true" ? [] : resetFields(table, row.__id, pendingValueModes(fields, gridValueOverrides(row))));
+    const checkDates = !global && profile !== "global";
+    if (checkDates || resets.length > 1) {
+      const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = !checkDates ? [] : ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
         const value = acceptsOverride(field) && gridValueOverrides(row)[field.dataKey]?.intent === "manual"
           ? row[field.dataKey] : payload[field.dataKey];
         return value !== undefined && field.dataKey !== postingDateColumn && semanticKindFor(field.dataType) === "jiff-date"
@@ -1108,9 +1112,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           ? [{ label: `${rowName(row)} · ${field.displayName}`, value, rowKey: row.__key, dataKey: field.dataKey }]
           : [];
       }));
-      let declined: number | null;
+      let declined: number | "cancel" | null;
       try {
-        declined = await confirmDatesOutsidePeriod(profile, dates);
+        declined = await confirmRecordChanges(dates, resets);
       } catch (error) {
         setRowErrors(failed);
         const message = translateError(error);
@@ -1126,8 +1130,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         setError(saveError);
         setSaving(false);
         onSaveStateChange(false, saveError);
-        const { rowKey, dataKey } = dates[declined];
-        focusGridCell(rowKey, dataKey);
+        if (declined !== "cancel") focusGridCell(dates[declined].rowKey, dates[declined].dataKey);
         return false;
       }
     }

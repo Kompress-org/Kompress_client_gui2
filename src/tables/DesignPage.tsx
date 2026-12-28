@@ -1,4 +1,14 @@
 import { peekTableMetadata } from "@/records/lib/recordPrefetch";
+import { documentsApi } from "@/documents/api";
+import { reportingApi } from "@/reporting/api";
+import { approveTableRename, sameDesignSelection } from "@/tables/lib/renameDependencies";
+import type { LedgerSchema, UnresolvedPosting } from "@/tables/lib/ledgerDraft";
+import { finishVisibilitySave, refreshDesign } from "@/tables/lib/refreshDesign";
+import { columnDraftChanges, losesDesignEdits } from "@/tables/lib/designDraft";
+import { discardColumns } from "@/tables/lib/discardColumns";
+import { hasValidTableNameSyntax } from "@/tables/lib/tableNames";
+import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import type { ChildReferenceDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
@@ -42,7 +52,7 @@ import { ArrowUp, ArrowDown, GripVertical, CheckCircle2, ShieldAlert, Wrench, Hi
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasValidColumnDisplayNameBoundary } from "@/tables/lib/columnDisplayNames";
-import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, discardUnsavedChanges } from "@/shared/utils/unsaved";
 import { OwnerLinkField } from "@/tables/components/OwnerLinkField";
 import { ownerLinks, isLinkedValueType, currencySourceTablesFromDetails, ledgerTargetTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, linkTargetFromFieldType, type LedgerTargetTable, type ProjectionLink, type ProjectionSourceTable } from "@/tables/lib/linkProjections";
 
@@ -176,19 +186,35 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const auth = useAuth();
   const endpoint = useConnection((state) => state.endpoint);
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
-  const ws = useWorkspace();
+  const workspace = useWorkspace();
   const session = useWorkspaceSession();
+  const followRename = useActionGuard(session, workspace.selectedProfile, workspace.selectedProfileForTable, workspace.selectedTable);
+  const ws = useMemo(() => ({
+    ...workspace,
+    setSelectedTable(name: string, owner: string) {
+      if (!name) return workspace.setSelectedTable(name, owner);
+      // A late rename may only follow the table that is still open in this editor.
+      void followRename(async () => {
+        if (session?.isCurrent() && sameDesignSelection(workspace, useWorkspace.getState())) workspace.setSelectedTable(name, owner);
+      });
+    },
+  }), [workspace, session, followRename]);
   const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
   const presentationProfile = profile === "global" ? ws.selectedProfile || profile : profile;
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
+  const designSections = useRef<HTMLDivElement>(null);
 
   const [tab, setTab] = useState(location.state?.blueprintSource ? "profile" : location.state?.tab === "modules" && profileSettings ? "modules" : initialTab);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [loadingDefinition, setLoadingDefinition] = useState(false);
+  const busy = saving || loadingDefinition;
   const [columns, setColumns] = useState<DetailColumn[]>([]);
   const [ledgerEditor, setLedgerEditor] = useState<{ columnId: string; postings: LedgerPostingDefinition[] } | null>(null);
+  const [ledgerSchema, setLedgerSchema] = useState<LedgerSchema>({ table: "", tables: [], links: [] });
+  const [unresolvedPostings, setUnresolvedPostings] = useState<UnresolvedPosting[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
@@ -215,6 +241,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [physicalRows, setPhysicalRows] = useState<PhysicalEntry[]>([]);
   const [physicalDirty, setPhysicalDirty] = useState(false);
   const [newTableName, setNewTableName] = useState("");
+  const [reviewingRename, setReviewingRename] = useState(false);
 
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState("text");
@@ -446,17 +473,27 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && copyConflicts.length === 0
     && copyMissingDependencies.length === 0;
 
-  const designSelectionDirty = useMemo(() => presentationDirty
-    || stagedOwner !== ownerLink || pendingLedger !== null
-    || physicalDirty
-    || rowDisplayDirty
-    || groupsDirty || indexesDirty
-    || requiredDirty
-    || staged.length > 0
-    || columns.some((column) => column.selected_for_removal)
-    || (!!newTableName && newTableName.trim() !== table)
-    || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, groupsDirty, indexesDirty, newTableName, ownerLink, stagedOwner, pendingLedger, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  const { uniqueDirty, ledgerDirty: postingsDirty } = columnDraftChanges(columns, stagedUnique, ledgerEditor);
+  const ledgerDirty = postingsDirty || unresolvedPostings.length > 0;
+  const drafts = {
+    settings: stagedOwner !== ownerLink || pendingLedger !== null || ledgerDirty || uniqueDirty
+      || physicalDirty || rowDisplayDirty || groupsDirty || indexesDirty || requiredDirty
+      || columns.some((column) => column.selected_for_removal),
+    presentation: presentationDirty,
+    rename: !!newTableName.trim() && newTableName.trim() !== table,
+    aliasColumns: columns.filter(optionAliasesChanged).map((column) => column.column_id),
+  };
+  const pendingColumn = !!(newName.trim() || newCurrency || newPerRow || newPush || newIndexed || newUnique
+    || newQuantityLedger || newBooleanLedger || newRequired || newRounded || newFromOverridable);
+  const designSelectionDirty = losesDesignEdits(drafts) || staged.length > 0 || pendingColumn;
+  const designTargets = [
+    session, profile, presentationProfile, table, visibleTab, ws.schemaRevision, rowVersion, canManageTables,
+    canAdjustDefinition, busy, switchingTable, featureTable, auth.permissions,
+    columns, staged, stagedUnique, ledgerEditor, unresolvedPostings, stagedRequired, groups, stagedOwner, pendingLedger, physicalRows,
+    stagedRowDisplayColumns, stagedTableIndexes, stagedAliases, stagedColumnOrder, stagedOptionAliases, newTableName, newName, pendingColumn,
+  ];
+  const designAction = useDraftAction(designTargets);
+  const prepareRename = useActionGuard(...designTargets);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -498,17 +535,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     return (tree.profiles ?? []).map((p) => p.name).filter(Boolean);
   }
 
-  async function load() {
+  async function load(mode: "structural" | "reset" = "structural") {
+    // Selecting the new name schedules its own load. An old response must not reload the old table.
+    if (!profileSettings && !sameDesignSelection(ws, useWorkspace.getState())) return;
     const request = ++loadRequest.current;
+    const preserve = mode === "structural" && !switchingTable && !!table && losesDesignEdits(drafts);
     setColumnPolicy(null);
-    setPendingLedger(null);
+    if (!preserve) { setPendingLedger(null); setLedgerEditor(null); setUnresolvedPostings([]); }
     setBalanceBlockers(null);
-    if (!session?.isCurrent()) return;
+    if (!session?.isCurrent()) { setLoadingDefinition(false); return; }
     const isCurrent = () => request === loadRequest.current && session.isCurrent();
     if (!profile || !table) setFeatureTable(null);
     if (!profile) {
-      setBusy(false);
-      setLedgerEditor(null);
+      setLoadingDefinition(false);
       setExistingProjectionLinks([]);
       setTablesWithRows(new Set());
       setProjectionSourceTables([]);
@@ -517,7 +556,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setCopyDependencies({});
       return;
     }
-    setBusy(true);
+    setLoadingDefinition(true);
     setError("");
     try {
       const detailsResource = session.profileDetails(presentationProfile);
@@ -530,7 +569,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         cached?.structure ?? (table ? tablesApi.getTableStructure(presentationProfile, table).catch(() => null) : null),
       ]);
       if (!isCurrent()) return;
-      setLedgerEditor(null);
       const registry = types as typeof types & { column_types?: unknown[]; columnTypes?: unknown[] };
       const typeList = registry.column_types ?? registry.columnTypes ?? (Array.isArray(types) ? types : []);
       const typeMeta: Record<string, any> = {};
@@ -574,14 +612,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const detail: any = table ? (details.tables ?? []).find((t) => t.name === table) : null;
       const targets = linkTargetsFromCatalog(catalog, table, !!detail?.global);
       setLinkTargets(targets);
-      setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
+      const links = table ? projectionLinksForTableFromCatalog(catalog, table) : [];
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
       setCurrencySourceTables(currencySourceTablesFromDetails(details, targets));
-      setLedgerTargetTables(ledgerTargetTablesFromDetails(details, targets));
+      const ledgerTargets = ledgerTargetTablesFromDetails(details, targets);
       setTablesWithRows(new Set<string>((details.tables ?? [])
         .filter((candidate: any) => candidate.has_data ?? candidate.hasData)
         .map((candidate: any) => String(candidate.name))));
       if (!table) {
+        setExistingProjectionLinks([]);
+        setLedgerTargetTables(ledgerTargets);
         setColumns([]);
         setStagedAliases({});
         setStagedColumnOrder([]);
@@ -610,7 +650,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) !== ManagedTableKind.Dynamic);
       setIsGlobalTable(!!detail.global);
-      setNewTableName(detail.name ?? table);
+      if (!preserve || !drafts.rename) setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
       const loadedIndexes: string[] = detail.indexes ?? [];
@@ -667,36 +707,60 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           setError(translateError(e));
         }
       }
-      setColumns(cols);
+      const nextSchema = { table, tables: details.tables ?? [], links };
+      const source = ledgerEditor && cols.find(column => column.column_id === ledgerEditor.columnId);
+      const refreshed = refreshDesign(cols, {
+        owner: detail.owner_link_column ?? null, display: loadedRowDisplayColumns,
+        indexes: loadedIndexes, groups: detail.unique_groups ?? [],
+      }, preserve ? {
+        columns, aliases: stagedAliases, order: stagedColumnOrder, options: stagedOptionAliases,
+        required: stagedRequired, unique: stagedUnique, pendingLedger, unresolved: unresolvedPostings,
+        ledger: ledgerEditor && ledgerDirty ? {
+          editor: ledgerEditor, before: ledgerSchema, after: nextSchema,
+          offered: source ? ledgerPushOptions({
+            canPost: !detail.global && !source.child_reference && !source.quantity_ledger && !source.boolean_ledger && !source.linked_value,
+            sourceType: source.field_type.trim().toLowerCase(), currency: source.currency.trim().toUpperCase(),
+            links, targetTables: ledgerTargets,
+          }) : [],
+        } : null,
+        owner: stagedOwner !== ownerLink ? stagedOwner : undefined,
+        display: rowDisplayDirty ? stagedRowDisplayColumns : undefined, groups: groupsDirty ? groups : undefined,
+        indexes: indexesDirty ? { saved: tableIndexes, draft: stagedTableIndexes } : undefined,
+      } : undefined);
+      // Publish the picker options and the remapped draft together. The picker drops unavailable names.
+      setExistingProjectionLinks(links);
+      setLedgerTargetTables(ledgerTargets);
+      setLedgerSchema(nextSchema);
+      setUnresolvedPostings(refreshed.unresolved);
+      setColumns(refreshed.columns);
+      setPendingLedger(refreshed.pendingLedger);
+      setLedgerEditor(refreshed.ledger);
       setOwnerLink(detail.owner_link_column ?? null);
-      setStagedOwner(detail.owner_link_column ?? null);
+      setStagedOwner(refreshed.owner);
       setOwnerChoices(ownerLinks(cols, catalog
         .filter((target) => target.name !== table && !!target.global === !!detail.global
           && (target.table_kind ?? target.tableKind) === ManagedTableKind.Dynamic)
         .map((target) => String(target.name))));
       setPhysicalRows(initialPhysicalEntries(cols.filter((column) => !column.child_reference)));
       setPhysicalDirty(false);
-      setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
-      setStagedColumnOrder(cols.map((column) => column.column_id));
+      setStagedAliases(refreshed.aliases);
+      setStagedColumnOrder(refreshed.order);
       setRowDisplayColumns(loadedRowDisplayColumns);
-      setStagedRowDisplayColumns(loadedRowDisplayColumns);
-      setGroups(detail.unique_groups ?? []);
+      setStagedRowDisplayColumns(refreshed.display);
+      setGroups(refreshed.groups);
       setSavedGroups(detail.unique_groups ?? []);
       setTableIndexes(loadedIndexes);
-      setStagedTableIndexes(loadedIndexes);
-      setStagedRequired(Object.fromEntries(cols.map((column) => [column.column_id, column.required])));
-      setStagedUnique(Object.fromEntries(cols.map((column) => [column.column_id, column.unique])));
-      setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
-        col.column_id,
-        Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
-      ])));
+      setStagedTableIndexes(refreshed.indexes);
+      setStagedRequired(refreshed.required);
+      setStagedUnique(refreshed.unique);
+      setStagedOptionAliases(refreshed.options);
       setFeatureTable({ session, profile, presentationProfile, table, catalog_features: detail.catalog_features });
     } catch (e: any) {
       if (!isCurrent()) return;
       if (switchingTable) setFeatureTable(null);
       setError(translateError(e));
     } finally {
-      if (isCurrent()) setBusy(false);
+      if (isCurrent()) setLoadingDefinition(false);
     }
   }
 
@@ -750,7 +814,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [columnTypeGroups, isGlobalTable, newGroupType, newType]);
 
   useEffect(() => {
-    void load();
+    // Staged additions belong to one table and must not follow the next selection.
+    setBusy(false);
+    setStaged([]);
+    setNewName("");
+    changeNewType("text");
+    setNewPush(false);
+    setNewAllowNegative(false);
+    setNewLinkMode(LinkMode.Lookup);
+    setNewFromMode(LinkMode.Lookup);
+    setNewFromOverridable(false);
+    void load("reset");
     return () => { loadRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, presentationProfile, table, session]);
@@ -898,16 +972,101 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewRounded(false);
   }
 
-  async function changeTab(value: string) {
+  function currentDesign(request: number) {
+    const active = useWorkspace.getState();
+    return !!session?.isCurrent() && request === loadRequest.current && active.schemaRevision === ws.schemaRevision
+      && (profileSettings ? active.selectedProfile === ws.selectedProfile : sameDesignSelection(ws, active));
+  }
+
+  function renameTable() {
+    const name = newTableName.trim();
+    if (busy || reviewingRename || switchingTable || !canManageTables || !canAdjustDefinition || !name || name === table) return;
+    const request = loadRequest.current;
+    void prepareRename(async active => {
+      const current = () => active() && currentDesign(request);
+      setReviewingRename(true);
+      try {
+        if (await reviewRename(name, current) && current()) await applyDefinition("rename");
+      } finally {
+        setReviewingRename(false);
+      }
+    });
+  }
+
+  async function reviewRename(name: string, current: () => boolean) {
+    if (!session) return false;
+    if (!hasValidTableNameSyntax(name)) { setError(tr("msg-invalid-or-reserved-table-name")); return false; }
+    const discarded = losesDesignEdits(drafts, "rename") || staged.length > 0 || pendingColumn;
+    return approveTableRename(profile, table, {
+      getTableDeletionPlan: tablesApi.getTableDeletionPlan,
+      listEnabledDocumentTemplates: documentsApi.listEnabledDocumentTemplates,
+      listReportAssets: reportingApi.listReportAssets,
+      getReportAsset: reportingApi.getReportAsset,
+      catalog: () => session.tableCatalog(profile === "global" ? undefined : profile).fetch({ force: true }),
+      profiles: async () => (await session.profileTree.fetch({ force: true })).profiles?.map((item) => item.name) ?? [],
+    }, current, discarded, () => setError(tr("design-rename-table-populated-hint")), ({ scripts, reports, templates, incomplete }) => {
+      const references = [
+        [tr("td-scripts"), scripts],
+        [tr("accounting-tab-reports"), reports],
+        [tr("nav-document-templates"), templates],
+      ] as const;
+      const warnings = references.flatMap(([label, names]) => names.length
+        ? [`${label} (${names.length}) · ${names.slice(0, 5).join(", ")}${names.length > 5 ? "…" : ""}`] : []);
+      return confirm({
+        title: tr("design-rename-table-title"),
+        description: tr("design-confirm-rename", { table: `${profile}.${table}`, name }),
+        children: <div className="space-y-2 break-words text-sm">
+          {warnings.length > 0 && <p>{tr("design-rename-references")}</p>}
+          {warnings.map((line) => <p key={line}>{line}</p>)}
+          {incomplete && <p>{tr("design-rename-incomplete")}</p>}
+          {discarded && <p>{tr("design-reload-discards", { table })}</p>}
+        </div>,
+        confirmLabel: tr("design-rename-table-button"),
+        destructive: true,
+      });
+    });
+  }
+
+  function revertDraft(section: string, reset: () => void) {
+    if (busy || switchingTable) return;
+    return designAction({
+      title: tr("gui-discard-unsaved-changes"),
+      description: tr("design-discard-section", { table: table || profile, section }),
+      confirmLabel: tr("common-discard"),
+      destructive: true,
+    }, reset);
+  }
+
+  function changeLedgerEditor(column: DetailColumn | null) {
+    const change = () => {
+      setUnresolvedPostings([]);
+      setLedgerEditor(column ? { columnId: column.column_id, postings: column.ledger_postings } : null);
+    };
+    if (!ledgerDirty) { change(); return; }
+    const previous = columns.find((candidate) => candidate.column_id === ledgerEditor?.columnId);
+    void revertDraft(`${tr("design-ledger-postings")} · ${previous?.name ?? unresolvedPostings[0]?.source}`, change);
+  }
+
+  function changeTab(value: string) {
     if (!profileSettings && !canManageTables && !(value === "data-entry" && canSetDataEntry)) return;
-    if (["data-entry", "modules", "profile", "single-entry"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
-    if (tab === "physical" && value !== tab) {
-      if (!await confirmDiscardUnsavedChanges(physicalDirty)) return;
-      resetPhysicalDefinition();
-      setNewName("");
-    }
-    setTab(value);
-    if (value === "history") loadHistory();
+    if (value === visibleTab || busy || switchingTable) return;
+    // Parent-owned edits survive tab changes. Mounted editors and the physical draft do not.
+    const losingDraft = !!designSections.current?.querySelector("[data-dirty='true']")
+      || (visibleTab === "physical" && (physicalDirty || !!newName.trim()));
+    void designAction(losingDraft ? {
+      title: tr("gui-discard-unsaved-changes"),
+      description: tr("design-leave-section", { table: table || profile }),
+      confirmLabel: tr("common-discard"),
+      destructive: true,
+    } : null, () => {
+      if (losingDraft) discardUnsavedChanges(true);
+      if (visibleTab === "physical") {
+        resetPhysicalDefinition();
+        setNewName("");
+      }
+      setTab(value);
+      if (value === "history") loadHistory();
+    });
   }
 
   function moveStagedColumn(index: number, direction: -1 | 1) {
@@ -921,8 +1080,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function removeStagedColumn(index: number) {
     const removed = staged[index];
-    if (removed?.name === newFromLink) { setNewFromLink(""); setNewFromSource(""); }
-    setStaged((current) => current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed?.name));
+    if (!removed || busy) return;
+    const remaining = staged.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removed.name);
+    const names = staged.filter((column) => !remaining.includes(column)).map((column) => column.name);
+    void designAction(discardColumns(names), () => {
+      if (removed.name === newFromLink) { setNewFromLink(""); setNewFromSource(""); }
+      setStaged(remaining);
+    });
   }
 
   const guardSchema = useGuardedAction(session, auth.permissions, profile, table, rowVersion, tab, busy,
@@ -1021,8 +1185,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   function changePhysicalDefinition(rows: PhysicalEntry[]) {
-    setPhysicalRows(rows);
-    setPhysicalDirty(rows.length !== physicalOriginal.length || rows.some((row, index) => row.key !== physicalOriginal[index]?.key));
+    const update = () => {
+      setPhysicalRows(rows);
+      setPhysicalDirty(rows.length !== physicalOriginal.length || rows.some((row, index) => row.key !== physicalOriginal[index]?.key));
+    };
+    const removed = physicalRows.filter((row) => row.kind === "new" && !rows.some((entry) => entry.key === row.key));
+    if (removed.length) void designAction(discardColumns(removed.map((row) => row.column.name)), update);
+    else update();
   }
 
   async function savePhysicalDefinition() {
@@ -1096,6 +1265,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
   }
 
+  function reviewReload(action: string, subject: string, write: () => Promise<void>, saving?: "presentation" | { aliasColumn: string }) {
+    if (busy || switchingTable) return;
+    const request = loadRequest.current;
+    return designAction(losesDesignEdits(drafts, saving) ? {
+      title: `${action} · ${subject}`,
+      description: tr("design-reload-discards", { table }),
+      confirmLabel: action,
+      destructive: true,
+    } : null, () => { if (currentDesign(request)) return write(); });
+  }
+
   async function savePresentation() {
     if (!canPresentColumns) return;
     if (presentationColumns.length !== columns.length) return;
@@ -1104,6 +1284,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha"));
       return;
     }
+    await reviewReload(tr("common-save"), tr("td-tab-presentation"), writePresentation, "presentation");
+  }
+
+  async function writePresentation() {
     setBusy(true);
     setError("");
     try {
@@ -1119,7 +1303,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (res.success) {
         schemaChanged();
         setOk(tr("msg-saved"));
-        await load();
+        await load("reset");
       } else setError(res.message ? translateError(res.message) : tr("gui-presentation-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
@@ -1169,7 +1353,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function openBalanceBlocker(id: string) {
     const request = loadRequest.current;
-    if (!await confirmDiscardUnsavedChanges(designSelectionDirty) || request !== loadRequest.current) return;
+    if (!await confirmDiscardUnsavedChanges() || request !== loadRequest.current) return;
     if (ws.openExactRecord(profile, table, id)) navigate("/record?view=form");
     else setError(tr("msg-cannot-open-the-selected-record"));
   }
@@ -1365,7 +1549,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveColumnLedgerPostings(column: DetailColumn) {
-    if (busy || !canReplaceDefinition || column.child_reference || ledgerEditor?.columnId !== column.column_id) return;
+    if (busy || unresolvedPostings.length || !canReplaceDefinition || column.child_reference || ledgerEditor?.columnId !== column.column_id) return;
     const draft = ledgerEditor.postings;
     const affectedTables = new Set<string>(hasData ? [table] : []);
     for (const posting of [...column.ledger_postings, ...draft]) {
@@ -1509,6 +1693,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("option-alias-empty"));
       return;
     }
+    await reviewReload(tr("save-option-aliases"), col.name, () => writeOptionAliases(col, aliases), { aliasColumn: col.column_id });
+  }
+
+  async function writeOptionAliases(col: DetailColumn, aliases: DetailColumn["option_value_aliases"]) {
     setBusy(true);
     setError("");
     try {
@@ -1522,7 +1710,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (res.success) {
         schemaChanged();
         setOk(tr("option-aliases-saved"));
-        await load();
+        await load("reset");
       } else {
         setError(res.message ? translateError(res.message) : tr("option-aliases-refused"));
       }
@@ -1542,6 +1730,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         : tr("msg-row-display-columns-cannot-be-hidden-from-forms"));
       return;
     }
+    await reviewReload(tr(hiddenFromForms ? "td-hide-from-forms" : "td-show-in-forms"), col.name, () => writeFormVisibility(col, hiddenFromForms));
+  }
+
+  async function writeFormVisibility(col: DetailColumn, hiddenFromForms: boolean) {
+    const request = loadRequest.current;
     setBusy(true);
     setError("");
     try {
@@ -1552,15 +1745,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         hidden_from_forms: hiddenFromForms,
         expected_row_version: rowVersion,
       });
+      if (!finishVisibilitySave(res.success, () => currentDesign(request), schemaChanged)) return;
       if (res.success) {
-        schemaChanged();
         setOk(tr("msg-saved"));
-        await load();
+        await load("reset");
       } else {
         setError(res.message ? translateError(res.message) : tr("ui-the-visibility-change-was-refused"));
       }
     } catch (e: any) {
-      setError(translateError(e));
+      if (currentDesign(request)) setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -2109,6 +2302,26 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       {ok && (
         <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{ok}</FeedbackAlert>
       )}
+      {unresolvedPostings.length > 0 && !switchingTable && (
+        <FeedbackAlert tone="warning" descriptionClassName="space-y-2">
+          <p>{tr("design-ledger-repair", { table })}</p>
+          <ul className="list-disc break-words pl-5">
+            {unresolvedPostings.map(({ source, target, posting }, index) => <li key={index}>
+              {posting ? [source, posting.link_column, target, posting.target_column].filter(Boolean).join(" → ")
+                : tr("design-ledger-clear-draft", { column: source })}
+              {posting?.date_column && ` · ${tr("builder-posting-date")} ${posting.date_column}`}
+              {posting?.direction === 1 && ` · ${tr("builder-posting-subtract")}`}
+            </li>)}
+          </ul>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void designAction({
+            title: tr("design-ledger-discard-unavailable", { count: unresolvedPostings.length }),
+            description: tr("design-ledger-discard-detail", { table }),
+            confirmLabel: tr("common-discard"), destructive: true,
+          }, () => setUnresolvedPostings([]))}>
+            {tr("design-ledger-discard-unavailable", { count: unresolvedPostings.length })}
+          </Button>
+        </FeedbackAlert>
+      )}
       {!profileSettings && table && featuresLoaded && !hasSettings && (<FeedbackAlert tone="info">{tr("design-no-catalog-settings")}</FeedbackAlert>
       )}
       {table && isSystemTable && (
@@ -2118,7 +2331,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           </FeedbackAlert>
       )}
 
-      <div className="contents" inert={switchingTable}>
+      <div ref={designSections} className="contents" inert={switchingTable}>
       <SectionSwitcher
         value={visibleTab}
         onSwitch={changeTab}
@@ -2275,17 +2488,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       id="new-table-name"
                       value={newTableName}
                       onChange={(e) => setNewTableName(e.target.value)}
-                      disabled={busy || !canAdjustDefinition}
+                      disabled={busy || reviewingRename || !canAdjustDefinition}
                     />
                   </div>
                   <div className="flex justify-end border-t pt-3">
                     <Button
                       variant="outline"
-                      disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
-                      onClick={() => applyDefinition("rename")}
+                      disabled={busy || reviewingRename || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
+                      onClick={renameTable}
                     >
                       <Save />
-                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
+                      {busy || reviewingRename ? tr("msg-applying") : tr("design-rename-table-button")}
                     </Button>
                   </div>
                 </CardContent>
@@ -2362,7 +2575,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <Button
                         variant="outline"
                         disabled={busy || !indexesDirty}
-                        onClick={() => setStagedTableIndexes(tableIndexes)}
+                        onClick={() => revertDraft(tr("settings-indexes"), () => setStagedTableIndexes(tableIndexes))}
                       >
                         {tr("td-order-reset")}
                       </Button>
@@ -2464,12 +2677,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       return `${sign}${target} → ${posting.target_column}${posting.date_column ? ` (${posting.date_column})` : ""}`;
                     });
                     const draft = ledgerEditor?.columnId === col.column_id ? ledgerEditor.postings : null;
-                    const postingsChanged = draft !== null && (draft.length !== col.ledger_postings.length
-                      || draft.some((posting, index) => {
-                        const saved = col.ledger_postings[index];
-                        return posting.link_column !== saved.link_column || posting.target_column !== saved.target_column
-                          || posting.date_column !== saved.date_column || (posting.direction ?? 0) !== (saved.direction ?? 0);
-                      }));
+                    const postingsChanged = draft !== null && ledgerDirty;
                     return (
                       <div
                         key={col.column_id}
@@ -2508,7 +2716,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {tr("common-remove")}
                         </Label>
                         {canPost && <Button type="button" size="sm" variant="outline" disabled={busy} aria-expanded={draft !== null}
-                          onClick={() => setLedgerEditor(draft === null ? { columnId: col.column_id, postings: col.ledger_postings } : null)}>
+                          onClick={() => changeLedgerEditor(draft === null ? col : null)}>
                           {tr("design-ledger-postings")}
                         </Button>}
                         {canPost && draft !== null && <div className="basis-full space-y-2 border-t pt-2">
@@ -2516,10 +2724,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             dates={existingRequiredDates} disabled={busy}
                             onChange={(postings) => setLedgerEditor({ columnId: col.column_id, postings })} />
                           <div className="flex justify-end gap-2">
-                            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setLedgerEditor(null)}>
+                            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => changeLedgerEditor(null)}>
                               {tr("common-cancel")}
                             </Button>
-                            <Button type="button" size="sm" disabled={busy || !postingsChanged} onClick={() => saveColumnLedgerPostings(col)}>
+                            <Button type="button" size="sm" disabled={busy || !!unresolvedPostings.length || !postingsChanged} onClick={() => saveColumnLedgerPostings(col)}>
                               {tr("common-save")}
                             </Button>
                           </div>
@@ -2660,7 +2868,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   const byKey = new Map(physicalRows.map((row) => [row.key, row]));
                   changePhysicalDefinition(reorder(physicalRows.map((row) => row.key)).map((id) => byKey.get(id)!));
                 })}
-                onChange={changePhysicalDefinition} onReset={resetPhysicalDefinition}
+                onChange={changePhysicalDefinition} onReset={() => revertDraft(tr("physical-title"), resetPhysicalDefinition)}
                 onSave={() => void savePhysicalDefinition()} />
             ) : (
               <Card hidden={!canAddColumns}>
@@ -2856,7 +3064,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       {tr("gui-presentation-unsaved")}
                     </span>
                   )}
-                  <Button variant="outline" disabled={busy || !presentationDirty} onClick={resetPresentation}>
+                  <Button variant="outline" disabled={busy || !presentationDirty} onClick={() => revertDraft(tr("td-tab-presentation"), resetPresentation)}>
                     {tr("td-order-reset")}
                   </Button>
                   <Button disabled={busy || !presentationDirty} onClick={savePresentation}>
@@ -2917,7 +3125,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <Button
                         variant="outline"
                         disabled={busy || !rowDisplayDirty}
-                        onClick={() => setStagedRowDisplayColumns(rowDisplayColumns)}
+                        onClick={() => revertDraft(tr("td-row-display-columns"), () => setStagedRowDisplayColumns(rowDisplayColumns))}
                       >
                         {tr("td-order-reset")}
                       </Button>
