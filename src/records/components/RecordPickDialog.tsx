@@ -100,7 +100,7 @@ export function RecordPickDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="pt-12 sm:max-w-5xl" onOpenAutoFocus={openOnList} onKeyDown={closeOnCancelKey}>
+      <DialogContent className="h-[calc(min(60dvh,560px)+13rem)] content-start pt-12 [scrollbar-gutter:stable] sm:max-w-5xl" onOpenAutoFocus={openOnList} onKeyDown={closeOnCancelKey}>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
         {search}
