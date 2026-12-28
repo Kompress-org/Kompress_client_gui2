@@ -66,6 +66,11 @@ function requestFor(filters: Filters, page: number): ListInternalErrorsRequest {
 }
 
 export default function ErrorsPage() {
+  const scope = useAuth((state) => JSON.stringify([state.serverId, state.userId, state.role]));
+  return <ErrorBrowser key={scope} />;
+}
+
+function ErrorBrowser() {
   const { t } = useTranslation();
   const role = useAuth((state) => state.role);
   const canList = canListInternalErrors(role);
@@ -76,8 +81,7 @@ export default function ErrorsPage() {
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
   const [page, setPage] = useState(0);
-  const [errors, setErrors] = useState<InternalError[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [result, setResult] = useState<{ page: number; errors: InternalError[]; totalCount: number } | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -85,28 +89,24 @@ export default function ErrorsPage() {
 
   useEffect(() => {
     if (!canList) {
-      setErrors([]);
-      setTotalCount(0);
+      setResult(null);
       setLoading(false);
       return;
     }
     let current = true;
     setLoading(true);
     setLoadError("");
-    setErrors([]);
-    setTotalCount(0);
-    setExpanded(new Set());
     diagnosticsApi.listInternalErrors(requestFor(applied, page))
       .then((response) => {
         if (!current) return;
-        setErrors(response.errors ?? []);
-        setTotalCount(Number(response.total_count ?? 0));
-        setExpanded(new Set());
+        const errors = response.errors ?? [];
+        setResult({ page, errors, totalCount: Number(response.total_count ?? 0) });
+        const visible = new Set(errors.map((entry) => entry.reference_id));
+        setExpanded((previous) => new Set([...previous].filter((id) => visible.has(id))));
       })
       .catch((cause) => {
         if (current) {
-          setErrors([]);
-          setTotalCount(0);
+          setResult(null);
           setExpanded(new Set());
           setLoadError(translateError(cause));
         }
@@ -142,8 +142,11 @@ export default function ErrorsPage() {
     });
   }
 
-  const first = totalCount === 0 ? 0 : page * PAGE_SIZE + 1;
-  const last = Math.min((page + 1) * PAGE_SIZE, totalCount);
+  const shownPage = result?.page ?? page;
+  const errors = result?.errors ?? [];
+  const totalCount = result?.totalCount ?? 0;
+  const first = totalCount === 0 ? 0 : shownPage * PAGE_SIZE + 1;
+  const last = Math.min((shownPage + 1) * PAGE_SIZE, totalCount);
 
   return (
     <PageLayout>
@@ -269,11 +272,11 @@ export default function ErrorsPage() {
         <CardHeader>
           <CardTitle>{t("errors-results")}</CardTitle>
           <CardDescription>
-            {loading ? t("msg-loading") : t("errors-result-range", { first, last, total: totalCount })}
+            {loading && !result ? t("msg-loading") : t("errors-result-range", { first, last, total: totalCount })}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {!loading && !loadError && errors.length === 0 ? (
+        <CardContent className="space-y-4" aria-busy={loading}>
+          {result && errors.length === 0 ? (
             <Placeholder className="py-8">{t("errors-empty")}</Placeholder>
           ) : (
             <Table>
@@ -292,9 +295,9 @@ export default function ErrorsPage() {
                   return (
                     <Fragment key={entry.reference_id}>
                       <TableRow
-                        className="cursor-pointer"
+                        className={loading ? "cursor-wait" : "cursor-pointer"}
                         aria-expanded={open}
-                        onClick={() => toggle(entry.reference_id)}
+                        onClick={() => { if (!loading) toggle(entry.reference_id); }}
                       >
                         <TableCell>
                           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -345,7 +348,7 @@ export default function ErrorsPage() {
             >
               {t("errors-previous")}
             </Button>
-            <span className={uiText.help}>{t("errors-page", { page: page + 1 })}</span>
+            <span className={uiText.help}>{t("errors-page", { page: shownPage + 1 })}</span>
             <Button
               variant="outline"
               disabled={loading || last >= totalCount}
