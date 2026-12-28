@@ -22,10 +22,11 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
   const [pages, setPages] = useState(0);
 
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => { setUrl(""); setPages(0); }, [text]);
 
   useEffect(() => {
     let cancelled = false;
-    setUrl(""); setError(""); setPages(0);
+    setError("");
     const timer = setTimeout(() => {
       void (async () => {
         try {
@@ -33,7 +34,10 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
           if (cancelled) return;
           setPages(rendered.pages);
           setUrl(URL.createObjectURL(new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" })));
-        } catch (cause) { if (!cancelled) setError(translateError(cause)); }
+        } catch (cause) {
+          if (cancelled) return;
+          setUrl(""); setPages(0); setError(translateError(cause));
+        }
       })();
     }, 500);
     return () => { cancelled = true; clearTimeout(timer); };
