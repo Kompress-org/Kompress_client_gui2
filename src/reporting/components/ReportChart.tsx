@@ -24,7 +24,7 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
   const paletteRef = useRef<HTMLSpanElement>(null);
   const callbacks = useRef({ onSelectRow, onError, onMinimumWidthChange });
   callbacks.current = { onSelectRow, onError, onMinimumWidthChange };
-  const panelKey = JSON.stringify(panel);
+  const panelKey = JSON.stringify([panel, dataset]);
 
   useEffect(() => {
     const host = frameRef.current;
@@ -95,7 +95,7 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
       instance?.dispose();
       if (embedded) callbacks.current.onMinimumWidthChange?.(0);
     };
-  }, [panelKey, dataset, result, language, dateOrder, embedded]);
+  }, [panelKey, result, language, dateOrder, embedded]);
 
   return <div ref={frameRef} data-report-chart="" tabIndex={embedded ? 0 : undefined} role={embedded ? "region" : undefined} aria-label={embedded ? panel.title : undefined} className={cn("relative min-h-0 min-w-0", embedded && "overflow-auto focus-visible:outline-2 focus-visible:outline-ring", className)}>
     <span ref={paletteRef} className="pointer-events-none invisible absolute border-border text-muted-foreground" aria-hidden="true" />
