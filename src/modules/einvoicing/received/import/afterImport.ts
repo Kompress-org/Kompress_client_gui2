@@ -15,7 +15,7 @@ export type Doubt = typeof Doubt[keyof typeof Doubt];
 
 export function doubtOf(warnings: RecordWarning[], { account, vouched }: Compared): Doubt {
   if (account || !vouched && warnings.some(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged)) return Doubt.Account;
-  return warnings.length ? Doubt.Some : Doubt.None;
+  return warnings.length || vouched?.unseen ? Doubt.Some : Doubt.None;
 }
 
 /** The tick stands above Allow only while the invoice waits for a decision the person may take now. */

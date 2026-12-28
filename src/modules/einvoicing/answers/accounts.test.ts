@@ -11,6 +11,7 @@ const { Delivery, Status } = loadSource("modules/einvoicing/answers/model") as t
 const { compareAccount, earlierInvoices } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
 const { ownTables, takesReceived, tablesOf } = loadSource("modules/einvoicing/answers/ownTables") as typeof import("./ownTables");
 const { prepareApproval, prepareRejection } = loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
+const { Doubt, doubtOf, isTicked } = loadSource("modules/einvoicing/received/import/afterImport") as typeof import("../received/import/afterImport");
 const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
 const { connectApi } = loadSource("modules/connect_tables/api") as typeof import("../../connect_tables/api");
 
@@ -86,7 +87,7 @@ test("a cheat who sends two invoices gets the whole warning for both of them", a
   }
 });
 
-test("an earlier invoice vouches for its account once a person approved it or wrote it into the own tables", async t => {
+test("an earlier invoice vouches for its account once a person approved it, and only several ones that are just written", async t => {
   const { compare } = world(t);
   const rows = (changes: Partial<ReceivedDocument> = {}) => [earlier("9", [NEW], changes), ...["4", "3", "2", "1"].map(id => earlier(id, [OLD]))];
   for (const changes of [{ provider_approval: Approved }, { answer_summary: said(Status.Accepted, Delivery.Sent) }, { answer_summary: said(Status.Paid, Delivery.Sent) },
@@ -95,15 +96,51 @@ test("an earlier invoice vouches for its account once a person approved it or wr
     assert.deepEqual(await compare(rows(changes)), { account: null, vouched: { since: since("9") } }, JSON.stringify(changes));
   }
   // With approvals too, also when nobody ever presses Approve.
-  for (const provider_approval of [Unspecified, Pending]) {
-    const item = receipt({ id: "90", provider_approval, warnings: [providerWarning(1)] });
-    const found = await compare(rows({ provider_approval }), { 2026: { 9: bill } }, item);
-    assert.deepEqual(found, { account: null, vouched: { since: since("9") } });
-    assert.equal(prepareApproval(item, undefined, { account: found!.account, details: null }, { verified: false }).missing, undefined);
-    assert.equal(prepareRejection(item, undefined, found!.account, { tell: true, text: "" }).subject, null);
+  for (const provider_approval of [Unspecified, Pending]) for (const warnings of [[], [providerWarning(1)]]) {
+    const item = receipt({ id: "90", provider_approval, warnings });
+    const written = async (...ids: string[]) => (await compare([...ids.map(id => earlier(id, [NEW], { provider_approval })), earlier("4", [OLD], { provider_approval })],
+      { 2026: Object.fromEntries([...ids, "4"].map(id => [id, bill])) }, item))!;
+    for (const ids of [["9"], ["9", "8"]]) {
+      const { account, vouched } = await written(...ids);
+      assert.deepEqual([vouched, account?.before?.number, account?.since], [null, "INV-4", since(ids.at(-1)!)]);
+      assert.ok(prepareApproval(item, undefined, { account, details: null }, { verified: false }).missing);
+    }
+    // Then the warning ends, or nobody would read it any more. Only the tick is still left to the person.
+    const found = await written("9", "8", "7");
+    assert.deepEqual(found, { account: null, vouched: { since: since("7"), unseen: true } });
+    assert.equal(prepareApproval(item, undefined, { account: found.account, details: null }, { verified: false }).missing, undefined);
+    assert.equal(prepareRejection(item, undefined, found.account, { tell: true, text: "" }).subject, null);
+    assert.equal(doubtOf(warnings, found), Doubt.Some);
   }
   // A message that never left and one that says something else accept nothing.
   for (const answer_summary of [said(Status.Accepted, Delivery.Failed), said(Status.Received, Delivery.Sent)]) assert.ok((await compare(rows({ answer_summary })))!.account);
+});
+
+test("an invoice with a changed account that was only written never sets the tick on the next one", async t => {
+  const { compare } = world(t);
+  const item = receipt({ id: "90" });
+  const waits = (id: string, ibans: string[], changes: Partial<ReceivedDocument> = {}) => earlier(id, ibans, { provider_approval: Pending, ...changes });
+  const cheat = waits("9", [NEW]);
+  for (const [rows, tables, account] of [
+    // Written on the page Connect tables, which does not show that the account changed.
+    [[cheat, waits("5", [OLD])], { 9: bill, 5: bill }, { ibans: [NEW], before: old, since: since("9") }],
+    // A real invoice came in between.
+    [[waits("10", [OLD]), cheat, waits("5", [OLD])], { 9: bill, 5: bill }, { ibans: [NEW], before: old, since: since("9") }],
+    [[earlier("10", [OLD], { provider_approval: Approved }), cheat], { 9: bill }, { ibans: [NEW], before: { ...old, number: "INV-10" } }],
+    // Only the postman knew the earlier account, and its warning came after the first one was written.
+    [[waits("9", [NEW], { warnings: [providerWarning(1)] })], { 9: bill }, { ibans: [NEW], since: since("9") }],
+  ] as const) {
+    const found = (await compare([...rows], { 2026: tables }, item))!;
+    assert.deepEqual(found, { vouched: null, account });
+    assert.equal(doubtOf([], found), Doubt.Account);
+  }
+  // Many of them at once change nothing, only a person who approved one does.
+  const many = ["9", "8", "7", "6"].map(id => waits(id, [NEW]));
+  const found = async (rows: ReceivedDocument[]) => (await compare([...rows, waits("5", [OLD])], { 2026: Object.fromEntries(["9", "8", "7", "6", "5"].map(id => [id, bill])) }, item))!;
+  assert.equal(isTicked(doubtOf([], await found(many)), undefined), false);
+  assert.equal(isTicked(doubtOf([], await found([...many.slice(0, 3), waits("6", [NEW], { provider_approval: Approved })])), undefined), true);
+  // Nothing ever changed, so there was nothing to see.
+  assert.equal(isTicked(doubtOf([], (await compare([[cheat], [waits("5", [NEW])]], { 2026: { 9: bill } }, item))!), undefined), true);
 });
 
 test("a supplier who changed the bank two years ago is not warned of any more", async t => {
@@ -114,11 +151,12 @@ test("a supplier who changed the bank two years ago is not warned of any more", 
     2026: Object.fromEntries(paid.map((id, index) => [id, index < 2 ? {} : index < 24 ? bill : { taken_by: "2025" }])), 2025: Object.fromEntries(paid.slice(24).map(id => [id, bill])),
   };
   const rows = [...paid.map(id => earlier(id, [NEW])), earlier("5", [OLD]), earlier("4", [OLD])];
-  assert.deepEqual(await compare(rows, inTables), settled);
+  const quiet = { account: null, vouched: { unseen: true } };
+  assert.deepEqual(await compare(rows, inTables), quiet);
   assert.deepEqual(asked, { inbox: [["senderId", "", "90"]], sources: [["2026", [80, 79, 78, 77, 76]]], lists: [] });
   // In January everything is still in the tables of the last year.
   const january = { 2026: Object.fromEntries(paid.map(id => [id, { taken_by: "2025" }])), 2025: Object.fromEntries(paid.map(id => [id, bill])) };
-  assert.deepEqual(await compare(rows, january), settled);
+  assert.deepEqual(await compare(rows, january), quiet);
   assert.deepEqual([asked.sources.map(([year]) => year), asked.lists], [["2026", "2025"], ["2025"]]);
 });
 
@@ -180,7 +218,8 @@ test("what was left out or followed by itself is not written by a person", async
   }
   // Without a record for the invoice itself its lines are all there is.
   const lines = connection("2026", { groups: [{ key: "line", label: "", each: back, targets: [], main: "line", link_back: back, can_leave_out: false }] });
-  assert.ok((await compare(rows, { 2026: { 9: { linked: 1 } } }, undefined, { year: "2026", connections: [lines] }))!.vouched);
+  const three = ["9", "8", "7"];
+  assert.ok((await compare([...three.map(id => earlier(id, [NEW])), earlier("5", [OLD])], { 2026: Object.fromEntries(three.map(id => [id, { linked: 1 }])) }, undefined, { year: "2026", connections: [lines] }))!.vouched);
   assert.deepEqual([connection("2026"), connection("2026", { follow: true }), connection("2026", { source: table(9, "received_invoices") })].map(takesReceived), [true, false, false]);
 });
 
@@ -209,8 +248,8 @@ test("a large inbox is asked about the newest invoices first and only as far as 
   // One page where everything is the same needs no tables at all.
   assert.deepEqual(await compare(page(80)), same);
   assert.deepEqual([asked.inbox.length, asked.sources.length], [1, 0]);
-  // An old invoice vouches too, for a supplier with two accounts.
-  assert.deepEqual(await compare([page(80, OLD), page(70)], { 2026: { 61: bill } }), settled);
+  // Old invoices vouch too, for a supplier with two accounts.
+  assert.deepEqual(await compare([page(80, OLD), page(70)], { 2026: { 63: bill, 62: bill, 61: bill } }), { account: null, vouched: { unseen: true } });
   // The search ends after five pages.
   assert.ok((await compare([80, 70, 60, 50, 40, 30].map(from => page(from, OLD))))!.account);
   assert.equal(asked.inbox.length, 5);

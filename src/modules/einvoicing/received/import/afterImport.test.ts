@@ -36,6 +36,8 @@ test("the tick is set only when nobody has any doubt", () => {
   assert.equal(doubtOf([], { account, vouched: null }), Doubt.Account);
   // An account on an invoice somebody accepted needs no tick any more, the postman's warning is one to read as every other.
   assert.deepEqual([doubtOf([], { account: null, vouched: {} }), doubtOf([providerWarning(1)], { account: null, vouched: {} })], [Doubt.None, Doubt.Some]);
+  // One that was only written may have been seen by nobody.
+  assert.equal(doubtOf([], { account: null, vouched: { unseen: true } }), Doubt.Some);
   assert.deepEqual([isTicked(Doubt.None, undefined), isTicked(Doubt.Some, undefined), isTicked(Doubt.Account, undefined)], [true, false, false]);
   assert.deepEqual([isTicked(Doubt.None, false), isTicked(Doubt.Account, true)], [false, true]);
 });
