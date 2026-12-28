@@ -1,6 +1,11 @@
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
+export type TextTemplateAttachment = {
+  root_table: string;
+  lists: { collection_path: string; table_name: string; parent_link: string }[];
+};
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -63,7 +68,7 @@ export const documentsApi = {
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<DocumentResponse>("get_document_version", { profileName, id: wireRecordId(id), version }),
   getDocumentOutput: (profileName: string, documentId: RecordId, versionNumber: number) =>
-    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
+    invoke<string | ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string, expectedClosure?: IssueClosure) =>
@@ -72,8 +77,9 @@ export const documentsApi = {
     }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
-  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[], issueClosure?: IssueClosure | null) =>
-    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, issueClosure, clearIssueClosure: issueClosure === null }),
+  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[],
+    { existingTables, detach = false, issueClosure }: { existingTables?: TextTemplateAttachment; detach?: boolean; issueClosure?: IssueClosure | null } = {}) =>
+    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderTextPdf: (text: string, layout: TextPdfLayout | null) =>

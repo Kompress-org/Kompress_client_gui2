@@ -264,25 +264,25 @@ test("a refresh failure leaves the last issue readable and does not present a st
   await assert.rejects(openDocumentView("draft", async () => issue, () => true, refresh), error);
 });
 
-test("issued PDF and text use the original bytes at the exact revision with no rendering fallback", async () => {
+test("issued PDF and text use the original bytes without a template or rendering fallback", async () => {
   const issue = { state: DocumentState.Finalized, document_id: "9007199254740993", version_number: 7, data_json: "{}" };
   const pdf = Uint8Array.of(37, 80, 68, 70, 255);
-  const text = new TextEncoder().encode("Číslo 123\r\n");
+  const text = "Číslo 123\r\n";
   const api = {
     async getDocumentOutput(profile: string, id: string | number, revision: number) {
       assert.deepEqual([profile, id], ["books", issue.document_id]);
       if (revision === 7) return pdf.buffer;
-      if (revision === 9) return text.buffer;
+      if (revision === 9) return text;
       throw new Error("missing issued output");
     },
     async renderTextInvoice(): Promise<never> { throw new Error("text re-rendered"); },
     async previewInvoiceDraft(): Promise<never> { throw new Error("PDF re-rendered"); },
   };
-  assert.deepEqual(await loadDocumentOutput(api, "books", issue, { format: "typst", source_code: "" }),
+  assert.deepEqual(await loadDocumentOutput(api, "books", issue),
     { kind: "pdf", bytes: pdf });
-  assert.deepEqual(await loadDocumentOutput(api, "books", { ...issue, version_number: 9 }, { format: "text", source_code: "" }),
-    { kind: "text", text: "Číslo 123\r\n", bytes: text });
-  await assert.rejects(loadDocumentOutput(api, "books", { ...issue, version_number: 8 }, { format: "text", source_code: "" }),
+  assert.deepEqual(await loadDocumentOutput(api, "books", { ...issue, version_number: 9 }),
+    { kind: "text", text, bytes: new TextEncoder().encode(text) });
+  await assert.rejects(loadDocumentOutput(api, "books", { ...issue, version_number: 8 }),
     /missing issued output/);
 });
 
@@ -296,6 +296,7 @@ test("draft previews only render the reviewed data and never fetch or expose dow
       return [[1, 2]];
     },
   };
+  assert.equal(await loadDocumentOutput(api, "books", draft), undefined);
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "typst", source_code: "layout" }),
     { kind: "draft", pages: [[1, 2]] });
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "text", source_code: "layout" }),

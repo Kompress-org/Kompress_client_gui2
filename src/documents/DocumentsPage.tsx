@@ -31,6 +31,7 @@ function Templates() {
   const modules = useModuleConfiguration(moduleScope(profile));
   const canWrite = modules.configuration?.effective_modules.includes("documents_text");
   const [mode, setMode] = useState<DocumentTemplatesMode>("published");
+  const [attached, setAttached] = useState("");
   const active = mode === "new" && !canWrite ? "published" : mode;
   return (
     <div className="space-y-4">
@@ -43,7 +44,8 @@ function Templates() {
           </> : <Button variant="outline" onClick={() => setMode("published")}><ChevronLeft />{tr("nav-document-templates")}</Button>}
         </div>
       </PageHeaderRow>
-      <DocumentTemplatesSection key={active} mode={active} />
+      <DocumentTemplatesSection key={`${profile}:${active}`} mode={active} initialTemplate={attached}
+        onAttached={(name) => { setAttached(name); setMode("published"); }} />
     </div>
   );
 }

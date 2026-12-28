@@ -1,4 +1,6 @@
-import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout } from "@/documents/api";
+import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
+import { matchTextTemplateTables, type TextSourceTable } from "./invoiceHydration.ts";
+
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;
@@ -11,9 +13,26 @@ export type InvoiceTemplateSummary = {
   pdfLayout: TextPdfLayout | null;
   sourceSha256: string;
   createdAt: string;
+  fieldPaths: string[];
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
+  existingTables?: TextTemplateAttachment;
+  // Fields and lists whose column was removed.
+  lostFields?: string[];
 };
+
+export function publishedTextTables(template: InvoiceTemplateSummary | undefined, profile: string, tables: TextSourceTable[]) {
+  if (template?.format !== "text") return null;
+  const match = matchTextTemplateTables(template.fieldPaths, profile, tables);
+  // A table that is already here cannot be created again. Say what does not fit.
+  const usable = match.kind === "existing" ? match.root === template.inputTableName
+    : tables.some((table) => table.name === template.inputTableName && table.profileName === profile && !table.linkOnly);
+  return usable ? { match, target: { ...template, candidate: false } } : null;
+}
+
+export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {
+  return target.candidate && active?.existingTables ? "invoice-template-updated" : "text-template-attached";
+}
 
 // A design may show fewer fields than the profile binds, but never an unbound one.
 export function unboundFields(fieldPaths: string[], template: InvoiceTemplateSummary): string[] {
@@ -41,6 +60,9 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
       sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
+      fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
+      ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
+      ...((item.lost_fields as string[] | undefined)?.length ? { lostFields: item.lost_fields as string[] } : {}),
       boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
     }];
@@ -49,7 +71,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
 
 type Column = {
   enum_posting?: { choices?: { state: string; value: string }[] };
-  name: string; enum_options?: string[]; final_options?: string[]; link_target?: string; unique?: boolean;
+  name: string; enum_options?: string[]; final_options?: string[]; link_target?: string | null; unique?: boolean;
   ledger_postings?: { target_column: string; link_column: string; date_column: string }[];
 };
 

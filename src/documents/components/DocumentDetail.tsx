@@ -19,7 +19,7 @@ import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -120,7 +120,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
-  const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc);
+  const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
   const [availableTemplateId, setAvailableTemplateId] = useState<string>();
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
@@ -299,7 +299,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
-            {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={!template && rendering} disabled={changing} />}
+            {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
@@ -311,7 +311,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                   </DropdownMenuItem>
                 )}
                 {actions.output && preview?.kind === "text" && (
-                  <DropdownMenuItem disabled={!ready} onSelect={() => setLayout(preview.layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
+                  // Wait for the page setup saved with the template.
+                  <DropdownMenuItem disabled={!ready || templatePending} onSelect={() => setLayout(template?.pdf_layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
                     <FileText />{tr("documents-generate-pdf")}
                   </DropdownMenuItem>
                 )}
@@ -345,6 +346,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{tr("documents-generate-pdf")}</DialogTitle></DialogHeader>
           {error && <ErrorAlert>{error}</ErrorAlert>}
+          {!template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
           <TextPdfLayoutEditor text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
           <Button disabled={changing} onClick={() => void download(layout)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
         </DialogContent>
