@@ -51,7 +51,6 @@ received-finish-import = Importálás befejezése
 received-show-import = Importálás megjelenítése
 received-open-record = Megnyitás a beérkezett számlák táblájában
 received-approve = Jóváhagyás
-received-iban = A szállító IBAN-száma · { $iban }
 
 received-show-pdf = PDF megjelenítése
 received-show-readable = Számla megjelenítése
@@ -81,19 +80,3 @@ received-not-fetched = A bizonylatot még nem sikerült letölteni a postástól
 received-disk-full = A lemez megtelt.
 received-folder-denied = Ebbe a mappába nem írhat.
 received-folder-gone = A mappa már nem létezik.
-
-received-approve-title = Kijelölt számlák jóváhagyása
-received-approve-ready = Jóváhagyásra kerül: { $count }
-received-approve-left = Kihagyva, ezeket egyenként hagyja jóvá
-received-approve-none = A kijelölt számlák egyike sem hagyható jóvá másokkal együtt.
-received-approve-count = Jóváhagyás ({ $count })
-received-approving = Jóváhagyás, kész { $done } / { $total }…
-received-approved-count = Jóváhagyva: { $count }
-received-not-approved = Nincs jóváhagyva
-received-not-tried = Nem történt próbálkozás, mert a postás most nem érhető el.
-received-left-iban = Az IBAN megváltozott. Előbb egyeztesse a szállítóval.
-received-left-sender = A feladó nem egyezik meg a szállítóval.
-received-left-similar = Lehetséges másolat. Hasonlítsa össze a korábbi bizonylattal.
-received-left-supplier = Ez az első számla ettől a szállítótól. Ellenőrizze a megrendelést és az IBAN számot.
-received-left-unchecked = A postás figyelmeztetéseit nem sikerült ellenőrizni.
-received-left-decided = Nem vár jóváhagyásra.

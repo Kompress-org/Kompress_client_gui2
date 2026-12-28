@@ -51,7 +51,6 @@ received-finish-import = Dokončit import
 received-show-import = Zobrazit import
 received-open-record = Otevřít v tabulce přijatých faktur
 received-approve = Schválit
-received-iban = IBAN dodavatele · { $iban }
 
 received-show-pdf = Zobrazit PDF
 received-show-readable = Zobrazit fakturu
@@ -81,19 +80,3 @@ received-not-fetched = Doklad se od pošťáka ještě nepodařilo stáhnout.
 received-disk-full = Na disku není místo.
 received-folder-denied = Do této složky nemůžete zapisovat.
 received-folder-gone = Složka už neexistuje.
-
-received-approve-title = Schválit vybrané faktury
-received-approve-ready = Schválí se: { $count }
-received-approve-left = Vynechané, schvalte je po jedné
-received-approve-none = Žádnou z vybraných faktur nelze schválit společně s jinými.
-received-approve-count = Schválit ({ $count })
-received-approving = Schvaluje se, hotovo { $done } z { $total }…
-received-approved-count = Schváleno: { $count }
-received-not-approved = Neschváleno
-received-not-tried = Nezkoušelo se, protože pošťák teď neodpovídá.
-received-left-iban = IBAN se změnil. Nejdřív si ho ověřte u dodavatele.
-received-left-sender = Odesílatel se neshoduje s dodavatelem.
-received-left-similar = Možný duplikát. Porovnejte ho s dřívějším dokladem.
-received-left-supplier = První faktura od tohoto dodavatele. Ověřte objednávku a IBAN.
-received-left-unchecked = Upozornění pošťáka se nepodařilo ověřit.
-received-left-decided = Nečeká na schválení.

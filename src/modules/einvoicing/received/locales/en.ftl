@@ -51,7 +51,6 @@ received-finish-import = Finish import
 received-show-import = Show the import
 received-open-record = Open in the received invoices table
 received-approve = Approve
-received-iban = Supplier’s IBAN · { $iban }
 
 received-show-pdf = Show the PDF
 received-show-readable = Show the invoice
@@ -81,19 +80,3 @@ received-not-fetched = The document has not been fetched from the postman yet.
 received-disk-full = The disk is full.
 received-folder-denied = You may not write into this folder.
 received-folder-gone = The folder does not exist any more.
-
-received-approve-title = Approve selected invoices
-received-approve-ready = Will be approved: { $count }
-received-approve-left = Left out, approve these one by one
-received-approve-none = None of the selected invoices can be approved together with others.
-received-approve-count = Approve ({ $count })
-received-approving = Approving, { $done } of { $total } done…
-received-approved-count = Approved: { $count }
-received-not-approved = Not approved
-received-not-tried = Not tried, because the postman cannot be reached now.
-received-left-iban = The IBAN changed. Check it with the supplier first.
-received-left-sender = The sender differs from the supplier.
-received-left-similar = Possible duplicate. Compare it with the earlier document.
-received-left-supplier = First invoice from this supplier. Check the order and the IBAN.
-received-left-unchecked = The postman’s warnings could not be checked.
-received-left-decided = It is not waiting for approval.

@@ -197,7 +197,6 @@ postman-contact-directly = Kontaktujte dodavatele také přímo.
 postman-supplier-answer = Odpověď dodavateli
 postman-answer-reason = Důvod
 postman-choose-reason = Vyberte důvod
-postman-private-decision = Rozhodnutí se uloží ve službě iPoštár a dodavateli se nic neodešle.
 postman-decision-not-saved = Rozhodnutí se neuložilo.
 postman-decision-uncertain = Není jisté, zda se rozhodnutí uložilo. Zvolte Obnovit a zkontrolujte stav.
 postman-saved-answers = Zobrazují se uložené odpovědi.

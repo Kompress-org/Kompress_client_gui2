@@ -24,13 +24,13 @@ import { RowDialog } from "./answers/AnswerDialogs";
 import type { Answers } from "./answers/model";
 import type { Act } from "./answers/offers";
 import { einvoicingApi, InboxView, type Channel, type ReceivedDocument, type ReviewScope } from "./api";
-import { ApproveDialog, BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
+import { BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
 import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
 import { ownRecord } from "./received/OwnRecord";
 import { documentName, ReceivedLine } from "./received/ReceivedLine";
 import { savingProblem, storedName } from "./received/saving";
-import { isImported, offersAnswers, rowKey, takenOf } from "./received/state";
+import { isImported, rowKey, takenOf } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
 const views = [
@@ -83,7 +83,6 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<Opened>();
   const [answered, setAnswered] = useState("");
-  const [approving, setApproving] = useState(false);
   const [busy, setBusy] = useState(false);
   const channelOf = (item: ReceivedDocument) => channels.find(entry => entry.name === item.channel);
   const files = useSaveFiles(profile, channelOf);
@@ -130,15 +129,10 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
       await saveOriginal(StoredFile.Inbox, { profile_name: profile, channel: item.channel, id: item.id }, storedName(item, StoredFile.Inbox));
     } catch (cause) { list.setError(savingProblem(cause)); }
   }
-  async function startApproving() {
-    setBusy(true);
-    // A warning may have come after the rows were read.
-    await reload();
-    setBusy(false);
-    setApproving(true);
-  }
-  function keepSelected<Result extends { item: ReceivedDocument }>(results: Result[], failed: (result: Result) => boolean) {
-    setSelected(new Set(results.filter(failed).map(({ item }) => rowKey(item))));
+  async function saveSelected() {
+    const results = await files.save(chosen);
+    // What could not be saved stays selected for another try.
+    if (results) setSelected(new Set(results.filter(({ errors }) => errors.length).map(({ item }) => rowKey(item))));
   }
   function clearFilter() {
     onFilter("");
@@ -179,8 +173,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
                 <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
                   onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
                 {chosen.length > 0 ? <div className="@4xl:col-start-2 @4xl:col-end-[-1]">
-                  <BulkBar count={chosen.length} mayAnswer={canImport && chosen.some(item => offersAnswers(item, channelOf(item)))} busy={working} approve={startApproving} clear={() => setSelected(new Set())}
-                    save={async () => { const results = await files.save(chosen); if (results) keepSelected(results, ({ errors }) => errors.length > 0); }} />
+                  <BulkBar count={chosen.length} busy={working} clear={() => setSelected(new Set())} save={() => void saveSelected()} />
                 </div> : <>
                   <span aria-hidden className="text-muted-foreground @4xl:hidden">{tr("received-select-all")}</span>
                   {columns.map((column, index) => <span key={column} className={cn("hidden font-medium @4xl:block", index === 2 && "text-right", index === 3 && "pl-3")}>{tr(column)}</span>)}
@@ -208,7 +201,5 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     {opened && live && <RowDialog key={rowKey(live)} profile={profile} item={live} act={opened.act} imported={isImported(takenOf(live, reviews))} record={ownRecord(takenOf(live, reviews))}
       update={answers => update(live, answers)} done={text => { setAnswered(`${documentName(live)} · ${text}`); setOpened(undefined); void reload(); }}
       onClose={() => { setOpened(undefined); void reload(); }} />}
-    {approving && <ApproveDialog profile={profile} items={chosen} channelOf={channelOf} update={update}
-      onDone={results => { keepSelected(results, ({ error }) => !!error); void reload(); }} onClose={() => setApproving(false)} />}
   </section>;
 }

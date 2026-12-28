@@ -196,7 +196,6 @@ postman-contact-directly = Please also contact the supplier directly.
 postman-supplier-answer = Answer to the supplier
 postman-answer-reason = Reason
 postman-choose-reason = Choose a reason
-postman-private-decision = The decision is saved at iPoštár without sending a message to the supplier.
 postman-decision-not-saved = The decision was not saved.
 postman-decision-uncertain = It is not certain whether the decision was saved. Choose Refresh and check the state.
 postman-saved-answers = Showing saved answers.

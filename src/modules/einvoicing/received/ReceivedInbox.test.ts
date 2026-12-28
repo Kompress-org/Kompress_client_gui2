@@ -89,3 +89,10 @@ test("an empty list says whether the filter is the reason and offers to clear it
   assert.ok(waiting.includes(translate("common-loading")) && !waiting.includes(translate("received-empty-match")));
   assert.doesNotMatch(page(t, {}), /role="tab"/);
 });
+
+test("selected invoices can only be saved, they are approved one by one on their page", () => {
+  const { BulkBar } = loadSource("modules/einvoicing/received/BulkActions") as typeof import("./BulkActions");
+  const html = renderToStaticMarkup(createElement(BulkBar, { count: 2, busy: false, save() {}, clear() {} }));
+  assert.ok(html.includes(translate("received-selected", { count: 2 })) && html.includes(translate("received-save-files")));
+  assert.equal(html.match(/<button/g)!.length, 2);
+});

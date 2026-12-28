@@ -195,7 +195,6 @@ postman-contact-directly = Közvetlenül is lépjen kapcsolatba a szállítóval
 postman-supplier-answer = Válasz a szállítónak
 postman-answer-reason = Indok
 postman-choose-reason = Válasszon indokot
-postman-private-decision = A döntést az iPoštár menti, a szállító nem kap üzenetet.
 postman-decision-not-saved = A döntés nem lett elmentve.
 postman-decision-uncertain = Nem biztos, hogy a döntés el lett mentve. Válassza a Frissítés gombot, és ellenőrizze az állapotot.
 postman-saved-answers = A mentett válaszok láthatók.

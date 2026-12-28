@@ -8,7 +8,7 @@ import type { Answers, Submission } from "../../answers/model";
 import { providerWarning, receipt, similarWarning } from "../testDocument.ts";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
-const { approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } = loadSource("modules/einvoicing/received/import/afterImport") as typeof import("./afterImport");
+const { approvalProblem, approveImported, approvesToo, Doubt, doubtOf, isTicked, offersTick } = loadSource("modules/einvoicing/received/import/afterImport") as typeof import("./afterImport");
 const { Result } = loadSource("modules/einvoicing/received/import/ApproveToo") as typeof import("./ApproveToo");
 const { storedFiles } = loadSource("modules/einvoicing/received/import/SaveFiles") as typeof import("./SaveFiles");
 const { createExchange } = loadSource("modules/einvoicing/answers/exchange") as typeof import("../../answers/exchange");
@@ -48,6 +48,14 @@ const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers =
   decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 const down = { kind: 5, message: "iPoštár did not answer", until: "", since: "" } as const;
+
+test("only a decision the postman confirmed counts as approved", () => {
+  assert.equal(approvalProblem(answers(2)), "");
+  assert.equal(approvalProblem(answers(2, { state: View.DecisionUncertain })), tr("postman-decision-uncertain"));
+  assert.equal(approvalProblem(answers(1, { state: View.DecisionNotSaved, problem: down })), down.message);
+  assert.equal(approvalProblem(answers(1, { state: View.Changed })), tr("postman-answer-changed"));
+  assert.equal(approvalProblem(answers(1)), tr("postman-decision-not-saved"));
+});
 
 /** The approval after an import that is already written. */
 async function approve(reads: (Answers | string)[], writes: (Answers | string)[], note = "", times = 1) {

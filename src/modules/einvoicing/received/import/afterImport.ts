@@ -1,12 +1,11 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateSystemMessage } from "@/i18n";
 import { Code, type RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { ReceivedDocument } from "../../api";
 import type { AccountChange } from "../../answers/accounts";
 import type { Exchange } from "../../answers/exchange";
-import { Status, submission } from "../../answers/model";
+import { notices, Status, submission, View, type Answers } from "../../answers/model";
 import { End } from "../../answers/outcome";
 import { ProviderApproval } from "../../postman/model";
-import { approvalProblem } from "../approval";
 import { waitsForApproval } from "../state";
 
 /** How much a person has to look at before one tick may approve the invoice together with the import. */
@@ -32,6 +31,13 @@ export function approvesToo(shown: Doubt, ticked: boolean | undefined, atAllow: 
   if (!isTicked(shown, ticked)) return false;
   if (atAllow === Doubt.Account) return shown === Doubt.Account;
   return atAllow === Doubt.None || ticked === true;
+}
+
+/** Why the invoice is not approved. Empty when the postman confirmed that it is. */
+export function approvalProblem(view: Answers) {
+  const uncertain = view.state === View.DecisionNotSaved || view.state === View.DecisionUncertain;
+  if (view.decision.approval === ProviderApproval.Approved && !uncertain) return "";
+  return view.problem ? translateSystemMessage(view.problem.message) : tr(notices[view.state] || "postman-decision-not-saved");
 }
 
 /**
