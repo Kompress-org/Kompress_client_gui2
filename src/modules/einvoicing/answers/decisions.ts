@@ -5,7 +5,7 @@ import type { AccountChange } from "./accounts";
 import {
   codeOf, defaultWanted, Delivery, DoubtfulIban, finishedMessage, openEntry, ready, Reason, Status, submission, Telling, tellingStatus, type Answers, type Subject, type Submission, type Wanted,
 } from "./model";
-import { approvalOf, cameThroughPeppol, isCurrent, maySend } from "./offers";
+import { approvalOf, cameThroughPeppol, isCurrent, maySend, wentOut } from "./offers";
 import type { Details } from "./useInvoiceFacts";
 
 /** What a dialog would send now and, in words, what is still missing for it. */
@@ -19,32 +19,33 @@ export function approvalNote(account: AccountChange | null, note: string) {
 export type Approving = { tell?: boolean; note: string; verified: boolean };
 /** Approving tells nobody unless the person or the kind of invoice asks for it. A changed account needs its tick. */
 export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, { account, details }: { account: AccountChange | null; details: Details | null },
-  { tell, note, verified }: Approving): Prepared & { canTell: boolean; told: boolean } {
+  { tell, note, verified }: Approving): Prepared & { silence: Silence; canTell: boolean; told: boolean } {
   const approval = approvalOf(item, view);
-  const canTell = cameThroughPeppol(item, view) && maySend(item, view, Status.Accepted);
+  const silence = silenceOf(item, view, Status.Accepted);
+  const canTell = !silence && maySend(item, view, Status.Accepted);
   const told = canTell && (tell ?? !!details?.asksResponse);
   return {
-    canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account, note), null, ""),
+    silence, canTell, told, request: submission(approval, Status.Accepted, told, approvalNote(account, note), null, ""),
     missing: account && !verified ? tr("answer-missing-verified") : undefined,
   };
 }
 
-/** Why a rejection can not be told to the supplier. */
+/** Why a decision can not be told to the supplier. */
 export const Silence = { Possible: "", AlreadyAccepted: "accepted", NotPeppol: "peppol", AlreadyAnswered: "answered" } as const;
 export type Silence = typeof Silence[keyof typeof Silence];
-function silenceOf(item: ReceivedDocument, view: Answers | undefined): Silence {
+function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: Status): Silence {
   if (!cameThroughPeppol(item, view)) return Silence.NotPeppol;
   // An open message holds everything until somebody finds out how it ended.
-  if (maySend(item, view, Status.Rejected) || (isCurrent(view) && openEntry(view)?.delivery === Delivery.Unknown)) return Silence.Possible;
-  const said = (view?.history ?? [item.answer_summary?.latest]).map(entry => entry?.answer.status);
-  return said.includes(Status.Accepted) || said.includes(Status.Paid) ? Silence.AlreadyAccepted : Silence.AlreadyAnswered;
+  if (maySend(item, view, status) || (isCurrent(view) && openEntry(view)?.delivery === Delivery.Unknown)) return Silence.Possible;
+  const said = (view?.history ?? [item.answer_summary?.latest]).flatMap(entry => entry && wentOut(entry) ? entry.answer.status : []);
+  return status === Status.Rejected && (said.includes(Status.Accepted) || said.includes(Status.Paid)) ? Silence.AlreadyAccepted : Silence.AlreadyAnswered;
 }
 
 export type Rejecting = { tell: boolean; note: string; subject?: Subject; wanted?: Wanted; text: string };
 /** Rejecting tells the supplier unless the person says no. What was typed for us never gets into the message. */
 export function prepareRejection(item: ReceivedDocument, view: Answers | undefined, account: AccountChange | null, input: Rejecting) {
   const approval = approvalOf(item, view);
-  const silence = silenceOf(item, view);
+  const silence = silenceOf(item, view, Status.Rejected);
   // Without an approval at the account there is nothing to save, only the message.
   const decides = approval !== ProviderApproval.Unspecified;
   const told = !decides || (silence === Silence.Possible && input.tell);

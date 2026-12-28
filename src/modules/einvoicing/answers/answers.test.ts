@@ -107,6 +107,8 @@ test("a supplier who heard that we accept is not told of a rejection any more", 
   assert.equal(told(Status.Paid).silence, Silence.AlreadyAccepted);
   assert.equal(told(Status.Rejected).silence, Silence.AlreadyAnswered);
   assert.equal(told(Status.Disputed).silence, Silence.Possible);
+  // An acceptance that never left was not heard by anybody.
+  assert.equal(told(Status.Rejected, answers({ allowed: [], history: [entry(Status.Accepted, Delivery.Failed), entry(Status.Rejected, Delivery.Sent)] })).silence, Silence.AlreadyAnswered);
   // The postman knows more than our summary.
   assert.equal(told(Status.Received, answers({ allowed: [Status.Paid], history: [entry(Status.Accepted, Delivery.Sent)] })).silence, Silence.AlreadyAccepted);
   // A message whose end is not known holds everything, but it does not mean that the supplier was told.
@@ -129,6 +131,9 @@ test("approving tells nobody by itself and a changed account needs its tick", ()
   assert.equal(verified.missing, undefined);
   assert.equal(verified.request.approvalNote, "New account verified: SK3112000000198742637541\nChecked");
   assert.equal(approvalNote(null, ""), "");
+  const paper = prepareApproval(receipt({ sender_participant_id: "" }), answers(), asks, { ...input, tell: true });
+  assert.deepEqual([paper.silence, paper.told, paper.request.notifySupplier], [Silence.NotPeppol, false, false]);
+  assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), known, input).silence, Silence.AlreadyAnswered);
   // The supplier can not hear the same twice.
   assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), asks, input).told);
 });
