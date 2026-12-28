@@ -44,6 +44,7 @@ import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
+import "@/records/recordSize/record-size.css";
 import { toast } from "sonner";
 
 import { diagnosticsFor, semanticKindFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
@@ -3614,7 +3615,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
-          <div className="record-fields-scroll">
+          <div className="record-fields-scroll record-scaled">
             {filterEntry ? (
               <RecordFilterFields
                 profile={profile}
@@ -3632,6 +3633,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
               />
             ) : (
               <RecordFormFields
+                tabActive={isActive}
                 profile={profile}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}

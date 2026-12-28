@@ -13,6 +13,8 @@ import { moduleScope } from "@/modules/shared/modules";
 import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion, type CompanySelection } from "@/records/lib/companies";
 import { translate as tr, translateError } from "@/i18n";
 import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
+import { recentCompanies, visitedCompanyIds } from "@/records/recentCompanies/recentCompanies";
+import { useWorkspace } from "@/workspace/store";
 
 export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   return <>{sources.map((source) => <span key={source}>
@@ -38,7 +40,13 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const module = COMPANY_DIRECTORY_MODULE;
   const blocked = !active || moduleUnavailable(modules, module);
   const placeholder = tr("companies-search");
-  const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
+  // The server searches from two characters on. Until then the recent companies are offered.
+  const searching = (query?.trim().length ?? 0) >= 2;
+  const [recent, setRecent] = useState<CompanySuggestion[]>([]);
+  const [found, setFound] = useState<CompanySuggestion[]>([]);
+  // The chosen company with the details its register has now, to be looked at and chosen again.
+  const [changed, setChanged] = useState<CompanySuggestion>();
+  const suggestions = changed ? [changed] : searching ? found : rankCompanySuggestions(recent, query ?? "");
   const [highlighted, setHighlighted] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -53,14 +61,25 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   selectRef.current = onSelect;
   const listId = useId();
 
+  useEffect(() => {
+    if (blocked || searching) return;
+    let cancelled = false;
+    const { recentRecords, selectedProfile } = useWorkspace.getState();
+    void recentCompanies(profile, directory, visitedCompanyIds(recentRecords, profile, selectedProfile))
+      .catch(() => [])
+      .then((companies) => { if (!cancelled) setRecent(companies); });
+    return () => { cancelled = true; };
+  }, [profile, directory, blocked, searching]);
+
   useLayoutEffect(() => {
     const request = ++sequence.current;
     setVerifying(false);
     setBusy(false);
     setMessage("");
     setHighlighted(-1);
-    if (blocked || !query?.trim()) {
-      setSuggestions([]);
+    setChanged(undefined);
+    if (blocked || !query || !searching) {
+      setFound([]);
       return;
     }
     setBusy(true);
@@ -71,12 +90,12 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         const response = await recordsApi.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
         const ranked = rankCompanySuggestions(response.suggestions, query);
-        setSuggestions(ranked);
+        setFound(ranked);
         setHighlighted(initialCompanyHighlight(ranked, query));
         if (response.registry_unavailable) setMessage(tr("companies-registry-unavailable"));
       } catch (error) {
         if (request !== sequence.current) return;
-        setSuggestions([]);
+        setFound([]);
         setMessage(translateError(error));
       } finally {
         if (request === sequence.current) setBusy(false);
@@ -99,13 +118,15 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       const result = await recordsApi.selectCompany(profile, company);
       if (request !== sequence.current) return;
       if (result.preview_changed) {
-        setSuggestions([{ key: company.key, details: result.details }]);
+        setChanged({ key: company.key, details: result.details });
         setHighlighted(0);
         setMessage(tr("companies-details-changed"));
         setOpen(true);
       } else {
         selectRef.current(result);
-        setSuggestions([]);
+        setFound([]);
+        setChanged(undefined);
+        setHighlighted(-1);
         setMessage("");
         setOpen(false);
       }
@@ -160,7 +181,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
           event.preventDefault(); event.stopPropagation();
           setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
         } else if (current < 0) {
-          if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
+          // Enter on the recent companies leaves the field, as nothing was searched.
+          if (searching && completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
         } else if (completionAction === "select" || completionAction === "command_autocomplete") {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[current]);
@@ -177,7 +199,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   >
     {problem}
     <ModuleNotice state={modules} module={module} />
-    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
+    {!searching && suggestions.length > 0 && <div className="px-2 text-xs font-medium text-muted-foreground">{tr("companies-recent")}</div>}
+    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr(searching ? "modules-company-directory" : "companies-recent")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -202,7 +225,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     <div className="text-xs text-muted-foreground"><CompanyAttribution sources={[...new Set(suggestions.map((company) => company.key.source))]} /></div>
     <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
       <Button type="button" variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
-      {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
+      {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (searching && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
     </div>
   </PopoverContent></Popover>;
 }

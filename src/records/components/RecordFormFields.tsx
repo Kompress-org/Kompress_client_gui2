@@ -61,6 +61,8 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 }
 
 export type RecordFormFieldsProps = {
+  /** False while the tab is hidden behind another one. */
+  tabActive: boolean;
   profile: string;
   bufferKey: string;
   authServerId: string;
@@ -113,6 +115,7 @@ export type RecordFormFieldsProps = {
 };
 
 export function RecordFormFields({
+  tabActive,
   profile,
   bufferKey,
   authServerId,
@@ -435,7 +438,8 @@ export function RecordFormFields({
                       {isCompanyTable(f.def.linkTargetTable) ? (
                         <CompanyInput
                           key={`${authServerId}:${authUserId}:${bufferKey}:${form.id}:${f.def.dataKey}`}
-                          active={isFieldActive}
+                          // A hidden tab asks for nothing. Coming back asks again, as companies may have changed meanwhile.
+                          active={isFieldActive && tabActive}
                           directory={companyFieldDirectory(form, f.def.dataKey)}
                           problem={problem}
                           profile={form.ownerProfile}

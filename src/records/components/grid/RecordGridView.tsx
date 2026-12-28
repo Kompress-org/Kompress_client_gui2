@@ -88,6 +88,7 @@ import {
   toggleGridColumn,
   writeGridColumnsPreference,
 } from "@/records/lib/gridColumns";
+import { useRecordScale } from "@/records/recordSize/recordSize";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -170,10 +171,11 @@ const lightGridTheme = themeQuartz.withParams({
   browserColorScheme: "light",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
+  dataFontSize: "calc(1rem * var(--record-scale, 1))",
   fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: "1rem",
+  headerFontSize: "calc(1rem * var(--record-scale, 1))",
   headerCellHoverBackgroundColor: "var(--muted)",
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
@@ -191,10 +193,11 @@ const darkGridTheme = themeQuartz.withParams({
   browserColorScheme: "dark",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
+  dataFontSize: "calc(1rem * var(--record-scale, 1))",
   fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: "1rem",
+  headerFontSize: "calc(1rem * var(--record-scale, 1))",
   headerCellHoverBackgroundColor: "var(--muted)",
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
@@ -511,8 +514,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, []);
 
   const gridTheme = useMemo(() => (isDark ? darkGridTheme : lightGridTheme).withParams({
-    rowHeight: density === "compact" ? "2.125rem" : "2.75rem",
-    headerHeight: density === "compact" ? "2.25rem" : "2.625rem",
+    rowHeight: `calc(${density === "compact" ? "2.125rem" : "2.75rem"} * var(--record-scale, 1))`,
+    headerHeight: `calc(${density === "compact" ? "2.25rem" : "2.625rem"} * var(--record-scale, 1))`,
   }), [isDark, density]);
 
   // A silent reload keeps the rows on screen until the new ones arrive, and gives way to any edit begun meanwhile.
@@ -746,6 +749,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const postOptionRef = useRef(postOption);
   useLayoutEffect(() => { postOptionRef.current = postOption; }, [postOption]);
 
+  const recordScale = useRecordScale((state) => state.scale);
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
       colId: "__rowNumber",
@@ -756,7 +760,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       filter: false,
       editable: false,
       resizable: false,
-      width: 52,
+      width: Math.round(52 * recordScale),
       suppressMovable: true,
       // Phones give its width to the data columns.
       hide: isPhone,
@@ -768,8 +772,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       headerName: "ID",
       pinned: "left",
       editable: false,
-      width: isPhone ? 68 : 92,
-      minWidth: isPhone ? 56 : 76,
+      width: Math.round((isPhone ? 68 : 92) * recordScale),
+      minWidth: Math.round((isPhone ? 56 : 76) * recordScale),
       cellClass: "record-grid-id",
     };
     const dataColumns = fields.map((field): ColDef<GridRow> => {
@@ -791,7 +795,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           return field.enumLabels?.[state] ?? posting?.choices?.find(c => c.state === state)?.value ?? state;
         } } : {}),
         hide: hiddenColumns.has(field.dataKey),
-        minWidth: type.includes("text") ? 180 : 130,
+        minWidth: Math.round((type.includes("text") ? 180 : 130) * recordScale),
         flex: type.includes("text") ? 1.3 : 1,
         editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && !posting.choices?.some(c => c.reserved && c.state === params.data?.[field.dataKey])
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
@@ -839,7 +843,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone]);
+  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, recordScale]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -1616,7 +1620,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         />
       ) : (
       <div
-        className={isPhone ? "relative min-h-0 flex-1" : "h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}
+        className={isPhone ? "record-scaled relative min-h-0 flex-1" : "record-scaled h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}
         aria-busy={loading}
         inert={loading && rows.length > 0}
       >

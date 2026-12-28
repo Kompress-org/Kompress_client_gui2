@@ -334,7 +334,7 @@ html {
 .record-grid-id {
   color: var(--muted-foreground);
   font-family: var(--font-mono);
-  font-size: 1rem;
+  font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
 }
 
@@ -478,7 +478,7 @@ html {
 
 .record-fields-pane {
   display: flex;
-  flex: 0 1 47.5rem;
+  flex: 0 1 calc(47.5rem * var(--record-scale, 1));
   min-height: 0;
   min-width: 0;
 }
@@ -521,18 +521,18 @@ html {
 
 .record-field-label,
 .record-field-value {
-  min-height: 1.75rem;
+  min-height: --spacing(7);
   min-width: 0;
-  padding-inline: 0.5rem;
+  padding-inline: --spacing(2);
 }
 
 .record-field-label {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  max-width: 20rem;
-  padding-right: 1.625rem;
+  gap: --spacing(1.5);
+  max-width: --spacing(80);
+  padding-right: --spacing(6.5);
   color: var(--muted-foreground);
 }
 
@@ -541,10 +541,10 @@ html {
 .record-field-marks {
   position: absolute;
   top: 50%;
-  right: 0.125rem;
+  right: --spacing(0.5);
   display: flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: --spacing(0.5);
   transform: translateY(-50%);
 }
 
@@ -585,8 +585,8 @@ html {
 }
 
 .record-field-origin-icon svg {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: --spacing(3.5);
+  height: --spacing(3.5);
   stroke-width: 1.85;
 }
 
@@ -597,8 +597,8 @@ html {
 
 .record-field-origin-icon[data-tone="warning"]::after {
   content: "";
-  width: 0.375rem;
-  height: 0.375rem;
+  width: --spacing(1.5);
+  height: --spacing(1.5);
   border-radius: 9999px;
   background: var(--warning);
 }
@@ -621,17 +621,17 @@ html {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 0.375rem;
-  margin-left: 0.5rem;
+  gap: --spacing(1.5);
+  margin-left: --spacing(2);
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: 0.8125em;
 }
 
 .record-field-value:has(.record-calculated) {
   container-type: inline-size;
 }
 
-@container (width < 18rem) {
+@container (width < 18em) {
   .record-calculated > span {
     display: none;
   }
@@ -705,7 +705,7 @@ html {
 .record-field-row[data-active] .record-field-label {
   flex-wrap: wrap;
   align-content: flex-start;
-  padding-top: 0.125rem;
+  padding-top: --spacing(0.5);
 }
 
 .record-field-row[data-active] :is(.record-field-link, button[role="combobox"]) {
@@ -745,7 +745,7 @@ html {
 /* Editors stay inside the row, so entering edit mode never changes its height. */
 .record-field-row input,
 .record-field-row button {
-  height: 1.5rem;
+  height: --spacing(6);
   min-height: 0;
   padding-block: 0;
 }
@@ -1060,8 +1060,9 @@ html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y
   font-family: var(--font-mono);
 }
 
-/* Two columns fill top to bottom: the first half of the fields on the left, the rest on the right. */
-@container (min-width: 60rem) {
+/* Two columns fill top to bottom: the first half of the fields on the left, the rest on the right.
+   The width is in em, so larger records need more room before they split. */
+@container (min-width: 60em) {
   .record-fields[data-wide="true"] {
     grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
     grid-template-rows: repeat(var(--record-rows), auto);
@@ -1372,7 +1373,7 @@ html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y
     input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]),
     select,
     textarea {
-      font-size: max(1rem, 16px);
+      font-size: max(var(--text-base), 16px);
     }
   }
 }

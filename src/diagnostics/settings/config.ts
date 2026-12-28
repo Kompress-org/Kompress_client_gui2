@@ -5,6 +5,8 @@ export type SettingsDraft = {
   language: SettingsLanguage;
   fontFamily: string;
   fontSize: number;
+  /** Size of records in percent of the rest of the app, from 100 to 200. */
+  recordSize: number;
   gpu: boolean;
   /** Magnifier zoom in percent, from 125 to 400. */
   magnifierZoom: number;
@@ -17,6 +19,7 @@ export type SettingsResponse = {
   gui: {
     font_family: string;
     font_size: number;
+    record_size: number;
     gpu_renderer: boolean;
     magnifier_zoom: number;
     magnifier_follow_cursor: boolean;
@@ -88,6 +91,7 @@ export type SettingsPatch = Partial<{
   "colors.theme": string;
   "gui.font_family": string;
   "gui.font_size": number;
+  "gui.record_size": number;
   "gui.use_gpu_renderer": boolean;
   "gui.magnifier_zoom": number;
   "gui.magnifier_follow_cursor": boolean;
@@ -100,6 +104,7 @@ export const DEFAULT_SETTINGS: SettingsDraft = {
   language: "en",
   fontFamily: "",
   fontSize: 14,
+  recordSize: 100,
   gpu: true,
   magnifierZoom: 125,
   magnifierFollowCursor: true,
@@ -127,6 +132,10 @@ function magnifierZoomValue(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 125 && value <= 400 ? value : fallback;
 }
 
+function recordSizeValue(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 200 ? value : fallback;
+}
+
 function booleanValue(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
@@ -150,6 +159,7 @@ export function settingsDraftFromResponse(response: unknown, runtimeEndpoint: st
     language: languageValue(i18n.language, DEFAULT_SETTINGS.language),
     fontFamily: stringValue(gui.font_family, DEFAULT_SETTINGS.fontFamily),
     fontSize: numberValue(gui.font_size, DEFAULT_SETTINGS.fontSize),
+    recordSize: recordSizeValue(gui.record_size, DEFAULT_SETTINGS.recordSize),
     gpu: booleanValue(gui.gpu_renderer, DEFAULT_SETTINGS.gpu),
     magnifierZoom: magnifierZoomValue(gui.magnifier_zoom, DEFAULT_SETTINGS.magnifierZoom),
     magnifierFollowCursor: booleanValue(gui.magnifier_follow_cursor, DEFAULT_SETTINGS.magnifierFollowCursor),
