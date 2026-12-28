@@ -1,11 +1,12 @@
 import { invoke } from "@/shared/api/transport";
-import type { SavedChannel } from "./postman/setup";
+import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
+import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { OfficialValidation } from "./local_validation/report";
 import { RowFreezeState, type Severity } from "./validation";
 import type { RecordDelivery } from "@/records/lib/lifecycle";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, Protocol, Provider, ProviderApproval } from "./postman/model";
+import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, PostmanProblem, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
 
@@ -36,27 +37,48 @@ export type Check = {
 };
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
+/** An unsent invoice. Drafts may still miss any of these. */
+export type PreparedInvoice = {
+  record_id: string; number: string; customer: string; total: import("@/shared/utils/money").Money | null;
+  issue_date: string; recipient_participant_id: string;
+  /** The record can not be written as XML. Only its number is known. */
+  unreadable: boolean;
+};
 export type Delivery = {
+  receiver_not_in_peppol: boolean; submission_advice: string;
+  billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;
   draft_kinds: DraftKind[];
-  id: string; channel: string; record_id: string; status: DeliveryStatus; http_status: number; response: string;
+  id: string; channel: string; record_id: string; number: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;
   archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
 };
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null };
+/** With a `problem` nothing was handed over and the checked invoice can be sent again. */
+export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null; problem: PostmanProblem | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
+export const DocumentSource = { Inbox: "Inbox", Delivery: "Delivery" } as const;
+export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
+export const OriginalFile = { ...DocumentSource, Evidence: "Evidence", Envelope: "Envelope" } as const;
+export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
 export type ReceivedDocument = {
+  supplier_name: string; total: import("@/shared/utils/money").Money | null;
+  answer_summary: import("./answers/model").AnswerSummary | null;
+  receiver_participant_id: string; document_type_id: string; process_id: string;
+  channel: string;
   id: string; provider_document_id: string; document_id: string; sender_participant_id: string;
   received_at: string; provider_approval: ProviderApproval; settled: boolean; archive_id: string | null;
   record_id: string | null; import_error: string;
+  /** The postman has it, but the document itself could not be fetched. `import_error` says why. */
+  not_fetched: boolean;
+  warnings: RecordWarning[];
   unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
 };
-/** One page of received documents; `next_before_id` 0 means there are no older ones. */
-export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string };
-export type Received = { documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean };
+/** One page of received documents; `next_before_id` 0 means there are no older ones. The first page says why nothing arrives. */
+export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string; problem: PostmanProblem | null };
+export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number; problem: PostmanProblem | null };
 
 export const einvoicingApi = {
   xmlMapping: (profile_name: string, name: string) => invoke<XmlMapping>("xml_get_mapping", { payload: { profile_name, name } }),
@@ -69,15 +91,23 @@ export const einvoicingApi = {
     invoke<{ import: XmlImport | null; xml: string }>("xml_get_import", { payload: { profile_name, id } }).then(r => r.xml),
   xmlReviseImport: (profile_name: string, id: number) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
-  einvoicingChannels: (profile_name: string) => invoke<{ channels: Channel[] }>("einvoicing_list_channels", { payload: { profile_name } }).then(r => r.channels),
-  /** Header and credential values left empty keep the stored secret. */
-  einvoicingPutChannel: (channel: Channel, connect: boolean) => invoke<SavedChannel>("einvoicing_put_channel", { payload: { channel }, connect }),
-  einvoicingDeleteChannel: (profile_name: string, name: string) => invoke<void>("einvoicing_delete_channel", { payload: { profile_name, name } }),
+  einvoicingChannels: (profile_name: string, history = false) =>
+    invoke<{ channel: Channel; account: Account }[]>("einvoicing_list_channels", { payload: { profile_name, include_history: history } })
+      .then((items): Channel[] => items.map(({ channel, account }) => ({ ...channel, account }))),
+  einvoicingPutChannel: ({ account, ...channel }: Channel, change: Change, expected: string[], waiting: Waiting) =>
+    invoke<ChannelOutcome>("einvoicing_put_channel", { channel, change, target: account?.id ?? null, expected, waiting }),
+  /** One page, newest first. A `next_before_id` of 0 means there are no older ones. */
+  preparedInvoices: (profileName: string, channel: string, beforeId: string) =>
+    invoke<{ invoices: PreparedInvoice[]; next_before_id: string }>("einvoicing_list_prepared", {
+      profileName, channel, beforeId,
+    }),
   einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
   einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string) =>
     invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 } }),
-  einvoicingDeliveries: (profile_name: string, channel: string, record_id = 0) =>
-    invoke<{ deliveries: Delivery[] }>("einvoicing_list_deliveries", { payload: { profile_name, channel, record_id } }).then(r => r.deliveries),
+  einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
+    invoke<{ deliveries: Delivery[]; next_before_id: string; problem: PostmanProblem | null }>("einvoicing_list_deliveries", {
+      profileName, channel, beforeId,
+    }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
   reconcileDelivery: (profile_name: string, delivery: Delivery, resolution: DeliveryResolution, evidence: string, provider_document_id: string) =>
@@ -95,6 +125,6 @@ export const einvoicingApi = {
     invoke<ReceivedPage>("einvoicing_list_received", { profileName, channel, beforeId }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
-  receivedDetail: (target: { profile_name: string; channel: string; id: string }) =>
-    invoke<{ xml: string }>("einvoicing_get_received", { target }),
+  originalFile: (source: OriginalFile, target: { profile_name: string; channel: string; id: string }) =>
+    invoke<string>("einvoicing_get_received", { source, target }),
 };

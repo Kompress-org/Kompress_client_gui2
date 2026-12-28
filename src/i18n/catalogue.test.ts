@@ -20,6 +20,8 @@ function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/postman/locales", `${language}.ftl`), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "modules/connect_tables/setup/locales", `${language}.ftl`), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "modules/connect_tables/review/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/sales/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "tables/finder/locales", `${language}.ftl`), "utf8")
     + "\n" + hintsSource(language)
@@ -122,7 +124,8 @@ test("Hungarian messages format counts, accounting labels, and calendar months",
 });
 
 test("every statically referenced translation key exists", () => {
-  const english = messages(source("en"));
+  const server = readFileSync(resolve(sourceRoot, "../../server/locales/en/main.ftl"), "utf8");
+  const english = messages(source("en") + "\n" + server);
   const missing: string[] = [];
   for (const path of sourceFiles(sourceRoot)) {
     const input = readFileSync(path, "utf8");

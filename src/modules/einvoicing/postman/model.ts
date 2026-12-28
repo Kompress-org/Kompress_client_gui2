@@ -5,7 +5,7 @@ import { DeliveryStatus } from "../delivery.ts";
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
 export type Protocol = typeof Protocol[keyof typeof Protocol];
-export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6 } as const;
+export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, ParticipantLookup: 9, Credit: 10, SandboxInbox: 12, DownloadHistory: 13, ReceivedEnvelope: 14, InvoiceAnswers: 20 } as const;
 export type ProviderCapability = typeof ProviderCapability[keyof typeof ProviderCapability];
 export const ProviderEnvironment = { Unspecified: 0, Sandbox: 1, Production: 2 } as const;
 export type ProviderEnvironment = typeof ProviderEnvironment[keyof typeof ProviderEnvironment];
@@ -16,8 +16,22 @@ export type MlsStatus = typeof MlsStatus[keyof typeof MlsStatus];
 export const ProviderApproval = { Unspecified: 0, Pending: 1, Approved: 2, Rejected: 3 } as const;
 export type ProviderApproval = typeof ProviderApproval[keyof typeof ProviderApproval];
 
+export const ProblemKind = { Unspecified: 0, Key: 1, Credit: 2, Access: 3, Wait: 4, NoAnswer: 5, Activated: 6 } as const;
+export type ProblemKind = typeof ProblemKind[keyof typeof ProblemKind];
+/** What a failed question to a postman means. Only the work in the background knows `since`. */
+export type PostmanProblem = { kind: ProblemKind; message: string; until: string; since: string };
+
 export type ChannelLayout = { type_codes: string[]; format: string; mapping: string };
+export type Account = {
+  id: string; environment: ProviderEnvironment; first_document: string; until: string;
+  sent: number | null; received: number | null;
+  may_lookup_participant: boolean; may_read_account: boolean;
+  /** A sandbox account that now sends for real and was not connected once more yet. */
+  activated: boolean;
+};
 export type Channel = {
+  account?: Account;
+  capabilities?: ProviderCapability[];
   layouts: ChannelLayout[];
   profile_name: string; name: string; format: string; mapping: string; endpoint: string; headers: Record<string, string>;
   protocol: Protocol; credentials: Record<string, string>; participant_id: string; disabled: boolean;
@@ -45,6 +59,14 @@ export const capabilityLabels: Record<ProviderCapability, string> = {
   [ProviderCapability.Track]: "postman-track",
   [ProviderCapability.Evidence]: "postman-evidence",
   [ProviderCapability.Receipt]: "postman-receipt",
+  [ProviderCapability.InvoiceWarnings]: "postman-cap-warnings",
+  [ProviderCapability.Pdf]: "postman-pdf",
+  [ProviderCapability.ParticipantLookup]: "postman-lookup-recipient",
+  [ProviderCapability.Credit]: "postman-cap-credit",
+  [ProviderCapability.SandboxInbox]: "postman-add-test",
+  [ProviderCapability.DownloadHistory]: "postman-downloads",
+  [ProviderCapability.ReceivedEnvelope]: "postman-envelope",
+  [ProviderCapability.InvoiceAnswers]: "postman-supplier-answer",
 };
 export const environmentLabels: Record<ProviderEnvironment, string> = {
   [ProviderEnvironment.Unspecified]: "postman-environment-unknown",
@@ -78,12 +100,9 @@ export const protocolCredentials = {
 } as const;
 export const ipostarEndpoint = "https://ipostar.app/api/v1";
 
-export function emptyChannel(profile_name: string,
-  formats: { name: string }[] = [], mappings: { name: string }[] = []): Channel {
-  const format = formats.find(item => item.name === "Peppol BIS Billing 3.0 (SK eFaktúra 2027)")?.name ?? "";
-  const mapping = mappings.find(item => item.name === "Peppol invoice")?.name ?? "";
-  return { profile_name, layouts: [], protocol: Protocol.SapiSk, name: "", format, mapping, endpoint: "", headers: {}, credentials: {},
-    participant_id: "", disabled: true };
+export function emptyChannel(profile_name: string): Channel {
+  return { profile_name, layouts: [], protocol: Protocol.SapiSk, name: "", format: "", mapping: "", endpoint: "",
+    headers: {}, credentials: {}, participant_id: "", disabled: true };
 }
 
 export function credentialFields(protocol: Protocol, provider?: Provider) {
@@ -92,18 +111,17 @@ export function credentialFields(protocol: Protocol, provider?: Provider) {
   return allowed.filter(name => provider.credential_names.includes(name));
 }
 
+export function canAddTestInvoice(channel: Channel) {
+  return !channel.disabled && channel.account?.environment === ProviderEnvironment.Sandbox
+    && !!channel.capabilities?.includes(ProviderCapability.SandboxInbox);
+}
+
+export function accountTarget(channel: Channel) {
+  return { profile_name: channel.profile_name, channel: channel.name, channel_id: channel.account?.id };
+}
+
 export function knownProvider(providers: Provider[], channel: Channel) {
   return providers.find(provider => provider.protocol === channel.protocol && provider.endpoint === channel.endpoint);
-}
-
-export function discovering(channel: Channel) {
-  return channel.protocol === Protocol.Ipostar && channel.disabled && !channel.participant_id.trim();
-}
-
-/** Match the server's eq_ignore_ascii_case without changing the saved route spelling. */
-export function sameParticipant(a: string, b: string) {
-  const lower = (id: string) => id.replace(/[A-Z]/g, letter => letter.toLowerCase());
-  return lower(a) === lower(b);
 }
 
 export function canReuseSecrets(saved: Channel, draft: Channel) {
@@ -132,15 +150,19 @@ export function channelForSave(draft: Channel, headers: string): Channel {
   };
 }
 
+export function deliveryEnvironment(delivery: Pick<Delivery, "status" | "tracking">): ProviderEnvironment {
+  return delivery.status === DeliveryStatus.Tested ? ProviderEnvironment.Sandbox
+    : delivery.tracking?.environment ?? ProviderEnvironment.Unspecified;
+}
+
 export function transferState(delivery: Pick<Delivery, "status" | "tracking">) {
-  if (delivery.status === DeliveryStatus.Accepted) {
+  if (delivery.status === DeliveryStatus.Accepted || delivery.status === DeliveryStatus.Tested) {
     if (delivery.tracking?.transfer === TransferStatus.Failed) return RecordDelivery.Undelivered;
     if (delivery.tracking?.mls === MlsStatus.Rejected) return RecordDelivery.ReceiverRefused;
     if (delivery.tracking?.transfer === TransferStatus.Sent) return RecordDelivery.Delivered;
-    return RecordDelivery.Accepted;
+    return delivery.status === DeliveryStatus.Tested ? RecordDelivery.Tested : RecordDelivery.Accepted;
   }
   if (delivery.status === DeliveryStatus.Submitted) return RecordDelivery.Waiting;
-  if (delivery.status === DeliveryStatus.Tested) return RecordDelivery.Tested;
   if (delivery.status === DeliveryStatus.Rejected) return RecordDelivery.Refused;
   if (delivery.status === DeliveryStatus.Pending) return RecordDelivery.Waiting;
   return RecordDelivery.Unknown;

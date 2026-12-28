@@ -187,6 +187,35 @@ test("editors refresh only the working head while pinned and read-only views nev
   assert.equal(documentActions(refreshed.history, 5, false).issue, true);
 });
 
+test("an editor opens the closing draft even when the previous copy looks identical", async () => {
+  const issued: DocumentSnapshot = {
+    document_id: "9", state: DocumentState.Finalized, version_number: 1, document_version: 1,
+    draft_version: 0, template_version_id: "7", archive_entry_id: "31", data_json: '{"number":"1508"}',
+    history: [{ document_version: 1, first_revision: 1, last_revision: 1, finalized: true }],
+    source_records: [], created_at: "", updated_at: "",
+  };
+  const closing: DocumentSnapshot = {
+    ...issued, state: DocumentState.Draft, version_number: 2, document_version: 2, draft_version: 1,
+    archive_entry_id: null, issue_closure: {
+      state_column: "State", when_state: "f", posting_table: "decisions",
+      link_column: "Order", posting_column: "Value", final_state: "fs",
+    },
+    history: [...issued.history, { document_version: 2, first_revision: 2, last_revision: 2, finalized: false }],
+  };
+  const read = async (version?: number) => version === 2 ? closing : issued;
+  const opened = await openDocumentView(undefined, read, () => true, async () => closing);
+  assert.equal(opened, closing);
+  const actions = documentActions(closing.history, closing.version_number, false);
+  assert.ok(actions.issue && actions.openIssued && !actions.output);
+  assert.equal(await openDocumentView(1, read, () => true, async () => closing), issued);
+  assert.equal(await openDocumentView(undefined, read, () => false, async () => closing), issued);
+  const pending = openedListEntry(issued, closing);
+  assert.equal(pending.archive_entry_id, issued.archive_entry_id);
+  const concurrent = await openDocumentView(undefined, async (version) => version === 2 ? closing : pending,
+    () => true, async () => { throw JSON.stringify({ kind: "grpc", code: 10 }); });
+  assert.equal(concurrent, closing);
+});
+
 test("opening the first draft refreshes once and a reverted draft returns to the issued document", async () => {
   const draft = { history: [{ document_version: 1, first_revision: 1, last_revision: 3, finalized: false }], version_number: 3 };
   const issued = { history: [{ ...draft.history[0], finalized: true }], version_number: 3 };
@@ -235,25 +264,25 @@ test("a refresh failure leaves the last issue readable and does not present a st
   await assert.rejects(openDocumentView("draft", async () => issue, () => true, refresh), error);
 });
 
-test("issued PDF and text use the original bytes at the exact revision with no rendering fallback", async () => {
+test("issued PDF and text use the original bytes without a template or rendering fallback", async () => {
   const issue = { state: DocumentState.Finalized, document_id: "9007199254740993", version_number: 7, data_json: "{}" };
   const pdf = Uint8Array.of(37, 80, 68, 70, 255);
-  const text = new TextEncoder().encode("Číslo 123\r\n");
+  const text = "Číslo 123\r\n";
   const api = {
     async getDocumentOutput(profile: string, id: string | number, revision: number) {
       assert.deepEqual([profile, id], ["books", issue.document_id]);
       if (revision === 7) return pdf.buffer;
-      if (revision === 9) return text.buffer;
+      if (revision === 9) return text;
       throw new Error("missing issued output");
     },
     async renderTextInvoice(): Promise<never> { throw new Error("text re-rendered"); },
     async previewInvoiceDraft(): Promise<never> { throw new Error("PDF re-rendered"); },
   };
-  assert.deepEqual(await loadDocumentOutput(api, "books", issue, { format: "typst", source_code: "" }),
+  assert.deepEqual(await loadDocumentOutput(api, "books", issue),
     { kind: "pdf", bytes: pdf });
-  assert.deepEqual(await loadDocumentOutput(api, "books", { ...issue, version_number: 9 }, { format: "text", source_code: "" }),
-    { kind: "text", text: "Číslo 123\r\n", bytes: text });
-  await assert.rejects(loadDocumentOutput(api, "books", { ...issue, version_number: 8 }, { format: "text", source_code: "" }),
+  assert.deepEqual(await loadDocumentOutput(api, "books", { ...issue, version_number: 9 }),
+    { kind: "text", text, bytes: new TextEncoder().encode(text) });
+  await assert.rejects(loadDocumentOutput(api, "books", { ...issue, version_number: 8 }),
     /missing issued output/);
 });
 
@@ -267,6 +296,7 @@ test("draft previews only render the reviewed data and never fetch or expose dow
       return [[1, 2]];
     },
   };
+  assert.equal(await loadDocumentOutput(api, "books", draft), undefined);
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "typst", source_code: "layout" }),
     { kind: "draft", pages: [[1, 2]] });
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "text", source_code: "layout" }),

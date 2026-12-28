@@ -4,8 +4,8 @@ import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lin
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
-import { documentsApi, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
-import { linkedParentPath, textColumnCompletion, textColumnPath, textSourceRoute, type TextSourceTable } from "@/documents/lib/invoiceHydration";
+import { documentsApi, type TextTemplateAttachment, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
+import { attachableField, linkedParentPath, parentScope, startTables, textColumnCompletion, textSourceRoute, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 import { recordsApi } from "@/records/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { translate as tr } from "@/i18n";
@@ -18,6 +18,7 @@ type Props = {
   value: string;
   onChange(value: string): void;
   tables: TextSourceTable[];
+  attachment?: TextTemplateAttachment;
   profile: string;
   onFieldsChange(fields: string[]): void;
   onSampleChange(json: string): void;
@@ -103,19 +104,22 @@ export function TextTemplateEditor(props: Props) {
       const inner = match.from + 2;
       const from = match.to - partial.length;
       const stack: string[] = [];
+      let list = "";
       for (const tag of outlineRef.current.tags) {
         if (tag.to > match.from) break;
-        if (tag.kind === "open") stack.push(tag.relative);
-        if (tag.kind === "close") stack.pop();
+        if (tag.kind === "open") { stack.push(tag.relative); list = tag.path; }
+        if (tag.kind === "close") { stack.pop(); list = parentScope(list) ?? ""; }
       }
       const scope = stack.join("\u0000");
+      const { tables, profile, attachment } = latest.current;
+      const start = startTables(tables, profile, attachment, list);
       const fields = new Set<string>();
       const lists = new Set<string>();
       const seen: string[] = [];
       for (const tag of outlineRef.current.tags) {
         if (tag.kind === "close") { seen.pop(); continue; }
         if (seen.join("\u0000") === scope) {
-          if (tag.kind === "field") fields.add(tag.relative);
+          if (tag.kind === "field" && (!attachment || attachableField(tables, profile, start, tag.relative))) fields.add(tag.relative);
           if (tag.kind === "open") lists.add(tag.relative);
         }
         if (tag.kind === "open") seen.push(tag.relative);
@@ -148,21 +152,14 @@ export function TextTemplateEditor(props: Props) {
         if (/\s/.test(partial)) return null;
         options = [...lists].map((name) => option(name, name, "", "open", "list"));
       } else {
-        const source = textColumnCompletion(latest.current.tables, partial);
+        const source = textColumnCompletion(tables, partial, start);
         if (source) {
-          const { table, prefix } = source;
-          options = table.columns.flatMap((column) => {
-            const path = textColumnPath(prefix, column.name);
-            const field = option(column.name, path, "", "field", "column");
-            return column.linkTarget
-              ? [option(column.name + ".", path + ".", column.linkTarget, "continue", "column"), field]
-              : [field];
-          });
-          return { from: from + prefix.length + 1, options };
+          options = source.columns.map(({ name, path, target }) => option(name, path, target, target ? "continue" : "field", "column"));
+          return { from: from + source.prefix.length + 1, options };
         }
         if (/\s/.test(partial)) return null;
         options = [...fields].map((name) => option(name, name, "", "field", "field"));
-        options.push(...latest.current.tables.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));
+        options.push(...start.map((table) => option(`${table.name}.`, `${table.name}.`, "", "continue", "table")), option("#", "#", "", "continue", "list"));
       }
       return { from, options };
     };
@@ -208,7 +205,7 @@ export function TextTemplateEditor(props: Props) {
     setStale(true);
     const timer = setTimeout(() => {
       void (async () => {
-        const outline = await documentsApi.textTemplateOutline(props.value, props.tables.map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
+        const outline = await documentsApi.textTemplateOutline(props.value, startTables(props.tables, props.profile).map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
         if (cancelled) return;
         const routes = new Map<string, Array<{ column: string; target: TextSourceTable }>>();
         for (const tag of outline.tags) {
@@ -247,7 +244,7 @@ export function TextTemplateEditor(props: Props) {
         };
         const rows = new Map<string, Record<string, unknown>>();
         await Promise.all(tables.map(async (table) => {
-          const profile = props.tables.find((source) => source.name === table)?.profileName ?? props.profile;
+          const profile = props.tables.find((source) => source.name === table && !source.linkOnly)?.profileName ?? props.profile;
           rows.set(table, await readSample(table, profile));
         }));
         for (const tag of outline.tags) {

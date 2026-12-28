@@ -19,7 +19,7 @@ import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { PdfFullscreenButton } from "@/shared/pdf/PdfFullscreenButton";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -121,7 +121,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const pdfViewer = useRef<HTMLObjectElement>(null);
   const active = useRef(true);
-  const { preview, rendering, error: previewError, template } = useDocumentPreview(profile, doc);
+  const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
   const [availableTemplateId, setAvailableTemplateId] = useState<string>();
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
@@ -131,8 +131,9 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const canApplyTemplate = canEdit && actions.applyTemplate;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
-  const createLabel = tr("documents-finalize");
-  const latestTemplate = doc?.history.filter((item) => item.finalized).at(-1)?.template_version;
+  const createLabel = tr(doc?.issue_closure ? "documents-finalize-close" : "documents-finalize");
+  const latestIssue = doc?.history.filter((item) => item.finalized).at(-1);
+  const latestTemplate = latestIssue?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
   useEffect(() => {
@@ -181,7 +182,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     if (!doc || changing) return;
     if (action === "finalize" || action === "discard_draft" || action === "archive") {
       const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
-      const description = action === "finalize" ? tr("documents-finalize-warning")
+      const description = action === "finalize" ? tr(doc.issue_closure ? "documents-close-warning" : "documents-finalize-warning")
         : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
       if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
@@ -197,6 +198,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
       } else {
         const { document } = await documentsApi.changeState(
           action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
+          action === "finalize" ? doc.issue_closure : undefined,
         );
         if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
       }
@@ -292,11 +294,13 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
             </Button>}
-            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect()}>{tr("documents-latest")}</Button>}
+            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
+              {tr("documents-latest")}
+            </Button>}
             {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
-            {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={!template && rendering} disabled={changing} />}
+            {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
             {preview && preview.kind !== "text" && <PdfFullscreenButton source={preview} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -309,7 +313,8 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                   </DropdownMenuItem>
                 )}
                 {actions.output && preview?.kind === "text" && (
-                  <DropdownMenuItem disabled={!ready} onSelect={() => setLayout(preview.layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
+                  // Wait for the page setup saved with the template.
+                  <DropdownMenuItem disabled={!ready || templatePending} onSelect={() => setLayout(template?.pdf_layout ?? DEFAULT_TEXT_PDF_LAYOUT)}>
                     <FileText />{tr("documents-generate-pdf")}
                   </DropdownMenuItem>
                 )}
@@ -343,6 +348,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{tr("documents-generate-pdf")}</DialogTitle></DialogHeader>
           {error && <ErrorAlert>{error}</ErrorAlert>}
+          {!template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
           <TextPdfLayoutEditor text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
           <Button disabled={changing} onClick={() => void download(layout)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
         </DialogContent>

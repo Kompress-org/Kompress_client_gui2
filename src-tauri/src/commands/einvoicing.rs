@@ -1,10 +1,10 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
+pub mod answers;
 pub mod local_validation;
 pub mod postman;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
-use prost::Message;
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
@@ -46,58 +46,83 @@ pub async fn einvoicing_list_formats(
 pub async fn einvoicing_list_channels(
     state: State<'_, AppState>,
     payload: api::ListChannelsRequest,
-) -> Result<api::ListChannelsResponse, String> {
+) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
-        .list_channels(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    let channels = service.list_channels(request).await.map_err(command_error)?.into_inner().channels;
+    if channels.iter().any(|entry| entry.channel.is_none() || entry.account.is_none()) {
+        return Err(serde_json::json!({ "i18n_key": "postman-changed" }).to_string());
+    }
+    json_with_string_ids(channels)
 }
 
-#[derive(serde::Serialize)]
-pub struct SavedChannel {
-    channel: api::Channel,
-    result: Option<api::TestChannelResponse>,
+fn selection_options(change: i32, waiting: i32) -> Result<(api::ChannelChange, api::WaitingPolicy), String> {
+    let invalid = || serde_json::json!({ "i18n_key": "postman-invalid-selection" }).to_string();
+    let change = api::ChannelChange::try_from(change).map_err(|_| invalid())?;
+    if change == api::ChannelChange::Unspecified {
+        return Err(invalid());
+    }
+    let waiting = api::WaitingPolicy::try_from(waiting).map_err(|_| invalid())?;
+    if waiting == api::WaitingPolicy::Unspecified {
+        return Err(invalid());
+    }
+    Ok((change, waiting))
+}
+
+#[test]
+fn postman_options_reject_missing_and_unknown_values_before_sending() {
+    for invalid in [0, -1, 99] {
+        assert!(selection_options(invalid, 1).is_err());
+        assert!(selection_options(1, invalid).is_err());
+    }
+    assert_eq!(selection_options(3, 1).unwrap(), (api::ChannelChange::Rename, api::WaitingPolicy::Fetch));
 }
 
 #[tauri::command]
 pub async fn einvoicing_put_channel(
     state: State<'_, AppState>,
-    payload: api::PutChannelRequest,
-    connect: bool,
-) -> Result<SavedChannel, String> {
-    let (mut service, token) = service(&state)?;
-    let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    if connect {
-        request.metadata_mut().insert("kompress-test-channel", tonic::metadata::MetadataValue::from_static("1"));
-    }
-    let response = service.put_channel(request).await.map_err(command_error)?;
-    let result = response.metadata().get_bin("kompress-channel-test-bin")
-        .map(|value| {
-            let bytes = value.to_bytes().map_err(command_error)?;
-            api::TestChannelResponse::decode(bytes).map_err(command_error)
-        })
-        .transpose()?;
-    Ok(SavedChannel { channel: response.into_inner(), result })
-}
-
-#[tauri::command]
-pub async fn einvoicing_delete_channel(
-    state: State<'_, AppState>,
-    payload: api::DeleteChannelRequest,
-) -> Result<api::DeleteChannelResponse, String> {
+    channel: api::Channel,
+    change: i32,
+    target: Option<String>,
+    expected: Vec<String>,
+    waiting: i32,
+) -> Result<api::put_channel_response::Outcome, String> {
+    use api::put_channel_response::Outcome;
+    let (change, waiting) = selection_options(change, waiting)?;
+    let selection = api::ChannelSelection {
+        change: change.into(),
+        target_id: target.as_deref().map(positive_id).transpose()?.unwrap_or_default(),
+        expected_active_ids: expected.iter().map(|id| positive_id(id)).collect::<Result<_, _>>()?,
+        waiting: waiting.into(),
+    };
+    let payload = api::PutChannelRequest { channel: Some(channel), selection: Some(selection) };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
-        .delete_channel(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    match service.put_channel(request).await.map_err(command_error)?.into_inner().outcome {
+        None | Some(Outcome::Saved(api::SavedChannel { channel: None, .. })) => {
+            Err(serde_json::json!({ "i18n_key": "postman-changed" }).to_string())
+        }
+        Some(outcome) => Ok(outcome),
+    }
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_prepared(
+    state: State<'_, AppState>,
+    profile_name: String,
+    channel: String,
+    before_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListPreparedInvoicesRequest {
+        profile_name, channel,
+        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -133,16 +158,18 @@ pub async fn einvoicing_send(
 #[tauri::command]
 pub async fn einvoicing_list_deliveries(
     state: State<'_, AppState>,
-    payload: api::ListDeliveriesRequest,
+    profile_name: String,
+    channel: String,
+    before_id: String,
 ) -> Result<serde_json::Value, String> {
+    let payload = api::ListDeliveriesRequest {
+        profile_name, channel, record_id: 0,
+        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
-        .list_deliveries(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    json_with_string_ids(service.list_deliveries(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -254,24 +281,50 @@ pub struct ReceivedTarget {
     id: String,
 }
 
+#[derive(serde::Deserialize)]
+pub enum DocumentSource {
+    Inbox,
+    Delivery,
+}
+
+#[derive(serde::Deserialize)]
+pub enum OriginalFile {
+    Inbox,
+    Delivery,
+    Evidence,
+    Envelope,
+}
+
 #[tauri::command]
 pub async fn einvoicing_get_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-) -> Result<serde_json::Value, String> {
-    let payload = api::GetReceivedDocumentRequest {
-        profile_name: target.profile_name,
-        channel: target.channel,
-        id: positive_id(&target.id)?,
-    };
+    source: OriginalFile,
+) -> Result<String, String> {
+    let id = positive_id(&target.id)?;
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    json_with_string_ids(service
-        .get_received_document(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
+    match source {
+        OriginalFile::Inbox | OriginalFile::Evidence | OriginalFile::Envelope => {
+            let input = api::GetReceivedDocumentRequest {
+                profile_name: target.profile_name, channel: target.channel, id,
+            };
+            let request = kompress_app::transport::authenticated_request(token.as_deref(), input)
+                .map_err(command_error)?;
+            if matches!(source, OriginalFile::Envelope) {
+                return Ok(service.get_received_envelope(request).await.map_err(command_error)?.into_inner().xml);
+            }
+            let document = service.get_received_document(request).await.map_err(command_error)?.into_inner();
+            Ok(if matches!(source, OriginalFile::Evidence) { document.evidence_json } else { document.xml })
+        }
+        OriginalFile::Delivery => {
+            let input = api::GetDeliveryXmlRequest {
+                profile_name: target.profile_name, channel: target.channel, delivery_id: id,
+            };
+            let request = kompress_app::transport::authenticated_request(token.as_deref(), input)
+                .map_err(command_error)?;
+            Ok(service.get_delivery_xml(request).await.map_err(command_error)?.into_inner().xml)
+        }
+    }
 }
 
 #[tauri::command]

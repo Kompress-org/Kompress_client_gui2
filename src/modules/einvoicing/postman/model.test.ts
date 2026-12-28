@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { FluentBundle, FluentResource } from "@fluent/bundle";
+import { loadSource } from "../../../shared/test/loadSource.ts";
 import { deliveryInfo } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
 import {
-  transferState, canReuseSecrets, channelForSave, credentialFields, discovering, emptyChannel,
+  capabilityLabels, transferState, canReuseSecrets, channelForSave, credentialFields, emptyChannel,
   ipostarEndpoint, knownProvider, MlsStatus, Protocol, ProviderCapability, ProviderEnvironment,
   selectProvider, TransferStatus, type DeliveryTracking, type Provider,
 } from "./model.ts";
@@ -21,13 +25,7 @@ const sapi: Provider = {
 };
 const draft = { ...emptyChannel("profile"), name: "test", mapping: "mapping", format: "format" };
 
-test("postman setup fills available Slovak preset defaults and respects edited mappings", () => {
-  const format = "Peppol BIS Billing 3.0 (SK eFaktúra 2027)";
-  const mapping = "Peppol invoice";
-  const channel = emptyChannel("profile", [{ name: format }], [{ name: mapping }]);
-  assert.equal(channel.format, format);
-  assert.equal(channel.mapping, mapping);
-  assert.ok(channel.disabled);
+test("provider selection preserves the route supplied by the preset", () => {
   assert.equal(emptyChannel("different").mapping, "");
   assert.equal(selectProvider(draft, native).mapping, draft.mapping);
   assert.equal(selectProvider(draft, sapi).format, draft.format);
@@ -55,9 +53,6 @@ test("a changed provider or endpoint cannot reuse the saved key", () => {
   const blank = selectProvider(draft, native);
   const id = "0245:1234567890";
   const confirmed = { ...blank, participant_id: id, disabled: false };
-  assert.ok(discovering(blank));
-  assert.ok(!discovering(confirmed));
-  assert.ok(!discovering(draft));
   assert.ok(canReuseSecrets(blank, confirmed));
   assert.ok(canReuseSecrets(confirmed, { ...confirmed, participant_id: "0245:0000000000" }));
   assert.deepEqual(channelForSave(confirmed, "").credentials, { api_key: "" });
@@ -80,28 +75,93 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
   assert.equal(transferLabel({ ...delivery, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   const failed = { ...sent, transfer: TransferStatus.Failed };
   assert.equal(transferLabel({ ...delivery, tracking: failed }), "einvoicing-undelivered");
-  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: failed }), "einvoicing-tested");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: failed }), "einvoicing-undelivered");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: sent }), "einvoicing-delivered");
+  assert.equal(transferLabel({ status: DeliveryStatus.Tested, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   assert.equal(transferLabel({ status: DeliveryStatus.Submitted, tracking: null }), "einvoicing-waiting");
   assert.equal(transferLabel({ status: DeliveryStatus.Accepted, tracking: null }), "einvoicing-accepted");
 });
 
+test("delivery results show the Peppol warning and both failure reasons without opening details", () => {
+  const { DeliveryResult } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  for (const sandbox of [true, false]) {
+    const status = sandbox ? DeliveryStatus.Tested : DeliveryStatus.Accepted;
+    const tracking: DeliveryTracking = {
+      transfer: TransferStatus.Sent, environment: sandbox ? ProviderEnvironment.Sandbox : ProviderEnvironment.Production,
+      mls: MlsStatus.Unspecified, failure: "", mls_reason: "", mls_at: "", synced_at: "2026-02-02T09:00:00Z",
+      receipt_received: null, has_evidence: false, has_receipt: false,
+    };
+    const delivery = { status, tracking, receiver_not_in_peppol: false, submission_advice: "", response: "" };
+    const render = (row: typeof delivery) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: row }));
+    assert.ok(render(delivery).includes(translate("einvoicing-delivered")));
+    const refused = render({ ...delivery, tracking: { ...tracking, mls: MlsStatus.Rejected, mls_reason: "Unsupported document" } });
+    assert.ok(refused.includes(translate("einvoicing-receiver-refused")) && refused.includes("Unsupported document"));
+    const failed = render({ ...delivery, receiver_not_in_peppol: true,
+      tracking: { ...tracking, transfer: TransferStatus.Failed, failure: "Unknown recipient" } });
+    // Nothing is ever issued in the sandbox.
+    const missing = translate(sandbox ? "postman-receiver-not-registered-test" : "postman-receiver-not-registered");
+    assert.ok(failed.includes(missing) && failed.includes("Unknown recipient"));
+    assert.ok(failed.includes(translate(sandbox ? "einvoicing-not-delivered" : "einvoicing-undelivered")));
+    if (sandbox) assert.doesNotMatch(failed, /issued/i);
+    assert.doesNotMatch(failed + refused, /<details/);
+    const queued = renderToStaticMarkup(createElement(DeliveryResult, { delivery: { ...delivery,
+      status: DeliveryStatus.Submitted, tracking: { ...tracking, transfer: TransferStatus.Queued }, receiver_not_in_peppol: true,
+    } }));
+    assert.ok(queued.includes(missing));
+  }
+});
+
+test("a lost answer is never called failed and sends nobody to the provider first", () => {
+  const { DeliveryResult } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  const render = (submission_advice: string) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: {
+    status: DeliveryStatus.Failed, tracking: null, receiver_not_in_peppol: false, submission_advice, response: "Provider unavailable",
+  } }));
+  const advice = translate("server-postman-uncertain");
+  assert.ok(render(advice).includes(advice));
+  assert.ok(!render(advice).includes(translate("einvoicing-verify-outcome")));
+  // Without a safe repeat only a person can find out.
+  assert.ok(render("").includes(translate("einvoicing-uncertain")) && render("").includes(translate("einvoicing-verify-outcome")));
+  for (const html of [render(advice), render("")]) {
+    assert.ok(!html.includes(translate("einvoicing-failed")) && !html.includes("Provider unavailable"));
+  }
+});
+
 test("postman locales cover every feature label and preserve Fluent arguments", () => {
+  assert.deepEqual(Object.keys(capabilityLabels).map(Number), Object.values(ProviderCapability));
   const keys = new Set<string>();
-  for (const path of ["model.ts", "ChannelEditor.tsx", "ChannelSettings.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
+  for (const path of ["model.ts", "OriginalDocument.tsx", "CreditThreshold.tsx", "DownloadHistory.tsx", "InvoicePdf.tsx", "../AttachFile.tsx", "../prepared/PreparedInvoices.tsx",
+    "SandboxInbox.tsx", "../answers/AnswerDialog.tsx", "../answers/model.ts", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx",
+    "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "ProblemNotice.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
     "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx",
-    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx"]) {
+    "../attachments.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
-    for (const match of source.matchAll(/"(postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/"((?:server-)?postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }
   const variables = new Map<string, string[]>();
   for (const locale of ["en", "sk", "cs", "hu"]) {
-    const source = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
+    const desktop = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
+    const server = readFileSync(new URL(`../../../../../server/locales/${locale}/main.ftl`, import.meta.url), "utf8");
+    const messages = [...server.matchAll(/^(server-(?:postman-[a-z0-9-]+|invoice-answer-[a-z0-9-]+|template-7d4b1e8a3c62)) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
+    if (locale === "en") for (const [, key] of messages) keys.add(key);
+    const source = [desktop, ...messages.map(match => match[0])].join("\n");
     assert.doesNotMatch(source, /[;—–]/);
-    const lines = [...source.matchAll(/^(postman-[a-z0-9-]+) = (.+)$/gm)];
+    const lines = [...source.matchAll(/^([a-z0-9-]+) = (.+(?:\r?\n[ \t]+.*)*)/gm)];
+    const bundle = new FluentBundle(locale, { useIsolating: false });
+    assert.ok(messages.length > 0, locale);
+    assert.deepEqual(bundle.addResource(new FluentResource(source)), [], locale);
     assert.equal(lines.length, keys.size, locale);
     assert.deepEqual(new Set(lines.map(match => match[1])), keys, locale);
     for (const [, key, value] of lines) {
-      const args = [...value.matchAll(/\$[a-z]+/g)].map(match => match[0]).sort();
+      const args = [...new Set(value.match(/\$[a-zA-Z0-9_-]+/g))].sort();
+      const pattern = bundle.getMessage(key)?.value;
+      assert.ok(pattern, `${locale}.${key}`);
+      for (const count of [1, 3, 10]) {
+        const errors: Error[] = [];
+        bundle.formatPattern(pattern, Object.fromEntries(args.map(arg => [arg.slice(1), count])), errors);
+        assert.deepEqual(errors, [], `${locale}.${key}`);
+      }
       if (locale === "en") variables.set(key, args);
       else assert.deepEqual(args, variables.get(key), `${locale}.${key}`);
     }
@@ -113,4 +173,31 @@ test("choosing a provider preserves all document layouts of one account", () => 
   const saved = channelForSave(selectProvider({ ...draft, layouts }, native), "");
   assert.deepEqual(saved.layouts, layouts);
   assert.equal(saved.mapping, draft.mapping);
+});
+
+test("provider guidance and routing errors use the selected language", () => {
+  const i18n = loadSource("i18n") as typeof import("../../../i18n");
+  const document = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const language = i18n.getLanguage();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {} } });
+  try {
+    for (const locale of ["sk", "cs", "hu"]) {
+      i18n.initializeLanguage(locale);
+      for (const source of ["SAPI-SK test service", "Submission timed out",
+        "The provider rejected the invoice during validation.",
+        "Create a separate SAPI client for Kompress in your company's MRP portal.",
+        "The invoice is addressed to 0245:1234567890, but this connection receives invoices for 0245:1111111111.",
+        "The sender reported by the digital postman differs from the sender on the invoice."]) {
+        const rendered = i18n.translateSystemMessage(source);
+        assert.notEqual(rendered, source, locale + " " + source);
+        if (source.includes("0245:")) {
+          assert.ok(rendered.includes("0245:1234567890") && rendered.includes("0245:1111111111"));
+        }
+      }
+    }
+  } finally {
+    i18n.initializeLanguage(language);
+    if (document) Object.defineProperty(globalThis, "document", document);
+    else Reflect.deleteProperty(globalThis, "document");
+  }
 });

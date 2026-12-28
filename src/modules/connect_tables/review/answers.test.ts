@@ -104,3 +104,13 @@ test("a line keeps its name and discount with the original amount, ahead of othe
   assert.deepEqual(summary.visible, source.slice(2));
   assert.deepEqual(summary.rest, [source[0]]);
 });
+
+test("the source summary uses display fields before technical details", () => {
+  const group: Group = { key: "header", label: "Header", main: "target", can_leave_out: false, targets: [] };
+  const fields: ReviewRow["source"] = ["Protocol", "Process", "Reference", "Company"].map((name, index) =>
+    ({ name, in_display: index >= 2, value: { kind: { Text: name } } }));
+  const shown = sourceSummary(group, fields);
+  assert.deepEqual(shown.visible, fields.slice(2));
+  assert.deepEqual(shown.rest, fields.slice(0, 2));
+  assert.deepEqual(sourceSummary(group, fields.slice(0, 2)).visible, fields.slice(0, 2));
+});
