@@ -52,13 +52,25 @@ export async function loadSetup(profile: string, blocked: boolean) {
   return { presets: presets.map(setupPreset), formats, mappings, channels, providers };
 }
 
-export default function EinvoicingPage() {
+/** Who is signed in where, and the shared profile of the invoices. Undefined until the workspace is read. */
+export function useInvoiceScope() {
   const auth = useAuth(); const connection = useConnection();
   const tree = useWorkspaceResource(useWorkspaceSession()?.profileTree);
   const profile = workspaceSharedProfile(tree);
-  if (!tree || !profile) return <LoadingStatus label={tr("common-loading")} />;
+  if (!tree || !profile) return;
   const scope = JSON.stringify([auth.serverId, auth.userId, auth.role, connection.endpoint, currentGeneration(), profile]);
-  return <EinvoicingScope key={scope} scope={scope} profile={profile} enabled={enabledModulesInTree(tree, profile).includes("einvoicing")} />;
+  return { scope, profile, enabled: enabledModulesInTree(tree, profile).includes("einvoicing") };
+}
+
+/** The next opening of the page starts in Received. */
+export function showReceived(scope: string) {
+  lastTab = { scope, tab: Tab.Received };
+}
+
+export default function EinvoicingPage() {
+  const page = useInvoiceScope();
+  if (!page) return <LoadingStatus label={tr("common-loading")} />;
+  return <EinvoicingScope key={page.scope} {...page} />;
 }
 
 type ModuleState = ReturnType<typeof useModuleConfiguration>;

@@ -13,7 +13,7 @@ type SimilarDocument = {
   table_name: string; record_id: string | number; number: string;
   received_at: string | null; total: Money | null;
 };
-const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
+export const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
 const Severity = { Information: 0, Warning: 1 } as const;
 type ProviderWarning = { severity: typeof Severity[keyof typeof Severity]; code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
 export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never; RejectedDocument?: never; UncheckedWarnings?: never }
