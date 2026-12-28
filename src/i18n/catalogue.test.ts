@@ -325,6 +325,7 @@ test("stored and structured calculated failures use the same translated sentence
       [option, "", ""], [option, name, ""], [option, "", "\n" + hidden],
       ["", invoice, "\nNot filled in on Zakazka: " + dates],
       ["", invoice, "\nNot filled in on Zakazka: C.Faktury"],
+      ["", invoice, "\n" + hidden],
       ["", "Doplňte poznámku.", "\nNot filled in: Comment."],
     ]) {
       const saved = detail1 + text + detail2;
@@ -359,4 +360,22 @@ test("stored and structured calculated failures use the same translated sentence
         "Zmena by porušila kontrolu v tabuľke, ku ktorej nemáte prístup. Obráťte sa na správcu.");
     }
   }
+});
+
+test("an ordinary refusal of another record names it in the desktop language", () => {
+  const { format, translateMessageArgs, translateSystemMessage } = desktopServerMessages("sk");
+  const detail1 = "Column 'C.Karty' must be unique, and another row already has this value.";
+  const expected = "Zmenu nemožno uložiť pre nový záznam v tabuľke Karty.\nStĺpec „C.Karty“ musí byť jedinečný a iný riadok už má túto hodnotu.";
+  assert.equal(format("server-calculated-new", translateMessageArgs({ table: "Karty", detail1, text: "", detail2: "" }, 0)), expected);
+  assert.equal(translateSystemMessage("The change cannot be saved because of a new record in Karty.\n" + detail1), expected);
+});
+
+test("a withheld name leaves the administrator as the next step", () => {
+  const { format, translateMessageArgs } = desktopServerMessages("sk");
+  const args = { detail1: "A calculated value in Fakturacia is not one of the allowed options.", text: "", columnLabelKey: "server-calculated-value" };
+  const reason = "Vypočítaná hodnota v tabuľke Fakturacia nepatrí medzi povolené možnosti.";
+  assert.equal(format("server-calculated-check", translateMessageArgs({ ...args, detail2: "\nThis column is not on the form. Contact an administrator." }, 0)),
+    reason + "\nStĺpec nie je vo formulári, obráťte sa na správcu.");
+  assert.equal(format("server-calculated-check", translateMessageArgs({ ...args, detail2: "\nContact an administrator." }, 0)),
+    reason + "\nObráťte sa na správcu.");
 });
