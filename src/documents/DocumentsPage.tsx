@@ -58,30 +58,16 @@ function useDocumentList(profile: string, table: string, refresh: number) {
   const [busy, setBusy] = useState(false);
   const formatting = useRecordFormatting(profile);
   const openedWhileLoading = useRef<Map<string, DocumentSnapshot> | null>(null);
-  const changed = useRef(new Set<string>());
-  const [unavailable, setUnavailable] = useState(new Set<string>());
-  function invalidate(id: string) {
-    changed.current.add(id);
-    // A list requested before the write cannot confirm its result.
-    openedWhileLoading.current = null;
-  }
   const onOpened = useCallback((document: DocumentSnapshot) => {
-    const id = document.document_id;
-    openedWhileLoading.current?.set(id, document);
-    if (changed.current.delete(id)) {
-      setUnavailable((previous) => {
-        const next = new Set(previous);
-        next.delete(id);
-        return next;
-      });
+    if (openedWhileLoading.current) {
+      openedWhileLoading.current.set(document.document_id, document);
+      return;
     }
     setDocs((current) => current.map((doc) =>
-      doc.document_id === id ? openedListEntry(doc, document) : doc));
+      doc.document_id === document.document_id ? openedListEntry(doc, document) : doc));
   }, []);
 
   useEffect(() => {
-    changed.current.clear();
-    setUnavailable(new Set());
     setLoadedScope("");
     setDocs([]);
     setRows(new Map());
@@ -95,16 +81,14 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     // A deep link may finish refreshing a draft before the list arrives.
     const opened = new Map<string, DocumentSnapshot>();
     openedWhileLoading.current = opened;
-    const mergeOpened = (doc: DocumentSnapshot) => {
-      const refreshed = opened.get(doc.document_id);
-      return refreshed ? openedListEntry(doc, refreshed) : doc;
-    };
     void documentsApi.listDocuments(profile, table || null).then(async (response) => {
-      if (cancelled || openedWhileLoading.current !== opened) return;
-      const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => mergeOpened(readDocument(item)));
+      if (cancelled) return;
       openedWhileLoading.current = null;
-      changed.current.clear();
-      setUnavailable(new Set());
+      const documents: DocumentSnapshot[] = response.documents.map((item: DocumentSnapshot) => {
+        const doc = readDocument(item);
+        const refreshed = opened.get(doc.document_id);
+        return refreshed ? openedListEntry(doc, refreshed) : doc;
+      });
       setDocs(documents);
       setLoadedScope(scope);
       setBusy(false);
@@ -133,10 +117,10 @@ function useDocumentList(profile: string, table: string, refresh: number) {
       }
     }).catch((cause) => {
       if (cancelled) return;
-      if (openedWhileLoading.current === opened && changed.current.size) {
-        setUnavailable(new Set(changed.current));
-      }
       openedWhileLoading.current = null;
+      setLoadedScope("");
+      setDocs([]);
+      setRows(new Map());
       setBusy(false);
       setError(translateError(cause));
     });
@@ -150,8 +134,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }
-  const visible = useMemo(() => unavailable.size ? docs.filter((doc) => !unavailable.has(doc.document_id)) : docs, [docs, unavailable]);
-  return { docs: loaded ? visible : [], name, busy, loaded, error, onOpened, invalidate };
+  return { docs: loaded ? docs : [], name, busy, loaded, error, onOpened };
 }
 
 export default function DocumentsPage() {
@@ -248,7 +231,7 @@ export default function DocumentsPage() {
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
                 onOpened={list.onOpened}
-                onChanged={(view) => { list.invalidate(selected); select(selected, view); setRefresh((n) => n + 1); }}
+                onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}
                 onLock={setLocked}
               />}
             </div>
