@@ -89,6 +89,9 @@ test("a message a colleague sent meanwhile is never reported as ours", async () 
   // Two people rejected it with other words.
   const other = entry(Status.Rejected, Delivery.Sent, { answer: { ...rejection.answer, reason: "Not ours" } });
   assert.equal(outcomeOf(answers(1), answers(3, { state: View.Changed, history: [other] }), rejection)!.end, End.Changed);
+  // The words are the same for almost every reason. The supplier heard of the quantity and never of the price.
+  const quantity = await confirm([answers(1)], [answers(3, { state: View.Changed, history: [entry(Status.Rejected, Delivery.Sent, { answer: { ...rejection.answer, reason_code: 8 } })] })], rejection);
+  assert.deepEqual(quantity.outcome, { end: End.Changed, decision: 0 });
   // Hers went out and a later one of somebody else does not hide it.
   assert.equal(outcomeOf(answers(1), answers(3, { history: [ours, entry(Status.Rejected, Delivery.Failed)] }), rejection)!.entry, ours);
   // She told nobody, but the supplier knows it from him.

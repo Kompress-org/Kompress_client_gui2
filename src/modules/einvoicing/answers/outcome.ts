@@ -29,13 +29,13 @@ function wantedDecision(status: Status): ProviderApproval {
 }
 
 /** What became of the request, read from the answers before and after it. Undefined when there is no trace of it. */
-export function outcomeOf(before: Answers, after: Answers, { answer: { status, reason }, notifySupplier }: Submission): Outcome | undefined {
+export function outcomeOf(before: Answers, after: Answers, { answer: { status, reason_code, reason }, notifySupplier }: Submission): Outcome | undefined {
   const wanted = wantedDecision(status);
   const doubtful = after.state === View.DecisionUncertain || after.state === View.DecisionNotSaved;
   const decided = (wanted && !doubtful && after.decision.approval === wanted ? wanted : ProviderApproval.Unspecified);
   // A colleague can send another message meanwhile, so ours is the one that says what the person confirmed.
   const added = own(after).slice(own(before).length);
-  const entry = added.findLast(({ answer }) => answer.status === status && answer.reason === reason);
+  const entry = added.findLast(({ answer }) => answer.status === status && answer.reason_code === reason_code && answer.reason === reason);
   if (notifySupplier && entry) {
     const saved = entry.saved_decision?.approval === wanted ? wanted : decided;
     return { end: ends[entry.delivery] ?? End.NotSent, decision: saved, entry };
