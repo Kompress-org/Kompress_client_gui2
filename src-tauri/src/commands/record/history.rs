@@ -41,7 +41,8 @@ pub async fn get_row_history(
         version: parse_record_id(&version)?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let response = TablesDataClient::new(client.channel.clone()).get_row_history(request)
+    let response = TablesDataClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024).get_row_history(request)
         .await.map_err(command_error)?.into_inner();
     history_payload(response)
 }

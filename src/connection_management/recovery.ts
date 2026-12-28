@@ -26,10 +26,10 @@ const readCommands = new Set([
   "get_profile_rate_settings", "get_ecb_status", "list_rate_sources", "list_evidence",
   "connect_list", "connect_sources", "connect_preview",
   "xml_list_mappings", "xml_list_imports", "xml_get_import", "xml_export",
-  "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries",
-  "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received",
+  "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries", "einvoicing_list_prepared",
+  "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received", "einvoicing_get_answers",
   "einvoicing_get_local_validator_settings",
-  "einvoicing_get_delivery_evidence",
+  "einvoicing_get_delivery_evidence", "einvoicing_lookup",
   "legal_archive_get", "legal_archive_list", "eshop_get_workspace",
   // Native recovery keeps live credentials only while a renewal has not been sent.
   "recover_session", "restore_session",
@@ -39,7 +39,7 @@ export function isReadCommand(command: string): boolean {
   return readCommands.has(command);
 }
 
-export const ConnectionErrorCode = { DeadlineExceeded: 4, Aborted: 10, Unavailable: 14, Unauthenticated: 16 } as const;
+export const ConnectionErrorCode = { InvalidArgument: 3, DeadlineExceeded: 4, Aborted: 10, Unavailable: 14, Unauthenticated: 16 } as const;
 export type ConnectionErrorCode = typeof ConnectionErrorCode[keyof typeof ConnectionErrorCode];
 
 export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
@@ -53,6 +53,7 @@ export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
   switch (record.code) {
     case ConnectionErrorCode.Aborted:
     case ConnectionErrorCode.DeadlineExceeded:
+    case ConnectionErrorCode.InvalidArgument:
     case ConnectionErrorCode.Unavailable:
     case ConnectionErrorCode.Unauthenticated:
       return record.code;

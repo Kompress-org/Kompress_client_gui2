@@ -1,5 +1,6 @@
 import { invoke } from "@/shared/api/transport";
 import type { Money } from "@/shared/utils/money";
+import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 
 // The JSON shapes of `connect_tables.proto`. Fields left out get their default.
 export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean: boolean } | { Integer: number }
@@ -44,8 +45,9 @@ export type ReviewTarget = { key: string; row: number; display: string; needs_ch
   candidates: { row: number; display: string }[]; cells: ReviewCell[] };
 export type Question = { key: string; label: string; field_type: string; value?: CellValue | null; missing: boolean };
 export type ReviewRow = { group: string; source_row: number; state: RowState; choice: Choice;
-  source: { name: string; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
-export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string; other_year?: OtherYear | null };
+  source: { name: string; in_display?: boolean; value?: CellValue | null }[]; targets: ReviewTarget[]; questions: Question[] };
+export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; display: string; other_year?: OtherYear | null;
+  warnings: RecordWarning[] };
 export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
 
 export const connectApi = {
