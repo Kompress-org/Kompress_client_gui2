@@ -1305,6 +1305,7 @@ import-csv-data = Data CSV
 import-continue = Pokračovat
 import-read-columns = Načíst sloupce
 import-carried = Import do tabulky { $table } v rozsahu { $scope }.
+import-automatic-steps = Automatické kroky této tabulky se pro importované řádky neprovedou: { $names }. Pro řádek se provedou až tehdy, když ho v programu změníte a uložíte.
 import-error-title = CSV se nepodařilo importovat
 import-import-rows = Importovat
 import-failure-no-rows-message = Nic se neimportovalo.

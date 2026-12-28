@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Connection, Group } from "../api";
+import { startsFrom } from "./startsFrom.ts";
+
+const table = (id: number, name: string, global = false) => ({ id, name, global });
+const orders = table(1, "Orders"), goods = table(2, "Goods"), parts = table(3, "Parts"), rates = table(4, "Rates"), decisions = table(5, "Decisions");
+const link = (from: typeof orders) => ({ table: from, id: from.id, name: "Link" });
+const group: Group = { key: "main", label: "", main: "main", can_leave_out: false,
+  targets: [{ key: "main", label: "", table: decisions, find: [], can_create: true, pairs: [] }] };
+const connection: Connection = { profile: "Year", name: "State from dates", revision: 1, source: orders, conditions: [], year_dates: [],
+  follow: true, groups: [group, { ...group, each: link(parts), through: [link(goods)] }, { ...group, each: link(rates), each_of: link(orders) }] };
+
+test("an import skips a connection for its source and the rows below it, never for the tables it writes", () => {
+  for (const { name } of [orders, goods, parts]) assert.equal(startsFrom(connection, name, false), true, name);
+  for (const { name } of [decisions, rates]) assert.equal(startsFrom(connection, name, false), false, name);
+  assert.equal(startsFrom(connection, orders.name, true), false);
+  assert.equal(startsFrom({ ...connection, source: table(1, "Orders", true) }, orders.name, true), true);
+  assert.equal(startsFrom({ ...connection, follow: false }, orders.name, false), false);
+});

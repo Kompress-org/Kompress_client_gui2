@@ -1297,6 +1297,7 @@ import-csv-data = CSV data
 import-continue = Continue
 import-read-columns = Read columns
 import-carried = Importing into { $table } in { $scope }.
+import-automatic-steps = The automatic steps of this table are not carried out for imported rows: { $names }. They run for a row only after you change it in the program and save it.
 import-error-title = Could not import CSV
 import-import-rows = Import
 import-failure-no-rows-message = Nothing was imported.

@@ -1175,6 +1175,7 @@ import-csv-data = CSV-adatok
 import-continue = Folytatás
 import-read-columns = Oszlopok beolvasása
 import-carried = Importálás a(z) { $scope } hatókör { $table } táblájába.
+import-automatic-steps = A tábla automatikus lépései az importált soroknál nem futnak le: { $names }. Egy sornál csak akkor futnak le, ha a programban módosítja és menti.
 import-error-title = Nem sikerült importálni a CSV-t
 import-import-rows = Importálás
 import-failure-no-rows-message = Nem történt importálás.
