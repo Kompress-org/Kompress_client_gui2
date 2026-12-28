@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "@/auth/api";
 import type { AuthSession } from "@/shared/api/transport";
 import { connectionsApi, type Connection } from "@/connection_management/api";
-import { defaultDeviceLabel, isAndroidPlatform, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
+import { defaultDeviceLabel, isAndroidPlatform, isSshEndpoint, parseSshHostKeyMismatch, summarizeConnectionError } from "@/connection_management/errors";
 import { ServerPicker } from "@/connection_management/ServerPicker";
 import { AuthFrame } from "@/auth/AuthFrame";
 import { openSavedConnection } from "@/connection_management/workflow";
@@ -251,15 +251,20 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     if (requestInFlight.current || busy) return;
     requestInFlight.current = true;
     setError("");
+    if (retryInPlace) conn.setBusy(true);
     try {
       await openSavedConnection({
         connect: connectionsApi.retry,
         view: useConnection.getState(),
         acceptSession: finishLogin,
         formatError: translateError,
+        background: retryInPlace,
       });
       if (useConnection.getState().identityChange && !useConnection.getState().active?.managed) setTrustOpen(true);
-    } finally { requestInFlight.current = false; }
+    } finally {
+      if (retryInPlace) conn.setBusy(false);
+      requestInFlight.current = false;
+    }
   }
 
   async function trustServerIdentity() {
@@ -341,7 +346,10 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   );
 
   const identity = conn.identityChange;
-  const recovering = !!identity || (!connectionBusy && conn.status !== "ready");
+  // Only keep ordinary connection failures visible. Trust challenges use the normal reconnect flow.
+  const retryInPlace = conn.status === "error" && !identity && !conn.sessionError && !isSshEndpoint(conn.endpoint)
+    && ["refused", "timeout", "dns", "generic"].includes(summarizeConnectionError(conn.error).kind);
+  const recovering = retryInPlace || !!identity || (!connectionBusy && conn.status !== "ready");
   // Signing in reconnects first; the panel keeps showing the server as connected while it does.
   const connecting = !recovering && connectionBusy && !(conn.active && auth.busy);
   const summary = recovering && !identity ? summarizeConnectionError(conn.error) : null;
@@ -417,7 +425,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
           {connectionBusy ? spinner : <RotateCw aria-hidden="true" />}
           {uiMessage("msg-retry")}
         </Button>}
-        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor} onClick={() => openPicker()}>
+        {!resume && <Button type="button" variant="outline" className={panelAction} disabled={auth.busy || trustBusy || secondFactor || (retryInPlace && conn.busy)} onClick={() => openPicker()}>
           <ChevronsUpDown aria-hidden="true" />
           {identity ? uiMessage("ui-message-9403bfa5c0bf") : t("conn-switch-server")}
         </Button>}
