@@ -7,7 +7,7 @@ import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
 import { amountOf } from "@/shared/utils/money";
 import type { ReceivedDocument } from "../api";
@@ -141,11 +141,15 @@ export function Confirmation({ view, status, cancel, send }: {
   </section>;
 }
 
-function AnswerLabel({ item }: { item: ReceivedDocument }) {
+/** The answer so far. It opens the dialog with the history and the answers allowed next. */
+export function AnswerButton({ item, onOpen }: { item: ReceivedDocument; onOpen: () => void }) {
   const summary = item.answer_summary;
   const label = summary && summaryText(summary, item.provider_approval) || tr("postman-answers");
   const date = summary?.answer_by && formatTemporal(summary.answer_by);
-  return <span>{summary && date ? <DatedText text={label} date={date} value={summary.answer_by} /> : label}</span>;
+  return <Button size="sm" variant="link" onClick={onOpen}
+    className="h-auto min-w-0 max-w-full justify-start whitespace-normal px-0 text-left font-normal text-foreground">
+    <span>{summary && date ? <DatedText text={label} date={date} value={summary.answer_by} /> : label}</span><ChevronRight />
+  </Button>;
 }
 
 export function FindingPanel({ view, record }: { view: Answers; record: (finding: Finding) => void }) {
@@ -163,11 +167,12 @@ export function FindingPanel({ view, record }: { view: Answers; record: (finding
 }
 
 type Operation = Submission | { finding: Finding };
-export function AnswerDialog({ profile, item, mayAnswer, update }: {
-  profile: string; item: ReceivedDocument; mayAnswer: boolean; update: (view: Answers) => void;
+/** `first` is the answer the person already chose in the list. It still has to be confirmed here. */
+export function AnswerDialog({ profile, item, mayAnswer, first, update, onClose }: {
+  profile: string; item: ReceivedDocument; mayAnswer: boolean; first?: Status;
+  update: (view: Answers) => void; onClose: () => void;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const [open, setOpen] = useState(false);
   const [view, setView] = useState<Answers>();
   const [choice, setChoice] = useState<Status>();
   const [error, setError] = useState("");
@@ -175,10 +180,13 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
   const [outcome, setOutcome] = useState("");
   const sequence = useRef(0);
   const pending = useRef(false);
-  useEffect(() => () => { sequence.current++; }, []);
+  useEffect(() => {
+    void load(undefined, first);
+    return () => { sequence.current++; pending.current = false; };
+  }, []);
   const target = { profile_name: profile, channel: item.channel, id: item.id };
 
-  async function load(operation?: Operation) {
+  async function load(operation?: Operation, chosen?: Status) {
     if (pending.current) return;
     const request = ++sequence.current;
     pending.current = true;
@@ -208,6 +216,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
       } else result = await read();
       if (sequence.current !== request) return;
       setView(result);
+      if (chosen && choices(result.allowed, result.can_decide).main.includes(chosen)) setChoice(chosen);
       update(result);
     } catch (cause) {
       if (sequence.current === request) {
@@ -225,16 +234,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
     return <Button key={status} variant={status === Status.Accepted ? "default" : "outline"}
       size="sm" onClick={() => setChoice(status)}>{tr(actions[status])}</Button>;
   }
-  return <Dialog open={open} onOpenChange={visible => {
-    if (busy) return;
-    setOpen(visible);
-    if (visible) void load();
-  }}>
-    <DialogTrigger asChild>
-      <Button size="sm" variant="link" className="h-auto min-w-0 max-w-full justify-start whitespace-normal px-0 text-left font-normal text-foreground">
-        <AnswerLabel item={item} /><ChevronRight />
-      </Button>
-    </DialogTrigger>
+  return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
     <DialogContent className="min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl" showCloseButton={!busy}>
       <DialogHeader>
         <DialogTitle><bdi>{tr("postman-invoice-caption", {
@@ -245,6 +245,7 @@ export function AnswerDialog({ profile, item, mayAnswer, update }: {
           item.channel, view?.summary.environment === ProviderEnvironment.Sandbox && tr("postman-test-only"),
         ].filter(Boolean).join(" · ")}</bdi></DialogDescription>
       </DialogHeader>
+      {item.ibans.map(iban => <p key={iban} className="font-medium"><bdi>{tr("received-iban", { iban })}</bdi></p>)}
       {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {busy && <p role="status">{tr("postman-contacting")}</p>}
