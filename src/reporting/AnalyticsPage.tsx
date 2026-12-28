@@ -1,4 +1,5 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { moneyRoundingLabel, parseMoneyRounding } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -280,9 +281,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
       )}
 
       <div className="flex flex-wrap gap-2 sm:flex-wrap">
-        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>
-          {catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}
-        </Button>
+        <RefreshButton loading={catalogBusy} disabled={catalogBusy} onRefresh={loadCatalog} />
         <span className="text-xs text-muted-foreground self-center">
           {catalog.length ? tr("dynamic-length-table-s", { length: catalog.length }) : ""}
         </span>

@@ -731,7 +731,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
               </CardContent>
             )}
             <CardContent className="pt-0">
-              <RefreshButton label={tr("gui-refresh")} loading={loading || busy} onRefresh={loadHealth} />
+              <RefreshButton loading={loading || busy} onRefresh={loadHealth} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -795,7 +795,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                 {databases.length === 0 && (
                   <Placeholder className="py-6">{tr("msg-loading")}</Placeholder>
                 )}
-                <RefreshButton label={tr("gui-refresh")} loading={databasesLoading || !!databaseBusy} onRefresh={loadDatabases} />
+                <RefreshButton loading={databasesLoading || !!databaseBusy} onRefresh={loadDatabases} />
               </CardContent>
             </Card><FeedbackAlert tone="info">{tr("server-no-delete")}</FeedbackAlert>
           </TabsContent>
@@ -1162,7 +1162,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <RefreshButton label={tr("gui-refresh")} loading={serverDumpsLoading || restoreBusy || busy} onRefresh={loadServerDumps} />
+                  <RefreshButton loading={serverDumpsLoading || restoreBusy || busy} onRefresh={loadServerDumps} />
                   <Button
                     disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable}
                     onClick={() => void restoreDump()}

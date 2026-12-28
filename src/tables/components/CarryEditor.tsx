@@ -6,6 +6,7 @@ import { tablesApi, type CarryRulesResponse } from "@/tables/api";
 import { useAuth } from "@/auth/store";
 import { useCarryRulesUpdate, useWorkspace } from "@/workspace/store";
 import { GripVertical, X } from "lucide-react";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
 import { Input } from "@/shared/ui/input";
@@ -450,15 +451,13 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
       </div>
       {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
-        <Button variant="outline" disabled={saving} onClick={() => {
-          void (async () => {
-            if (!dirty || await confirm({
-              title: tr("common-retry"),
-              description: tr("carry-discard"),
-              destructive: true,
-            })) setReload((value) => value + 1);
-          })();
-        }}>{tr("common-retry")}</Button>
+        <RefreshButton disabled={saving} onRefresh={async () => {
+          if (!dirty || await confirm({
+            title: tr("common-refresh"),
+            description: tr("carry-discard"),
+            destructive: true,
+          })) setReload((value) => value + 1);
+        }} />
       ) : (
         <div className="layout-fields grid gap-3">
           <section className="min-w-0 rounded-md border" aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>

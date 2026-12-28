@@ -89,7 +89,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
 
   const detailPanel = <section className="space-y-3 rounded-lg border p-4 max-sm:min-w-0 max-sm:p-3 lg:sticky lg:top-2 lg:max-h-[80vh] lg:overflow-auto" aria-busy={detailLoading}>
       {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
-      {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
+      {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail?.id === selected && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {translateAccountingDescription(detail.description)}</p></div>
           <div className="flex items-center gap-2">
@@ -131,7 +131,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
       {!listError && <span className={`ml-auto ${uiText.help}`}>{t("accounting-journals-total", { count: String(total) })}</span>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
-    {listError ? <ErrorAlert>{listError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={listLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
+    {listError ? <ErrorAlert>{listError}<RefreshButton className="ml-2" loading={listLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
       : listLoading && items.length === 0 ? <LoadingStatus className="p-6" label={t(account ? "accounting-loading-account" : "accounting-loading")} />
         : <>
           <div className={selected ? "grid items-start gap-4 max-md:grid-cols-1 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { Button } from "@/shared/ui/button";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -96,7 +97,7 @@ export function AuthenticatorPanel() {
       {message && <p role="status">{message}</p>}
       {status && <p>{status.enabled ? uiMessage("security-recovery-remaining", { count: status.recovery_codes_remaining }) : uiMessage("ui-message-2b0e80483609")}</p>}
       {status?.enabled && status.recovery_codes_remaining <= 3 && <p>{uiMessage("security-recovery-low", { count: status.recovery_codes_remaining })}</p>}
-      {!status && <Button disabled={busy} onClick={() => void run(async () => setStatus(await twoFactor.status()))}>{uiMessage("ui-message-5ac0a5de64d4")}</Button>}
+      {!status && <RefreshButton disabled={busy} onRefresh={() => run(async () => setStatus(await twoFactor.status()))} />}
       {setup ? <form className="max-w-lg space-y-3" onSubmit={e => { e.preventDefault(); void run(async () => {
         const result = await receiveCodes(() => twoFactor.confirm(code)); setSetup(null);
         setStatus({ enabled: true, recovery_codes_remaining: result.codes.length, setup_available: true, can_replace_codes_from_recovery_session: false });

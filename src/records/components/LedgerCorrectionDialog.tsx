@@ -10,6 +10,7 @@ import { hasRecordDraft } from "@/records/lib/rowKey";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -124,8 +125,8 @@ export function LedgerCorrectionDialog({ profile, table, id, onBusy, onClose, on
                 onClick={() => setPage({ offset: page.offset - 50 })}>{tr("common-back")}</Button>}
               {entries?.more && <Button type="button" size="sm" variant="outline" disabled={loading || saving}
                 onClick={() => setPage({ offset: page.offset + 50 })}>{tr("correction-next")}</Button>}
-              {error && <Button type="button" size="sm" variant="outline" disabled={loading || saving}
-                onClick={() => { setSelected([]); setPage({ offset: 0 }); }}>{tr("common-refresh")}</Button>}
+              {error && <RefreshButton loading={loading} disabled={loading || saving}
+                onRefresh={() => { setSelected([]); setPage({ offset: 0 }); }} />}
             </div>
           </> : <>
             <p>{tr("correction-consequence")}</p>

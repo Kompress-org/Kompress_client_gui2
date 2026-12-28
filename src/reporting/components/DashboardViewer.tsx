@@ -262,7 +262,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const currencies = [...new Set(asset.datasets.filter((dataset) => panelIds.includes(dataset.dataset_id)).flatMap((dataset) => dataset.definition.columns.map((column) => column.currency).filter(Boolean)))];
   const states = [...new Set(panelIds)].map((id) => results[id]);
   const completedAt = states.length && states.every((state) => state?.status === "ready") ? Math.max(...states.map((state) => state?.status === "ready" ? state.completedAt : 0)) : 0;
-  const refreshButton = <RefreshButton type="submit" form={filterFormId} label={t("reports-refresh")}
+  const refreshButton = <RefreshButton type="submit" form={filterFormId}
     loading={refreshing || busy || periodLoading || (runnable && states.some((state) => !state || state.status === "loading"))}
     disabled={!periodError && (Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft))}
     onRefresh={periodError ? onRefresh : apply} />;

@@ -7,6 +7,7 @@ import {
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -112,9 +113,7 @@ function DuplicateRecordDialog({ profile, initial, load, choose }: {
             <Button type="button" variant="outline" size="sm" onClick={() => update(initialDuplicateOptions)}>
               {tr("common-back")}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => update(failure.options)}>
-              {tr("common-retry")}
-            </Button>
+            <RefreshButton loading={!!pending} onRefresh={() => update(failure.options)} />
           </div>
         </FeedbackAlert>}
         {!failure && <div aria-live="polite">

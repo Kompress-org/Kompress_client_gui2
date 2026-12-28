@@ -17,7 +17,7 @@ export function ModuleNotice({ state, module, unavailable = false }: { state: Re
     <AlertDescription className="space-y-2 whitespace-pre-wrap">
       <p>{state.error || tr(state.loading ? "msg-loading" : "modules-not-enabled", { module: moduleLabel(module) })}</p>
       {!state.loading && <div className="flex flex-wrap items-center gap-3">
-        <RefreshButton label={tr("msg-refresh")} loading={state.loading} onRefresh={state.refresh} />
+        <RefreshButton loading={state.loading} onRefresh={state.refresh} />
         {state.canInspect && <Link to={state.scope.kind === "defaults" ? "/admin" : "/profile-settings"} state={{ tab: "modules" }}
           onClick={() => { if (state.scope.kind === "profile") setProfile(state.scope.profile_name); }} className="underline">{tr("modules-open-settings")}</Link>}
       </div>}

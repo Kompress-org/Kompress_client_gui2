@@ -1,6 +1,7 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useState } from "react";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Hint } from "@/shared/ui/hint";
@@ -129,7 +130,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
         >
            {uiMessage("ui-message-290b9577225c")} </Button>
       </div>}
-      <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{uiMessage("ui-message-8b2757aa1e14")}</Button>
+      <RefreshButton disabled={busy} onRefresh={refresh} />
     </CardContent>
   </Card>;
 }

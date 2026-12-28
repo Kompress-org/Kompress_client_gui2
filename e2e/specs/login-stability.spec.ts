@@ -25,6 +25,7 @@ describe("login layout", () => {
       target.loginStability = { original };
       const connection = { id: "layout", name: "Layout test", endpoint: "https://layout.example",
         server_id: null, last_connected_at: null, remembered_username: null, managed: false };
+      let keyList = 0;
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
         if (command === "connect_saved") {
           if (target.loginStability.connection === "offline") return { state: "unavailable", connection, message: "Connection refused" };
@@ -41,6 +42,7 @@ describe("login layout", () => {
         }
         if (command === "active_connection") return connection;
         if (command === "test_saved_connection") return;
+        if (command === "ssh_agent_keys") return { socket: "test", keys: [{ fingerprint: "key-" + ++keyList, public_key: "" }] };
         if (command === "security_settings") return { allow_persistent_sign_in: true };
         if (command === "login") throw "Test sign-in rejected";
         return original(command, args, options);
@@ -86,8 +88,9 @@ describe("login layout", () => {
       (window as LoginWindow).loginStability.connection = "offline";
       window.dispatchEvent(new Event("focus"));
     });
-    const refresh = $("button=Refresh");
+    const refresh = $('section[aria-labelledby="login-server-name"]').$("button=Refresh");
     await refresh.waitForEnabled();
+    await expect(refresh.$("svg.refresh-icon-spin")).toExist();
     await expect($(submit)).toBeDisabled();
     await browser.execute(() => { (window as LoginWindow).loginStability.connection = "pending"; });
     await refresh.click();
@@ -100,10 +103,22 @@ describe("login layout", () => {
     await expect($("#login-password")).toHaveValue("layout-password");
   });
 
+  it("refreshes SSH keys without submitting the login form", async () => {
+    await $('[role="tab"]=SSH key').click();
+    await expect($("#ssh-login-key")).toHaveAttribute("title", "key-1");
+    const refresh = $("#ssh-login").$("button=Refresh");
+    await expect(refresh.$("svg.refresh-icon-spin")).toExist();
+    await refresh.click();
+    await expect($("#ssh-login-key")).toHaveAttribute("title", "key-2");
+    await expect($(submit)).toBeEnabled();
+    await $('[role="tab"]=Password').click();
+  });
+
   it("refreshes the saved server list after a load error", async () => {
     await browser.execute(() => { (window as LoginWindow).loginStability.listError = true; });
     await $("button=Switch server").click();
-    const refresh = $("button=Refresh");
+    const refresh = $("section").$("button=Refresh");
+    await expect(refresh.$("svg.refresh-icon-spin")).toExist();
     await expect(refresh).toHaveAttribute("aria-busy", "false");
     await browser.execute(() => { (window as LoginWindow).loginStability.listError = false; });
     await refresh.click();

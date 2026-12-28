@@ -245,7 +245,7 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     {loadError && <>
       <ConnectionErrorSummary raw={loadError} />
       <div className="flex flex-wrap gap-2">
-        <RefreshButton label={uiMessage("common-refresh")} loading={loading} disabled={disabled} onRefresh={() => run(reload)} />
+        <RefreshButton loading={loading} disabled={disabled} onRefresh={() => run(reload)} />
         {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
       </div>
     </>}

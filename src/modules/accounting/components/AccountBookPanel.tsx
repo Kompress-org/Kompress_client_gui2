@@ -8,6 +8,7 @@ import { accountContains } from "@/modules/accounting/lib/accountingWorkspace";
 import type { JournalSummary, TrialBalanceRow } from "@/modules/accounting/lib/accounting";
 import { amountOf } from "@/shared/utils/money";
 import { uiText } from "@/shared/utils/uiText";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -63,7 +64,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
     </Table>}
     <h4 className="text-sm font-medium">{t("accounting-account-postings")}{lines && <span className={`${uiText.help} font-normal`}> · {lines.length}</span>}</h4>
     <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-      {error ? <div className="p-3"><ErrorAlert>{error}<Button variant="link" className="h-auto p-0" onClick={() => setAttempt((value) => value + 1)}>{t("common-retry")}</Button></ErrorAlert></div>
+      {error ? <div className="p-3"><ErrorAlert>{error}<RefreshButton onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert></div>
         : lines === null ? <LoadingStatus label={t("accounting-loading-account")} />
           : <Table>
             <TableHeader className="sticky top-0 z-10 bg-background"><TableRow><TableHead>{t("accounting-document")}</TableHead><TableHead className="text-right">{t("financial-debit")}</TableHead><TableHead className="text-right">{t("financial-credit")}</TableHead></TableRow></TableHeader>

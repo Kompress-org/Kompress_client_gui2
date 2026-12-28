@@ -1910,6 +1910,7 @@ settings-tab-connection = Kapcsolatok
 settings-security-devices = Eszközök
 settings-security-authenticator = Hitelesítő
 settings-security-ssh = SSH-kulcsok
+security-registered-keys = Regisztrált kulcsok
 settings-tab-language = Nyelv
 settings-tab-account = Fiók
 settings-save-changes = Módosítások mentése

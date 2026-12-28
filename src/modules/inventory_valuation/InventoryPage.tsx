@@ -22,6 +22,7 @@ import { confirmInventoryRefresh } from "./confirmRefresh";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { Hint } from "@/shared/ui/hint";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -261,7 +262,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   }
 
   return <div className="space-y-5" data-dirty={adoptionDirty || movementDirty ? "true" : undefined}>
-    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void refreshInventory()}>{tr("inventory-refresh")}</Button></PageHeaderRow>
+    <PageHeaderRow><RefreshButton disabled={busy} onRefresh={refreshInventory} /></PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <p role="status">{message}</p>}
     {!workspace && <p role="status">{tr("msg-loading")}</p>}

@@ -345,7 +345,6 @@ export default function LogicPage() {
           }}>{tr("logic-all-profile-scripts")}</Button>
           <RefreshButton
             className="shrink-0"
-            label={tr("gui-refresh-table")}
             loading={scriptsBusy || busy}
             onRefresh={() => loadTable(selectedTable, true)}
           />

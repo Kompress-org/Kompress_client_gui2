@@ -2,6 +2,7 @@ import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -362,11 +363,13 @@ export function SecurityPolicyPanel() {
               >
                  {uiMessage("ui-message-290b9577225c")} </Button>
             </div>}
-            <Button variant="outline" disabled={busy} onClick={() => {
+            <RefreshButton disabled={busy} onRefresh={async () => {
               setBusy(true);
               setError("");
-              void twoFactor.settings().then(value => receive(value, false)).catch(e => setError(translateError(e))).finally(() => setBusy(false));
-            }}>{uiMessage("ui-message-8b2757aa1e14")}</Button>
+              try { receive(await twoFactor.settings(), false); }
+              catch (e) { setError(translateError(e)); }
+              finally { setBusy(false); }
+            }} />
             <div className="flex flex-wrap gap-3 text-sm">
               <Link className="underline" to="/settings?tab=security&section=password">{uiMessage("ui-message-d728f05c68e8")}</Link>
               <Link className="underline" to="/settings?tab=security&section=ssh">{uiMessage("ui-message-13d888888d11")}</Link>
