@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
-import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables } from "@/documents/lib/invoiceHydration";
+import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
 import { closingPostings, type PostingChoice, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { TextTemplateTestData } from "@/documents/components/TextTemplateTestData";
 import { TextTemplateEditor } from "@/documents/components/TextTemplateEditor";
@@ -397,8 +397,9 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
+        rowDisplay: candidate.row_display_columns ?? [],
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
-          .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined })),
+          .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
       })));
     }).catch((cause: any) => {
       if (isCurrent()) setError(translateError(cause));
@@ -564,7 +565,8 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
                 </Button>
               )}
             </div>
-            {catalogueMatch && <ExistingTextTemplateTables key={catalogueMatch.target.templateVersionId}
+            {catalogueMatch && catalogueMatch.match.kind !== "existing" && <FeedbackAlert tone="info">{tableProblem(catalogueMatch.match)}</FeedbackAlert>}
+            {catalogueMatch?.match.kind === "existing" && <ExistingTextTemplateTables key={catalogueMatch.target.templateVersionId}
               match={catalogueMatch.match} busy={busy || templateCatalogueLoading} onSubmit={applyReviewedTemplateMapping} />}
             {selectedEnabled && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateVersionId, selectedEnabled.issueClosure, postingTables.length])}
               template={selectedEnabled} busy={busy} choices={closingPostings(postingTables, selectedEnabled.inputTableName)}
@@ -638,10 +640,7 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
             {documentFormat === "text" && textOutline.problem && <ErrorAlert>{textOutline.problem.message}</ErrorAlert>}
             {match && match.kind !== "existing" && (
               <FeedbackAlert tone="info">
-                {match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
-                  : match.kind === "mixed" ? tr("text-template-mixed", { path: match.path, table: match.table })
-                  : match.kind === "noParent" ? tr("text-template-no-parent", { list: match.scope.replaceAll("[]", "") })
-                  : tr("text-template-no-link", { list: match.scope.replaceAll("[]", ""), table: match.table, parent: match.parent })}
+                {tableProblem(match)}
                 {!editing && <>{" "}{tr("text-template-can-create")}</>}
               </FeedbackAlert>
             )}
@@ -864,6 +863,14 @@ export function DocumentTemplatesSection({ mode: pageMode, initialTemplate, onAt
       />
     </div>
   );
+}
+
+function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
+  return match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
+    : match.kind === "link" ? (match.use ? tr("text-template-link", { path: match.path, name: match.use }) : tr("text-template-link-unnamed", { path: match.path }))
+    : match.kind === "mixed" ? tr("text-template-mixed", { path: match.path, table: match.table })
+    : match.kind === "noParent" ? tr("text-template-no-parent", { list: match.scope.replaceAll("[]", "") })
+    : tr("text-template-no-link", { list: match.scope.replaceAll("[]", ""), table: match.table, parent: match.parent });
 }
 
 function ClosingRule({ template, choices, busy, save }: {

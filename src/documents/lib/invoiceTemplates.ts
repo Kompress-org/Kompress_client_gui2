@@ -22,8 +22,10 @@ export type InvoiceTemplateSummary = {
 export function publishedTextTables(template: InvoiceTemplateSummary | undefined, profile: string, tables: TextSourceTable[]) {
   if (template?.format !== "text") return null;
   const match = matchTextTemplateTables(template.fieldPaths, profile, tables);
-  if (match.kind !== "existing" || match.root !== template.inputTableName) return null;
-  return { match, target: { ...template, candidate: false } };
+  // A table that is already here cannot be created again. Say what does not fit.
+  const usable = match.kind === "existing" ? match.root === template.inputTableName
+    : tables.some((table) => table.name === template.inputTableName && table.profileName === profile);
+  return usable ? { match, target: { ...template, candidate: false } } : null;
 }
 
 export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {

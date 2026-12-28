@@ -55,6 +55,29 @@ test("an unknown name after a valid column is not a second table", () => {
   }
 });
 
+test("a field that is only a link names the column to use instead", () => {
+  const through = (name: string, link: string, source: string, linkTarget?: string) =>
+    ({ ...column(name, linkTarget), linkedValue: { link_column: link, source_column: source } });
+  const tables = [
+    { ...orders, columns: [...orders.columns, through("Firma", "Odberatel", "Firma", "Register")] },
+    { ...goods, columns: [...goods.columns, column("C.Zakazky", "Zakazka"),
+      through("Tovar", "C.Karty", "Tovar"), through("Odberatel", "C.Zakazky", "Odberatel", "Adresar")] },
+    { profileName: "shop", name: "Karta", columns: [column("Tovar")] },
+    { profileName: "shop", name: "Adresar", rowDisplay: ["Firma", "Nazov"], columns: [column("Firma", "Register"), column("Nazov")] },
+  ];
+  for (const [path, use] of [
+    ["Zakazka.Firma", "Zakazka.Odberatel.Nazov"],
+    ["Zakazka.Odberatel", "Zakazka.Odberatel.Nazov"],
+    ["Zakazka.Odberatel.Firma", ""],
+    ["Tovar.Odberatel", 'Tovar."C.Zakazky".Odberatel.Nazov'],
+    ['Tovar."C.Karty"', ""],
+  ]) {
+    const field = path.startsWith("Tovar") ? `items[].${path}` : path;
+    assert.deepEqual(matchTextTemplateTables([...fields, field], "shop", tables), { kind: "link", path, use });
+  }
+  assert.equal(matchTextTemplateTables([...fields, "items[].Tovar.Tovar"], "shop", tables).kind, "existing");
+});
+
 test("unrelated names and invalid linked fields keep the new tables path available", () => {
   assert.deepEqual(matchTextTemplateTables([fields[0]], "shop", [orders], ["items[]"]),
     { kind: "unknown", path: "items[]" });
@@ -67,7 +90,7 @@ test("unrelated names and invalid linked fields keep the new tables path availab
 
 test("a replacement file keeps its saved link and cannot redirect a list", () => {
   const lines = { ...goods, columns: [...goods.columns, column("A", "Zakazka"), column("B", "Zakazka")] };
-  const match = matchTextTemplateTables([...fields, 'items[].Tovar."C.Karty"', "added[].Tovar.PocetMJ"], "shop", [orders, lines]);
+  const match = matchTextTemplateTables([...fields, "added[].Tovar.PocetMJ"], "shop", [orders, lines]);
   assert.equal(match.kind, "existing");
   const list = { collection_path: "items[]", table_name: "Tovar", parent_link: "B" };
   const saved = { root_table: "Zakazka", lists: [list] };

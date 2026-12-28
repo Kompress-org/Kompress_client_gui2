@@ -30,6 +30,7 @@ test("a detached or second year invoice reuses the published version and the cur
   for (const profile of ["first", "second"]) {
     const published = publishedTextTables(template, profile, tables);
     assert.ok(published);
+    assert.equal(published.match.kind, "existing");
     assert.equal(published.target.templateVersionId, "42");
     assert.equal(published.target.candidate, false);
     assert.equal(textTemplateNotice(published.target), "text-template-attached");
@@ -38,6 +39,9 @@ test("a detached or second year invoice reuses the published version and the cur
     });
   }
   assert.equal(publishedTextTables({ ...template, inputTableName: "Other" }, "first", tables), null);
+  // The input table is here, but the list table is not. Creating Orders again would fail.
+  assert.deepEqual(publishedTextTables(template, "first", [tables[0]])?.match, { kind: "unknown", path: "lines[].Goods.Name" });
+  assert.equal(publishedTextTables(template, "third", tables), null);
   assert.equal(publishedTextTables({ ...template, format: "typst" }, "first", tables), null);
 });
 

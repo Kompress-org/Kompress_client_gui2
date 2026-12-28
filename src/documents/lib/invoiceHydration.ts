@@ -4,7 +4,8 @@ import type { TextTemplateAttachment } from "../api";
 export type TextSourceTable = {
   name: string;
   profileName?: string;
-  columns: Array<{ name: string; fieldType: string; linkTarget?: string }>;
+  rowDisplay?: string[];
+  columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string } }>;
 };
 
 export function textColumnPath(table: string, column: string): string {
@@ -50,7 +51,8 @@ export type ExistingTextTables = {
   lists: { scope: string; table: string; parent: string; links: string[] }[];
 };
 
-type TableMatch = ExistingTextTables
+export type TableMatch = ExistingTextTables
+  | { kind: "link"; path: string; use: string }
   | { kind: "unknown"; path: string }
   | { kind: "mixed"; path: string; table: string }
   | { kind: "noParent"; scope: string }
@@ -68,6 +70,8 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     }
     const previous = scopes.get(scope);
     if (previous && previous.name !== name) return { kind: "mixed", path, table: previous.name };
+    const use = columnBehindLink(tables, relative, table);
+    if (use !== null) return { kind: "link", path: relative, use };
     scopes.set(scope, table);
   }
   const root = scopes.get("");
@@ -122,6 +126,32 @@ export function textColumnCompletion(tables: TextSourceTable[], partial: string)
   }
 }
 
+function linkedTable(tables: TextSourceTable[], table: TextSourceTable, column: string) {
+  const link = table.columns.find((candidate) => candidate.name === column)?.linkTarget;
+  if (!link) return;
+  const targets = tables.filter((candidate) => canonicalTableName(candidate.name) === canonicalTableName(link));
+  return targets.find((candidate) => candidate.profileName === table.profileName) ?? targets[0];
+}
+
+// A link holds only the number of a record. Offer the column that names it,
+// or an empty text when no such column is known here.
+function columnBehindLink(tables: TextSourceTable[], relative: string, root: TextSourceTable): string | null {
+  const names = pathSegments(relative);
+  const parents = names.slice(1, -1);
+  const follow = (start: TextSourceTable | undefined, steps: string[]) =>
+    steps.reduce((table, step) => table && linkedTable(tables, table, step), start);
+  const table = follow(root, parents);
+  const column = table?.columns.find((candidate) => candidate.name === names.at(-1));
+  if (!column?.linkTarget) return null;
+  const via = column.linkedValue;
+  for (const steps of via ? [[via.link_column, via.source_column], [via.link_column]] : [[column.name]]) {
+    const target = follow(table, steps);
+    const label = target?.rowDisplay?.find((name) => target?.columns.some((item) => item.name === name && !item.linkTarget));
+    if (label) return [...parents, ...steps, label].reduce((path, name) => textColumnPath(path, name), names[0]);
+  }
+  return "";
+}
+
 export function textSourceRoute(tables: TextSourceTable[], relative: string, profile?: string) {
   const [name, ...columns] = pathSegments(relative);
   const root = tables.find((candidate) => candidate.name === name && (!profile || candidate.profileName === profile));
@@ -129,10 +159,7 @@ export function textSourceRoute(tables: TextSourceTable[], relative: string, pro
   let table: TextSourceTable = root;
   const steps: Array<{ column: string; target: TextSourceTable }> = [];
   for (const column of columns.slice(0, -1)) {
-    const link = table.columns.find((candidate) => candidate.name === column)?.linkTarget;
-    if (!link) return { kind: "invalid" as const };
-    const targets = tables.filter((candidate) => canonicalTableName(candidate.name) === canonicalTableName(link));
-    const target = targets.find((candidate) => candidate.profileName === table.profileName) ?? targets[0];
+    const target = linkedTable(tables, table, column);
     if (!target) return { kind: "invalid" as const };
     steps.push({ column, target });
     table = target;
