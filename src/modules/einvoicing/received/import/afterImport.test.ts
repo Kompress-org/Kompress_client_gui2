@@ -20,6 +20,10 @@ const account = { ibans: ["SK31"] };
 
 test("the tick stands there only for an invoice that waits and a person who may decide", () => {
   assert.ok(offersTick(receipt(), true) && !offersTick(receipt(), false));
+  // Nobody knows yet whether a rejection went out. It must not be approved beside it.
+  const unknown = { answer: { status: 5, reason_code: 7, reason: "Too much" }, created_at: "2026-12-26T10:00:00Z", delivery: 9, saved_decision: null, resolution: null, retry_after_seconds: null, from_postman: false } as const;
+  assert.ok(!offersTick(receipt({ answer_summary: { environment: 2, latest: unknown, answer_by: "" } }), true));
+  assert.ok(!offersTick(receipt(), true, answers(1, { can_decide: false, can_resolve: true, history: [unknown] })));
   for (const other of [receipt({ provider_approval: 0 }), receipt({ provider_approval: 2 }), receipt({ provider_approval: 3 }), receipt({ answer_summary: null })]) assert.ok(!offersTick(other, true));
 });
 

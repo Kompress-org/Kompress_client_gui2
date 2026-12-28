@@ -131,7 +131,7 @@ received-import-ask-import = Nincs jogosultsága a beérkezett dokumentumok impo
 received-import-ask-module = Kérje meg a rendszergazdát, hogy kapcsolja be őket.
 received-import-ask-setup = Kérje meg a rendszergazdát, hogy állítsa be, vagy adjon hozzáférést.
 received-import-support = Adatok a támogatásnak
-received-import-postman = Postás: { $name }
+received-import-postman = Postás · { $name }
 
 received-source-number = { $kind ->
     [credit] A jóváíró számla száma

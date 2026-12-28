@@ -131,7 +131,7 @@ received-import-ask-import = Nemáte oprávnenie importovať prijaté doklady. P
 received-import-ask-module = Požiadajte správcu, aby ich zapol.
 received-import-ask-setup = Požiadajte správcu, aby to nastavil alebo vám dal prístup.
 received-import-support = Údaje pre podporu
-received-import-postman = Poštár { $name }
+received-import-postman = Poštár · { $name }
 
 received-source-number = { $kind ->
     [credit] Číslo dobropisu

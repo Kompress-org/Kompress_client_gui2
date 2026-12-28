@@ -46,7 +46,9 @@ test("a decision whose message failed can be told later", () => {
   assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.RateLimited)), true), [Reject, Approve]);
   assert.deepEqual(offers(document(3), true, view(3, { history: [entry(Status.Received), entry(Status.Rejected, Delivery.Failed)] })), [Reject, Approve]);
   assert.deepEqual(offers(document(2, entry(Status.Accepted, Delivery.Failed)), true), [Approve, Reject]);
-  // It was told, nobody wanted to tell it, or Peppol does not reach the supplier at all.
+  // It was told, nobody wanted to tell it, or Peppol does not reach the supplier.
+  assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.NotSupported)), true), [Approve]);
+  assert.deepEqual(offers(document(2, entry(Status.Accepted, Delivery.NotSupported)), true), [Reject]);
   assert.deepEqual(offers(document(3, entry(Status.Rejected)), true), [Approve]);
   assert.deepEqual(offers(document(3), true, view(3)), [Approve]);
   assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.NotPeppol)), true), [Approve]);

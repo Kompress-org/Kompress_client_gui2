@@ -26,6 +26,7 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   const words = wordsOf(item);
   const Dialog = act && dialogs[act];
   const approval = approvalOf(item, answers.view);
+  const asksResponse = !!facts.details?.asksResponse;
   const labels: Record<Act, string> = {
     // Once it is decided so, only the message is left.
     [Act.Approve]: tr(approval === ProviderApproval.Approved ? "answer-tell" : approval === ProviderApproval.Rejected ? "answer-change-approved" : "received-approve", words),
@@ -38,14 +39,14 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
   }
   return <section className="grid min-w-0 gap-3">
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {offers(item, mayAnswer, answers.view, facts.details?.asksResponse).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
-        variant={offer === Act.Approve && (approval === ProviderApproval.Pending || approval === ProviderApproval.Approved) ? "default" : "outline"}
+      {offers(item, mayAnswer, answers.view, asksResponse).map(offer => <Button key={offer} type="button" size="sm" className="h-auto min-h-8 whitespace-normal"
+        variant={offer === Act.Approve && (approval === ProviderApproval.Pending || approval === ProviderApproval.Approved && asksResponse) ? "default" : "outline"}
         onClick={() => { setSaid(undefined); setAct(offer); }}>{labels[offer]}</Button>)}
       <SaveFiles profile={profile} item={item} />
     </div>
     {answers.view && isGone(answers.view) && <p className="text-sm">{tr("answer-gone")}</p>}
     {said && <FeedbackAlert tone={said.tone}>{said.text}</FeedbackAlert>}
-    <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={!!facts.details?.asksResponse} record={find} />
+    <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={asksResponse} record={find} />
     {Dialog && <Dialog key={act} {...{ profile, item, answers, facts }} done={text => { setSaid({ text, tone: "success" }); setAct(undefined); }} onClose={() => setAct(undefined)} />}
   </section>;
 }

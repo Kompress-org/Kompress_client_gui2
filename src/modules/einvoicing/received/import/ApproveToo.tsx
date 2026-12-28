@@ -28,7 +28,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
   // A tick speaks only about the doubt it was set for.
   const chosen = tick?.doubt === doubt ? tick.ticked : undefined;
   const ticked = facts.settled && isTicked(doubt, chosen);
-  const offered = offersTick(item, mayAnswer);
+  const offered = offersTick(item, mayAnswer, answers.view);
   const [ended, setEnded] = useState<Ended>();
   const confirmed = useRef<{ warnings: RecordWarning[]; doubt: Doubt; chosen?: boolean }>(undefined);
   // The write takes long and the page may learn something new meanwhile.

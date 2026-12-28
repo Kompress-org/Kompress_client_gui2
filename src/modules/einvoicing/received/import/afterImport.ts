@@ -4,6 +4,7 @@ import type { ReceivedDocument } from "../../api";
 import type { AccountChange } from "../../answers/accounts";
 import type { Exchange } from "../../answers/exchange";
 import { notices, Status, submission, View, type Answers } from "../../answers/model";
+import { Act, offers } from "../../answers/offers";
 import { End } from "../../answers/outcome";
 import { ProviderApproval } from "../../postman/model";
 import { waitsForApproval } from "../state";
@@ -17,8 +18,8 @@ export function doubtOf(warnings: RecordWarning[], account: AccountChange | null
   return warnings.length ? Doubt.Some : Doubt.None;
 }
 
-/** The tick stands above Allow only while the invoice waits for a decision the person may take. */
-export const offersTick = (item: ReceivedDocument, mayAnswer: boolean) => mayAnswer && !!item.answer_summary && waitsForApproval(item);
+/** The tick stands above Allow only while the invoice waits for a decision the person may take now. */
+export const offersTick = (item: ReceivedDocument, mayAnswer: boolean, view?: Answers) => waitsForApproval(item) && offers(item, mayAnswer, view).includes(Act.Approve);
 
 /** `ticked` is what the person did with the tick, undefined when it was left as it stood. */
 export const isTicked = (doubt: Doubt, ticked: boolean | undefined) => ticked ?? doubt === Doubt.None;
