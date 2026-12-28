@@ -324,6 +324,7 @@ test("stored and structured calculated failures use the same translated sentence
       [reason, "", ""], [reason, name, ""], [reason, "", "\n" + hidden], [reason, name, "\n" + hidden],
       [option, "", ""], [option, name, ""], [option, "", "\n" + hidden],
       ["", invoice, "\nNot filled in on Zakazka: " + dates],
+      ["", invoice, "\nNot filled in on Zakazka: C.Faktury"],
       ["", "Doplňte poznámku.", "\nNot filled in: Comment."],
     ]) {
       const saved = detail1 + text + detail2;
@@ -342,6 +343,9 @@ test("stored and structured calculated failures use the same translated sentence
     if (language === "sk") {
       assert.equal(translateSystemMessage(invoice + "\nNot filled in on Zakazka: " + dates),
         invoice + "\nNevyplnené v tabuľke Zakazka: " + dates);
+      const number = "V tabuľke Zakazka vyplňte dátum dodania (Datum_dodania) a číslo faktúry (C.Faktury). Samotné medzery nestačia.";
+      assert.equal(translateSystemMessage(number + "\nNot filled in on Zakazka: C.Faktury"),
+        number + "\nNevyplnené v tabuľke Zakazka: C.Faktury");
       assert.equal(translateSystemMessage("Doplňte poznámku.\nNot filled in: Comment."), "Doplňte poznámku.\nNevyplnené: Comment.");
       assert.equal(translateSystemMessage(reason), "Meno v tabuľke Customers je príliš dlhé, povolených je najviac 10 znakov.");
       assert.equal(translateSystemMessage(option), "Meno v tabuľke Customers nepatrí medzi povolené možnosti.");
