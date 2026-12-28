@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
@@ -65,7 +66,6 @@ function InvoiceTablesCard({ profile, channels, preset, installation }: Omit<Pro
       <p className="text-muted-foreground">{tr("postman-tables-profile", { profile })}</p>
     </div>
     {progress || (!state && !error) ? <LoadingStatus label={progress || tr("postman-preparing")} /> : <>
-      {state?.kind === "ready" && <p role="status" className="text-muted-foreground">{tr("postman-tables-ready")}</p>}
       {state?.kind === "conflict" && <FeedbackAlert tone="warning">
         <p>{tr("postman-tables-conflict")}</p>
         <ul className="list-disc pl-5">{state.items.map((item, index) => <li key={index}><bdi>{item}</bdi></li>)}</ul>
@@ -77,6 +77,8 @@ function InvoiceTablesCard({ profile, channels, preset, installation }: Omit<Pro
       </ErrorAlert>}
       {admin && !error && state?.kind === "missing" && <Button size="sm" className="self-start"
         aria-describedby={heading} disabled={installation.busy} onClick={apply}>{tr("postman-tables-apply")}</Button>}
+      {state?.kind === "ready" && <Button size="sm" variant="secondary" className="self-start"
+        aria-describedby={heading} disabled><Check />{tr("postman-tables-ready")}</Button>}
     </>}
   </Card>;
 }
