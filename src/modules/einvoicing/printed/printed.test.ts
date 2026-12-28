@@ -202,7 +202,11 @@ test("invoices that are only set up open the list without an account", () => {
   assert.equal(invoiceSetup([former]), former);
   assert.equal(invoiceSetup([]), undefined);
   assert.equal(initialTab([setup]), "send");
-  assert.equal(initialTab([]), "postman");
+});
+
+test("an empty profile opens Invoice tables even when the last visit was to Digital Postman", () => {
+  assert.equal(initialTab([]), "tables");
+  assert.equal(initialTab([], "postman"), "tables");
 });
 
 test("every text exists in four languages without semicolons and dashes, and every text is used", () => {
