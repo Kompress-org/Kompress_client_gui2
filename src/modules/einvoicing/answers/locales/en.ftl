@@ -22,6 +22,8 @@ answer-gone = { $kind ->
    *[invoice] iPoštár no longer has this invoice or this key is not allowed to see it. The decision stays saved with you.
     }
 answer-kept-here = Kept only in Kompress
+answer-approved-here = Approved in Kompress
+answer-rejected-here = Rejected in Kompress
 
 answer-approve-title = { $kind ->
     [credit] Approve credit note { $number }

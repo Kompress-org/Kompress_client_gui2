@@ -22,6 +22,8 @@ answer-gone = { $kind ->
    *[invoice] iPoštár túto faktúru už nemá alebo ju tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
     }
 answer-kept-here = Uložené iba v programe Kompress
+answer-approved-here = Schválené v Kompresse
+answer-rejected-here = Odmietnuté v Kompresse
 
 answer-approve-title = { $kind ->
     [credit] Schváliť dobropis { $number }

@@ -126,6 +126,47 @@ test("what iPoštár does not have any more is decided with us and says so", () 
   assert.match(section([entry(Status.Disputed, Delivery.Sent), kept]), /Question/);
 });
 
+test("a decision of iPoštár that ours outweighs is no message that failed", () => {
+  const listed = entry(Status.Rejected, Delivery.NotSent, { from_postman: true, saved_decision: { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Boris", note: "Too much" } });
+  const kept = entry(Status.Accepted, Delivery.NotFound, { created_at: "2026-12-02T10:00:00Z", saved_decision: { approval: 2, decided_at: "2026-12-02T10:00:00Z", decided_by: "Anna", note: "" } });
+  const section = (history: Entry[], latest = history.at(-1)!, asksResponse = false) => renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse, mayAnswer: true, record() {},
+    answers: idle(answers({ decision: kept.saved_decision!, history, summary: { environment: 2, latest, answer_by: "2026-12-29" } })) }));
+  // Neither of the two is a message, wherever it stands.
+  for (const history of [[listed], [listed, kept], [kept, listed]]) assert.equal(section(history), "");
+  assert.ok(section([listed, kept], kept, true).replace(/<[^>]*>/g, "").includes(tr("answer-asked-by", { side: "supplier", date: formatTemporal("2026-12-29") })));
+  const asked = section([entry(Status.Disputed, Delivery.Sent), listed]);
+  assert.match(asked.slice(0, asked.indexOf("</summary>")), /Question/);
+  // The history tells only who decided what.
+  const history = renderToStaticMarkup(createElement(History, { view: answers({ decision: kept.saved_decision!, history: [listed] }) }));
+  for (const text of [tr("postman-review-rejected"), "Boris", "Too much"]) assert.ok(history.includes(text), text);
+  for (const text of [tr("postman-answer-not-sent"), tr("postman-answer-listed"), "<strong>"]) assert.ok(!history.includes(text), text);
+  // A message that was not sent stays one.
+  assert.ok(renderToStaticMarkup(createElement(History, { view: answers({ history: [{ ...listed, saved_decision: null }] }) })).includes(tr("postman-answer-not-sent")));
+});
+
+test("a decision only Kompress knows is never called one of iPoštár", () => {
+  const ours = { approval: 3, decided_at: "2026-12-01T10:00:00Z", decided_by: "Anna", note: "" } as const;
+  const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: ours });
+  const theirs = { ...ours, approval: 2, decided_at: "2026-12-03T10:00:00Z", decided_by: "Boris" } as const;
+  const line = (view: Answers) => approvalLine(receipt({ provider_approval: view.decision.approval }), view).split(" · ")[0];
+  const history = (view: Answers) => renderToStaticMarkup(createElement(History, { view }));
+  assert.equal(line(answers({ decision: ours, history: [kept] })), "Rejected in Kompress");
+  assert.equal(line(answers({ decision: { ...ours, approval: 2 }, history: [{ ...kept, saved_decision: { ...ours, approval: 2 } }] })), "Approved in Kompress");
+  const alone = history(answers({ decision: ours, history: [kept] }));
+  assert.ok(alone.includes("Rejected in Kompress") && !alone.includes("Rejected at iPoštár"));
+  // Both stand beside each other when iPoštár decided later, or when ours outweighs it.
+  const later = answers({ decision: theirs, history: [kept] });
+  assert.equal(line(later), "Approved at iPoštár");
+  assert.ok(history(later).includes("Approved at iPoštár") && history(later).includes("Rejected in Kompress"));
+  const outweighed = history(answers({ decision: ours, history: [entry(Status.Accepted, Delivery.NotSent, { from_postman: true, saved_decision: theirs }), kept] }));
+  assert.ok(outweighed.includes("Rejected in Kompress") && outweighed.includes("Approved at iPoštár"));
+  // At an account without approvals the message goes out, but the decision still stays here. It has the time of its entry.
+  assert.equal(line(answers({ decision: ours, history: [entry(Status.Rejected, Delivery.Sent, { saved_decision: ours })] })), "Rejected in Kompress");
+  // iPoštár saved this one together with the message and told its own time.
+  const together = { ...ours, decided_at: "2026-12-01T10:00:02Z" };
+  assert.equal(line(answers({ decision: together, history: [entry(Status.Rejected, Delivery.Sent, { saved_decision: together })] })), "Rejected at iPoštár");
+});
+
 test("an account without approvals is never told that a decision can be saved", () => {
   const said = answers({ allowed: [], can_decide: false, decision: { approval: 0, decided_at: "", decided_by: "", note: "" }, history: [entry(Status.Rejected, Delivery.Sent)] });
   const inbox = receipt({ provider_approval: 0 });
@@ -326,6 +367,14 @@ test("the page says in every language that iPoštár lost the invoice or that th
     for (const kind of ["invoice", "credit"]) assert.ok(both.test(say("answer-gone", kind)) && say("answer-gone", kind).endsWith(kept), locale);
     // The message that did not go out gives the same reason.
     assert.match(readFileSync(new URL(`../postman/locales/${locale}.ftl`, import.meta.url), "utf8").match(/^postman-answer-missing = (.*)$/m)![1], both);
+  }
+});
+
+test("every language says where a decision was saved", () => {
+  for (const [locale, approved, rejected] of [["sk", "Schválené v Kompresse", "Odmietnuté v Kompresse"], ["cs", "Schváleno v Kompressu", "Odmítnuto v Kompressu"],
+    ["en", "Approved in Kompress", "Rejected in Kompress"], ["hu", "Jóváhagyva a Kompress programban", "Elutasítva a Kompress programban"]] as const) {
+    const say = reader(locale);
+    assert.deepEqual([say("answer-approved-here", "invoice"), say("answer-rejected-here", "invoice")], [approved, rejected], locale);
   }
 });
 

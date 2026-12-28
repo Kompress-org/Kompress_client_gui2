@@ -107,6 +107,20 @@ export function openEntry(view: Answers) {
 export const isGone = (view: Answers) => view.state === View.NotFound && view.can_decide;
 /** Such a decision stands in the history, although it is no message to the supplier. */
 export const isKeptHere = (entry: Entry) => entry.delivery === Delivery.NotFound && !!entry.saved_decision;
+/** A decision made at iPoštár that ours outweighs. It is no message that failed. */
+export const isPostmanDecision = (entry: Entry) => entry.from_postman && entry.delivery === Delivery.NotSent && !!entry.saved_decision;
+export const isMessage = (entry: Entry) => !isKeptHere(entry) && !isPostmanDecision(entry);
+/**
+ * Only we know the decision of this entry. At an account without approvals its message can go out all the same. The server gives such a
+ * decision the time of the entry, one saved at iPoštár has the time iPoštár told.
+ */
+export const isDecidedHere = (entry: Entry) => isKeptHere(entry) || !entry.from_postman && entry.saved_decision?.decided_at === entry.created_at;
+
+export function decisionText(approval: ProviderApproval, here: boolean) {
+  if (here && approval === ProviderApproval.Approved) return tr("answer-approved-here");
+  if (here && approval === ProviderApproval.Rejected) return tr("answer-rejected-here");
+  return tr(approvalLabels[approval]);
+}
 
 /** The postman could not be asked first, so nothing the person confirmed was sent or saved. */
 export function stoppedBefore(view: Answers) {

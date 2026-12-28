@@ -6,11 +6,12 @@ import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import type { ReceivedDocument } from "../api";
-import { approvalLabels, ProviderApproval } from "../postman/model";
+import { ProviderApproval } from "../postman/model";
 import { ProblemNotice } from "../postman/ProblemNotice";
 import { Work } from "./exchange";
 import {
-  answerText, Delivery, Finding, HistoryRead, isGone, isKeptHere, matchesDecision, notices, openEntry, reasons, rejected, resultText, sideOf, summaryText, View,
+  answerText, decisionText, Delivery, Finding, HistoryRead, isDecidedHere, isGone, isMessage, isPostmanDecision, matchesDecision, notices, openEntry, reasons, rejected,
+  resultText, sideOf, summaryText, View,
   type Answers, type Decision,
 } from "./model";
 import { approvalOf } from "./offers";
@@ -22,11 +23,12 @@ function DatedText({ text, date, value }: { text: string; date: string; value: s
   return <>{text.slice(0, offset)}<time className="whitespace-nowrap" dateTime={value}>{date}</time>{text.slice(offset + date.length)}</>;
 }
 
-export function Approval({ decision, omitNote }: { decision: Decision; omitNote?: boolean }) {
+/** `here` marks a decision that iPoštár does not know. */
+export function Approval({ decision, here = false, omitNote }: { decision: Decision; here?: boolean; omitNote?: boolean }) {
   if (decision.approval === ProviderApproval.Unspecified) return null;
   const date = decision.decided_at && formatLocalDateTime(decision.decided_at, "minute");
   return <div className="grid gap-1">
-    <p>{tr(approvalLabels[decision.approval])}</p>
+    <p>{decisionText(decision.approval, here)}</p>
     {decision.decided_by && <p><bdi>{tr("postman-decided-by", { name: decision.decided_by })}</bdi></p>}
     {date && <p><DatedText text={tr("postman-decided-at", { date })} date={date} value={decision.decided_at} /></p>}
     {!omitNote && decision.note && <p className="whitespace-pre-wrap"><bdi>{decision.note}</bdi></p>}
@@ -37,6 +39,11 @@ function sameDecision(a: Decision, b: Decision) {
   return a.approval === b.approval && a.decided_by === b.decided_by && a.decided_at === b.decided_at && a.note === b.note;
 }
 
+/** Whether iPoštár does not know the present decision. */
+function decidedHere({ decision, history }: Answers) {
+  return history.some(entry => entry.saved_decision && isDecidedHere(entry) && sameDecision(entry.saved_decision, decision));
+}
+
 export function History({ view }: { view: Answers }) {
   const decided = view.state === View.DecisionNotSaved || view.state === View.DecisionUncertain;
   const notice = view.problem && !decided ? "postman-saved-answers"
@@ -45,14 +52,14 @@ export function History({ view }: { view: Answers }) {
   return <div className="grid min-w-0 gap-2">
     {decided && <p role="status">{tr(notice)}</p>}
     {view.problem && <ProblemNotice problem={view.problem} />}
-    <Approval decision={view.decision} omitNote={view.history.some(entry =>
+    <Approval decision={view.decision} here={decidedHere(view)} omitNote={view.history.some(entry =>
       matchesDecision(view.decision.approval, entry.answer.status) && entry.answer.reason === view.decision.note)} />
     {view.history_read === HistoryRead.Incomplete && <p className="text-muted-foreground">{tr("postman-history-incomplete")}</p>}
     {view.history_read === HistoryRead.Forbidden && <p>{tr("postman-history-forbidden")}</p>}
     {view.history_read === HistoryRead.NotOffered && <p>{tr("postman-history-not-offered")}</p>}
     {!decided && notice && <p role="status">{tr(notice)}</p>}
     {view.history.length > 0 && <ol className="divide-y border-y">
-      {view.history.map((entry, index) => <li className="grid gap-1 py-2" key={index}>
+      {view.history.map((entry, index) => isPostmanDecision(entry) ? <li className="py-2" key={index}><Approval decision={entry.saved_decision!} /></li> : <li className="grid gap-1 py-2" key={index}>
         <div className="flex flex-wrap justify-between gap-x-3">
           <strong>{answerText(entry.answer)}</strong>
           <time className="whitespace-nowrap text-muted-foreground" dateTime={entry.created_at}>{formatLocalDateTime(entry.created_at, "minute")}</time>
@@ -61,7 +68,7 @@ export function History({ view }: { view: Answers }) {
         {entry.from_postman && <p className="text-muted-foreground">{tr("postman-answer-listed")}</p>}
         {entry.answer.reason_code && <p>{tr(reasons[entry.answer.reason_code])}</p>}
         {entry.answer.reason && <p className="whitespace-pre-wrap"><bdi>{entry.answer.reason}</bdi></p>}
-        {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} omitNote={entry.saved_decision.note === entry.answer.reason} />}
+        {entry.saved_decision && !sameDecision(entry.saved_decision, view.decision) && <Approval decision={entry.saved_decision} here={isDecidedHere(entry)} omitNote={entry.saved_decision.note === entry.answer.reason} />}
         {entry.resolution && <p><bdi><DatedText value={entry.resolution.recorded_at}
           date={formatLocalDateTime(entry.resolution.recorded_at, "minute")}
           text={tr(entry.resolution.finding === Finding.Sent ? "postman-found-sent" : "postman-found-not-sent", {
@@ -103,7 +110,8 @@ export function decisionNote(item: ReceivedDocument, view?: Answers) {
 /** The state of approval in one line. */
 export function approvalLine(item: ReceivedDocument, view?: Answers) {
   const approval = approvalOf(item, view);
-  return approval === ProviderApproval.Unspecified ? "" : [tr(approvalLabels[approval]), decidedBy(item, view)].filter(Boolean).join(" · ");
+  const here = !!view && view.decision.approval === approval && decidedHere(view);
+  return approval === ProviderApproval.Unspecified ? "" : [decisionText(approval, here), decidedBy(item, view)].filter(Boolean).join(" · ");
 }
 
 /**
@@ -118,8 +126,8 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
   const { view, work, error, read } = answers;
   const summary = view?.summary ?? item.answer_summary;
   if (!summary) return null;
-  // A decision kept only with us is no message.
-  const latest = summary.latest && !isKeptHere(summary.latest) ? summary.latest : view?.history.findLast(entry => !isKeptHere(entry)) ?? null;
+  // A decision alone is no message, wherever it was made.
+  const latest = summary.latest && isMessage(summary.latest) ? summary.latest : view?.history.findLast(isMessage) ?? null;
   const answerBy = !latest && asksResponse ? summary.answer_by : "";
   if (!latest && !answerBy) return null;
   const unknown = latest?.delivery === Delivery.Unknown && !latest.from_postman;

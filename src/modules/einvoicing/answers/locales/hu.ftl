@@ -22,6 +22,8 @@ answer-gone = { $kind ->
    *[invoice] Az iPoštárnál már nincs meg ez a számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
     }
 answer-kept-here = Csak a Kompress programban mentve
+answer-approved-here = Jóváhagyva a Kompress programban
+answer-rejected-here = Elutasítva a Kompress programban
 
 answer-approve-title = { $kind ->
     [credit] { $number } jóváíró számla jóváhagyása
