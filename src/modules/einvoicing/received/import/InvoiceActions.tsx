@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/button";
 import type { ReceivedDocument } from "../../api";
 import { AnswersSection } from "../../answers/AnswerHistory";
 import { ApproveInvoice } from "../../answers/ApproveInvoice";
-import { sideOf, type Finding } from "../../answers/model";
+import { isGone, sideOf, type Finding } from "../../answers/model";
 import { Act, approvalOf, offers } from "../../answers/offers";
 import { isFinished, outcomeText } from "../../answers/outcome";
 import { RejectInvoice } from "../../answers/RejectInvoice";
@@ -43,6 +43,7 @@ export function InvoiceActions({ profile, item, mayAnswer, answers, facts, act, 
         onClick={() => { setSaid(undefined); setAct(offer); }}>{labels[offer]}</Button>)}
       <SaveFiles profile={profile} item={item} />
     </div>
+    {answers.view && isGone(answers.view) && <p className="text-sm">{tr("answer-gone")}</p>}
     {said && <FeedbackAlert tone={said.tone}>{said.text}</FeedbackAlert>}
     <AnswersSection item={item} answers={answers} mayAnswer={mayAnswer} asksResponse={!!facts.details?.asksResponse} record={find} />
     {Dialog && <Dialog key={act} {...{ profile, item, answers, facts }} done={text => { setSaid({ text, tone: "success" }); setAct(undefined); }} onClose={() => setAct(undefined)} />}

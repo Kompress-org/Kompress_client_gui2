@@ -101,6 +101,12 @@ test("an approval whose reply was lost is looked up and not sent twice", async (
   assert.deepEqual([lost.problems[1], sent(lost.asked).length], ["", 1]);
 });
 
+test("an invoice iPoštár does not have any more is approved with us after the import", async () => {
+  const gone = (approval: 1 | 2) => answers(approval, { state: View.NotFound, can_decide: true });
+  assert.deepEqual((await approve([gone(1)], [gone(2)])).problems, [""]);
+  assert.deepEqual((await approve([answers(1, { state: View.NotFound, can_decide: false })], [])).problems, [tr("postman-answer-missing")]);
+});
+
 test("an invoice decided meanwhile is not decided again", async () => {
   assert.deepEqual((await approve([answers(2)], [])).problems, [""]);
   const rejected = await approve([answers(3)], []);

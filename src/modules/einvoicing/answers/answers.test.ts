@@ -9,9 +9,9 @@ import type { Answers, Entry, Submission } from "./model";
 import { receipt } from "../received/testDocument.ts";
 
 const model = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { codeOf, combined, Delivery, DoubtfulIban, HistoryRead, Reason, reasons, requestText, sentences, Status, subjects, summaryText, View } = model;
+const { codeOf, Delivery, DoubtfulIban, HistoryRead, Reason, reasons, requestText, sentences, Status, subjects, summaryText, View } = model;
 const { AnswersSection, FindingPanel, History, approvalLine, decisionNote } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
-const { approvalNote, prepareApproval, prepareRejection, Silence } =
+const { approvalNote, prepareApproval, prepareRejection, Silence, silenceText } =
   loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../i18n");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
@@ -25,6 +25,7 @@ const answers = (changes: Partial<Answers> = {}): Answers => ({
   allowed: Object.values(Status), can_decide: true, revision: "a", state: View.Current, history_read: HistoryRead.Complete, can_resolve: false, problem: null,
   decision: { approval: 1, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
+const idle = (view?: Answers) => ({ view, work: "" as const, error: "", current: () => ({ work: "" as const, error: "" }), read: async () => {}, send: async () => undefined, record: async () => undefined });
 const account = { ibans: ["SK3112000000198742637541"], before: { ibans: ["SK0212000000009876545671"], number: "INV-1", date: "2026-11-01" } };
 
 /** The checking rules T111 of Peppol, and that Other says what it means. */
@@ -108,6 +109,32 @@ test("without an approval at the account accepting is a message too, and a chang
   assert.equal(prepareApproval(inbox, undefined, { account, details: null }, { verified: false }).missing, tr("answer-missing-verified"));
 });
 
+test("what iPoštár does not have any more is decided with us and says so", () => {
+  const gone = answers({ state: View.NotFound, allowed: [], decision: { approval: 0, decided_at: "", decided_by: "", note: "" } });
+  const approve = prepareApproval(receipt(), gone, { account, details: { vatId: "", contact: [], asksResponse: true } }, { tell: true, verified: true });
+  assert.deepEqual([approve.silence, approve.canTell, approve.request.notifySupplier, approve.request.approvalNote], [Silence.Gone, false, false, "New account verified: SK3112000000198742637541"]);
+  const reject = prepareRejection(receipt(), gone, null, { tell: true, subject: Reason.Price, text: "" });
+  assert.deepEqual([reject.silence, reject.request], [Silence.Gone, { answer: { status: Status.Rejected, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "Incorrect price." }]);
+  assert.equal(silenceText(Silence.Gone, true, { side: "supplier", kind: "invoice" }), tr("answer-gone"));
+  const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: { approval: 3, decided_at: "", decided_by: "Anna", note: "" } });
+  const history = renderToStaticMarkup(createElement(History, { view: { ...gone, history: [kept] } }));
+  assert.ok(history.includes(tr("answer-kept-here")) && !history.includes(tr("postman-answer-missing")));
+  // It is no message, so it alone takes no line on the page.
+  const section = (history: Entry[]) => renderToStaticMarkup(createElement(AnswersSection, { item: receipt(), asksResponse: false, mayAnswer: true, record() {}, answers: idle({ ...gone, history, summary: { environment: 2, latest: history.at(-1)!, answer_by: "" } }) }));
+  assert.equal(section([kept]), "");
+  assert.match(section([entry(Status.Disputed, Delivery.Sent), kept]), /Question/);
+});
+
+test("an account without approvals is never told that a decision can be saved", () => {
+  const said = answers({ allowed: [], can_decide: false, decision: { approval: 0, decided_at: "", decided_by: "", note: "" }, history: [entry(Status.Rejected, Delivery.Sent)] });
+  const inbox = receipt({ provider_approval: 0 });
+  const args = { side: "supplier", kind: "invoice" } as const;
+  for (const { silence, decides } of [prepareRejection(inbox, said, null, { tell: true, text: "" }), prepareApproval(inbox, said, { account: null, details: null }, { verified: false })]) {
+    assert.deepEqual([silence, silenceText(silence, decides, args)], [Silence.AlreadyAnswered, tr("answer-nothing-left", args)]);
+  }
+  assert.equal(silenceText(Silence.AlreadyAnswered, true, args), tr("answer-only-decision", args));
+});
+
 test("a supplier who heard that we accept is not told of a rejection any more", () => {
   const told = (status: Entry["answer"]["status"], view?: Answers) => prepareRejection(receipt({ provider_approval: 2,
     answer_summary: { environment: 2, latest: entry(status, Delivery.Sent), answer_by: "" } }), view, null, { tell: true, text: "" });
@@ -149,7 +176,6 @@ test("approving tells nobody by itself and a changed account needs its tick", ()
 test("writes never replay", () => {
   assert.ok(isReadCommand("einvoicing_get_answers"));
   assert.ok(!isReadCommand("einvoicing_send_answer") && !isReadCommand("einvoicing_resolve_answer"));
-  assert.ok(combined(3, Status.Accepted) && !combined(0, Status.Rejected) && !combined(1, Status.Disputed));
 });
 
 test("a waiting answer can be closed by hand and a refused decision says so", () => {
@@ -205,7 +231,7 @@ test("the history says who decided, what was sent and why some of it may be miss
 
 test("the answers take a line only when there is one or the sender requires it", () => {
   const section = (item: ReturnType<typeof receipt>, asksResponse = false) => renderToStaticMarkup(createElement(AnswersSection, {
-    item, asksResponse, mayAnswer: true, record() {}, answers: { work: "", error: "", current: () => ({ work: "", error: "" }), read: async () => {}, send: async () => undefined, record: async () => undefined },
+    item, asksResponse, mayAnswer: true, record() {}, answers: idle(),
   }));
   assert.equal(section(receipt()), "");
   assert.equal(section(receipt({ answer_summary: null }), true), "");
@@ -252,7 +278,7 @@ test("the two dialogs hold only what the decision needs", t => {
   let copy: string | undefined;
   t.mock.method(frame, "AnswerFrame", (props: Parameters<typeof frame.AnswerFrame>[0]) => { copy = props.copy; return createElement("div", {}, props.children); });
   const props = { profile: "global", item: receipt(), facts: { details: null, account: null, settled: true, error: "", retry() {} }, done() {}, onClose() {},
-    answers: { view: answers(), work: "" as const, error: "", current: () => ({ work: "" as const, error: "" }), read: async () => {}, send: async () => undefined, record: async () => undefined } };
+    answers: idle(answers()) };
   const approve = renderToStaticMarkup(createElement(ApproveInvoice, props));
   assert.ok(approve.includes(tr("answer-approve-tell", { side: "supplier", pays: "yes" })) && copy === undefined);
   assert.doesNotMatch(approve, /<textarea|role="combobox"/);

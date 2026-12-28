@@ -13,6 +13,12 @@ answer-only-decision = { $side ->
     [customer] Only your decision can be saved. What you told the customer earlier stays valid.
    *[supplier] Only your decision can be saved. What you told the supplier earlier stays valid.
     }
+answer-nothing-left = { $side ->
+    [customer] There is nothing more to tell the customer about this document.
+   *[supplier] There is nothing more to tell the supplier about this document.
+    }
+answer-gone = iPoštár no longer has this document or your key may not see it, so the decision is kept only in Kompress.
+answer-kept-here = Kept only in Kompress
 
 answer-approve-title = { $kind ->
     [credit] Approve credit note { $number }

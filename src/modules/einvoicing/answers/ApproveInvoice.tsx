@@ -4,7 +4,7 @@ import { ReceivedKind } from "../api";
 import { ProviderApproval } from "../postman/model";
 import { AnswerFrame, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
 import { approvalLine } from "./AnswerHistory";
-import { prepareApproval, Silence } from "./decisions";
+import { prepareApproval, silenceText } from "./decisions";
 import { ChangedAccount, Tick } from "./InvoiceFacts";
 import { sideOf } from "./model";
 import { approvalOf, isCurrent } from "./offers";
@@ -18,15 +18,16 @@ export function ApproveInvoice(props: AnswerDialogProps) {
   const { silence, decides, canTell, told, request, missing } = prepareApproval(item, view, facts, { tell, verified });
   // Somebody was faster. Only the message can be left to do.
   const already = isCurrent(view) && approvalOf(item, view) === ProviderApproval.Approved;
+  const silent = silence && silenceText(silence, decides, { side, kind: titleArgs(item).kind });
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", { side })}
     label={tr(already ? "answer-tell" : "received-approve", { side })} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
-    blocked={already && !canTell ? approvalLine(item, view) : undefined}
+    blocked={already && !canTell ? approvalLine(item, view) : !decides && silence ? silent : undefined}
     changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>
     {already && <p>{approvalLine(item, view)}</p>}
     {canTell && <div className="grid gap-1">
       <Tick checked={told} disabled={!decides} onChange={setTell}>{tr("answer-approve-tell", { side, pays })}</Tick>
       {told && <p className="pl-6 text-muted-foreground">{tr("answer-irreversible")}</p>}
     </div>}
-    {!!silence && !already && <p className="text-muted-foreground">{tr(silence === Silence.NotPeppol ? "answer-end-not-peppol" : "answer-only-decision", { side })}</p>}
+    {!already && silent && <p className="text-muted-foreground">{silent}</p>}
   </AnswerFrame>;
 }

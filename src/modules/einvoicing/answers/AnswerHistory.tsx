@@ -10,7 +10,7 @@ import { approvalLabels, ProviderApproval } from "../postman/model";
 import { ProblemNotice } from "../postman/ProblemNotice";
 import { Work } from "./exchange";
 import {
-  answerText, Delivery, Finding, HistoryRead, matchesDecision, notices, openEntry, reasons, rejected, resultText, sideOf, summaryText, View,
+  answerText, Delivery, Finding, HistoryRead, isGone, isKeptHere, matchesDecision, notices, openEntry, reasons, rejected, resultText, sideOf, summaryText, View,
   type Answers, type Decision,
 } from "./model";
 import { approvalOf } from "./offers";
@@ -41,7 +41,7 @@ export function History({ view }: { view: Answers }) {
   const decided = view.state === View.DecisionNotSaved || view.state === View.DecisionUncertain;
   const notice = view.problem && !decided ? "postman-saved-answers"
     : view.history_read === HistoryRead.TemporaryFailure && view.state !== View.Unauthorized && !decided
-      ? "postman-history-temporary" : notices[view.state];
+      ? "postman-history-temporary" : isGone(view) ? "" : notices[view.state];
   return <div className="grid min-w-0 gap-2">
     {decided && <p role="status">{tr(notice)}</p>}
     {view.problem && <ProblemNotice problem={view.problem} />}
@@ -118,7 +118,8 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
   const { view, work, error, read } = answers;
   const summary = view?.summary ?? item.answer_summary;
   if (!summary) return null;
-  const { latest } = summary;
+  // A decision kept only with us is no message.
+  const latest = summary.latest && !isKeptHere(summary.latest) ? summary.latest : view?.history.findLast(entry => !isKeptHere(entry)) ?? null;
   const answerBy = !latest && asksResponse ? summary.answer_by : "";
   if (!latest && !answerBy) return null;
   const unknown = latest?.delivery === Delivery.Unknown && !latest.from_postman;
@@ -126,7 +127,7 @@ export function AnswersSection({ item, answers, mayAnswer, asksResponse, record 
   return <details key={String(unknown)} open={unknown} className="group min-w-0 rounded-md border text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer px-3 py-2">
       <span id={heading} className="font-medium">{tr("answer-section", { side })}</span>
-      <span className="text-muted-foreground"> · {latest ? summaryText(summary, ProviderApproval.Unspecified)
+      <span className="text-muted-foreground"> · {latest ? summaryText({ ...summary, latest }, ProviderApproval.Unspecified)
         : <DatedText value={answerBy} date={formatTemporal(answerBy)} text={tr("answer-asked-by", { side, date: formatTemporal(answerBy) })} />}</span>
     </summary>
     <div role="region" aria-labelledby={heading} className="grid min-w-0 gap-3 border-t p-3">

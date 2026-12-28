@@ -1,6 +1,6 @@
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, Reason, Status, stoppedBefore, wentOut, type Answers, type Submission } from "./model";
+import { Delivery, isGone, isKeptHere, Reason, Status, stoppedBefore, wentOut, type Answers, type Submission } from "./model";
 
 /** What a person can do with a received document. Each one has its own dialog. */
 export const Act = { Approve: "approve", Reject: "reject" } as const;
@@ -24,6 +24,11 @@ export function isCurrent(view: Answers | undefined): view is Answers {
 
 export function approvalOf(item: Document, view?: Answers) {
   return isCurrent(view) ? view.decision.approval : item.provider_approval;
+}
+
+/** Whether a decision is saved. At an account without approvals only the message says it, unless iPoštár lost the document. */
+export function savesDecision(item: Document, view?: Answers) {
+  return approvalOf(item, view) !== ProviderApproval.Unspecified || (isCurrent(view) && isGone(view));
 }
 
 /** Whether this answer can go to the supplier now, as far as it is known. The server decides. */
@@ -56,7 +61,7 @@ function mayDecide(item: Document, view?: Answers) {
 /** Our last message says `status`, but it did not get out. */
 function failedToTell(item: Document, view: Answers | undefined, status: Status) {
   const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman);
-  return last?.answer.status === status && !wentOut(last);
+  return last?.answer.status === status && !wentOut(last) && !isKeptHere(last);
 }
 
 /**
@@ -73,6 +78,6 @@ export function offers(item: Document, mayAnswer: boolean, view?: Answers, asksR
     case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) || untold(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
     case ProviderApproval.Rejected: return !decide ? [] : untold(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
     // Without an approval at the account the message is the whole decision.
-    case ProviderApproval.Unspecified: return [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
+    case ProviderApproval.Unspecified: return savesDecision(item, view) ? [Act.Approve, Act.Reject] : [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
   }
 }

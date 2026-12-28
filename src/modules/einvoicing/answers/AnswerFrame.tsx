@@ -72,7 +72,7 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   const unknown = open?.delivery === Delivery.Unknown;
   const stopped = view && stoppedBefore(view);
   const test = (view?.summary ?? item.answer_summary)?.environment === ProviderEnvironment.Sandbox;
-  const again = outcome?.end === End.NotSent;
+  const again = outcome?.end === End.NotSent && request.notifySupplier;
   // Until the state is read again nobody knows whether the decision was saved.
   const uncertain = outcome?.end === End.Uncertain;
   const permitted = permits(view, request);

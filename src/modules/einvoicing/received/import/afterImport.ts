@@ -49,7 +49,7 @@ export async function approveImported({ current, read, send }: Pick<Exchange, "c
   const { view: before, error: unread } = current();
   if (!before || unread) return unread || tr("postman-decision-not-saved");
   if (!before.can_decide || before.decision.approval !== ProviderApproval.Pending) return approvalProblem(before);
-  const outcome = await send(submission(before.decision.approval, Status.Accepted, false, note, null, ""));
+  const outcome = await send(submission(true, Status.Accepted, false, note, null, ""));
   if (outcome?.end === End.Untold) return "";
   const { view, error } = current();
   if (outcome?.end === End.Uncertain) return [error, tr("postman-decision-uncertain")].filter(Boolean).join(" ");

@@ -13,6 +13,12 @@ answer-only-decision = { $side ->
     [customer] Uložiť možno iba vaše rozhodnutie. To, čo ste odberateľovi oznámili skôr, zostáva v platnosti.
    *[supplier] Uložiť možno iba vaše rozhodnutie. To, čo ste dodávateľovi oznámili skôr, zostáva v platnosti.
     }
+answer-nothing-left = { $side ->
+    [customer] K tomuto dokladu už odberateľovi nemožno nič oznámiť.
+   *[supplier] K tomuto dokladu už dodávateľovi nemožno nič oznámiť.
+    }
+answer-gone = iPoštár tento doklad už nemá alebo ho váš kľúč nevidí, preto sa rozhodnutie uloží iba v programe Kompress.
+answer-kept-here = Uložené iba v programe Kompress
 
 answer-approve-title = { $kind ->
     [credit] Schváliť dobropis { $number }

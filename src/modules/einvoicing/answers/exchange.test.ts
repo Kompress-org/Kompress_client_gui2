@@ -18,10 +18,10 @@ const answers = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answe
   decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 const target = { profile_name: "global", channel: "One", id: "7" };
-const quiet = submission(1, Status.Accepted, false, "", null, "");
-const loud = submission(1, Status.Accepted, true, "", null, "");
-const rejection = submission(1, Status.Rejected, true, "", 7, "Too much");
-const question = submission(1, Status.Disputed, true, "", 14, "Why?");
+const quiet = submission(true, Status.Accepted, false, "", null, "");
+const loud = submission(true, Status.Accepted, true, "", null, "");
+const rejection = submission(true, Status.Rejected, true, "", 7, "Too much");
+const question = submission(false, Status.Disputed, true, "", 14, "Why?");
 
 /** A postman that answers in the given order. A text is a refusal or a lost reply. */
 function postman(reads: (Answers | string)[], writes: (Answers | string)[] = []) {
@@ -101,6 +101,21 @@ test("a postman that can not be asked first changes nothing and keeps the reques
   assert.deepEqual([outcome!.end, isFinished(outcome!)], [End.Stopped, false]);
   assert.equal(outcomeText(outcome!, "supplier"), "The postman cannot be reached. Nothing was saved or sent.");
   assert.equal(state.view!.problem, problem);
+});
+
+test("a decision about a document iPoštár does not have any more is saved, a message to the supplier is not", async () => {
+  const gone = (approval: 1 | 3, changes: Partial<Entry>) => answers(approval, { state: View.NotFound, allowed: [], history: [entry(Status.Rejected, Delivery.NotFound, changes)] });
+  const saved = { approval: 3, decided_at: "2026-12-28T20:00:00Z", decided_by: "Anna", note: "Incorrect price." } as const;
+  // It can also disappear while the person decides.
+  for (const before of [answers(1), answers(1, { state: View.NotFound, allowed: [] })]) {
+    const { outcome } = await confirm([before], [gone(3, { saved_decision: saved })], submission(true, Status.Rejected, false, "Incorrect price.", null, ""));
+    assert.deepEqual(outcome, { end: End.Untold, decision: 3 });
+  }
+  const told = await confirm([answers(1)], [gone(1, { answer: rejection.answer })], rejection);
+  assert.deepEqual([told.outcome!.end, told.outcome!.decision], [End.NotSent, 0]);
+  assert.equal(outcomeText(told.outcome!, "supplier"), `The message was not sent. ${tr("postman-answer-missing")}`);
+  // Without the right it stays an invoice that can not be decided.
+  assert.equal((await confirm([answers(1)], [answers(1, { state: View.NotFound, allowed: [], can_decide: false })])).outcome!.end, End.Stopped);
 });
 
 test("a change or a refusal at the postman is told and nothing is claimed", async () => {

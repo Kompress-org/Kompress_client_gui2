@@ -54,6 +54,19 @@ test("a decision whose message failed can be told later", () => {
   assert.deepEqual(offers(document(3, entry(Status.Rejected, Delivery.Failed, { from_postman: true })), true), [Approve]);
 });
 
+test("a document iPoštár does not have any more is decided only here", () => {
+  const gone = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}) => view(approval, { state: View.NotFound, allowed: [], can_decide: true, ...changes });
+  assert.deepEqual(offers(document(1), true, gone(1)), [Approve, Reject]);
+  assert.deepEqual([offers(document(1), true, gone(2), true), offers(document(1), true, gone(3))], [[Reject], [Approve]]);
+  // Also at an account without approvals, where only a message could decide until now.
+  assert.deepEqual(offers(document(0), true, gone(0)), [Approve, Reject]);
+  const quiet = { answer: { status: Status.Accepted, reason_code: null, reason: "" }, notifySupplier: false, approvalNote: "" };
+  assert.ok(permits(gone(1), quiet) && !permits(gone(1), { ...quiet, notifySupplier: true }) && !permits(gone(1, { can_decide: false }), quiet));
+  // The decision kept here is no message that failed.
+  const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: { approval: 3, decided_at: "", decided_by: "Anna", note: "" } });
+  assert.deepEqual(offers(document(3, kept), true), [Approve]);
+});
+
 test("without the right or without a postman that takes answers there is no button", () => {
   assert.deepEqual(offers(document(1), false), []);
   assert.deepEqual(offers(receipt({ answer_summary: null }), true), []);

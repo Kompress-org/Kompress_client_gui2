@@ -5,14 +5,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ProviderApproval } from "../postman/model";
 import { AnswerFrame, Quote, TextField, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
 import { approvalLine } from "./AnswerHistory";
-import { prepareRejection, Silence } from "./decisions";
+import { prepareRejection, Silence, silenceText } from "./decisions";
 import { Tick } from "./InvoiceFacts";
 import { sideOf, subjects, subjectText, type Subject } from "./model";
 import { approvalOf, isCurrent } from "./offers";
-
-const silenceTexts = {
-  [Silence.AlreadyAccepted]: "answer-reject-accepted", [Silence.NotPeppol]: "answer-end-not-peppol", [Silence.AlreadyAnswered]: "answer-only-decision",
-};
 
 function SubjectField({ value, onChange }: { value: Subject | null; onChange: (subject: Subject) => void }) {
   const id = useId();
@@ -33,13 +29,15 @@ export function RejectInvoice(props: AnswerDialogProps) {
   const side = sideOf(item);
   const { silence, decides, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
   const already = isCurrent(view) && decides && approvalOf(item, view) === ProviderApproval.Rejected;
-  return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", { side, kind: titleArgs(item).kind })}
+  const { kind } = titleArgs(item);
+  const silent = silence && silenceText(silence, decides, { side, kind });
+  return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", { side, kind })}
     label={tr(already ? "answer-tell" : "postman-reject", { side })} request={request} missing={missing} pointless={already && !told}
-    blocked={already && silence ? approvalLine(item, view) : undefined}
+    blocked={already && silence ? approvalLine(item, view) : !decides && silence ? silent : undefined}
     copy={`${tr("answer-statement-rejected", titleArgs(item))} ${words}`}>
     {already && <p>{approvalLine(item, view)}</p>}
-    {decides && silence !== Silence.NotPeppol && <Tick checked={told} disabled={!!silence} onChange={setTell}>{tr("answer-tell", { side })}</Tick>}
-    {!!silence && <p>{tr(silenceTexts[silence], { side })}</p>}
+    {decides && silence !== Silence.NotPeppol && silence !== Silence.Gone && <Tick checked={told} disabled={!!silence} onChange={setTell}>{tr("answer-tell", { side })}</Tick>}
+    {silent && <p>{silent}</p>}
     <SubjectField value={subject} onChange={setChosen} />
     <TextField label={tr("answer-explanation")} value={text} onChange={setText} />
     {told ? <>

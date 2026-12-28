@@ -79,7 +79,7 @@ export const results: Record<Delivery, string> = {
 export function resultText(entry: Entry, environment: ProviderEnvironment) {
   return [
     environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox && tr("postman-test-only"),
-    tr(results[entry.delivery]), waitText(entry),
+    tr(isKeptHere(entry) ? "answer-kept-here" : results[entry.delivery]), waitText(entry),
   ].filter(Boolean).join(" · ");
 }
 
@@ -103,10 +103,15 @@ export function openEntry(view: Answers) {
   return newest.find(entry => entry.delivery === Delivery.Unknown) ?? newest.find(entry => entry.delivery === Delivery.Queued);
 }
 
+/** iPoštár does not have the document any more, or the key may not see it. A decision is kept only with us then. */
+export const isGone = (view: Answers) => view.state === View.NotFound && view.can_decide;
+/** Such a decision stands in the history, although it is no message to the supplier. */
+export const isKeptHere = (entry: Entry) => entry.delivery === Delivery.NotFound && !!entry.saved_decision;
+
 /** The postman could not be asked first, so nothing the person confirmed was sent or saved. */
 export function stoppedBefore(view: Answers) {
   return view.state === View.Offline || view.state === View.Forbidden || view.state === View.Incomplete
-    || view.state === View.Unauthorized || view.state === View.NotFound || view.state === View.RateLimited;
+    || view.state === View.Unauthorized || view.state === View.NotFound && !isGone(view) || view.state === View.RateLimited;
 }
 
 export function matchesDecision(approval: ProviderApproval, status: Status) {
@@ -152,17 +157,12 @@ export function sentences(...parts: string[]) {
   return parts.map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
 }
 
-export function combined(approval: ProviderApproval, status: Status) {
-  return approval !== ProviderApproval.Unspecified && (status === Status.Accepted || status === Status.Rejected);
-}
-
 export type Submission = { answer: Answer; notifySupplier: boolean; approvalNote: string };
 
-export function submission(approval: ProviderApproval, status: Status, notify: boolean, note: string,
-  code: Reason | null, text: string): Submission {
-  const decision = combined(approval, status);
-  const notifySupplier = !decision || notify;
-  const privateNote = decision && (!notifySupplier || status === Status.Accepted);
+/** Without a decision to save the message always goes. */
+export function submission(decides: boolean, status: Status, notify: boolean, note: string, code: Reason | null, text: string): Submission {
+  const notifySupplier = !decides || notify;
+  const privateNote = decides && (!notifySupplier || status === Status.Accepted);
   // A note entered before ticking “tell the supplier” is never copied into a rejection message.
   const reason = privateNote ? "" : text.trim();
   const reason_code = privateNote ? null : code;

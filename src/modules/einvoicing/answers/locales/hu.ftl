@@ -13,6 +13,12 @@ answer-only-decision = { $side ->
     [customer] Csak a saját döntése menthető. Amit korábban közölt a vevővel, érvényben marad.
    *[supplier] Csak a saját döntése menthető. Amit korábban közölt a szállítóval, érvényben marad.
     }
+answer-nothing-left = { $side ->
+    [customer] Erről a bizonylatról már nem lehet mit közölni a vevővel.
+   *[supplier] Erről a bizonylatról már nem lehet mit közölni a szállítóval.
+    }
+answer-gone = Az iPoštárnál már nincs meg ez a bizonylat, vagy az Ön kulcsa nem látja, ezért a döntés csak a Kompress programban marad meg.
+answer-kept-here = Csak a Kompress programban mentve
 
 answer-approve-title = { $kind ->
     [credit] { $number } jóváíró számla jóváhagyása
