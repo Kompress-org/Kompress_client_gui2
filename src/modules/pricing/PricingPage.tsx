@@ -88,7 +88,7 @@ export default function PricingPage() {
     {!profile && <Alert><AlertDescription>{tr("modules-choose-profile")}</AlertDescription></Alert>}
     {profile && <ModuleNotice state={modules} module={PRICING_MODULE} />}
     {current && state.error && <ErrorAlert>{state.error}</ErrorAlert>}
-    {loading && <p role="status">{tr("msg-loading")}</p>}
+    {loading && !setup && <p role="status">{tr("msg-loading")}</p>}
     {setup && !setup.enabled && !blocked && <Alert><AlertDescription>{tr("modules-not-enabled", { module: tr("modules-pricing") })}</AlertDescription></Alert>}
     {setup?.enabled && <>
       {setup.bindings.map((binding) => <PricingCard key={`${binding.id}:${binding.revision}`} profile={profile} binding={binding}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
@@ -13,6 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { ChannelPicker } from "./ChannelPicker";
 import { canExchange } from "./postman/setup";
 import { einvoicingApi, XmlLinkMiss, type Channel, type ReceivedDocument } from "./api";
@@ -48,7 +48,7 @@ function Inbox({ profile, channel, disabled }: {
     const request = ++sequence.current;
     setBusy(true);
     setError("");
-    setMessage("");
+    if (before === "0") setMessage("");
     try {
       if (fetchNew) {
         const result = await einvoicingApi.einvoicingReceive(profile, channel);
@@ -109,12 +109,12 @@ function Inbox({ profile, channel, disabled }: {
   return <section className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto text-lg font-semibold">{tr("einvoicing-received")} · {channel}</h2>
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshCw />{tr("gui-refresh")}</Button>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => refresh()}><RefreshIcon busy={busy} />{tr("gui-refresh")}</Button>
       {receive && <Button size="sm" disabled={busy} onClick={() => refresh("0", true)}>{tr("einvoicing-receive")}</Button>}
     </div>
     {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {busy && <LoadingStatus label={tr("common-loading")} />}
+    {busy && <LoadingStatus className={entries.length ? "sr-only" : undefined} label={tr("common-loading")} />}
     {!error && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
     {entries.length > 0 && <div className="divide-y rounded-lg border">
       {entries.map(item => <div key={item.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">

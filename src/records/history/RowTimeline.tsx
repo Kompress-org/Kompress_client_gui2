@@ -55,7 +55,7 @@ function usePoint(profile: string, target?: Destination) {
     );
     return () => { cancelled = true; };
   }, [profile, target]);
-  return result?.target === target ? result : undefined;
+  return result;
 }
 
 function VersionSelect({ page, compare, onChoose }: {
@@ -173,8 +173,11 @@ function Navigator({ profile, table, recordId, initialVersion, canRestore, disab
     primary: { point: { table, id: recordId, version: initialVersion || "0" } },
   }]);
   const view = stack.at(-1)!;
-  const first = usePoint(profile, view.primary);
-  const second = usePoint(profile, view.compare);
+  const latestPrimary = usePoint(profile, view.primary);
+  const latestCompare = usePoint(profile, view.compare);
+  const first = latestPrimary?.target === view.primary ? latestPrimary : undefined;
+  const second = latestCompare?.target === view.compare ? latestCompare : undefined;
+  const selectors = latestPrimary?.data;
   const primary = first?.data;
   const other = second?.data;
   const point = primary?.point ?? view.primary.point;
@@ -191,18 +194,23 @@ function Navigator({ profile, table, recordId, initialVersion, canRestore, disab
         <DialogTitle>{tr("row-history-title")}</DialogTitle>
         <DialogDescription>{profile} / {point.table} #{point.id} · {versionLabel(point.version)}</DialogDescription>
       </DialogHeader>
-      {stack.length > 1 && <Button type="button" className="justify-self-start" variant="outline" size="sm"
-        onClick={() => setStack((previous) => previous.slice(0, -1))}>
-        <ArrowLeft />{tr("common-back")}
-      </Button>}
+      <div className="flex min-h-8 items-center gap-3">
+        {stack.length > 1 && <Button type="button" variant="outline" size="sm"
+          onClick={() => setStack((previous) => previous.slice(0, -1))}>
+          <ArrowLeft />{tr("common-back")}
+        </Button>}
+        {(!first || (view.compare && !second)) && <p role="status">{tr("common-loading")}</p>}
+      </div>
       {first?.error && <ErrorAlert>{first.error}</ErrorAlert>}
-      {!first && <p role="status">{tr("common-loading")}</p>}
+      {selectors && (
+        <fieldset disabled={!primary} className="grid min-w-0 gap-3 sm:grid-cols-2"
+          style={{ visibility: selectors.point.table === point.table && selectors.point.id === point.id ? "visible" : "hidden" }}>
+          <VersionSelect page={selectors} onChoose={(version) => visit({ point: { ...point, version } })} />
+          <VersionSelect page={selectors} compare={view.compare?.point.version ?? ""} onChoose={compare} />
+        </fieldset>
+      )}
       {primary && (
         <>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <VersionSelect page={primary} onChoose={(version) => visit({ point: { ...point, version } })} />
-            <VersionSelect page={primary} compare={view.compare?.point.version ?? ""} onChoose={compare} />
-          </div>
           {primary.origin.path.length > 0 && (
             <p className="text-xs text-muted-foreground">{tr("row-history-referenced")} · {primary.origin.table} #{primary.origin.id} / {primary.origin.path.join(" / ")}</p>
           )}
@@ -210,7 +218,6 @@ function Navigator({ profile, table, recordId, initialVersion, canRestore, disab
             <p className="text-xs text-muted-foreground">{tr("row-history-legacy")}</p>
           )}
           {!primary.row.versions.length && <p className="text-sm text-muted-foreground">{tr("record-history-empty")}</p>}
-          {view.compare && !second && <p role="status">{tr("common-loading")}</p>}
           {second?.error && <ErrorAlert>{second.error}</ErrorAlert>}
           <Fields primary={primary} compare={other} onVisit={visit} />
           <div className={other ? "grid min-w-0 gap-3 md:grid-cols-2" : "min-w-0"}>
@@ -237,7 +244,7 @@ export function RowTimeline(props: Props) {
         <History /><span className="max-md:sr-only">{tr("row-history-title")}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="h-[90dvh] content-start overflow-y-auto [scrollbar-gutter:stable] sm:max-w-3xl">
           {open && <Navigator key={JSON.stringify([props.profile, props.table, props.recordId, props.initialVersion])}
             {...props} onRestored={(id) => { setOpen(false); props.onRestored(id); }} />}
         </DialogContent>

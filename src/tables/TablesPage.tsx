@@ -227,6 +227,12 @@ export default function TablesPage() {
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
+  const catalogDescription = [
+    firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: found }),
+    q ? tr("dynamic-filtered-by-q", { q }) : "",
+    !firstLoad && !showSystem && hiddenSystemCount > 0
+      ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount }) : "",
+  ].join("");
   const showCatalogSkeleton = useDeferredLoading(firstLoad);
   const emptyProfiles = !ws.selectedProfile;
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
@@ -281,14 +287,10 @@ export default function TablesPage() {
       {!emptyProfiles && (
         <Card>
           <CardHeader className="flex flex-wrap items-stretch gap-2 space-y-0 max-sm:px-4 sm:items-center sm:justify-between">
-            <div className="min-w-0">
+            <div className="min-w-0 max-w-full">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
-              <CardDescription>
-                {firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: found })}
-                {q ? tr("dynamic-filtered-by-q", { q: q }) : ""}
-                {!firstLoad && !showSystem && hiddenSystemCount > 0
-                  ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount })
-                  : ""}
+              <CardDescription className="truncate" title={catalogDescription}>
+                {catalogDescription}
               </CardDescription>
             </div>
             <Toolbar className="basis-full items-center">
@@ -375,6 +377,7 @@ export default function TablesPage() {
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
                     const pinnedNow = isPinned(tableName);
+                    const showPinnedBadge = pinnedNow && !searching;
                     return (
                       <li
                         key={row.key}
@@ -402,9 +405,9 @@ export default function TablesPage() {
                             <p className="text-[11px] leading-tight text-muted-foreground">{tr("tables-row-count")}</p>
                           </div>
                         </div>
-                        {(pinnedNow || isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
+                        {(showPinnedBadge || isGlobal || tableKind !== ManagedTableKind.Dynamic || isLocked) && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
-                            {pinnedNow && (
+                            {showPinnedBadge && (
                               <Badge variant="secondary" className="text-xs text-warning-text">{tr("tables-pinned-badge")}</Badge>
                             )}
                             {isGlobal && (

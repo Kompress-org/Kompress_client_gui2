@@ -6,7 +6,7 @@ import { loadSource } from "../../../src/shared/test/loadSource.ts";
 const { RecordFormFields } = loadSource("records/components/RecordFormFields") as typeof import("../../../src/records/components/RecordFormFields");
 
 // Use the form's actual markup and the app's stylesheet in WebKit without a server or a saved record.
-function fields(value: string, active: number, editing = false, isPhone = false) {
+function fields(value: string, active: number, editing = false, isPhone = false, cursor = 0) {
   const values = [value, "SK" + "1234567890".repeat(8), "9".repeat(48), "42"];
   const fieldViews = values.map((text, index) => {
     const name = ["Name", "Code", "Amount", "Link"][index];
@@ -18,7 +18,7 @@ function fields(value: string, active: number, editing = false, isPhone = false)
   });
   return renderToStaticMarkup(createElement(RecordFormFields, {
     form: { values }, fieldViews, active, editing, isPhone, wide: true, fieldEditing: editing ? active : null,
-    cursor: 0, selection: null, recordAccess: { canInsert: true, canUpdate: true },
+    cursor, selection: null, recordAccess: { canInsert: true, canUpdate: true },
     fieldValidations: [], visitedFields: new Set<number>(), staleLinkColumns: new Set<string>(),
     canResetOverride: () => false, multilineEditor: () => isPhone && value.length > 80,
   } as RecordFormFieldsProps));
@@ -57,6 +57,36 @@ describe("record field wrapping", () => {
   before(async () => {
     await $("#root > *").waitForExist({ timeout: 15000 });
     await browser.execute(() => document.fonts.ready.then(() => true));
+  });
+
+  it("keeps the end caret on the same line when the value exactly fills the field", async () => {
+    const value = "0000000000000000";
+    const result = await browser.execute((samples) => {
+      const page = document.createElement("div");
+      page.className = "record-page";
+      page.style.cssText = "position:fixed;left:0;top:0;width:40rem";
+      document.body.append(page);
+      try {
+        let width = 0;
+        return samples.map((markup) => {
+          page.innerHTML = markup;
+          const text = page.querySelector<HTMLElement>(".record-field-text")!;
+          text.style.flex = "none";
+          text.style.width = "max-content";
+          if (!width) width = Math.ceil(text.getBoundingClientRect().width);
+          text.style.width = width + "px";
+          const line = text.getBoundingClientRect();
+          const caret = text.querySelector(".record-canvas-caret")!.getBoundingClientRect();
+          return { height: line.height, caretWidth: caret.width, endOffset: caret.left - line.right, onLine: caret.top < line.bottom };
+        });
+      } finally {
+        page.remove();
+      }
+    }, [fields(value, 0), fields(value, 0, false, false, value.length)]);
+    expect(result[1].height).toBe(result[0].height);
+    expect(result[1].caretWidth).toBeGreaterThan(0);
+    expect(Math.abs(result[1].endOffset)).toBeLessThanOrEqual(1);
+    expect(result[1].onLine).toBe(true);
   });
 
   it("moves wrapping with the active field and keeps amounts visible", async () => {

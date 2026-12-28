@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 const PAGE_SIZE = 40;
+const SEARCH_LIMIT = 200; // The server caps each full-text search at this many hits.
 
 type RailRow = {
   id: string;
@@ -52,6 +53,9 @@ export function RecordRowRail({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const requestSeq = useRef(0);
+  const scope = JSON.stringify([profile, searchProfile, table, recordFilter?.query, recordFilter?.fields, query.trim()]);
+  const extent = useRef({ scope: "", count: 0 });
+  const [loadedScope, setLoadedScope] = useState("");
   const formatting = useRecordFormatting(profile);
 
   const keptIds = useMemo(() => {
@@ -62,8 +66,12 @@ export function RecordRowRail({
     return ids;
   }, [kept]);
 
-  const fetchRows = useCallback(async (offset: number, append: boolean) => {
+  const fetchRows = useCallback(async (append: boolean) => {
     if (!profile || !table) return;
+    const loaded = extent.current.scope === scope ? extent.current.count : 0;
+    if (append && !loaded) return;
+    const offset = append ? loaded : 0;
+    const target = append ? PAGE_SIZE : Math.max(PAGE_SIZE, Math.ceil(loaded / PAGE_SIZE) * PAGE_SIZE);
     const seq = ++requestSeq.current;
     if (append) setLoadingMore(true);
     else setLoading(true);
@@ -71,9 +79,19 @@ export function RecordRowRail({
     try {
       const filterFields = recordFilter?.fields ?? [];
       const combinedQuery = [recordFilter?.query, query.trim()].filter(Boolean).join(" ");
-      const res = await recordsApi.search(searchProfile, table, combinedQuery, filterFields, PAGE_SIZE, offset);
-      if (seq !== requestSeq.current) return;
-      const hits = res.hits ?? [];
+      const hits: SearchHit[] = [];
+      let total: number | null = null;
+      let more = false;
+      while (hits.length < target) {
+        const limit = Math.min(SEARCH_LIMIT, target - hits.length);
+        const res = await recordsApi.search(searchProfile, table, combinedQuery, filterFields, limit, offset + hits.length);
+        if (seq !== requestSeq.current) return;
+        const batch = res.hits ?? [];
+        hits.push(...batch);
+        total = res.total_hits ?? res.totalHits ?? null;
+        more = batch.length === limit && (total === null || offset + hits.length < total);
+        if (!more) break;
+      }
       const mapped: RailRow[] = [];
       const seen = new Set<string>();
       for (const hit of hits) {
@@ -86,13 +104,10 @@ export function RecordRowRail({
           : `#${id}`;
         mapped.push({ id, label: fallback, raw: hit });
       }
-      const total = typeof res.total_hits === "number"
-        ? res.total_hits
-        : typeof res.totalHits === "number"
-          ? res.totalHits
-          : null;
+      extent.current = { scope, count: offset + hits.length };
+      setLoadedScope(scope);
       setTotalHits(total);
-      setHasMore(hits.length === PAGE_SIZE && (total === null || offset + hits.length < total));
+      setHasMore(more);
       setRows((prev) => {
         if (!append) return mapped;
         const existing = new Set(prev.map((row) => row.id));
@@ -106,11 +121,11 @@ export function RecordRowRail({
         setLoadingMore(false);
       }
     }
-  }, [profile, searchProfile, table, recordFilter, query]);
+  }, [profile, searchProfile, table, recordFilter, query, scope]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void fetchRows(0, false);
+      void fetchRows(false);
     }, query.trim() ? 200 : 0);
     return () => {
       window.clearTimeout(timer);
@@ -137,7 +152,7 @@ export function RecordRowRail({
           disabled={loading}
           aria-label={tr("common-refresh")}
           title={tr("common-refresh")}
-          onClick={() => void fetchRows(0, false)}
+          onClick={() => void fetchRows(false)}
         >
           <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
         </Button>
@@ -189,7 +204,7 @@ export function RecordRowRail({
                 <li key={row.id}>
                   <button
                     type="button"
-                    disabled={disabled}
+                    disabled={disabled || scope !== loadedScope}
                     aria-current={active ? "true" : undefined}
                     onClick={() => onSelectRow(row.id)}
                     className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "bg-selection text-selection-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
@@ -211,15 +226,15 @@ export function RecordRowRail({
             })}
           </ul>
         )}
-        {hasMore && !loading && (
+        {hasMore && (
           <div className="border-t p-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-7 w-full text-xs"
-              disabled={loadingMore}
-              onClick={() => void fetchRows(rows.length, true)}
+              disabled={loading || loadingMore || scope !== loadedScope}
+              onClick={() => void fetchRows(true)}
             >
               {loadingMore ? tr("msg-loading") : tr("record-rail-load-more")}
             </Button>

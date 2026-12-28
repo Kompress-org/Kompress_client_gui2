@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Separator } from "@/shared/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
-import { History, Search, SearchX, Eye, Database, X, ChevronDown } from "lucide-react";
+import { History, Search, SearchX, Eye, Database, X, ChevronDown, LoaderCircle } from "lucide-react";
 import { savedVersionTargetFromHit, savedVersionFromHit } from "@/records/history/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/records/history/historyPreview";
 import { SavedChildren } from "@/records/history/SavedChildren";
@@ -37,13 +37,19 @@ type PreviewState =
   | { status: "data"; payload: HistoryPreviewPayload };
 
 export default function HistoryPage() {
-  const ws = useWorkspace();
+  const { selectedProfile, selectedProfileForTable, selectedTable } = useWorkspace();
+  return <HistorySearch key={JSON.stringify([selectedProfile, selectedProfileForTable, selectedTable])}
+    profile={selectedProfileForTable || selectedProfile} table={selectedTable} />;
+}
+
+function HistorySearch({ profile, table }: { profile: string; table: string }) {
+  const openExactRecord = useWorkspace((ws) => ws.openExactRecord);
   const nav = useNavigate();
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
-  const table = ws.selectedTable;
   const recordFormatting = useRecordFormatting(profile);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<any[]>([]);
+  const [completedQuery, setCompletedQuery] = useState<string | null>(null);
+  const searchRequestRef = useRef(0);
   const [searchError, setSearchError] = useState("");
   const [searchBusy, setSearchBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -54,9 +60,12 @@ export default function HistoryPage() {
 
   async function search() {
     if (!profile || !table) { setSearchError(tr("msg-choose-a-workspace-and-table-first-home-tables-open")); return; }
+    const requestId = ++searchRequestRef.current;
+    const query = q.trim();
     setSearchBusy(true); setSearchError("");
     try {
-      const res: any = await historyApi.searchHistory(profile, table, q.trim());
+      const res: any = await historyApi.searchHistory(profile, table, query);
+      if (requestId !== searchRequestRef.current) return;
       const hits: any[] = res.hits ?? res.results ?? [];
       setRows(hits.map((h: any) => ({
         id: h.id,
@@ -67,8 +76,12 @@ export default function HistoryPage() {
         profile_name: h.profile_name ?? profile,
         raw: h,
       })));
-      if (hits.length === 0) setSearchError("");
-    } catch(e:any){ setSearchError(translateError(e)); } finally { setSearchBusy(false); }
+      setCompletedQuery(query);
+    } catch (e) {
+      if (requestId === searchRequestRef.current) setSearchError(translateError(e));
+    } finally {
+      if (requestId === searchRequestRef.current) setSearchBusy(false);
+    }
   }
 
   async function openVersion(hit: any) {
@@ -156,7 +169,10 @@ export default function HistoryPage() {
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              {searchBusy
+                ? <LoaderCircle aria-hidden="true" className="absolute left-2.5 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
+                : <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />}
+              <span className="sr-only" role="status">{searchBusy ? tr("msg-searching-saved-versions") : ""}</span>
               <Input
                 value={q}
                 onChange={(e)=>setQ(e.target.value)}
@@ -166,7 +182,7 @@ export default function HistoryPage() {
               />
             </div>
             <Button onClick={search} disabled={searchBusy}>
-              {searchBusy?tr("msg-searching"):tr("msg-search")}
+              {tr("msg-search")}
             </Button>
             <Button
               variant="outline"
@@ -175,6 +191,8 @@ export default function HistoryPage() {
               onClick={() => {
                 setQ("");
                 setRows([]);
+                setCompletedQuery(null);
+                setSearchError("");
               }}
             >
               <X />
@@ -188,19 +206,16 @@ export default function HistoryPage() {
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
             <CardDescription>
-              {searchBusy
+              {searchBusy && completedQuery === null
                 ? tr("msg-searching-saved-versions")
                 : rows.length
                   ? tr("dynamic-length-saved-versions", { length: rows.length })
                   : tr("msg-no-saved-versions-yet")}
             </CardDescription>
           </div>
-          {searchBusy && (
-            <Badge>{tr("gui-working")}</Badge>
-          )}
         </CardHeader>
-        <CardContent>
-          {searchBusy ? (
+        <CardContent aria-busy={searchBusy}>
+          {searchBusy && completedQuery === null ? (
             <div className="space-y-2">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
@@ -211,7 +226,7 @@ export default function HistoryPage() {
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-saved-versions")}</p>
               <p className={uiText.hint}>
-                {q.trim() ? tr("msg-no-saved-versions-match-this-query") : tr("record-history-automatic")}
+                {completedQuery ? tr("msg-no-saved-versions-match-this-query") : tr("record-history-automatic")}
               </p>
             </div>
           ) : (
@@ -255,7 +270,7 @@ export default function HistoryPage() {
                             <Button
                               size="sm"
                               variant="secondary"
-                              disabled={!target}
+                              disabled={!target || searchBusy}
                               onClick={()=>openVersion(r)}
                             >
                               <Eye />
@@ -390,7 +405,7 @@ export default function HistoryPage() {
               onClick={async () => {
                 if (!previewTarget) return;
                 if (!await confirmDiscardUnsavedChanges()) return;
-                if (!ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
+                if (!openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
                 setPreviewOpen(false);
                 nav("/record");
               }}

@@ -509,35 +509,6 @@ export default function ImportPage() {
           {importFailure}
         </ErrorAlert>
       )}
-      {progress?.status === "running" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">{tr("import-progress-heading", { table: progress.tableName })}<Hint id="import-progress-hint" /></CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm font-medium">
-              {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
-            </p>
-            <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
-            <dl className="layout-cards grid gap-3 text-sm">
-              <div>
-                <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
-                <dd>{duration(progress.elapsedSeconds)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">{tr("import-progress-rate")}</dt>
-                <dd>
-                  {progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt>
-                <dd>{duration(progress.remainingSeconds)}</dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-      )}
       <MessageDialog
         open={progress?.status === "running" && progressOpen}
         onOpenChange={setProgressOpen}
@@ -1027,6 +998,35 @@ export default function ImportPage() {
           )}
         </CardContent>
       </Card>
+      {progress?.status === "running" && !progressOpen && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5">{tr("import-progress-heading", { table: progress.tableName })}<Hint id="import-progress-hint" /></CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm font-medium">
+              {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
+            </p>
+            <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
+            <dl className="layout-cards grid gap-3 text-sm">
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
+                <dd>{duration(progress.elapsedSeconds)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-rate")}</dt>
+                <dd>
+                  {progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt>
+                <dd>{duration(progress.remainingSeconds)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      )}
       <MessageDialog
         open={errorDialog === "page" ? error !== "" : errorDialog === "import" && importFailure !== null}
         onOpenChange={(open) => { if (!open) setErrorDialog(null); }}

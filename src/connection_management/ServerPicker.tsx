@@ -270,7 +270,10 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
     <ServerEditorForm submitLabel={uiMessage("conn-connect-action")} onSaved={handleSaved} onDirtyChange={setEditorDirty} />
     {!isAndroidPlatform() && <div className="border-t pt-4">
       <Button type="button" variant="ghost" className="w-full text-muted-foreground" disabled={disabled} onClick={detectLocal}>
-        {busy && <Loader2 className="animate-spin" aria-hidden />}{uiMessage("ui-message-6b43437e6b59")}
+        <span className="relative inline-flex items-center">
+          {busy && <Loader2 className="absolute -start-5 animate-spin" aria-hidden />}
+          {uiMessage("ui-message-6b43437e6b59")}
+        </span>
       </Button>
     </div>}
     {statusLine}
@@ -295,7 +298,10 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
         )}>
           <button type="button" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-l-lg px-3 py-2.5 text-left outline-none disabled:cursor-not-allowed disabled:opacity-60"
             disabled={disabled} onClick={() => choose(server)}>
-            <StatusDot status={statuses[server.id]} />
+            <span className="relative flex shrink-0 items-center justify-center">
+              <StatusDot status={statuses[server.id]} />
+              {choosing === server.id && <Loader2 className="absolute size-5 animate-spin text-muted-foreground" aria-hidden />}
+            </span>
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate font-medium">{server.name}</span>
@@ -304,7 +310,6 @@ export function ServerPicker({ activeId = null, initialEditing = null, onBack, o
               <span className="block truncate font-mono text-xs text-muted-foreground" title={server.endpoint}>{server.endpoint}</span>
               {server.remembered_username && <span className="block truncate text-xs text-muted-foreground">{uiMessage("conn-last-user", { username: server.remembered_username })}</span>}
             </span>
-            {choosing === server.id && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />}
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

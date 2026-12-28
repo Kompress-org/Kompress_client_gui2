@@ -326,9 +326,10 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         const dataset = asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition;
         const state = results[panel.dataset_id];
         return dataset ? <ReportPanelView key={panel.id} panel={{ ...panel, ...settings, description: [panel.description, viewPeriod && !dataset.view_date ? t("reports-panel-view-period-independent") : "", periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify([filters, viewPeriod])}
-            state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
-            onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}
-            onExport={!busy && !pending ? () => exportPanel(panel) : undefined} />
+            state={state?.status === "error" ? { status: "error", error: translateError(state.error) } : state ?? { status: "loading" }}
+            actionsDisabled={busy || pending}
+            onAction={(index, row) => act(panel, index, row)}
+            onExport={() => exportPanel(panel)} />
             : <ErrorAlert key={panel.id}>{t("reports-dataset-missing")}</ErrorAlert>;
       })}
     </div>}
