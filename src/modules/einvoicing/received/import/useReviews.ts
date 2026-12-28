@@ -6,6 +6,7 @@ import { useConnections } from "@/modules/connect_tables/review/useConnections";
 import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree } from "@/workspace/useModuleConfiguration";
+import { takesReceived } from "../../answers/ownTables";
 import type { Facts, Review } from "./readiness";
 
 async function readReviews(connections: Connection[], id: number): Promise<Review[]> {
@@ -22,7 +23,7 @@ export function useReviews(year: string, record: string | null | undefined): Pic
   const tree = useModuleTree(year);
   const enabled = tree && enabledModulesInTree(tree, year).includes("connect_tables");
   const { connections: all, error: listError, retry: readList } = useConnections(enabled ? year : "");
-  const connections = useMemo(() => all?.filter(({ source }) => source.global && source.name === "received_invoices"), [all]);
+  const connections = useMemo(() => all?.filter(takesReceived), [all]);
   // Allow and bringing a line back change what is linked, but none of the ids.
   const revision = useWorkspace(state => state.recordDataRevision);
   const [attempt, setAttempt] = useState(0);

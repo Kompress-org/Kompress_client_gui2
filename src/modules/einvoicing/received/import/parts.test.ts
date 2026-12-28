@@ -6,7 +6,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Connection } from "../../../connect_tables/api";
-import type { AccountChange } from "../../answers/accounts";
+import type { Compared } from "../../answers/accounts";
 import type { Answers } from "../../answers/model";
 import type { ReceivedDocument } from "../../api";
 import { providerWarning, receipt, similarWarning } from "../testDocument.ts";
@@ -29,8 +29,8 @@ const item = {
   total: { amount: "12.50", currency: "EUR" }, issue_date: "2027-01-05", due_date: "2027-01-19", received_at: "2027-01-06T11:00:00Z",
   ibans: ["SK3112000000198742637541"], provider_approval: 1, warnings: [], record_id: "42",
 } as unknown as ReceivedDocument;
-const header = (change: Partial<ReceivedDocument> = {}, account: AccountChange | null = null, view?: Answers, imported = false, error = "") => markup(createElement(InvoiceHeader, {
-  profile: "global", item: { ...item, ...change }, imported, view, facts: { account, details: { vatId: "SK2020123456", contact: [], asksResponse: false }, error, retry() {} },
+const header = (change: Partial<ReceivedDocument> = {}, account: Compared["account"] = null, view?: Answers, imported = false, error = "", vouched: Compared["vouched"] = null) => markup(createElement(InvoiceHeader, {
+  profile: "global", item: { ...item, ...change }, imported, view, facts: { account, vouched, details: { vatId: "SK2020123456", contact: [], asksResponse: false }, error, retry() {} },
 }));
 const warning = (code: 1 | 2) => ({ kind: { ProviderWarning: { code, severity: 1 as const, unknown_code: "", message: "" } } });
 
@@ -61,6 +61,20 @@ test("a changed account stands beside the earlier one with what to do about it",
   assert.ok(!header({ warnings: [warning(2)] }).includes(tr("answer-iban-changed")));
   // A rejection is the state of approval here and a warning above Allow.
   assert.ok(!header({ provider_approval: 3, warnings: [{ kind: { RejectedDocument: {} } }] }).includes(tr("postman-rejected-short")));
+});
+
+test("a changed account that is still asked about says why, and one that was accepted stands there quietly", () => {
+  const account = { ibans: item.ibans, before: { ibans: ["SK0212000000009876545671"], number: "FA-0", date: "2026-12-01" }, since: { number: "FA-0b", date: "2026-12-15" } };
+  const red = (unknown?: NonNullable<Compared["account"]>["unknown"]) => header({}, { ...account, unknown });
+  const off = red({ why: "off", year: "rok_2027" });
+  assert.ok(off.includes(tr("answer-iban-unknown", { why: "off", year: "rok_2027" })) && off.includes("Connected tables are switched off in rok_2027.") && !off.includes(tr("postman-fetch-again")));
+  const failed = red({ why: "failed", year: "rok_2027", error: "The server is gone." });
+  assert.ok(failed.includes("The tables in rok_2027 could not be read. The server is gone.") && failed.includes(tr("postman-fetch-again")));
+  assert.ok(!red().includes("Nobody can tell"));
+  const since = tr("answer-iban-since", { number: "FA-0b", date: formatTemporal("2026-12-15") });
+  const quiet = header({}, null, undefined, false, "", { since: account.since });
+  assert.ok(quiet.includes("SK31 1200 0000 1987 4263 7541") && quiet.includes(since) && !quiet.includes(tr("answer-iban-changed")) && !quiet.includes(tr("answer-iban-help")));
+  assert.ok(!header({}, null, undefined, false, "", {}).includes("already on invoice"));
 });
 
 test("the page says when the account could not be compared and offers another try", () => {

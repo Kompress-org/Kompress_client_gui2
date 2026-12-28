@@ -17,6 +17,7 @@ const { translate: tr } = loadSource("i18n") as typeof import("../../../../i18n"
 
 const unchecked = { kind: { UncheckedWarnings: {} } };
 const account = { ibans: ["SK31"] };
+const unchanged = { account: null, vouched: null };
 
 test("the tick stands there only for an invoice that waits and a person who may decide", () => {
   assert.ok(offersTick(receipt(), true) && !offersTick(receipt(), false));
@@ -28,11 +29,13 @@ test("the tick stands there only for an invoice that waits and a person who may 
 });
 
 test("the tick is set only when nobody has any doubt", () => {
-  assert.equal(doubtOf([], null), Doubt.None);
-  for (const warning of [providerWarning(2), providerWarning(3), providerWarning(0), similarWarning, unchecked]) assert.equal(doubtOf([warning], null), Doubt.Some);
-  assert.equal(doubtOf([providerWarning(2), providerWarning(1)], null), Doubt.Account);
+  assert.equal(doubtOf([], unchanged), Doubt.None);
+  for (const warning of [providerWarning(2), providerWarning(3), providerWarning(0), similarWarning, unchecked]) assert.equal(doubtOf([warning], unchanged), Doubt.Some);
+  assert.equal(doubtOf([providerWarning(2), providerWarning(1)], unchanged), Doubt.Account);
   // Our own invoices know it before the postman does.
-  assert.equal(doubtOf([], account), Doubt.Account);
+  assert.equal(doubtOf([], { account, vouched: null }), Doubt.Account);
+  // An account on an invoice somebody accepted needs no tick any more, the postman's warning is one to read as every other.
+  assert.deepEqual([doubtOf([], { account: null, vouched: {} }), doubtOf([providerWarning(1)], { account: null, vouched: {} })], [Doubt.None, Doubt.Some]);
   assert.deepEqual([isTicked(Doubt.None, undefined), isTicked(Doubt.Some, undefined), isTicked(Doubt.Account, undefined)], [true, false, false]);
   assert.deepEqual([isTicked(Doubt.None, false), isTicked(Doubt.Account, true)], [false, true]);
 });
@@ -54,7 +57,7 @@ function atAllow(facts: Partial<Parameters<typeof useApproveToo>[1]["facts"]>, w
   const nothing = { work: "" as const, error: "" };
   const exchange = { ...nothing, current: () => nothing, read: async () => { asked++; }, send: async () => undefined, record: async () => undefined };
   function Page() {
-    hook = useApproveToo(receipt(), { mayAnswer: true, answers: exchange, facts: { details: null, account: null, settled: true, error: "", retry() {}, ...facts }, open() {} }, false);
+    hook = useApproveToo(receipt(), { mayAnswer: true, answers: exchange, facts: { ...unchanged, details: null, settled: true, error: "", retry() {}, ...facts }, open() {} }, false);
     if (!clicked) { clicked = true; (hook.tick as ReactElement<{ onChange: (ticked: boolean) => void }>).props.onChange(true); }
     return hook.tick ?? null;
   }
@@ -74,6 +77,7 @@ test("the tick works only after the account was compared with our own invoices",
     assert.ok(html.includes("disabled=") && html.includes('data-state="unchecked"') && html.includes(tr("received-import-not-compared")), JSON.stringify(facts));
   }
   assert.ok(!atAllow({}, [providerWarning(1)]).approves, "the account changed at Allow");
+  assert.ok(atAllow({ vouched: {} }, [providerWarning(1)]).approves, "the postman warns of an account that was accepted before");
 });
 
 const answers = (approval: 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({

@@ -252,7 +252,7 @@ test("the last answer is told in one line without a deadline the law does not kn
 
 test("the texts stand in four languages without a semicolon or a dash and nobody is called a supplier on a self-billed document", () => {
   const supplier = { en: /supplier/i, sk: /dodávateľ/i, cs: /dodavatel/i, hu: /szállító/i };
-  const args = { number: "INV-4", date: "2026-12-04", iban: "SK31", text: "x", kind: "invoice", pays: "no" };
+  const args = { number: "INV-4", date: "2026-12-04", iban: "SK31", text: "x", kind: "invoice", pays: "no", why: "off", year: "rok_2026" };
   for (const [locale, word] of Object.entries(supplier)) {
     const source = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /[;—–]/, locale);
@@ -279,7 +279,7 @@ test("the two dialogs hold only what the decision needs", t => {
   // A dialog is drawn only in a browser, its content does not need one.
   let copy: string | undefined;
   t.mock.method(frame, "AnswerFrame", (props: Parameters<typeof frame.AnswerFrame>[0]) => { copy = props.copy; return createElement("div", {}, props.children); });
-  const props = { profile: "global", item: receipt(), facts: { details: null, account: null, settled: true, error: "", retry() {} }, done() {}, onClose() {},
+  const props = { profile: "global", item: receipt(), facts: { details: null, account: null, vouched: null, settled: true, error: "", retry() {} }, done() {}, onClose() {},
     answers: idle(answers()) };
   const approve = renderToStaticMarkup(createElement(ApproveInvoice, props));
   assert.ok(approve.includes(tr("answer-approve-tell", { side: "supplier", pays: "yes" })) && copy === undefined);
@@ -293,12 +293,12 @@ test("the two dialogs hold only what the decision needs", t => {
 function reader(locale: string) {
   const bundle = new FluentBundle(locale, { useIsolating: false });
   for (const path of [`./locales/${locale}.ftl`, `../received/import/locales/${locale}.ftl`]) bundle.addResource(new FluentResource(readFileSync(new URL(path, import.meta.url), "utf8")));
-  return (key: string, kind: string) => bundle.formatPattern(bundle.getMessage(key)!.value!, { kind, side: "supplier", iban: "SK31" });
+  return (key: string, kind: string) => bundle.formatPattern(bundle.getMessage(key)!.value!, { kind, side: "supplier", iban: "SK31", why: "off", year: "rok_2026" });
 }
 
 test("in Hungarian a bank account is never called only “számla”, which is also an invoice", () => {
   const say = reader("hu");
-  for (const key of ["answer-iban-changed", "answer-iban-verified", "answer-missing-verified", "answer-iban-note", "answer-iban-not-ours", "answer-iban-list", "answer-iban-help", "answer-iban-seen",
+  for (const key of ["answer-iban-changed", "answer-iban-verified", "answer-missing-verified", "answer-iban-note", "answer-iban-not-ours", "answer-iban-list", "answer-iban-help", "answer-iban-seen", "answer-iban-unknown",
     "received-import-approve-verified", "received-import-not-compared", "received-import-compare-failed"]) for (const kind of ["invoice", "credit"]) assert.match(say(key, kind), /bankszámlá|bankszámla/i, key);
 });
 

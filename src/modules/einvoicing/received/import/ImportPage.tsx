@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
@@ -20,6 +20,7 @@ import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { Act } from "../../answers/offers";
+import { tablesOf } from "../../answers/ownTables";
 import { useAnswers } from "../../answers/useAnswers";
 import { useInvoiceFacts } from "../../answers/useInvoiceFacts";
 import type { ReceivedDocument } from "../../api";
@@ -93,9 +94,15 @@ function InvoiceImport({ profile, target, asked, choice, back, setWriting }: {
   // Without it there is nothing to show beside the reason.
   const arrived = !!item && !item.not_fetched;
   const original = useOriginal(profile, target, arrived);
-  const facts = useInvoiceFacts(profile, item, original);
+  // The review of this invoice asks the same tables, so what it read about them is not read again.
+  const ownYear = year === profile ? "" : year;
+  const { enabled, connections } = setup;
+  const unread = connections ? undefined : reviewError;
+  const tables = useMemo(() => tablesOf(ownYear, { enabled, connections, error: unread }), [ownYear, enabled, connections, unread]);
+  const compared = useInvoiceFacts(profile, item, original, tables);
+  const facts = { ...compared, retry() { compared.retry(); if (reviewError) readReviews(); } };
   const [act, setAct] = useState<Act>();
-  const state = readiness({ item, year: !!year && year !== profile, ...setup });
+  const state = readiness({ item, year: !!ownYear, ...setup });
   // Until it is known, nothing is called overdue.
   const imported = state.kind === "loading" || state.kind === "taken" || state.kind === "ready" && state.reviews.some(isImported);
   return <div className="@container grid min-w-0 grid-cols-1 gap-4">

@@ -44,6 +44,12 @@ answer-iban-now = Ezen a számlán
 answer-iban-since = már a(z) { $number } számlán is, { $date }
 answer-iban-none = Nincs IBAN
 answer-iban-not-ours = A saját számláinkban nincs meg a korábbi bankszámla.
+answer-iban-unknown = Nem állapítható meg, hogy egy ugyanezzel a bankszámlával érkezett korábbi számla szerepel-e már a tábláiban, ezért a bankszámlát ellenőrizni kell. { $why ->
+    [year] Nincs kiválasztva év.
+    [off] A(z) { $year } évben ki vannak kapcsolva az Összekapcsolt táblák.
+    [setup] A(z) { $year } évben nincs beállítva, mely táblákba kerüljenek a beérkezett számlák, vagy nincs hozzájuk hozzáférése.
+   *[failed] A(z) { $year } év tábláit nem sikerült beolvasni.
+    }
 answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító bankszámlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.
 answer-iban-list = A bankszámlák listájának megnyitása
 answer-iban-verified = Az új bankszámlát ellenőriztem

@@ -98,8 +98,8 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
         <DialogDescription>{help}</DialogDescription>
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", words)}</FeedbackAlert>}
-      <InvoiceFacts profile={profile} item={item} account={facts.account}>
-        {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
+      <InvoiceFacts profile={profile} item={item} account={facts.account} vouched={facts.vouched}>
+        {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} retry={facts.retry} />)}
       </InvoiceFacts>
       {contact ? <Handover outcome={outcome} copy={copy} {...props} /> : <>
         {children && !blocked && <fieldset disabled={busy} className="grid min-w-0 gap-4">{children}</fieldset>}

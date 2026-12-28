@@ -1,7 +1,7 @@
 import { translate as tr, translateSystemMessage } from "@/i18n";
 import { Code, type RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { ReceivedDocument } from "../../api";
-import type { AccountChange } from "../../answers/accounts";
+import type { Compared } from "../../answers/accounts";
 import type { Exchange } from "../../answers/exchange";
 import { notices, Status, submission, View, type Answers } from "../../answers/model";
 import { Act, offers } from "../../answers/offers";
@@ -13,8 +13,8 @@ import { waitsForApproval } from "../state";
 export const Doubt = { None: "none", Some: "some", Account: "account" } as const;
 export type Doubt = typeof Doubt[keyof typeof Doubt];
 
-export function doubtOf(warnings: RecordWarning[], account: AccountChange | null): Doubt {
-  if (account || warnings.some(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged)) return Doubt.Account;
+export function doubtOf(warnings: RecordWarning[], { account, vouched }: Compared): Doubt {
+  if (account || !vouched && warnings.some(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged)) return Doubt.Account;
   return warnings.length ? Doubt.Some : Doubt.None;
 }
 

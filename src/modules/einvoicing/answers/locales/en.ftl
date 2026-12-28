@@ -44,6 +44,12 @@ answer-iban-now = On this invoice
 answer-iban-since = already on invoice { $number }, { $date }
 answer-iban-none = No IBAN
 answer-iban-not-ours = Our invoices do not hold the earlier account.
+answer-iban-unknown = Nobody can tell whether an earlier invoice with this account is already in your tables, so the account has to be verified. { $why ->
+    [year] No year is chosen.
+    [off] Connected tables are switched off in { $year }.
+    [setup] It is not set up which tables in { $year } the received invoices are written into, or you have no access to them.
+   *[failed] The tables in { $year } could not be read.
+    }
 answer-iban-help = Call the supplier on a number you already know, not the one on this invoice. A supplier who pays VAT must also have the account in the public list of the tax office.
 answer-iban-list = Open the list of accounts
 answer-iban-verified = I have verified the new account

@@ -44,6 +44,12 @@ answer-iban-now = Na této faktuře
 answer-iban-since = už na faktuře { $number }, { $date }
 answer-iban-none = Bez IBAN
 answer-iban-not-ours = V našich fakturách předchozí účet není.
+answer-iban-unknown = Nelze zjistit, zda je dřívější faktura s tímto účtem už ve vašich tabulkách, proto je třeba účet ověřit. { $why ->
+    [year] Není vybraný žádný rok.
+    [off] V roce { $year } jsou vypnuté Propojené tabulky.
+    [setup] V roce { $year } není nastaveno, do kterých tabulek se přijaté faktury zapisují, nebo k nim nemáte přístup.
+   *[failed] Tabulky v roce { $year } se nepodařilo přečíst.
+    }
 answer-iban-help = Zavolejte dodavateli na číslo, které už znáte, ne na číslo z této faktury. Dodavatel, který je plátcem DPH, musí mít účet i ve veřejném seznamu slovenské finanční správy.
 answer-iban-list = Otevřít seznam účtů
 answer-iban-verified = Nový účet je ověřený

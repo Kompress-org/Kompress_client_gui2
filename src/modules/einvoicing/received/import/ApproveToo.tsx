@@ -23,7 +23,7 @@ type Ended = { kind: "running" } | { kind: "approved" } | { kind: "held" } | { k
  * invoices were asked about the account the tick does nothing. While the import is `saving` it stays as it was confirmed.
  */
 export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, facts, open }: Decision, saving: boolean) {
-  const doubt = doubtOf(item.warnings, facts.account);
+  const doubt = doubtOf(item.warnings, facts);
   const [tick, setTick] = useState<{ doubt: Doubt; ticked: boolean }>();
   // A tick speaks only about the doubt it was set for.
   const chosen = tick?.doubt === doubt ? tick.ticked : undefined;
@@ -57,7 +57,7 @@ export function useApproveToo(item: ReceivedDocument, { mayAnswer, answers, fact
       if (!confirmed.current) return;
       const { warnings, doubt, chosen } = confirmed.current;
       const { item, facts } = now.current;
-      if (facts.settled && approvesToo(doubt, chosen, doubtOf([...item.warnings, ...warnings], facts.account))) void approve(doubt === Doubt.Account);
+      if (facts.settled && approvesToo(doubt, chosen, doubtOf([...item.warnings, ...warnings], facts))) void approve(doubt === Doubt.Account);
       else setEnded({ kind: "held" });
     },
     tick: offered ? <Tick checked={ticked} disabled={!facts.settled || saving} onChange={ticked => setTick({ doubt, ticked })} className="font-medium">

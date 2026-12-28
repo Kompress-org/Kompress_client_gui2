@@ -21,7 +21,7 @@ export function ApproveInvoice(props: AnswerDialogProps) {
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", words)}
     label={tr(already ? "answer-tell" : "received-approve", words)} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
     blocked={already && !canTell ? approvalLine(item, view) : !decides && silence ? silent : undefined}
-    changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>
+    changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} retry={facts.retry} verified={{ checked: verified, set: setVerified }} />}>
     {already && <p>{approvalLine(item, view)}</p>}
     {canTell && <div className="grid gap-1">
       <Tick checked={told} disabled={!decides} onChange={setTell}>{tr("answer-approve-tell", { ...words, pays })}</Tick>

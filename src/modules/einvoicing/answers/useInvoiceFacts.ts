@@ -3,7 +3,8 @@ import { translateRefusal } from "@/i18n";
 import { ReceivedKind, type ReceivedDocument } from "../api";
 import type { Original } from "../received/import/useOriginal";
 import { readInvoice } from "../received/readable/invoice";
-import { accountChange, type AccountChange } from "./accounts";
+import { compareAccount, earlierInvoices, type Compared } from "./accounts";
+import { ownTables, type YearTables } from "./ownTables";
 
 const withResponse = "urn:peppol:bis:billing_with_response";
 /** What only the stored original says. `asksResponse` marks the one kind of invoice whose sender wants an answer. */
@@ -21,23 +22,32 @@ export function readDetails(xml: string, kind: ReceivedKind): Details | null {
 }
 
 /** `settled` once it is known whether the account changed. Without the original only the details are missing. */
-export type InvoiceFacts = { details: Details | null; account: AccountChange | null; settled: boolean; error: string; retry: () => void };
+export type InvoiceFacts = Compared & { details: Details | null; settled: boolean; error: string; retry: () => void };
 
-export function useInvoiceFacts(profile: string, item: ReceivedDocument | null | undefined, { xml, error: unread }: Pick<Original, "xml" | "error">): InvoiceFacts {
-  const [read, setRead] = useState<{ key: string; account: AccountChange | null; error: string }>();
+const nothing: Compared = { account: null, vouched: null };
+
+/** `tables` are the own tables of the year the invoice is open in, undefined until the page has read which ones they are. */
+export function useInvoiceFacts(profile: string, item: ReceivedDocument | null | undefined, original: Pick<Original, "xml" | "error">, tables: YearTables | undefined): InvoiceFacts {
+  const { xml } = original;
+  const [read, setRead] = useState<{ comparison: object; found: Compared; error: string }>();
   const [attempt, setAttempt] = useState(0);
-  // A later warning of the postman or another decision can change the answer.
-  const key = item && JSON.stringify([profile, item.channel, item.id, item.ibans, item.warnings, attempt]);
+  // What was read stays for the next comparison, only another try asks anew.
+  const key = item && JSON.stringify([profile, item.channel, item.id, item.sender_participant_id, item.supplier_name, item.ibans, item.kind, attempt]);
+  const earlier = useMemo(() => item && key ? earlierInvoices(profile, item) : undefined, [key]);
+  const own = useMemo(() => tables && ownTables(tables), [tables, attempt]);
+  // A later warning of the postman can change the answer.
+  const warnings = JSON.stringify(item?.warnings);
+  const comparison = useMemo(() => ({}), [earlier, own, warnings]);
   useEffect(() => {
-    if (!item || !key) return;
+    if (!item || !earlier) return;
     let active = true;
-    void accountChange(profile, item).then(account => ({ account, error: "" }), cause => ({ account: null, error: translateRefusal(cause) }))
-      .then(found => { if (active) setRead({ key, ...found }); });
+    void compareAccount(item, earlier, own).then(found => found && { found, error: "" }, cause => ({ found: nothing, error: translateRefusal(cause) }))
+      .then(result => { if (active && result) setRead({ comparison, ...result }); });
     return () => { active = false; };
-  }, [key]);
+  }, [comparison]);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
   const kind = item?.kind;
   const details = useMemo(() => xml === undefined || kind === undefined ? null : readDetails(xml, kind), [xml, kind]);
-  const current = !!read && read.key === key;
-  return { details, account: read?.account ?? null, settled: current && !read.error && (xml !== undefined || !!unread), error: current ? read.error : "", retry };
+  const current = !!read && read.comparison === comparison;
+  return { ...read?.found ?? nothing, details, settled: current && !read.error && (xml !== undefined || !!original.error), error: current ? read.error : "", retry };
 }
