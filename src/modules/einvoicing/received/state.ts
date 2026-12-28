@@ -2,7 +2,7 @@ import type { Connection } from "@/modules/connect_tables/api";
 import type { SourceState } from "@/modules/connect_tables/review/sourceState";
 import type { SourceReview } from "@/modules/connect_tables/review/useSourceReviews";
 import { Code } from "@/shared/record-warnings/RecordWarnings";
-import { CopyKind, CopyState, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
+import { CopyKind, CopyState, InboxView, ReceivedKind, type Channel, type ReceivedDocument } from "../api";
 import { ProviderApproval, ProviderCapability } from "../postman/model";
 
 export const kindLabels: Record<ReceivedKind, string> = {
@@ -15,7 +15,8 @@ export type RowState =
   | { kind: "problem" }
   | { kind: "rejected" }
   | { kind: "approve" }
-  | { kind: "import" }
+  /** `year` is another one the document belongs to or is already in. */
+  | { kind: "import"; year: string }
   | { kind: "partial"; part: number; total: number }
   | { kind: "imported"; year: string }
   /** Nothing waits for the person here, or no connection takes the document into the person's own tables. */
@@ -40,17 +41,27 @@ export function waitsForApproval(item: ReceivedDocument) {
   return !item.not_fetched && item.provider_approval === ProviderApproval.Pending && !isRejected(item);
 }
 
+/** Whether a view holds a document that waits for the import. */
+export function holds(view: InboxView, item: ReceivedDocument) {
+  switch (view) {
+    case InboxView.All: case InboxView.ToImport: return true;
+    case InboxView.ToApprove: return waitsForApproval(item);
+    case InboxView.Rejected: return isRejected(item);
+    case InboxView.Problem: return hasProblem(item);
+  }
+}
+
 export function offersAnswers(item: ReceivedDocument, channel?: Channel) {
   return !!item.answer_summary && !!channel?.capabilities?.includes(ProviderCapability.InvoiceAnswers);
 }
 
-/** `reviews` starts with the connection the person works with. Missing when none of them takes the document. */
+/** A connection that still waits for the document speaks first. Missing when none of them takes it. */
 export function takenOf(item: ReceivedDocument, reviews: SourceReview[]): Taken | undefined {
-  for (const { connection, states } of reviews) {
+  const found = reviews.flatMap(({ connection, states }): Taken[] => {
     const state = item.record_id ? states.get(item.record_id) : undefined;
-    if (state && state.kind !== "unavailable") return { connection, state };
-  }
-  return undefined;
+    return state && state.kind !== "unavailable" ? [{ connection, state }] : [];
+  });
+  return found.find(({ state }) => state.kind === "waiting" || state.kind === "partial") ?? found[0];
 }
 
 export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
@@ -58,7 +69,7 @@ export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
   if (isRejected(item)) return { kind: "rejected" };
   if (waitsForApproval(item)) return { kind: "approve" };
   switch (taken?.state.kind) {
-    case "waiting": return { kind: "import" };
+    case "waiting": return { kind: "import", year: taken.state.year ?? "" };
     case "partial": return { kind: "partial", part: taken.state.part, total: taken.state.total };
     case "done": return { kind: "imported", year: "" };
     case "takenBy": return { kind: "imported", year: taken.state.year };
@@ -101,7 +112,12 @@ export function pdfAccess(item: ReceivedDocument, channel?: Channel): PdfAccess 
   return copy === CopyState.Waiting || channel?.capabilities?.includes(ProviderCapability.Pdf) ? PdfAccess.Ask : PdfAccess.None;
 }
 
-/** The page of one invoice. `pdf` opens it at the PDF. */
-export function importRoute({ channel, id }: { channel: string; id: string }, pdf = false) {
-  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...pdf && { view: "pdf" } })}`;
+/** The year in whose tables the document is or belongs. Empty for the one the person works in. */
+export function yearOf(taken?: Taken) {
+  return taken && (taken.state.kind === "takenBy" || taken.state.kind === "waiting") && taken.state.year || "";
+}
+
+/** The page of one invoice. With `year` it is opened there without leaving the year the person works in, with `pdf` at its PDF. */
+export function importRoute({ channel, id }: { channel: string; id: string }, year = "", pdf = false) {
+  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...year && { year }, ...pdf && { view: "pdf" } })}`;
 }

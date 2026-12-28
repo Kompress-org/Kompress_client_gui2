@@ -24,7 +24,8 @@ test("a row shows one state and a more pressing one comes first", () => {
   assert.deepEqual(state(receipt({ provider_approval: 3 }), { kind: "waiting" }), { kind: "rejected" });
   assert.deepEqual(state(receipt({ provider_approval: 1, warnings: [rejection] })), { kind: "rejected" });
   assert.deepEqual(state(receipt(), { kind: "done", records: [] }), { kind: "approve" });
-  assert.deepEqual(state(approved, { kind: "waiting" }), { kind: "import" });
+  assert.deepEqual(state(approved, { kind: "waiting" }), { kind: "import", year: "" });
+  assert.deepEqual(state(approved, { kind: "waiting", year: "2027" }), { kind: "import", year: "2027" });
   assert.deepEqual(state(approved, { kind: "partial", part: 2, total: 4, records: [] }), { kind: "partial", part: 2, total: 4 });
   assert.deepEqual(state(approved, { kind: "done", records: [] }), { kind: "imported", year: "" });
   assert.deepEqual(state(approved, { kind: "takenBy", year: "2025" }), { kind: "imported", year: "2025" });
@@ -38,10 +39,10 @@ test("without a connection, or when its answer is missing, nothing is claimed ab
   assert.equal(takenOf(receipt({ record_id: null }), [review("Purchases", { kind: "waiting" })]), undefined);
 });
 
-test("the connection the person works with speaks first and another one only when it takes the document", () => {
+test("a connection that still waits for the document speaks before one that has it", () => {
   const item = receipt();
   const done = { kind: "done", records: [] } as const;
-  assert.equal(takenOf(item, [review("Purchases", { kind: "waiting" }), review("Services", done)])!.connection.name, "Purchases");
+  assert.equal(takenOf(item, [review("Purchases", done), review("Credit notes", { kind: "waiting" })])!.connection.name, "Credit notes");
   assert.equal(takenOf(item, [review("Purchases"), review("Services", done)])!.connection.name, "Services");
 });
 
@@ -83,5 +84,6 @@ test("the import page gets the postman and the document whatever the postman is 
   const [path, query] = importRoute({ channel: "Môj & iný?", id: "7" }).split("?");
   assert.equal(path, "/einvoicing/import");
   assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { channel: "Môj & iný?", id: "7" });
-  assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, true).split("?")[1]).get("view"), "pdf");
+  assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, "2027").split("?")[1]).get("year"), "2027");
+  assert.equal(new URLSearchParams(importRoute({ channel: "One", id: "7" }, "", true).split("?")[1]).get("view"), "pdf");
 });

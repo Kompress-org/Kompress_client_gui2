@@ -26,11 +26,13 @@ received-due = Splatná { $date }
 received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturace
+received-belongs = patří do { $year }
 
 received-state-problem = Problém
 received-state-rejected = Odmítnutá
 received-state-approve = Ke schválení
 received-state-import = K importu
+received-state-import-year = K importu do { $year }
 received-state-partial = Částečně importovaná, { $part } z { $total }
 received-state-imported = Importovaná
 received-state-imported-year = Importovaná v roce { $year }

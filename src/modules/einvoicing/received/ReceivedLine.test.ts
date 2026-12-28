@@ -63,7 +63,8 @@ test("the main button imports, finishes or leads to the bill", () => {
   assert.ok(done.includes(">Bill BILL-4</bdi>") && done.includes(">Imported</span>"));
   assert.doesNotMatch(done, button("Import"));
   const elsewhere = render(approved, { taken: taken(0, "2025") });
-  assert.ok(elsewhere.includes("Imported in 2025"));
+  assert.equal(elsewhere.split("Imported in 2025").length, 2, "told once");
+  assert.match(elsewhere, button("Show the import"));
   assert.doesNotMatch(elsewhere, button("Import"));
   // Connect tables is off, or it has no connection. The import page explains it.
   const alone = render(approved);
@@ -72,6 +73,17 @@ test("the main button imports, finishes or leads to the bill", () => {
   // An imported invoice may still wait for approval. The bill is reached all the same.
   const waiting = render(receipt(), { taken: taken(4) });
   assert.ok(waiting.includes(">To approve</span>") && waiting.includes(">Bill BILL-4</bdi>"));
+});
+
+test("a document of another year says which one and is imported there", () => {
+  const next = { ...taken(0), state: { kind: "waiting" as const, year: "2027" } };
+  const html = render(receipt({ provider_approval: 2 }), { taken: next });
+  assert.ok(html.includes("To import into 2027"));
+  assert.match(html, button("Import"));
+  // Another state comes first, but the year is not kept back.
+  const waiting = render(receipt(), { taken: next });
+  assert.ok(waiting.includes("To approve") && waiting.includes("belongs to 2027"));
+  assert.doesNotMatch(html, /belongs to/);
 });
 
 test("nothing is claimed about the import while it is still being read", () => {

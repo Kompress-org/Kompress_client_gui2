@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import test, { beforeEach, type TestContext } from "node:test";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedPage, ReceivedQuery } from "../api";
-import type { Source } from "../../connect_tables/api";
 import { receipt } from "./testDocument.ts";
 
 const { appliedFilter, emptyFilter, hasFilter, keptChannel, nextWaiting, openInbox, openPage, readPage, receivedQuery, showChannel, useInbox, viewCount } =
   loadSource("modules/einvoicing/received/inbox") as typeof import("./inbox");
 const { einvoicingApi, InboxView } = loadSource("modules/einvoicing/api") as typeof import("../api");
-const { connectApi } = loadSource("modules/connect_tables/api") as typeof import("../../connect_tables/api");
 
-const review = { profile: "2026", connection: "Purchases" };
+const review = { profile: "2026", connections: ["Purchases", "Credit notes"] };
 const inbox = { profile: "global", channel: "", filter: emptyFilter, review };
 const page = (ids: string[], next = "0"): ReceivedPage =>
   ({ documents: ids.map(id => receipt({ id, record_id: "1" + id })), next_before_id: next, problem: null, counts: null });
@@ -19,8 +17,6 @@ function server(t: TestContext, answer: (query: ReceivedQuery) => ReceivedPage) 
   t.mock.method(einvoicingApi, "einvoicingReceived", async (query: ReceivedQuery) => { asked.push(query); return answer(query); });
   return asked;
 }
-const source = (id: number, changes: Partial<Source> = {}): Source =>
-  ({ id, display: "", rows: 1, linked: 0, left_out: 0, taken_by: "", records: [], ...changes });
 
 beforeEach(() => useInbox.setState(useInbox.getInitialState(), true));
 
@@ -95,17 +91,14 @@ test("the next document to import keeps the filter and comes after the current o
   assert.deepEqual([asked[0].view, asked[0].before_id, asked[0].text, asked[0].channel, asked[0].review], [InboxView.ToImport, "7", "Lipa", "Old", review]);
 });
 
-test("in another view the next document is the first there that still waits in the review", async t => {
-  const asked = server(t, query => query.before_id === "9" ? page(["8", "7"], "7") : page(["6", "5", "4"]));
-  const states: Record<number, Source> = {
-    18: source(18, { linked: 1 }), 17: source(17, { taken_by: "2025" }),
-    16: source(16, { other_year: { date: "2027-01-02", profile: "2027" } }), 15: source(15, { rows: 2, linked: 1 }), 14: source(14),
-  };
-  t.mock.method(connectApi, "sources", async (_profile: string, _connection: string, query: { ids: number[] }) =>
-    ({ sources: query.ids.map(id => states[id]), next_before: 0 }));
+test("in another view the next document is the first one that also waits for the import", async t => {
+  const waiting = page(["8", "7"], "7");
+  waiting.documents[0].provider_approval = 2;
+  waiting.documents[1].warnings = [{ kind: { RejectedDocument: {} } }];
+  const asked = server(t, query => query.before_id === "9" ? waiting : page(["6", "5"]));
   useInbox.setState({ profile: "global", review, view: InboxView.ToApprove });
-  assert.equal((await nextWaiting({ channel: "Old", id: "9" }))!.id, "5");
-  assert.deepEqual(asked.map(({ view, before_id }) => [view, before_id]), [[InboxView.ToApprove, "9"], [InboxView.ToApprove, "7"]]);
+  assert.equal((await nextWaiting({ channel: "Old", id: "9" }))!.id, "6");
+  assert.deepEqual(asked.map(({ view, before_id }) => [view, before_id]), [[InboxView.ToImport, "9"], [InboxView.ToImport, "7"]]);
 });
 
 test("without a next document or without a connection there is nothing to go on with", async t => {

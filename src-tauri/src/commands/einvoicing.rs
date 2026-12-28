@@ -412,12 +412,12 @@ mod tests {
         let query = |view: i32, before_id: &str| serde_json::from_value::<ReceivedQuery>(serde_json::json!({
             "profile_name": "global", "channel": "", "before_id": before_id, "text": "zeleziarne",
             "received_from": "2026-12-01", "received_to": "", "view": view,
-            "review": { "profile": "rok_2026", "connection": "Nákup" },
+            "review": { "profile": "rok_2026", "connections": ["Nákup", "Dobropisy"] },
         })).unwrap().proto();
         let request = query(1, &i64::MAX.to_string()).unwrap();
         assert_eq!(request.view(), api::InboxView::ToImport);
         assert_eq!((request.before_id, request.text.as_str(), request.received_from.as_str()), (i64::MAX, "zeleziarne", "2026-12-01"));
-        assert_eq!(request.review.unwrap().connection, "Nákup");
+        assert_eq!(request.review.unwrap().connections, ["Nákup", "Dobropisy"]);
         assert_eq!(query(0, "0").unwrap().before_id, 0);
         assert!(query(99, "0").is_err() && query(0, "-1").is_err());
     }

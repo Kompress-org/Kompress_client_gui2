@@ -19,7 +19,7 @@ import { ProviderCapability } from "../postman/model";
 import { ReceivedFiles } from "./ReceivedFiles";
 import { RowLabels, StateBadge } from "./RowState";
 import { storedName } from "./saving";
-import { hasProblem, importRoute, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, type Taken } from "./state";
+import { hasProblem, importRoute, isOverdue, offersAnswers, pdfAccess, PdfAccess, rowState, waitsForApproval, yearOf, type Taken } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
@@ -50,6 +50,8 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
   const kind = kinds[item.kind];
   const state = rowState(item, taken);
   const unknown = reviewing && !taken;
+  // The state itself names the year only when nothing more pressing stands there.
+  const otherYear = state.kind !== "import" && state.kind !== "imported" && yearOf(taken);
   const overdue = isOverdue(item, today);
   const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
   const reasons = [item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled"), several && tr("postman-several")].filter(Boolean);
@@ -63,9 +65,9 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
       aria-label={tr("received-select", { document: `${supplierName(item)} ${documentName(item)}` })} />
     <div className="grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]">
       <button type="button" className="grid min-w-0 cursor-pointer justify-items-start gap-1 rounded-sm text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
-        onClick={() => actions.open(importRoute(item))}>
+        onClick={() => actions.open(importRoute(item, yearOf(taken)))}>
         <bdi className="font-medium">{supplierName(item)}</bdi>
-        <span className="text-muted-foreground"><bdi>{documentName(item)}</bdi>{kind && ` · ${tr(kind)}`}</span>
+        <span className="text-muted-foreground"><bdi>{documentName(item)}</bdi>{kind && ` · ${tr(kind)}`}{otherYear && ` · ${tr("received-belongs", { year: otherYear })}`}</span>
       </button>
       <span className="flex min-w-0 flex-wrap gap-1 empty:hidden"><RowLabels profile={profile} item={item} /></span>
     </div>
@@ -89,7 +91,7 @@ export function ReceivedLine({ profile, item, channel, taken, reviewing, view, t
       <div className="flex">
         {!item.not_fetched && <>
           <Button size="icon-sm" variant="ghost" title={tr(hasPdf ? "received-show-pdf" : "received-show-readable")}
-            aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, hasPdf))}><FileText /></Button>
+            aria-label={tr(hasPdf ? "received-show-pdf" : "received-show-readable")} onClick={() => actions.open(importRoute(item, yearOf(taken), hasPdf))}><FileText /></Button>
           <Button size="icon-sm" variant="ghost" title={tr("postman-save-xml")} aria-label={tr("postman-save-xml")}
             onClick={actions.saveXml}><FileCode /></Button>
         </>}
@@ -118,9 +120,10 @@ function MainAction({ item, taken, secondary, mayImport, busy, actions }: {
   </Button>;
   const state = taken?.state;
   const begun = state?.kind === "partial";
-  if (state?.kind === "takenBy") return <span className="text-muted-foreground">{tr("received-state-imported-year", { year: state.year })}</span>;
+  if (state?.kind === "takenBy") return <Button size="sm" variant="link" className="px-0"
+    onClick={() => actions.open(importRoute(item, state.year))}>{tr("received-show-import")}</Button>;
   if (state?.kind !== "done") return <Button size="sm" variant={secondary ? "outline" : "default"}
-    onClick={() => actions.open(importRoute(item))}>{tr(begun ? "received-finish-import" : "received-import")}</Button>;
+    onClick={() => actions.open(importRoute(item, yearOf(taken)))}>{tr(begun ? "received-finish-import" : "received-import")}</Button>;
   const { profile, groups } = taken!.connection;
   const [record] = state.records;
   return <Button size="sm" variant="link" className="h-auto min-h-8 max-w-56 px-0 text-left whitespace-normal text-success-text [overflow-wrap:anywhere]"

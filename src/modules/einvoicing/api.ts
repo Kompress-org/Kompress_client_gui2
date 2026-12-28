@@ -85,8 +85,8 @@ export type PdfSource = typeof PdfSource[keyof typeof PdfSource];
 /** `All` also holds what is imported already. `ToImport` needs a `ReviewScope`. */
 export const InboxView = { All: 0, ToImport: 1, ToApprove: 2, Rejected: 3, Problem: 4 } as const;
 export type InboxView = typeof InboxView[keyof typeof InboxView];
-/** The connection of Connect tables that takes received invoices into the person's own tables. */
-export type ReviewScope = { profile: string; connection: string };
+/** The connections of Connect tables that take received documents into the person's own tables. A document waits while one of them waits for it. */
+export type ReviewScope = { profile: string; connections: string[] };
 export type ReceivedDocument = {
   supplier_name: string; total: import("@/shared/utils/money").Money | null;
   answer_summary: import("./answers/model").AnswerSummary | null;

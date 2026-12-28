@@ -26,11 +26,13 @@ received-due = Due { $date }
 received-overdue = Overdue { $date }
 received-kind-credit = Credit note
 received-kind-self = Self-billing
+received-belongs = belongs to { $year }
 
 received-state-problem = Problem
 received-state-rejected = Rejected
 received-state-approve = To approve
 received-state-import = To import
+received-state-import-year = To import into { $year }
 received-state-partial = Partly imported, { $part } of { $total }
 received-state-imported = Imported
 received-state-imported-year = Imported in { $year }

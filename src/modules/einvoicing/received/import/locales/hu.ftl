@@ -103,6 +103,7 @@ received-import-module-off = A(z) { $year } évben ki vannak kapcsolva az Össze
 received-import-no-connection = A(z) { $year } évben még nincs beállítva, mely táblákba kerüljenek a beérkezett számlák.
 received-import-not-taken = A(z) { $year } évi beállítás erre a dokumentumra nem vonatkozik. A dokumentum típusa: { $kind }.
 received-import-taken = Ez a számla már szerepel a(z) { $year } év tábláiban.
+received-import-other-year = Ez a dokumentum ide tartozik: { $year }, ezért ott nyílt meg. A program többi része itt marad: { $selected }.
 received-import-open-setup = Beállítás megnyitása
 received-import-ask-import = Nincs jogosultsága a beérkezett dokumentumok importálására. Kérje a rendszergazdától.
 received-import-ask-module = Kérje meg a rendszergazdát, hogy kapcsolja be őket.
