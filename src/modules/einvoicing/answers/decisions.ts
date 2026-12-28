@@ -3,9 +3,9 @@ import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
 import type { AccountChange } from "./accounts";
 import {
-  codeOf, Delivery, DoubtfulIban, openEntry, Reason, requestText, sentences, Status, subjectText, submission, type Answers, type Subject, type Submission,
+  codeOf, Delivery, DoubtfulIban, openEntry, Reason, requestText, sentences, Status, subjectText, submission, wentOut, type Answers, type Subject, type Submission,
 } from "./model";
-import { approvalOf, cameThroughPeppol, isCurrent, maySend, wentOut } from "./offers";
+import { approvalOf, cameThroughPeppol, isCurrent, maySend } from "./offers";
 import type { Details } from "./useInvoiceFacts";
 
 /** What a dialog would send now and, in words, what is still missing for it. */

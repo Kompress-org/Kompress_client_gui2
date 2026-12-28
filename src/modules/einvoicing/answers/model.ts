@@ -91,6 +91,11 @@ function waitText(entry: Entry) {
   return tr("postman-answer-wait", { date: formatLocalDateTime(until, "minute") });
 }
 
+/** The supplier has it or will get it. */
+export function wentOut({ delivery }: Entry) {
+  return delivery === Delivery.Sent || delivery === Delivery.Queued || delivery === Delivery.Sandbox;
+}
+
 /** The answer a person can close by hand: an uncertain one, or else the newest still waiting at iPoštár. */
 export function openEntry(view: Answers) {
   if (!view.can_resolve) return undefined;

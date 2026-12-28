@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, Finding, openEntry, results, Status, stoppedBefore, View, type Answers, type Entry, type Side, type Submission } from "./model";
+import { Delivery, Finding, openEntry, results, Status, stoppedBefore, View, wentOut, type Answers, type Entry, type Side, type Submission } from "./model";
 
 /** How a confirmed decision or message ended. */
 export const End = {
@@ -29,11 +29,13 @@ function wantedDecision(status: Status): ProviderApproval {
 }
 
 /** What became of the request, read from the answers before and after it. Undefined when there is no trace of it. */
-export function outcomeOf(before: Answers, after: Answers, { answer: { status }, notifySupplier }: Submission): Outcome | undefined {
+export function outcomeOf(before: Answers, after: Answers, { answer: { status, reason }, notifySupplier }: Submission): Outcome | undefined {
   const wanted = wantedDecision(status);
   const doubtful = after.state === View.DecisionUncertain || after.state === View.DecisionNotSaved;
   const decided = (wanted && !doubtful && after.decision.approval === wanted ? wanted : ProviderApproval.Unspecified);
-  const entry = own(after).length > own(before).length ? own(after).at(-1) : undefined;
+  // A colleague can send another message meanwhile, so ours is the one that says what the person confirmed.
+  const added = own(after).slice(own(before).length);
+  const entry = added.findLast(({ answer }) => answer.status === status && answer.reason === reason);
   if (notifySupplier && entry) {
     const saved = entry.saved_decision?.approval === wanted ? wanted : decided;
     return { end: ends[entry.delivery] ?? End.NotSent, decision: saved, entry };
@@ -42,8 +44,8 @@ export function outcomeOf(before: Answers, after: Answers, { answer: { status },
   if (stoppedBefore(after)) return { ...nothing, end: End.Stopped };
   if (after.state === View.DecisionNotSaved) return { ...nothing, end: End.Unsaved };
   if (after.state === View.DecisionUncertain) return { ...nothing, end: End.Uncertain };
-  if (!notifySupplier && decided && before.decision.approval !== decided) return { end: End.Untold, decision: decided };
-  return after.state === View.Changed ? { ...nothing, end: End.Changed } : undefined;
+  if (after.state === View.Changed || (!notifySupplier && added.some(wentOut))) return { ...nothing, end: End.Changed };
+  return !notifySupplier && decided && before.decision.approval !== decided ? { end: End.Untold, decision: decided } : undefined;
 }
 
 /** What a person found on the postman's website about the message that was open. */

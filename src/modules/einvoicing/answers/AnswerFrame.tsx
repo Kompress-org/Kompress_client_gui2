@@ -12,9 +12,9 @@ import { ProviderEnvironment } from "../postman/model";
 import { FindingPanel } from "./AnswerHistory";
 import { Work } from "./exchange";
 import { ChangedAccount, CopyButton, InvoiceFacts } from "./InvoiceFacts";
-import { Delivery, matchesDecision, noteLimit, notices, openEntry, sideOf, stoppedBefore, View, type Submission } from "./model";
+import { Delivery, noteLimit, notices, openEntry, sideOf, stoppedBefore, View, type Submission } from "./model";
 import { isCurrent, permits } from "./offers";
-import { End, isFinished, needsContact, outcomeText, type Outcome } from "./outcome";
+import { End, isFinished, needsContact, outcomeOf, outcomeText, type Outcome } from "./outcome";
 import { isChecking, type AnswersOf } from "./useAnswers";
 import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
 
@@ -84,9 +84,10 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
     await read();
     const { view: now } = current();
     if (!uncertain || !now || stoppedBefore(now)) return;
-    // The decision went through after all.
-    const { status } = request.answer;
-    if (matchesDecision(now.decision.approval, status)) done(outcomeText({ end: End.Untold, decision: now.decision.approval }, side));
+    // The decision may have gone through after all.
+    const found = view && outcomeOf(view, now, request);
+    if (found && isFinished(found)) done(outcomeText(found, side));
+    else setOutcome(found);
   }
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
     <DialogContent className={cn("min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl", facts.account && "sm:max-w-3xl")} showCloseButton={!busy}

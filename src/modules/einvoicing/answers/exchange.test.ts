@@ -58,7 +58,7 @@ test("every end of a message keeps the saved decision apart from it", () => {
   const before = answers(1);
   const saved = { approval: 3, decided_at: "", decided_by: "", note: "" } as const;
   const end = (delivery: Entry["delivery"], request = rejection, view = answers(3)) =>
-    outcomeOf(before, { ...view, history: [entry(request.answer.status, delivery, { saved_decision: view.decision.approval === 3 ? saved : null })] }, request)!;
+    outcomeOf(before, { ...view, history: [entry(request.answer.status, delivery, { answer: request.answer, saved_decision: view.decision.approval === 3 ? saved : null })] }, request)!;
   const texts: [Entry["delivery"], string, boolean, boolean][] = [
     [Delivery.Sent, "Rejected. The supplier has been told.", true, false],
     [Delivery.Sandbox, "Rejected. Test only, nothing went to the supplier.", true, false],
@@ -78,6 +78,20 @@ test("every end of a message keeps the saved decision apart from it", () => {
   assert.equal(outcomeText(end(Delivery.Sent, question, answers(1)), "customer"), "The customer has been told.");
   // The answer listed by the postman is not the one that was just sent.
   assert.equal(outcomeOf(before, answers(1, { history: [entry(Status.Rejected, Delivery.Sent, { from_postman: true })] }), rejection), undefined);
+});
+
+test("a message a colleague sent meanwhile is never reported as ours", async () => {
+  const theirs = entry(Status.Accepted, Delivery.Sent), ours = entry(Status.Rejected, Delivery.Sent, { answer: rejection.answer });
+  // Peter approved the invoice and told the supplier while Anna was writing why she rejects it.
+  const late = await confirm([answers(1)], [answers(2, { state: View.Changed, history: [theirs] })], rejection);
+  assert.deepEqual(late.outcome, { end: End.Changed, decision: 0 });
+  // Two people rejected it with other words.
+  const other = entry(Status.Rejected, Delivery.Sent, { answer: { ...rejection.answer, reason: "Not ours" } });
+  assert.equal(outcomeOf(answers(1), answers(3, { state: View.Changed, history: [other] }), rejection)!.end, End.Changed);
+  // Hers went out and a later one of somebody else does not hide it.
+  assert.equal(outcomeOf(answers(1), answers(3, { history: [ours, entry(Status.Rejected, Delivery.Failed)] }), rejection)!.entry, ours);
+  // She told nobody, but the supplier knows it from him.
+  for (const state of [View.Changed, View.Current]) assert.equal(outcomeOf(answers(1), answers(2, { state, history: [theirs] }), quiet)!.end, End.Changed);
 });
 
 test("a postman that can not be asked first changes nothing and keeps the request possible later", async () => {

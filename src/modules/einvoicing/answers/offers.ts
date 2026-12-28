@@ -1,6 +1,6 @@
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, Reason, Status, stoppedBefore, type Answers, type Entry, type Submission } from "./model";
+import { Delivery, Reason, Status, stoppedBefore, wentOut, type Answers, type Submission } from "./model";
 
 /** What a person can do with a received document. Each one has its own dialog. */
 export const Act = { Approve: "approve", Reject: "reject" } as const;
@@ -16,10 +16,6 @@ const following: Record<Status, Status[]> = {
   [Conditional]: [Rejected, Accepted, Paid],
   [Accepted]: [Paid], [Rejected]: [], [Paid]: [],
 };
-
-export function wentOut(entry: Entry) {
-  return entry.delivery === Delivery.Sent || entry.delivery === Delivery.Queued || entry.delivery === Delivery.Sandbox;
-}
 
 /** Whether the postman told us the present state. Until then our own data say what is likely. */
 export function isCurrent(view: Answers | undefined): view is Answers {
