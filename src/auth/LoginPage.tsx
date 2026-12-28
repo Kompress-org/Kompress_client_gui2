@@ -47,7 +47,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const [deviceLabel, setDeviceLabel] = useState(() => defaultDeviceLabel());
   const [renamingDevice, setRenamingDevice] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [allowPersistent, setAllowPersistent] = useState(false);
+  const [persistentServer, setPersistentServer] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [loginMethod, setLoginMethod] = useState<"password" | "ssh">("password");
   const [secondFactor, setSecondFactor] = useState(false);
@@ -69,6 +69,8 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const signedIn = () => resume ? !resume.active() : useAuth.getState().authenticated;
   const connectionBusy = conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
+  const serverKey = JSON.stringify([conn.active?.id, conn.endpoint]);
+  const allowPersistent = persistentServer === serverKey;
   const busy = auth.busy || connectionBusy;
   const sshAvailable = !isAndroidPlatform();
   const method = sshAvailable ? loginMethod : "password";
@@ -107,11 +109,18 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   }, [conn.endpoint, username]);
 
   useEffect(() => {
+    // Keep the same server's device controls mounted while signing in. Submission checks policy afresh.
+    if (auth.busy || connectionBusy || secondFactor) return;
+    if (!connectionReady) {
+      setPersistentServer(null);
+      return;
+    }
     let active = true;
-    setAllowPersistent(false);
-    if (connectionReady) void twoFactor.settings().then(policy => { if (active) setAllowPersistent(policy.allow_persistent_sign_in); }).catch(() => {});
+    void twoFactor.settings().then(policy => {
+      if (active) setPersistentServer(policy.allow_persistent_sign_in ? serverKey : null);
+    }).catch(() => { if (active) setPersistentServer(null); });
     return () => { active = false; };
-  }, [connectionReady, conn.endpoint]);
+  }, [auth.busy, connectionBusy, connectionReady, secondFactor, serverKey]);
 
   // Re-check a reachable server when the window regains focus. Error and picker screens never
   // refresh on their own, so they cannot change under the user's cursor; they offer Retry instead.
@@ -199,7 +208,6 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       });
       if (signedIn() || useConnection.getState().status !== "ready") return;
       const policy = await twoFactor.settings();
-      setAllowPersistent(policy.allow_persistent_sign_in);
       const persistent = remember && policy.allow_persistent_sign_in;
       const device = deviceLabel.trim() || defaultDeviceLabel();
       const res = method === "ssh"
