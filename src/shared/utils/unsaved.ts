@@ -48,11 +48,11 @@ export function hasUnsavedWorkspaceChanges(): boolean {
     || document.querySelector("[data-dirty='true']") !== null;
 }
 
-export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
+export async function confirmUnsavedChanges(dirty: boolean, description?: string): Promise<boolean> {
   if (!dirty) return true;
   return await requestConfirm({
     title: tr("gui-discard-unsaved-changes"),
-    description: tr("dynamic-you-have-unsaved-changes-leave-this-record-and-discard-"),
+    description: description ?? tr("dynamic-you-have-unsaved-changes-leave-this-record-and-discard-"),
     confirmLabel: tr("common-discard"),
     cancelLabel: tr("common-cancel"),
     destructive: true,
@@ -60,14 +60,33 @@ export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
 }
 
 /** Edits on the page on screen that leaving it would lose. Record buffers keep theirs. */
+const dirtyPageSelector = "[data-dirty='true']:not([data-record-page='true'] *)";
+
 function pageHasUnsavedChanges(): boolean {
-  return document.querySelector("[data-dirty='true']:not([data-record-page='true'] *)") !== null;
+  return document.querySelector(dirtyPageSelector) !== null;
+}
+
+async function confirmPageDrafts(selector: string): Promise<boolean> {
+  const drafts = document.querySelectorAll<HTMLElement>(selector);
+  if (!drafts.length) return true;
+  const description = drafts.length === 1 ? drafts[0].dataset.unsavedDescription : undefined;
+  if (!await confirmUnsavedChanges(true, description)) return false;
+  if (!description) return true;
+  const current = document.querySelectorAll<HTMLElement>(selector);
+  return current.length === 1 && current[0] === drafts[0] && current[0].dataset.unsavedDescription === description;
 }
 
 function waitForSavingBuffers(): boolean {
   if (!hasSavingRecordBuffer(useWorkspace.getState().recordBuffers)) return true;
   showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
   return false;
+}
+
+/** Also used when the page includes the discard warning in an action dialog. */
+export function preparePageChange(): boolean {
+  if (!waitForSavingBuffers()) return false;
+  persistRecordBuffers();
+  return true;
 }
 
 /** Leaving a page. Open record buffers stay open and keep their unsaved entries. */
@@ -78,11 +97,8 @@ export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Pro
 }
 
 export async function confirmLeaveUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
-  if (dirtyOverride === undefined) {
-    if (!waitForSavingBuffers()) return false;
-    persistRecordBuffers();
-  }
-  return await confirmUnsavedChanges(dirtyOverride ?? pageHasUnsavedChanges());
+  if (dirtyOverride !== undefined) return confirmUnsavedChanges(dirtyOverride);
+  return preparePageChange() && confirmPageDrafts(dirtyPageSelector);
 }
 
 export function discardUnsavedChanges(dirtyOverride?: boolean): void {
@@ -99,7 +115,8 @@ export async function confirmDiscardWorkspaceChanges(): Promise<boolean> {
 
 export async function confirmLeaveWorkspace(): Promise<boolean> {
   if (!waitForSavingBuffers()) return false;
-  return await confirmUnsavedChanges(hasUnsavedWorkspaceChanges());
+  if (pendingRecordBufferCount(useWorkspace.getState().recordBuffers) > 0) return confirmUnsavedChanges(true);
+  return confirmPageDrafts("[data-dirty='true']");
 }
 
 export function discardWorkspaceChanges(): void {

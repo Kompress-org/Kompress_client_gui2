@@ -15,10 +15,11 @@ export async function saveEnumPosting(
   profile: string, table: string, id: string, shown: RowRevision, posting: EnumPosting, option: string, timezone?: string,
 ) {
   if (!id || !posting.options.includes(option)) return;
+  // Keep the confirmed date even if the lookup crosses midnight.
+  const data = { [posting.value]: option, [posting.date]: calendarToday(timezone) };
   const { hits, total_count } = await api.searchTableByColumn(profile, posting.table, posting.link, id, 2);
   if (hits.length > 1 || total_count !== hits.length) throw { i18n_key: "record-changed-after-load" };
   const before = requireRowRevision((await api.getRecord(profile, table, id)).data.row_revision);
-  const data = { [posting.value]: option, [posting.date]: calendarToday(timezone) };
   const [hit] = hits;
   const result = hit
     ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(JSON.parse(String(hit.content_json)).row_revision))

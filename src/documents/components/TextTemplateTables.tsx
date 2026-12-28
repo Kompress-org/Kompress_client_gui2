@@ -19,6 +19,7 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   moduleMapping: TemplateModuleMapping;
   busy: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSubmit(mapping: ApplyInvoiceTemplateMapping): Promise<void>;
 };
 
@@ -31,7 +32,7 @@ export function TextTemplateTables(props: Props) {
     () => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables),
     [props.fieldPaths, props.inputTableName, props.sourceTables],
   );
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
   const depth = (table: TemplateTableDraft): number => {
     const parent = draft.tables.find((candidate) => candidate.scope === table.parentScope);
     return parent ? depth(parent) + 1 : 0;

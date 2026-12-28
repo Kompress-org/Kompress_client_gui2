@@ -6,6 +6,10 @@ import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/modules/shared/modules"
 import { POSTING_TEMPLATES_TABLE, postingTemplatesFromHits, type PostingSide, type PostingTemplateSummary } from "@/modules/accounting/lib/postingTemplates";
 import { blankEditorTemplate, editorIssue, emptyEditorLine, type EditorAmount, type EditorLine, type EditorTemplate } from "@/modules/accounting/lib/postingTemplateEditor";
 import { createTemplate, loadEditableTemplate } from "@/modules/accounting/lib/postingTemplateRecords";
+import { postingTemplateEdited } from "@/modules/accounting/lib/postingTemplateDraft";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { AccountNumberInput } from "@/records/components/AccountNumberInput";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -32,10 +36,18 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
   const [sources, setSources] = useState<PostingTemplateSummary[]>([]);
   const [source, setSource] = useState(BLANK);
   const [template, setTemplate] = useState<EditorTemplate>(blankEditorTemplate);
+  const [initial, setInitial] = useState(template);
   const [advanced, setAdvanced] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const confirm = useConfirm();
+  const guard = useActionGuard(session, profile, table, open, source, template);
+  const dirty = open && postingTemplateEdited(initial, template);
+  const name = template.name.trim() || sources.find((candidate) => candidate.id === source)?.name || tr("posting-template-new");
+  const discardDescription = dirty ? tr("template-draft-discard", { name, profile }) : undefined;
+
+  useEffect(() => dirty ? registerUnsavedDiscardHandler(() => setOpen(false)) : undefined, [dirty]);
 
   useEffect(() => {
     if (!open || !session) return;
@@ -55,15 +67,38 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
     return () => { cancelled = true; };
   }, [session, open, profile, table]);
 
-  async function chooseSource(next: string) {
-    setSource(next); setAdvanced(false); setError("");
-    if (next === BLANK) { setTemplate(blankEditorTemplate()); return; }
-    setLoading(true);
-    try {
-      const copy = await loadEditableTemplate(profile, next);
-      if (copy) setTemplate({ ...copy, name: "" });
-      else { setTemplate(blankEditorTemplate()); setAdvanced(true); }
-    } catch (cause) { setError(translateError(cause)); } finally { setLoading(false); }
+  function startDraft(next: string, draft: EditorTemplate) {
+    setSource(next); setTemplate(draft); setInitial(draft); setAdvanced(false); setError("");
+  }
+
+  function changeOpen(next: boolean) {
+    if (saving || open === next) return;
+    if (next) { startDraft(BLANK, blankEditorTemplate()); setOpen(true); return; }
+    void guard(async (isCurrent) => {
+      if (await confirmUnsavedChanges(dirty, discardDescription) && isCurrent()) setOpen(false);
+    });
+  }
+
+  function chooseSource(next: string) {
+    if (next === source || saving || loading) return;
+    const replacement = next === BLANK ? tr("posting-template-copy-none") : sources.find((candidate) => candidate.id === next)?.name;
+    if (!replacement) return;
+    void guard(async (isCurrent) => {
+      if (dirty && !await confirm({
+        title: tr("gui-discard-unsaved-changes"),
+        description: tr("template-draft-replace", { name, replacement }),
+        confirmLabel: tr("template-draft-replace-label"), destructive: true,
+      })) return;
+      if (!isCurrent() || !session?.isCurrent()) return;
+      if (next === BLANK) { startDraft(BLANK, blankEditorTemplate()); return; }
+      setLoading(true); setError(""); setAdvanced(false);
+      try {
+        const copy = await loadEditableTemplate(profile, next);
+        if (!isCurrent() || !session.isCurrent()) return;
+        if (copy) startDraft(next, { ...copy, name: "" });
+        else setAdvanced(true);
+      } catch (cause) { if (isCurrent()) setError(translateError(cause)); } finally { setLoading(false); }
+    });
   }
 
   function changeLine(index: number, change: Partial<EditorLine>) {
@@ -87,21 +122,17 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
   if (!session || moduleUnavailable(modules, POSTING_TEMPLATES_MODULE)) return null;
   const issue = editorIssue(template);
 
-  return <Dialog open={open} onOpenChange={(next) => {
-    if (saving) return;
-    if (next) { setSource(BLANK); setTemplate(blankEditorTemplate()); setAdvanced(false); setError(""); }
-    setOpen(next);
-  }}>
+  return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild><Button variant="outline" size="sm" disabled={disabled}>{tr("posting-template-new")}</Button></DialogTrigger>
-    <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-3xl">
+    <DialogContent data-dirty={dirty || undefined} data-unsaved-description={discardDescription} className="max-h-[90vh] overflow-auto sm:max-w-3xl">
       <DialogHeader><DialogTitle>{tr("posting-template-new")}</DialogTitle><DialogDescription>{tr("posting-template-new-help", { table })}</DialogDescription></DialogHeader>
-      <fieldset disabled={saving} className="grid gap-3">
+      <fieldset disabled={saving || loading} className="grid gap-3">
         <div className="grid gap-3 md:grid-cols-2">
           <label className="grid gap-1 text-sm">{tr("posting-template-name")} *
             <Input value={template.name} onChange={(event) => setTemplate((current) => ({ ...current, name: event.target.value }))} />
           </label>
           <label className="grid gap-1 text-sm">{tr("posting-template-copy-from")}
-            <Select value={source} onValueChange={(next) => void chooseSource(next)}>
+            <Select value={source} onValueChange={chooseSource}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={BLANK}>{tr("posting-template-copy-none")}</SelectItem>
@@ -143,7 +174,7 @@ export function PostingTemplateEditor({ profile, table, disabled, onSaved }: {
       {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
       {issue && <p className="text-xs text-muted-foreground">{tr(issue)}</p>}
       <DialogFooter>
-        <Button variant="outline" disabled={saving} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>
+        <Button variant="outline" disabled={saving} onClick={() => changeOpen(false)}>{tr("common-cancel")}</Button>
         <Button disabled={saving || loading || !tableId || !!issue} onClick={() => void save()}>{tr(saving ? "msg-working" : "posting-template-save")}</Button>
       </DialogFooter>
     </DialogContent>

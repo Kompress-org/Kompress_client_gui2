@@ -21,6 +21,8 @@ export type InteractionDialogRequest = {
   tone?: InteractionDialogTone;
   /** Prevents dismissing the dialog while an action is running. */
   busy?: boolean;
+  /** Sign-in can itself request a decision while the workspace is locked. */
+  aboveConnectionLock?: boolean;
   buttons: InteractionDialogButton[];
 };
 

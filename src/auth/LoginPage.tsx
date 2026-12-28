@@ -11,6 +11,8 @@ import { defaultDeviceLabel, isAndroidPlatform, isSshEndpoint, parseSshHostKeyMi
 import { ServerPicker } from "@/connection_management/ServerPicker";
 import { AuthFrame } from "@/auth/AuthFrame";
 import { openSavedConnection } from "@/connection_management/workflow";
+import { confirmSshHostKey } from "@/connection_management/confirmSshHostKey";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { twoFactor, type CodeKind } from "@/auth/two_factor/api";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
@@ -288,18 +290,25 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
     finally { setTrustBusy(false); requestInFlight.current = false; }
   }
 
-  async function trustSshHostKey(endpoint: string, expected: string, actual: string) {
-    if (requestInFlight.current || busy || trustBusy) return;
-    requestInFlight.current = true;
-    setTrustBusy(true);
-    setError("");
-    let trusted = false;
-    try {
-      await connectionsApi.trustSshHostKey(endpoint, expected, actual);
-      trusted = true;
-    } catch (failure) { setError(translateError(failure)); }
-    finally { setTrustBusy(false); requestInFlight.current = false; }
-    if (trusted) await retryConnection();
+  const guardSshTrust = useActionGuard(conn.active, conn.endpoint, conn.status, conn.error, conn.identityChange, busy, pickerOpen);
+  function trustSshHostKey() {
+    const server = conn.active;
+    const mismatch = parseSshHostKeyMismatch(conn.error);
+    if (!server || server.managed || !mismatch || requestInFlight.current || busy || trustBusy) return;
+    return guardSshTrust(async isCurrent => {
+      if (!await confirmSshHostKey(server.endpoint, mismatch, !!resume)) return;
+      if (!isCurrent() || signedIn() || requestInFlight.current || useConnection.getState().active !== server) return;
+      requestInFlight.current = true;
+      setTrustBusy(true);
+      setError("");
+      try {
+        await connectionsApi.trustSshHostKey(server.endpoint, mismatch.expected, mismatch.actual);
+      } catch (failure) {
+        if (isCurrent()) setError(translateError(failure));
+        return;
+      } finally { setTrustBusy(false); requestInFlight.current = false; }
+      if (isCurrent() && !signedIn()) await retryConnection();
+    });
   }
 
   // Anchored to the top, not centred: when a section grows or shrinks only what is below it moves.
@@ -416,7 +425,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
       {(recovering || !resume) && <div className="flex flex-col gap-2 pt-1">
         {canTrustIdentity && <Button type="button" className={panelAction} disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-ddf01f56f42f")}</Button>}
         {canTrustSshHostKey && conn.active && sshMismatch && (
-          <Button type="button" className={panelAction} disabled={busy || trustBusy} onClick={() => void trustSshHostKey(conn.active!.endpoint, sshMismatch.expected, sshMismatch.actual)}>
+          <Button type="button" className={panelAction} disabled={busy || trustBusy} onClick={() => void trustSshHostKey()}>
             {trustBusy && spinner}
             {t("conn-ssh-trust-host-key")}
           </Button>

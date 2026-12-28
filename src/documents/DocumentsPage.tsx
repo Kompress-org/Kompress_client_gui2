@@ -6,7 +6,7 @@ import { useAuth } from "@/auth/store";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
-import { DocumentTemplatesSection, type DocumentTemplatesMode } from "@/documents/components/DocumentTemplatesSection";
+import { DocumentTemplatesSection, type DocumentTemplatesMode, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import type { DocumentView } from "@/documents/lib/recordDocuments";
@@ -23,27 +23,31 @@ import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
-function Templates() {
+function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const modules = useModuleConfiguration(moduleScope(profile));
   const canWrite = modules.configuration?.effective_modules.includes("documents_text");
   const [mode, setMode] = useState<DocumentTemplatesMode>("published");
-  const active = mode === "new" && !canWrite ? "published" : mode;
+  const active = mode === "new" && !canWrite && !modules.loading ? "published" : mode;
+  const [reset, setReset] = useState(0);
+  useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
+  const switchMode = (next: DocumentTemplatesMode) => beforeLeave.current?.(() => setMode(next));
   return (
     <div className="space-y-4">
       <PageHeaderRow>
         <PageHeader icon={<FileText />} title={active === "published" ? tr("nav-document-templates") : active === "new" ? tr("nav-new-document-template") : tr("nav-import-document-template")} />
         <div className="flex flex-wrap gap-2">
           {active === "published" ? <>
-            <Button variant="outline" onClick={() => setMode("import")}><FileUp />{tr("nav-import-document-template")}</Button>
-            {canWrite && <Button onClick={() => setMode("new")}><FilePlus />{tr("nav-new-document-template")}</Button>}
-          </> : <Button variant="outline" onClick={() => setMode("published")}><ChevronLeft />{tr("nav-document-templates")}</Button>}
+            <Button variant="outline" onClick={() => switchMode("import")}><FileUp />{tr("nav-import-document-template")}</Button>
+            {canWrite && <Button onClick={() => switchMode("new")}><FilePlus />{tr("nav-new-document-template")}</Button>}
+          </> : <Button variant="outline" onClick={() => switchMode("published")}><ChevronLeft />{tr("nav-document-templates")}</Button>}
         </div>
       </PageHeaderRow>
-      <DocumentTemplatesSection key={active} mode={active} />
+      <DocumentTemplatesSection key={`${active}:${reset}`} mode={active} beforeLeave={beforeLeave} />
     </div>
   );
 }
@@ -142,6 +146,7 @@ export default function DocumentsPage() {
   const canManageTemplates = useAuth((auth) => canManage(auth.permissions, STRUCT_TABLE));
   const [params, setParams] = useSearchParams();
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
+  const beforeLeave = useRef<TemplateLeaveRef["current"]>(null);
   const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
   const profile = params.get("profile") || workspaceProfile;
   const table = profile === workspaceProfile && ws.selectedTable !== "doc_runs" ? ws.selectedTable : "";
@@ -188,7 +193,11 @@ export default function DocumentsPage() {
     <PageLayout>
       <SectionSwitcher
         value={section}
-        onSwitch={(next) => setParams(next === "templates" ? { section: "templates" } : {}, { replace: true })}
+        onSwitch={(next) => {
+          const switchSection = () => setParams(next === "templates" ? { section: "templates" } : {}, { replace: true });
+          if (section === "templates") beforeLeave.current?.(switchSection);
+          else switchSection();
+        }}
         label={tr("nav-documents")}
         sections={[
           { value: "documents", label: tr("nav-documents"), icon: <Files /> },
@@ -246,7 +255,7 @@ export default function DocumentsPage() {
             }}
           />}
         </TabsContent>
-        {canManageTemplates && <TabsContent value="templates"><Templates /></TabsContent>}
+        {canManageTemplates && <TabsContent value="templates"><Templates key={ws.selectedProfile} beforeLeave={beforeLeave} /></TabsContent>}
       </SectionSwitcher>
     </PageLayout>
   );

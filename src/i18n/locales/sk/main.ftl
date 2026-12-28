@@ -4449,7 +4449,59 @@ bank-attention-title = Vyžaduje vašu pozornosť
 bank-upload-first = Nahrajte prvý výpis
 bank-resolved-transactions = vyriešených transakcií
 bank-automatic-count = vyriešených automaticky
+
+template-draft-discard = Neuložené zmeny v „{ $name }“ v profile „{ $profile }“ sa stratia.
+template-draft-replace = Nahradením „{ $name }“ za „{ $replacement }“ zahodíte neuložené zmeny.
+template-draft-replace-label = Nahradiť koncept
+template-mapping-replace = Nový náhľad vyžaduje iné priradenie polí. Zmeny priradenia polí pre „{ $name }“ sa stratia.
+template-posting-discard = Hodnoty zadané pre predkontáciu „{ $name }“ v tabuľke „{ $table }“ sa stratia.
+template-posting-switch = Pri zmene predkontácie z „{ $name }“ na „{ $replacement }“ sa vymažú hodnoty jej polí. Číslo dokladu a dátum zostanú zachované.
+template-posting-switch-label = Zmeniť predkontáciu
+
 bank-analyse-again = Znovu analyzovať
+bank-analysis-scope = Analýza skontroluje aj staršie výpisy tohto účtu. Automatické potvrdenie ihneď uloží jednoznačné párovania. Samotná analýza ich ponechá na kontrolu.
+bank-import-scope = Obe možnosti importu uložia vybrané výpisy ({ $count }) aj vaše rozhodnutia o duplicitách.
+bank-review-discard = Pokračovaním zahodíte neuložené zmeny v kontrole transakcie a v rozpísanom zázname.
+bank-analyse-only = Iba analyzovať
+bank-analyse-automatic = Analyzovať a potvrdiť
+bank-import-only = Importovať a iba analyzovať
+bank-import-automatic = Importovať, analyzovať a potvrdiť
+bank-binding-changed = Nastavenie bankového účtu sa zmenilo. Pred ďalšou analýzou znova načítajte stránku a skontrolujte účet.
+
+eshop-publish-scope = Všetky neodoslané záznamy z tabuľky „{ $table }“, ktoré spĺňajú podmienky, sa zaradia na odoslanie do { $resource } na uloženej adrese e-shopu { $endpoint }. Odosielanie prebieha na pozadí.
+eshop-order-scope = Objednávka { $order } sa ihneď zmení v e-shope na adrese { $endpoint }.
+eshop-carrier-scope = E-shop na adrese { $endpoint } dostane pokyn odoslať objednávku { $order } dopravcovi.
+eshop-keep-order = Ponechať objednávku
+eshop-target-changed = Pripojenie k e-shopu, mapovanie alebo objednávka sa zmenili. Obnovte údaje e-shopu a znova skontrolujte akciu.
+
+conn-ssh-replace-warning = Odlišný kľúč hostiteľa môže znamenať, že niekto odpočúva spojenie. Overte nový odtlačok u správcu cez dôveryhodný kanál. Pokračovaním nahradíte uložený kľúč a znova sa pripojíte.
+inventory-refresh-scope = Obnovenie zásob v profile „{ $profile }“ môže vytvoriť, nahradiť alebo stornovať skladové pohyby a prepočítať množstvá a hodnoty všetkých oceňovaných položiek.
+inventory-refresh-pools = Oceňované položky v tomto profile · { $count }
+legal-archive-file-scope = Archivovať súbor „{ $name }“ ({ $type }) v profile „{ $profile }“? Zákonný archív ho štandardne uchováva v nezmenenej podobe desať rokov.
+server-pgbackrest-disable-action = Vypnúť pgBackRest
+server-pgbackrest-disable-scope = Na serveri { $endpoint } (stanza „{ $stanza }“) sa zastavia spravované operácie pgBackRest a kontroly stavu. Existujúce zálohy sa zachovajú a archivácia WAL bude pokračovať.
+
+permissions-role-action = Rola „{ $role }“ · { $action }
+permissions-read-all = Povoliť čítanie všetkých tabuliek, denníkov a výmenných kurzov. Existujúce oprávnenia na zápis zostanú zachované.
+permissions-full-all = Povoliť všetky akcie dostupné pre túto rolu vrátane mazania, importu a exportu, ak sú prípustné.
+permissions-start-over = Odstrániť všetky priame oprávnenia aj zákazy. Môže sa tým obnoviť prístup zdedený z nadradenej roly.
+permissions-remove-role = Odstrániť rolu
+permissions-remove-detail = Natrvalo odstrániť túto rolu a jej priame oprávnenia.
+permissions-all-scope = Zmena sa prejaví okamžite vo všetkých profiloch a tabuľkách bez ohľadu na filtre. Používatelia s touto rolou alebo s ktoroukoľvek rolou, ktorá z nej dedí, budú odhlásení.
+permissions-partial-error = Niektoré zmeny oprávnení roly „{ $role }“ už mohli nadobudnúť účinnosť. Pred ďalším pokusom skontrolujte prístup. { $detail }
+permissions-drop-grants = Neuložené zmeny oprávnení roly „{ $role }“ sa stratia ({ $count }).
+permissions-drop-assignments = Neuložené priradenia rolí sa stratia ({ $count }).
+permissions-revert-user = Zahodiť rozpracované priradenie roly pre používateľa { $username } a ponechať rolu „{ $role }“?
+permissions-drop-new-role = Rozpracovaná nová rola sa stratí.
+permissions-drop-password = Zadané nové heslo sa vymaže.
+permissions-drop-policy = Neuložené zmeny požiadaviek na prihlásenie na server sa stratia.
+
+
+record-enum-post-title = Zapísať „{ $option }“ k dátumu { $date }?
+record-enum-post-description = V profile { $profile } sa pre záznam { $table } č. { $id } ihneď vytvorí alebo zmení zápis v tabuľke { $ledger }. Zahodením úprav záznamu tento zápis nezrušíte.
+record-enum-post-action = Zapísať teraz
+record-grid-discard-description = { $profile } / { $table } · Počet upravených riadkov je { $count }. Zahodiť všetky neuložené úpravy v tejto tabuľke? Uložené záznamy zostanú nezmenené.
+
 bank-period-attention = Zostatky a úplnosť výpisov
 bank-upload-missing = Nahrať chýbajúci výpis
 bank-details = Podrobnosti

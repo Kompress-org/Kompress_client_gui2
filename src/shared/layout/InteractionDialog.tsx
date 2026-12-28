@@ -30,13 +30,13 @@ export function InteractionDialog({ request, onChoose }: InteractionDialogProps)
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className={cn(content?.tone === "danger" && "border-destructive-text", content?.tone === "warning" && "border-warning-text")}>
+      <DialogContent className={cn(content?.aboveConnectionLock && "z-[101]", content?.tone === "danger" && "border-destructive-text", content?.tone === "warning" && "border-warning-text")}>
         <DialogHeader>
           <DialogTitle className={cn(ToneIcon && "flex items-center gap-2")}>
             {ToneIcon && tone && <ToneIcon className={cn("size-5 shrink-0", tone.className)} aria-hidden />}
             <span className="min-w-0 break-words">{content?.title}</span>
           </DialogTitle>
-          {content?.description && <DialogDescription>{content.description}</DialogDescription>}
+          {content?.description && <DialogDescription className="wrap-anywhere">{content.description}</DialogDescription>}
         </DialogHeader>
         {content?.body && (
           <p className="max-h-[50vh] overflow-y-auto whitespace-pre-line break-words text-sm">{content.body}</p>
@@ -47,7 +47,7 @@ export function InteractionDialog({ request, onChoose }: InteractionDialogProps)
             <Button
               key={button.id}
               type="button"
-              className="relative"
+              className="relative h-auto min-h-(--control-height) max-w-full whitespace-normal"
               variant={button.variant ?? "default"}
               aria-busy={button.busy}
               disabled={Boolean(content?.busy || button.disabled)}

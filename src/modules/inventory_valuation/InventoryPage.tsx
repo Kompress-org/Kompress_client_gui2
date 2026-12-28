@@ -17,6 +17,8 @@ import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
+import { confirmInventoryRefresh } from "./confirmRefresh";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { Hint } from "@/shared/ui/hint";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -126,6 +128,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const operationRequest = useRef<{ input: string; key: string } | null>(null);
   const adoptionRequest = useRef<{ input: string; key: string } | null>(null);
   const pool = workspace?.pools.find(pool => pool.id === poolId);
+  const guardRefresh = useActionGuard(profile, workspace, poolId, historicalId, cutoff, busy);
   const precision = workspace?.cutover?.kind ?? InventoryTimeKind.Date;
   const movementById = new Map(position?.movements.map(movement => [movement.event_id, movement]));
   const selectedReceipt = movementById.get(receiptId);
@@ -242,8 +245,21 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     setPreview(null); operationRequest.current = null; await load();
   }
 
+  function refreshInventory() {
+    if (busy) return;
+    return guardRefresh(async isCurrent => {
+      if (!await confirmInventoryRefresh(profile, workspace?.pools.length, isCurrent)) return;
+      await perform(async () => {
+        await inventoryValuationApi.inventoryRefresh(profile);
+        if (!alive.current) return;
+        await load();
+        if (alive.current) await loadPosition(poolId, historicalId, cutoff);
+      });
+    });
+  }
+
   return <div className="space-y-5" data-dirty={adoptionDirty || movementDirty ? "true" : undefined}>
-    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await inventoryValuationApi.inventoryRefresh(profile); await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("inventory-refresh")}</Button></PageHeaderRow>
+    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void refreshInventory()}>{tr("inventory-refresh")}</Button></PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <p role="status">{message}</p>}
     {!workspace && <p role="status">{tr("msg-loading")}</p>}

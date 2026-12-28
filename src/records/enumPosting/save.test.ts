@@ -31,6 +31,15 @@ function fixture(hits: typeof hit[], before = shown) {
   return { calls, api, update };
 }
 
+test("enum posting keeps the confirmed date if the lookup crosses midnight", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-26T23:59:59Z") });
+  const { calls, api, update } = fixture([]);
+  const pending = saveEnumPosting(api, update, "Year", "Orders", id, shown, posting, "k", "UTC");
+  t.mock.timers.tick(1000);
+  await pending;
+  assert.deepEqual(calls[2], ["create", "Year", "Decisions", { Order: id, Day: "2026-12-26", Choice: "k" }]);
+});
+
 test("enum posting creates a row with today's local date and reloads the target revision", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-26T23:30:00Z") });
   const { calls, api, update } = fixture([]);

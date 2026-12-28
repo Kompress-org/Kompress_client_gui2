@@ -2,6 +2,8 @@ import { readRowRevision, requireRowRevision, type RowRevision } from "@/records
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { saveEnumPosting } from "@/records/enumPosting/save";
+import { confirmEnumPosting } from "@/records/enumPosting/confirm";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -2053,6 +2055,25 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     }
   }
 
+  const guardPosting = useActionGuard(session, auth.timezone, auth.permissions, buffer.key, isActive, viewMode,
+    busy, viewingSavedVersion, profile, table, form?.id, form?.rowRevision, form?.fields);
+  function requestPostOption(field: FieldView, option: string) {
+    if (!isActive || !form?.id || busy || viewingSavedVersion) return;
+    void guardPosting(async isCurrent => {
+      const { def, index, value } = field;
+      const generation = loadGenerationRef.current;
+      const sameField = () => isCurrent() && generation === loadGenerationRef.current
+        && formRef.current?.fields[index] === def && (formRef.current?.values[index] ?? "") === value;
+      try {
+        if (await confirmEnumPosting({
+          profile, table, id: form.id, posting: def.enumPosting, value, option, timezone: auth.timezone,
+        }, sameField)) await postOption(field, option);
+      } catch (error) {
+        if (isCurrent()) showSaveError(translateError(error));
+      }
+    });
+  }
+
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate) return;
     if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
@@ -3638,7 +3659,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
                 onFinishFieldEdit={finishFieldEdit}
                 onEditFieldByTouch={editFieldByTouch}
                 onSetBooleanFieldDirectly={setBooleanFieldDirectly}
-                onPostOption={postOption}
+                onPostOption={requestPostOption}
                 onFieldChoiceKeyDown={fieldChoiceKeyDown}
                 onUpdateField={updateField}
                 onFillTodayWord={fillTodayWord}

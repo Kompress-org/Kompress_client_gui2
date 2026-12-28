@@ -19,11 +19,12 @@ import { Input } from "@/shared/ui/input";
 import { EntryKind, type Entry } from "./api";
 import { VerifyChainBar } from "./VerifyChainBar";
 import { EntryDetail } from "./EntryDetail";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { archivePickedFile } from "./archivePickedFile";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2";
 const kinds = [[EntryKind.Any, "legal-archive-kind-any"], [EntryKind.Document, "legal-archive-kind-document"], [EntryKind.Xml, "legal-archive-kind-xml"], [EntryKind.File, "legal-archive-kind-file"]] as const;
 const kindLabel = (kind: number) => tr(kinds.find(([value]) => value === kind)?.[1] ?? "legal-archive-kind-file");
-const mediaTypes: Record<string, string> = { pdf: "application/pdf", xml: "application/xml", txt: "text/plain", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
 export default function ArchivePage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -33,6 +34,7 @@ export default function ArchivePage() {
 function ArchiveScope({ profile }: { profile: string }) {
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "legal_archive");
+  const guardArchive = useActionGuard(profile, blocked, modules.revision);
   const [kind, setKind] = useState<number>(EntryKind.Any); const [entries, setEntries] = useState<Entry[]>([]);
   const [more, setMore] = useState(false); const [nextBeforeId, setNextBeforeId] = useState(0);
   const [filter, setFilter] = useState(""); const [query, setQuery] = useState("");
@@ -60,14 +62,15 @@ function ArchiveScope({ profile }: { profile: string }) {
   useEffect(() => { if (profile && !blocked) void run(() => load()); }, [profile, blocked, kind, query, modules.revision]);
 
   // Files are archived only when the user picks one; nothing goes in on its own.
-  async function storeFile() {
-    const path = await open({ multiple: false });
-    if (typeof path !== "string") return;
-    const name = path.split(/[\\/]/).pop() ?? path;
-    const extension = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-    const entry = await legalArchiveApi.archiveStoreFile(profile, { title: name, media_type: mediaTypes[extension] ?? "application/octet-stream", content: await readFile(path) });
-    maxEntryId.current = Math.max(maxEntryId.current, entry.id); setChainRevision(n => n + 1);
-    toast.success(tr("legal-archive-stored", { id: String(entry.id) })); await load();
+  function storeFile() {
+    return guardArchive(isCurrent => run(async () => {
+      const path = await open({ multiple: false });
+      if (typeof path !== "string") return;
+      const entry = await archivePickedFile(profile, path, isCurrent, readFile, legalArchiveApi.archiveStoreFile);
+      if (!entry || !isCurrent()) return;
+      maxEntryId.current = Math.max(maxEntryId.current, entry.id); setChainRevision(n => n + 1);
+      toast.success(tr("legal-archive-stored", { id: String(entry.id) })); await load();
+    }));
   }
   async function openEntry(id: number) { setOpened(await legalArchiveApi.archiveEntry(profile, id)); }
   async function saveEntry(entry: Entry) {
@@ -85,7 +88,7 @@ function ArchiveScope({ profile }: { profile: string }) {
         <select className={selectStyle} aria-label={tr("legal-archive-kind")} value={kind} onChange={e => setKind(Number(e.target.value))}>
           {kinds.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select>
         <Input className="max-w-xs" placeholder={tr("legal-archive-filter")} value={filter} onChange={e => setFilter(e.target.value)} />
-        <Button variant="outline" disabled={busy} onClick={() => run(storeFile)}>{tr("legal-archive-store-file")}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => void storeFile()}>{tr("legal-archive-store-file")}</Button>
         <VerifyChainBar profile={profile} revision={chainRevision} disabled={busy} />
       </div>
       {entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("legal-archive-empty")}</p>}

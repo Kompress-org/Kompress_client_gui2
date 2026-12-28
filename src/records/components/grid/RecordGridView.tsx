@@ -63,7 +63,10 @@ import {
   validateFormBeforeSave,
   type FieldValidation,
 } from "@/records/lib/validation";
-import { confirmUnsavedChanges, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
+import { registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
+import { requestGridDiscard } from "./discard";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { confirmEnumPosting } from "@/records/enumPosting/confirm";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
@@ -671,7 +674,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
-  const postOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string) => {
+  const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string) => {
     const key = field.dataKey;
     if (!row.__id || !field.enumPosting || savingRef.current || option === row[key]) return;
     savingRef.current = true;
@@ -706,6 +709,31 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       onSaveStateChange(false, message);
     }
   }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange]);
+
+  const guardGridAction = useActionGuard(session, auth.timezone, auth.permissions, bufferKey, isActive, profile, table, fields);
+  const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string) => {
+    if (!isActive || savingRef.current || loadingRef.current || option === row[field.dataKey]) return;
+    return guardGridAction(async isCurrent => {
+      const value = row[field.dataKey];
+      const generation = loadGenerationRef.current;
+      const sameCell = () => isCurrent() && generation === loadGenerationRef.current && !loadingRef.current
+        && rowsRef.current.includes(row) && row[field.dataKey] === value && !isKept(row)
+        && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(row.__key));
+      // stopEditing() can commit this cell during a grid save. Block the competing save.
+      savingRef.current = true;
+      try {
+        if (!await confirmEnumPosting({
+          profile, table, id: row.__id, posting: field.enumPosting, value, option, timezone: auth.timezone,
+        }, sameCell)) return;
+      } catch (error) {
+        if (isCurrent()) setError(translateError(error));
+        return;
+      } finally {
+        savingRef.current = false;
+      }
+      await saveOption(row, field, option);
+    });
+  }, [guardGridAction, isActive, profile, table, auth.timezone, saveOption]);
 
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
@@ -1178,8 +1206,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   keySaveRef.current = () => { if (dirtyKeys.size > 0 && !saving) void saveChanges(); };
   const keyDiscardRef = useRef(() => {});
   keyDiscardRef.current = () => {
-    if (dirtyKeys.size === 0 || saving) return;
-    void confirmUnsavedChanges(true).then((confirmed) => { if (confirmed) discardChanges(); });
+    if (!isActive || !dirtyKeys.size || savingRef.current || loadingRef.current) return;
+    void guardGridAction(isCurrent => requestGridDiscard(profile, table, dirtyKeys.size,
+      () => isCurrent() && dirtyKeysRef.current === dirtyKeys && !savingRef.current && !loadingRef.current,
+      discardChanges));
   };
   // The grid's editor selects its whole value once attached; an insert key places the caret instead.
   const placeInsertCaret = () => {
@@ -1702,7 +1732,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {tr("record-grid-open-form")}
           </Button>
           {dirtyKeys.size > 0 && (
-            <Button variant="ghost" size="sm" className={isPhone ? "h-11" : "h-7 max-md:h-9"} disabled={saving} onClick={discardChanges}>
+            <Button variant="ghost" size="sm" className={isPhone ? "h-11" : "h-7 max-md:h-9"} disabled={saving} onClick={() => keyDiscardRef.current()}>
               {tr("common-discard")}
             </Button>
           )}

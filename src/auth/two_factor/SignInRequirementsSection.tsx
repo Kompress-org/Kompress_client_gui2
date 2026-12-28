@@ -1,7 +1,10 @@
 import { useTranslation as useUiLanguage } from "@/i18n";
 import { translate as uiMessage } from "@/i18n";
-import { useEffect, useId, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
+import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -109,8 +112,10 @@ function PolicyEditor({ id, title, value, sensitive, disabled, onChange }: {
   </Card>;
 }
 
-export default function SignInRequirementsSection() {
+export default function SignInRequirementsSection({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   useUiLanguage();
+  const navigate = useNavigate();
+  const confirm = useConfirm();
   const id = useId();
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
@@ -121,6 +126,7 @@ export default function SignInRequirementsSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const guard = useActionGuard(settings, draft, busy);
 
   function receive(value: SecuritySettings, resetDraft: boolean) {
     useAuth.getState().setRequiresSecuritySetup(!value.login_satisfied);
@@ -161,13 +167,38 @@ export default function SignInRequirementsSection() {
   const unsatisfiable = !!draft && (!satisfiablePolicy(draft.login_policy, availableMethods) || !satisfiablePolicy(draft.sensitive_policy, availableMethods));
   const changed = useMemo(() => {
     if (!settings || !draft) return false;
+    const limits = settings.server_limits ?? settings;
     return !sameGroups(settings.minimum_login_policy ?? emptyPolicy(), draft.login_policy)
       || !sameGroups(settings.minimum_sensitive_policy ?? emptyPolicy(), draft.sensitive_policy)
-      || settings.allow_persistent_sign_in !== draft.allow_persistent_sign_in
-      || settings.idle_timeout_seconds !== draft.idle_timeout_seconds
-      || settings.reauthenticate_after_seconds !== draft.reauthenticate_after_seconds
-      || settings.refresh_unused_seconds !== draft.refresh_unused_seconds;
+      || limits.allow_persistent_sign_in !== draft.allow_persistent_sign_in
+      || limits.idle_timeout_seconds !== draft.idle_timeout_seconds
+      || limits.reauthenticate_after_seconds !== draft.reauthenticate_after_seconds
+      || limits.refresh_unused_seconds !== draft.refresh_unused_seconds;
   }, [settings, draft]);
+
+  useLayoutEffect(() => {
+    onDirtyChange(changed);
+    return () => onDirtyChange(false);
+  }, [changed, onDirtyChange]);
+
+  useEffect(() => {
+    if (settings && changed) return registerUnsavedDiscardHandler(() => receive(settings, true));
+  }, [settings, changed]);
+
+  function discardPolicy(leave = false) {
+    if (!settings || busy) return;
+    void guard(async isCurrent => {
+      if (changed && !await confirm({
+        title: uiMessage("grants-discard-title"),
+        description: uiMessage("permissions-drop-policy"),
+        confirmLabel: uiMessage("common-discard"),
+        destructive: true,
+      })) return;
+      if (!isCurrent()) return;
+      if (leave) navigate("/settings?tab=security&section=authenticator");
+      else receive(settings, true);
+    });
+  }
 
   function closeSaveDialog() {
     if (busy) return;
@@ -290,10 +321,18 @@ export default function SignInRequirementsSection() {
           <Button
             variant="outline"
             disabled={busy || !settings || (!changed && !error)}
-            onClick={() => receive(settings, true)}
+            onClick={() => discardPolicy()}
           >
              {uiMessage("ui-message-f9bfa3dc7c8f")} </Button>
-          <Link className="text-sm underline" to="/settings?tab=security&section=authenticator">{uiMessage("ui-message-075952c05cad")}</Link>
+          <Link
+            className="text-sm underline"
+            to="/settings?tab=security&section=authenticator"
+            onClick={event => {
+              if (!changed) return;
+              event.preventDefault();
+              discardPolicy(true);
+            }}
+          >{uiMessage("ui-message-075952c05cad")}</Link>
         </div>
       </>}
 
