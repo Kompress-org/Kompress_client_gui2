@@ -360,7 +360,7 @@ export default function AdminPage() {
     profileList.current
       ?.querySelector<HTMLElement>(`[data-admin-profile="${CSS.escape(selectedProfile)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [selectedProfile, profiles, loading]);
+  }, [selectedProfile, loading]);
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
