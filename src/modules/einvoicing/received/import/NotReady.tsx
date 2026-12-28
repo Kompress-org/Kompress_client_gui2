@@ -22,7 +22,16 @@ export function NotReady({ obstacle, item, year, mayImport, busy, importAgain, o
   const setup = canManage(permissions, STRUCT_TABLE);
   const modules = canManage(permissions, STRUCT_PROFILE);
   const button = (label: string, action: () => void) => <Button size="sm" disabled={busy} onClick={action}>{label}</Button>;
-  const openSetup = () => button(tr("received-import-open-setup"), () => navigate("/connect-tables", { state: { tab: "setup" } }));
+  function open(route: string, tab: string) {
+    // The setup is always the one of the year chosen for the whole program.
+    const workspace = useWorkspace.getState();
+    if (workspace.selectedProfile !== year) {
+      workspace.setSelectedProfile(year);
+      workspace.setSelectedTable("", "");
+    }
+    navigate(route, { state: { tab } });
+  }
+  const openSetup = () => button(tr("received-import-open-setup"), () => open("/connect-tables", "setup"));
   const again = (label: string) => mayImport ? button(label, importAgain) : tr("received-import-ask-import");
 
   function solution(): { text: string; action: ReactNode } {
@@ -33,7 +42,7 @@ export function NotReady({ obstacle, item, year, mayImport, busy, importAgain, o
       case "refused": return { text: tr("received-import-refused"), action: again(tr("inbox-import-again")) };
       case "noYear": return { text: tr("received-import-no-year"), action: <ProfileSelector /> };
       case "moduleOff": return { text: tr("received-import-module-off", { year }), action: modules
-        ? button(tr("modules-open-settings"), () => navigate("/profile-settings", { state: { tab: "modules" } })) : tr("received-import-ask-module") };
+        ? button(tr("modules-open-settings"), () => open("/profile-settings", "modules")) : tr("received-import-ask-module") };
       // Without the right to all of its tables a person is not told that a connection exists.
       case "noConnection": return { text: tr("received-import-no-connection", { year }), action: setup ? openSetup() : tr("received-import-ask-setup") };
       case "notTaken": return { text: tr("received-import-not-taken", { year, kind: item ? tr(kindLabels[item.kind]) : "" }),

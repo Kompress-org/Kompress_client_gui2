@@ -103,6 +103,7 @@ received-import-module-off = Connected tables are switched off in { $year }, so 
 received-import-no-connection = It is not set up yet which tables in { $year } the received invoices are written into.
 received-import-not-taken = The setup in { $year } does not cover this document. Type of document: { $kind }.
 received-import-taken = This invoice is already written into the tables of { $year }.
+received-import-other-year = This document belongs to { $year }, so it is opened there. The rest of the program stays in { $selected }.
 received-import-open-setup = Open the setup
 received-import-ask-import = You do not have the right to import received documents. Ask your administrator for it.
 received-import-ask-module = Ask your administrator to switch them on.

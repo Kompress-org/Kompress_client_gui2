@@ -62,19 +62,17 @@ function ImportScope({ scope, profile, enabled }: Scope) {
     </PageHeaderRow>
     {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
       : !read ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>
-      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} choice={{ name, choose }} back={back} />}
+      : <InvoiceImport key={JSON.stringify(target)} profile={profile} target={target} asked={params.get("year") ?? ""} choice={{ name, choose }} back={back} />}
   </PageLayout>;
 }
 
-function openYear(year: string) {
-  const workspace = useWorkspace.getState();
-  workspace.setSelectedProfile(year);
-  workspace.setSelectedTable("", "");
-}
-
-function InvoiceImport({ profile, target, choice, back }: { profile: string; target: Target; choice: Choice; back: () => void }) {
+function InvoiceImport({ profile, target, asked, choice, back }: { profile: string; target: Target; asked: string; choice: Choice; back: () => void }) {
   const mayImport = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
-  const year = useWorkspace(state => state.selectedProfile);
+  const selected = useWorkspace(state => state.selectedProfile);
+  // The year of this one invoice, until another one is chosen for the whole program.
+  const [own, setOwn] = useState({ year: asked, selected });
+  const year = own.selected === selected && own.year || selected;
+  const openYear = (year: string) => setOwn({ year, selected });
   const { item, error, busy, retry, importAgain } = useReceived(profile, target);
   const { error: reviewError, retry: readReviews, ...setup } = useReviews(year, item?.record_id);
   const state = readiness({ item, year: !!year && year !== profile, ...setup });
@@ -88,7 +86,8 @@ function InvoiceImport({ profile, target, choice, back }: { profile: string; tar
         <InvoiceSide profile={profile} item={item} />
       </div>}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4">
-        {state.kind === "ready" ? <IntoTables key={year} year={year} item={item!} reviews={state.reviews} choice={choice} back={back} />
+        {year !== selected && <FeedbackAlert>{tr("received-import-other-year", { year, selected })}</FeedbackAlert>}
+        {state.kind === "ready" ? <IntoTables key={year} year={year} openYear={openYear} item={item!} reviews={state.reviews} choice={choice} back={back} />
           : state.kind !== "loading" ? <NotReady obstacle={state} item={item ?? null} year={year} mayImport={mayImport} busy={busy}
             importAgain={importAgain} openYear={openYear} back={back} />
           : reviewError ? <ErrorAlert>{reviewError}<RefreshButton onRefresh={readReviews} /></ErrorAlert>
@@ -110,7 +109,7 @@ function useNext({ channel, id }: Target, wanted: boolean) {
 }
 
 /** The review of Connect tables without its own list. The page around it already says which invoice this is. */
-function IntoTables({ year, item, reviews, choice, back }: { year: string; item: ReceivedDocument; reviews: Review[]; choice: Choice; back: () => void }) {
+function IntoTables({ year, openYear, item, reviews, choice, back }: { year: string; openYear: (year: string) => void; item: ReceivedDocument; reviews: Review[]; choice: Choice; back: () => void }) {
   const navigate = useNavigate();
   const { connection, state } = chosenReview(reviews, choice.name);
   const [written, setWritten] = useState<{ connection: string; receipt: Receipt }>();

@@ -3,7 +3,8 @@ import { sameTable } from "../setup/editing.ts";
 
 export type SourceState =
   | { kind: "takenBy"; year: string }
-  | { kind: "waiting" }
+  /** `year` is where it belongs when that is another one. */
+  | { kind: "waiting"; year?: string }
   | { kind: "partial"; part: number; total: number; records: LinkedRecord[] }
   | { kind: "done"; records: LinkedRecord[] };
 
@@ -11,7 +12,7 @@ export function sourceState(source: Source): SourceState {
   if (source.taken_by) return { kind: "takenBy", year: source.taken_by };
   const part = source.linked + source.left_out;
   if (part === source.rows) return { kind: "done", records: source.records };
-  if (!part) return { kind: "waiting" };
+  if (!part) return source.other_year?.profile ? { kind: "waiting", year: source.other_year.profile } : { kind: "waiting" };
   return { kind: "partial", part, total: source.rows, records: source.records };
 }
 

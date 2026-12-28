@@ -20,7 +20,7 @@ const stateClass: Record<RowState["kind"], string> = {
 
 export function stateText(state: RowState) {
   if (state.kind === "partial") return tr("received-state-partial", { part: state.part, total: state.total });
-  if (state.kind === "imported" && state.year) return tr("received-state-imported-year", { year: state.year });
+  if ((state.kind === "imported" || state.kind === "import") && state.year) return tr(`received-state-${state.kind}-year`, { year: state.year });
   return tr(`received-state-${state.kind}`);
 }
 

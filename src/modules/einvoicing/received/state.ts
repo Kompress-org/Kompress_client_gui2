@@ -10,7 +10,8 @@ export type RowState =
   | { kind: "problem" }
   | { kind: "rejected" }
   | { kind: "approve" }
-  | { kind: "import" }
+  /** `year` is another one the document belongs to or is already in. */
+  | { kind: "import"; year: string }
   | { kind: "partial"; part: number; total: number }
   | { kind: "imported"; year: string }
   /** Nothing waits for the person here, or no connection takes the document into the person's own tables. */
@@ -63,7 +64,7 @@ export function rowState(item: ReceivedDocument, taken?: Taken): RowState {
   if (isRejected(item)) return { kind: "rejected" };
   if (waitsForApproval(item)) return { kind: "approve" };
   switch (taken?.state.kind) {
-    case "waiting": return { kind: "import" };
+    case "waiting": return { kind: "import", year: taken.state.year ?? "" };
     case "partial": return { kind: "partial", part: taken.state.part, total: taken.state.total };
     case "done": return { kind: "imported", year: "" };
     case "takenBy": return { kind: "imported", year: taken.state.year };
@@ -110,6 +111,12 @@ export function pdfAccess(item: ReceivedDocument, channel?: Channel): PdfAccess 
 export const Page = { Pdf: "pdf", Readable: "readable", Xml: "xml" } as const;
 export type Page = typeof Page[keyof typeof Page];
 
-export function importRoute({ channel, id }: { channel: string; id: string }) {
-  return `/einvoicing/import?${new URLSearchParams({ channel, id })}`;
+/** The year in whose tables the document is or belongs. Empty for the one the person works in. */
+export function yearOf(taken?: Taken) {
+  return taken && (taken.state.kind === "takenBy" || taken.state.kind === "waiting") && taken.state.year || "";
+}
+
+/** With `year` the document is opened there without leaving the year the person works in. */
+export function importRoute({ channel, id }: { channel: string; id: string }, year = "") {
+  return `/einvoicing/import?${new URLSearchParams({ channel, id, ...year && { year } })}`;
 }

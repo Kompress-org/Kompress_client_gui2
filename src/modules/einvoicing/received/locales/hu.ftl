@@ -26,11 +26,13 @@ received-due = Esedékes { $date }
 received-overdue = Lejárt { $date }
 received-kind-credit = Jóváíró számla
 received-kind-self = Önszámlázás
+received-belongs = ide tartozik: { $year }
 
 received-state-problem = Probléma
 received-state-rejected = Elutasítva
 received-state-approve = Jóváhagyandó
 received-state-import = Importálandó
+received-state-import-year = Importálandó ide: { $year }
 received-state-partial = Részben importálva, { $part } / { $total }
 received-state-imported = Importálva
 received-state-imported-year = Importálva · { $year }

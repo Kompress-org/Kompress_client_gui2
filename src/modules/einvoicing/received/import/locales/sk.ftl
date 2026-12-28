@@ -103,6 +103,7 @@ received-import-module-off = V roku { $year } sú vypnuté Prepojené tabuľky, 
 received-import-no-connection = V roku { $year } ešte nie je nastavené, do ktorých tabuliek sa prijaté faktúry zapisujú.
 received-import-not-taken = Nastavenie v roku { $year } sa na tento doklad nevzťahuje. Druh dokladu: { $kind }.
 received-import-taken = Táto faktúra už je zapísaná v tabuľkách roka { $year }.
+received-import-other-year = Tento doklad patrí do { $year }, preto sa otvoril tam. Zvyšok programu zostáva v { $selected }.
 received-import-open-setup = Otvoriť nastavenie
 received-import-ask-import = Nemáte oprávnenie importovať prijaté doklady. Požiadajte oň správcu.
 received-import-ask-module = Požiadajte správcu, aby ich zapol.
