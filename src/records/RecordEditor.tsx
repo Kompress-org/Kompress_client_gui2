@@ -1,5 +1,6 @@
 import { readRowRevision, requireRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
+import { RecordFieldsScroll } from "@/records/recordSize/RecordFieldsScroll";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { saveEnumPosting } from "@/records/enumPosting/save";
 import { reviewEnumPosting } from "@/records/enumPosting/confirm";
@@ -44,7 +45,6 @@ import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Files, FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
-import "@/records/recordSize/record-size.css";
 import { toast } from "sonner";
 
 import { diagnosticsFor, semanticKindFor, rustChecksVersion, storeDateHint, subscribeRustChecks } from "@/records/lib/semantics";
@@ -3615,7 +3615,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
-          <div className="record-fields-scroll record-scaled">
+          <RecordFieldsScroll>
             {filterEntry ? (
               <RecordFilterFields
                 profile={profile}
@@ -3710,7 +3710,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
                 groups={ownedChildren}
               />
             )}
-          </div>
+          </RecordFieldsScroll>
           {!desktopForm && fieldDetails}
         </section>
 

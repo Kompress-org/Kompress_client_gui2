@@ -663,7 +663,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 </dl>
                 {(selectedTableDetail || (sampleRows && !detailsLoading)) && (
                   // The table's columns as the header and its newest rows under them, so its shape and contents read at once.
-                  <div className="min-w-0 overflow-x-auto">
+                  <div className="record-search-results min-w-0 overflow-x-auto text-sm">
                     <table className="w-full">
                       <thead>
                         <tr>
@@ -700,7 +700,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   <span className="min-w-0 flex-1 truncate">{tr("record-search-newest-rows")} · {selectedTable.name}</span>
                   {tableRowCount !== null && <span className="shrink-0 text-xs text-muted-foreground">{tr("record-search-rows")}: {tableRowCount}</span>}
                 </summary>
-                <div className="max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t">
+                <div className="record-search-results max-h-[min(40dvh,18rem)] overflow-y-auto overscroll-contain border-t text-sm">
                   {sampleRows.map((hit, index) => {
                     const row = phoneSampleRow(hit);
                     return (
@@ -836,7 +836,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               {tableFilter !== "__all__" && <span className="shrink-0 font-mono text-xs text-muted-foreground">{tableFilter}</span>}
             </button>
           )}
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
+          <div className="record-search-results grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
             <div
               id={`${resultsId}-results`}
               role="listbox"

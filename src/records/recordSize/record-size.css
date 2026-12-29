@@ -1,7 +1,4 @@
-/* Record size (Settings, Typography): field names, values and their editors grow while the rest of
-   the app keeps its size. Tailwind utilities read these variables, and so do the record rules in
-   index.css and mobile-record.css, so everything inside the scope grows together. Lists and menus
-   opened from a field are portalled out of the scope and keep the app's size. */
+/* Use the app's original text sizes even when one record surface opens inside another. */
 :root {
   --app-text-xs: var(--text-xs);
   --app-text-sm: var(--text-sm);
@@ -9,8 +6,59 @@
 
 .record-scaled {
   --spacing: calc(0.25rem * var(--record-scale, 1));
+}
+
+/* Lists and field popups share the form's type without multiplying their padding or widths. */
+.record-scaled,
+.record-text,
+html[data-record-shown] .record-search-results {
   --text-xs: calc(var(--app-text-xs) * var(--record-scale, 1));
   --text-sm: calc(var(--app-text-sm) * var(--record-scale, 1));
   --text-base: calc(1rem * var(--record-scale, 1));
-  font-size: var(--text-base);
+}
+
+@layer components {
+  .record-scaled,
+  .record-text {
+    font-size: var(--text-base);
+  }
+}
+
+.record-text[data-slot="select-content"] {
+  max-width: min(calc(100vw - 1rem), var(--radix-select-content-available-width));
+  max-height: min(16em, var(--radix-select-content-available-height));
+  overflow-wrap: anywhere;
+}
+
+.record-text[data-slot="popover-content"] {
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Let the suggestion list shrink within a short popup so its search stays in view. */
+.record-text[data-slot="popover-content"]:has(> [data-slot="command"]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.record-text [data-slot="button"]:not([data-size^="icon"]) {
+  min-height: min-content;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.record-text [data-slot="command-input-wrapper"] {
+  min-height: calc(1.5 * var(--text-sm) + 0.75rem);
+}
+
+.record-text [data-slot="command-input"] {
+  height: 100%;
+  padding-block: 0;
+}
+
+@media (pointer: coarse) {
+  .record-text [data-slot="command-input"] {
+    font-size: max(var(--text-base), 16px);
+  }
 }
