@@ -10,7 +10,7 @@ import type { Match, Pair, Table, Target, Value } from "../api";
 import { cellText } from "../review/values";
 import { Add, ColumnChoice, Conditions, Remove, Tick } from "./controls";
 import { emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
-import { useColumns, type Field } from "./tables";
+import { isQuantity, useColumns, type Field } from "./tables";
 import { ValueEditor, useValues } from "./ValueEditor";
 
 function describe({ kind }: Value, earlier: Target[]): string {
@@ -22,6 +22,12 @@ function describe({ kind }: Value, earlier: Target[]): string {
   if ("ThisRecord" in kind) return tr("connect-setup-this-record");
   if ("SourceRecord" in kind) return tr("connect-setup-source-record");
   if ("Share" in kind) return tr("connect-setup-share-description", { amount: kind.Share.amount.name, by: kind.Share.by.name });
+  if ("Remaining" in kind) {
+    const { amount, used_amount } = kind.Remaining;
+    return amount.name && used_amount.name ? tr("connect-setup-remaining-description", {
+      amount: amount.name, table: used_amount.table.name, used: used_amount.name,
+    }) : tr("connect-setup-remaining");
+  }
   if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
   if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
   if ("Row" in kind) {
@@ -34,9 +40,9 @@ function describe({ kind }: Value, earlier: Target[]): string {
   return `(${describe(left, earlier)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier)})`;
 }
 
-export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, follow, findOnly, onChange }: {
+export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, follow, allowRemaining, findOnly, onChange }: {
   table: Table; fields: Field[]; pairs: Pair[]; newColumns?: boolean; mapped?: Pair[]; fixedOnly?: boolean; follow?: boolean;
-  findOnly?: (pair: Pair) => void; onChange: (pairs: Pair[]) => void;
+  allowRemaining?: boolean; findOnly?: (pair: Pair) => void; onChange: (pairs: Pair[]) => void;
 }) {
   const { earlier, readOnly } = useValues();
   const [expanded, setExpanded] = useState<number>();
@@ -44,16 +50,19 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, fol
   return <div className="@container space-y-1">
     {pairs.map((pair, i) => {
       const field = fields.find(f => sameColumn(f.column, pair.column));
-      const available = columns.filter(c => !pairs.some(p => p !== pair && sameColumn(p.column, c)));
-      const update = (patch: Partial<Pair>) => onChange(replace(pairs, i, { ...pair, ...patch }));
       const { kind, only_when } = pair.value;
+      const remaining = kind && "Remaining" in kind;
+      const destinations = remaining ? fields.filter(isQuantity).map(f => f.column) : columns;
+      const available = destinations.filter(c => !pairs.some(p => p !== pair && sameColumn(p.column, c)));
+      const update = (patch: Partial<Pair>) => onChange(replace(pairs, i, { ...pair, ...patch }));
       const complex = !fixedOnly && (!!only_when?.length || !!kind && !("Source" in kind));
       const open = readOnly || expanded === i;
-      const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} fixedOnly={fixedOnly} onChange={value => {
-        setExpanded(i);
-        const next = replace(pairs, i, { ...pair, value, lock_empty: value.kind && "Source" in value.kind ? pair.lock_empty : undefined });
-        onChange(pair.column.name || newColumns ? next : matchByName(next, columns));
-      }} />;
+      const editor = <ValueEditor value={pair.value} field={field} untyped={newColumns} fixedOnly={fixedOnly}
+        allowRemaining={allowRemaining && !only_when?.length && !!field && isQuantity(field)} onChange={value => {
+          setExpanded(i);
+          const next = replace(pairs, i, { ...pair, value, lock_empty: value.kind && "Source" in value.kind ? pair.lock_empty : undefined });
+          onChange(pair.column.name || newColumns ? next : matchByName(next, columns));
+        }} />;
       return <div key={i} className={cn(mappingStyles.destinationRow,
         "grid-cols-[minmax(0,1fr)_auto] items-start @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]")}>
         <div className="min-w-0">
@@ -70,12 +79,12 @@ export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, fol
           {newColumns ? <Input className="h-8" aria-label={tr("connect-setup-column-name")} placeholder={tr("connect-setup-column-name")}
             value={pair.column.name} onChange={e => update({ column: named(table, e.target.value) })} />
             : <ColumnChoice label={tr("connect-setup-column")} columns={available} selected={pair.column} onChange={column => {
-              const from = mapped?.find(p => sameColumn(p.column, column));
+              const from = mapped?.find(p => sameColumn(p.column, column) && !(p.value.kind && "Remaining" in p.value.kind));
               update({ column, value: !pair.value.kind && from ? from.value : pair.value });
             }} />}
         </div>
         <div className="col-start-2 row-start-1 flex @md:col-start-4">
-          {findOnly && <Button variant="ghost" size="icon-sm" title={tr("connect-setup-find-only")}
+          {findOnly && !remaining && <Button variant="ghost" size="icon-sm" title={tr("connect-setup-find-only")}
             aria-label={tr("connect-setup-find-only")} onClick={() => findOnly(pair)}><Search /></Button>}
           <Remove onClick={() => {
             setExpanded(undefined);

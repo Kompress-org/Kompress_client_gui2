@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
-  asSource, changeSource, configuredMatch, connectionForSave, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
+  asSource, changeSource, configuredMatch, connectionForSave, directFollow, earlierRows, emptyPair, fixedPair, hasRemaining, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
+  changeRemaining, usageColumns, usageLinks,
 } from "./editing.ts";
 
 const record: Table = { name: "Original", global: true, id: 1 };
@@ -211,4 +212,61 @@ test("only a followed mapping keeps the empty source lock", () => {
     year_dates: [], follow: true, conditions: [], groups: [group("dates", [target])] };
   assert.deepEqual(connectionForSave({ ...draft, follow: false }).groups[0].targets[0].pairs, [source]);
   assert.deepEqual(connectionForSave(draft).groups[0].targets[0].pairs, target.pairs);
+});
+
+test("remaining quantity is offered only for the single created main row of a direct follow", () => {
+  const target = row("entry");
+  const source = { ...record, global: false };
+  const main = group("balance", [target]);
+  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+    year_dates: [], follow: true, conditions: [], groups: [main] };
+  assert.equal(directFollow(draft, main, target), true);
+  assert.equal(hasRemaining(main), false);
+  assert.equal(directFollow({ ...draft, source: record }, main, target), false);
+  assert.equal(directFollow(draft, main, { ...target, table: lines }), false);
+  assert.equal(directFollow({ ...draft, follow: false }, main, target), false);
+  assert.equal(directFollow({ ...draft, groups: [main, main] }, main, target), false);
+  assert.equal(directFollow(draft, { ...main, each: via }, target), false);
+  assert.equal(directFollow(draft, { ...main, main: "other" }, target), false);
+  assert.equal(directFollow(draft, { ...main, targets: [target, row("other")] }, target), false);
+  assert.equal(directFollow(draft, main, { ...target, can_create: false }), false);
+});
+
+test("usage links require both matching references in another table", () => {
+  const entry = (ref: Table, link: string) => ({ ref, fields: [
+    { column: named(ref, "Parent"), link: "Parents" }, { column: named(ref, "Product"), link },
+  ] });
+  const source = { ...record, global: false }, usage = { ...lines, global: false };
+  const entries = [entry(source, "Products"), entry(own, "Products"), entry(usage, "Products"),
+    entry({ ...usage, id: 5, global: true }, "Products"),
+    entry({ ...usage, id: 4, name: "Other" }, "Other products")];
+  assert.deepEqual(usageLinks(source, own, "Parents", "Products", entries), [named(usage, "Parent")]);
+  assert.deepEqual(usageLinks(source, own, "Parents", "Parents", entries), []);
+  assert.deepEqual(usageLinks(source, own, undefined, "Products", entries), []);
+});
+
+test("editing and saving a remaining quantity preserves all six columns and resets usage on a table change", () => {
+  const column = (table: Table, id: number, name: string) => ({ table, id, name });
+  const source = { ...record, global: false }, usage = { ...lines, global: false };
+  const remaining = {
+    amount: column(source, 1, "Requested"), owner: column(source, 2, "Parent"), item: column(source, 3, "Product"),
+    via: column(usage, 4, "Document"), used_item: column(usage, 5, "Part"), used_amount: column(usage, 6, "Used"),
+  };
+  const target = { ...row("entry"), pairs: [pair({ kind: { Remaining: remaining } }, "Balance")] };
+  const expected = structuredClone(target.pairs[0].value);
+  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+    year_dates: [], follow: true, conditions: [], groups: [group("balance", [target])] };
+  const saved = connectionForSave({ ...draft, groups: draft.groups.map(part => mapQuestions(part, ask => ask)) });
+  assert.deepEqual(saved.groups[0].targets[0].pairs[0].value, expected);
+  assert.equal(hasRemaining(saved.groups[0]), true);
+  const other = { ...usage, id: 4, name: "Other" };
+  const next = column(other, 7, "Document");
+  const linked = ({ name }: { name: string }) => name;
+  assert.deepEqual(changeRemaining(remaining, "via", next, linked), {
+    ...remaining, via: next, used_item: named(other), used_amount: named(other),
+  });
+  const parent = column(source, 8, "Parent");
+  assert.deepEqual(changeRemaining(remaining, "owner", parent, linked), { ...remaining, owner: parent });
+  const item = column(source, 9, "Other product");
+  assert.deepEqual(changeRemaining(remaining, "item", item, linked), { ...remaining, item, ...usageColumns() });
 });

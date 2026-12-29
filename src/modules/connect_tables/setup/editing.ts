@@ -1,4 +1,4 @@
-import type { Ask, Column, Connection, Group, Match, Pair, Table, Target, Value } from "../api";
+import type { Ask, Column, Connection, Group, Match, Pair, Remaining, Table, Target, Value } from "../api";
 
 export const blankTable = (): Table => ({ id: 0, name: "", global: false });
 export const named = (table: Table, name = ""): Column => ({ table, name, id: 0 });
@@ -80,6 +80,40 @@ export function connectionForSave(connection: Connection): Connection {
 
 export function sameColumn(a: Column, b: Column) {
   return sameTable(a.table, b.table) && (a.id && b.id ? a.id === b.id : a.name === b.name);
+}
+
+export function hasRemaining(group: Group) {
+  return group.targets.some(target => target.pairs.some(({ value }) => value.kind && "Remaining" in value.kind));
+}
+
+export function directFollow(connection: Connection, group: Group, target: Target) {
+  return !!connection.follow && !connection.source.global && !target.table.global && connection.groups.length === 1
+    && !group.each && !group.each_of && !group.through?.length
+    && group.targets.length === 1 && group.main === target.key && target.can_create;
+}
+
+export function usageColumns(via = named(blankTable())) {
+  return { via, used_item: named(via.table), used_amount: named(via.table) };
+}
+
+export function changeRemaining(value: Remaining, key: keyof Remaining, column: Column, linked: (column: Column) => string | undefined) {
+  const next = { ...value, [key]: column };
+  if (key === "owner" && sameColumn(column, value.item)) next.item = named(column.table);
+  if (linked(next.owner) !== linked(value.owner) || linked(next.item) !== linked(value.item)) return { ...next, ...usageColumns() };
+  if (key === "via") {
+    if (!sameTable(column.table, value.via.table)) return { ...next, ...usageColumns(column) };
+    if (sameColumn(column, value.used_item)) next.used_item = named(column.table);
+  }
+  return next;
+}
+
+export function usageLinks(source: Table, target: Table, owner: string | undefined, item: string | undefined,
+  entries: { ref: Table; fields: { column: Column; link?: string }[] }[]) {
+  if (!owner || !item) return [];
+  return entries.flatMap(({ ref, fields }) => {
+    if (ref.global || sameTable(ref, source) || sameTable(ref, target)) return [];
+    return fields.filter(f => f.link === owner && fields.some(other => other !== f && other.link === item)).map(f => f.column);
+  });
 }
 
 export function nextKey(prefix: string, items: { key: string }[]) {

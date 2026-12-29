@@ -5,7 +5,7 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Connection, Group, Target } from "../api";
 import { Add, ColumnChoice, Labeled, Remove, Tick } from "./controls";
-import { blankTable, earlierRows, emptyPair, fixedPair, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn, sourceSections } from "./editing";
+import { blankTable, directFollow, earlierRows, emptyPair, fixedPair, hasRemaining, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn, sourceSections } from "./editing";
 import { Matches, Pairs } from "./Mapping";
 import { RememberEditor } from "./RememberEditor";
 import { MarkColumns } from "./Sources";
@@ -67,6 +67,7 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
                 <Add label={tr("connect-setup-add-column")} onClick={() => update({ pairs: [...pairs, emptyPair(table)] })} />
               </div>
               <Pairs table={table} fields={fields} pairs={pairs} follow={connection.follow && target.can_create} onChange={pairs => update({ pairs })}
+                allowRemaining={directFollow(connection, group, target) && !hasRemaining(group)}
                 findOnly={pair => update({
                   pairs: pairs.filter(item => item !== pair),
                   find: [...target.find, { pairs: matchByName([{ column: pair.column, value: pair.value }], allFields.map(f => f.column)), only_when: [] }],

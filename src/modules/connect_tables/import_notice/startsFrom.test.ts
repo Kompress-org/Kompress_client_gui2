@@ -19,6 +19,19 @@ test("an import skips a connection for its source and the rows below it, never f
   assert.equal(startsFrom({ ...connection, follow: false }, orders.name, false), false);
 });
 
+test("remaining quantities follow either input table and imports skip neither side", () => {
+  const target = { ...group.targets[0], pairs: [{ column: link(decisions), value: { kind: { Remaining: {
+    amount: link(goods), owner: link(goods), item: link(goods), via: link(parts), used_item: link(parts), used_amount: link(parts),
+  } } } }] };
+  const rule = { ...connection, source: goods, name: "Balance", groups: [{ ...group, targets: [target] }] };
+  for (const { name } of [goods, parts]) {
+    assert.equal(startsFrom(rule, name, false), true);
+    assert.equal(startsFrom(rule, name, true), false);
+    assert.deepEqual(skipped([{ connections: [rule, connection] }], name, false), { names: connection.name, hidden: false });
+  }
+  assert.equal(startsFrom(rule, decisions.name, false), false);
+});
+
 test("steps the person may not see are reported without a name, and only for the table they start from", () => {
   const lists = [{ connections: [connection, connection], hidden_starts: [goods] }, { connections: [], hidden_starts: [] }];
   assert.deepEqual(skipped(lists, orders.name, false), { names: "State from dates", hidden: false });

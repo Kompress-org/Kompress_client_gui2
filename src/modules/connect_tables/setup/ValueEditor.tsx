@@ -7,10 +7,11 @@ import { Input } from "@/shared/ui/input";
 import type { Ask, Reduced, Table, Target, Value } from "../api";
 import { CellEditor } from "./CellEditor";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { asSource, blankTable, named, nextKey, pickSource, replace, sameColumn, sameTable, type SourceSection } from "./editing";
+import { asSource, blankTable, named, nextKey, pickSource, replace, sameColumn, sameTable, usageColumns, type SourceSection } from "./editing";
 import { Matches } from "./Mapping";
+import { RemainingEditor } from "./RemainingEditor";
 import { SourceChoice } from "./Sources";
-import { CellKind, TablePicker, useColumns, type Field } from "./tables";
+import { CellKind, isQuantity, TablePicker, useColumns, type Field } from "./tables";
 
 type Scope = {
   readOnly: boolean; linkedRows: boolean;
@@ -23,17 +24,18 @@ export const useValues = () => useContext(Values)!;
 type Props = {
   value: Value; field?: Field; number?: boolean; divisor?: boolean; untyped?: boolean; fixedOnly?: boolean;
   // A question cannot start from another question.
-  starting?: boolean; onChange: (value: Value) => void;
+  starting?: boolean; allowRemaining?: boolean; onChange: (value: Value) => void;
 };
 
-function ValueMenu({ value, field, untyped, starting, onChange, divide }: Props & { divide?: () => void }) {
-  const { asks, earlier, current, source: record } = useValues();
+function ValueMenu({ value, field, untyped, starting, allowRemaining, onChange, divide }: Props & { divide?: () => void }) {
+  const { asks, earlier, current, source: record, conditions } = useValues();
   const k = value.kind;
   const source = !k || asSource(value);
   const title = tr(!k || source ? "connect-setup-other" : "Fixed" in k ? "connect-setup-fixed"
     : "Today" in k ? "connect-setup-today"
     : "ThisRecord" in k ? "connect-setup-this-record"
     : "SourceRecord" in k ? "connect-setup-source-record" : "Share" in k ? "connect-setup-share"
+    : "Remaining" in k ? "connect-setup-remaining"
     : "Ask" in k ? "connect-setup-ask" : "Row" in k ? "connect-setup-row" : "First" in k ? "connect-setup-first"
     : "Multiply" in k ? "connect-setup-multiply" : "Divide" in k ? "connect-setup-divide"
     : "Reduced" in k ? "connect-setup-reduced" : "connect-setup-lookup");
@@ -56,6 +58,10 @@ function ValueMenu({ value, field, untyped, starting, onChange, divide }: Props 
           {tr("connect-setup-source-record")}
         </DropdownMenuItem>}
       {divide && <DropdownMenuItem onSelect={divide}>{tr("connect-setup-share")}</DropdownMenuItem>}
+      {allowRemaining && <DropdownMenuItem onSelect={() => onChange({ kind: { Remaining: {
+        amount: k && "Source" in k && conditions.some(f => isQuantity(f) && sameColumn(f.column, k.Source)) ? k.Source : named(record),
+        owner: named(record), item: named(record), ...usageColumns(),
+      } } })}>{tr("connect-setup-remaining")}</DropdownMenuItem>}
       {!starting && <DropdownMenuItem onSelect={() => onChange({ kind: { Ask: {
         key: nextKey("answer", asks), label: field?.column.name ?? "", suggest_next: false,
       } } })}>{tr("connect-setup-ask")}</DropdownMenuItem>}
@@ -72,7 +78,7 @@ function ValueMenu({ value, field, untyped, starting, onChange, divide }: Props 
         label: tr("connect-setup-discount"),
       } } })}>{tr("connect-setup-reduced")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onChange({ kind: { Lookup: { table: blankTable(), find: [] } } })}>{tr("connect-setup-lookup")}</DropdownMenuItem>
-      {k && !value.only_when?.length && <DropdownMenuItem
+      {k && !("Remaining" in k) && !value.only_when?.length && <DropdownMenuItem
         onSelect={() => onChange({ ...value, only_when: [{ column: named(record), values: [""] }] })}>
         {tr("connect-setup-value-only-when")}
       </DropdownMenuItem>}
@@ -95,7 +101,7 @@ export function ValueEditor(props: Props) {
   </>;
 }
 
-function ValueKind({ value, field, number, divisor, untyped, starting, fixedOnly, onChange }: Props) {
+function ValueKind({ value, field, number, divisor, untyped, starting, fixedOnly, allowRemaining, onChange }: Props) {
   const { sections, earlier, target, editQuestion, conditions, source, current, linkedRows } = useValues();
   const kind = value.kind;
   const selected = asSource(value);
@@ -112,7 +118,8 @@ function ValueKind({ value, field, number, divisor, untyped, starting, fixedOnly
   const divide = amounts.length ? () => onChange({ kind: { Share: {
     amount: picked ? picked.column : named(source), by: named(current),
   } } }) : undefined;
-  const menu = !fixedOnly && <ValueMenu value={value} field={field} divide={divide} untyped={untyped} starting={starting} onChange={onChange} />;
+  const menu = !fixedOnly && <ValueMenu value={value} field={field} divide={divide} untyped={untyped} starting={starting}
+    allowRemaining={allowRemaining} onChange={onChange} />;
   if (!kind || selected) return <>
     <div className="flex min-w-0 items-center gap-1">
       <SourceChoice sections={sections} selected={selected} onChange={option => onChange(pickSource(option))} />
@@ -136,6 +143,12 @@ function ValueKind({ value, field, number, divisor, untyped, starting, fixedOnly
       <ValueEditor value={operands.right} number divisor={divisor || "Divide" in kind} starting={starting} onChange={right => set({ ...operands, right })} />
     </div>;
   }
+
+  if ("Remaining" in kind) return <>
+    {menu}
+    <RemainingEditor value={kind.Remaining} source={source} target={target} fields={conditions}
+      onChange={Remaining => onChange({ kind: { Remaining } })} />
+  </>;
 
   if ("Share" in kind) {
     const selectedAmount = amounts.find(f => sameColumn(f.column, kind.Share.amount));
