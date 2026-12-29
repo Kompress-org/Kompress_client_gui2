@@ -6,7 +6,7 @@ import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
 import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, linkDetail, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
+const { createdText, differenceText, itemState, itemWords, linkDetail, mayCreateMore, openItems, placeOf, plainCount, sharedReasons, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
@@ -32,6 +32,17 @@ test("a sentence beside an item keeps nobody from creating it, only what the pro
   assert.ok(!mayCreateMore([refused], [refused]) && !mayCreateMore([item({ links: [linkOf("Prijem", "1")] })], []));
   // The same row number belongs to other things of the document too.
   assert.ok(mayCreateMore([refused, told], [refused]) && mayCreateMore([{ ...refused, kind: 1 }], [refused]));
+});
+
+test("a reason of every open item is said once and the items keep only their own", () => {
+  const twice = "It came twice.", goods = "New goods are added.", own = "Several cards fit.";
+  const row = (row: string, kind: Item["kind"], ...reasons: string[]) => item({ row, kind, not_certain: reasons.join("\n") });
+  const { all, ofLines, items } = sharedReasons([row("1", 1, twice), row("2", 3, twice, goods), row("3", 3, goods, own, twice), item({ row: "4", links: [linkOf("Prijem", "1")] })]);
+  assert.deepEqual([all, ofLines, items.map(({ not_certain }) => not_certain)], [[twice], [goods], ["", "", own, ""]]);
+  // One that is missing at a single item says which ones it is about, and a single open item keeps its reason.
+  const some = [row("1", 3, own), row("2", 3), row("3", 3, own)];
+  assert.deepEqual([sharedReasons(some).all, sharedReasons(some).ofLines, sharedReasons(some).items], [[], [], some]);
+  assert.equal(sharedReasons([row("1", 3, own)]).items[0].not_certain, own);
 });
 
 test("two reasons beside an item stand on two lines", () => {

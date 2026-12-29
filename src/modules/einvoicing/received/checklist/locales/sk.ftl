@@ -38,7 +38,8 @@ checklist-finished-marked = Všetko je vo vašich tabuľkách alebo to netreba.
 checklist-create-missing = Vytvoriť všetko, čo chýba
 checklist-created = Vytvorené: { $tables }.
 checklist-linked-only = Zodpovedajúce záznamy sú pripojené. Nič nové nebolo treba vytvoriť.
-checklist-created-none = Nič sa nedalo vytvoriť. Dôvod je pri každom riadku.
+checklist-created-none = Nič sa nedalo vytvoriť. Dôvod je v zozname.
+checklist-all-lines = Všetky chýbajúce riadky: { $reason }
 
 checklist-replace = Pripojiť ho k tejto faktúre?
 checklist-replace-help = Tento záznam je už pripojený k niečomu inému: { $linked }. Toto prepojenie by sa nahradilo.

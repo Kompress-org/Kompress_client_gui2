@@ -36,7 +36,8 @@ checklist-finished-marked = Minden az Ön tábláiban van, vagy nem kell.
 checklist-create-missing = Minden hiányzó létrehozása
 checklist-created = Létrehozva: { $tables }.
 checklist-linked-only = A megfelelő rekordok csatolva vannak. Nem kellett újat létrehozni.
-checklist-created-none = Semmit sem lehetett létrehozni. Az ok minden sornál olvasható.
+checklist-created-none = Semmit sem lehetett létrehozni. Az ok a listában olvasható.
+checklist-all-lines = Minden hiányzó sor: { $reason }
 
 checklist-replace = Csatolja inkább ehhez a számlához?
 checklist-replace-help = Ez a rekord már máshoz van csatolva: { $linked }. Ez a kapcsolat lecserélődne.

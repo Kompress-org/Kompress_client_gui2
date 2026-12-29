@@ -22,6 +22,19 @@ export const withReasons = (items: Item[], left: Item[]) => items.map(item => it
 /** Whether the program may be asked for what is missing. A sentence beside an item does not tell, but what was just left would be left again. */
 export const mayCreateMore = (items: Item[], left: Item[]) => openItems(items).some(item => !left.some(other => sameItem(other, item)));
 
+const reasonsOf = ({ not_certain }: Item) => not_certain.split("\n").filter(Boolean);
+/**
+ * What the program says beside every open item, or beside every open line of goods, is said once above the list. The items keep only the
+ * reasons of their own.
+ */
+export function sharedReasons(items: Item[]) {
+  const open = openItems(items), lines = open.filter(({ kind }) => kind === ItemKind.Line);
+  const among = (group: Item[]) => group.length > 1 ? reasonsOf(group[0]).filter(reason => group.every(item => reasonsOf(item).includes(reason))) : [];
+  const all = among(open), ofLines = among(lines).filter(reason => !all.includes(reason));
+  const own = (item: Item) => reasonsOf(item).filter(reason => !all.includes(reason) && !(item.kind === ItemKind.Line && ofLines.includes(reason)));
+  return { all, ofLines, items: items.map(item => ({ ...item, not_certain: own(item).join("\n") })) };
+}
+
 /** The same list with what the postman warns of now. */
 export function withWarnings(checklist: Checklist, { channel, id, warnings }: ReceivedDocument): Checklist {
   const { document } = checklist;

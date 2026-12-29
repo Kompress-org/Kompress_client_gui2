@@ -37,7 +37,8 @@ checklist-finished-marked = Everything is in your tables or not needed.
 checklist-create-missing = Create everything missing
 checklist-created = Created: { $tables }.
 checklist-linked-only = The matching records are linked. Nothing new had to be created.
-checklist-created-none = Nothing could be created. The reason stands at each line.
+checklist-created-none = Nothing could be created. The reason stands in the list.
+checklist-all-lines = All missing lines: { $reason }
 
 checklist-replace = Link it to this invoice instead?
 checklist-replace-help = This record is already linked to something else: { $linked }. That link would be replaced.
