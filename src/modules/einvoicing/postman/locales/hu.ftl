@@ -6,6 +6,7 @@ postman-tables-description = Az önálló eFaktúra a kiállított és beérkeze
 postman-tables-warehouse = Raktár és értékesítés 2
 postman-tables-warehouse-description = A megrendelésekhez és a kiállított számlákhoz az eladót és a vevőt az adresar táblából választhatja ki. A beérkezett számlák megőrzik az eredeti adatokat. A szállítókat kézzel vagy az összekapcsolt táblák segítségével veheti fel.
 postman-tables-choose = Válasszon közös beállítást az összes évhez
+postman-tables-existing = A jelenlegi számlabeállítások megtartása
 postman-tables-profile = Az összes év közös profilja: { $profile }
 postman-tables-empty = Nincs elérhető számlatáblakészlet.
 postman-tables-apply = Beállítás

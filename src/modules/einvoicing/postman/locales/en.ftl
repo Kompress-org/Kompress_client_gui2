@@ -6,6 +6,7 @@ postman-tables-description = Standalone eFaktúra uses its own address book, ein
 postman-tables-warehouse = Warehouse and sales 2
 postman-tables-warehouse-description = Orders and issued invoices use adresar for sellers and buyers. Received invoices keep the original details. Add suppliers manually or through Connected Tables.
 postman-tables-choose = Choose one setup for all years
+postman-tables-existing = Keep the current invoice setup
 postman-tables-profile = Shared profile for all years: { $profile }
 postman-tables-empty = No invoice table sets are available.
 postman-tables-apply = Set up

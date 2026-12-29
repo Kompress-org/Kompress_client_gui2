@@ -16,8 +16,17 @@ export function setupPreset(preset: Preset): SetupPreset {
   return { ...preset, route: { format, mapping, layouts }, withoutChannel: JSON.stringify(definition) };
 }
 
-function sameRoute(a: Route, b: Route) {
+export function sameRoute(a: Route, b: Route) {
   return a.mapping.toLowerCase() === b.mapping.toLowerCase() && a.format.toLowerCase() === b.format.toLowerCase();
+}
+
+/** Reuse only the routing, never the previous account's identity or credentials. */
+export function existingInvoiceRoute(presets: SetupPreset[], channel?: Channel): Route | undefined {
+  if (!channel) return;
+  const preset = presets.find(item => sameRoute(item.route, channel));
+  if (!preset) return;
+  const { format, mapping, layouts } = channel;
+  return { format, mapping, layouts: layouts.length ? layouts : preset.route.layouts };
 }
 
 /** Both Slovak setups use this route. Only a table plan identifies the address book. */

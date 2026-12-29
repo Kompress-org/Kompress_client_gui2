@@ -6,6 +6,7 @@ postman-tables-description = Samostatná eFaktúra používa pre vystavené a pr
 postman-tables-warehouse = Sklad a predaj 2
 postman-tables-warehouse-description = Dodávateľa a odberateľa pre zákazky a vystavené faktúry vyberáte z tabuľky adresar. Prijaté faktúry si ponechajú pôvodné údaje. Dodávateľov pridáte ručne alebo cez prepojené tabuľky.
 postman-tables-choose = Vyberte jedno nastavenie pre všetky roky
+postman-tables-existing = Zachovať súčasné nastavenie faktúr
 postman-tables-profile = Spoločný profil pre všetky roky: { $profile }
 postman-tables-empty = Nie sú k dispozícii žiadne sady tabuliek faktúr.
 postman-tables-apply = Pripraviť

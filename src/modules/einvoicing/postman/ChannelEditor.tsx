@@ -14,8 +14,8 @@ import {
   capabilityLabels, channelForSave, credentialFields, emptyChannel, knownProvider, Protocol,
   selectProvider, type Channel, type Provider,
 } from "./model";
-import { activeChannels, canTestChannel, Change, storedCredential } from "./setup";
-import type { TablePreview } from "../presets";
+import { activeChannels, canTestChannel, Change, invoiceSetup, storedCredential } from "./setup";
+import { existingInvoiceRoute, sameRoute, type TablePreview } from "../presets";
 import { presetDescription, presetTitle, useInvoicePreviews } from "../useInvoiceSetup";
 
 const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2";
@@ -55,9 +55,11 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const [selection, setSelection] = useState<string>();
   const choices = previews?.filter(item => item.state.kind === "ready" || item.state.kind === "missing") ?? [];
   const problem = previews?.find(item => item.state.kind === "error")?.state;
+  const existing = connecting ? existingInvoiceRoute(presets, invoiceSetup(channels)) : undefined;
+  const installed = existing && choices.find(item => item.state.kind === "ready" && sameRoute(item.preset.route, existing));
   const only = choices.length === 1 ? choices[0] : undefined;
-  const selected = selection === undefined && (only?.state.kind === "ready" || presets.length === 1)
-    ? only : choices.find(item => item.preset.name === selection);
+  const initial = existing ? installed : (only?.state.kind === "ready" || presets.length === 1) ? only : undefined;
+  const selected = selection === undefined ? initial : choices.find(item => item.preset.name === selection);
   const manual = !!formats.length && !!mappings.length;
   const customRoute = manual && (selection === "" || !presets.length);
   function suggested(provider?: Provider) {
@@ -76,14 +78,15 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
     const provider = providers[0];
     return selectProvider({ ...emptyChannel(profile), name: suggested(provider) }, provider);
   });
-  const draft = selected ? { ...details, ...selected.preset.route } : details;
+  const route = customRoute ? undefined : selected?.preset.route ?? existing;
+  const draft = route ? { ...details, ...route } : details;
   const [headers, setHeaders] = useState("");
   const native = draft.protocol === Protocol.Ipostar;
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
   const duplicate = channels.some(item => (!saved || live || item.account?.id !== saved.account?.id)
     && item.name.toLowerCase() === draft.name.trim().toLowerCase());
-  const ready = (!connecting || !!selected || customRoute) && !!draft.name.trim() && !duplicate && (rename || (
+  const ready = (!connecting || !!route || customRoute) && !!draft.name.trim() && !duplicate && (rename || (
     !!draft.mapping && !!draft.format && (live || canTestChannel(saved ?? emptyChannel(profile), draft))
     && (native && !needsId || !!draft.participant_id.trim())
     && (connecting || live || !!draft.credentials[native ? "api_key" : "client_secret"]?.trim())
@@ -100,7 +103,13 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const custom = !native && !provider;
   return <form className="min-w-0" onSubmit={event => {
     event.preventDefault();
-    if (ready && !status) submit(channelForSave(draft, headers), mode, connecting ? selected : undefined);
+    if (!ready || status) return;
+    // A plan can identify the installed variant, but switching accounts does not require table setup.
+    if (existing && sameRoute(existing, draft) && selected?.state.kind !== "missing") {
+      submit(channelForSave({ ...draft, ...existing }, headers), mode);
+    } else {
+      submit(channelForSave(draft, headers), mode, connecting ? selected : undefined);
+    }
   }}>
     <fieldset disabled={!!status} className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
       {connecting && <div className="grid min-w-0 gap-1">
@@ -134,18 +143,19 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
         </label>;
       })}
       {connecting && (needsId || (!native && !provider?.test_participant_id)) && participant}
-      {connecting && !previews && !status && <LoadingStatus label={tr("postman-preparing")} />}
-      {connecting && previews && !choices.length && !customRoute && <ErrorAlert className="sm:col-span-2">
+      {connecting && !previews && !existing && !status && <LoadingStatus label={tr("postman-preparing")} />}
+      {connecting && previews && !existing && !choices.length && !customRoute && <ErrorAlert className="sm:col-span-2">
         {problem?.kind === "error" ? problem.message : tr("einvoicing-preset-blocked")}
         <RefreshButton onRefresh={refresh} />
       </ErrorAlert>}
-      {connecting && previews && (choices.length > 0 || manual) && <label className="grid gap-1 sm:col-span-2">
+      {connecting && (existing || (previews && (choices.length > 0 || manual))) && <label className="grid gap-1 sm:col-span-2">
         {tr("postman-setup")}
-        <select className={selectStyle} value={customRoute ? "" : selected?.preset.name ?? "choose"} onChange={event => {
-          setSelection(event.target.value);
+        <select className={selectStyle} value={customRoute ? "" : selected?.preset.name ?? (existing ? "existing" : "choose")} onChange={event => {
+          setSelection(event.target.value === "existing" ? undefined : event.target.value);
           setDraft({ ...draft, mapping: "", format: "", layouts: [] });
         }}>
-          {!customRoute && !selected && <option value="choose" disabled>{tr("postman-tables-choose")}</option>}
+          {!existing && !customRoute && !selected && <option value="choose" disabled>{tr("postman-tables-choose")}</option>}
+          {existing && !installed && <option value="existing">{tr("postman-tables-existing")}</option>}
           {choices.map(({ preset }) => <option key={preset.name} value={preset.name}>{presetTitle(preset)}</option>)}
           {manual && <option value="">{tr("postman-custom")}</option>}
         </select>

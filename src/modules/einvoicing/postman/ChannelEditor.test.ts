@@ -51,13 +51,36 @@ test("Connect requires an explicit setup on first use and selects the matching a
     assert.ok(html.includes(translate(installed.name === SlovakPreset.Warehouse ? "postman-tables-warehouse-description" : "postman-tables-description")));
   }
   previews = presets.map(item => ({ preset: item, state: { kind: "conflict", items: ["einvoices"] } }));
-  const blocked = render({ presets, channels: [preset] });
+  const blocked = render({ presets, channels: [{ ...preset, mapping: "Other" }] });
   assert.ok(blocked.includes(translate("einvoicing-preset-blocked")));
   assert.doesNotMatch(blocked, /sk-efaktura-peppol-bis3/);
-  const custom = render({ presets, channels: [preset], formats: [{ name: "Custom", root_element: "Invoice" }],
+  const custom = render({ presets, formats: [{ name: "Custom", root_element: "Invoice" }],
     mappings: [{ name: "Other", table_name: "custom", root_element: "Invoice" }] });
   assert.ok(custom.includes(translate("postman-custom")));
   assert.doesNotMatch(custom, /sk-efaktura-peppol-bis3/);
+});
+
+test("Connect and Switch keep a configured invoice route when a table plan conflicts or is denied", t => {
+  const setup = loadSource("modules/einvoicing/useInvoiceSetup") as typeof import("../useInvoiceSetup");
+  const presets = [SlovakPreset.Standalone, SlovakPreset.Warehouse].map(name =>
+    ({ name, route: preset, description: "", blueprint_json: "", withoutChannel: "" }));
+  const providers = [{ ...provider, name: "Test", protocol: Protocol.SapiSk, endpoint: "https://example.invalid",
+    credential_names: ["client_id", "client_secret"], test_participant_id: "0245:1000000000",
+    test_credentials: { client_id: "public", client_secret: "test" } }];
+  const current = { ...saved, disabled: false, participant_id: "0245:1234567890" };
+  let previews: TablePreview[];
+  t.mock.method(setup, "useInvoicePreviews", () => ({ previews, refresh() {} }));
+  for (const state of [{ kind: "conflict" as const, items: ["einvoices"] }, { kind: "error" as const, message: "Denied" }]) {
+    previews = presets.map(item => ({ preset: item, state }));
+    assert.match(render({ providers, presets }), /<button[^>]*type="submit"[^>]*disabled=""/);
+    for (const channel of [preset, saved, current]) {
+      const html = render({ channels: [channel], providers, presets });
+      assert.ok(html.includes(translate(channel === current ? "postman-switch" : "postman-connect")));
+      assert.ok(html.includes(translate("postman-tables-existing")));
+      assert.ok(!html.includes(translate("einvoicing-preset-blocked")));
+      assert.doesNotMatch(html, /Denied|sk-efaktura-peppol-bis3|<button[^>]*type="submit"[^>]*disabled=""/);
+    }
+  }
 });
 
 test("setup progress keeps the connection form mounted and prevents another submission", () => {
