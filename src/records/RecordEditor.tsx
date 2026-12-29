@@ -77,6 +77,7 @@ import { type FormTableScript, clearDependentScriptFields, isStrictScript } from
 import { clearLinksOutsideScope } from "@/records/linkScope/linkScope";
 import { fieldSummaryInfo } from "@/records/lib/fieldInfo";
 import { useComputedScripts } from "@/records/lib/useComputedScripts";
+import { useRecordNotices } from "@/records/lib/useRecordNotices";
 import { SCRIPT_RECOMPUTE_DELAY } from "@/records/lib/computedScripts";
 import { carryFieldsFor, carrySourceValues } from "@/tables/lib/carryMappings";
 import { rememberCarryForm } from "@/tables/lib/carryForm";
@@ -384,7 +385,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const timer = window.setTimeout(() => setSaveConfirmation(null), 4000);
     return () => window.clearTimeout(timer);
   }, [saveConfirmation]);
-  const [error, setError] = useState("");
+  const { error, setError, setSaveError, noticesOpen, setNoticesOpen } = useRecordNotices();
   const [missingRow, setMissingRow] = useState(false);
   const showLoadingPlaceholder = useDeferredLoading(!form && !error, 150);
   const ready = form !== null || Boolean(error) || viewMode === "grid";
@@ -420,7 +421,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const [postingReviewOpen, setPostingReviewOpen] = useState(false);
   const postingReviewRef = useRef(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
-  const [noticesOpen, setNoticesOpen] = useState(false);
   const [copiedRecord, setCopiedRecord] = useState<string>();
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
@@ -586,7 +586,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [buffer.key, ws.updateRecordBuffer]);
 
   function showSaveError(message: string) {
-    setError(message);
+    setSaveError(message);
     ws.updateRecordBuffer(buffer.key, { saveError: message });
     visitFields(formRef.current?.fields.length ?? 0);
   }
@@ -1112,7 +1112,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   async function openConflictReview(staleMessage: string) {
     const current = formRef.current;
     if (!current?.id || !profile || !table) {
-      setError(staleMessage);
+      showSaveError(staleMessage);
       return;
     }
     try {
@@ -1142,7 +1142,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setConflictReady(false);
       setError("");
     } catch (error: any) {
-      setError(tr("dynamic-value1-could-not-load-the-latest-server-values-value2", { value1: staleMessage || tr("record-changed-after-load"), value2: translateError(error) }));
+      showSaveError(tr("dynamic-value1-could-not-load-the-latest-server-values-value2", { value1: staleMessage || tr("record-changed-after-load"), value2: translateError(error) }));
     }
   }
 
@@ -2207,6 +2207,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     setBusy(true);
     try {
       return await saveForm(form);
+    } catch (error) {
+      showSaveError(translateError(error));
     } finally {
       setBusy(false);
     }
