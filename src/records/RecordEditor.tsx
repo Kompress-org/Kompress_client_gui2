@@ -23,6 +23,7 @@ import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
+import { useInvoiceLink } from "@/modules/einvoicing/received/invoiceLink";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -41,7 +42,7 @@ import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
-import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -2338,6 +2339,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
+          if (buffer.way) savedNewEntry(profile, table, next.id);
           ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
         }
       }
@@ -2844,16 +2846,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     nav(path, { replace: true });
   }
 
-  /** Goes back without the new record. */
-  async function giveUpNewRecord(origin: RecordOrigin) {
-    if (!await confirmUnsavedChanges(userDirty)) return;
-    clearDraft();
-    ws.updateRecordBuffer(buffer.key, { saveError: "" });
-    setEditing(false);
-    backToOrigin(origin);
-    void loadRecord(undefined);
-  }
-
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
     const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
@@ -3028,6 +3020,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     void loadRecord(id);
   }
 
+  const followLink = useInvoiceLink(session, buffer, isActive);
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
@@ -3058,7 +3051,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     }
     if (target.kind === "row") {
       const [p, t] = target.path.split("/");
-      requestExactRecord(p, t, target.recordId);
+      void followLink(t, target.recordId, () => requestExactRecord(p, t, target.recordId));
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
       const mappings = carryFieldsFor(form.carry.effective, { kind: "parent", link_column: field.dataKey });
@@ -3512,7 +3505,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   const origin = filterEntry || viewingSavedVersion ? undefined : originOf(form, buffer.origin);
-  const originBar = origin && <OriginBar origin={origin} busy={busy} back={() => void giveUpNewRecord(origin)} />;
+  const originBar = origin && <OriginBar origin={origin} />;
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
     <RecordTopBar

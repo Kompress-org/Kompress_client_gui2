@@ -2,7 +2,9 @@ import { Fragment, useEffect, useState } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/shared/ui/breadcrumb";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "@/i18n";
-import { useWorkspace } from "@/workspace/store";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { recordSteps, type Step } from "@/workspace/way/way";
+import { useCurrentPage } from "@/workspace/way/usePageWay";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 
 const LAST_ADMIN_TOOL_KEY = "admin:lastTool";
@@ -51,6 +53,7 @@ export function AdminBreadcrumbs() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const ws = useWorkspace();
+  const page = useCurrentPage(state => state.page);
   const [lastToolPath, setLastToolPath] = useState(rememberedTool);
   const currentTool = ADMIN_TOOLS[location.pathname];
 
@@ -60,52 +63,49 @@ export function AdminBreadcrumbs() {
     try { sessionStorage.setItem(LAST_ADMIN_TOOL_KEY, location.pathname); } catch {}
   }, [currentTool, location.pathname]);
 
-  async function go(path: string) {
+  async function go(path: Step["to"]) {
     if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
-    navigate(path);
+    if (typeof path === "string") return navigate(path);
+    const { profile, table, id, version } = path;
+    if (profile !== "global" && profile !== ws.selectedProfile) ws.setSelectedProfile(profile);
+    if (id) ws.openExactRecord(profile, table, id, version);
+    else ws.openRecordBuffer(profile, table);
+    await recordBuffersSettled();
+    navigate("/record");
   }
 
-  if (location.pathname === "/record") {
-    const visibleBuffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
-    const activeBuffer = visibleBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? visibleBuffers[0];
-    if (activeBuffer) {
-      const recordPart = activeBuffer.id
-        ? activeBuffer.version
-          ? `#${activeBuffer.id} · v${activeBuffer.version}`
-          : activeBuffer.label
-            ? `#${activeBuffer.id} · ${activeBuffer.label}`
-            : `#${activeBuffer.id}`
-        : t("record-grid-new-row");
-      const recordItems = [
-        { label: activeBuffer.profile, path: "/tables", active: false, className: "max-w-36 truncate", title: activeBuffer.profile },
-        { label: activeBuffer.table, path: "/record", active: false, className: "max-w-44 truncate", title: activeBuffer.table },
-        { label: recordPart, path: `${activeBuffer.key}:${recordPart}`, active: true, className: "max-w-64 truncate font-mono text-xs sm:text-sm", title: recordPart },
-      ];
-      return (
-        <Breadcrumb className="min-w-0">
-          <BreadcrumbList className="flex-nowrap overflow-hidden">
-            {recordItems.map((item, index) => (
-              <Fragment key={item.path}>
-                {index > 0 && <BreadcrumbSeparator className={index < recordItems.length - 1 ? "shrink-0 max-sm:hidden" : "shrink-0"} />}
-                <BreadcrumbItem className={index < recordItems.length - 2 ? "min-w-0 max-sm:hidden" : "min-w-0"}>
-                  {item.active ? (
-                    <BreadcrumbPage className={item.className} title={item.title}>
-                      {item.label}
+  const record = location.pathname === "/record" && recordSteps(ws, t("record-grid-new-row"));
+  const trail = record || (page?.key === location.key && page);
+  if (trail) {
+    const { steps, phoneBack } = trail;
+    return (
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap overflow-hidden">
+          {steps.map((step, index) => {
+            const active = index === steps.length - 1;
+            const title = step.title ?? step.label;
+            return (
+              <Fragment key={index}>
+                {index > 0 && <BreadcrumbSeparator className={active ? "shrink-0" : "shrink-0 max-sm:hidden"} />}
+                <BreadcrumbItem className={active || index === phoneBack ? "min-w-0" : "min-w-0 max-sm:hidden"}>
+                  {active ? (
+                    <BreadcrumbPage className={record ? "max-w-64 truncate font-mono text-xs sm:text-sm" : "max-w-64 truncate"} title={title}>
+                      {step.label}
                     </BreadcrumbPage>
                   ) : (
                     <BreadcrumbLink asChild>
-                      <button type="button" className={item.className} title={item.title} onClick={() => void go(item.path)}>
-                        {item.label}
+                      <button type="button" className={index ? "max-w-44 truncate" : "max-w-36 truncate"} title={title} onClick={() => void go(step.to)}>
+                        {step.label}
                       </button>
                     </BreadcrumbLink>
                   )}
                 </BreadcrumbItem>
               </Fragment>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
-      );
-    }
+            );
+          })}
+        </BreadcrumbList>
+      </Breadcrumb>
+    );
   }
 
   if (location.pathname !== "/admin" && !currentTool) {

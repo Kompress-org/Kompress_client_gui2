@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
-import { Check, Minus, TriangleAlert, X } from "lucide-react";
+import { Check, ExternalLink, Minus, TriangleAlert, X } from "lucide-react";
 import { translate as tr, translateSystemMessage } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../../api";
 import type { Item, Link, LinkTarget } from "./model";
-import { differenceText, itemState, itemWords, linkDetail, placeOf, recordName, State, togetherText } from "./state";
+import { differenceText, itemState, itemWords, linkQuantity, placeOf, recordName, State, togetherText } from "./state";
 import { MoreMenu, TableButton } from "./TableMenu";
 
 /** What the person may do with one item. The tables are only those they may change. */
 export type ItemActions = {
-  open: (link: Link) => void;
+  open: (link: Pick<Link, "profile" | "table" | "record">) => void;
   /** Links the one record the program found, through the same questions as the picker. */
   linkSame?: { name: string; choose: () => void };
   link: { targets: LinkTarget[]; choose: (target: LinkTarget) => void };
@@ -37,6 +37,10 @@ export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, 
   const { icon: Mark, className, label } = marks[state];
   const { title, detail } = itemWords(item, kind);
   const together = togetherText(item);
+  const visit = (record: Pick<Link, "profile" | "table" | "record" | "display">) =>
+    <Button type="button" size="xs" variant="secondary" className="h-auto min-h-6 max-w-full border text-left whitespace-normal" onClick={() => open(record)}>
+      <bdi>{recordName(record) || placeOf(record, year)}</bdi><ExternalLink aria-hidden />
+    </Button>;
   return <li data-open-item={state === State.Open || undefined} className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 px-4 py-3 [overflow-wrap:anywhere] @lg:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,7fr)]">
     <span className={cn("mt-0.5", className)}><Mark aria-hidden strokeWidth={3} className="size-4.5" /><span className="sr-only">{tr(label)}</span></span>
     <div className="min-w-0">
@@ -46,7 +50,13 @@ export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, 
     <div className="col-start-2 grid min-w-0 gap-1.5 @lg:col-start-3">
       {state === State.Linked && <>
         {item.links.map((record, index) => <div key={`${record.profile}/${record.table}/${record.record}/${index}`} className={placed}>
-          <div className="min-w-0"><bdi className="font-medium">{placeOf(record, year)}</bdi><bdi className={small}>{linkDetail(record, item.unit)}</bdi></div>
+          <div className="min-w-0">
+            {recordName(record) && <bdi className="block font-medium">{placeOf(record, year)}</bdi>}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visit(record)}
+              {record.quantity && <bdi className={small}>{linkQuantity(record, item.unit)}</bdi>}
+            </div>
+          </div>
           <Button type="button" size="sm" variant="outline" aria-label={tr("checklist-open", { record: `${placeOf(record, year)} ${recordName(record)}`.trim() })} onClick={() => open(record)}>{tr("gui-open")}</Button>
           {index === 0 && <MoreMenu about={title} year={year} choices={[
             { label: tr("checklist-link-more"), ...link }, { label: tr("checklist-create-more"), ...create }]} />}
@@ -69,7 +79,10 @@ export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, 
           <TableButton label={tr("checklist-create")} year={year} {...create} />
           {setNeeded && <Button type="button" size="sm" variant="outline" onClick={() => setNeeded(false)}>{tr("checklist-mark-not-needed")}</Button>}
         </div>
-        {item.not_certain && <p className="basis-full text-xs whitespace-pre-line text-muted-foreground">{translateSystemMessage(item.not_certain)}</p>}
+        {(item.not_certain || item.may_be) && <div className="flex basis-full flex-wrap items-center gap-1.5">
+          {item.not_certain && <p className="text-xs whitespace-pre-line text-muted-foreground">{translateSystemMessage(item.not_certain)}</p>}
+          {item.may_be && visit(item.may_be)}
+        </div>}
       </div>}
       {problem}
     </div>
