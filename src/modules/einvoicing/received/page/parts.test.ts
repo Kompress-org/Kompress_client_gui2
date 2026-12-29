@@ -14,6 +14,8 @@ const { NotReceived } = loadSource("modules/einvoicing/received/page/NotReceived
 const { forgetPlace, leavePlace, placeOn } = loadSource("modules/einvoicing/received/page/place") as typeof import("./place");
 const { stepsOf } = loadSource("modules/einvoicing/received/page/Steps") as typeof import("./Steps");
 const { storedFiles } = loadSource("modules/einvoicing/received/page/SaveFiles") as typeof import("./SaveFiles");
+const { forgetUntold, isUntold, keepUntold } = loadSource("modules/einvoicing/received/page/untold") as typeof import("./untold");
+const { offers } = loadSource("modules/einvoicing/answers/offers") as typeof import("../../answers/offers");
 const { SupportDetails } = loadSource("modules/einvoicing/received/page/SupportDetails") as typeof import("./SupportDetails");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../../i18n");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../../shared/temporal/temporal");
@@ -109,6 +111,21 @@ test("a decision says who made it, what changed since and leads on", () => {
   const refused = card({ checklist: { ...waiting, decision: { ...waiting.decision!, postman_refused: "The postman does not take it. It counts here all the same." } } }, { acts: [], askPostman() {} });
   for (const text of ["Approved.", "The postman does not take it. It counts here all the same."]) assert.ok(refused.html.includes(text), text);
   assert.deepEqual(refused.buttons, [tr("received-postman-ask")]);
+});
+
+test("an approval nobody could tell the supplier stays marked until another message or decision", () => {
+  const message = { answer: { status: 6, reason_code: null, reason: "" }, created_at: "2026-12-28T11:00:00Z", delivery: 1, saved_decision: null, resolution: null, retry_after_seconds: null, from_postman: false, decision_only: false } as const;
+  const item = receipt({ checklist: checklist(4, 4, 2) });
+  assert.ok(!isUntold(item));
+  keepUntold(item);
+  // The page can be closed and opened again, and only this invoice is meant.
+  assert.ok(isUntold(structuredClone(item)) && !isUntold({ ...item, id: "8" }));
+  assert.ok(!isUntold({ ...item, answer_summary: { environment: 2, answer_by: "", latest: message } }) && !isUntold({ ...item, checklist: checklist(4, 4, 3) }));
+  const shown = card({ checklist: checklist(4, 4, 2) }, { untold: true, acts: offers(item, undefined, true) });
+  assert.ok(shown.html.includes("The supplier was not told, the message did not go out."));
+  assert.deepEqual(shown.buttons, ["Tell the supplier", "Change to rejected"]);
+  forgetUntold(item);
+  assert.ok(!isUntold(item));
 });
 
 test("creating that brought nothing does not look like a success", () => {

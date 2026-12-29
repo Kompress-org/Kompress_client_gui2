@@ -18,8 +18,8 @@ import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 import { AnswersSection } from "../../answers/AnswerHistory";
 import { ApproveInvoice } from "../../answers/ApproveInvoice";
 import type { Deciding } from "../../answers/decisions";
-import { wordsOf, type Finding } from "../../answers/model";
-import { Act, mayApproveAgain, offers } from "../../answers/offers";
+import { Status, wordsOf, type Finding } from "../../answers/model";
+import { Act, cameThroughPeppol, mayApproveAgain, maySend, offers } from "../../answers/offers";
 import { outcomeText } from "../../answers/outcome";
 import { RejectInvoice } from "../../answers/RejectInvoice";
 import { useAnswers } from "../../answers/useAnswers";
@@ -42,6 +42,7 @@ import { forgetPlace, leavePlace, placeOn } from "./place";
 import { SaveFiles } from "./SaveFiles";
 import { Steps } from "./Steps";
 import { SupportDetails } from "./SupportDetails";
+import { forgetUntold, keepUntold, useUntold } from "./untold";
 import { useOriginal, type Target } from "./useOriginal";
 
 type Scope = NonNullable<ReturnType<typeof useInvoiceScope>>;
@@ -146,6 +147,8 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const answers = useAnswers(profile, item, view => {
     if (JSON.stringify(view.summary) !== JSON.stringify(item.answer_summary)) void list.load();
   });
+  // Once the supplier heard something else there is nothing to repeat.
+  const untold = useUntold(item) && cameThroughPeppol(item, answers.view) && maySend(item, answers.view, Status.Accepted);
   const open = openItems(items).length;
   const decided = decisionOf(item) !== ProviderApproval.Unspecified;
   const next = useNext(profile, year, item, decided);
@@ -173,6 +176,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     await save({ ...request, tellSupplier: null });
     // The dialog stays open with this, and its button sends only the message then.
     await save({ approval: request.approval, note: "", tellSupplier, verifiedIbans: [] }).catch(cause => {
+      keepUntold(list.current()?.document ?? item);
       throw new Error(tr("answer-approved-untold", { ...wordsOf(item), reason: translateRefusal(cause) }));
     });
   }
@@ -184,6 +188,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
       // The answer of the server can be lost although the decision was saved.
       if (!wentThrough(request.approval, before, list.current()?.document.checklist)) throw cause;
     }
+    forgetUntold(item);
   }
   // The same decision again changes nothing here. Links that are gone since would count as seen, so there only a new approval asks iPoštár.
   const askPostman = decided && mayWork && !item.checklist?.changed_since_decision
@@ -225,7 +230,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
           : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
         <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} nothing={nothing} problem={problem}
-          acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse, again) : []} again={again} askPostman={askPostman} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
+          acts={mayWork ? offers(item, answers.view, untold || !!facts.details?.asksResponse, again) : []} untold={untold} again={again} askPostman={askPostman} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
           createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />
         <AnswersSection item={item} answers={answers} facts={facts} mayAnswer={mayWork} record={find} />

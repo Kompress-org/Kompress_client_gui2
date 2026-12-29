@@ -20,6 +20,8 @@ type Props = {
   acts: Act[]; choose: (act: Act) => void;
   /** Something changed since the approval, so it can be approved once more. */
   again?: boolean;
+  /** The approval is saved, but telling the supplier failed. */
+  untold?: boolean;
   /** Tells iPoštár the same decision once more. */
   askPostman?: () => void;
   /** Missing when the program can not create anything here. */
@@ -36,7 +38,7 @@ type Props = {
 };
 
 /** What is left and what the person decides. It stays in sight below a long list. */
-export function DecisionCard({ item, open, total, marked, acts, again, choose, askPostman, createMissing, busy, showOpen, said, nothing, problem, next }: Props) {
+export function DecisionCard({ item, open, total, marked, acts, again, untold, choose, askPostman, createMissing, busy, showOpen, said, nothing, problem, next }: Props) {
   const words = wordsOf(item);
   const approved = isApproved(item), rejected = isRejected(item), decided = approved || rejected;
   const decision = item.checklist?.decision;
@@ -68,6 +70,7 @@ export function DecisionCard({ item, open, total, marked, acts, again, choose, a
           {item.checklist?.changed_since_decision && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{tr("received-changed-help")}</Line>}
           {left && <p className="text-muted-foreground">{left}</p>}
           {said && <p aria-live="polite" className="text-muted-foreground">{said}</p>}
+          {untold && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{tr("answer-end-not-sent", words)}</Line>}
           {decision?.postman_waiting && !said && <p className="text-muted-foreground">{tr("received-postman-waiting")}</p>}
           {decision?.postman_refused && <div className="grid justify-items-start gap-1">
             <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{translateSystemMessage(decision.postman_refused)}</Line>
