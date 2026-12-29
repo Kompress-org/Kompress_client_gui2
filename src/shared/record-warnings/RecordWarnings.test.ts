@@ -23,7 +23,7 @@ test("the warning shows the other record, its local receipt time and padded tota
     const html = render(received);
     assert.ok(html.includes(formatLocalDateTime(received, "minute")));
     assert.ok(html.includes("Ab-7") && html.includes("10.50 EUR"));
-    assert.ok(html.includes("Open record") && html.includes("#9007199254740993"));
+    assert.ok(html.includes("Open record") && !html.includes("9007199254740993"));
     assert.doesNotMatch(html, /disabled=|⟪/);
   }
   assert.doesNotMatch(render(null), /Received on|null/);
