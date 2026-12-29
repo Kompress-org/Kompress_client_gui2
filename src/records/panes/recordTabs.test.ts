@@ -122,3 +122,42 @@ test("closing a draft asks once and cannot close the saved view when discard cle
   assert.deepEqual(closed, [["2"]]);
   assert.equal(discard.mock.callCount(), 1);
 });
+
+test("close buffer targets only the focused editor of a shared record tab", async t => {
+  const { useWorkspace } = loadSource("workspace/store") as typeof import("../../workspace/store");
+  const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");
+  const { requestCloseFocusedBuffer } = loadSource("records/panes/closeTab") as typeof import("./closeTab");
+  const closeRecordTab = t.mock.fn();
+  const state = { ...workspace([order, copy]), closeRecordTab };
+  t.mock.method(useWorkspace, "getState", () => state);
+  const discard = t.mock.method(unsaved, "discardRecordBuffer", () => {});
+  assert.equal(state.tabs.length, 1);
+  await requestCloseFocusedBuffer();
+  assert.deepEqual(discard.mock.calls.map(call => call.arguments), [["2"]]);
+  assert.deepEqual(closeRecordTab.mock.calls.map(call => call.arguments), [[["2"], "focusedBuffer"]]);
+});
+
+test("close buffer respects saving, cancelled discard and a focus change during confirmation", async t => {
+  const { useWorkspace } = loadSource("workspace/store") as typeof import("../../workspace/store");
+  const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");
+  const { requestCloseFocusedBuffer } = loadSource("records/panes/closeTab") as typeof import("./closeTab");
+  const closeRecordTab = t.mock.fn();
+  const draft = { ...copy, dirty: true, saving: true };
+  const state = { ...workspace([order, draft]), closeRecordTab };
+  t.mock.method(useWorkspace, "getState", () => state);
+  const discard = t.mock.method(unsaved, "discardRecordBuffer", () => {});
+  let allow = false;
+  const confirm = t.mock.method(unsaved, "confirmUnsavedChanges", async () => allow);
+  await requestCloseFocusedBuffer();
+  assert.equal(confirm.mock.callCount(), 0);
+  draft.saving = false;
+  await requestCloseFocusedBuffer();
+  assert.equal(confirm.mock.callCount(), 1);
+  allow = true;
+  const closing = requestCloseFocusedBuffer();
+  state.activeRecordBufferKey = order.key;
+  await closing;
+  assert.equal(confirm.mock.callCount(), 2);
+  assert.equal(discard.mock.callCount(), 0);
+  assert.equal(closeRecordTab.mock.callCount(), 0);
+});

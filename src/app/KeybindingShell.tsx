@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { canOpenAccounting } from "@/auth/authz";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { requestCloseRecordTab } from "@/records/panes/closeTab";
+import { requestCloseFocusedBuffer } from "@/records/panes/closeTab";
 
 export function KeybindingShell() {
   const [open, setOpen] = useState(false);
@@ -32,7 +32,7 @@ export function KeybindingShell() {
         if (await confirmDiscardUnsavedChanges()) nav(-1);
         return;
       }
-      await requestCloseRecordTab(useWorkspace.getState().activeRecordBufferKey);
+      await requestCloseFocusedBuffer();
     };
     const handlers: Record<string, () => void> = {
       close_buffer: () => { void close(); },

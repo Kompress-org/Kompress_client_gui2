@@ -225,6 +225,7 @@ pub struct SharedTab {
 #[serde(rename_all = "camelCase")]
 pub enum CloseReason {
     Tab,
+    FocusedBuffer,
     UnusedView,
 }
 
@@ -240,7 +241,8 @@ pub struct BufferSwitch {
 /// Buffer keys and kept rows' places come from one counter, `next_key`, so
 /// together they give the order the tabs were opened in.
 struct Workspace {
-    buffers: BufferState<GuiView>,
+    /// Each pane remembers the buffers shown there, in visit order.
+    buffers: BufferState<GuiView, Vec<u64>>,
     next_key: u64,
     kept: Vec<KeptTableRow>,
     /// The place switching starts from: the tab last landed on.
@@ -252,7 +254,7 @@ struct Workspace {
 impl Default for Workspace {
     fn default() -> Self {
         Self {
-            buffers: BufferState::new(GuiView::Start),
+            buffers: BufferState::new_with_pane_state(GuiView::Start, Vec::new()),
             next_key: 1,
             kept: Vec::new(),
             at: None,
@@ -350,8 +352,14 @@ impl Workspace {
 
     fn visit(&mut self) {
         if let Some(key) = self.active_key() {
-            self.visited.retain(|visited| *visited != key);
-            self.visited.push(key);
+            let remember = |history: &mut Vec<u64>| {
+                history.retain(|visited| *visited != key);
+                history.push(key);
+            };
+            remember(&mut self.visited);
+            if let Some(pane) = self.buffers.workspace.active_pane_mut() {
+                remember(&mut pane.state);
+            }
         }
     }
 
@@ -554,7 +562,7 @@ impl Workspace {
         });
         self.next_key += 1;
         if self.buffers.history == [GuiView::Start] {
-            self.buffers = BufferState::new(view);
+            self.buffers = BufferState::new_with_pane_state(view, Vec::new());
         } else {
             self.buffers.update_history(view);
         }
@@ -638,6 +646,23 @@ impl Workspace {
         reason: CloseReason,
         visible: impl Fn(&RecordView) -> bool,
     ) -> Result<(), String> {
+        if reason == CloseReason::FocusedBuffer {
+            let [key] = keys else { return Ok(()) };
+            if self.active_key() != Some(*key) || !self.record(*key).is_some_and(&visible) {
+                return Ok(());
+            }
+            // Replacing the editor first makes closing it a hidden-buffer removal.
+            // If this pane has no other available buffer, close its pane as usual.
+            if self.buffers.is_split()
+                && let Some(pane) = self.buffers.workspace.active_pane()
+                && let Some(previous) = pane.state.iter().rev().copied().find(|candidate| {
+                    self.pane_for(*candidate).is_none() && self.record(*candidate).is_some_and(&visible)
+                })
+            {
+                self.activate(previous, None)?;
+            }
+            return self.close(*key, visible);
+        }
         for &key in keys {
             if self.record(key).is_none() {
                 continue;
@@ -664,6 +689,9 @@ impl Workspace {
             .position(key)
             .ok_or_else(|| format!("No record buffer {key}"))?;
         self.visited.retain(|visited| *visited != key);
+        for pane in &mut self.buffers.workspace.panes {
+            pane.state.retain(|visited| *visited != key);
+        }
         self.kept.retain(|kept| kept.key != key);
         if self.buffers.is_split() {
             if let Some(pane) = self.pane_for(key) {
@@ -843,7 +871,7 @@ pub fn buffers_clear(
 ) -> Result<BuffersSnapshot, String> {
     // Keys keep counting, so a new buffer never takes an old one's editor state.
     with_workspace(&buffers, |workspace| {
-        workspace.buffers = BufferState::new(GuiView::Start);
+        workspace.buffers = BufferState::new_with_pane_state(GuiView::Start, Vec::new());
         workspace.kept.clear();
         workspace.at = None;
         workspace.visited.clear();
@@ -993,6 +1021,68 @@ mod tests {
         workspace.release(2, &RowKey::Record { id: 5 });
         workspace.forget_shown(2);
         workspace.close_views(&[2], CloseReason::UnusedView, |_| true).unwrap();
+        assert_eq!(keys(&workspace), (vec![1], Some(1)));
+    }
+
+    #[test]
+    fn closing_focused_buffers_retraces_their_pane_then_closes_it() {
+        for direction in [PaneDirection::Vertical, PaneDirection::Horizontal] {
+            let mut workspace = Workspace::default();
+            workspace.open_table("p", "customers", &[]);
+            workspace.open_table("p", "orders", &[]);
+            workspace.pane(PaneAction::Beside {
+                target: PaneTarget::Table { profile: "p".into(), table: "stock".into() },
+            }).unwrap();
+            workspace.pane(PaneAction::Split { direction }).unwrap();
+            workspace.open_table("p", "items", &[]);
+            workspace.open_table("p", "prices", &[]);
+            workspace.activate(4, None).unwrap();
+            workspace.activate(2, None).unwrap();
+            workspace.open_table("p", "invoices", &[]);
+            workspace.activate(4, None).unwrap();
+
+            for (closing, previous) in [(4, 5), (5, 3)] {
+                workspace.close_views(&[closing], CloseReason::FocusedBuffer, |_| true).unwrap();
+                assert_eq!(workspace.panes(), Some(RecordPanes { direction, keys: [6, previous] }));
+                assert_eq!(workspace.active_key(), Some(previous));
+            }
+            // Both hidden tabs belong to the other pane.
+            workspace.close_views(&[3], CloseReason::FocusedBuffer, |_| true).unwrap();
+            assert_eq!(workspace.panes(), None);
+            assert_eq!(keys(&workspace), (vec![1, 2, 6], Some(6)));
+        }
+    }
+
+    #[test]
+    fn closing_in_the_first_pane_skips_closed_hidden_and_sibling_buffers() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.open_table("p", "items", &[]);
+        workspace.open_table("p", "closed", &[]);
+        workspace.open_table("q", "another profile", &[]);
+        workspace.open_table("p", "customers", &[]);
+        workspace.pane(PaneAction::Beside { target: PaneTarget::Buffer { key: 2 } }).unwrap();
+        workspace.keep(2, kept(7, 1));
+        workspace.close(3, |_| true).unwrap();
+        workspace.activate(5, None).unwrap();
+
+        let shown = |record: &RecordView| record.profile == "p";
+        workspace.close_views(&[5], CloseReason::FocusedBuffer, shown).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [1, 2]);
+        assert_eq!(keys(&workspace), (vec![1, 2, 4], Some(1)));
+        assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(7, 1)]);
+    }
+
+    #[test]
+    fn closing_a_focused_buffer_rejects_stale_focus_and_preserves_a_shared_sibling() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        let before = workspace.snapshot();
+        workspace.close_views(&[1], CloseReason::FocusedBuffer, |_| true).unwrap();
+        assert_eq!(workspace.snapshot(), before);
+        workspace.close_views(&[2], CloseReason::FocusedBuffer, |_| true).unwrap();
+        assert_eq!(workspace.panes(), None);
         assert_eq!(keys(&workspace), (vec![1], Some(1)));
     }
 
