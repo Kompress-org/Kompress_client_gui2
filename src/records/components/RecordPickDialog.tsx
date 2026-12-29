@@ -1,7 +1,7 @@
 import { useMemo, type KeyboardEvent } from "react";
 import { translate as tr } from "@/i18n";
 import type { SearchField } from "@/records/api";
-import { RecordSearch } from "@/records/components/RecordSearch";
+import { RecordSearch, type SearchPick } from "@/records/components/RecordSearch";
 import { useWorkspace } from "@/workspace/store";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/shared/ui/sheet";
@@ -21,6 +21,7 @@ export function RecordPickDialog({
   scope,
   initialQuery,
   onChoose,
+  onVisit,
   isPhone,
 }: {
   open: boolean;
@@ -32,6 +33,7 @@ export function RecordPickDialog({
   scope?: SearchField[];
   initialQuery?: string;
   onChoose: (id: string, displayValues: string[]) => void;
+  onVisit?: SearchPick["onVisit"];
   /** Phones get the search as a bottom sheet; without it the viewport width decides. */
   isPhone?: boolean;
 }) {
@@ -69,6 +71,10 @@ export function RecordPickDialog({
           onChoose(id, displayValues);
           onOpenChange(false);
         },
+        onVisit: onVisit && ((id, version) => {
+          onOpenChange(false);
+          onVisit(id, version);
+        }),
         onCancel: () => onOpenChange(false),
         touch,
       }}

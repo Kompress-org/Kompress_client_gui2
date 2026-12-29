@@ -1,4 +1,5 @@
 import type { RecordBuffer } from "../../workspace/store";
+import { wayAfterUpdate } from "../../workspace/way/way.ts";
 
 export type RecordBufferUpdate = Partial<Pick<RecordBuffer,
   "id" | "version" | "label" | "dirty" | "ownerProfile" | "editingId" | "gridEditId" | "gridSelectedId"
@@ -15,5 +16,6 @@ export function patchRecordBuffer(state: { recordBuffers: RecordBuffer[] }, key:
 
   const recordBuffers = state.recordBuffers.slice();
   recordBuffers[index] = { ...current, ...update };
+  if (current.way) recordBuffers[index].way = wayAfterUpdate(current, update);
   return { recordBuffers };
 }

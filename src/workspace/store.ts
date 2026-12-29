@@ -16,6 +16,7 @@ import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import { wayOf, type RecordWay, type Way } from "./way/way";
 
 export type CarryRulesUpdate = {
   serverId: string;
@@ -51,8 +52,8 @@ export type WorkspaceState = {
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
-  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext) => boolean;
-  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext) => boolean;
+  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
+  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
   activateRecordBuffer: (key: string) => void;
   splitRecordPane: (direction: RecordPaneDirection) => void;
   focusRecordPane: (forward: boolean) => void;
@@ -87,6 +88,7 @@ export type RecordBufferRequest = { sequence: number }
   & ({ kind: "record"; target: ExactRecordTarget } | { kind: "new"; initialCarry?: InitialCarry });
 
 export type RecordBuffer = {
+  way?: RecordWay;
   accountingContext?: AccountingRecordContext;
   initialFieldKey?: string;
   request?: RecordBufferRequest;
@@ -303,7 +305,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     wsPersistRecord(null);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
   },
-  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext) => {
+  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext, way) => {
     const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
     if (!pendingExactRecord) return false;
     navigationHistoryStore.getState().push({
@@ -311,12 +313,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       table: selectedTable,
       recordId: pendingExactRecord.id,
       version: pendingExactRecord.version,
+      way,
     });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     wsPersistRecord(pendingExactRecord);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord, lastRecord: pendingExactRecord });
-    const context = accountingContext ? { accountingContext } : {};
+    const context = { way: way && { id: pendingExactRecord.id, steps: way }, ...(accountingContext ? { accountingContext } : {}) };
     changeBuffers((source) => {
       const { recordBuffers, recordPanes } = get();
       const shown = source && showsRecord(source, pendingExactRecord) ? source
@@ -331,18 +334,28 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     });
     return true;
   },
-  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
+  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext, way) => {
     if (!selectedProfileForTable || !selectedTable) return false;
     // The invoice checklist can resume a new entry in another pane or a hidden tab.
     if (newRecord && !initialCarry) {
-      const unfinished = unfinishedEntry(get().recordBuffers, selectedProfileForTable, selectedTable);
+      const { recordBuffers } = get();
+      const unfinished = unfinishedEntry(recordBuffers, selectedProfileForTable, selectedTable);
       if (unfinished) {
         if (unfinished.newRecord && unfinished.dirty) get().activateRecordBuffer(unfinished.key);
-        else get().openKeptRow(unfinished.key, { kind: "new" });
+        else {
+          if (way) navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable, way });
+          get().openKeptRow(unfinished.key, { kind: "new" });
+        }
+        return true;
+      }
+      const prefilled = way && recordBuffers.find(buffer => buffer.profile === selectedProfileForTable
+        && buffer.table === selectedTable && buffer.newRecord && wayOf(buffer) === way);
+      if (prefilled) {
+        get().activateRecordBuffer(prefilled.key);
         return true;
       }
     }
-    navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable });
+    navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable, way });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
@@ -350,8 +363,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       const { recordBuffers, recordPanes } = get();
       const protectedKeys = recordPanes && newRecord ? protectedRecordBuffers(recordBuffers, true) : [];
       return buffersApi.openTable(selectedProfileForTable, selectedTable, protectedKeys);
-    }, (_, created) => ({
-      ...(newRecord ? {
+    }, (buffer, created) => ({
+      way: way && { steps: way },
+      // Reopening the shown entry must keep even the values filled in before the person typed.
+      ...(newRecord && !(way && !initialCarry && buffer.newRecord) ? {
         ...(created ? { newRecord: true } : {}),
         request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
         ...(initialCarry?.origin ? { origin: initialCarry.origin } : {}),
@@ -369,6 +384,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       recordId: buffer.id,
       version: buffer.version,
       label: buffer.label,
+      way: wayOf(buffer),
     });
     set(selectBuffer(get(), buffer));
     changeBuffers(() => buffersApi.activate(Number(key)), undefined, { focus: key });
@@ -400,6 +416,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       const table = destination.kind === "table" ? destination : entry;
       if (table) navigationHistoryStore.getState().push({
         profile: table.profile, table: table.table, recordId: exact?.id ?? entry?.id, version: exact?.version ?? entry?.version,
+        way: entry && wayOf(entry),
       });
       set({ pendingExactRecord: null });
       if (!source || (source.profile !== selectedProfile && source.profile !== "global")) {
@@ -456,6 +473,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set(selectBuffer(get(), buffer));
     changeBuffers(() => buffersApi.activate(Number(key), row), (active) => {
       const request = keptRowRequest(active, row);
+      if (row.kind === "new" && active.origin) return { request, way: { steps: active.origin.way } };
       return request ? { request } : {};
     }, { focus: key });
   },

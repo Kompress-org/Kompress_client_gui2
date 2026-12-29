@@ -14,7 +14,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { ArrowRight, ChevronRight, Columns2, Search, Table2, X } from "lucide-react";
+import { ArrowRight, ChevronRight, Columns2, ExternalLink, Search, Table2, X } from "lucide-react";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { directRecordNumber, recordIdFromResponse, type RecordVersion } from "@/records/lib/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
@@ -75,6 +75,7 @@ export type SearchPick = {
   field: string;
   initialQuery?: string;
   onChoose: (id: string, displayValues: string[]) => void;
+  onVisit?: (id: string, version?: string) => void;
   onCancel: () => void;
   /** On touch screens the panel opens on the list without the keyboard, and the keyboard's Search key only hides it. */
   touch?: boolean;
@@ -453,7 +454,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (hasMore && !loading && !waiting && index >= results.length - 10) void doSearch("more");
   }
 
-  async function openResult(result: SearchResult, destination: Destination = "current") {
+  async function openResult(result: SearchResult, destination: Destination | "visit" = "current") {
     if (!openRef.current || validatingKey === result.key) return;
     const validationId = ++validationSequence.current;
     setValidatingKey(null);
@@ -462,7 +463,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       void doSearch("retry");
       return;
     }
-    if (pick && result.assessment.kind === "saved_version") {
+    if (pick && destination !== "visit" && result.assessment.kind === "saved_version") {
       setError(tr("msg-saved-versions-cannot-be-linked-as-current-records"));
       return;
     }
@@ -476,11 +477,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
         if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       }
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
+      const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
+      if (destination === "visit") return pick?.onVisit?.(result.assessment.id, version);
       if (pick) {
         pick.onChoose(result.assessment.id, hitDisplayValues(result.raw));
         return;
       }
-      const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
       if (!openRow(owner, result.table_name, result.assessment.id, destination, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
@@ -905,7 +907,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                       {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
                     </Badge>
                   );
-                return (
+                const option = (
                   <div
                     key={r.key}
                     id={`${resultsId}-result-${index}`}
@@ -937,6 +939,15 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     </div>
                   </div>
                 );
+                if (!pick?.onVisit) return option;
+                const visitLabel = tr("record-pick-open", { record: label });
+                return <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center pr-1">
+                  {option}
+                  <Button type="button" size="icon-sm" variant="ghost" title={visitLabel} aria-label={visitLabel}
+                    disabled={waiting || stale || validatingKey === r.key} onClick={() => void openResult(r, "visit")}>
+                    <ExternalLink aria-hidden />
+                  </Button>
+                </div>;
               })}
               {/* A failed search shows its error above, not an empty answer. */}
               {results.length === 0 && !(error && submittedSearch) && (

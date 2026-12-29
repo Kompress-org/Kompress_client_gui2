@@ -124,6 +124,7 @@ type ProfileDetails = {
   tables?: {
     id?: string | number;
     name: string;
+    global?: boolean;
     columns?: {
       name: string;
       field_type?: string;

@@ -1,14 +1,18 @@
 import { normalizeRecordVersion } from "../records/lib/openExactRecord.ts";
+import type { Way } from "./way/way";
 
 export const MAX_NAVIGATION_HISTORY = 50;
 
-export type NavigationHistoryEntry = {
+type RecordVisit = {
   profile: string;
   table: string;
   recordId?: string;
   version?: string;
   label?: string;
+  way?: Way;
 };
+
+export type NavigationHistoryEntry = RecordVisit | { route: string; label: string; way?: Way };
 
 export type NavigationHistoryState = {
   entries: readonly NavigationHistoryEntry[];
@@ -21,6 +25,7 @@ export const INITIAL_NAVIGATION_HISTORY: NavigationHistoryState = Object.freeze(
 });
 
 function normalizeEntry(entry: NavigationHistoryEntry): NavigationHistoryEntry | null {
+  if ("route" in entry) return entry.route && entry.label ? entry : null;
   const profile = entry.profile.trim();
   const table = entry.table.trim();
   if (!profile || !table) return null;
@@ -34,6 +39,7 @@ function normalizeEntry(entry: NavigationHistoryEntry): NavigationHistoryEntry |
     ...(recordId ? { recordId } : {}),
     ...(recordId && version ? { version } : {}),
     ...(label ? { label } : {}),
+    ...(entry.way ? { way: entry.way } : {}),
   };
 }
 
@@ -42,6 +48,7 @@ export function sameNavigationTarget(
   right: NavigationHistoryEntry | null | undefined,
 ): boolean {
   if (!left || !right) return false;
+  if ("route" in left || "route" in right) return "route" in left && "route" in right && left.route === right.route;
   return left.profile === right.profile
     && left.table === right.table
     && (left.recordId ?? "") === (right.recordId ?? "")
@@ -56,10 +63,10 @@ export function pushEntry(
   const entry = normalizeEntry(rawEntry);
   if (!entry) return state;
   const current = state.index >= 0 ? state.entries[state.index] : undefined;
-  if (sameNavigationTarget(current, entry)) {
-    if (entry.label && entry.label !== current?.label) {
+  if (current && sameNavigationTarget(current, entry)) {
+    if (entry.way !== current.way || (entry.label && entry.label !== current.label)) {
       const updated = [...state.entries];
-      updated[state.index] = { ...current!, label: entry.label };
+      updated[state.index] = { ...entry, ...(!entry.label && current.label ? { label: current.label } : {}) };
       return { entries: updated, index: state.index };
     }
     return state;
@@ -76,7 +83,7 @@ export function pushEntry(
 
 export function updateEntryLabel(
   state: NavigationHistoryState,
-  target: Pick<NavigationHistoryEntry, "profile" | "table" | "recordId" | "version">,
+  target: RecordVisit,
   label: string,
 ): NavigationHistoryState {
   const trimmed = label.trim();
@@ -122,7 +129,7 @@ export type NavigationHistoryStoreSnapshot = NavigationHistoryState & {
   previousEntry: NavigationHistoryEntry | null;
   nextEntry: NavigationHistoryEntry | null;
   push: (entry: NavigationHistoryEntry) => void;
-  updateCurrentLabel: (target: Pick<NavigationHistoryEntry, "profile" | "table" | "recordId" | "version">, label: string) => void;
+  updateCurrentLabel: (target: RecordVisit, label: string) => void;
   back: () => NavigationHistoryEntry | null;
   forward: () => NavigationHistoryEntry | null;
   withoutRecording: <T>(fn: () => T) => T;
@@ -164,8 +171,18 @@ function push(entry: NavigationHistoryEntry) {
   setState(pushEntry(currentState, entry));
 }
 
+/** Back from the page that asked for a new entry must now open the saved row. */
+export function savedNewEntry(profile: string, table: string, recordId: string) {
+  const { entries, index } = currentState;
+  const current = entries[index];
+  if (!current?.way || !sameNavigationTarget(current, { profile, table })) return;
+  const updated = [...entries];
+  updated[index] = { profile, table, recordId, way: current.way };
+  setState({ entries: updated, index });
+}
+
 function updateCurrentLabel(
-  target: Pick<NavigationHistoryEntry, "profile" | "table" | "recordId" | "version">,
+  target: RecordVisit,
   label: string,
 ) {
   setState(updateEntryLabel(currentState, target, label));

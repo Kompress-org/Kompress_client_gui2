@@ -50,6 +50,7 @@ export function splitRecordSeed(source: RecordBuffer): Partial<RecordBuffer> {
   const initialFieldKey = splitFieldKey(source.key);
   return {
     ...(id ? { id, version } : { newRecord: true }),
+    ...(id && source.way?.id === id ? { way: source.way } : {}),
     ...(initialFieldKey ? { initialFieldKey } : {}),
     ...(source.ownerProfile ? { ownerProfile: source.ownerProfile } : {}),
     ...(source.accountingContext ? { accountingContext: source.accountingContext } : {}),

@@ -223,6 +223,7 @@ function HistoryNavButtons() {
 
   function entryLabel(entry: NavigationHistoryEntry | null): string {
     if (!entry) return "";
+    if ("route" in entry) return entry.label;
     if (entry.label) return `${entry.table} · ${entry.label}`;
     return entry.recordId ? `${entry.table} #${entry.recordId}` : entry.table;
   }
@@ -232,12 +233,17 @@ function HistoryNavButtons() {
     if (!await confirmDiscardUnsavedChanges()) return;
     const target = direction === "back" ? history.back() : history.forward();
     if (!target) return;
+    if ("route" in target) return nav(target.route, { state: { way: target.way } });
     const workspace = useWorkspace.getState();
+    const fromPage = "route" in history.entries[history.index];
+    if ((fromPage || target.way) && target.profile !== "global" && target.profile !== workspace.selectedProfile) {
+      workspace.setSelectedProfile(target.profile);
+    }
     history.withoutRecording(() => {
       if (target.recordId) {
-        workspace.openExactRecord(target.profile, target.table, target.recordId, target.version);
+        workspace.openExactRecord(target.profile, target.table, target.recordId, target.version, undefined, target.way);
       } else {
-        workspace.openRecordBuffer(target.profile, target.table);
+        workspace.openRecordBuffer(target.profile, target.table, !!target.way, undefined, undefined, target.way);
       }
     });
     await recordBuffersSettled();

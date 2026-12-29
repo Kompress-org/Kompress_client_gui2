@@ -23,6 +23,7 @@ import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
+import { useInvoiceLink } from "@/modules/einvoicing/received/invoiceLink";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -43,7 +44,7 @@ import { EditingElsewhere } from "@/records/panes/EditingElsewhere";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
-import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -85,7 +86,7 @@ import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { requestCloseRecordTab } from "@/records/panes/closeTab";
 import { useConfirmRecordChanges } from "@/records/components/confirmDatesOutsidePeriod";
 import { resetFields } from "@/records/lib/overrideResets";
@@ -2402,7 +2403,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
-          if (focused()) ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
+          if (focused()) {
+            if (buffer.way) savedNewEntry(profile, table, next.id);
+            ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
+          }
         }
       }
       announceRecordWrite();
@@ -2915,16 +2919,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (focused()) nav(path, { replace: true });
   }
 
-  /** Goes back without the new record. */
-  async function giveUpNewRecord(origin: RecordOrigin) {
-    if (!await confirmUnsavedChanges(userDirty)) return;
-    clearDraft();
-    ws.updateRecordBuffer(buffer.key, { saveError: "" });
-    setEditing(false);
-    backToOrigin(origin);
-    void loadRecord(undefined);
-  }
-
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
     const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
@@ -3099,6 +3093,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     void loadRecord(id);
   }
 
+  const followLink = useInvoiceLink(session, buffer, isActive);
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
@@ -3129,7 +3124,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
     if (target.kind === "row") {
       const [p, t] = target.path.split("/");
-      requestExactRecord(p, t, target.recordId);
+      void followLink(t, target.recordId, () => requestExactRecord(p, t, target.recordId));
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
       const mappings = carryFieldsFor(form.carry.effective, { kind: "parent", link_column: field.dataKey });
@@ -3588,7 +3583,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
 
   const origin = filterEntry || viewingSavedVersion ? undefined : originOf(form, buffer.origin);
-  const originBar = origin && <OriginBar origin={origin} busy={busy} back={() => void giveUpNewRecord(origin)} />;
+  const originBar = origin && <OriginBar origin={origin} />;
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
     <RecordTopBar

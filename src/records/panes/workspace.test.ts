@@ -45,6 +45,8 @@ test("splitting starts at the saved row or grid selection without copying edits"
   rememberSplitField(source.key, "customer");
   assert.deepEqual(splitRecordSeed(source), { id: "9007199254740993", version: "9007199254740994", initialFieldKey: "customer" });
   rememberSplitField(source.key, undefined);
+  source.way = { id: source.id, steps: [{ label: "Received", to: "/einvoicing/received" }] };
+  assert.deepEqual(splitRecordSeed(source).way, source.way);
   source.gridSelectedId = "8";
   assert.deepEqual(splitRecordSeed(source), { id: "8", version: undefined });
   assert.deepEqual(splitRecordSeed({ ...source, gridSelectedId: "", gridEditId: "" }), { newRecord: true });
