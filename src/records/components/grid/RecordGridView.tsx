@@ -29,6 +29,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { MessageDialog } from "@/shared/layout/MessageDialog";
+import { useRecordNotices } from "@/records/lib/useRecordNotices";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import { CurrencySourceNotice } from "@/modules/exchange_rates/components/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/records/lib/moneyLayout";
@@ -369,7 +371,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { error, setError, setSaveError, noticesOpen, setNoticesOpen } = useRecordNotices();
   const [totalCount, setTotalCount] = useState(0);
   const columnsStorageKey = useMemo(
     () => gridColumnsStorageKey({ serverId: auth.serverId, userId: auth.userId || auth.username, profile, table }),
@@ -715,7 +717,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
     } catch (error) {
       message = translateError(error);
-      setError(message);
+      setSaveError(message);
     } finally {
       setCellErrors(before => {
         const next = new Map(before);
@@ -727,7 +729,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setSaving(false);
       onSaveStateChange(false, message);
     }
-  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange, ownedElsewhere]);
+  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange, ownedElsewhere, setSaveError]);
 
   const guardGridAction = useActionGuard(session, auth.timezone, auth.permissions, bufferKey, isActive, profile, table, fields);
   const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string | null) => {
@@ -757,11 +759,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           setPostingId(open ? id : undefined);
         }, beforeWrite => saveOption(target, field, option, beforeWrite));
       } catch (error) {
-        if (isCurrent()) setError(translateError(error));
+        if (isCurrent()) setSaveError(translateError(error));
         else toast.error(translateError(error));
       }
     });
-  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session, ownedElsewhere]);
+  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session, ownedElsewhere, setSaveError]);
 
   // AG Grid reapplies column sizes and order when definitions change. The setter
   // needs the latest active buffer without rebuilding columns on every tab switch.
@@ -1020,18 +1022,27 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (pending.some(row => ownedElsewhere(row.__id))) return false;
     // Saving from here on, so a second save cannot start while the rows are checked or the dialog is open.
     savingRef.current = true;
-    try {
-      return await savePendingRows(pending);
-    } finally {
-      savingRef.current = false;
-    }
-  }
-
-  async function savePendingRows(pending: GridRow[]): Promise<boolean> {
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
     const failed = new Map<string, string>();
+    let message = "";
+    try {
+      return await savePendingRows(pending, failed);
+    } catch (error) {
+      message = translateError(error);
+      return false;
+    } finally {
+      savingRef.current = false;
+      if (!message && failed.size) message = tr("record-grid-save-errors", { count: failed.size });
+      setRowErrors(failed);
+      setSaveError(message);
+      setSaving(false);
+      onSaveStateChange(false, message);
+    }
+  }
+
+  async function savePendingRows(pending: GridRow[], failed: Map<string, string>): Promise<boolean> {
     const saved = new Map<string, GridRow>();
     const ready: Array<{ row: GridRow; payload: Record<string, string> }> = [];
 
@@ -1092,32 +1103,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const baselineRow = baselineRef.current.get(entry.row.__key);
         const valueOf = (key: string) => entry.row[key] ?? "";
         const baselineOf = (key: string) => baselineRow?.[key] ?? "";
-        let interactionResult;
-        try {
-          interactionResult = await runRecordInteractions({
-            rules: interactionsRef.current,
-            tableName: table,
-            isNewRow: entry.row.__new === "true",
-            fields,
-            moneyCurrencies: moneyCurrenciesRef.current,
-            valueOf,
-            baselineOf: entry.row.__new === "true" ? undefined : baselineOf,
-            rowLabel: rowName(entry.row),
-          });
-        } catch (error) {
-          setRowErrors(failed);
-          const message = translateError(error);
-          setError(message);
-          setSaving(false);
-          onSaveStateChange(false, message);
-          return false;
-        }
+        const interactionResult = await runRecordInteractions({
+          rules: interactionsRef.current,
+          tableName: table,
+          isNewRow: entry.row.__new === "true",
+          fields,
+          moneyCurrencies: moneyCurrenciesRef.current,
+          valueOf,
+          baselineOf: entry.row.__new === "true" ? undefined : baselineOf,
+          rowLabel: rowName(entry.row),
+        });
         if (interactionResult.status === "cancel") {
-          setRowErrors(failed);
-          const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
-          setError(saveError);
-          setSaving(false);
-          onSaveStateChange(false, saveError);
           focusGridCell(entry.row.__key, interactionResult.focusColumn);
           return false;
         }
@@ -1139,24 +1135,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           ? [{ label: `${rowName(row)} · ${field.displayName}`, value, rowKey: row.__key, dataKey: field.dataKey }]
           : [];
       }));
-      let declined: number | "cancel" | null;
-      try {
-        declined = await confirmRecordChanges(dates, resets);
-      } catch (error) {
-        setRowErrors(failed);
-        const message = translateError(error);
-        setError(message);
-        setSaving(false);
-        onSaveStateChange(false, message);
-        return false;
-      }
+      const declined = await confirmRecordChanges(dates, resets);
       if (declined !== null) {
         // Nothing is saved; the rows that failed their checks still show why.
-        setRowErrors(failed);
-        const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
-        setError(saveError);
-        setSaving(false);
-        onSaveStateChange(false, saveError);
         if (declined !== "cancel") focusGridCell(dates[declined].rowKey, dates[declined].dataKey);
         return false;
       }
@@ -1218,11 +1199,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
     }
     setDirtyKeys(new Set(pending.filter((row) => !saved.has(row.__key)).map((row) => row.__key)));
-    setRowErrors(failed);
-    const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
-    setError(saveError);
-    setSaving(false);
-    onSaveStateChange(false, saveError);
     return saved.size === pending.length;
   }
 
@@ -1454,6 +1430,21 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
+      <MessageDialog
+        open={isActive && noticesOpen}
+        onOpenChange={setNoticesOpen}
+        title={tr("record-buffer-save-failed")}
+        titleClassName="text-destructive-text"
+        description={error}
+        descriptionClassName="whitespace-pre-wrap break-words text-foreground"
+      >
+        {noticesOpen && rows.map(row => {
+          const message = rowErrors.get(row.__key);
+          return message && <p key={row.__key} className="whitespace-pre-wrap break-words text-sm">
+            {tr("record-grid-row-error", { row: row.__id || tr("record-state-new"), message })}
+          </p>;
+        })}
+      </MessageDialog>
       {isPhone ? (
         <div className="flex shrink-0 flex-col gap-2 border-b bg-card px-3 py-2">
           <form
