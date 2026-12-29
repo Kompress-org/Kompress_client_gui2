@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
-import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
+import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordCloseReason, type RecordTab } from "@/records/buffers";
 import { sameRow, unfinishedEntry, type RowKey } from "@/records/lib/rowKey";
 import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/recordBufferUpdate";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
@@ -66,7 +66,7 @@ export type WorkspaceState = {
   openKeptRow: (key: string, row: RowKey) => void;
   dropKeptRows: () => void;
   updateRecordBuffer: (key: string, update: RecordBufferUpdate) => void;
-  closeRecordTab: (keys: string[]) => void;
+  closeRecordTab: (keys: string[], reason: RecordCloseReason) => void;
   releaseUnusedViews: () => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
@@ -486,18 +486,18 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }, { focus: key });
   },
   updateRecordBuffer: (key, update) => set((state) => patchRecordBuffer(state, key, update)),
-  closeRecordTab: (keys) => {
+  closeRecordTab: (keys, reason) => {
     const profile = get().selectedProfile;
     set({ pendingExactRecord: null });
-    changeBuffers(() => buffersApi.close(keys.map(Number), [profile, "global"], "tab"));
+    changeBuffers(() => buffersApi.close(keys.map(Number), [profile, "global"], reason));
   },
   releaseUnusedViews: () => {
     changeBuffers(() => {
       // Re-evaluate after queued navigation or draft changes. A hidden view
       // may have become the only copy of a saved record in the meantime.
       const state = get();
-      const { unused } = recordTabLayout(state);
-      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], "unusedView") : null;
+      const { unused, shared } = recordTabLayout(state);
+      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], { unusedView: shared }) : null;
     });
   },
   clearRecordBuffers: () => {
