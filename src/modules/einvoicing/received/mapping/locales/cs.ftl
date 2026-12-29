@@ -1,5 +1,6 @@
 invoice-map-title = Co kam patří
 invoice-map-edit = Upravit, co kam patří
+invoice-map-back = Zpět na fakturu
 invoice-map-year = Vyberte rok a uvidíte, kam patří údaje z faktury.
 invoice-map-example = Příklady z faktury { $number }
 invoice-map-document = Celá faktura

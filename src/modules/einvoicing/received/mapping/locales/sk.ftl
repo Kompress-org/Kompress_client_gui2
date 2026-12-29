@@ -1,5 +1,6 @@
 invoice-map-title = Čo kam ide
 invoice-map-edit = Upraviť, čo kam ide
+invoice-map-back = Späť na faktúru
 invoice-map-year = Vyberte rok a uvidíte, kam idú údaje z faktúry.
 invoice-map-example = Príklady z faktúry { $number }
 invoice-map-document = Celá faktúra

@@ -1,5 +1,6 @@
 invoice-map-title = Where values go
 invoice-map-edit = Change where values go
+invoice-map-back = Back to the invoice
 invoice-map-year = Choose a year to see where invoice values go.
 invoice-map-example = Examples from invoice { $number }
 invoice-map-document = Whole invoice

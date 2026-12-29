@@ -48,7 +48,7 @@ function MappingScope({ scope, profile, enabled }: NonNullable<ReturnType<typeof
   return <PageLayout>
     <PageHeaderRow>
       <PageHeader title={[tr("invoice-map-title"), year].filter(Boolean).join(" · ")} />
-      <Button variant="outline" size="sm" onClick={back}><ArrowLeft />{tr(document === "0" ? "received-page-back" : "record-origin-back")}</Button>
+      <Button variant="outline" size="sm" onClick={back}><ArrowLeft />{tr(document === "0" ? "received-page-back" : "invoice-map-back")}</Button>
     </PageHeaderRow>
     {!enabled || moduleUnavailable(modules, "einvoicing") ? <ModuleNotice state={modules} module="einvoicing" unavailable={!enabled} />
       : !permitsTable(permissions, profile, "e_inbox", "read") ? <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>

@@ -1,5 +1,6 @@
 invoice-map-title = Mi hová kerül
 invoice-map-edit = Adatok helyének módosítása
+invoice-map-back = Vissza a számlához
 invoice-map-year = Válasszon évet, hogy lássa, hová kerülnek a számla adatai.
 invoice-map-example = Példák a számláról ({ $number })
 invoice-map-document = Teljes számla
