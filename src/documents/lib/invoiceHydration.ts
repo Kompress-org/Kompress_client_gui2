@@ -59,6 +59,7 @@ export type ExistingTextTables = {
 export type TableMatch = ExistingTextTables
   | { kind: "link"; path: string; use: string }
   | { kind: "unknown"; path: string }
+  | { kind: "shared"; table: string; path: string }
   | { kind: "mixed"; path: string; table: string }
   | { kind: "noParent"; scope: string }
   | { kind: "noLink"; scope: string; table: string; parent: string };
@@ -76,6 +77,9 @@ export function matchTextTemplateTables(fields: string[], profile: string, table
     const relative = scope ? path.slice(scope.length + 1) : path;
     const [name, column] = pathSegments(relative);
     const table = startTable(tables, name, profile);
+    if (!table && tables.some(candidate => candidate.name === name && !candidate.linkOnly && candidate.profileName && candidate.profileName !== profile)) {
+      return { kind: "shared", table: name, path };
+    }
     if (!table?.columns.some((item) => item.name === column) || textSourceRoute(tables, relative, profile)?.kind === "invalid") {
       return { kind: "unknown", path };
     }
