@@ -1,10 +1,12 @@
 import { acceptsOverride } from "@/records/lib/computedScripts";
 import { isCarryWritable, type FormStateShape } from "@/records/lib/state";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
+import type { Way } from "@/workspace/way/way";
 
-/** What a new record is made for. Once it is saved, or given up, the person goes back to `path`. */
+/** What a new record is made for. Once it is saved the person goes back to `path`. */
 export type RecordOrigin = {
   path: string;
+  way: Way;
   /** What it is made for, in the words of the page it was opened from. */
   title: string;
   /** The link that makes the record belong to its origin. Without it the entry is an ordinary one. */
@@ -42,5 +44,6 @@ export function openNewRecord({ profile, table, values, origin }: NewRecord): bo
   const workspace = useWorkspace.getState();
   const unfinished = unfinishedEntry(workspace.recordBuffers, profile, table);
   if (unfinished && !sameOrigin(unfinished.origin, origin)) return false;
-  return workspace.openRecordBuffer(profile, table, true, unfinished ? undefined : { mappings: {}, sources: {}, filter: null, known: values, origin });
+  const carry = unfinished ? undefined : { mappings: {}, sources: {}, filter: null, known: values, origin };
+  return workspace.openRecordBuffer(profile, table, true, carry, undefined, origin.way);
 }

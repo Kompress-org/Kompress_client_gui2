@@ -2845,16 +2845,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     nav(path, { replace: true });
   }
 
-  /** Goes back without the new record. */
-  async function giveUpNewRecord(origin: RecordOrigin) {
-    if (!await confirmUnsavedChanges(userDirty)) return;
-    clearDraft();
-    ws.updateRecordBuffer(buffer.key, { saveError: "" });
-    setEditing(false);
-    backToOrigin(origin);
-    void loadRecord(undefined);
-  }
-
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
     const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
@@ -3513,7 +3503,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   const origin = filterEntry || viewingSavedVersion ? undefined : originOf(form, buffer.origin);
-  const originBar = origin && <OriginBar origin={origin} busy={busy} back={() => void giveUpNewRecord(origin)} />;
+  const originBar = origin && <OriginBar origin={origin} />;
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
     <RecordTopBar

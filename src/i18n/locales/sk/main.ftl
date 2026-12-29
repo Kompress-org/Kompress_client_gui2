@@ -739,7 +739,6 @@ record-search-newest-rows = Najnovšie riadky
 record-search-open-number = Otvoriť záznam { $number }
 record-pick-choose = Vybrať
 record-pick-title = Vybrať { $field }
-record-origin-back = Späť na faktúru
 record-origin-help = Po uložení sa vrátite k faktúre.
 record-link-column-gone = Tabuľka { $table } už nemá stĺpec { $column }.
 record-link-search-in-picker = Hľadať vo výbere s náhľadom

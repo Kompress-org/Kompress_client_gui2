@@ -686,7 +686,6 @@ record-search-newest-rows = Legújabb sorok
 record-search-open-number = Rekord megnyitása: { $number }
 record-pick-choose = Választás
 record-pick-title = Választás: { $field }
-record-origin-back = Vissza a számlához
 record-origin-help = Mentés után visszatér a számlához.
 record-link-column-gone = A(z) { $table } táblának már nincs { $column } oszlopa.
 record-link-search-in-picker = Keresés a választóban előnézettel
