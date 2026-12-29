@@ -1,5 +1,6 @@
 import type { Answer, CellValue, Group, ReviewRow } from "../api";
-import { sameTable } from "../setup/editing.ts";
+import { isCompanyTable } from "../../../records/lib/companies.ts";
+import { sameColumn, sameTable } from "../setup/editing.ts";
 
 type RowKey = Pick<Answer, "group" | "source_row">;
 type Difference = Answer["accepted"][number];
@@ -32,18 +33,22 @@ export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
     || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
 }
 
-// A picked bill brings its own contact, and a picked contact brings its own company.
-// Follow the same first later owner as the server, leaving independent answers alone.
+// Only the purchase lookup by directory row ties the supplier to that company.
+// Independent lookups keep their answers when the reviewer picks a different bill.
 export function followPickedRow(answer: Answer, key: string, targets: Group["targets"]): Answer {
-  const linked = new Set([key]);
-  for (let i = targets.findIndex(target => target.key === key) - 1; i >= 0; i--) {
-    const table = targets[i].reached_by?.table;
-    if (!table) continue;
-    const owner = targets.slice(i + 1).find(target => sameTable(target.table, table));
-    if (owner && linked.has(owner.key)) linked.add(targets[i].key);
+  const company = targets.find(t => t.table.global && isCompanyTable(t.table.name));
+  const link = company?.reached_by;
+  if (!company || !link) return answer;
+  const supplier = targets.find(t => sameTable(t.table, link.table) && t.find.some(match =>
+    match.pairs.some(({ column, value }) => sameColumn(column, link)
+      && value.kind && "Row" in value.kind && value.kind.Row === company.key)));
+  if (!supplier) return answer;
+  const bill = supplier.reached_by?.table;
+  const linked = new Set([company.key]);
+  if (key !== supplier.key) {
+    if (!bill || !targets.some(t => t.key === key && sameTable(t.table, bill))) return answer;
+    linked.add(supplier.key);
   }
-  linked.delete(key);
-  if (!linked.size) return answer;
   const rows = { ...answer.rows };
   for (const related of linked) delete rows[related];
   return { ...answer, rows, create: answer.create.filter(item => !linked.has(item)),

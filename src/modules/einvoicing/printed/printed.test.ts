@@ -131,7 +131,10 @@ test("only PDF says what cannot be undone and that it goes against the suggestio
 
 test("Send and Only PDF repeat the reviewed VAT warnings in the final confirmation", () => {
   const parties = [{ name: "Northwind", vat: "SK1234567890" }, { name: "Southwind", vat: "SK0987654321" }];
-  const issues = parties.map(party => ({ severity: Severity.Warning, path: "VAT ID", message: translate("server-invoice-confirm-vat", party) }));
+  const issues = parties.map((party, index) => ({ severity: Severity.Warning,
+    path: `cac:Accounting${index ? "Customer" : "Supplier"}Party/cac:Party/cac:PartyTaxScheme/cbc:CompanyID`,
+    message: translate("server-invoice-confirm-vat", party) }));
+  issues.push({ severity: Severity.Warning, path: "cbc:IssueDate", message: "Other invoice warning" });
   const document = Object.getOwnPropertyDescriptor(globalThis, "document");
   const language = getLanguage();
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {} } });
@@ -141,6 +144,7 @@ test("Send and Only PDF repeat the reviewed VAT warnings in the final confirmati
       const text = renderToStaticMarkup(request.description);
       for (const party of parties) assert.ok(text.includes(translate("server-invoice-confirm-vat", party)));
       assert.ok(text.includes("Northwind"));
+      assert.ok(!text.includes("Other invoice warning"));
     }
   } finally {
     initializeLanguage(language);

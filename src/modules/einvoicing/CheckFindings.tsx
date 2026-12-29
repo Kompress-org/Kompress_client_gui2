@@ -4,7 +4,10 @@ import { Advanced } from "./Advanced";
 import { Severity, type Findings } from "./validation";
 
 export function ConfirmationWarnings({ issues }: Pick<Findings, "issues">) {
-  const warnings = issues.filter(issue => issue.severity === Severity.Warning);
+  const warnings = issues.filter(issue => issue.severity === Severity.Warning && (
+    issue.path === "cac:AccountingSupplierParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"
+    || issue.path === "cac:AccountingCustomerParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"
+  ));
   if (!warnings.length) return null;
   return <div className="grid max-h-[35vh] gap-2 overflow-y-auto">
     {warnings.map((issue, index) => <FeedbackAlert key={index} tone="warning">

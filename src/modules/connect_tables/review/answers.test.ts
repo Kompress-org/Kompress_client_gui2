@@ -67,14 +67,18 @@ test("choosing an existing row and creating a row for a related table are mutual
 test("choosing a bill or supplier releases earlier company answers and keeps independent choices", () => {
   const bill = { id: 8, name: "Bill", global: false };
   const contact = { id: 9, name: "Address book", global: true };
-  const company = { id: 10, name: "Directory", global: true };
+  const company = { id: 10, name: "company_directory", global: true };
+  const companyLink = { id: 3, name: "Company", table: contact };
   const base = { label: "", can_create: true, pairs: [], find: [] };
   const targets = [
-    { ...base, key: "company", table: company, reached_by: { id: 3, name: "Company", table: contact } },
-    { ...base, key: "supplier", table: contact, reached_by: { id: 4, name: "Supplier", table: bill } },
+    { ...base, key: "company", table: company, reached_by: companyLink },
+    { ...base, key: "supplier", table: contact, reached_by: { id: 4, name: "Supplier", table: bill },
+      find: [{ only_when: [], pairs: [{ column: companyLink, value: { kind: { Row: "company" } } }] }] },
     { ...base, key: "bill", table: bill },
   ];
   const previous = { ...line, rows: { supplier: 6, company: 5, extra: 7 }, accepted: [{ target: "company", row: 5, column: 8 }] };
+  const independent = targets.map(t => ({ ...t, find: [] }));
+  assert.equal(followPickedRow(previous, "bill", independent), previous);
   const selected = followPickedRow(linkRows(previous, "bill", [41]), "bill", targets);
   assert.deepEqual(selected.rows, { extra: 7 });
   assert.deepEqual(selected.main_rows, [41]);
