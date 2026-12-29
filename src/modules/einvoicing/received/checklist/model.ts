@@ -56,7 +56,7 @@ export type Item = {
 };
 export type Checklist = {
   document: ReceivedDocument; items: Item[];
-  /** What is missing can be created by the program. Everything else works without it. */
+  /** The program can create something now. False also when every open item waits for the person, and `not_certain` says why. */
   can_create_missing: boolean;
   /** Why the document has no items, such as an unknown currency. */
   unavailable: string;

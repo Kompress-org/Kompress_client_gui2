@@ -6,7 +6,7 @@ import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
 import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, linkDetail, mayCreateMore, openItems, placeOf, plainCount, sharedReasons, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
+const { createdText, differenceText, itemState, itemWords, linkDetail, openItems, placeOf, plainCount, sharedReasons, State, stillUntold, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
@@ -24,14 +24,6 @@ test("a link in any table counts, also one in another year or in a table the per
 test("only what is neither linked nor marked is open", () => {
   const items = [item({ row: "1" }), item({ row: "2", not_certain: "Several cards fit." }), item({ row: "3", not_needed: mark }), item({ row: "4", links: [linkOf("Prijem", "1")] })];
   assert.deepEqual(openItems(items).map(({ row }) => row), ["1", "2"]);
-});
-
-test("a sentence beside an item keeps nobody from creating it, only what the program just left does", () => {
-  const told = item({ row: "1", not_certain: "A new company is created." }), refused = item({ row: "2", not_certain: "The value Karta is missing." });
-  assert.ok(mayCreateMore([told], []));
-  assert.ok(!mayCreateMore([refused], [refused]) && !mayCreateMore([item({ links: [linkOf("Prijem", "1")] })], []));
-  // The same row number belongs to other things of the document too.
-  assert.ok(mayCreateMore([refused, told], [refused]) && mayCreateMore([{ ...refused, kind: 1 }], [refused]));
 });
 
 test("a reason of every open item is said once and the items keep only their own", () => {
@@ -56,6 +48,15 @@ test("why a table refused a row stays beside it although the next read does not 
   assert.equal(read({ not_certain: "Several cards fit." }), "Several cards fit.");
   assert.deepEqual([read({ links: [linkOf("Prijem", "1")] }), read({ not_needed: mark })], ["", ""]);
   assert.equal(withReasons([item({ row: "3" })], [refused])[0].not_certain, "");
+});
+
+test("a reason the next read tells by itself goes away with it, one it does not know stays", () => {
+  const waits = item({ row: "1", not_certain: "It has to wait for the bill." }), refused = item({ row: "2", not_certain: "The value Karta is missing." }), left = [waits, refused];
+  // The table refused the second one, and only the answer after creating said so.
+  const read = [waits, item({ row: "2" })], now = stillUntold(left, read);
+  assert.deepEqual(now, [refused]);
+  // Then the person links the bill on the same page. Nothing waits any more.
+  assert.deepEqual(withReasons([item({ row: "1" }), item({ row: "2" })], now).map(({ not_certain }) => not_certain), ["", "The value Karta is missing."]);
 });
 
 test("a late warning reaches the open document and no other one", () => {

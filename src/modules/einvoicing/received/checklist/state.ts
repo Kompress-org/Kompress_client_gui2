@@ -19,8 +19,8 @@ const sameItem = (one: Item, other: Item) => one.kind === other.kind && one.row 
 /** Why a table refused a row is told only once, with what was created. It stays beside the item as long as that is open. `left` was open then. */
 export const withReasons = (items: Item[], left: Item[]) => items.map(item => itemState(item) !== State.Open || item.not_certain ? item
   : { ...item, not_certain: left.find(other => sameItem(other, item))?.not_certain ?? "" });
-/** Whether the program may be asked for what is missing. A sentence beside an item does not tell, but what was just left would be left again. */
-export const mayCreateMore = (items: Item[], left: Item[]) => openItems(items).some(item => !left.some(other => sameItem(other, item)));
+/** A later read that tells a reason by itself also tells when it is settled, so nothing old may stand there then. `items` are from that read. */
+export const stillUntold = (left: Item[], items: Item[]) => left.filter(item => !openItems(items).some(other => sameItem(other, item) && other.not_certain));
 
 const reasonsOf = ({ not_certain }: Item) => not_certain.split("\n").filter(Boolean);
 /**
