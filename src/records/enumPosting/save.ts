@@ -7,8 +7,15 @@ import { requireRowRevision, type RowRevision } from "../lib/rowRevision.ts";
 export type EnumPosting = {
   overridable?: boolean;
   choices?: { state: string; value: string; reserved: boolean }[];
+  finalOptions?: string[];
   table: string; link: string; value: string; date: string; options: string[];
 };
+
+/** A system-posted intermediate state allows manual transitions, but never a reset to the date rule. */
+export function postingProtection(posting: EnumPosting | undefined, state: string) {
+  if (!posting?.choices?.some(c => c.state === state && c.reserved)) return undefined;
+  return posting.finalOptions?.includes(state) === false ? "intermediate" : "closed";
+}
 
 export function canEditPosting(permissions: Permission[], profile: string, posting: EnumPosting) {
   return permitsTable(permissions, profile, posting.table, "read")
@@ -28,7 +35,9 @@ export function postingMenu(posting: EnumPosting, automatic: string) {
   return menu;
 }
 
-export function postingDecision(posting: EnumPosting, option: string | null) {
+export function postingDecision(posting: EnumPosting, current: string, option: string | null) {
+  const protection = postingProtection(posting, current);
+  if (protection === "closed" || (protection && option === null)) return null;
   if (option === null) return posting.overridable ? { mode: "automatic" as const } : null;
   if (!posting.options.includes(option)) return null;
   const choice = posting.choices?.find(c => c.state === option);
@@ -45,7 +54,7 @@ export async function saveEnumPosting(
   profile: string, table: string, id: string, shown: RowRevision,
   displayed: { column: string; state: string; beforeWrite: () => void }, posting: EnumPosting, option: string | null, timezone?: string,
 ) {
-  const decision = postingDecision(posting, option);
+  const decision = postingDecision(posting, displayed.state, option);
   if (!id || !decision) return;
   displayed.beforeWrite();
   // Keep the confirmed date even if the lookup crosses midnight.

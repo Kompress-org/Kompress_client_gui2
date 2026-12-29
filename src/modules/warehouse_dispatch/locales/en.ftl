@@ -1,0 +1,15 @@
+warehouse-title = Warehouse dispatch
+warehouse-issue = Issue goods
+warehouse-issuing = Issuing goods…
+warehouse-issued = Issued
+warehouse-refused = Could not issue the goods
+warehouse-no-issue = No stock issues were created.
+warehouse-product = Product
+warehouse-card = Stock card
+warehouse-required = Required
+warehouse-on-hand = In stock
+warehouse-already-issued = Already issued
+warehouse-missing = Shortfall
+warehouse-difference = Difference
+warehouse-restock = Replenish the missing quantities and try again.
+warehouse-review-issues = Check the stock issues linked to this order. A negative difference means more was issued than ordered.

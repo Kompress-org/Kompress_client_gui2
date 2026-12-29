@@ -1,0 +1,15 @@
+warehouse-title = Výdaj zo skladu
+warehouse-issue = Vydať tovar
+warehouse-issuing = Vydávam tovar…
+warehouse-issued = Vydané
+warehouse-refused = Tovar sa nepodarilo vydať
+warehouse-no-issue = Nevytvoril sa žiadny výdaj.
+warehouse-product = Tovar
+warehouse-card = Skladová karta
+warehouse-required = Potrebné
+warehouse-on-hand = Na sklade
+warehouse-already-issued = Už vydané
+warehouse-missing = Chýba
+warehouse-difference = Rozdiel
+warehouse-restock = Doplňte chýbajúce množstvo a skúste znova.
+warehouse-review-issues = Skontrolujte výdaje prepojené s touto zákazkou. Záporný rozdiel znamená, že sa vydalo viac tovaru, než bolo objednané.

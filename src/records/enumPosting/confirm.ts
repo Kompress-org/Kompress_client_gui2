@@ -47,8 +47,7 @@ export async function confirmEnumPosting(
   isCurrent: () => boolean,
 ) {
   if (!id || !posting || option === value || !isCurrent() || !canEditPosting(permissions, profile, posting)) return false;
-  if (posting.choices?.some(c => c.state === value && c.reserved)) return false;
-  const decision = postingDecision(posting, option);
+  const decision = postingDecision(posting, value, option);
   if (!decision) return false;
   const target = { profile, table, id, ledger: posting.table };
   if (decision.mode !== "dated") {

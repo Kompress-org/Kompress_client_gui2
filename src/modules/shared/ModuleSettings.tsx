@@ -29,6 +29,7 @@ export function moduleLabel(id: string): string {
   if (id === "xml") return tr("modules-xml");
   if (id === "einvoicing") return tr("einvoicing-title");
   if (id === "connect_tables") return tr("connect-title");
+  if (id === "warehouse_dispatch") return tr("warehouse-title");
   if (id === "legal_archive") return tr("legal-archive-title");
   if (id === "posting_templates") return tr("posting-templates-admin-title");
   if (id === COMPANIES_SK_MODULE) return tr("modules-companies-sk");

@@ -1,6 +1,6 @@
 import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
-import { canEditPosting, type EnumPosting } from "@/records/enumPosting/save";
+import { canEditPosting, postingProtection, type EnumPosting } from "@/records/enumPosting/save";
 import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
@@ -197,7 +197,7 @@ export function RecordFormFields({
               && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
             const label = (state: string) => posting?.choices?.find(c => c.state === state)?.value ?? (state || "—");
-            const closed = posting?.choices?.some(c => c.state === f.value && c.reserved);
+            const protection = postingProtection(posting, f.value);
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = editedElsewhere || viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
@@ -412,7 +412,7 @@ export function RecordFormFields({
                     <div className="flex min-w-0 flex-wrap items-center gap-y-1">
                     <Select
                       value={`choice:${f.value}`}
-                      disabled={!!posting && (busy || closed)}
+                      disabled={!!posting && (busy || protection === "closed")}
                       defaultOpen={!posting && (isPhone || touch) && openedByTapRef.current === f.index}
                       onOpenChange={(open) => { if (!open && openedByTapRef.current === f.index) openedByTapRef.current = null; }}
                       onValueChange={(value) => {
@@ -429,7 +429,7 @@ export function RecordFormFields({
                         {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{label(value)}</SelectItem>)}
                       </SelectContent>
                     </Select>
-                    {posting?.overridable && form.id && !closed && (
+                    {posting?.overridable && form.id && !protection && (
                       <PostingMode key={JSON.stringify([profile, form.id, posting.table, posting.value])} profile={profile} id={form.id} posting={posting} busy={busy} isPhone={isPhone}
                         reset={() => onPostOption(f, null)} />
                     )}

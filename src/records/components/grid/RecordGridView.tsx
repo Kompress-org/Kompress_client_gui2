@@ -1,6 +1,6 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
-import { canEditPosting, postingMenu, saveEnumPosting } from "@/records/enumPosting/save";
+import { canEditPosting, postingMenu, postingProtection, saveEnumPosting } from "@/records/enumPosting/save";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/shared/temporal/temporal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -818,7 +818,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: Math.round((type.includes("text") ? 180 : 130) * recordScale),
         flex: type.includes("text") ? 1.3 : 1,
-        editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && !posting.choices?.some(c => c.reserved && c.state === params.data?.[field.dataKey])
+        editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && postingProtection(posting, params.data[field.dataKey]) !== "closed"
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data) && !ownedElsewhere(params.data.__id)
@@ -833,7 +833,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         cellEditor: references || choices || type.includes("bool") ? "agSelectCellEditor" : field.isAccountNumber || temporalInputType(type) ? "agTextCellEditor" : undefined,
         cellDataType: field.isAccountNumber || temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
-        cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
+        cellEditorParams: menu ? ({ data }: { data: GridRow }) => ({
+          values: [...menu.keys()].filter(value => menu.get(value) !== null || !postingProtection(posting, data[field.dataKey])),
+        }) : references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : temporalInputType(type) ? { useFormatter: true } : undefined,
         valueFormatter: references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
           : field.isLink ? (params) => {
             // The label belongs to the id the row was loaded with; an edited link shows its id until saved.

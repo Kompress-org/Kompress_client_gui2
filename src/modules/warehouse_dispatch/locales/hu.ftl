@@ -1,0 +1,15 @@
+warehouse-title = Raktári kiadás
+warehouse-issue = Áru kiadása
+warehouse-issuing = Áru kiadása folyamatban…
+warehouse-issued = Kiadva
+warehouse-refused = Nem sikerült kiadni az árut
+warehouse-no-issue = Nem történt árukiadás.
+warehouse-product = Áru
+warehouse-card = Raktári karton
+warehouse-required = Szükséges
+warehouse-on-hand = Készleten
+warehouse-already-issued = Már kiadva
+warehouse-missing = Hiány
+warehouse-difference = Eltérés
+warehouse-restock = Pótolja a hiányzó mennyiséget, majd próbálja újra.
+warehouse-review-issues = Ellenőrizze a rendeléshez kapcsolódó kiadásokat. A negatív eltérés azt jelenti, hogy a rendeltnél többet adtak ki.

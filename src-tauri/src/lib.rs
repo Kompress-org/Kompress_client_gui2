@@ -420,6 +420,8 @@ pub fn run() {
             commands::connect_tables::connect_preview,
             commands::connect_tables::connect_allow,
             commands::connect_tables::connect_reopen,
+            commands::record::warehouse_dispatch::warehouse_dispatch_status,
+            commands::record::warehouse_dispatch::warehouse_dispatch,
             commands::einvoicing::local_validation::einvoicing_get_local_validator_settings,
             commands::einvoicing::local_validation::einvoicing_set_local_validator_settings,
             commands::einvoicing::local_validation::einvoicing_test_local_validator,

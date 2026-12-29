@@ -23,6 +23,7 @@ import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
+import { DispatchButton, dispatchCandidate } from "@/modules/warehouse_dispatch/DispatchButton";
 import { useInvoiceLink } from "@/modules/einvoicing/received/invoiceLink";
 import { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft, type CompanySelection } from "@/records/lib/companies";
@@ -3508,8 +3509,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
-  const rawUiHelper = recordFormatting.uiHelper(form.tableName)
-    ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper;
+  const tableDetail = metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName);
+  const rawUiHelper = recordFormatting.uiHelper(form.tableName) ?? tableDetail?.ui_helper;
   const dataMenu = dataMenuLayout(rawUiHelper, menuPreference, (next) => setDataMenu(menuKey, next));
   const accountingPeriodSummary: AccountingPeriodSummary | null = accountingPeriod ? {
     id: accountingPeriod.id,
@@ -3700,6 +3701,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {desktopForm && deliveryNotice}
           {desktopForm && originBar}
           {owner && !filterEntry && <EditingElsewhere owner={owner} id={recordId} />}
+          {isActive && actionId && form.rowRevision !== "0" && !filterEntry && form.tableName === table && form.profileName === profile
+            && dispatchCandidate(enabledModules, tableDetail?.columns) &&
+            <DispatchButton key={JSON.stringify([auth.serverId, auth.userId, profile, table, actionId, form.rowRevision])}
+              order={{ profile, table, id: actionId, revision: form.rowRevision }} epoch={recordDataRevision}
+              disabled={busy || dirty || editing || !!mutationGuard || !!conflictState || !lifecycle?.row || !!buffer.request
+                || schemaRevision !== lastSeenSchemaRevisionRef.current}
+              onBusy={setActionBusy} onIssued={async current => {
+                if (!session?.isCurrent()) return;
+                if (current) await reloadAfterAction(actionId);
+                else ws.bumpRecordDataRevision();
+              }} />}
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}

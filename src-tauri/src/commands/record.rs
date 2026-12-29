@@ -3,6 +3,7 @@ pub mod copied_fields;
 pub mod duplicate;
 pub mod ledger_correction;
 pub mod history;
+pub mod warehouse_dispatch;
 
 use crate::state::AppState;
 use common::proto::kompress::common::{CellValue, CellWrite};

@@ -12,6 +12,7 @@ const readCommands = new Set([
   "list_internal_errors", "get_internal_error", "get_import_progress", "get_current_import_progress",
   "get_pricing_setup", "get_pricing_catalog", "get_pricing_history", "sales_setup",
   "inventory_workspace", "inventory_get_operation", "inventory_position",
+  "warehouse_dispatch_status",
   "bank_workspace", "bank_statement", "bank_source_file", "bank_suggest_matches",
   "single_entry_get_workspace", "single_entry_get_statements", "single_entry_get_table_workflow",
   "single_entry_get_book_summary", "single_entry_get_closing_checklist",

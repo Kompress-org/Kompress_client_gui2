@@ -115,6 +115,7 @@ export function buildRecordFieldDefinitions(
       } : {}),
       ...(tableDetailColumn?.enum_posting ? { enumPosting: {
         ...tableDetailColumn.enum_posting,
+        finalOptions: tableDetailColumn.final_options,
         options: tableDetailColumn.enum_posting.choices?.filter((c: any) => !c.reserved).map((c: any) => c.state)
           ?? tableDetailColumn.enum_options,
       } } : {}),
