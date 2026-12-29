@@ -20,6 +20,7 @@ answer-not-offered = { $side ->
     [customer] Tento poštár odpovede neposiela. Odberateľovi dajte vedieť inak.
    *[supplier] Tento poštár odpovede neposiela. Dodávateľovi dajte vedieť inak.
     }
+answer-not-here = Tento doklad tu ešte nie je celý, preto sa o ňom zatiaľ nedá nikomu dať vedieť. Uloží sa iba vaše rozhodnutie.
 answer-gone = { $kind ->
     [credit] iPoštár tento dobropis už nemá alebo ho tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
    *[invoice] iPoštár túto faktúru už nemá alebo ju tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.

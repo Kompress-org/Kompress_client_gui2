@@ -95,7 +95,7 @@ received-page-refused = Ez a számla nem került be a beérkezett számlák köz
 received-page-failed-again = Most sem sikerült. { $reason }
 received-page-no-year = Válasszon évet. A program ezután megmutatja, mi szerepel a számláról az év tábláiban.
 received-page-no-links = A(z) { $year } évben egyik táblának sincs a beérkezett számlákra mutató oszlopa, ezért itt nincs mit csatolni.
-received-page-ask-right = Nincs jogosultsága a beérkezett dokumentumok kezelésére. Kérje a rendszergazdától.
+received-page-ask-right = Nincs jogosultsága dönteni a beérkezett dokumentumokról. Kérje a rendszergazdától.
 received-page-support = Adatok a támogatásnak
 received-page-postman = Postás · { $name }
 
@@ -109,5 +109,5 @@ received-step-rejected = Elutasítva
 
 received-decision = Az Ön döntése
 received-only-you = Helyes így? Csak Ön hagyhatja jóvá.
-received-changed-help = A jóváhagyás óta egy csatolt rekord megváltozott vagy törölték. Ellenőrizze újra.
+received-changed-help = A jóváhagyás óta egy csatolt rekordot töröltek, vagy megszüntették a csatolását. Ellenőrizze újra.
 received-postman-waiting = Az iPoštár még nem tud róla. A program magától értesíti, nem kell várnia.

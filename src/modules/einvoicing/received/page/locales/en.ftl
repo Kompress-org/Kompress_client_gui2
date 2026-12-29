@@ -95,7 +95,7 @@ received-page-refused = This invoice did not get into the received invoices, so 
 received-page-failed-again = It did not work this time either. { $reason }
 received-page-no-year = Choose a year. The program then shows what of the invoice is in its tables.
 received-page-no-links = No table in { $year } has a column that points to received invoices, so there is nothing to link here.
-received-page-ask-right = You do not have the right to work with received documents. Ask your administrator for it.
+received-page-ask-right = You do not have the right to decide about received documents. Ask your administrator for it.
 received-page-support = Details for support
 received-page-postman = Postman · { $name }
 
@@ -103,11 +103,11 @@ received-steps = How far the invoice is
 received-step-received = Received
 received-step-not-received = Not received whole
 received-step-linked = In my tables { $done } of { $total }
-received-step-decide = Approved by you
+received-step-decide = Your approval
 received-step-approved = Approved
 received-step-rejected = Rejected
 
 received-decision = Your decision
 received-only-you = Is it correct? Only you can approve it.
-received-changed-help = A linked record was changed or deleted since the approval. Check it again.
+received-changed-help = Since the approval a linked record was deleted or its link was removed. Check it again.
 received-postman-waiting = iPoštár does not know it yet. The program will tell it by itself, you do not have to wait.

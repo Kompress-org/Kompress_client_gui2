@@ -95,7 +95,7 @@ received-page-refused = Táto faktúra sa nedostala medzi prijaté faktúry, pre
 received-page-failed-again = Nepodarilo sa to ani teraz. { $reason }
 received-page-no-year = Vyberte rok. Program potom ukáže, čo z faktúry je v jeho tabuľkách.
 received-page-no-links = Žiadna tabuľka v roku { $year } nemá stĺpec, ktorý ukazuje na prijaté faktúry, preto tu nie je čo pripojiť.
-received-page-ask-right = Nemáte oprávnenie pracovať s prijatými dokladmi. Požiadajte oň správcu.
+received-page-ask-right = Nemáte oprávnenie rozhodovať o prijatých dokladoch. Požiadajte oň správcu.
 received-page-support = Údaje pre podporu
 received-page-postman = Poštár · { $name }
 
@@ -103,11 +103,11 @@ received-steps = Ako ďaleko je faktúra
 received-step-received = Prijaté
 received-step-not-received = Neprijaté celé
 received-step-linked = V mojich tabuľkách { $done } z { $total }
-received-step-decide = Schválené vami
+received-step-decide = Vaše schválenie
 received-step-approved = Schválené
 received-step-rejected = Odmietnuté
 
 received-decision = Vaše rozhodnutie
 received-only-you = Je to správne? Schváliť to môžete iba vy.
-received-changed-help = Od schválenia sa niektorý pripojený záznam zmenil alebo vymazal. Skontrolujte to znova.
+received-changed-help = Od schválenia sa niektorý pripojený záznam vymazal alebo sa zrušilo jeho prepojenie. Skontrolujte to znova.
 received-postman-waiting = iPoštár o tom ešte nevie. Program mu to oznámi sám, nemusíte čakať.

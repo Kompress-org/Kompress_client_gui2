@@ -59,13 +59,13 @@ test("a changed account stands beside the earlier one with what to do about it",
 });
 
 test("the three steps show what is done and what comes next", () => {
-  assert.deepEqual(steps({}, 3, 5), ["done: Received", "now: In my tables 3 of 5", "later: Approved by you"]);
-  assert.deepEqual(steps({ checklist: checklist(5, 5) }, 5, 5), ["done: Received", "done: In my tables 5 of 5", "now: Approved by you"]);
+  assert.deepEqual(steps({}, 3, 5), ["done: Received", "now: In my tables 3 of 5", "later: Your approval"]);
+  assert.deepEqual(steps({ checklist: checklist(5, 5) }, 5, 5), ["done: Received", "done: In my tables 5 of 5", "now: Your approval"]);
   assert.deepEqual(steps({ checklist: checklist(3, 5, 2) }, 3, 5), ["done: Received", "later: In my tables 3 of 5", "done: Approved"]);
   assert.deepEqual(steps({ checklist: checklist(3, 5, 3) }, 3, 5), ["done: Received", "later: In my tables 3 of 5", "refused: Rejected"]);
   // Without items there is nothing to count, and one that did not arrive whole says so.
-  assert.deepEqual(steps({ checklist: checklist(0, 0) }, 0, 0), ["done: Received", "now: Approved by you"]);
-  for (const change of [{ import_error: "Unknown currency" }, { record_id: null }]) assert.deepEqual(steps(change, 0, 0), ["refused: Not received whole", "later: Approved by you"]);
+  assert.deepEqual(steps({ checklist: checklist(0, 0) }, 0, 0), ["done: Received", "now: Your approval"]);
+  for (const change of [{ import_error: "Unknown currency" }, { record_id: null }]) assert.deepEqual(steps(change, 0, 0), ["refused: Not received whole", "later: Your approval"]);
 });
 
 const card = (change: Parameters<typeof receipt>[0], props: Partial<ComponentProps<typeof DecisionCard>> = {}) => {

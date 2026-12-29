@@ -14,19 +14,19 @@ export type Prepared = { request: Deciding; missing?: string };
 export const approvalNote = (account: AccountChange | null) => account ? tr("answer-iban-note", { iban: account.ibans.join(", ") }) : "";
 
 /** Why a decision can not be told to the supplier. The decision itself never depends on it. */
-export const Silence = { Possible: "", AlreadyAccepted: "accepted", NotPeppol: "peppol", AlreadyAnswered: "answered", Gone: "gone", Unknown: "unknown", NoAnswers: "none" } as const;
+export const Silence = { Possible: "", AlreadyAccepted: "accepted", NotPeppol: "peppol", AlreadyAnswered: "answered", Gone: "gone", Unknown: "unknown", NotHere: "not here", NoAnswers: "none" } as const;
 export type Silence = typeof Silence[keyof typeof Silence];
 const silenceTexts = {
   [Silence.AlreadyAccepted]: "answer-reject-accepted", [Silence.NotPeppol]: "answer-end-not-peppol", [Silence.AlreadyAnswered]: "answer-only-decision",
-  [Silence.Gone]: "answer-gone", [Silence.Unknown]: "answer-last-unknown", [Silence.NoAnswers]: "answer-not-offered",
+  [Silence.Gone]: "answer-gone", [Silence.Unknown]: "answer-last-unknown", [Silence.NotHere]: "answer-not-here", [Silence.NoAnswers]: "answer-not-offered",
 };
 export const silenceText = (silence: Exclude<Silence, "">, words: Words) => tr(silenceTexts[silence], words);
 
 /** Read from what the postman said last, and until it answers from our own data. Nobody waits for it. */
 function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: Status): Silence {
   if (isCurrent(view) && isGone(view)) return Silence.Gone;
-  // The postman passes no answers on.
-  if (!view && !item.answer_summary) return Silence.NoAnswers;
+  // Without the document nobody knows yet whether the postman passes answers on.
+  if (!view && !item.answer_summary) return item.not_fetched || !item.settled ? Silence.NotHere : Silence.NoAnswers;
   if (!cameThroughPeppol(item, view)) return Silence.NotPeppol;
   if (maySend(item, view, status)) return Silence.Possible;
   // An open message holds every other one until somebody finds out how it ended.

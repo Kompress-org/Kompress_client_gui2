@@ -20,6 +20,7 @@ answer-not-offered = { $side ->
     [customer] This postman passes no answers on. Tell the customer another way.
    *[supplier] This postman passes no answers on. Tell the supplier another way.
     }
+answer-not-here = This document is not completely here yet, so nobody can be told about it. Only your decision is saved.
 answer-gone = { $kind ->
     [credit] iPoštár no longer has this credit note or this key is not allowed to see it. The decision stays saved with you.
    *[invoice] iPoštár no longer has this invoice or this key is not allowed to see it. The decision stays saved with you.

@@ -111,6 +111,8 @@ test("a decision is saved with us whatever iPoštár says, only the message depe
     [Silence.Gone, receipt(), answers({ allowed: [], history: [kept] })],
     [Silence.NotPeppol, receipt({ sender_participant_id: "" }), undefined],
     [Silence.NoAnswers, receipt({ answer_summary: null }), undefined],
+    // It can not tell yet what its postman passes on.
+    [Silence.NotHere, receipt({ answer_summary: null, not_fetched: true }), undefined], [Silence.NotHere, receipt({ answer_summary: null, settled: false }), undefined],
     [Silence.AlreadyAnswered, receipt(), answers({ allowed: [Status.Paid], history: said })],
     [Silence.Unknown, receipt(), answers({ allowed: [], can_decide: false, can_resolve: true, history: [entry(Status.Accepted, Delivery.Unknown)] })],
   ] as [Exclude<typeof Silence[keyof typeof Silence], "">, ReturnType<typeof receipt>, Answers | undefined][]) {

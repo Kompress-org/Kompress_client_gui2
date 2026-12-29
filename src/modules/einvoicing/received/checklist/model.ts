@@ -13,7 +13,7 @@ export type ChecklistSummary = {
   /** Linked in a table of a year or marked as not needed. */
   done: number; total: number;
   decision: LocalDecision | null;
-  /** A link that was there at the approval is gone or changed. */
+  /** A link that was there at the approval is gone, or its record was deleted. What somebody writes into the record does not count. */
   changed_since_decision: boolean;
 };
 

@@ -167,7 +167,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   async function decide(request: Deciding) {
     const before = item.checklist;
     try {
-      await list.change(target => checklistApi.decide(target, { ...request, withOpenItems: open > 0 }), checklist => checklist);
+      if (!await list.change(target => checklistApi.decide(target, { ...request, withOpenItems: open > 0 }), checklist => checklist)) throw new Error(tr("error-server-conflict"));
     } catch (cause) {
       // The answer of the server can be lost although the decision was saved.
       if (!wentThrough(request.approval, before, list.current()?.document.checklist)) throw cause;

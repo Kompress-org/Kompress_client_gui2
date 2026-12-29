@@ -20,6 +20,7 @@ answer-not-offered = { $side ->
     [customer] Ez a postás nem továbbít válaszokat. A vevőt más módon értesítse.
    *[supplier] Ez a postás nem továbbít válaszokat. A szállítót más módon értesítse.
     }
+answer-not-here = Ez a dokumentum még nincs itt teljesen, ezért egyelőre senkit sem lehet értesíteni róla. Csak a saját döntése mentődik el.
 answer-gone = { $kind ->
     [credit] Az iPoštárnál már nincs meg ez a jóváíró számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
    *[invoice] Az iPoštárnál már nincs meg ez a számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
