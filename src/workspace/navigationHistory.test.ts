@@ -8,6 +8,7 @@ import {
   INITIAL_NAVIGATION_HISTORY,
   navigationHistoryStore,
   pushEntry,
+  savedNewEntry,
   updateEntryLabel,
 } from "./navigationHistory.ts";
 
@@ -47,18 +48,20 @@ test("back and forward traverse stack and new push truncates forward branch", ()
   assert.equal(canGoForward(state), false);
 
   const stepBack = goBack(state);
+  assert.ok(stepBack.entry && "table" in stepBack.entry);
   assert.equal(stepBack.entry?.table, "customers");
   assert.equal(stepBack.entry?.recordId, "5");
   state = stepBack.state;
   assert.equal(canGoForward(state), true);
 
   const stepForward = goForward(state);
+  assert.ok(stepForward.entry && "table" in stepForward.entry);
   assert.equal(stepForward.entry?.table, "orders");
   assert.equal(stepForward.entry?.recordId, "9");
 
   const branched = pushEntry(state, { profile: "books", table: "payments", recordId: "3" });
   assert.equal(branched.entries.length, 3);
-  assert.deepEqual(branched.entries.map((entry) => entry.table), ["invoices", "customers", "payments"]);
+  assert.deepEqual(branched.entries.map((entry) => "table" in entry && entry.table), ["invoices", "customers", "payments"]);
   assert.equal(canGoForward(branched), false);
 });
 
@@ -79,6 +82,7 @@ test("store withoutRecording prevents duplicate entries during back/forward trav
   navigationHistoryStore.getState().push({ profile: "books", table: "customers", recordId: "2" });
 
   const previous = navigationHistoryStore.getState().back();
+  assert.ok(previous && "table" in previous);
   assert.equal(previous?.recordId, "1");
   navigationHistoryStore.getState().withoutRecording(() => {
     navigationHistoryStore.getState().push({ profile: "books", table: "invoices", recordId: "1" });
@@ -94,4 +98,34 @@ test("store withoutRecording prevents duplicate entries during back/forward trav
   );
   assert.equal(labeled.entries[0].label, "INV-001");
   navigationHistoryStore.getState().reset();
+});
+
+test("back and forward revisit a named route and keep the way of the record", () => {
+  const first = { profile: "2026", table: "Orders", recordId: "9" };
+  const invoice = { route: "/einvoicing/received?channel=a&id=7", label: "E-554",
+    way: [{ label: "#9", to: { profile: first.profile, table: first.table, id: "9" } }] };
+  const record = { profile: "2026", table: "Bills", recordId: "901", way: [{ label: invoice.label, to: invoice.route }] };
+  const state = pushEntry(pushEntry(pushEntry(INITIAL_NAVIGATION_HISTORY, first), invoice), record);
+  const back = goBack(state);
+  assert.deepEqual(back.entry, invoice);
+  const refreshed = pushEntry(back.state, { ...invoice, label: "E-555" });
+  assert.equal(refreshed.entries[1].label, "E-555");
+  assert.deepEqual(goForward(refreshed).entry, record);
+  assert.deepEqual(goBack(refreshed).entry, first);
+  const ordinary = { profile: "2026", table: "Bills", recordId: "901" };
+  assert.deepEqual(pushEntry(state, ordinary).entries[2], ordinary);
+});
+
+test("back after saving a new entry opens the saved row with its way", () => {
+  const history = navigationHistoryStore.getState();
+  history.reset();
+  const invoice = { route: "/einvoicing/received?id=7", label: "E-554" };
+  const entry = { profile: "2026", table: "Bills", way: [{ label: invoice.label, to: invoice.route }] };
+  history.push(invoice);
+  history.push(entry);
+  savedNewEntry(entry.profile, entry.table, "901");
+  history.push(invoice);
+  assert.deepEqual(history.back(), { ...entry, recordId: "901" });
+  assert.deepEqual(history.back(), invoice);
+  history.reset();
 });

@@ -10,7 +10,7 @@ import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
-import type { RecordWay, Way } from "./way/way";
+import { wayOf, type RecordWay, type Way } from "./way/way";
 
 export type CarryRulesUpdate = {
   serverId: string;
@@ -251,6 +251,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       table: selectedTable,
       recordId: pendingExactRecord.id,
       version: pendingExactRecord.version,
+      way,
     });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
@@ -269,7 +270,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext, way) => {
     if (!selectedProfileForTable || !selectedTable) return false;
-    navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable });
+    navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable, way });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
@@ -293,6 +294,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       recordId: buffer.id,
       version: buffer.version,
       label: buffer.label,
+      way: wayOf(buffer),
     });
     persistRecordBufferSelection(buffer);
     set({ activeRecordBufferKey: key, selectedTable: buffer.table, selectedProfileForTable: buffer.profile, pendingExactRecord: null });

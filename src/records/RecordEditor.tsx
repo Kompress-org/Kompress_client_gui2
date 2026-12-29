@@ -41,7 +41,7 @@ import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
-import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -2338,6 +2338,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
+          if (buffer.way) savedNewEntry(profile, table, next.id);
           ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
         }
       }
