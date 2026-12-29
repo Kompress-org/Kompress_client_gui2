@@ -31,6 +31,7 @@ received-kind-self = Önszámlázás
 received-sender = Feladó, Peppol ID: { $id }
 
 received-state-problem = Probléma
+received-deleted = Ez a számla már nincs a beérkezett számlák között. Importálja újra, hogy a tételeit csatolni lehessen.
 received-state-rejected = Elutasítva
 received-state-part = Csatolva { $done } / { $total }
 received-state-nothing = Nincs semmi csatolva

@@ -31,6 +31,7 @@ received-kind-self = Self-billing
 received-sender = Sender with Peppol ID { $id }
 
 received-state-problem = Problem
+received-deleted = This invoice is no longer in the received invoices. Import it again to link its items.
 received-state-rejected = Rejected
 received-state-part = { $done } of { $total } linked
 received-state-nothing = Nothing linked

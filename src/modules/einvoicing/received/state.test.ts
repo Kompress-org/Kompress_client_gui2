@@ -19,7 +19,7 @@ test("a row says how far the document is and a decision of a person comes first"
 });
 
 test("a document that did not arrive whole can still be decided and then is no problem any more", () => {
-  for (const problem of [{ not_fetched: true }, { settled: false }, { import_error: "Unknown currency" }]) {
+  for (const problem of [{ not_fetched: true }, { settled: false }, { import_error: "Unknown currency" }, { record_id: null }]) {
     assert.deepEqual(state({ ...problem, checklist: checklist(0, 0) }), { kind: "problem" });
     assert.equal(state({ ...problem, checklist: checklist(0, 0, 2) }).kind, "approved");
     assert.equal(state({ ...problem, checklist: checklist(0, 0, 3) }).kind, "rejected");

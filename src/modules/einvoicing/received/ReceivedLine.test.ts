@@ -64,6 +64,9 @@ test("a problem shows its reason in the row, also when nothing of the document c
   assert.match(missing, />Open<\/button>/);
   const refused = receipt({ record_id: null, import_error: "No table" });
   assert.ok(render(refused).includes("No table"));
+  // Somebody deleted it from the received tables, and the server sends no reason.
+  const deleted = render(receipt({ record_id: null }));
+  assert.ok(deleted.includes(">Problem</span>") && deleted.includes(translate("received-deleted")) && !deleted.includes("Everything linked"));
   // Once it is decided nothing about it is a problem.
   assert.ok(!render({ ...refused, checklist: checklist(0, 0, 3) }).includes("No table"));
 });

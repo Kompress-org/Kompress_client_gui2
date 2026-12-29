@@ -20,9 +20,11 @@ export type RowState =
 
 export const rowKey = ({ channel, id }: { channel: string; id: string }) => JSON.stringify([channel, id]);
 
-/** Not fetched, not finished or refused by the received tables. */
+/** Fetched and finished, but somebody deleted it from the received tables. The server gives no reason for it. */
+export const isDeleted = (item: ReceivedDocument) => !item.not_fetched && item.settled && !item.import_error && !item.record_id;
+/** Not fetched, not finished, refused by the received tables or deleted from them. */
 export function hasProblem(item: ReceivedDocument) {
-  return item.not_fetched || !item.settled || !!item.import_error;
+  return item.not_fetched || !item.settled || !!item.import_error || isDeleted(item);
 }
 
 /** What a person decided about the document. Whether iPoštár knows it already does not matter. */

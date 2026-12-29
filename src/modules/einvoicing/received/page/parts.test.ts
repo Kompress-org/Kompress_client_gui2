@@ -65,7 +65,7 @@ test("the three steps show what is done and what comes next", () => {
   assert.deepEqual(steps({ checklist: checklist(3, 5, 3) }, 3, 5), ["done: Received", "later: In my tables 3 of 5", "refused: Rejected"]);
   // Without items there is nothing to count, and one that did not arrive whole says so.
   assert.deepEqual(steps({ checklist: checklist(0, 0) }, 0, 0), ["done: Received", "now: Approved by you"]);
-  assert.deepEqual(steps({ import_error: "Unknown currency" }, 0, 0), ["refused: Not received whole", "later: Approved by you"]);
+  for (const change of [{ import_error: "Unknown currency" }, { record_id: null }]) assert.deepEqual(steps(change, 0, 0), ["refused: Not received whole", "later: Approved by you"]);
 });
 
 const card = (change: Parameters<typeof receipt>[0], props: Partial<ComponentProps<typeof DecisionCard>> = {}) => {
@@ -87,7 +87,7 @@ test("with open things approving and rejecting stay possible and creating comes 
   assert.deepEqual(both.buttons, ["Reject", "Approve", "Create everything missing!"]);
   assert.deepEqual(card({}, { open: 1 }).buttons, ["Reject", "Approve"]);
   // Nothing invites to approve what did not arrive whole.
-  assert.deepEqual(card({ import_error: "Unknown currency" }, { total: 0 }).buttons, ["Reject", "Approve"]);
+  for (const change of [{ import_error: "Unknown currency" }, { record_id: null }]) assert.deepEqual(card(change, { total: 0 }).buttons, ["Reject", "Approve"]);
   assert.deepEqual(card({}, { total: 0 }).buttons, ["Reject", "Approve!"]);
   const reader = card({}, { open: 2, acts: [] });
   assert.ok(reader.html.includes(tr("received-page-ask-right")) && reader.buttons.length === 0);
@@ -110,14 +110,18 @@ test("a decision says who made it, what changed since and leads on", () => {
 test("a document without items says why and can be brought here again by whoever may", () => {
   const shown = (change: Parameters<typeof receipt>[0], reason = "", mayWork = true, failed = "") => markup(createElement(NotReceived, { item: receipt(change), reason, mayWork, busy: false, failed, again() {} }));
   assert.equal(shown({}), "");
+  // Somebody deleted it from the received tables. The real server sends no reason with the document.
+  const deleted = shown({ record_id: null }, "This document is no longer in the received tables. Import it again to link its records.");
+  assert.ok(deleted.includes(tr("received-deleted")) && deleted.includes(`${tr("inbox-import-again")}</button>`) && !deleted.includes("no longer in the received tables"));
   for (const [change, text, button] of [[{ not_fetched: true }, "received-page-not-fetched", "postman-fetch-again"], [{ settled: false }, "received-page-unfinished", "postman-finish"],
     [{ import_error: "Unknown currency" }, "received-page-refused", "inbox-import-again"]] as const) {
     const html = shown(change);
     assert.ok(html.includes(tr(text)) && html.includes(`${tr(button)}</button>`), text);
-    const reader = shown(change, "", false);
-    assert.ok(!reader.includes("<button") && reader.includes(tr("received-page-ask-right")));
+    assert.ok(!shown(change, "", false).includes("<button"));
   }
-  assert.ok(shown({}, "The currency HKD is not known.").includes("The currency HKD is not known."));
+  // Whatever keeps the items away, there is a way on.
+  const refused = shown({}, "The currency HKD is not known.");
+  assert.ok(refused.includes("The currency HKD is not known.") && refused.includes(`${tr("inbox-import-again")}</button>`));
   assert.ok(shown({ not_fetched: true }, "", true, "No answer").includes(tr("received-page-failed-again", { reason: "No answer" })));
 });
 

@@ -31,6 +31,7 @@ received-kind-self = Samofakturace
 received-sender = Odesílatel s Peppol ID { $id }
 
 received-state-problem = Problém
+received-deleted = Tato faktura už není mezi přijatými fakturami. Importujte ji znovu, aby šlo připojit její položky.
 received-state-rejected = Odmítnutá
 received-state-part = Připojeno { $done } z { $total }
 received-state-nothing = Nic není připojeno

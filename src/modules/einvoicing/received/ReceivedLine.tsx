@@ -7,7 +7,7 @@ import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { ReceivedKind, type ReceivedDocument } from "../api";
 import { RowLabels, StateText } from "./RowState";
-import { invoiceRoute, isOverdue, rowState } from "./state";
+import { invoiceRoute, isDeleted, isOverdue, rowState } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
   [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
@@ -29,7 +29,7 @@ export function ReceivedLine({ profile, year, item, today, selected, select, ope
   const kind = kinds[item.kind];
   const state = rowState(item, year);
   const overdue = isOverdue(item, today);
-  const reason = state.kind === "problem" && (item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled"));
+  const reason = state.kind === "problem" && (item.import_error ? translateError(item.import_error) : !item.settled ? tr("einvoicing-unsettled") : isDeleted(item) && tr("received-deleted"));
   const openPage = () => open(invoiceRoute(item));
   // The narrow row is a card. In the wide one every part has its own column of the list.
   return <li className={cn("col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-3 py-2.5 @4xl:grid-cols-subgrid @4xl:items-center",
