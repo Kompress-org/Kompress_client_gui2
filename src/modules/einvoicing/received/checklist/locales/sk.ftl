@@ -8,6 +8,7 @@ checklist-state-open = Ešte chýba
 checklist-open-item = nie je vo vašich tabuľkách
 checklist-not-needed = netreba
 checklist-link = Pripojiť
+checklist-link-record = Pripojiť { $record }
 checklist-create = Vytvoriť
 checklist-mark-not-needed = Netreba
 checklist-take-back = Predsa treba

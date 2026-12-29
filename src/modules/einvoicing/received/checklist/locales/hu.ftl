@@ -8,6 +8,7 @@ checklist-state-open = Még hiányzik
 checklist-open-item = nincs az Ön tábláiban
 checklist-not-needed = nem kell
 checklist-link = Csatolás
+checklist-link-record = { $record } csatolása
 checklist-create = Létrehozás
 checklist-mark-not-needed = Nem kell
 checklist-take-back = Mégis kell

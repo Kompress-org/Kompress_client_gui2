@@ -22,7 +22,7 @@ export const checklist = (done: number, total: number, approval?: 2 | 3, changes
 export function item(changes: Partial<Item> = {}): Item {
   return {
     kind: 3, row: "7001", title: "Demo chair", quantity: "10", unit: "H87", amount: { amount: "50.00", currency: "EUR" }, tax: null, links: [], linked_elsewhere: false,
-    not_needed: null, differences: [], targets: [], not_certain: "", ...changes,
+    not_needed: null, differences: [], targets: [], not_certain: "", may_be: null, ...changes,
   };
 }
 export const linkOf = (table: string, record: string, quantity = "", profile = "2026"): Item["links"][number] => ({ profile, table, record, display: `N-${record}`, quantity });

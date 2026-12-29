@@ -12,6 +12,8 @@ import { MoreMenu, TableButton } from "./TableMenu";
 /** What the person may do with one item. The tables are only those they may change. */
 export type ItemActions = {
   open: (link: Link) => void;
+  /** Links the one record the program found, through the same questions as the picker. */
+  linkSame?: { name: string; choose: () => void };
   link: { targets: LinkTarget[]; choose: (target: LinkTarget) => void };
   create: { targets: LinkTarget[]; choose: (target: LinkTarget) => void };
   /** Missing when the person may not mark anything. */
@@ -28,7 +30,7 @@ const small = "block text-xs text-muted-foreground";
 const placed = "grid min-w-0 grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-1.5";
 
 /** One thing on the document, where it is in the person's tables and what can be done about it. Nothing is edited here. */
-export function ItemRow({ item, kind, year, problem, actions: { open, link, create, setNeeded } }: {
+export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, link, create, setNeeded } }: {
   item: Item; kind: ReceivedDocument["kind"]; year: string; problem?: ReactNode; actions: ItemActions;
 }) {
   const state = itemState(item);
@@ -62,6 +64,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, link, crea
       {state === State.Open && <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <span className="text-warning-text">{tr("checklist-open-item")}</span>
         <div className="flex flex-wrap gap-1.5">
+          {linkSame && <Button type="button" size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" onClick={linkSame.choose}><bdi>{tr("checklist-link-record", { record: linkSame.name })}</bdi></Button>}
           <TableButton label={tr("checklist-link")} year={year} {...link} />
           <TableButton label={tr("checklist-create")} year={year} {...create} />
           {setNeeded && <Button type="button" size="sm" variant="outline" onClick={() => setNeeded(false)}>{tr("checklist-mark-not-needed")}</Button>}

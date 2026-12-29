@@ -31,6 +31,8 @@ export type Field = typeof Field[keyof typeof Field];
 export type Link = { profile: string; table: string; record: string; display: string; quantity: string };
 /** A table with a column that can point to the item. `values` are known for a new record, the link itself is among them. */
 export type LinkTarget = { profile: string; table: string; column: string; values: Record<string, string> };
+/** A record of one of the targets that may already be the item. `display` is empty when it has no name. */
+export type LinkableRecord = { profile: string; table: string; column: string; record: string; display: string };
 /** Compared without the sign, because a credit note turns it round. The texts are quantities, any other field has the two amounts. */
 export type Difference = { field: Field; on_document: string; in_tables: string; amount_on_document: Money | null; amount_in_tables: Money | null };
 export type Item = {
@@ -53,6 +55,8 @@ export type Item = {
   targets: LinkTarget[];
   /** Why the program can not create it by itself. */
   not_certain: string;
+  /** The record without a link that `not_certain` names. The person decides whether it is the same one. */
+  may_be: LinkableRecord | null;
 };
 export type Checklist = {
   document: ReceivedDocument; items: Item[];

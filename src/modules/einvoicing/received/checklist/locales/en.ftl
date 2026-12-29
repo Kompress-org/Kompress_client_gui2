@@ -8,6 +8,7 @@ checklist-state-open = Still open
 checklist-open-item = not in your tables
 checklist-not-needed = not needed
 checklist-link = Link
+checklist-link-record = Link { $record }
 checklist-create = Create
 checklist-mark-not-needed = Not needed
 checklist-take-back = Needed after all

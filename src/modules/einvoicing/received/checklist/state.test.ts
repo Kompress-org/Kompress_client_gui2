@@ -143,11 +143,19 @@ test("a year is named only when it is another one, and a column only when the ta
   assert.equal(createdText([linkOf("Prijem", "1"), linkOf("Faktura", "2"), linkOf("Prijem", "3")], "2026"), "Prijem 2×, Faktura");
 });
 
-function render(shown: Item, { link = shown.targets, create = shown.targets, mayMark = true } = {}) {
+function render(shown: Item, { link = shown.targets, create = shown.targets, mayMark = true, same = "" } = {}) {
   return renderToStaticMarkup(createElement(ItemRow, { item: shown, kind: 1, year: "2026", actions: {
-    open() {}, link: { targets: link, choose() {} }, create: { targets: create, choose() {} }, setNeeded: mayMark ? () => {} : undefined } }));
+    open() {}, linkSame: same ? { name: same, choose() {} } : undefined, link: { targets: link, choose() {} }, create: { targets: create, choose() {} }, setNeeded: mayMark ? () => {} : undefined } }));
 }
 const labels = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<svg.*?<\/svg>/g, ""));
+
+test("the record the program found is the first button of an open item and never links itself", () => {
+  const found = item({ targets: [target("Prijem"), target("Vydaj")], may_be: { profile: "2026", table: "Prijem", column: "Line", record: "7", display: "P-7" } });
+  assert.deepEqual(labels(render(found, { same: "P-7" })), ["<bdi>Link P-7</bdi>", "Link", "Create", "Not needed"]);
+  assert.equal(itemState(found), State.Open);
+  // Once it is linked there is nothing left to suggest.
+  assert.ok(!render({ ...found, links: [linkOf("Prijem", "7")] }, { same: "P-7" }).includes("Link P-7"));
+});
 
 test("nothing can be typed or chosen on the page, there are only buttons", () => {
   for (const shown of [item({ targets: [target("Prijem"), target("Vydaj")] }), item({ links: [linkOf("Prijem", "1", "6")], targets: [target("Prijem")] }), item({ not_needed: mark })]) {

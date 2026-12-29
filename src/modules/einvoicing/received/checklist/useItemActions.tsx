@@ -17,7 +17,7 @@ import { invoiceRoute, kindLabels } from "../state";
 import { checklistApi } from "./api";
 import type { ItemActions } from "./ItemRow";
 import type { Checklist, Item, Link, LinkTarget } from "./model";
-import { itemWords, mayLinkNothing, placeOf } from "./state";
+import { itemWords, mayLinkNothing, placeOf, recordName } from "./state";
 import type { ChecklistOf } from "./useChecklist";
 
 type Right = "canUpdate" | "canInsert";
@@ -79,8 +79,11 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
     linksNothing: (items: Item[]) => mayLinkNothing(items, may("canUpdate")),
     of(checklist: Checklist, item: Item): ItemActions {
       const allowed = (right: Right) => item.targets.filter(may(right));
+      const { may_be } = item;
+      const same = may_be && allowed("canUpdate").find(({ profile, table, column }) => profile === may_be.profile && table === may_be.table && column === may_be.column);
       return {
         open,
+        linkSame: same ? { name: recordName(may_be) || placeOf(may_be, year), choose: () => void link({ item, target: same }, may_be.record) } : undefined,
         link: { targets: allowed("canUpdate"), choose: target => setPicking({ item, target }) },
         create: { targets: allowed("canInsert"), choose: target => create(checklist, item, target) },
         setNeeded: mayWork ? needed => void run(item, () => change(target => checklistApi.setNeeded(target, item, needed), checklist => checklist), now => !now.not_needed === needed) : undefined,
