@@ -8,7 +8,7 @@ import { decisionLine } from "../../answers/AnswerHistory";
 import { wordsOf } from "../../answers/model";
 import { Act } from "../../answers/offers";
 import type { ReceivedDocument } from "../../api";
-import { hasProblem, isApproved, isRejected, withoutCode } from "../state";
+import { hasProblem, isApproved, isRejected } from "../state";
 
 type Props = {
   item: ReceivedDocument;
@@ -70,7 +70,7 @@ export function DecisionCard({ item, open, total, marked, acts, again, untold, c
           {said && <p aria-live="polite" className="text-muted-foreground">{said}</p>}
           {untold && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{tr("answer-end-not-sent", words)}</Line>}
           {decision?.postman_waiting && !said && <p className="text-muted-foreground">{tr("received-postman-waiting")}</p>}
-          {decision?.postman_refused && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{withoutCode(translateSystemMessage(decision.postman_refused)).text}</Line>}
+          {decision?.postman_refused && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{translateSystemMessage(decision.postman_refused)}</Line>}
         </> : finished ? <>
           <Line strong icon={<Check aria-hidden className="text-success-text" />}>{tr(marked ? "checklist-finished-marked" : "checklist-finished")}</Line>
           <p className="text-muted-foreground">{tr("received-only-you")}</p>

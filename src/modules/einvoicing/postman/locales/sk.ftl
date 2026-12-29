@@ -215,7 +215,6 @@ postman-document-type = Typ dokladu · { $id }
 postman-process-id = Proces · { $id }
 postman-similar-id = Podobný záznam č. { $id }
 postman-warning-code = Kód upozornenia · { $code }
-postman-refusal-code = Odpoveď na rozhodnutie · { $code }
 postman-rejected-short = Pri tomto doklade je zaznamenané odmietnutie.
 postman-rejected-review = Pri tomto doklade je zaznamenané odmietnutie. Pred povolením ho skontrolujte.
 postman-similar-short = Podobný doklad { $number }. Pred pokračovaním ho skontrolujte.
