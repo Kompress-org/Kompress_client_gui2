@@ -2,7 +2,7 @@ use crate::commands::command_error;
 use crate::state::{AppState, lock_state};
 use common::proto::kompress::tables_data::{
     DataMenuLayout, DataMenuState, GetDataMenuRequest, PutDataMenuRequest, RecordChange, RecordChangeKind,
-    WatchRecordChangesRequest, tables_data_client::TablesDataClient,
+    WatchRecordChangesRequest, record_instant, tables_data_client::TablesDataClient,
 };
 use kompress_app::transport::authenticated_request;
 use tauri::State;
@@ -18,6 +18,7 @@ fn client(state: &AppState) -> Result<(TablesDataClient<Channel>, Option<String>
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Change {
     Resync,
+    Paused { administrator: Option<String>, since: Option<String> },
     Row { table: String, id: String },
     Table { table: String },
     DataMenu { table: String },
@@ -29,6 +30,13 @@ impl Change {
         let table = message.table_name;
         match (kind, message.row_id) {
             (RecordChangeKind::Resync, None) => Some(Self::Resync),
+            (RecordChangeKind::Paused, None) if table.is_empty() => {
+                let pause = message.pause.unwrap_or_default();
+                Some(Self::Paused {
+                    administrator: pause.administrator,
+                    since: pause.since.and_then(|time| record_instant(time).ok()).map(|time| time.to_string()),
+                })
+            }
             (RecordChangeKind::Row, Some(id)) if id > 0 && !table.is_empty() => {
                 Some(Self::Row { table, id: id.to_string() })
             }
@@ -128,6 +136,40 @@ pub async fn put_data_menu(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use common::proto::kompress::tables_data::{SetupPause, record_timestamp};
+
+    #[test]
+    fn pause_crosses_the_bridge_with_or_without_an_administrator() {
+        let since = "2026-12-29T10:15:30.123456Z";
+        for administrator in [Some("Anna".to_string()), None] {
+            let change = Change::from_event(RecordChange {
+                kind: RecordChangeKind::Paused.into(),
+                pause: Some(SetupPause {
+                    administrator: administrator.clone(),
+                    since: Some(record_timestamp(since.parse().unwrap())),
+                }),
+                ..Default::default()
+            }).unwrap();
+            assert_eq!(serde_json::to_value(change).unwrap(), serde_json::json!({
+                "kind": "paused", "administrator": administrator, "since": since,
+            }));
+        }
+    }
+
+    #[test]
+    fn pause_without_details_still_pauses_but_cannot_name_a_row_or_table() {
+        let event = |table: &str, row_id| Change::from_event(RecordChange {
+            kind: RecordChangeKind::Paused.into(),
+            table_name: table.into(),
+            row_id,
+            pause: None,
+        });
+        assert_eq!(serde_json::to_value(event("", None).unwrap()).unwrap(), serde_json::json!({
+            "kind": "paused", "administrator": null, "since": null,
+        }));
+        assert!(event("", Some(1)).is_none());
+        assert!(event("Tovar", None).is_none());
+    }
 
     #[test]
     fn row_ids_cross_the_bridge_exactly_and_only_on_row_events() {
@@ -135,6 +177,7 @@ mod tests {
             kind: kind.into(),
             table_name: "Tovar".into(),
             row_id,
+            pause: None,
         });
         let row = event(RecordChangeKind::Row, Some(i64::MAX)).unwrap();
         assert_eq!(serde_json::to_value(row).unwrap()["id"], "9223372036854775807");
