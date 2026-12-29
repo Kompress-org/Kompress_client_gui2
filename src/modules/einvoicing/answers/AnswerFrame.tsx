@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
-import { translate as tr, translateSystemMessage } from "@/i18n";
+import { translate as tr, translateRefusal } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { Code } from "@/shared/record-warnings/RecordWarnings";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Label } from "@/shared/ui/label";
@@ -9,84 +8,60 @@ import { Textarea } from "@/shared/ui/textarea";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../api";
 import { ProviderEnvironment } from "../postman/model";
-import { FindingPanel } from "./AnswerHistory";
-import { Work } from "./exchange";
-import { ChangedAccount, CopyButton, InvoiceFacts } from "./InvoiceFacts";
-import { Delivery, noteLimit, notices, openEntry, stoppedBefore, View, wordsOf, type Submission } from "./model";
-import { isCurrent, permits } from "./offers";
-import { End, isFinished, needsContact, outcomeOf, outcomeText, type Outcome } from "./outcome";
-import { isChecking, type AnswersOf } from "./useAnswers";
+import type { Deciding } from "./decisions";
+import { ChangedAccount, InvoiceFacts } from "./InvoiceFacts";
+import { noteLimit, wordsOf, type Answers } from "./model";
+import { decidedOutcome, outcomeText } from "./outcome";
 import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
 
 export type AnswerDialogProps = {
-  profile: string; item: ReceivedDocument; answers: AnswersOf; facts: Facts;
-  /** Everything went well. The text is shown above the list or on the page. */
+  profile: string; item: ReceivedDocument; facts: Facts;
+  /** What the postman said last. The decision does not wait for it. */
+  view?: Answers;
+  /** How many things of the document are neither linked nor marked as not needed. */
+  open: number;
+  /** Saves the decision with us and throws the reason when it could not be saved. */
+  decide: (request: Deciding) => Promise<void>;
+  /** Everything went well. The text is shown on the page. */
   done: (text: string) => void; onClose: () => void;
 };
 
 export const titleArgs = (item: ReceivedDocument) => ({ ...wordsOf(item), number: item.document_id || tr("postman-no-number") });
 
-/** Sends what the person confirmed and keeps how it ended until the next try. */
-function useConfirm({ item, answers, done }: Pick<AnswerDialogProps, "item" | "answers" | "done">) {
-  const [outcome, setOutcome] = useState<Outcome>();
-  async function run(work: Promise<Outcome | undefined>) {
-    setOutcome(undefined);
-    const result = await work;
-    if (result && isFinished(result)) done(outcomeText(result, wordsOf(item)));
-    else setOutcome(result);
-  }
-  return { outcome, setOutcome, run, busy: answers.work === Work.Sending };
-}
-
 /**
- * One task about one invoice. It opens at once from our own data. Only the last button waits for the state at the postman, and what was
- * typed stays here whatever happens to it.
+ * One task about one invoice. It opens at once from our own data and waits for no postman. What was typed stays here whatever happens
+ * to it.
  */
-export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, blocked, changed, copy, children, ...props }: AnswerDialogProps & {
+export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, changed, children, ...props }: AnswerDialogProps & {
   title: string; help: string;
   /** What the last button says. */
   label: string;
-  request: Submission;
+  request: Deciding;
   /** What the person still has to fill in, in words. */
   missing?: string;
   /** Our own invoices are still being asked about the account. */
   waiting?: boolean;
-  /** Nothing would change, because somebody decided the same meanwhile. */
+  /** Nothing would change, because it is decided so already and nobody is told. */
   pointless?: boolean;
-  /** Nothing can be confirmed here and why. */
-  blocked?: string;
   /** The changed account with its tick. */
   changed?: ReactNode;
-  /** The message to hand over another way, when the supplier has to learn about it. */
-  copy?: string;
   children?: ReactNode;
 }) {
-  const { profile, item, answers, facts, done, onClose } = props;
-  const { view, work, error, current, read, send, record } = answers;
-  const { outcome, setOutcome, run, busy } = useConfirm(props);
+  const { profile, item, view, facts, decide, done, onClose } = props;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const words = wordsOf(item);
-  const checking = isChecking(answers) || !!waiting;
-  const contact = outcome && needsContact(outcome);
-  const open = view && openEntry(view);
-  const unknown = open?.delivery === Delivery.Unknown;
-  const stopped = view && stoppedBefore(view);
   const test = (view?.summary ?? item.answer_summary)?.environment === ProviderEnvironment.Sandbox;
-  const again = outcome?.end === End.NotSent && request.notifySupplier;
-  // Until the state is read again nobody knows whether the decision was saved.
-  const uncertain = outcome?.end === End.Uncertain;
-  const permitted = permits(view, request);
-  const ready = !checking && !busy && permitted && !uncertain && !pointless && !missing && !blocked && !unknown;
-  const reread = !work && (!!error || !!facts.error || stopped || uncertain || !permitted && !unknown && !pointless);
-  async function readAgain() {
-    if (facts.error) facts.retry();
-    setOutcome(undefined);
-    await read();
-    const { view: now } = current();
-    if (!uncertain || !now || stoppedBefore(now)) return;
-    // The decision may have gone through after all.
-    const found = view && outcomeOf(view, now, request);
-    if (found && isFinished(found)) done(outcomeText(found, words));
-    else setOutcome(found);
+  async function confirm() {
+    setBusy(true);
+    setError("");
+    try {
+      await decide(request);
+      done(outcomeText(decidedOutcome(request), words));
+    } catch (cause) {
+      setError(translateRefusal(cause));
+      setBusy(false);
+    }
   }
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
     <DialogContent className={cn("min-w-0 grid-cols-1 text-sm [overflow-wrap:anywhere] sm:max-w-xl", facts.account && "sm:max-w-3xl")} showCloseButton={!busy}
@@ -99,55 +74,24 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", words)}</FeedbackAlert>}
       <InvoiceFacts profile={profile} item={item} account={facts.account} vouched={facts.vouched}>
-        {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} retry={facts.retry} />)}
+        {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
       </InvoiceFacts>
-      {contact ? <Handover outcome={outcome} copy={copy} {...props} /> : <>
-        {children && !blocked && <fieldset disabled={busy} className="grid min-w-0 gap-4">{children}</fieldset>}
-        {blocked && <p>{blocked}</p>}
-        <div className="grid min-w-0 gap-3 empty:hidden" aria-live="polite">
-          {error && <ErrorAlert>{error}</ErrorAlert>}
-          {facts.error && facts.error !== error && <ErrorAlert>{facts.error}</ErrorAlert>}
-          {!work && stopped ? <Stopped answers={answers} />
-            : outcome && <FeedbackAlert tone="warning">{outcomeText(outcome, words)}</FeedbackAlert>}
-          {view && unknown && <fieldset disabled={!!work} className="min-w-0 rounded-md border p-3">
-            <FindingPanel view={view} record={finding => run(record(finding))} /></fieldset>}
-        </div>
-      </>}
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 empty:hidden">{children}</fieldset>
+      <div className="grid min-w-0 gap-3 empty:hidden" aria-live="polite">
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+        {facts.error && <ErrorAlert descriptionClassName="grid justify-items-start gap-2">
+          <p>{tr("received-page-compare-failed")} {facts.error}</p>
+          <Button type="button" size="sm" variant="outline" onClick={facts.retry}>{tr("postman-fetch-again")}</Button>
+        </ErrorAlert>}
+      </div>
       <DialogFooter className="items-center">
-        {!contact && missing && !checking && isCurrent(view) && !blocked && <p className="mr-auto min-w-0 flex-1 basis-40 text-muted-foreground max-sm:basis-full">{missing}</p>}
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{tr(contact || blocked || outcome?.decision ? "received-close" : "common-cancel")}</Button>
-        {!contact && !blocked && reread && <Button type="button" variant="outline" onClick={() => void readAgain()}>
-          {tr(uncertain ? "common-refresh" : "postman-fetch-again")}</Button>}
-        {!contact && !blocked && <Button type="button" className="h-auto min-h-(--control-height) whitespace-normal" disabled={!ready} onClick={() => run(send(request))}>
-          {checking && !facts.error ? tr("answer-checking") : busy ? tr("postman-contacting") : again ? tr("answer-send-again") : label}</Button>}
+        {missing && <p className="mr-auto min-w-0 flex-1 basis-40 text-muted-foreground max-sm:basis-full">{missing}</p>}
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{tr("common-cancel")}</Button>
+        <Button type="button" className="h-auto min-h-(--control-height) whitespace-normal" disabled={busy || waiting || pointless || !!missing} onClick={() => void confirm()}>
+          {busy ? tr("answer-saving") : waiting && !facts.error ? tr("answer-comparing") : label}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;
-}
-
-/** Nothing was saved or sent, why, and what the person can still do. */
-function Stopped({ answers: { view } }: { answers: AnswersOf }) {
-  if (!view) return null;
-  const why = view.problem ? translateSystemMessage(view.problem.message) : view.state === View.Offline ? "" : tr(notices[view.state]);
-  return <FeedbackAlert tone="warning" descriptionClassName="grid gap-1">
-    <p className="font-medium">{tr(view.state === View.Offline ? "answer-end-stopped" : "answer-end-refused")}</p>
-    {why && <p>{why}</p>}
-    <p>{tr("answer-still-possible")}</p>
-  </FeedbackAlert>;
-}
-
-/** The supplier can not be told through Peppol. The finished message, if they need one, and a way to reach them. */
-function Handover({ outcome, copy, item, facts }: AnswerDialogProps & { outcome: Outcome; copy?: string }) {
-  // Whoever changed the account or sent the invoice under another name may have written the contact too.
-  const doubtful = !!facts.account || item.warnings.some(({ kind }) => kind?.ProviderWarning?.code === Code.SenderMismatch || kind?.ProviderWarning?.code === Code.IbanChanged);
-  const contact = facts.details?.contact ?? [];
-  return <div className="grid min-w-0 gap-3" aria-live="polite">
-    <FeedbackAlert tone="warning">{outcomeText(outcome, wordsOf(item))}</FeedbackAlert>
-    {copy && <><Quote label={tr("answer-finished")}>{copy}</Quote><CopyButton text={copy} label="answer-copy" /></>}
-    {doubtful ? <p className="font-medium">{tr("answer-contact-known")}</p>
-      : contact.length > 0 && <div><p className="text-muted-foreground">{tr("answer-contact")}</p>
-        {contact.map((line, index) => <p key={index} className="select-all"><bdi>{line}</bdi></p>)}</div>}
-  </div>;
 }
 
 export function Quote({ label, children }: { label: string; children: ReactNode }) {

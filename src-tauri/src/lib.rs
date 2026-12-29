@@ -444,7 +444,6 @@ pub fn run() {
             commands::einvoicing::einvoicing_create_draft,
             commands::einvoicing::einvoicing_receive,
             commands::einvoicing::answers::einvoicing_get_answers,
-            commands::einvoicing::answers::einvoicing_send_answer,
             commands::einvoicing::answers::einvoicing_resolve_answer,
             commands::einvoicing::checklist::einvoicing_get_checklist,
             commands::einvoicing::checklist::einvoicing_set_item_needed,

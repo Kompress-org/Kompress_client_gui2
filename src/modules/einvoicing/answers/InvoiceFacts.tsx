@@ -11,7 +11,6 @@ import type { ReceivedDocument } from "../api";
 import { kindLabels } from "../received/state";
 import { plainIban, type AccountChange, type Compared, type Vouched } from "./accounts";
 import { sideOf } from "./model";
-import { Unread } from "./ownTables";
 
 /** The public list of accounts of VAT payers at the tax office. Kompress never asks it by itself. */
 export const accountList = "https://www.financnasprava.sk/sk/elektronicke-sluzby/verejne-sluzby/zoznamy/detail/_3a11bae5-4c60-46fd-b57e-ae0700a98ee7";
@@ -41,10 +40,10 @@ export function Since({ source, className }: { source: Vouched["since"]; classNa
 
 /**
  * The earlier and the present account side by side. `help` says what to do about it, with the VAT ID the public list is searched by.
- * `verified` is the tick an approval needs, `retry` asks the own tables again.
+ * `verified` is the tick an approval needs.
  */
-export function ChangedAccount({ item, account: { ibans, before, since, unknown }, help, verified, retry }: {
-  item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void }; retry: () => void;
+export function ChangedAccount({ item, account: { ibans, before, since }, help, verified }: {
+  item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void };
 }) {
   const messages = item.warnings.flatMap(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged ? warning.kind.ProviderWarning.message || [] : []);
   return <section className="grid min-w-0 gap-3 rounded-md border-2 border-destructive-text p-3">
@@ -66,10 +65,6 @@ export function ChangedAccount({ item, account: { ibans, before, since, unknown 
       </div>
     </div>
     {!before && messages.map((message, index) => <p key={index} className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{message}</bdi></p>)}
-    {unknown && <div className="grid min-w-0 gap-2">
-      <p>{[tr("answer-iban-unknown", { why: unknown.why, year: unknown.year }), unknown.error].filter(Boolean).join(" ")}</p>
-      {unknown.why === Unread.Failed && <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={retry}>{tr("postman-fetch-again")}</Button>}
-    </div>}
     {help && <>
       <p>{tr("answer-iban-help")}</p>
       <div className="grid min-w-0 gap-1">
@@ -111,7 +106,7 @@ export function InvoiceFacts({ profile, item, account, vouched, children }: Comp
         <dd>{tr(kindLabels[item.kind])} <bdi>{item.document_id || tr("postman-no-number")}</bdi></dd>
       </div>
       <div className="text-right">
-        <dt className="sr-only">{tr("received-import-amount")}</dt>
+        <dt className="sr-only">{tr("received-page-amount")}</dt>
         {item.total && <dd className="font-semibold whitespace-nowrap tabular-nums">{tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</dd>}
         {item.due_date && <dd className="whitespace-nowrap tabular-nums">{tr("received-due", { date: formatTemporal(item.due_date) })}</dd>}
       </div>
