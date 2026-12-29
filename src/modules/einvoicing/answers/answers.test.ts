@@ -7,6 +7,7 @@ import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { Deciding } from "./decisions";
 import type { Answers, Entry } from "./model";
+import type { InvoiceFacts } from "./useInvoiceFacts";
 import { checklist, receipt } from "../received/testDocument.ts";
 
 const model = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
@@ -113,14 +114,14 @@ test("a decision is saved with us whatever iPoštár says, only the message depe
     [Silence.AlreadyAnswered, receipt(), answers({ allowed: [Status.Paid], history: said })],
     [Silence.Unknown, receipt(), answers({ allowed: [], can_decide: false, can_resolve: true, history: [entry(Status.Accepted, Delivery.Unknown)] })],
   ] as [Exclude<typeof Silence[keyof typeof Silence], "">, ReturnType<typeof receipt>, Answers | undefined][]) {
-    const rejection = prepareRejection(item, view, null, input), approval = prepareApproval(item, view, asking, { tell: true, verified: false });
+    const rejection = prepareRejection(item, view, null, input), approval = prepareApproval(item, view, null, { tell: true, verified: false });
     assert.deepEqual([rejection.silence, rejection.request, rejection.missing], [silence, quiet, undefined], silence);
     assert.deepEqual([approval.silence, approval.told, approval.request], [silence, false, { approval: 2, note: "", tellSupplier: null }], silence);
     assert.doesNotMatch(silenceText(silence, { side: "supplier", kind: "invoice" }), /⟪/);
   }
   // A postman nobody reaches now is no reason either, our own data say what is likely.
   assert.ok(prepareRejection(receipt(), answers({ state: View.Offline, allowed: [], can_decide: false }), null, input).told);
-  assert.ok(prepareApproval(receipt(), undefined, plainFacts, { tell: true, verified: false }).told);
+  assert.ok(prepareApproval(receipt(), undefined, null, { tell: true, verified: false }).told);
 });
 
 test("only a message takes a line on the page, a decision alone does not", () => {
@@ -190,25 +191,20 @@ test("a supplier who heard that we accept is not told of a rejection any more", 
 });
 
 test("approving tells nobody by itself and a changed account needs its tick", () => {
-  const known = { account: null, details: null };
-  const input = { verified: false };
-  const plain = prepareApproval(receipt(), answers(), known, input);
+  const input = { tell: false, verified: false };
+  const plain = prepareApproval(receipt(), answers(), null, input);
   assert.deepEqual([plain.silence, plain.told, plain.missing], [Silence.Possible, false, undefined]);
   assert.deepEqual(plain.request, { approval: 2, note: "", tellSupplier: null });
-  assert.deepEqual(prepareApproval(receipt(), answers(), known, { ...input, tell: true }).request.tellSupplier, { status: Status.Accepted, reason_code: null, reason: "" });
-  // Only the sender of a “billing with response” invoice asks for an answer.
-  const asks = { account: null, details: { vatId: "", contact: [], asksResponse: true } };
-  assert.ok(prepareApproval(receipt(), answers(), asks, input).told && !prepareApproval(receipt(), answers(), asks, { ...input, tell: false }).told);
-  const changed = { account, details: null };
-  assert.equal(prepareApproval(receipt(), answers(), changed, input).missing, tr("answer-missing-verified"));
-  const verified = prepareApproval(receipt(), answers(), changed, { ...input, verified: true });
+  assert.deepEqual(prepareApproval(receipt(), answers(), null, { ...input, tell: true }).request.tellSupplier, { status: Status.Accepted, reason_code: null, reason: "" });
+  assert.equal(prepareApproval(receipt(), answers(), account, input).missing, tr("answer-missing-verified"));
+  const verified = prepareApproval(receipt(), answers(), account, { ...input, verified: true });
   assert.equal(verified.missing, undefined);
-  assert.ok(!verified.seen && prepareApproval(receipt(), answers(), changed, { tell: true, verified: true }).seen, "the supplier may read it too");
+  assert.ok(!verified.seen && prepareApproval(receipt(), answers(), account, { tell: true, verified: true }).seen, "the supplier may read it too");
   assert.equal(verified.request.note, "New account verified: SK3112000000198742637541");
   assert.equal(approvalNote(null), "");
-  assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), known, input).silence, Silence.AlreadyAnswered);
+  assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), null, input).silence, Silence.AlreadyAnswered);
   // The supplier can not hear the same twice.
-  assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), asks, input).told);
+  assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), null, { ...input, tell: true }).told);
 });
 
 test("writes never replay", () => {
@@ -287,14 +283,14 @@ test("the texts stand in four languages without a semicolon or a dash and nobody
 });
 
 /** A dialog is drawn only in a browser, its content does not need one. */
-function dialog(t: TestContext, name: "ApproveInvoice" | "RejectInvoice", item = receipt(), { view, open = 0 }: { view?: Answers; open?: number } = {}) {
+function dialog(t: TestContext, name: "ApproveInvoice" | "RejectInvoice", item = receipt(), { view, open = 0, facts }: { view?: Answers; open?: number; facts?: Partial<InvoiceFacts> } = {}) {
   const frame = loadSource("modules/einvoicing/answers/AnswerFrame") as typeof import("./AnswerFrame");
   const { ApproveInvoice } = loadSource("modules/einvoicing/answers/ApproveInvoice") as typeof import("./ApproveInvoice");
   const { RejectInvoice } = loadSource("modules/einvoicing/answers/RejectInvoice") as typeof import("./RejectInvoice");
   let shown!: Parameters<typeof frame.AnswerFrame>[0];
   t.mock.method(frame, "AnswerFrame", (props: typeof shown) => { shown = props; return createElement("div", {}, props.children); });
   const html = renderToStaticMarkup(createElement({ ApproveInvoice, RejectInvoice }[name], { profile: "global", item, view, open, decide: async () => {}, done() {}, onClose() {},
-    facts: { details: null, account: null, vouched: null, settled: true, error: "", retry() {} } }));
+    facts: { details: null, account: null, vouched: null, settled: true, error: "", retry() {}, ...facts } }));
   return { html, shown };
 }
 
@@ -315,6 +311,11 @@ test("approving with open things asks first, rejecting does not", t => {
   assert.doesNotMatch(dialog(t, "RejectInvoice", receipt(), { open: 2 }).html, /not linked/);
 });
 
+test("the promise to pay is never ticked by the program, also when the supplier asks for an answer", t => {
+  const { html, shown } = dialog(t, "ApproveInvoice", receipt(), { facts: { details: { vatId: "", contact: [], asksResponse: true } } });
+  assert.ok(html.includes(tr("answer-approve-tell", { side: "supplier", kind: "invoice", pays: "yes" })) && !html.includes('data-state="checked"') && !shown.request.tellSupplier);
+});
+
 test("telling the supplier of an approval that is already there needs no other click", t => {
   const open = (item: ReturnType<typeof receipt>, view?: Answers) => {
     const { html, shown } = dialog(t, "ApproveInvoice", item, { view, open: 2 });
@@ -322,9 +323,11 @@ test("telling the supplier of an approval that is already there needs no other c
   };
   // The message failed the first time. Before the postman answers it is known from our own data.
   const approved = receipt({ checklist: checklist(2, 4, 2) }), failed = answers({ history: [entry(Status.Accepted, Delivery.RateLimited)] });
-  for (const view of [failed, undefined]) assert.deepEqual(open(approved, view), [true, true, false, "Tell the supplier", false]);
+  for (const view of [failed, undefined]) assert.deepEqual(open(approved, view), [false, true, false, "Tell the supplier", false]);
   // An invoice nobody decided about is still approved without a word.
   assert.deepEqual(open(receipt(), answers()), [false, false, false, "Approve anyway", true]);
+  // One that changed since is approved again first. A message beside it would leave the changed links as they are.
+  assert.deepEqual(open(receipt({ checklist: checklist(4, 4, 2, { changed_since_decision: true }) }), answers()), [false, false, false, "Approve anyway", true]);
 });
 
 /** The texts of the dialogs and of the page as one person reads them. */

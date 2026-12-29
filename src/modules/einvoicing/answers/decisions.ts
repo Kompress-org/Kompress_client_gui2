@@ -4,7 +4,6 @@ import { ProviderApproval } from "../postman/model";
 import type { AccountChange } from "./accounts";
 import { codeOf, Delivery, DoubtfulIban, isGone, openEntry, Reason, requestText, sentences, Status, subjectText, wentOut, type Answer, type Answers, type Subject, type Words } from "./model";
 import { cameThroughPeppol, isCurrent, maySend } from "./offers";
-import type { Details } from "./useInvoiceFacts";
 
 /** What is saved with us first. `tellSupplier` goes out once with it, and only when the person wants it. */
 export type Deciding = { approval: typeof ProviderApproval.Approved | typeof ProviderApproval.Rejected; note: string; tellSupplier: Answer | null };
@@ -39,12 +38,12 @@ function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: St
   return status === Status.Rejected && (said.includes(Status.Accepted) || said.includes(Status.Paid)) ? Silence.AlreadyAccepted : Silence.AlreadyAnswered;
 }
 
-export type Approving = { tell?: boolean; verified: boolean };
-/** Approving tells nobody unless the person or the kind of invoice asks for it. A changed account needs its tick. */
-export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, { account, details }: { account: AccountChange | null; details: Details | null },
+export type Approving = { tell: boolean; verified: boolean };
+/** Approving tells nobody unless the person wants it, also when the supplier asks for an answer. A changed account needs its tick. */
+export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, account: AccountChange | null,
   { tell, verified }: Approving): Prepared & { silence: Silence; told: boolean; seen: boolean } {
   const silence = silenceOf(item, view, Status.Accepted);
-  const told = !silence && (tell ?? !!details?.asksResponse);
+  const told = !silence && tell;
   return {
     silence, told,
     // iPoštár may pass the note about the checked account on together with the message.

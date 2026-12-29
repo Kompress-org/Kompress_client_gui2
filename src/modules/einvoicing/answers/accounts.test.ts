@@ -55,7 +55,7 @@ test("a cheat who sends two invoices gets the whole warning for both of them", a
     const found = await compare([earlier("9", [NEW], { provider_approval, warnings }), linked("5", [OLD], { provider_approval })], item);
     assert.deepEqual(found, { vouched: null, account: { ibans: [NEW], before: old, since: since("9") } });
     // So the tick is required and the reason stands there.
-    const approval = (verified: boolean) => prepareApproval(item, undefined, { account: found.account, details: null }, { verified });
+    const approval = (verified: boolean) => prepareApproval(item, undefined, found.account, { tell: false, verified });
     assert.ok(approval(false).missing && !approval(true).missing);
     assert.equal(prepareRejection(item, undefined, found.account, { tell: true, text: "" }).subject, "iban");
   }
@@ -76,12 +76,12 @@ test("an earlier invoice vouches for its account once a person approved it, and 
     for (const ids of [["9"], ["9", "8"]]) {
       const { account, vouched } = await written(...ids);
       assert.deepEqual([vouched, account?.before?.number, account?.since], [null, "INV-4", since(ids.at(-1)!)]);
-      assert.ok(prepareApproval(item, undefined, { account, details: null }, { verified: false }).missing);
+      assert.ok(prepareApproval(item, undefined, account, { tell: false, verified: false }).missing);
     }
     // Then the warning ends, or nobody would read it any more.
     const found = await written("9", "8", "7");
     assert.deepEqual(found, { account: null, vouched: { since: since("7"), unseen: true } });
-    assert.equal(prepareApproval(item, undefined, { account: found.account, details: null }, { verified: false }).missing, undefined);
+    assert.equal(prepareApproval(item, undefined, found.account, { tell: false, verified: false }).missing, undefined);
     assert.equal(prepareRejection(item, undefined, found.account, { tell: true, text: "" }).subject, null);
   }
   // A message that never left and one that says something else accept nothing.
