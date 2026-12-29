@@ -117,7 +117,7 @@ export function togetherText({ links, quantity, unit, differences }: Item) {
 }
 /** What names a record under its table. The number of its row is an internal one and names nothing. */
 export const recordName = ({ display, record }: Pick<Link, "display" | "record">) => display === `#${record}` ? "" : display;
-export const linkDetail = (link: Link, unit: string) => joined([recordName(link), link.quantity ? counted(link.quantity, unit) : ""]);
+export const linkQuantity = (link: Link, unit: string) => counted(link.quantity, unit);
 
 /** How many records of which table were written, as one sentence. */
 export function createdText(created: Link[], year: string) {

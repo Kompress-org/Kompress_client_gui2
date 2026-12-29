@@ -43,7 +43,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   }
   const leave = (action: () => void | Promise<void>) => void guard(() => confirmLeaveUnsavedChanges(), action);
 
-  function open(link: Link) {
+  function open(link: Pick<Link, "profile" | "table" | "record">, version?: string) {
     const checklist = current();
     if (!checklist) return;
     leave(async () => {
@@ -53,7 +53,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
           confirmLabel: tr("checklist-switch-year", { year: link.profile }) })) return;
         useWorkspace.getState().setSelectedProfile(link.profile);
       }
-      openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document));
+      openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document), version);
     });
   }
 
@@ -93,6 +93,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
       };
     },
     picker: picking && <RecordPickDialog open onOpenChange={open => { if (!open) setPicking(undefined); }} profile={picking.target.profile}
-      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table} onChoose={record => void link(picking, record)} />,
+      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table} onChoose={record => void link(picking, record)}
+      onVisit={(record, version) => open({ ...picking.target, record }, version)} />,
   };
 }

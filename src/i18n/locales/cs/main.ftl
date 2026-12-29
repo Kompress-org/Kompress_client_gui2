@@ -738,6 +738,7 @@ record-search-linked-from = Odkazují sem
 record-search-newest-rows = Nejnovější řádky
 record-search-open-number = Otevřít záznam { $number }
 record-pick-choose = Vybrat
+record-pick-open = Otevřít záznam { $record }
 record-pick-title = Vybrat { $field }
 record-origin-help = Po uložení se vrátíte k faktuře.
 record-link-column-gone = Tabulka { $table } už nemá sloupec { $column }.

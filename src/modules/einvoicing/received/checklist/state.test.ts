@@ -6,7 +6,7 @@ import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
 import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, linkDetail, mayLinkNothing, openItems, placeOf, plainCount, sharedReasons, State, stillUntold, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
+const { createdText, differenceText, itemState, itemWords, linkQuantity, mayLinkNothing, openItems, placeOf, plainCount, recordName, sharedReasons, State, stillUntold, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
@@ -107,10 +107,14 @@ test("several records of one line say together how much of it there is", () => {
 });
 
 test("the internal number of a row is never the name of a record", () => {
-  assert.equal(linkDetail({ ...linkOf("Prijem", "937", "250"), display: "#937" }, "H87"), "250 pcs");
-  assert.equal(linkDetail({ ...linkOf("Prijem", "937"), display: "" }, "H87"), "");
+  const unnamed = { ...linkOf("Prijem", "937", "250"), display: "#937" };
+  assert.equal(recordName(unnamed), "");
+  assert.equal(linkQuantity(unnamed, "H87"), "250 pcs");
+  assert.equal(recordName({ ...unnamed, display: "" }), "");
+  const html = render(item({ links: [unnamed] }));
+  assert.ok(labels(html).includes("<bdi>Prijem</bdi>") && html.includes("250 pcs") && !html.includes("#937"));
   // A name the person gave stays, also one with that sign.
-  assert.equal(linkDetail({ ...linkOf("Prijem", "937", "250"), display: "#12" }, "H87"), "#12 · 250 pcs");
+  assert.equal(recordName({ ...unnamed, display: "#12" }), "#12");
 });
 
 test("a difference names the one table or all of them, and the document by its kind", () => {
@@ -149,12 +153,19 @@ function render(shown: Item, { link = shown.targets, create = shown.targets, may
 }
 const labels = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<svg.*?<\/svg>/g, ""));
 
-test("the record the program found is the first button of an open item and never links itself", () => {
+test("the record the program found can be visited separately from linking it", () => {
   const found = item({ targets: [target("Prijem"), target("Vydaj")], may_be: { profile: "2026", table: "Prijem", column: "Line", record: "7", display: "P-7" } });
-  assert.deepEqual(labels(render(found, { same: "P-7" })), ["<bdi>Link P-7</bdi>", "Link", "Create", "Not needed"]);
+  assert.deepEqual(labels(render(found, { same: "P-7" })), ["<bdi>Link P-7</bdi>", "Link", "Create", "Not needed", "<bdi>P-7</bdi>"]);
   assert.equal(itemState(found), State.Open);
   // Once it is linked there is nothing left to suggest.
   assert.ok(!render({ ...found, links: [linkOf("Prijem", "7")] }, { same: "P-7" }).includes("Link P-7"));
+});
+
+test("a person who can only read can visit the suggested record beside the explanation", () => {
+  const found = item({ not_certain: "Is this the bill?", may_be: { ...linkOf("Bills", "901"), column: "Bill", display: "E-554" } });
+  const html = render(found, { mayMark: false });
+  assert.deepEqual(labels(html), ["<bdi>E-554</bdi>"]);
+  assert.match(html, /Is this the bill\?.*<button[^>]*><bdi>E-554<\/bdi><svg[^>]*lucide-external-link/);
 });
 
 test("nothing can be typed or chosen on the page, there are only buttons", () => {
@@ -175,7 +186,9 @@ test("an open item can be linked, created or marked, and never says which table 
 
 test("a linked item shows every record with its own button and can get another one", () => {
   const html = render(item({ links: [linkOf("Prijem", "1", "6"), linkOf("Vydaj", "2", "4")], targets: [target("Prijem")] }));
-  for (const text of ["Prijem", "N-1 · 6 pcs", "Vydaj", "N-2 · 4 pcs", "together 10 of 10 pcs", 'aria-label="More for Demo chair"']) assert.ok(html.includes(text), text);
+  for (const text of ["Prijem", "6 pcs", "Vydaj", "4 pcs", "together 10 of 10 pcs", 'aria-label="More for Demo chair"']) assert.ok(html.includes(text), text);
+  assert.deepEqual(labels(html).filter(label => label.startsWith("<bdi>")), ["<bdi>N-1</bdi>", "<bdi>N-2</bdi>"]);
+  assert.equal(html.match(/lucide-external-link/g)?.length, 2);
   assert.equal(labels(html).filter(label => label === "Open").length, 2);
   assert.ok(!html.includes("not in your tables"));
   const hidden = render(item({ linked_elsewhere: true }));

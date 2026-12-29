@@ -738,6 +738,7 @@ record-search-linked-from = Linked from
 record-search-newest-rows = Newest rows
 record-search-open-number = Open record { $number }
 record-pick-choose = Choose
+record-pick-open = Open record { $record }
 record-pick-title = Choose { $field }
 record-origin-help = After saving you return to the invoice.
 record-link-column-gone = The table { $table } no longer has the column { $column }.
