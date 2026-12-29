@@ -30,7 +30,6 @@ connect-review-missing = Required
 connect-review-rounded = Rounded from { $value }
 connect-review-currency = Currency
 connect-review-new-row = New row
-connect-review-create-manually = Create manually
 connect-review-search = Search entire table
 connect-review-add-row = Add another row
 connect-review-remove = Remove { $row } from the selection

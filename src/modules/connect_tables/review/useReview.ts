@@ -116,12 +116,10 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
       // A postman can find a changed bank account only after the invoice arrived. It is asked once more,
       // and the person reads what is new before anything is written. If it did not answer the first time,
       // only what the server has learned since is read.
-      const latest = await connectApi.preview({ ...request, recheck_warnings: !unchecked(review.warnings) });
-      if (hasNew(review.warnings, latest.warnings)) {
+      const { warnings } = await connectApi.preview({ ...request, recheck_warnings: !unchecked(review.warnings) });
+      if (hasNew(review.warnings, warnings)) {
         if (!alive.current) return;
-        // A bank warning can remove the proposed IBAN. Show the revised rows before a second approval.
-        if (coversReview(shown.definition, latest)) setShown({ ...shown, review: latest });
-        else refresh();
+        setShown({ ...shown, review: { ...review, warnings } });
         setHeld(true);
         setSaving(false);
         return;

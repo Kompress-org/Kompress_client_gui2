@@ -29,7 +29,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
     ...(main.can_create ? [{ choice: Choice.Create, icon: Plus, label: tr("connect-review-create") }] : []),
     ...(group.can_leave_out ? [{ choice: Choice.LeaveOut, icon: SkipForward, label: tr("connect-review-leave-out") }] : []),
   ];
-  const showDetails = rest.length > 0 || row.targets.some(t => t.row && t.cells.some(c => c.state === CellState.Same));
+  const showDetails = rest.length > 0 || row.targets.some(t => t.cells.some(c => c.state === CellState.Same));
 
   function choose(choice: Choice) {
     if (choice === (answer.choice || row.choice)) return;
@@ -87,7 +87,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         {group.targets.map(target => {
           const targets = row.targets.filter(item => item.key === target.key);
           if (!targets.length && target !== main) return null;
-          return <TargetRows key={target.key} profile={profile} definition={target} definitions={group.targets} targets={targets}
+          return <TargetRows key={target.key} profile={profile} definition={target} targets={targets}
             main={target === main} multiple={target === main && !!group.each} details={details}
             fields={fields.get(target.table.id) ?? []} questions={row.questions} answer={answer} change={change} />;
         })}

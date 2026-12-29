@@ -1,22 +1,17 @@
 import { ArrowRight, Check, Plus, X } from "lucide-react";
-import { translate as tr, translateSystemMessage } from "@/i18n";
+import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { CellState, Choice, type Answer, type Question, type ReviewCell, type ReviewTarget, type Target } from "../api";
 import { sameColumn } from "../setup/editing";
 import type { Field } from "../setup/tables";
-import { acceptDifference, chooseTarget, followPickedRow, linkRows, selectedRows, typeValue } from "./answers";
+import { acceptDifference, chooseTarget, linkRows, selectedRows, typeValue } from "./answers";
 import { QuestionInput } from "./QuestionInput";
 import { RowSearch } from "./RowSearch";
 import { cellText, rowLabel } from "./values";
 
-function selectedLabel(display: string, id: number) {
-  const [name, ...notes] = display.split("\n");
-  return [rowLabel(name, id), ...notes.map(note => translateSystemMessage(note))].join("\n");
-}
-
-export function TargetRows({ profile, definition, definitions, targets, main, multiple, answer, change, questions, fields, details }: {
-  profile: string; definition: Target; definitions: Target[]; targets: ReviewTarget[]; main: boolean; multiple: boolean;
+export function TargetRows({ profile, definition, targets, main, multiple, answer, change, questions, fields, details }: {
+  profile: string; definition: Target; targets: ReviewTarget[]; main: boolean; multiple: boolean;
   answer: Answer; change: (answer: Answer) => void; questions: Question[]; fields: Field[]; details: boolean;
 }) {
   const { table, key } = definition;
@@ -26,7 +21,6 @@ export function TargetRows({ profile, definition, definitions, targets, main, mu
   for (const id of selected) candidates.delete(id);
   const needsChoice = targets.some(t => t.needs_choice);
   const creating = targets.some(t => !t.row && !t.needs_choice);
-  const proposal = targets.some(t => !t.row && !t.needs_choice && t.cells.length > 0 && t.cells.every(c => c.state === CellState.Same));
   const scope = table.global ? "global" : profile;
 
   function link(rows: number[]) {
@@ -34,8 +28,8 @@ export function TargetRows({ profile, definition, definitions, targets, main, mu
   }
 
   function pick(id: number) {
-    if (!main) change(followPickedRow(chooseTarget(answer, key, id), key, definitions));
-    else if (!multiple) change(followPickedRow(linkRows({ ...answer, choice: Choice.Link }, key, [id]), key, definitions));
+    if (!main) change(chooseTarget(answer, key, id));
+    else if (!multiple) link([id]);
     else if (!selected.includes(id)) link([...selected, id]);
   }
 
@@ -45,15 +39,14 @@ export function TargetRows({ profile, definition, definitions, targets, main, mu
       {needsChoice && <strong className="font-semibold">{tr("connect-review-pick")}</strong>}
       {!multiple && selected.length === 1 && <span className="flex min-w-0 items-center gap-1.5">
         <Check className="size-4 shrink-0 text-muted-foreground" />
-        <bdi className="whitespace-pre-line">{selectedLabel(targets[0].display, selected[0])}</bdi>
+        <bdi>{rowLabel(targets[0].display, selected[0])}</bdi>
       </span>}
       {creating && !main && <span className="text-muted-foreground">{tr("connect-review-new-row")}</span>}
-      {targets.filter(t => !t.row && t.display).map(t => <bdi key={t.key} className="whitespace-pre-line">{translateSystemMessage(t.display)}</bdi>)}
       <RowSearch profile={scope} table={table.name} title={title} selected={!!selected.length || creating}
         add={multiple && selected.length > 0} pick={pick} />
-      {!main && definition.can_create && (!creating || proposal && !answer.create.includes(key)) && <Button variant="outline" size="sm"
+      {!main && definition.can_create && !creating && <Button variant="outline" size="sm"
         className="h-auto min-h-8 max-w-full whitespace-normal" onClick={() => change(chooseTarget(answer, key, "create"))}>
-        <Plus />{tr(proposal ? "connect-review-create-manually" : "connect-review-new-row")}
+        <Plus />{tr("connect-review-new-row")}
       </Button>}
     </div>
     {candidates.size > 0 && <div className="flex flex-wrap items-center gap-2">
@@ -71,7 +64,7 @@ export function TargetRows({ profile, definition, definitions, targets, main, mu
       </div>}
       {target.cells.map(cell => {
         const { column, state, missing } = cell;
-        if (state === CellState.Same && target.row && !details && !missing) return null;
+        if (state === CellState.Same && !details && !missing) return null;
         if (state === CellState.New) {
           const kind = definition.pairs.find(p => sameColumn(p.column, column))?.value.kind;
           if (kind && "Ask" in kind && questions.some(q => q.key === kind.Ask.key)) return null;

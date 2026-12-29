@@ -13,13 +13,13 @@ const { TemplateChoice } = loadSource("modules/einvoicing/printed/TemplateChoice
 const { issueReviewed, onlyPdfConfirmation, PrintedFindings, PrintInvoice } = loadSource("modules/einvoicing/printed/PrintInvoice") as typeof import("./PrintInvoice");
 const { DeliveryPdf } = loadSource("modules/einvoicing/printed/DeliveryPdf") as typeof import("./DeliveryPdf");
 const { PrintedLine } = loadSource("modules/einvoicing/printed/PrintedInvoices") as typeof import("./PrintedInvoices");
-const { einvoicingApi, Severity } = loadSource("modules/einvoicing/api") as typeof import("../api");
+const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
 const { initialTab } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
 const { sendConfirmation } = loadSource("modules/einvoicing/prepared/PreparedInvoices") as typeof import("../prepared/PreparedInvoices");
 const { customerOf } = loadSource("modules/einvoicing/prepared/customer") as typeof import("../prepared/customer");
 const { emptyChannel, ProviderCapability, ProviderEnvironment } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { invoiceSetup } = loadSource("modules/einvoicing/postman/setup") as typeof import("../postman/setup");
-const { translate, initializeLanguage, getLanguage } = loadSource("i18n") as typeof import("../../../i18n");
+const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
 const template = (template_name: string, may_use = true, profile_name = "rok_2027"): InvoiceTemplate =>
   ({ profile_name, template_name, template_version_id: "9007199254740993", may_use });
@@ -127,30 +127,6 @@ test("only PDF says what cannot be undone and that it goes against the suggestio
   assert.ok(sent(false, "Faktúra").includes(translate("printed-send-template", { name: "Faktúra" })));
   assert.ok(sent(false).includes(translate("printed-send-no-template")));
   assert.ok(!sent(true, "Faktúra").includes(translate("printed-send-template", { name: "Faktúra" })));
-});
-
-test("Send and Only PDF repeat the reviewed VAT warnings in the final confirmation", () => {
-  const parties = [{ name: "Northwind", vat: "SK1234567890" }, { name: "Southwind", vat: "SK0987654321" }];
-  const issues = parties.map((party, index) => ({ severity: Severity.Warning,
-    path: `cac:Accounting${index ? "Customer" : "Supplier"}Party/cac:Party/cac:PartyTaxScheme/cbc:CompanyID`,
-    message: translate("server-invoice-confirm-vat", party) }));
-  issues.push({ severity: Severity.Warning, path: "cbc:IssueDate", message: "Other invoice warning" });
-  const document = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const language = getLanguage();
-  Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {} } });
-  try {
-    initializeLanguage("sk");
-    for (const request of [sendConfirmation(invoice, false, undefined, issues), onlyPdfConfirmation(invoice, invoice.templates[0], issues)]) {
-      const text = renderToStaticMarkup(request.description);
-      for (const party of parties) assert.ok(text.includes(translate("server-invoice-confirm-vat", party)));
-      assert.ok(text.includes("Northwind"));
-      assert.ok(!text.includes("Other invoice warning"));
-    }
-  } finally {
-    initializeLanguage(language);
-    if (document) Object.defineProperty(globalThis, "document", document);
-    else Reflect.deleteProperty(globalThis, "document");
-  }
 });
 
 test("nothing can be issued before a check and an error keeps it closed", () => {

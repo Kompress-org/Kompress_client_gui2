@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { einvoicingApi, type PreparedInvoice } from "../api";
-import { CheckFindings, ConfirmationWarnings } from "../CheckFindings";
+import { CheckFindings } from "../CheckFindings";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
 import type { RunInvoiceAction } from "../useInvoiceAction";
 import { DocumentPdf } from "./DocumentPdf";
@@ -15,7 +15,7 @@ import { objection, templateKey, templateToUse, Way, type InvoiceTarget, type In
 import { TemplateChoice, type OpenTemplates } from "./TemplateChoice";
 
 /** Only PDF closes the invoice for good, so it first says what that means. */
-export function onlyPdfConfirmation(invoice: PreparedInvoice, template?: InvoiceTemplate, issues: PrintedCheck["issues"] = []): ConfirmRequest {
+export function onlyPdfConfirmation(invoice: PreparedInvoice, template?: InvoiceTemplate): ConfirmRequest {
   const against = objection(Way.OnlyPdf, invoice.suggestion);
   return {
     title: tr("printed-confirm", { number: invoice.number }),
@@ -24,7 +24,6 @@ export function onlyPdfConfirmation(invoice: PreparedInvoice, template?: Invoice
       {template && <bdi className="block">{template.profile_name} · {template.template_name}</bdi>}
       <span className="block">{tr("documents-workspace-pdf-lock")}</span>
       {tr("printed-confirm-help")}{against && <> {tr(against)}</>}
-      <ConfirmationWarnings issues={issues} />
     </>,
     confirmLabel: tr("printed-issue-only"),
     tone: "warning",
@@ -54,7 +53,7 @@ export async function issueReviewed<Issued>(issue: () => Promise<Issued>, refuse
 /** Check, look at the PDF, issue it. The same steps for an open invoice and for an accepted one that has no PDF yet. */
 export function PrintInvoice({ profile, target, number, templates, year, busy, run, confirm, openTemplates, onIssued, onRefused, review }: {
   profile: string; target: InvoiceTarget; number: string; templates: InvoiceTemplate[]; year?: string;
-  busy: boolean; run: RunInvoiceAction; confirm?: (check: PrintedCheck) => ConfirmRequest; openTemplates: OpenTemplates;
+  busy: boolean; run: RunInvoiceAction; confirm?: () => Promise<boolean>; openTemplates: OpenTemplates;
   onIssued: (document: PrintedInvoice) => void; onRefused: () => void;
   review?: { template?: InvoiceTemplate; onCheck: () => void };
 }) {
@@ -75,7 +74,7 @@ export function PrintInvoice({ profile, target, number, templates, year, busy, r
   async function issue() {
     if (busy || !checked?.can_issue || !checked.revision) return;
     const { revision } = checked;
-    await guard(confirm?.(checked) ?? null, () => run(async () => onIssued(await issueReviewed(
+    await guard(confirm ?? null, () => run(async () => onIssued(await issueReviewed(
       () => einvoicingApi.issuePrinted(profile, target, revision),
       () => { setCheck(undefined); onRefused(); }, review ? undefined : look))));
   }

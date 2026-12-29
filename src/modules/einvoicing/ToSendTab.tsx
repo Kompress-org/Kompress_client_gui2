@@ -12,6 +12,7 @@ import { useInvoiceCheck } from "./useInvoiceCheck";
 import { useWorkspace } from "@/workspace/store";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -319,8 +320,8 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     }
   }
   async function confirmSend() {
-    if (!chosen || !selected || !check || paused || busy || !prepared.maySend) return;
-    await confirmDelivery(sendConfirmation(chosen, sandbox, template?.template_name, check.issues), () => run(sendDocument));
+    if (!chosen || !selected || paused || busy || !prepared.maySend) return;
+    await confirmDelivery(sendConfirmation(chosen, sandbox, template?.template_name), () => run(sendDocument));
   }
   function pick(picked: Way) {
     setPicking(false);
@@ -421,7 +422,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
           <FeedbackAlert tone="warning">{tr("documents-workspace-pdf-lock")}</FeedbackAlert>
           <PrintInvoice key={JSON.stringify([recordId, template && templateKey(template)])} profile={profile} target={{ Record: recordId }} number={chosen.number}
             templates={chosen.templates} year={chosen.source_profile} busy={busy} run={run} openTemplates={openTemplates}
-            review={{ template, onCheck: () => setDraft(undefined) }} confirm={result => onlyPdfConfirmation(chosen, template, result.issues)}
+            review={{ template, onCheck: () => setDraft(undefined) }} confirm={() => requestConfirm(onlyPdfConfirmation(chosen, template))}
             onRefused={() => { void loadPrepared(); void loadPrinted(); void reloadDeliveries(); }}
             onIssued={document => {
               void loadPrepared(); void loadPrinted();

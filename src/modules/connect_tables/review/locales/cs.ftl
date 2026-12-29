@@ -30,7 +30,6 @@ connect-review-missing = Povinné
 connect-review-rounded = Zaokrouhleno z { $value }
 connect-review-currency = Měna
 connect-review-new-row = Nový řádek
-connect-review-create-manually = Vytvořit ručně
 connect-review-search = Hledat v celé tabulce
 connect-review-add-row = Přidat další řádek
 connect-review-remove = Odebrat z výběru řádek { $row }

@@ -1,6 +1,4 @@
 import type { Answer, CellValue, Group, ReviewRow } from "../api";
-import { isCompanyTable } from "../../../records/lib/companies.ts";
-import { sameColumn, sameTable } from "../setup/editing.ts";
 
 type RowKey = Pick<Answer, "group" | "source_row">;
 type Difference = Answer["accepted"][number];
@@ -29,31 +27,7 @@ export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
   return retargeted && (!!previous.typed?.some(item => !next.typed?.includes(item))
     || previous.accepted.some(item => !next.accepted.includes(item))
     || (previous.choice !== next.choice && previous.main_rows.some(id => !next.main_rows.includes(id)))
-    || Object.keys(previous.rows).some(key => !next.rows[key] && !next.create.includes(key))
     || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
-}
-
-// Only the purchase lookup by directory row ties the supplier to that company.
-// Independent lookups keep their answers when the reviewer picks a different bill.
-export function followPickedRow(answer: Answer, key: string, targets: Group["targets"]): Answer {
-  const company = targets.find(t => t.table.global && isCompanyTable(t.table.name));
-  const link = company?.reached_by;
-  if (!company || !link) return answer;
-  const supplier = targets.find(t => sameTable(t.table, link.table) && t.find.some(match =>
-    match.pairs.some(({ column, value }) => sameColumn(column, link)
-      && value.kind && "Row" in value.kind && value.kind.Row === company.key)));
-  if (!supplier) return answer;
-  const bill = supplier.reached_by?.table;
-  const linked = new Set([company.key]);
-  if (key !== supplier.key) {
-    if (!bill || !targets.some(t => t.key === key && sameTable(t.table, bill))) return answer;
-    linked.add(supplier.key);
-  }
-  const rows = { ...answer.rows };
-  for (const related of linked) delete rows[related];
-  return { ...answer, rows, create: answer.create.filter(item => !linked.has(item)),
-    typed: answer.typed?.filter(item => !linked.has(item.target)),
-    accepted: answer.accepted.filter(item => !linked.has(item.target)) };
 }
 
 export function chooseTarget(answer: Answer, target: string, row: number | "create"): Answer {

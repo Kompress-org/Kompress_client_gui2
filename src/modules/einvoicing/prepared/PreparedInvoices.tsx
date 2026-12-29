@@ -6,8 +6,7 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/tempo
 import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
-import { einvoicingApi, type Channel, type InvoicePage, type Issue, type PreparedInvoice } from "../api";
-import { ConfirmationWarnings } from "../CheckFindings";
+import { einvoicingApi, type Channel, type InvoicePage, type PreparedInvoice } from "../api";
 import type { ProblemKind } from "../postman/model";
 import { ProblemNotice } from "../postman/ProblemNotice";
 import { CustomerState, type Customer, type useCustomers } from "./customer";
@@ -66,14 +65,13 @@ export function invoiceSummary({ customer, total }: PreparedInvoice) {
 }
 
 /** Send can not be taken back, so it first names the document, the customer and the total. */
-export function sendConfirmation(invoice: PreparedInvoice, sandbox: boolean, template?: string, issues: Issue[] = []): ConfirmRequest {
+export function sendConfirmation(invoice: PreparedInvoice, sandbox: boolean, template?: string): ConfirmRequest {
   return {
     title: tr("postman-confirm-send", { number: invoice.number }),
     description: <>
       <bdi className="block font-medium text-foreground">{invoiceSummary(invoice)}</bdi>
       {tr(sandbox ? "postman-confirm-send-test" : "postman-confirm-send-help")}
       {!sandbox && <> {template ? tr("printed-send-template", { name: template }) : tr("printed-send-no-template")}</>}
-      <ConfirmationWarnings issues={issues} />
     </>,
     confirmLabel: tr("einvoicing-send"),
   };
