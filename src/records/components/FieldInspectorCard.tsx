@@ -485,7 +485,7 @@ export function FieldInspectorCard({
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText || !!accountingPeriod;
 
   return (
-    <div className="space-y-3 text-sm">
+    <div className="record-text space-y-3 text-sm">
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-base font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
