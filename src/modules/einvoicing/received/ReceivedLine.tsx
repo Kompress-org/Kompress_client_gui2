@@ -1,108 +1,107 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Ellipsis } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { ExternalLink } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
-import { RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
-import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
+import { recordHeading } from "@/modules/connect_tables/review/sourceState";
+import { openRecord } from "@/modules/connect_tables/review/RecordButton";
+import { rowLabel } from "@/modules/connect_tables/review/values";
+import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { amountOf } from "@/shared/utils/money";
-import { Advanced } from "../Advanced";
-import { InvoicePdf } from "../postman/InvoicePdf";
-import { OriginalDocument } from "../postman/OriginalDocument";
-import { DownloadHistory } from "../postman/DownloadHistory";
-import { DocumentSource, OriginalFile, XmlLinkMiss, type Channel, type ReceivedDocument } from "../api";
-import { ReceivedFiles } from "./ReceivedFiles";
-import { AnswerDialog } from "../answers/AnswerDialog";
-import type { Answers } from "../answers/model";
-import { ProviderCapability } from "../postman/model";
+import { cn } from "@/shared/utils/utils";
+import { InboxView, ReceivedKind, type ReceivedDocument } from "../api";
+import { RowLabels, StateText } from "./RowState";
+import { hasProblem, importRoute, isImported, isOverdue, isRejected, rowState, yearOf, type Taken } from "./state";
 
-/** `retry` stands beside the reason of a document that could not be fetched. */
-export function ReceivedLine({ profile, item, channel, review, retry, mayAnswer, update, children }: {
-  profile: string; item: ReceivedDocument; channel?: Channel; mayAnswer: boolean;
-  review: ReactNode; retry?: ReactNode; update: (view: Answers) => void; children?: ReactNode;
-}) {
-  useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const [expanded, setExpanded] = useState(false);
-  const answers = item.answer_summary && channel?.capabilities?.includes(ProviderCapability.InvoiceAnswers);
-  // A rejection is already shown in the answer and is advice for the Allow screen.
-  const warnings = item.warnings.filter(warning => !answers || !warning.kind?.RejectedDocument);
-  const several = item.unfilled_links.some(link => link.reason === XmlLinkMiss.Several);
-  const attention = warnings.length > 0 || !item.settled || several || item.import_error;
-  return <article className="col-span-full grid min-w-0 grid-cols-subgrid text-sm">
-    <div className="relative col-span-full grid min-h-12 min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 py-2 @4xl:grid-cols-subgrid">
-      <div className="grid min-w-0">
-        <bdi className="font-medium [overflow-wrap:anywhere]" title={item.supplier_name}>{item.supplier_name
-          || (item.not_fetched && item.sender_participant_id) || tr("postman-no-supplier")}</bdi>
-        <bdi className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.channel}</bdi>
-      </div>
-      <bdi className="min-w-0 pr-9 [overflow-wrap:anywhere] @4xl:pr-0" title={item.document_id}>{item.document_id
-        || (item.not_fetched ? tr("postman-provider-id", { id: item.provider_document_id }) : tr("postman-no-number"))}</bdi>
-      <span className="min-w-0 overflow-x-auto whitespace-nowrap tabular-nums @4xl:text-right">{item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</span>
-      <time dateTime={item.received_at} className="whitespace-nowrap text-muted-foreground tabular-nums">{formatLocalDateTime(item.received_at, "date")}</time>
-      <div className="grid min-w-0 justify-items-start gap-1 self-start">
-        {review && <span className="text-xs text-muted-foreground">{tr("connect-review-ours")}</span>}
-        {review}
-      </div>
-      <div className="min-w-0 self-start [overflow-wrap:anywhere]">
-        {answers && <>
-          <span className="block text-xs text-muted-foreground">{tr("postman-supplier-answer")}</span>
-          <AnswerDialog profile={profile} item={item} mayAnswer={mayAnswer} update={update} />
-        </>}
-      </div>
-      <div className="col-span-full justify-self-start @4xl:col-span-1">
-        {!item.not_fetched && <InvoicePdf source={DocumentSource.Inbox} profile={profile} item={item} channel={channel} />}
-      </div>
-      <Button variant="ghost" size="icon" className="absolute top-1 right-0 @4xl:static" aria-expanded={expanded} aria-label={tr("postman-invoice-details")}
-        onClick={() => setExpanded(!expanded)}><Ellipsis /></Button>
-    </div>
-    {attention && <div className="col-span-full grid min-w-0 grid-cols-1 gap-1 pb-2">
-      {warnings.length > 0 && <RecordWarnings compact inline profile={profile} warnings={warnings} />}
-      {!item.settled && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("einvoicing-unsettled")}</span>}
-      {several && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{tr("postman-several")}</span>}
-      {item.import_error && <span className="text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">{translateError(item.import_error)}</span>}
-      {retry && <div>{retry}</div>}
-    </div>}
-    {expanded && <ReceivedDetails profile={profile} item={item} channel={channel}>{children}</ReceivedDetails>}
-  </article>;
+const kinds: Partial<Record<ReceivedKind, string>> = {
+  [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
+};
+
+export type RowActions = { open: (route: string) => void; importAgain: () => void };
+
+/** Of a document that is not here yet only the electronic address of the sender is known. */
+export function documentName(item: ReceivedDocument) {
+  return item.document_id || (item.not_fetched && item.sender_participant_id ? tr("received-sender", { id: item.sender_participant_id }) : tr("postman-no-number"));
 }
 
-export function ReceivedDetails({ profile, item, channel, children }: {
-  profile: string; item: ReceivedDocument; channel?: Channel; children?: ReactNode;
+export function supplierName(item: ReceivedDocument) {
+  return item.supplier_name || tr("postman-no-supplier");
+}
+
+/** With `reviewing` it is still being read how far the document is in the person's own tables. */
+export function ReceivedLine({ profile, item, taken, reviewing, view, today, selected, select, mayImport, busy, actions }: {
+  profile: string; item: ReceivedDocument; taken?: Taken; reviewing: boolean; view: InboxView; today: string;
+  selected: boolean; select: (selected: boolean) => void; mayImport: boolean; busy: boolean; actions: RowActions;
 }) {
-  const capabilities = channel?.capabilities ?? [];
-  return <div className="col-span-full grid min-w-0 grid-cols-1 gap-3 pb-3 [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-center gap-2">
-      {children}
-      {!item.not_fetched && item.provider_document_id && capabilities.includes(ProviderCapability.DownloadHistory) &&
-        <DownloadHistory profile={profile} item={item} />}
-    </div>
-    {!item.not_fetched && <ReceivedFiles profile={profile} item={item} />}
-    <Advanced>
-      {!item.not_fetched && <div className="flex flex-wrap items-center gap-2">
-        <OriginalDocument source={OriginalFile.Inbox} profile={profile} item={item} />
-        {capabilities.includes(ProviderCapability.Evidence) &&
-          <OriginalDocument source={OriginalFile.Evidence} profile={profile} item={item} />}
-        {item.provider_document_id && capabilities.includes(ProviderCapability.ReceivedEnvelope) &&
-          <OriginalDocument source={OriginalFile.Envelope} profile={profile} item={item} />}
-      </div>}
-      <div className="flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
-        <span>{tr("postman-inbox-id", { id: item.id })}</span>
-        <span><bdi>{tr("postman-provider-id", { id: item.provider_document_id })}</bdi></span>
-        {item.sender_participant_id && <span><bdi>{tr("postman-sender-id", { id: item.sender_participant_id })}</bdi></span>}
-        {item.receiver_participant_id && <span><bdi>{tr("postman-receiver-id", { id: item.receiver_participant_id })}</bdi></span>}
-        {item.document_type_id && <span><bdi>{tr("postman-document-type", { id: item.document_type_id })}</bdi></span>}
-        {item.process_id && <span><bdi>{tr("postman-process-id", { id: item.process_id })}</bdi></span>}
-        {item.archive_id && <span>{tr("legal-archive-stored", { id: item.archive_id })}</span>}
-        {item.warnings.map((warning, index) => {
-          const other = warning.kind?.SimilarDocument;
-          if (other) return <span key={index}>{tr("postman-similar-id", { id: String(other.record_id) })}</span>;
-          const key = warning.kind?.ProviderWarning?.unknown_code;
-          return key && <span key={index}><bdi>{tr("postman-warning-code", { code: key })}</bdi></span>;
-        })}
+  useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
+  const kind = kinds[item.kind];
+  const state = rowState(item, taken);
+  const unknown = reviewing && !taken;
+  // The state itself names the year only when nothing more pressing stands there.
+  const otherYear = state.kind !== "import" && state.kind !== "imported" && yearOf(taken);
+  const overdue = isOverdue(item, today, unknown || isImported(taken));
+  const reason = item.import_error ? translateError(item.import_error) : !item.settled && tr("einvoicing-unsettled");
+  const deciding = view === InboxView.ToApprove;
+  const openPage = () => actions.open(importRoute(item, yearOf(taken)));
+  // The narrow row is a card. In the wide one every part has its own column of the list.
+  return <li className={cn("col-span-full grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-3 py-2.5 @4xl:grid-cols-subgrid @4xl:items-center",
+    selected && "bg-muted")}>
+    <Checkbox className="mt-0.5 @4xl:mt-0" checked={selected} onCheckedChange={value => select(value === true)}
+      aria-label={tr("received-select", { document: `${supplierName(item)} ${documentName(item)}` })} />
+    <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+      <button type="button" className="min-w-0 cursor-pointer justify-self-start rounded-sm text-left font-medium outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+        title={supplierName(item)} onClick={openPage}><bdi className="line-clamp-2">{supplierName(item)}</bdi></button>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-muted-foreground"><button type="button" className="cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+          onClick={openPage}><bdi>{documentName(item)}</bdi></button>{kind && ` · ${tr(kind)}`}{otherYear && ` · ${tr("received-belongs", { year: otherYear })}`}</span>
+        <RowLabels profile={profile} item={item} />
       </div>
-      {item.unfilled_links.filter(link => link.reason === XmlLinkMiss.Several).map(link =>
-        <div key={JSON.stringify([link.table, link.row_id, link.link_column])}>
-          {tr("inbox-many-matches", { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}
-        </div>)}
-    </Advanced>
-  </div>;
+    </div>
+    <span className="text-right font-medium whitespace-nowrap tabular-nums @4xl:col-start-4 @4xl:row-start-1">
+      {item.total && tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}
+    </span>
+    <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @4xl:contents">
+      <div className="flex basis-full flex-wrap items-baseline gap-x-3 tabular-nums @md:basis-auto @4xl:col-start-3 @4xl:row-start-1 @4xl:grid">
+        <time dateTime={item.received_at} className="whitespace-nowrap">{formatLocalDateTime(item.received_at, "date")}</time>
+        {item.due_date && <time dateTime={item.due_date} className={cn("whitespace-nowrap text-xs", overdue ? "font-medium text-destructive-text" : "text-muted-foreground")}>
+          {tr(overdue ? "received-overdue" : "received-due", { date: formatTemporal(item.due_date) })}
+        </time>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
+        {!(unknown && (state.kind === "approved" || state.kind === "received")) && <StateText state={state} />}
+      </div>
+      <div className="ml-auto grid min-w-0 @4xl:col-start-6 @4xl:row-start-1 @4xl:ml-0 @4xl:min-w-38">
+        {(deciding || !unknown) && <MainAction {...{ item, taken, deciding, mayImport, busy, actions }} />}
+      </div>
+    </div>
+    {reason && <p className="col-span-2 col-start-2 text-warning-text @4xl:col-end-[-1]">{reason}</p>}
+  </li>;
+}
+
+/**
+ * The one button of a row. It opens the page of the invoice, where the person sees what is imported or decided. An imported one
+ * leads to our record instead, and one that did not arrive whole is brought here again.
+ */
+function MainAction({ item, taken, deciding, mayImport, busy, actions }: {
+  item: ReceivedDocument; taken?: Taken; deciding: boolean; mayImport: boolean; busy: boolean; actions: RowActions;
+}) {
+  const openPage = () => actions.open(importRoute(item, yearOf(taken)));
+  if (deciding) return <Button size="sm" onClick={openPage}>{tr("received-check")}</Button>;
+  if (hasProblem(item) && !item.record_id) return mayImport && <Button size="sm" disabled={busy} onClick={actions.importAgain}>
+    {tr(item.not_fetched ? "postman-fetch-again" : item.settled ? "inbox-import-again" : "postman-finish")}
+  </Button>;
+  const state = taken?.state;
+  if (state?.kind === "takenBy") return <Button size="sm" variant="link" className="px-0" onClick={openPage}>{tr("received-show-import")}</Button>;
+  if (state?.kind !== "done") return <Button size="sm" variant={isRejected(item) ? "outline" : "default"} onClick={openPage}>{tr("received-import")}</Button>;
+  const { profile, groups } = taken!.connection;
+  const [record] = state.records;
+  const label = () => {
+    const heading = recordHeading(groups, record.table);
+    // The row already shows the number once.
+    return record.display === item.document_id ? heading : `${heading} ${rowLabel(record.display, record.row)}`;
+  };
+  return <Button size="sm" variant="link" className="h-auto min-h-8 max-w-48 px-0 whitespace-normal [overflow-wrap:anywhere]"
+    onClick={() => record ? openRecord(profile, record.table, record.row, actions.open) : openPage()}>
+    <bdi>{record ? label() : tr("received-show-import")}</bdi>{record && <ExternalLink aria-hidden />}
+  </Button>;
 }

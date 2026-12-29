@@ -1,0 +1,155 @@
+received-read-broken = The original of this invoice cannot be read. It is damaged or it is not an electronic invoice.
+received-read-invoice = Invoice
+received-read-credit-note = Credit note
+received-read-self-billing = Invoice issued by the customer
+received-read-self-credit = Credit note issued by the customer
+received-read-self-debit = Debit note issued by the customer
+received-read-debit-note = Debit note
+received-read-corrected = Corrected invoice
+received-read-prepayment = Prepayment invoice
+received-read-supplier = Supplier
+received-read-customer = Customer
+received-read-payee = Money goes to
+received-read-representative = Tax representative
+received-read-place = Delivered to
+received-read-company-id = Company ID (IČO)
+received-read-vat-id = VAT ID (IČ DPH)
+received-read-tax-id = Tax ID (DIČ)
+received-read-address-id = Electronic address
+received-read-issued = Issued on
+received-read-due = Due date
+received-read-tax-date = Tax point date
+received-read-delivered = Delivered on
+received-read-period = Billing period
+received-read-until = until { $to }
+received-read-from-to = { $from } to { $to }
+received-read-prior = Original invoice
+received-read-buyer-reference = Our reference
+received-read-order = Order
+received-read-sales-order = Supplier’s order number
+received-read-contract = Contract
+received-read-delivery-note = Delivery note
+received-read-receipt = Goods receipt
+received-read-project = Project
+received-read-cost = Our cost centre
+received-read-document = Attached document
+received-read-item = Item
+received-read-quantity = Quantity
+received-read-price = Unit price
+received-read-per = per { $quantity } { $unit }
+received-read-supplier-code = Supplier’s code
+received-read-our-code = Our code
+received-read-bar-code = Barcode
+received-read-pieces = pcs
+received-read-days = days
+received-read-months = months
+received-read-discount = Discount
+received-read-charge = Charge
+received-read-vat = VAT
+received-read-base = VAT base
+received-read-vat-amount = VAT amount
+received-read-vat-reverse = Reverse charge
+received-read-vat-exempt = Exempt from VAT
+received-read-vat-export = Export outside the EU
+received-read-vat-union = Delivery within the EU
+received-read-vat-outside = Not subject to VAT
+received-read-lines-total = Total of the items
+received-read-discounts = Discounts
+received-read-charges = Charges
+received-read-without-vat = Without VAT
+received-read-with-vat = Including VAT
+received-read-prepaid = Already paid
+received-read-rounding = Rounding
+received-read-payable = To pay
+received-read-payment = Payment
+received-read-way = Way of payment
+received-read-cash = Cash
+received-read-transfer = Bank transfer
+received-read-card = Payment card
+received-read-direct-debit = Direct debit
+received-read-set-off = Set-off between partners
+received-read-way-code = Code { $code }
+received-read-account = Bank account (IBAN)
+received-read-reference = Payment reference
+received-read-bank = Bank code (BIC)
+received-read-holder = Account holder
+received-read-mandate = Direct debit mandate
+received-read-payer = Account to be debited
+received-read-terms = Payment terms
+received-read-notes = Notes
+
+received-import-title = Received invoice
+received-import-back = Back to Received
+received-import-save = Save files
+received-import-invoice = Invoice from the supplier
+received-import-data = Invoice data
+received-import-no-pdf = The digital postman has no PDF of this invoice. The data below come straight from its original.
+received-import-pdf-failed = The PDF could not be opened. The data below come straight from the original invoice.
+received-import-amount = Amount
+received-import-received = Received on
+received-import-approval = Approval
+received-import-into = What will be written into your tables · { $year }
+received-import-help = Check what will be written and choose Write to tables. Until then nothing in your tables changes.
+received-import-write = Write to tables
+received-import-write-again = Nothing was written yet. Read the warning and choose Write to tables again.
+received-import-way = Way of writing
+received-import-not-approved = This invoice is not approved yet. You can write it into your tables anyway.
+received-import-approve-too = { $kind ->
+    [credit] Approve the credit note too
+   *[invoice] Approve the invoice too
+    }
+received-import-approve-verified = { $kind ->
+    [credit] I have verified the new account, approve the credit note too
+   *[invoice] I have verified the new account, approve the invoice too
+    }
+received-import-not-compared = the account has not been compared yet
+received-import-compare-failed = The account could not be compared with earlier invoices from this supplier.
+received-import-writing = { $approves ->
+    [yes] The invoice is still being written into your tables. This will finish even if you leave now. The invoice may stay unapproved, though.
+   *[no] The invoice is still being written into your tables. This will finish even if you leave now.
+    }
+received-import-approving = Saving the approval…
+received-import-unapproved = The invoice is in your tables, but it is not approved yet.
+received-import-new-warning = A new warning came up while it was being written. Look at the invoice and approve it yourself.
+received-import-held-not-compared = The account has not been compared with earlier invoices from this supplier yet. Look at the invoice and approve it yourself.
+received-import-confirm-rejected = Write a rejected invoice into your tables?
+received-import-confirm-rejected-help = A rejection is recorded for this invoice. Write it only if you want to have it in your tables anyway.
+received-import-written = The invoice is written into your tables · { $year }
+received-import-created = Created: { $count }
+received-import-updated = Changed: { $count }
+received-import-already = This invoice is already in your tables · { $year }
+received-import-next = Next invoice
+received-import-missing = This invoice was not found among the received documents.
+received-import-not-fetched = The digital postman knows about this invoice, but its content could not be fetched yet.
+received-import-unfinished = Receiving this invoice is not finished yet.
+received-import-refused = This invoice did not get into the received invoices, so nothing can be written from it yet.
+received-import-failed-again = It did not work this time either. { $reason }
+received-import-no-year = Choose the year this invoice belongs to.
+received-import-module-off = Connected tables are switched off in { $year }, so the invoice has nowhere to be written.
+received-import-no-connection = It is not set up yet which tables in { $year } the received invoices are written into.
+received-import-not-taken = The setup in { $year } does not cover this document. Type of document: { $kind }.
+received-import-taken = This invoice is already written into the tables of { $year }.
+received-import-other-year = This document belongs to { $year }, so it is opened there. The rest of the program stays in { $selected }.
+received-import-open-setup = Open the setup
+received-import-ask-import = You do not have the right to import received documents. Ask your administrator for it.
+received-import-ask-module = Ask your administrator to switch them on.
+received-import-ask-setup = Ask your administrator to set it up or to give you access.
+received-import-support = Details for support
+received-import-postman = Postman · { $name }
+
+received-source-number = { $kind ->
+    [credit] Credit note number
+   *[invoice] Invoice number
+    }
+received-source-seller = Supplier’s name
+received-source-company-id = Supplier’s company ID (IČO)
+received-source-address = Supplier’s electronic address
+received-source-vat-rate = VAT rate (%)
+received-source-base = Amount without VAT
+received-source-vat = VAT amount
+received-source-item = Item
+received-source-quantity = Quantity
+received-source-unit = Unit
+received-source-amount = Line total without VAT
+received-source-original = Original invoice
+received-source-original-date = Original invoice issued on

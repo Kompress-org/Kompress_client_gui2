@@ -259,19 +259,41 @@ pub async fn einvoicing_receive(
         .into_inner())
 }
 
-#[tauri::command]
-pub async fn einvoicing_list_received(
-    state: State<'_, AppState>,
+/// The filter of the received list and the page of it to read.
+#[derive(serde::Deserialize)]
+pub struct ReceivedQuery {
     profile_name: String,
     channel: String,
     before_id: String,
+    text: String,
+    received_from: String,
+    received_to: String,
+    view: i32,
+    review: Option<api::ReviewScope>,
+}
+
+impl ReceivedQuery {
+    fn proto(self) -> Result<api::ListReceivedDocumentsRequest, String> {
+        Ok(api::ListReceivedDocumentsRequest {
+            profile_name: self.profile_name,
+            channel: self.channel,
+            page_size: 0,
+            before_id: if self.before_id == "0" { 0 } else { positive_id(&self.before_id)? },
+            text: self.text,
+            received_from: self.received_from,
+            received_to: self.received_to,
+            view: api::InboxView::try_from(self.view).map_err(command_error)?.into(),
+            review: self.review,
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_received(
+    state: State<'_, AppState>,
+    query: ReceivedQuery,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::ListReceivedDocumentsRequest {
-        profile_name,
-        channel,
-        page_size: 0,
-        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
-    };
+    let payload = query.proto()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -300,7 +322,6 @@ pub enum OriginalFile {
     Inbox,
     Delivery,
     Evidence,
-    Envelope,
 }
 
 #[tauri::command]
@@ -312,15 +333,12 @@ pub async fn einvoicing_get_received(
     let id = positive_id(&target.id)?;
     let (mut service, token) = service(&state)?;
     match source {
-        OriginalFile::Inbox | OriginalFile::Evidence | OriginalFile::Envelope => {
+        OriginalFile::Inbox | OriginalFile::Evidence => {
             let input = api::GetReceivedDocumentRequest {
                 profile_name: target.profile_name, channel: target.channel, id,
             };
             let request = kompress_app::transport::authenticated_request(token.as_deref(), input)
                 .map_err(command_error)?;
-            if matches!(source, OriginalFile::Envelope) {
-                return Ok(service.get_received_envelope(request).await.map_err(command_error)?.into_inner().xml);
-            }
             let document = service.get_received_document(request).await.map_err(command_error)?.into_inner();
             Ok(if matches!(source, OriginalFile::Evidence) { document.evidence_json } else { document.xml })
         }
@@ -383,6 +401,21 @@ mod tests {
         }).unwrap();
         assert_eq!(document["id"], i64::MAX.to_string());
         assert_eq!(document["record_id"], (i64::MAX - 1).to_string());
+    }
+
+    #[test]
+    fn received_query_keeps_the_filter_and_refuses_an_unknown_view() {
+        let query = |view: i32, before_id: &str| serde_json::from_value::<ReceivedQuery>(serde_json::json!({
+            "profile_name": "global", "channel": "", "before_id": before_id, "text": "zeleziarne",
+            "received_from": "2026-12-01", "received_to": "", "view": view,
+            "review": { "profile": "rok_2026", "connections": ["Nákup", "Dobropisy"] },
+        })).unwrap().proto();
+        let request = query(1, &i64::MAX.to_string()).unwrap();
+        assert_eq!(request.view(), api::InboxView::ToImport);
+        assert_eq!((request.before_id, request.text.as_str(), request.received_from.as_str()), (i64::MAX, "zeleziarne", "2026-12-01"));
+        assert_eq!(request.review.unwrap().connections, ["Nákup", "Dobropisy"]);
+        assert_eq!(query(0, "0").unwrap().before_id, 0);
+        assert!(query(99, "0").is_err() && query(0, "-1").is_err());
     }
 
     #[test]

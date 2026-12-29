@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { approvalLabels, ProviderApproval, ProviderEnvironment, type PostmanProblem } from "../postman/model";
-import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
+import { ReceivedKind, type ReceivedDocument } from "../api";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 
 export const Status = { Received: 1, InProcess: 2, Disputed: 3, Conditional: 4, Rejected: 5, Accepted: 6, Paid: 7 } as const;
 export type Status = typeof Status[keyof typeof Status];
@@ -38,12 +39,11 @@ export type Answers = {
   problem: PostmanProblem | null;
 };
 
-export const actions: Record<Status, string> = {
-  [Status.Received]: "postman-answer-received", [Status.InProcess]: "postman-answer-process", [Status.Disputed]: "postman-dispute",
-  [Status.Conditional]: "postman-answer-conditional", [Status.Rejected]: "postman-reject",
-  [Status.Accepted]: "postman-accept", [Status.Paid]: "postman-answer-paid",
+const statuses: Record<Status, string> = {
+  [Status.Received]: "postman-answer-received", [Status.InProcess]: "postman-answer-process", [Status.Disputed]: "postman-answer-disputed",
+  [Status.Conditional]: "postman-answer-conditional", [Status.Rejected]: "postman-answer-rejected",
+  [Status.Accepted]: "postman-answer-accepted", [Status.Paid]: "postman-answer-paid",
 };
-const statuses = { ...actions, [Status.Disputed]: "postman-answer-disputed", [Status.Rejected]: "postman-answer-rejected", [Status.Accepted]: "postman-answer-accepted" };
 export function answerText(answer: Answer) {
   return tr(answer.reason_code === Reason.PartialPayment ? "postman-answer-partial" : statuses[answer.status]);
 }
@@ -79,7 +79,7 @@ export const results: Record<Delivery, string> = {
 export function resultText(entry: Entry, environment: ProviderEnvironment) {
   return [
     environment === ProviderEnvironment.Sandbox && entry.delivery !== Delivery.Sandbox && tr("postman-test-only"),
-    tr(results[entry.delivery]), waitText(entry),
+    tr(isKeptHere(entry) ? "answer-kept-here" : results[entry.delivery]), waitText(entry),
   ].filter(Boolean).join(" · ");
 }
 
@@ -91,6 +91,11 @@ function waitText(entry: Entry) {
   return tr("postman-answer-wait", { date: formatLocalDateTime(until, "minute") });
 }
 
+/** The supplier has it or will get it. */
+export function wentOut({ delivery }: Entry) {
+  return delivery === Delivery.Sent || delivery === Delivery.Queued || delivery === Delivery.Sandbox;
+}
+
 /** The answer a person can close by hand: an uncertain one, or else the newest still waiting at iPoštár. */
 export function openEntry(view: Answers) {
   if (!view.can_resolve) return undefined;
@@ -98,10 +103,29 @@ export function openEntry(view: Answers) {
   return newest.find(entry => entry.delivery === Delivery.Unknown) ?? newest.find(entry => entry.delivery === Delivery.Queued);
 }
 
+/** iPoštár does not have the document any more, or the key may not see it. A decision is kept only with us then. */
+export const isGone = (view: Answers) => view.state === View.NotFound && view.can_decide;
+/** Such a decision stands in the history, although it is no message to the supplier. */
+export const isKeptHere = (entry: Entry) => entry.delivery === Delivery.NotFound && !!entry.saved_decision;
+/** A decision made at iPoštár that ours outweighs. It is no message that failed. */
+export const isPostmanDecision = (entry: Entry) => entry.from_postman && entry.delivery === Delivery.NotSent && !!entry.saved_decision;
+export const isMessage = (entry: Entry) => !isKeptHere(entry) && !isPostmanDecision(entry);
+/**
+ * Only we know the decision of this entry. At an account without approvals its message can go out all the same. The server gives such a
+ * decision the time of the entry, one saved at iPoštár has the time iPoštár told.
+ */
+export const isDecidedHere = (entry: Entry) => isKeptHere(entry) || !entry.from_postman && entry.saved_decision?.decided_at === entry.created_at;
+
+export function decisionText(approval: ProviderApproval, here: boolean) {
+  if (here && approval === ProviderApproval.Approved) return tr("answer-approved-here");
+  if (here && approval === ProviderApproval.Rejected) return tr("answer-rejected-here");
+  return tr(approvalLabels[approval]);
+}
+
 /** The postman could not be asked first, so nothing the person confirmed was sent or saved. */
 export function stoppedBefore(view: Answers) {
   return view.state === View.Offline || view.state === View.Forbidden || view.state === View.Incomplete
-    || view.state === View.Unauthorized || view.state === View.NotFound || view.state === View.RateLimited;
+    || view.state === View.Unauthorized || view.state === View.NotFound && !isGone(view) || view.state === View.RateLimited;
 }
 
 export function matchesDecision(approval: ProviderApproval, status: Status) {
@@ -120,43 +144,42 @@ export function summaryText(summary: AnswerSummary, approval: ProviderApproval) 
     parts.push(resultText(entry, summary.environment));
   }
   if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push(tr("postman-test-only"));
-  if (summary.answer_by && entry?.delivery !== Delivery.Queued && entry?.delivery !== Delivery.Unknown) {
-    parts.push(tr("postman-answer-by", { date: formatTemporal(summary.answer_by) }));
-  }
   return parts.join(" · ");
 }
 
-export function choices(allowed: Status[], canDecide = false) {
-  const main: Status[] = [Status.Accepted, Status.Disputed, Status.Rejected];
-  if (allowed.length === 1 && allowed[0] === Status.Paid) main.push(Status.Paid);
-  return {
-    main: main.filter(status => allowed.includes(status) || (canDecide && (status === Status.Accepted || status === Status.Rejected))),
-    more: allowed.filter(status => !main.includes(status)),
-  };
+/** What a rejection is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
+export const DoubtfulIban = "iban";
+export type Subject = Exclude<Reason, typeof Reason.NoIssue | typeof Reason.PartialPayment | typeof Reason.FinanceTerms> | typeof DoubtfulIban;
+/** The reasons iPoštár's own page offers. Any other one can still come from an older answer. */
+export const subjects: Subject[] = [
+  Reason.Reference, Reason.Price, Reason.Quantity, Reason.Items, Reason.Delivery, Reason.Quality, Reason.PaymentTerms,
+  Reason.LegalInformation, Reason.UnknownRecipient, Reason.UnrecognizedTransaction, DoubtfulIban, Reason.Other,
+];
+export const subjectText = (subject: Subject) => tr(subject === DoubtfulIban ? "answer-reason-iban" : reasons[subject]);
+export const codeOf = (subject: Subject) => subject === DoubtfulIban ? Reason.Other : subject;
+
+/** What a rejection asks the supplier for. iPoštár takes no code for it, so it is the last sentence of the message. */
+export function requestText(kind: ReceivedKind, subject: Subject | null) {
+  // Nobody issues a credit note for a credit note.
+  if (kind === ReceivedKind.CreditNote) return tr("answer-wanted-document");
+  // Whoever did not buy anything does not want a corrected invoice.
+  return tr(subject === Reason.UnknownRecipient || subject === Reason.UnrecognizedTransaction ? "answer-wanted-credit" : "answer-wanted-corrected");
 }
 
-export function needsReason(status: Status) {
-  return status === Status.Disputed || status === Status.Rejected || status === Status.Conditional;
-}
-export function ready(answer: Answer) {
-  if (answer.reason_code === Reason.PartialPayment) return answer.status === Status.Paid && !!answer.reason.trim();
-  return !needsReason(answer.status) || answer.reason_code !== null || !!answer.reason.trim();
-}
-
-export function combined(approval: ProviderApproval, status: Status) {
-  return approval !== ProviderApproval.Unspecified && (status === Status.Accepted || status === Status.Rejected);
+/** Several sentences in one piece. */
+export function sentences(...parts: string[]) {
+  return parts.map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
 }
 
 export type Submission = { answer: Answer; notifySupplier: boolean; approvalNote: string };
 
-export function submission(approval: ProviderApproval, status: Status, notify: boolean, note: string,
-  code: Reason | null, text: string): Submission {
-  const decision = combined(approval, status);
-  const notifySupplier = !decision || notify;
-  const privateNote = decision && (!notifySupplier || status === Status.Accepted);
+/** Without a decision to save the message always goes. */
+export function submission(decides: boolean, status: Status, notify: boolean, note: string, code: Reason | null, text: string): Submission {
+  const notifySupplier = !decides || notify;
+  const privateNote = decides && (!notifySupplier || status === Status.Accepted);
   // A note entered before ticking “tell the supplier” is never copied into a rejection message.
   const reason = privateNote ? "" : text.trim();
-  const reason_code = privateNote ? null : code ?? (reason ? Reason.Other : null);
+  const reason_code = privateNote ? null : code;
   return { answer: { status, reason_code, reason }, notifySupplier, approvalNote: privateNote ? note.trim() : "" };
 }
 
@@ -165,3 +188,11 @@ export function rejected(view: Answers) {
     view.history.some(entry => entry.answer.status === Status.Rejected &&
       (entry.delivery === Delivery.Sent || entry.delivery === Delivery.Sandbox || entry.delivery === Delivery.Queued));
 }
+
+/** On a self-billed document we are the supplier. */
+export type Side = "supplier" | "customer";
+export const sideOf = ({ kind }: Pick<ReceivedDocument, "kind">): Side => kind === ReceivedKind.SelfBilling ? "customer" : "supplier";
+/** What a text needs to speak of the document and of the other company. */
+export type Words = { side: Side; kind: "invoice" | "credit" };
+export const wordsOf = (item: Pick<ReceivedDocument, "kind">): Words => ({ side: sideOf(item), kind: item.kind === ReceivedKind.CreditNote ? "credit" : "invoice" });
+export const noteLimit = 300;

@@ -1,152 +1,174 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateError, translateRefusal } from "@/i18n";
-import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
-import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
+import { translate as tr, translateRefusal } from "@/i18n";
+import type { Connection } from "@/modules/connect_tables/api";
+import { useReviewSetup, useReviewStates } from "@/modules/connect_tables/review/useSourceReviews";
+import { todayDateString } from "@/records/lib/behaviour";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { Button } from "@/shared/ui/button";
-import { useWorkspace } from "@/workspace/store";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Placeholder } from "@/shared/layout/Placeholder";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
-import { onRecordChanges } from "@/records/useRecordSync";
-import { ChannelPicker, PostmanName, type HistoryFilter } from "./ChannelPicker";
-import type { PostmanProblem } from "./postman/model";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { cn } from "@/shared/utils/utils";
+import { useWorkspace } from "@/workspace/store";
+import { PostmanName, type HistoryFilter } from "./ChannelPicker";
+import { ProviderEnvironment } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
 import { currentChannel } from "./postman/setup";
-import { einvoicingApi, type Channel, type ReceivedDocument } from "./api";
+import { einvoicingApi, InboxView, type Channel, type ReceivedDocument, type ReviewScope } from "./api";
+import { BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
+import { FilterBar } from "./received/FilterBar";
+import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
 import { ReceivedLine } from "./received/ReceivedLine";
+import { rowKey, takenOf } from "./received/state";
+import { useReceivedList } from "./received/useReceivedList";
 
-export function ReceivedInbox({ profile, active, channels, filter, onFilter, openPostman }: HistoryFilter & {
-  profile: string; active: boolean; channels: Channel[]; openPostman: () => void;
+const views = [
+  { view: InboxView.ToImport, label: "received-view-import", empty: "received-empty-import" },
+  { view: InboxView.ToApprove, label: "received-view-approve", empty: "received-empty-approve" },
+  { view: InboxView.Rejected, label: "received-view-rejected", empty: "received-empty-rejected" },
+  { view: InboxView.Problem, label: "received-view-problem", empty: "received-empty-problem" },
+  { view: InboxView.All, label: "received-view-all", empty: "einvoicing-no-received" },
+];
+const columns = ["received-column-supplier", "received-column-dates", "received-column-amount", "received-column-state"];
+
+/** What was read about the rows last stays until the newer states are here, so that a refresh does not take them away. */
+function useRowReviews(connections: Connection[], ids: string[]) {
+  const read = useReviewStates(connections, ids);
+  const last = useRef({ read, ids: new Set<string>() });
+  if (read.length && last.current.read !== read) last.current = { read, ids: new Set(ids) };
+  const reviews = connections.flatMap(({ profile, name }) =>
+    last.current.read.find(({ connection }) => connection.profile === profile && connection.name === name) ?? []);
+  return { reviews, isUnread: (id: string) => reviews.length < connections.length || connections.length > 0 && !last.current.ids.has(id) };
+}
+
+export function ReceivedInbox({ scope, profile, active, channels, filter: channel, onFilter, openPostman }: HistoryFilter & {
+  scope: string; profile: string; active: boolean; channels: Channel[]; openPostman: () => void;
 }) {
+  useState(() => openInbox(scope, profile));
   const current = currentChannel(channels);
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
+  const today = todayDateString(useAuth(state => state.timezone));
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
-  const [entries, setEntries] = useState<ReceivedDocument[]>([]);
+  const { filter, view: chosenView } = useInbox();
+
+  const setup = useReviewSetup(profile, "received_invoices", read);
+  const { connections } = setup;
+  const review = useMemo<ReviewScope | null>(() => connections.length
+    ? { profile: connections[0].profile, connections: connections.map(({ name }) => name) } : null, [connections]);
+  const list = useReceivedList({ profile, read, channel, current, review, pending: setup.pending });
+  const { entries, counts, problem, reload } = list;
+  useEffect(() => useInbox.setState({ channel, review }), [channel, review]);
+
   // Allow can change the links without changing any of the inbox record IDs.
   const recordDataRevision = useWorkspace(state => state.recordDataRevision);
   const reviewIds = useMemo(() => active && read ? entries.flatMap(item => item.record_id ?? []) : [],
     [active, read, entries, recordDataRevision]);
-  const reviews = useSourceReviews(profile, "received_invoices", reviewIds);
-  const [older, setOlder] = useState("0");
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [problem, setProblem] = useState<PostmanProblem | null>(null);
+  const { reviews, isUnread } = useRowReviews(connections, reviewIds);
+
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const sequence = useRef(0);
-  const receiving = useRef(false);
+  const files = useSaveFiles(profile);
+  const root = useRef<HTMLElement>(null);
+  const viewport = () => root.current?.closest("[data-slot=page-viewport]");
+  const view = chosenView === undefined ? undefined : shownView(chosenView, review);
+  const chosen = entries.filter(item => selected.has(rowKey(item)));
+  const filtered = hasFilter(channel, filter);
+  useEffect(() => setSelected(new Set()), [view, channel, filter]);
 
-  const refresh = useCallback(async (before = "0", fetchNew = false, keepRows = 0) => {
-    const request = ++sequence.current;
-    setBusy(true);
-    if (!keepRows) { setError(""); if (before === "0") setMessage(""); }
-    try {
-      let stopped: PostmanProblem | null = null;
-      if (fetchNew && current) {
-        receiving.current = true;
-        const result = await einvoicingApi.einvoicingReceive(profile, current.name)
-          .finally(() => { receiving.current = false; });
-        if (sequence.current !== request) return;
-        stopped = result.problem;
-        if (!stopped || result.received_count) setMessage(tr("einvoicing-received-count", { count: result.received_count })
-          + (result.has_more && !stopped ? " " + tr("postman-more") : ""));
-        // A problem of one document only is already told by the notice above the list.
-        const failures = stopped && !stopped.kind ? result.failures.slice(1) : result.failures;
-        setError([result.warning_notice && translateError(result.warning_notice), ...failures.map(failure => tr("einvoicing-receive-failed", {
-          id: failure.provider_document_id, error: translateError(failure.error),
-        }))].filter(Boolean).join("\n"));
-      }
-      const rows: ReceivedDocument[] = [];
-      let cursor = before;
-      do {
-        const page = await einvoicingApi.einvoicingReceived(profile, filter, cursor);
-        if (sequence.current !== request) return;
-        if (cursor === "0") setProblem(page.problem ?? stopped);
-        rows.push(...page.documents);
-        cursor = page.next_before_id;
-      } while (cursor !== "0" && rows.length < keepRows);
-      setEntries(current => before === "0" ? rows : [...current, ...rows]);
-      setOlder(cursor);
-    } catch (cause) {
-      if (sequence.current === request) setError(previous => [previous, translateRefusal(cause)].filter(Boolean).join("\n"));
-    } finally { if (sequence.current === request) setBusy(false); }
-  }, [profile, current, filter]);
-  useEffect(() => {
-    setEntries([]);
-    setOlder("0");
-    setProblem(null);
-    if (read) void refresh();
-    return () => { sequence.current++; };
-  }, [refresh, read]);
-  // Invoices, and what the postman says about them, also arrive by themselves. Refresh reloads the list on its own.
-  useEffect(() => {
-    if (!read) return;
-    return onRecordChanges((_activeProfile, rows) => {
-      if (!receiving.current && (!rows || rows.has("e_inbox") || rows.has("received_invoices"))) void refresh("0", false, Math.max(entries.length, 1));
-      return false;
-    });
-  }, [read, refresh, entries.length]);
+  // The rows get their final height only with what the connections know about them.
+  const settled = reviewIds.every(id => !isUnread(id));
+  useLayoutEffect(() => {
+    const { place } = useInbox.getState();
+    if (!list.loaded || !active || !place) return;
+    viewport()?.scrollTo({ top: place.top });
+    if (settled) useInbox.setState({ place: undefined });
+  }, [list.loaded, active, settled]);
 
-  async function importAgain({ id, channel }: ReceivedDocument) {
-    const request = ++sequence.current;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const updated = await einvoicingApi.importAgain({ profile_name: profile, channel, id });
-      if (sequence.current !== request) return;
-      // A successful retry can change the warnings on earlier pages too.
-      if (updated.record_id) await refresh("0", false, entries.length);
-      else setEntries(rows => rows.map(row => row.id === id ? updated : row));
-    } catch (cause) {
-      if (sequence.current === request) setError(translateRefusal(cause));
-    } finally { if (sequence.current === request) setBusy(false); }
+  function leave(route: string) {
+    useInbox.setState({ place: { rows: entries.length, top: viewport()?.scrollTop ?? 0 } });
+    navigate(route);
   }
-
-  function openRecord(id: string) {
-    if (useWorkspace.getState().openExactRecord(profile, "received_invoices", id)) navigate("/record?view=form");
-    else setError(tr("msg-cannot-open-the-selected-record"));
+  async function importAgain({ channel, id }: ReceivedDocument) {
+    setBusy(true);
+    list.setError("");
+    try {
+      list.update(await einvoicingApi.importAgain({ profile_name: profile, channel, id }));
+      // A successful retry can change the warnings on other rows too.
+      await reload();
+    } catch (cause) { list.setError(translateRefusal(cause)); }
+    finally { setBusy(false); }
+  }
+  async function saveSelected() {
+    const results = await files.save(chosen);
+    // What could not be saved stays selected for another try.
+    if (results) setSelected(new Set(results.filter(({ errors }) => errors.length).map(({ item }) => rowKey(item))));
+  }
+  function clearFilter() {
+    onFilter("");
+    useInbox.setState({ filter: emptyFilter });
   }
 
   if (!read) return <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>;
-  return <section className="grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-center gap-2">
-      <h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
-      {current && <PostmanName name={current.name} channel={current} />}
-      <ChannelPicker channels={channels} filter={filter} onFilter={onFilter} disabled={busy} />
-      <RefreshButton className="ml-auto" loading={busy} onRefresh={() => refresh("0", canImport)} />
-    </div>
-    {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman} />}
-    {message && <FeedbackAlert tone="success">{message}</FeedbackAlert>}
-    {error && <ErrorAlert>{error}</ErrorAlert>}
-    {busy && <LoadingStatus className={entries.length ? "sr-only" : undefined} label={tr("common-loading")} />}
-    {!error && !problem && !busy && entries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
-    {entries.length > 0 && <div className="@container min-w-0 rounded-lg border">
-      <div className="grid min-w-0 grid-cols-2 gap-x-3 divide-y px-3 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_fit-content(13rem)_max-content_minmax(0,1.25fr)_minmax(8.5rem,1.65fr)_auto_auto]">
-        {entries.map(item => {
-          const channel = channels.find(entry => entry.name === item.channel);
-          const source = item.record_id;
-          const again = canImport && !source && <Button size="sm" disabled={busy} onClick={() => importAgain(item)}>
-            {tr(item.not_fetched ? "postman-fetch-again" : item.settled ? "inbox-import-again" : "postman-finish")}
-          </Button>;
-          return <ReceivedLine key={JSON.stringify([profile, item.channel, item.id])} profile={profile} item={item} channel={channel}
-            review={source && reviews.some(({ states }) => states.has(source)) &&
-              <ReviewButtons reviews={reviews} source={source} onOpen={navigate} />}
-            retry={item.not_fetched && again} mayAnswer={canImport} update={view => setEntries(rows => rows.map(row =>
-              row.id === item.id && row.channel === item.channel ? { ...row, answer_summary: view.summary } : row))}>
-            {!item.not_fetched && again}
-            {source && <Button variant="link" size="sm" onClick={() => openRecord(source)}>
-              {tr("gui-open-record")} #{source}
-            </Button>}
-          </ReceivedLine>;
-        })}
-      </div>
-    </div>}
-    {older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy}
-      onClick={() => refresh(older)}>{tr("gui-load-more")}</Button>}
+  const working = busy || files.saving;
+  const allSelected = chosen.length === entries.length;
+  const total = view === undefined ? undefined : viewCount(view, counts);
+  return <section ref={root} aria-label={tr("einvoicing-received")} className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere]">
+    {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
+    <FilterBar channels={channels} filter={channel} onFilter={onFilter}>
+      <RefreshButton loading={list.receiving} onRefresh={() => list.refresh(canImport)} />
+    </FilterBar>
+    {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman}>{tr("received-only-new-missing")}</ProblemNotice>}
+    {list.message && <FeedbackAlert tone="success">{list.message}</FeedbackAlert>}
+    {[list.listError, list.error, files.error].filter(Boolean).map((error, index) => <ErrorAlert key={index}>{error}</ErrorAlert>)}
+    {files.saving && <LoadingStatus label={files.progress} />}
+    {files.saved && <SavingResult {...files.saved} dismiss={files.dismiss} />}
+    {view === undefined ? !list.listError && <LoadingStatus label={tr("common-loading")} />
+      : <Tabs value={String(view)} onValueChange={value => useInbox.setState({ view: Number(value) as InboxView })} className="min-w-0 gap-3">
+        <TabsList aria-label={tr("received-views")} className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
+          {views.filter(item => item.view !== InboxView.ToImport || review).map(item => <TabsTrigger key={item.view} value={String(item.view)} className="h-auto min-h-7">
+            {tr(item.label)}<span className="text-xs tabular-nums">{viewCount(item.view, counts)}</span>
+          </TabsTrigger>)}
+        </TabsList>
+        <TabsContent value={String(view)} aria-busy={list.reading} className={cn("grid min-w-0 grid-cols-1 gap-3", list.outdated && "opacity-60")}>
+          {entries.length === 0 ? <Placeholder bordered>
+            {list.outdated ? <LoadingStatus label={tr("common-loading")} /> : <div className="grid justify-items-start gap-3">
+              <p>{tr(filtered ? "received-empty-match" : views.find(item => item.view === view)!.empty)}</p>
+              {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
+            </div>}
+          </Placeholder> : <div className="@container min-w-0 rounded-lg border">
+            <ul className="grid min-w-0 grid-cols-1 divide-y @4xl:grid-cols-[auto_minmax(0,1fr)_max-content_max-content_fit-content(13.5rem)_max-content]">
+              <li className="col-span-full grid min-h-12 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-t-lg bg-muted px-3 py-2 @4xl:grid-cols-subgrid">
+                <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
+                  onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
+                {chosen.length > 0 ? <div className="@4xl:col-start-2 @4xl:col-end-[-1]">
+                  <BulkBar count={chosen.length} busy={working} clear={() => setSelected(new Set())} save={() => void saveSelected()} />
+                </div> : <>
+                  <span aria-hidden className="text-muted-foreground @4xl:hidden">{tr("received-select-all")}</span>
+                  {columns.map((column, index) => <span key={column} className={cn("hidden font-medium @4xl:block", index === 2 && "text-right", index === 3 && "pl-3")}>{tr(column)}</span>)}
+                </>}
+              </li>
+              {entries.map(item => {
+                const key = rowKey(item);
+                const source = item.record_id;
+                return <ReceivedLine key={key} profile={profile} item={item} taken={takenOf(item, reviews)}
+                  reviewing={!!source && isUnread(source)} view={view} today={today} selected={selected.has(key)} mayImport={canImport} busy={working}
+                  select={value => setSelected(previous => { const next = new Set(previous); if (value) next.add(key); else next.delete(key); return next; })}
+                  actions={{ open: leave, importAgain: () => importAgain(item) }} />;
+              })}
+            </ul>
+          </div>}
+          {entries.length > 0 && <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+            {total !== undefined && <span className="tabular-nums">{tr("received-shown", { shown: entries.length, total: Math.max(total, entries.length) })}</span>}
+            {list.older !== "0" && <Button size="sm" variant="outline" disabled={list.reading} onClick={list.more}>{tr("gui-load-more")}</Button>}
+          </div>}
+        </TabsContent>
+      </Tabs>}
   </section>;
 }

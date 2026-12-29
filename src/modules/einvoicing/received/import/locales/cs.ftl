@@ -1,0 +1,155 @@
+received-read-broken = Originál této faktury nelze přečíst. Je poškozený nebo to není elektronická faktura.
+received-read-invoice = Faktura
+received-read-credit-note = Dobropis
+received-read-self-billing = Faktura vystavená odběratelem
+received-read-self-credit = Dobropis vystavený odběratelem
+received-read-self-debit = Vrubopis vystavený odběratelem
+received-read-debit-note = Vrubopis
+received-read-corrected = Opravná faktura
+received-read-prepayment = Faktura k záloze
+received-read-supplier = Dodavatel
+received-read-customer = Odběratel
+received-read-payee = Příjemce platby
+received-read-representative = Daňový zástupce
+received-read-place = Místo dodání
+received-read-company-id = IČO
+received-read-vat-id = DIČ pro DPH
+received-read-tax-id = DIČ
+received-read-address-id = Elektronická adresa
+received-read-issued = Datum vystavení
+received-read-due = Datum splatnosti
+received-read-tax-date = Datum uskutečnění zdanitelného plnění
+received-read-delivered = Datum dodání
+received-read-period = Fakturované období
+received-read-until = do { $to }
+received-read-from-to = { $from } až { $to }
+received-read-prior = Původní faktura
+received-read-buyer-reference = Naše značka
+received-read-order = Objednávka
+received-read-sales-order = Číslo zakázky dodavatele
+received-read-contract = Smlouva
+received-read-delivery-note = Dodací list
+received-read-receipt = Příjemka
+received-read-project = Projekt
+received-read-cost = Naše středisko
+received-read-document = Přiložený dokument
+received-read-item = Položka
+received-read-quantity = Množství
+received-read-price = Jednotková cena
+received-read-per = za { $quantity } { $unit }
+received-read-supplier-code = Kód dodavatele
+received-read-our-code = Náš kód
+received-read-bar-code = Čárový kód
+received-read-pieces = ks
+received-read-days = dny
+received-read-months = měsíce
+received-read-discount = Sleva
+received-read-charge = Příplatek
+received-read-vat = DPH
+received-read-base = Základ daně
+received-read-vat-amount = Částka DPH
+received-read-vat-reverse = Přenesení daňové povinnosti
+received-read-vat-exempt = Osvobozeno od DPH
+received-read-vat-export = Vývoz mimo EU
+received-read-vat-union = Dodání v rámci EU
+received-read-vat-outside = Není předmětem DPH
+received-read-lines-total = Celkem za položky
+received-read-discounts = Slevy
+received-read-charges = Příplatky
+received-read-without-vat = Bez DPH
+received-read-with-vat = Včetně DPH
+received-read-prepaid = Uhrazeno předem
+received-read-rounding = Zaokrouhlení
+received-read-payable = K úhradě
+received-read-payment = Úhrada
+received-read-way = Způsob úhrady
+received-read-cash = Hotovost
+received-read-transfer = Převod na účet
+received-read-card = Platební karta
+received-read-direct-debit = Inkaso
+received-read-set-off = Vzájemný zápočet
+received-read-way-code = Kód { $code }
+received-read-account = Účet (IBAN)
+received-read-reference = Symbol nebo označení platby
+received-read-bank = Kód banky (BIC)
+received-read-holder = Majitel účtu
+received-read-mandate = Mandát k inkasu
+received-read-payer = Účet, ze kterého se platí
+received-read-terms = Platební podmínky
+received-read-notes = Poznámky
+
+received-import-title = Přijatá faktura
+received-import-back = Zpět na přijaté
+received-import-save = Uložit soubory
+received-import-invoice = Faktura od dodavatele
+received-import-data = Údaje z faktury
+received-import-no-pdf = Digitální pošťák nemá PDF této faktury. Údaje níže jsou přímo z jejího originálu.
+received-import-pdf-failed = PDF se nepodařilo otevřít. Údaje níže jsou přímo z originálu faktury.
+received-import-amount = Částka
+received-import-received = Datum přijetí
+received-import-approval = Schválení
+received-import-into = Co se zapíše do vašich tabulek · { $year }
+received-import-help = Zkontrolujte, co se zapíše, a zvolte Zapsat do tabulek. Do té doby se ve vašich tabulkách nic nezmění.
+received-import-write = Zapsat do tabulek
+received-import-write-again = Zatím se nic nezapsalo. Přečtěte si upozornění a znovu zvolte Zapsat do tabulek.
+received-import-way = Způsob zápisu
+received-import-not-approved = Tato faktura ještě není schválená. Do tabulek ji můžete zapsat i tak.
+received-import-approve-too = { $kind ->
+    [credit] Zároveň schválit dobropis
+   *[invoice] Zároveň schválit fakturu
+    }
+received-import-approve-verified = { $kind ->
+    [credit] Nový účet je ověřený, zároveň schválit dobropis
+   *[invoice] Nový účet je ověřený, zároveň schválit fakturu
+    }
+received-import-not-compared = účet ještě není porovnaný
+received-import-compare-failed = Účet se nepodařilo porovnat s dřívějšími fakturami tohoto dodavatele.
+received-import-writing = { $approves ->
+    [yes] Faktura se ještě zapisuje do vašich tabulek. Zápis se dokončí, i když teď odejdete. Faktura ale může zůstat neschválená.
+   *[no] Faktura se ještě zapisuje do vašich tabulek. Zápis se dokončí, i když teď odejdete.
+    }
+received-import-approving = Ukládá se schválení…
+received-import-unapproved = Faktura je ve vašich tabulkách, ale ještě není schválená.
+received-import-new-warning = Během zápisu přibylo nové upozornění. Podívejte se na fakturu a schvalte ji sami.
+received-import-held-not-compared = Účet ještě není porovnaný s dřívějšími fakturami tohoto dodavatele. Podívejte se na fakturu a schvalte ji sami.
+received-import-confirm-rejected = Zapsat odmítnutou fakturu do vašich tabulek?
+received-import-confirm-rejected-help = U této faktury je zaznamenáno odmítnutí. Zapište ji, jen pokud ji přesto chcete mít ve svých tabulkách.
+received-import-written = Faktura je zapsaná ve vašich tabulkách · { $year }
+received-import-created = Vytvořeno: { $count }
+received-import-updated = Upraveno: { $count }
+received-import-already = Tato faktura už je ve vašich tabulkách · { $year }
+received-import-next = Další faktura
+received-import-missing = Tato faktura se mezi přijatými doklady nenašla.
+received-import-not-fetched = Digitální pošťák o této faktuře ví, ale její obsah se ještě nepodařilo převzít.
+received-import-unfinished = Příjem této faktury ještě není dokončen.
+received-import-refused = Tato faktura se nedostala mezi přijaté faktury, proto z ní zatím nelze nic zapsat.
+received-import-failed-again = Nepodařilo se to ani teď. { $reason }
+received-import-no-year = Vyberte rok, do kterého tato faktura patří.
+received-import-module-off = V roce { $year } jsou vypnuté Propojené tabulky, proto se faktura nemá kam zapsat.
+received-import-no-connection = V roce { $year } ještě není nastaveno, do kterých tabulek se přijaté faktury zapisují.
+received-import-not-taken = Nastavení v roce { $year } se na tento doklad nevztahuje. Druh dokladu: { $kind }.
+received-import-taken = Tato faktura už je zapsaná v tabulkách roku { $year }.
+received-import-other-year = Tento doklad patří do { $year }, proto se otevřel tam. Zbytek programu zůstává v { $selected }.
+received-import-open-setup = Otevřít nastavení
+received-import-ask-import = Nemáte oprávnění importovat přijaté doklady. Požádejte o něj správce.
+received-import-ask-module = Požádejte správce, aby je zapnul.
+received-import-ask-setup = Požádejte správce, aby to nastavil nebo vám dal přístup.
+received-import-support = Údaje pro podporu
+received-import-postman = Pošťák · { $name }
+
+received-source-number = { $kind ->
+    [credit] Číslo dobropisu
+   *[invoice] Číslo faktury
+    }
+received-source-seller = Název dodavatele
+received-source-company-id = IČO dodavatele
+received-source-address = Elektronická adresa dodavatele
+received-source-vat-rate = Sazba DPH (%)
+received-source-base = Základ daně
+received-source-vat = Částka DPH
+received-source-item = Položka
+received-source-quantity = Množství
+received-source-unit = Jednotka
+received-source-amount = Celkem bez DPH
+received-source-original = Původní faktura
+received-source-original-date = Datum vystavení původní faktury

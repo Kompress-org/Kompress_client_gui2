@@ -22,6 +22,7 @@ import { accountEnvironment, currentChannel, invoiceSetup } from "./postman/setu
 import type { HistoryFilter } from "./ChannelPicker";
 import { ToSendTab } from "./ToSendTab";
 import { ReceivedInbox } from "./ReceivedInbox";
+import { keptChannel, showChannel } from "./received/inbox";
 import { DigitalPostmanTab, type PostmanSetup } from "./DigitalPostmanTab";
 import { InvoiceTablesTab } from "./InvoiceTablesTab";
 import { useInvoiceSetup } from "./useInvoiceSetup";
@@ -52,13 +53,25 @@ export async function loadSetup(profile: string, blocked: boolean) {
   return { presets: presets.map(setupPreset), formats, mappings, channels, providers };
 }
 
-export default function EinvoicingPage() {
+/** Who is signed in where, and the shared profile of the invoices. Undefined until the workspace is read. */
+export function useInvoiceScope() {
   const auth = useAuth(); const connection = useConnection();
   const tree = useWorkspaceResource(useWorkspaceSession()?.profileTree);
   const profile = workspaceSharedProfile(tree);
-  if (!tree || !profile) return <LoadingStatus label={tr("common-loading")} />;
+  if (!tree || !profile) return;
   const scope = JSON.stringify([auth.serverId, auth.userId, auth.role, connection.endpoint, currentGeneration(), profile]);
-  return <EinvoicingScope key={scope} scope={scope} profile={profile} enabled={enabledModulesInTree(tree, profile).includes("einvoicing")} />;
+  return { scope, profile, enabled: enabledModulesInTree(tree, profile).includes("einvoicing") };
+}
+
+/** The next opening of the page starts in Received. */
+export function showReceived(scope: string) {
+  lastTab = { scope, tab: Tab.Received };
+}
+
+export default function EinvoicingPage() {
+  const page = useInvoiceScope();
+  if (!page) return <LoadingStatus label={tr("common-loading")} />;
+  return <EinvoicingScope key={page.scope} {...page} />;
 }
 
 type ModuleState = ReturnType<typeof useModuleConfiguration>;
@@ -71,7 +84,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
   useTranslation();
   const modules = useModuleConfiguration(moduleScope(profile));
   const blocked = !invoiceModuleEnabled(enabled, modules);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => keptChannel(scope));
   const [report, setReport] = useState<{ name: string; test: ChannelTest }>();
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof loadSetup>>>();
   const [error, setError] = useState("");
@@ -110,6 +123,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
         },
         showInvoices: name => {
           setFilter(name);
+          showChannel(scope, profile, name);
           setTab(Tab.Received);
         },
         saved: async () => {
@@ -160,7 +174,7 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
         {unlocked && <ToSendTab profile={profile} setup={invoiceSetup(postman.channels)} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
-        {unlocked && <ReceivedInbox profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}
+        {unlocked && <ReceivedInbox scope={scope} profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Postman)}>
         <DigitalPostmanTab {...postman} installation={installation} />

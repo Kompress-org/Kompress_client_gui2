@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui
 export function Advanced({ children }: { children: ReactNode }) {
   return <Collapsible className="min-w-0 border-t pt-2">
     <CollapsibleTrigger asChild>
-      <Button type="button" variant="ghost" size="sm" className="group px-0">
+      <Button type="button" variant="ghost" size="sm" className="group px-0 has-[>svg]:px-0">
         <ChevronRight className="group-data-[state=open]:rotate-90" />{tr("postman-advanced")}
       </Button>
     </CollapsibleTrigger>

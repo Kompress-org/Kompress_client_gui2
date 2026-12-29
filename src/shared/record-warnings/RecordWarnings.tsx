@@ -13,7 +13,7 @@ type SimilarDocument = {
   table_name: string; record_id: string | number; number: string;
   received_at: string | null; total: Money | null;
 };
-const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
+export const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;
 const Severity = { Information: 0, Warning: 1 } as const;
 type ProviderWarning = { severity: typeof Severity[keyof typeof Severity]; code: typeof Code[keyof typeof Code]; message: string; unknown_code: string };
 export type RecordWarning = { kind: { SimilarDocument: SimilarDocument; ProviderWarning?: never; RejectedDocument?: never; UncheckedWarnings?: never }
@@ -52,6 +52,9 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
             {icon}<span className={urgent ? "font-semibold" : undefined}>{tr("postman-message")}</span> · <bdi>{advisory(notice, true)}</bdi>
           </p>;
         }
+        if (!notice.message) return <p key={"notice-" + index} className={className}>
+          {icon}<span className={urgent ? "font-semibold" : undefined}>{advisory(notice)}</span>
+        </p>;
         return <details key={"notice-" + index} open={!compact} className={className}>
           <summary className={urgent ? "cursor-pointer font-semibold" : "cursor-pointer"}>
             {icon}{advisory(notice)}
@@ -62,7 +65,7 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       if (warning.kind?.RejectedDocument || warning.kind?.UncheckedWarnings) {
         return <p key={"advice-" + index} className="rounded border-l-2 border-amber-600 bg-amber-50 px-2 py-1 text-sm font-medium text-amber-900 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-200">
           <TriangleAlert className="mr-1 inline size-4" aria-hidden="true" />{tr(warning.kind.UncheckedWarnings ? "postman-warnings-unchecked"
-            : compact ? "postman-rejected-short" : "postman-rejected-review")}
+            : compact || inline ? "postman-rejected-short" : "postman-rejected-review")}
         </p>;
       }
       const other = warning.kind?.SimilarDocument;
