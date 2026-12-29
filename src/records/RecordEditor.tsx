@@ -82,8 +82,8 @@ import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
-import { recordTabCanClose } from "@/records/lib/recordTabStatus";
+import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
+import { requestCloseRecordTab } from "@/records/panes/closeTab";
 import { useConfirmRecordChanges } from "@/records/components/confirmDatesOutsidePeriod";
 import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
@@ -243,7 +243,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     releaseRecordRow: state.releaseRecordRow,
     openExactRecord: state.openExactRecord,
     openRecordBuffer: state.openRecordBuffer,
-    closeRecordBuffer: state.closeRecordBuffer,
     switchRecordBuffer: state.switchRecordBuffer,
   })));
   const session = useWorkspaceSession();
@@ -3134,12 +3133,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     : positionUnavailable || !form.id);
 
   function closeCurrentTab() {
-    void (async () => {
-      const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
-      if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
-      discardRecordBuffer(current.key);
-      ws.closeRecordBuffer(current.key);
-    })();
+    void requestCloseRecordTab(buffer.key);
   }
 
   const commands = buildRecordCommands({

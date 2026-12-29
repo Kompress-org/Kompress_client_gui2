@@ -6,8 +6,10 @@ import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatus";
+import { requestCloseRecordTab } from "@/records/panes/closeTab";
+import { recordTabLayout, recordTabs } from "@/records/panes/recordTabs";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { RecordPaneButtons, RecordPaneHeader, RecordPanes, useRecordPanes } from "@/records/panes/RecordPanes";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
@@ -41,8 +43,11 @@ type RecordTabEntry =
   | { kind: "kept"; buffer: RecordBuffer; kept: KeptEdits; label: string };
 
 function bufferLabel(buffer: RecordBuffer): string {
-  const id = buffer.gridSelectedId || buffer.id;
-  if (id) return `${buffer.table} · #${id}`;
+  const id = buffer.gridEditId ?? buffer.editingId ?? (buffer.gridSelectedId || buffer.id);
+  if (id) {
+    const editing = buffer.editingId && !buffer.dirty && !buffer.saving ? ` · ${tr("gui-editing")}` : "";
+    return `${buffer.table} · #${id}${editing}`;
+  }
   return `${buffer.table} · ${tr("record-grid-new-row")}`;
 }
 
@@ -59,10 +64,10 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
     recordBuffers: state.recordBuffers,
     activeRecordBufferKey: state.activeRecordBufferKey,
     buffersPending: state.buffersPending > 0,
-    recordTabs: state.recordTabs,
+    recordPlaces: state.recordPlaces,
     recordPanes: state.recordPanes,
     activateRecordBuffer: state.activateRecordBuffer,
-    closeRecordBuffer: state.closeRecordBuffer,
+    releaseUnusedViews: state.releaseUnusedViews,
     openKeptRow: state.openKeptRow,
   })));
   const nav = useNavigate();
@@ -81,8 +86,14 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
   const panes = ws.recordPanes?.keys.every((key) => buffers.some((buffer) => buffer.key === key)) ? ws.recordPanes : null;
   const { setHost, limits, direction } = useRecordPanes(routeActive && !searchOpen && !tabsSheetOpen ? activeKey : undefined, panes?.direction);
+  const layout = recordTabLayout(ws);
+  const unused = layout.unused.join(",");
+  useEffect(() => {
+    if (unused) ws.releaseUnusedViews();
+  }, [unused, ws.releaseUnusedViews]);
+
   // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
-  const tabEntries = ws.recordTabs.flatMap((tab): RecordTabEntry[] => {
+  const tabEntries = recordTabs(ws.recordPlaces, layout.shared).flatMap((tab): RecordTabEntry[] => {
     const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
     if (!buffer) return [];
     if (tab.kind !== "kept") return [{ kind: "buffer", buffer }];
@@ -125,7 +136,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
     const tabBox = (tab.parentElement ?? tab).getBoundingClientRect();
     if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left + 8;
     else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right + 8;
-  }, [routeActive, activeKey, ws.recordTabs.length, limits]);
+  }, [routeActive, activeKey, count, limits]);
 
   useEffect(() => {
     if (routeActive && activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
@@ -149,13 +160,6 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   useEffect(() => {
     if (!routeActive) setTabsSheetOpen(false);
   }, [routeActive]);
-
-  async function closeBuffer(buffer: RecordBuffer) {
-    if (!recordTabCanClose(buffer)) return;
-    if (!await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
-    discardRecordBuffer(buffer.key);
-    ws.closeRecordBuffer(buffer.key);
-  }
 
   if (buffers.length === 0) {
     if (ws.buffersPending && !showEmpty) return <div className="p-4" />;
@@ -236,7 +240,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
                 className="max-md:size-7"
                 disabled={!recordTabCanClose(buffer)}
                 aria-label={tr("record-buffer-close", { record: label })}
-                onClick={() => void closeBuffer(buffer)}
+                onClick={() => void requestCloseRecordTab(buffer.key)}
               >
                 <X className="size-3" />
               </Button>
@@ -357,7 +361,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
                       className="size-11 shrink-0 self-center"
                       disabled={!recordTabCanClose(buffer)}
                       aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
-                      onClick={() => void closeBuffer(buffer)}
+                      onClick={() => void requestCloseRecordTab(buffer.key)}
                     >
                       <X className="size-4" />
                     </Button>

@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { defaultFilter } from "cmdk";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { recordTabLayout } from "@/records/panes/recordTabs";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { moduleNavItems } from "@/app/moduleNav";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
@@ -166,12 +167,9 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     return registerActions(location.pathname !== "/record" || !activeBuffer ? { enter_command_mode: openPalette } : {});
   }, [shortcutDisabled, location.pathname, activeBuffer]);
 
-  const openTabs = useMemo(
-    () => selectedProfile
-      ? ws.recordBuffers.filter((buffer) => buffer.profile === selectedProfile)
-      : [],
-    [ws.recordBuffers, selectedProfile],
-  );
+  const openTabs = selectedProfile
+    ? recordTabLayout(ws).buffers.filter((buffer) => buffer.profile === selectedProfile)
+    : [];
 
   const visibleRecentRecords = useMemo(
     () => recentRecordsForProfile(ws.recentRecords, selectedProfile),
@@ -336,7 +334,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("omnibar-open-tabs")}>
                 {openTabs.map((buffer) => {
                   const idLabel = buffer.id ? `#${buffer.id}` : tr("record-grid-new-row");
-                  const value = `tab ${buffer.table} ${buffer.id ?? ""} ${buffer.label ?? ""} ${buffer.profile}`;
+                  const value = `tab ${buffer.table} ${buffer.id ?? ""} ${buffer.label ?? ""} ${buffer.profile} ${buffer.key}`;
                   return (
                     <CommandItem key={`tab:${buffer.key}`} value={value} onSelect={() => void openBufferTab(buffer.key)}>
                       <Layers />

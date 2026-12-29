@@ -4,6 +4,7 @@ import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/recordBufferUpdate";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
+import { recordTabLayout } from "@/records/panes/recordTabs";
 import {
   protectedRecordBuffers, recordBeside, recordPaneSelection, selectRecordPane, showsRecord, splitRecordSeed,
   type RecordPaneDirection, type RecordPanes, type RecordPaneTarget,
@@ -35,7 +36,7 @@ export type WorkspaceState = {
   lastRecord: ExactRecordTarget | null;
   recentRecords: ExactRecordTarget[];
   recordBuffers: RecordBuffer[];
-  recordTabs: RecordTab[];
+  recordPlaces: RecordTab[];
   recordPanes: RecordPanes | null;
   buffersPending: number;
   activeRecordBufferKey: string;
@@ -63,7 +64,8 @@ export type WorkspaceState = {
   openKeptRow: (key: string, row: RowKey) => void;
   dropKeptRows: () => void;
   updateRecordBuffer: (key: string, update: RecordBufferUpdate) => void;
-  closeRecordBuffer: (key: string) => void;
+  closeRecordTab: (keys: string[]) => void;
+  releaseUnusedViews: () => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
@@ -138,14 +140,14 @@ function adoptSnapshot(state: WorkspaceState, snapshot: BuffersSnapshot, samePro
       : { ...existing, kept: view.kept };
     return patch && buffer.key === settledActiveKey ? { ...buffer, ...patch(buffer, !existing, source) } : buffer;
   });
-  const recordTabs = snapshot.tabs;
-  if (!sameProfile) return { recordBuffers, recordTabs };
+  const recordPlaces = snapshot.tabs;
+  if (!sameProfile) return { recordBuffers, recordPlaces };
   const clicks = pending.flatMap((change) => "focus" in change ? [change.focus] : []);
   const selection = recordPaneSelection(snapshot, state.selectedProfile, clicks);
   const active = recordBuffers.find((buffer) => buffer.key === selection.activeRecordBufferKey);
-  if (!active) return { recordBuffers, recordTabs, ...selection };
+  if (!active) return { recordBuffers, recordPlaces, ...selection };
   persistRecordBufferSelection(active);
-  return { recordBuffers, recordTabs, ...selection, selectedTable: active.table, selectedProfileForTable: active.profile };
+  return { recordBuffers, recordPlaces, ...selection, selectedTable: active.table, selectedProfileForTable: active.profile };
 }
 
 // One change at a time, so each snapshot lands on the state the next change sees.
@@ -265,7 +267,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   lastRecord: wsStoredRecord(),
   recentRecords: wsStoredRecentRecords(),
   recordBuffers: [],
-  recordTabs: [],
+  recordPlaces: [],
   recordPanes: null,
   buffersPending: 0,
   activeRecordBufferKey: "",
@@ -394,8 +396,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const profile = get().selectedProfile;
     const scope = useRecordLayout.getState().tabScope;
     let open: RowKey | null = null;
-    changeBuffers(async () => {
-      const result = await buffersApi.switch(forward, [profile, "global"], scope);
+    changeBuffers(async (source) => {
+      const state = get();
+      const { shared } = recordTabLayout({ ...state, activeRecordBufferKey: source?.key ?? "" });
+      const result = await buffersApi.switch(forward, [profile, "global"], scope, shared);
       open = result.open;
       return result.snapshot;
     }, (buffer) => {
@@ -416,7 +420,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     if (!buffer || !buffer.kept.some((kept) => sameRow(kept.row, row))) return;
     set((state) => ({ recordBuffers: state.recordBuffers.map((candidate) => candidate.key === key
       ? { ...candidate, kept: candidate.kept.filter((kept) => !sameRow(kept.row, row)) } : candidate),
-      recordTabs: state.recordTabs.filter((tab) => tab.kind !== "kept" || String(tab.key) !== key || !sameRow(tab.row, row)) }));
+      recordPlaces: state.recordPlaces.filter((tab) => tab.kind !== "kept" || String(tab.key) !== key || !sameRow(tab.row, row)) }));
     changeBuffers(() => buffersApi.releaseRow(Number(key), row), undefined, { drafts: key });
   },
   forgetShownRow: (key) => {
@@ -426,7 +430,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   dropKeptRows: () => {
     set((state) => ({ recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, kept: [] })),
-      recordTabs: state.recordTabs.filter((tab) => tab.kind === "buffer") }));
+      recordPlaces: state.recordPlaces.filter((tab) => tab.kind === "buffer") }));
     changeBuffers(buffersApi.dropKept, undefined, { drafts: null });
   },
   openKeptRow: (key, row) => {
@@ -439,14 +443,23 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }, { focus: key });
   },
   updateRecordBuffer: (key, update) => set((state) => patchRecordBuffer(state, key, update)),
-  closeRecordBuffer: (key) => {
+  closeRecordTab: (keys) => {
     const profile = get().selectedProfile;
     set({ pendingExactRecord: null });
-    changeBuffers(() => buffersApi.close(Number(key), [profile, "global"]));
+    changeBuffers(() => buffersApi.close(keys.map(Number), [profile, "global"], "tab"));
+  },
+  releaseUnusedViews: () => {
+    changeBuffers(() => {
+      // Re-evaluate after queued navigation or draft changes. A hidden view
+      // may have become the only copy of a saved record in the meantime.
+      const state = get();
+      const { unused } = recordTabLayout(state);
+      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], "unusedView") : null;
+    });
   },
   clearRecordBuffers: () => {
     navigationHistoryStore.getState().reset();
-    set({ recordBuffers: [], recordTabs: [], recordPanes: null, activeRecordBufferKey: "", pendingExactRecord: null,
+    set({ recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", pendingExactRecord: null,
       recordBufferServerId: "", recordBufferUsername: "" });
     resetBuffers();
   },
@@ -457,7 +470,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     resetBuffers();
     navigationHistoryStore.getState().reset();
     workspaceOwner = workspaceOwnerKey(recordBufferServerId, recordBufferUsername);
-    return { recordBuffers: [], recordTabs: [], recordPanes: null, activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
+    return { recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
       profiles: [], tables: [], selectedProfile: wsStored(WS_PROFILE_KEY), selectedTable: wsStored(WS_TABLE_KEY),
       selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY), pendingExactRecord: null,
       lastRecord: wsStoredRecord(), recentRecords: wsStoredRecentRecords() };
