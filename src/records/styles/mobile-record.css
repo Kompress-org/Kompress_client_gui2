@@ -48,20 +48,13 @@
     min-height: 2rem;
   }
 
-  /* Grid view: the cards or the table fill the height between the title line and the
-     command bar, and scroll on their own; the pane scrolls only when accounting tools
-     above them leave the rows too little room. */
-  .record-page .record-grid-pane:has(> .record-grid-view) {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .record-page .record-grid-pane > :not(.record-grid-view) {
-    flex-shrink: 0;
-  }
-
   .record-page .record-grid-pane > .record-grid-view {
+    flex-basis: 0;
     min-height: 16rem;
+  }
+
+  .record-page .record-grid-rows {
+    min-height: 0;
   }
 
   /* The fields take the whole body; the side panel replaces them while it is open,
@@ -131,7 +124,7 @@
   .record-page .record-field-formula,
   .record-field-info-sheet .record-field-tag,
   .record-field-info-sheet .record-field-formula {
-    font-size: 0.75rem;
+    font-size: calc(0.75 * var(--text-base));
   }
 
   /* Info, problem and open-link buttons in a field row, big enough to tap. */
@@ -587,11 +580,6 @@
       font-size: var(--text-sm);
     }
 
-    .record-page .record-field-row[data-active] .record-field-label {
-      align-content: center;
-      padding-top: 0;
-    }
-
     .record-page .record-field-diagnostic {
       grid-column: 2;
     }
@@ -638,5 +626,5 @@
 
 /* The touch date picker's typed date stops short of its calendar button. */
 .record-page .record-field-value [data-slot="date-picker"] > input[data-slot="input"] {
-  padding-right: 3rem;
+  padding-right: calc(12 * var(--spacing));
 }

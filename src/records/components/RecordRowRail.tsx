@@ -185,7 +185,7 @@ export function RecordRowRail({
             {tr("record-rail-empty")}
           </div>
         ) : (
-          <ul className="divide-y">
+          <ul className="record-text divide-y">
             {rows.map((row) => {
               const active = row.id === currentRecordId;
               const dirtyRow = keptIds.has(row.id) || (active && currentDirty);
@@ -201,7 +201,7 @@ export function RecordRowRail({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium">{display}</div>
-                      <div className="font-mono text-[11px] text-muted-foreground tabular-nums">#{row.id}</div>
+                      <div className="font-mono text-[0.6875em] text-muted-foreground tabular-nums [overflow-wrap:anywhere]">#{row.id}</div>
                     </div>
                     {dirtyRow && (
                       <span

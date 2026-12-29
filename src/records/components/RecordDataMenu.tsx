@@ -46,7 +46,7 @@ export function RecordDataMenu({ liveProfile, form, fieldViews, formatter, dataM
       {liveProfile && disconnected && (
         <span role="status" className="text-xs text-warning-text">{tr("data-menu-sync-paused")}</span>
       )}
-      <div className="flex min-w-0 flex-wrap justify-end gap-y-1 overflow-y-auto max-h-[20vh] divide-x" aria-live="polite">
+      <div className="record-text flex min-w-0 flex-wrap justify-end gap-y-1 overflow-y-auto max-h-[20vh] divide-x" aria-live="polite">
         {pins.map((item) => {
           const value = valueOf(item);
           const target = item.field.linkColumn ?? item.field.column;
@@ -101,7 +101,7 @@ function DataMenuPicker({ pins, sources, menu, close }: ReturnType<typeof dataMe
           aria-label={tr("data-menu-search")} placeholder={tr("data-menu-search")} />
         <Button type="button" variant="ghost" size="icon-sm" aria-label={tr("import-progress-done-close")} onClick={close}><X /></Button>
       </div>
-      <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+      <div className="record-text min-h-0 space-y-3 overflow-y-auto overscroll-contain">
         {!groups.length && <p className="p-2 text-sm text-muted-foreground">{tr("msg-no-results")}</p>}
         {groups.map(({ title, fields, pinned }) => (
           <section key={title} aria-label={title}>
