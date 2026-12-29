@@ -40,6 +40,10 @@ checklist-created = Vytvořeno: { $tables }.
 checklist-linked-only = Odpovídající záznamy jsou připojené. Nic nového nebylo třeba vytvořit.
 checklist-created-none = Nic nešlo vytvořit. Důvod je v seznamu.
 checklist-all-lines = Všechny chybějící řádky: { $reason }
+checklist-link-right = { $account ->
+    [admin] K připojení je potřeba právo měnit záznamy. Má ho běžný účet, účet správce ne.
+   *[other] K připojení je potřeba právo měnit záznamy. Požádejte o něj správce.
+    }
 
 checklist-replace = Připojit ho k této faktuře?
 checklist-replace-help = Tento záznam je už připojený k něčemu jinému: { $linked }. Toto propojení by se nahradilo.

@@ -38,6 +38,10 @@ checklist-created = Létrehozva: { $tables }.
 checklist-linked-only = A megfelelő rekordok csatolva vannak. Nem kellett újat létrehozni.
 checklist-created-none = Semmit sem lehetett létrehozni. Az ok a listában olvasható.
 checklist-all-lines = Minden hiányzó sor: { $reason }
+checklist-link-right = { $account ->
+    [admin] A csatoláshoz a rekordok módosításának joga szükséges. A hétköznapi fióknak megvan, a rendszergazdai fióknak nincs.
+   *[other] A csatoláshoz a rekordok módosításának joga szükséges. Kérje a rendszergazdától.
+    }
 
 checklist-replace = Csatolja inkább ehhez a számlához?
 checklist-replace-help = Ez a rekord már máshoz van csatolva: { $linked }. Ez a kapcsolat lecserélődne.

@@ -22,6 +22,10 @@ export const withReasons = (items: Item[], left: Item[]) => items.map(item => it
 /** A later read that tells a reason by itself also tells when it is settled, so nothing old may stand there then. `items` are from that read. */
 export const stillUntold = (left: Item[], items: Item[]) => left.filter(item => !openItems(items).some(other => sameItem(other, item) && other.not_certain));
 
+/** Whether something is open that a table could hold, but the person may change none of these tables. Then the button to link is not there. */
+export const mayLinkNothing = (items: Item[], mayChange: (target: LinkTarget) => boolean) =>
+  openItems(items).some(({ targets }) => targets.length > 0 && !targets.some(mayChange));
+
 const reasonsOf = ({ not_certain }: Item) => not_certain.split("\n").filter(Boolean);
 /**
  * What the program says beside every open item, or beside every open line of goods, is said once above the list. The items keep only the

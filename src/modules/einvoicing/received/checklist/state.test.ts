@@ -6,7 +6,7 @@ import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
 import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, linkDetail, openItems, placeOf, plainCount, sharedReasons, State, stillUntold, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
+const { createdText, differenceText, itemState, itemWords, linkDetail, mayLinkNothing, openItems, placeOf, plainCount, sharedReasons, State, stillUntold, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
@@ -24,6 +24,15 @@ test("a link in any table counts, also one in another year or in a table the per
 test("only what is neither linked nor marked is open", () => {
   const items = [item({ row: "1" }), item({ row: "2", not_certain: "Several cards fit." }), item({ row: "3", not_needed: mark }), item({ row: "4", links: [linkOf("Prijem", "1")] })];
   assert.deepEqual(openItems(items).map(({ row }) => row), ["1", "2"]);
+});
+
+test("whoever may change none of the tables is told why the button to link is missing", () => {
+  const paper = item({ targets: [target("Prijem"), target("Vydaj")] }), bill = item({ kind: 1, targets: [target("Bills")] });
+  const may = (...tables: string[]) => ({ table }: { table: string }) => tables.includes(table);
+  assert.ok(mayLinkNothing([paper], may()) && mayLinkNothing([paper, bill], may("Vydaj")));
+  assert.ok(!mayLinkNothing([paper, bill], may("Vydaj", "Bills")));
+  // Nothing is missing where nothing is open or where no table could hold it.
+  assert.ok(!mayLinkNothing([{ ...paper, links: [linkOf("Prijem", "1")] }, { ...paper, not_needed: mark }, item()], may()));
 });
 
 test("a reason of every open item is said once and the items keep only their own", () => {

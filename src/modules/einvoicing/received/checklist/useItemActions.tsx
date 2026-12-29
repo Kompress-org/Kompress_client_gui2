@@ -17,9 +17,10 @@ import { invoiceRoute, kindLabels } from "../state";
 import { checklistApi } from "./api";
 import type { ItemActions } from "./ItemRow";
 import type { Checklist, Item, Link, LinkTarget } from "./model";
-import { itemWords, placeOf } from "./state";
+import { itemWords, mayLinkNothing, placeOf } from "./state";
 import type { ChecklistOf } from "./useChecklist";
 
+type Right = "canUpdate" | "canInsert";
 const keyOf = ({ kind, row }: Pick<Item, "kind" | "row">) => `${kind}/${row}`;
 
 /** Everything that can be done with one item. Records are only opened, linked or begun here, never edited. */
@@ -27,6 +28,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   const navigate = useNavigate();
   const session = useWorkspaceSession();
   const permissions = useAuth(state => state.permissions);
+  const may = (right: Right) => ({ profile, table }: LinkTarget) => tableCapabilities(permissions, profile, table)[right];
   const guard = useDraftAction([year]);
   const [picking, setPicking] = useState<{ item: Item; target: LinkTarget }>();
   const [problem, setProblem] = useState<{ key: string; text: string }>();
@@ -74,8 +76,9 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
 
   return {
     problemOf: (item: Item) => problem?.key === keyOf(item) ? problem.text : "",
+    linksNothing: (items: Item[]) => mayLinkNothing(items, may("canUpdate")),
     of(checklist: Checklist, item: Item): ItemActions {
-      const allowed = (right: "canUpdate" | "canInsert") => item.targets.filter(({ profile, table }) => tableCapabilities(permissions, profile, table)[right]);
+      const allowed = (right: Right) => item.targets.filter(may(right));
       return {
         open,
         link: { targets: allowed("canUpdate"), choose: target => setPicking({ item, target }) },

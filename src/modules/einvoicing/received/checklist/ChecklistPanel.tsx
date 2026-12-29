@@ -1,3 +1,5 @@
+import { isAdminRole } from "@/auth/authz";
+import { useAuth } from "@/auth/store";
 import { translate as tr, translateSystemMessage } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { ItemRow } from "./ItemRow";
@@ -10,9 +12,12 @@ import { useItemActions } from "./useItemActions";
 export function ChecklistPanel({ list, checklist, year, mayWork }: { list: ChecklistOf; checklist: Checklist; year: string; mayWork: boolean }) {
   const actions = useItemActions(list, year, mayWork);
   const { all, ofLines, items } = sharedReasons(checklist.items);
+  const linksNothing = actions.linksNothing(items);
+  const admin = isAdminRole(useAuth(state => state.role));
   return <>
     <fieldset disabled={list.busy} className="@container min-w-0 rounded-lg border bg-card text-sm text-card-foreground">
-      {all.length + ofLines.length > 0 && <div className="grid gap-1 rounded-t-lg border-b bg-muted px-4 py-2.5 text-xs">
+      {(linksNothing || all.length + ofLines.length > 0) && <div className="grid gap-1 rounded-t-lg border-b bg-muted px-4 py-2.5 text-xs">
+        {linksNothing && <p>{tr("checklist-link-right", { account: admin ? "admin" : "other" })}</p>}
         {all.map(reason => <p key={reason}>{translateSystemMessage(reason)}</p>)}
         {ofLines.map(reason => <p key={reason}>{tr("checklist-all-lines", { reason: translateSystemMessage(reason) })}</p>)}
       </div>}

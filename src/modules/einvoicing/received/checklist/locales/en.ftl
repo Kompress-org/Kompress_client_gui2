@@ -39,6 +39,10 @@ checklist-created = Created: { $tables }.
 checklist-linked-only = The matching records are linked. Nothing new had to be created.
 checklist-created-none = Nothing could be created. The reason stands in the list.
 checklist-all-lines = All missing lines: { $reason }
+checklist-link-right = { $account ->
+    [admin] Linking needs the right to change records. An ordinary account has it, an administrator account does not.
+   *[other] Linking needs the right to change records. Ask your administrator for it.
+    }
 
 checklist-replace = Link it to this invoice instead?
 checklist-replace-help = This record is already linked to something else: { $linked }. That link would be replaced.
