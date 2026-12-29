@@ -6,6 +6,7 @@ import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/record
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
+import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
@@ -62,7 +63,12 @@ export type WorkspaceState = {
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
-export type InitialCarry = { mappings: CarryFields; sources: Record<string, string>; filter: FormFilter | null };
+export type InitialCarry = {
+  mappings: CarryFields; sources: Record<string, string>; filter: FormFilter | null;
+  /** Values another page knows, by column. What the new row can not take stays empty. */
+  known?: Record<string, string>;
+  origin?: RecordOrigin;
+};
 
 /** What an open buffer is asked to show next: a record, or a new entry. */
 export type RecordBufferRequest = { sequence: number }
@@ -71,6 +77,7 @@ export type RecordBufferRequest = { sequence: number }
 export type RecordBuffer = {
   accountingContext?: AccountingRecordContext;
   request?: RecordBufferRequest;
+  origin?: RecordOrigin;
   key: string;
   profile: string;
   table: string;
@@ -268,6 +275,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       ...(newRecord ? {
         ...(created ? { newRecord: true } : {}),
         request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
+        ...(initialCarry?.origin ? { origin: initialCarry.origin } : {}),
       } : {}),
       ...(accountingContext ? { accountingContext } : {}),
     }));

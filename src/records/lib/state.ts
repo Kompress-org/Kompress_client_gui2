@@ -416,6 +416,17 @@ export function applyCarryMappings(state: FormStateShape, mappings: CarryFields,
   }
 }
 
+/** Fills a new entry with what another page knows. A value its column does not take stays out, so the person fills it in. */
+export function applyKnownValues(state: FormStateShape, values: Record<string, string>): void {
+  for (const key of Object.keys(values)) {
+    try {
+      applyCarryMappings(state, { [key]: { rule: "copy", source: key } }, values);
+      const entry = state.valueOverrides?.[key];
+      if (entry?.intent === "manual") state.valueOverrides = { ...state.valueOverrides, [key]: { ...entry, given: true } };
+    } catch { /* The field stays as the new entry had it. */ }
+  }
+}
+
 // ── link hydration — mirrors pending_link_hydrations ──────────────────────
 
 export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydration[] {
