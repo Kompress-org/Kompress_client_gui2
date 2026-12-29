@@ -157,9 +157,11 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const [failed, setFailed] = useState("");
   const Dialog = act && dialogs[act];
 
+  const [nothing, setNothing] = useState(false);
   function say(text: string, about?: string) {
     setSaid(text);
     setSaidAbout(about);
+    setNothing(false);
   }
   function start(work: () => Promise<unknown>, fail: (reason: string) => void) {
     say(""); setProblem(""); setFailed("");
@@ -196,6 +198,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     if (outcome) say(outcomeText(outcome, wordsOf(item)));
   }
 
+    setNothing(!result.created.length && left.length >= open);
   const column = useRef<HTMLDivElement>(null);
   const showOpen = () => column.current?.querySelector("[data-open-item]")?.scrollIntoView({ block: "center", behavior: "smooth" });
 
@@ -212,7 +215,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
         {!year ? <FeedbackAlert descriptionClassName="grid justify-items-start gap-2"><p>{tr("received-page-no-year")}</p><ProfileSelector /></FeedbackAlert>
           : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
-        <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} problem={problem}
+        <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} nothing={nothing} problem={problem}
           acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse, again) : []} again={again} askPostman={askPostman} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
           createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />

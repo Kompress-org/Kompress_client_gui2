@@ -29,12 +29,14 @@ type Props = {
   showOpen: () => void;
   /** What the last click brought, until the next one. */
   said?: string; problem?: string;
+  /** It brought nothing, so it is no success. */
+  nothing?: boolean;
   /** The way on, once it is decided. */
   next?: { label: string; go: () => void };
 };
 
 /** What is left and what the person decides. It stays in sight below a long list. */
-export function DecisionCard({ item, open, total, marked, acts, again, choose, askPostman, createMissing, busy, showOpen, said, problem, next }: Props) {
+export function DecisionCard({ item, open, total, marked, acts, again, choose, askPostman, createMissing, busy, showOpen, said, nothing, problem, next }: Props) {
   const words = wordsOf(item);
   const approved = isApproved(item), rejected = isRejected(item), decided = approved || rejected;
   const decision = item.checklist?.decision;
@@ -55,7 +57,7 @@ export function DecisionCard({ item, open, total, marked, acts, again, choose, a
   return <section aria-label={tr("received-decision")} className={cn("grid min-w-0 gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-card-foreground [overflow-wrap:anywhere] @5xl:sticky @5xl:bottom-0 @5xl:z-10 @5xl:shadow-sm",
     (finished || approved) && "border-success-text", rejected && "border-destructive-text")}>
     <div className="grid gap-3 empty:hidden" aria-live="polite">
-      {said && !decided && <Line icon={<Check aria-hidden className="text-success-text" />}>{said}</Line>}
+      {said && !decided && <Line icon={nothing ? <TriangleAlert aria-hidden className="text-warning-text" /> : <Check aria-hidden className="text-success-text" />}>{said}</Line>}
       {problem && <ErrorAlert>{problem}</ErrorAlert>}
     </div>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">

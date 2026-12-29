@@ -34,6 +34,11 @@ test("a sentence beside an item keeps nobody from creating it, only what the pro
   assert.ok(mayCreateMore([refused, told], [refused]) && mayCreateMore([{ ...refused, kind: 1 }], [refused]));
 });
 
+test("two reasons beside an item stand on two lines", () => {
+  const html = render(item({ not_certain: "New goods are added.\nThe value Karta is missing." }));
+  assert.match(html, /<p class="[^"]*whitespace-pre-line[^"]*">New goods are added\.\nThe value Karta is missing\.<\/p>/);
+});
+
 test("why a table refused a row stays beside it although the next read does not know it", () => {
   const refused = item({ row: "2", not_certain: "The value Karta is missing." }), read = (change = {}) => withReasons([item({ row: "2", ...change })], [refused])[0].not_certain;
   assert.equal(read(), "The value Karta is missing.");
@@ -74,7 +79,7 @@ test("several records of one line say together how much of it there is", () => {
   assert.equal(togetherText(item({ links: two.slice(0, 1) })), "");
   // The program does not know the column, or a difference already says it.
   assert.equal(togetherText(item({ links: [two[0], linkOf("Zakazka", "3")] })), "");
-  assert.equal(togetherText(item({ links: two, quantity: "12", differences: [{ field: 1, on_document: "12", in_tables: "10" }] })), "");
+  assert.equal(togetherText(item({ links: two, quantity: "12", differences: [{ field: 1, on_document: "12", in_tables: "10", amount_on_document: null, amount_in_tables: null }] })), "");
 });
 
 test("the internal number of a row is never the name of a record", () => {
@@ -86,11 +91,14 @@ test("the internal number of a row is never the name of a record", () => {
 
 test("a difference names the one table or all of them, and the document by its kind", () => {
   const linked = item({ links: [linkOf("Prijem", "1", "1")] });
-  const count = { field: 1, on_document: "2.00", in_tables: "1" } as const;
+  const count = { field: 1, on_document: "2.00", in_tables: "1", amount_on_document: null, amount_in_tables: null } as const;
   assert.equal(differenceText(count, linked, 1, "2026"), "invoice 2 pcs, Prijem 1 pcs");
   assert.equal(differenceText(count, linked, 2, "2026"), "credit note 2 pcs, Prijem 1 pcs");
   assert.equal(differenceText(count, item({ links: [linkOf("Prijem", "1"), linkOf("Vydaj", "2")] }), 1, "2026"), "invoice 2 pcs, your tables 1 pcs");
-  assert.equal(differenceText({ field: 3, on_document: "4.60", in_tables: "4.50" }, item({ kind: 2, links: [linkOf("DPH", "1")] }), 1, "2026"), "VAT 4.60 EUR, DPH 4.50 EUR");
+  // An amount always comes with its own currency, also when the record has another one than the document.
+  const sums = (currency: string) => ({ field: 3, on_document: "", in_tables: "", amount_on_document: { amount: "4.60", currency: "EUR" }, amount_in_tables: { amount: "4.50", currency } }) as const;
+  const row = item({ kind: 2, links: [linkOf("DPH", "1")] });
+  assert.deepEqual([differenceText(sums("EUR"), row, 1, "2026"), differenceText(sums("CZK"), row, 1, "2026")], ["VAT 4.60 EUR, DPH 4.50 EUR", "VAT 4.60 EUR, DPH 4.50 CZK"]);
 });
 
 test("each kind of item says what stands on the document", () => {

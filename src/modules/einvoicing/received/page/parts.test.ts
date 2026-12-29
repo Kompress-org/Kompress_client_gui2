@@ -111,6 +111,12 @@ test("a decision says who made it, what changed since and leads on", () => {
   assert.deepEqual(refused.buttons, [tr("received-postman-ask")]);
 });
 
+test("creating that brought nothing does not look like a success", () => {
+  const said = tr("checklist-created-none"), icon = (nothing: boolean) => /<svg[^>]*(text-[a-z]+-text)/.exec(card({}, { open: 2, said, nothing }).html)![1];
+  assert.ok(card({}, { open: 2, said, nothing: true }).html.includes(said));
+  assert.deepEqual([icon(true), icon(false)], ["text-warning-text", "text-success-text"]);
+});
+
 test("a document without items says why and can be brought here again by whoever may", () => {
   const shown = (change: Parameters<typeof receipt>[0], reason = "", mayWork = true, failed = "") => markup(createElement(NotReceived, { item: receipt(change), reason, mayWork, busy: false, failed, again() {} }));
   assert.equal(shown({}), "");

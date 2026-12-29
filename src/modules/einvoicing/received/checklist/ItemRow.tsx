@@ -66,7 +66,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, link, crea
           <TableButton label={tr("checklist-create")} year={year} {...create} />
           {setNeeded && <Button type="button" size="sm" variant="outline" onClick={() => setNeeded(false)}>{tr("checklist-mark-not-needed")}</Button>}
         </div>
-        {item.not_certain && <p className="basis-full text-xs text-muted-foreground">{translateSystemMessage(item.not_certain)}</p>}
+        {item.not_certain && <p className="basis-full text-xs whitespace-pre-line text-muted-foreground">{translateSystemMessage(item.not_certain)}</p>}
       </div>}
       {problem}
     </div>

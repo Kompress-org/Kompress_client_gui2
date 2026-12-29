@@ -31,8 +31,8 @@ export type Field = typeof Field[keyof typeof Field];
 export type Link = { profile: string; table: string; record: string; display: string; quantity: string };
 /** A table with a column that can point to the item. `values` are known for a new record, the link itself is among them. */
 export type LinkTarget = { profile: string; table: string; column: string; values: Record<string, string> };
-/** Compared without the sign, because a credit note turns it round. */
-export type Difference = { field: Field; on_document: string; in_tables: string };
+/** Compared without the sign, because a credit note turns it round. The texts are quantities, any other field has the two amounts. */
+export type Difference = { field: Field; on_document: string; in_tables: string; amount_on_document: Money | null; amount_in_tables: Money | null };
 export type Item = {
   kind: ItemKind;
   /** The row the link columns point to. */

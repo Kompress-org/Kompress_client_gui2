@@ -82,10 +82,10 @@ const differenceTexts: Record<Field, string> = {
   [Field.Quantity]: "checklist-differs", [Field.Amount]: "checklist-differs", [Field.Vat]: "checklist-differs-vat",
 };
 /** What is on the document and what the records say together. It only informs. */
-export function differenceText({ field, on_document, in_tables }: Difference, { links, unit, amount }: Pick<Item, "links" | "unit" | "amount">, kind: ReceivedDocument["kind"], year: string) {
-  const written = (value: string) => field === Field.Quantity ? counted(value, unit) : amount ? money({ amount: value, currency: amount.currency }) : value;
+export function differenceText({ field, on_document, in_tables, amount_on_document, amount_in_tables }: Difference, { links, unit }: Pick<Item, "links" | "unit">, kind: ReceivedDocument["kind"], year: string) {
+  const [document, tables] = field === Field.Quantity ? [counted(on_document, unit), counted(in_tables, unit)] : [money(amount_on_document), money(amount_in_tables)];
   const places = [...new Set(links.map(link => placeOf(link, year)))];
-  return tr(differenceTexts[field], { kind: kind === ReceivedKind.CreditNote ? "credit" : "invoice", document: written(on_document), place: places.length === 1 ? places[0] : tr("checklist-your-tables"), tables: written(in_tables) });
+  return tr(differenceTexts[field], { kind: kind === ReceivedKind.CreditNote ? "credit" : "invoice", document, place: places.length === 1 ? places[0] : tr("checklist-your-tables"), tables });
 }
 
 /** "10 of 10 ks" out of several records. Empty when there is nothing to add up or a difference already says it. */
