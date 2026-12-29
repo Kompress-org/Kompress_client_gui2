@@ -4,7 +4,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedDocument } from "../api";
 import { checklist, providerWarning, receipt } from "../received/testDocument.ts";
 
-const { compareAccount, invoicesOf } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
+const { compareAccount, invoicesOf, supplierInvoices } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
 const { prepareApproval, prepareRejection } = loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
 
@@ -57,6 +57,32 @@ test("one approval with the tick settles it for every invoice, also for the olde
   const two = receipt({ id: "90", ibans: [NEW, OLD] });
   assert.deepEqual(compare([approved("5", [OLD])], two).account, { ibans: [NEW, OLD], before: old });
   assert.deepEqual(compare([ticked("9", [NEW]), approved("5", [OLD])], two), { account: null });
+});
+
+test("a tick that was taken back settles nothing any more, although the invoices were read before", async t => {
+  // A colleague rejects this very invoice while its page is open. What was read of it still says approved with the tick.
+  const rows = [ticked("90", [NEW]), approved("5", [OLD])];
+  assert.deepEqual(compare(rows, ticked("90", [NEW])), same);
+  for (const now of [rejected("90", [NEW]), earlier("90", [NEW])]) assert.deepEqual(compare(rows, now), changed());
+  // They reject the other one that carried the tick.
+  const item = receipt({ id: "90" }), others = supplierInvoices("global", item);
+  const asked = inbox(t, [ticked("9", [NEW]), approved("5", [OLD])]);
+  assert.equal(compareAccount(item, await others.read()).account, null);
+  await others.read();
+  assert.equal(asked.length, 1);
+  const again = inbox(t, [rejected("9", [NEW]), approved("5", [OLD])]);
+  others.changed();
+  assert.deepEqual(compareAccount(item, await others.read()), changed());
+  assert.equal(again.length, 1);
+});
+
+test("without a sender or an account only the tick on the invoice itself settles the warning", () => {
+  const warned = (row: ReceivedDocument, changes: Partial<ReceivedDocument>) => compare([], { ...row, warnings: [providerWarning(1)], ...changes }).account;
+  for (const changes of [{ sender_participant_id: "" }, { ibans: [] }]) {
+    assert.ok(warned(earlier("90", [NEW]), changes) && warned(rejected("90", [NEW]), changes));
+    assert.equal(warned(ticked("90", [NEW]), changes), null);
+  }
+  assert.ok(warned(approved("90", [NEW]), { sender_participant_id: "" }));
 });
 
 test("a warning of the postman is settled only by the tick too", () => {

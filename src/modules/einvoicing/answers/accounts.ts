@@ -39,6 +39,12 @@ export async function invoicesOf(profile: string, item: ReceivedDocument) {
   return rows;
 }
 
+/** Read once. After `changed` whoever asks next gets the invoices as they are then, because a colleague may have rejected the one with the tick. */
+export function supplierInvoices(profile: string, item: ReceivedDocument) {
+  let rows: Promise<ReceivedDocument[]> | undefined;
+  return { read: () => rows ??= invoicesOf(profile, item), changed: () => { rows = undefined; } };
+}
+
 /** On so many invoices an account still counts as new. */
 const NEW = 3;
 
@@ -48,11 +54,13 @@ const NEW = 3;
  */
 export function compareAccount(item: ReceivedDocument, rows: ReceivedDocument[]): Compared {
   const warned = warnedOfIban(item);
-  if (!comparable(item)) return { account: warned && item.kind !== ReceivedKind.SelfBilling ? { ibans: item.ibans } : null };
+  // Only the postman knows something about these, and only a tick on this very invoice settles it.
+  const ticked = isApproved(item) && ibansOf(item).every(iban => confirmed(item).includes(iban));
+  if (!comparable(item)) return { account: warned && !ticked && item.kind !== ReceivedKind.SelfBilling ? { ibans: item.ibans } : null };
   const earlier = rows.filter(({ id }) => BigInt(id) < BigInt(item.id));
 
-  // A tick counts for every invoice, also when the person began with the newest one.
-  const verified = new Set([item, ...rows].flatMap(confirmed));
+  // A tick counts for every invoice, also when the person began with the newest one. What was read of this one can be older than `item`.
+  const verified = new Set([item, ...rows.filter(({ id }) => id !== item.id)].flatMap(confirmed));
   const known = new Set(verified), doubted = new Set<string>(), seen = new Map<string, number>();
   let count = 0;
   /** The postman warned of the account and nobody verified it, or it is not on every invoice so far and none of them settled it. */

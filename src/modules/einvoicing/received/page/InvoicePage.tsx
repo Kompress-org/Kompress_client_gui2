@@ -140,7 +140,8 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const items = withReasons(checklist.items, left);
   const arrived = !item.not_fetched;
   const original = useOriginal(profile, item, arrived);
-  const facts = useInvoiceFacts(profile, item, original);
+  const [act, setAct] = useState<Act>();
+  const facts = useInvoiceFacts(profile, item, original, act === Act.Approve);
   const again = mayApproveAgain(item, facts.account);
   const answers = useAnswers(profile, item, view => {
     if (JSON.stringify(view.summary) !== JSON.stringify(item.answer_summary)) void list.load();
@@ -148,7 +149,6 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const open = openItems(items).length;
   const decided = decisionOf(item) !== ProviderApproval.Unspecified;
   const next = useNext(profile, year, item, decided);
-  const [act, setAct] = useState<Act>();
   const [said, setSaid] = useState("");
   // What was said about a message is over once the postman told more about it.
   const [saidAbout, setSaidAbout] = useState<string>();
