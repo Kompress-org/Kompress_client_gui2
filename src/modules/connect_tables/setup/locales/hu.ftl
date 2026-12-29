@@ -49,6 +49,7 @@ connect-setup-value-only-when = Csak akkor használja ezt az értéket, ha…
 connect-setup-create = Új sor engedélyezése
 connect-setup-seal-source = A dokumentum elfogadásakor zárolja a forrásrekordot
 connect-setup-follow = A forrás minden mentésekor a létrehozott bejegyzés kézi ellenőrzés nélkül, automatikusan frissül.
+connect-setup-form-only = A program csak az űrlapot tölti ki, magától nem hoz létre rekordot.
 connect-setup-suggest-last = A legutóbb kiválasztott sor javaslata
 connect-setup-suggest-from = Válasszon sort a javasolt értékhez
 connect-setup-today = Mai dátum

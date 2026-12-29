@@ -23,7 +23,7 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean; form_only?: boolean };
 // `hidden_starts` are the tables where a connection starts that the person may not see.
 export type Connections = { connections: Connection[]; hidden_starts?: Table[] };
 

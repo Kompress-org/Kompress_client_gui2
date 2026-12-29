@@ -49,6 +49,7 @@ connect-setup-value-only-when = Use this value only when…
 connect-setup-create = Allow a new row
 connect-setup-seal-source = Lock the source record when the document is accepted
 connect-setup-follow = Each time you save the source, the created record updates automatically without manual review.
+connect-setup-form-only = This only fills in the form and never creates a record automatically.
 connect-setup-suggest-last = Suggest the last selected row
 connect-setup-suggest-from = Choose a row for the suggested value
 connect-setup-today = Today’s date

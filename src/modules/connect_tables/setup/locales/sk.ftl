@@ -49,6 +49,7 @@ connect-setup-value-only-when = Použiť túto hodnotu len vtedy, keď…
 connect-setup-create = Povoliť nový riadok
 connect-setup-seal-source = Po prijatí dokladu uzamknúť zdrojový záznam
 connect-setup-follow = Pri každom uložení zdroja sa vytvorený záznam automaticky upraví bez ručnej kontroly.
+connect-setup-form-only = Program iba vyplní formulár a sám záznam nevytvorí.
 connect-setup-suggest-last = Navrhnúť naposledy vybraný riadok
 connect-setup-suggest-from = Vyberte riadok pre návrh hodnoty
 connect-setup-today = Dnešný dátum

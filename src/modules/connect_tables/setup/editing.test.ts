@@ -95,6 +95,12 @@ test("switching to manual review omits seal writes without losing edits before s
   assert.deepEqual(connectionForSave({ ...draft, follow: true }).groups, original.groups);
 });
 
+test("editing a connection that only fills in forms keeps it that way", () => {
+  const draft: Connection = { name: "Forms", revision: 3, profile: "2027", source: record, form_only: true,
+    conditions: [], year_dates: [], groups: [{ ...group("form", [row("main")]), link_back: named(own, "Source") }] };
+  assert.equal(connectionForSave({ ...draft, name: "Orders" }).form_only, true);
+});
+
 test("enum posting found by this record keeps its seal fields and selected letters when saved", () => {
   const found: Target = {
     ...row("decision"), can_create: false,

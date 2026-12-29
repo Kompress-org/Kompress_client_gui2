@@ -141,6 +141,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
   }
 
   return <div className={cn("grid min-w-0 gap-4", focused && "@5xl:grid-cols-[minmax(12rem,22%)_minmax(0,1fr)]")}>
+    {connection.form_only && <p className="col-span-full text-sm text-muted-foreground">{tr("connect-setup-form-only")}</p>}
     {!focused && <fieldset disabled={!editable} className="grid min-w-0 gap-3 @xl:grid-cols-2 @6xl:grid-cols-[1fr_1fr_1.5fr_1fr]">
       <Labeled label={tr("connect-setup-name")}>
         <Input aria-label={tr("connect-setup-name")} value={connection.name} onChange={e => onChange({ ...connection, name: e.target.value })} />
@@ -158,10 +159,10 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
             onChange={conditions => onChange({ ...connection, conditions })} />
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
-        <label className="col-span-full flex items-center gap-2 text-sm">
+        {!connection.form_only && <label className="col-span-full flex items-center gap-2 text-sm">
           <Switch disabled={hasLinkedRows} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
           {tr("connect-setup-follow")}
-        </label>
+        </label>}
         {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length))) && (
           <label className="col-span-full flex items-center gap-2 text-sm">
             <Switch checked={!!connection.seal_source} onCheckedChange={seal_source => onChange({ ...connection, seal_source })} />
