@@ -744,8 +744,7 @@ html {
 
 .record-field-row[data-active] .record-field-label {
   flex-wrap: wrap;
-  align-content: flex-start;
-  padding-top: --spacing(0.5);
+  align-content: center;
 }
 
 .record-field-row[data-active] :is(.record-field-link, button[role="combobox"]) {

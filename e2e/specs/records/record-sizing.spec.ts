@@ -31,6 +31,16 @@ function tabs() {
   }
 }
 
+function formRows(count: number) {
+  return renderToStaticMarkup(createElement(RecordFieldsScroll, {
+    children: createElement("div", { className: "record-fields" },
+      Array.from({ length: count }, (_, key) => createElement("div", { key, className: "record-field-row" },
+        createElement("div", { className: "record-field-label" },
+          createElement("span", { className: "record-field-name min-w-0 truncate" }, `Field ${key + 1}`)),
+        createElement("div", { className: "record-field-value" }, "Value")))),
+  }));
+}
+
 // Radix portals mount only on the client. Render representative items with the field's
 // popup class, then move them out of the form before measuring them in WebKit.
 function PopupSamples() {
@@ -77,12 +87,6 @@ describe("record sizing", () => {
   });
 
   it("gives up form padding before scrolling and preserves all overflowing rows", async () => {
-    const markup = renderToStaticMarkup(createElement(RecordFieldsScroll, {
-      children: createElement("div", { className: "record-fields" },
-        Array.from({ length: 6 }, (_, key) => createElement("div", { key, className: "record-field-row" },
-          createElement("div", { className: "record-field-label" }, "Name"),
-          createElement("div", { className: "record-field-value" }, "Value")))),
-    }));
     const result = await browser.execute((markup) => {
       const host = document.createElement("div");
       host.className = "record-shell";
@@ -102,10 +106,50 @@ describe("record sizing", () => {
       } finally {
         host.remove();
       }
-    }, markup);
+    }, formRows(6));
     expect(result.near).toBe(0);
     expect(result.offset).toBeGreaterThanOrEqual(49);
     expect(result.intact).toBe(true);
+  });
+
+  it("keeps field names stationary as the active row changes", async () => {
+    const result = await browser.execute((markup) => {
+      const host = document.createElement("div");
+      host.style.cssText = "position:fixed;top:0;left:0;width:48rem";
+      host.innerHTML = markup;
+      document.body.append(host);
+      try {
+        const rows = [...host.querySelectorAll<HTMLElement>(".record-field-row")];
+        const names = rows.map(row => row.querySelector<HTMLElement>(".record-field-name")!);
+        // Measure the text itself, since rounding to whole pixels can hide the shift.
+        const range = document.createRange();
+        const top = (name: HTMLElement) => {
+          range.selectNodeContents(name);
+          return range.getBoundingClientRect().top;
+        };
+        let shift = 0;
+        for (const scale of [1, 1.1, 1.2, 1.5, 2]) {
+          host.style.setProperty("--record-scale", String(scale));
+          const before = names.map(top);
+          for (const row of rows) {
+            row.dataset.active = "true";
+            names.forEach((name, i) => {
+              shift = Math.max(shift, Math.abs(top(name) - before[i]));
+            });
+            delete row.dataset.active;
+          }
+        }
+        const longName = names[0];
+        longName.textContent = "Long field name ".repeat(6);
+        const collapsed = longName.getBoundingClientRect().height;
+        rows[0].dataset.active = "true";
+        return { shift, collapsed, expanded: longName.getBoundingClientRect().height };
+      } finally {
+        host.remove();
+      }
+    }, formRows(10));
+    expect(result.shift).toBeLessThan(0.05);
+    expect(result.expanded).toBeGreaterThan(result.collapsed);
   });
 
   it("fits the grid between variable toolbars without an outer scrollbar", async () => {
