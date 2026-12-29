@@ -10,8 +10,8 @@ import { useSidebar } from "@/shared/ui/sidebar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { canOpenAccounting } from "@/auth/authz";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
-import { recordTabCanClose } from "@/records/lib/recordTabStatus";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { requestCloseRecordTab } from "@/records/panes/closeTab";
 
 export function KeybindingShell() {
   const [open, setOpen] = useState(false);
@@ -32,11 +32,7 @@ export function KeybindingShell() {
         if (await confirmDiscardUnsavedChanges()) nav(-1);
         return;
       }
-      const ws = useWorkspace.getState();
-      const buffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
-      if (!buffer || !recordTabCanClose(buffer) || !await confirmUnsavedChanges(buffer.dirty || buffer.kept.length > 0)) return;
-      discardRecordBuffer(buffer.key);
-      ws.closeRecordBuffer(buffer.key);
+      await requestCloseRecordTab(useWorkspace.getState().activeRecordBufferKey);
     };
     const handlers: Record<string, () => void> = {
       close_buffer: () => { void close(); },

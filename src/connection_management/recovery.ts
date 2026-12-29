@@ -39,7 +39,7 @@ export function isReadCommand(command: string): boolean {
   return readCommands.has(command);
 }
 
-export const ConnectionErrorCode = { InvalidArgument: 3, DeadlineExceeded: 4, PermissionDenied: 7, Aborted: 10, Unavailable: 14, Unauthenticated: 16 } as const;
+export const ConnectionErrorCode = { InvalidArgument: 3, DeadlineExceeded: 4, NotFound: 5, PermissionDenied: 7, Aborted: 10, Unavailable: 14, Unauthenticated: 16 } as const;
 export type ConnectionErrorCode = typeof ConnectionErrorCode[keyof typeof ConnectionErrorCode];
 
 export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
@@ -54,6 +54,7 @@ export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
     case ConnectionErrorCode.Aborted:
     case ConnectionErrorCode.DeadlineExceeded:
     case ConnectionErrorCode.InvalidArgument:
+    case ConnectionErrorCode.NotFound:
     case ConnectionErrorCode.PermissionDenied:
     case ConnectionErrorCode.Unavailable:
     case ConnectionErrorCode.Unauthenticated:

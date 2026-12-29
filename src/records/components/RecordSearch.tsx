@@ -14,8 +14,9 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { ArrowRight, ChevronRight, ExternalLink, Search, Table2, X } from "lucide-react";
-import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExactRecord";
+import { ArrowRight, ChevronRight, Columns2, ExternalLink, Search, Table2, X } from "lucide-react";
+import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
+import { directRecordNumber, recordIdFromResponse, type RecordVersion } from "@/records/lib/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
@@ -25,6 +26,7 @@ import { workspaceTableName } from "@/workspace/workspaceCache";
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "more";
+type Destination = "current" | "beside";
 export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
@@ -97,9 +99,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const ws = useWorkspace(useShallow((state) => ({
     openExactRecord: state.openExactRecord,
     openRecordBuffer: state.openRecordBuffer,
+    openRecordBeside: state.openRecordBeside,
+    hasSource: !!state.activeRecordBufferKey,
   })));
   const session = useWorkspaceSession();
   const picking = !!pick;
+  const canOpenBeside = !picking && ws.hasSource;
   const modeRequest = open ? picking ? "data" : requestedMode : null;
   const [previousModeRequest, setPreviousModeRequest] = useState(modeRequest);
   const [mode, setMode] = useState<SearchMode>(picking ? "data" : modeRequest ?? (initialTable ? "data" : "tables"));
@@ -320,10 +325,18 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     tableInputRef.current?.focus();
   }
 
-  function openSampleRow(table: TableResult, hit: SearchHit) {
+  function openRow(owner: string, table: string, id: string, destination: Destination, version?: RecordVersion) {
+    if (destination === "current") return ws.openExactRecord(owner, table, id, version);
+    const target = besideRecord(owner, table, id, version);
+    if (!target || !canOpenBeside) return false;
+    ws.openRecordBeside(target);
+    return true;
+  }
+
+  function openSampleRow(table: TableResult, hit: SearchHit, destination: Destination = "current") {
     const assessment = assessSearchHit(hit);
     if (assessment.kind !== "current") return;
-    if (ws.openExactRecord(table.profile, table.name, assessment.id)) onRecordOpened("record");
+    if (openRow(table.profile, table.name, assessment.id, destination)) onRecordOpened("record");
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
@@ -344,10 +357,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     setMode(next);
   }
 
-  function openTable(table: TableResult) {
+  function openTable(table: TableResult, destination: Destination = "current") {
     if (!openRef.current || tableLoading) return;
     if (table.error) { setTableError(table.error); return; }
-    if (ws.openRecordBuffer(table.profile, table.name)) onRecordOpened("table");
+    if (destination === "beside" && canOpenBeside) {
+      ws.openRecordBeside({ kind: "table", profile: table.profile, table: table.name });
+      onRecordOpened("table");
+    } else if (ws.openRecordBuffer(table.profile, table.name)) onRecordOpened("table");
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
@@ -415,7 +431,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, q, tableFilter, profile, searchProfile, activeFilter, narrowTable]);
 
-  async function openNavigationNumber(navigationNumber: string) {
+  async function openNavigationNumber(navigationNumber: string, destination: Destination = "current") {
     cancelDataRequests();
     if (!profile) { setError(tr("msg-choose-a-workspace-first-home-workspace")); return; }
     if (tableFilter === "__all__") { setError(tr("msg-choose-a-table-before-opening-number-positions-and-ids-")); return; }
@@ -427,7 +443,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       if (requestId !== searchSequence.current || !openRef.current) return;
       const id = recordIdFromResponse(response);
       if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber }));
-      if (!ws.openExactRecord(owner, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
+      if (!openRow(owner, tableFilter, id, destination)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
       onRecordOpened("record");
     } catch (cause) {
       if (requestId === searchSequence.current && openRef.current) setError(translateError(cause));
@@ -438,7 +454,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (hasMore && !loading && !waiting && index >= results.length - 10) void doSearch("more");
   }
 
-  async function openResult(result: SearchResult, visit?: SearchPick["onVisit"]) {
+  async function openResult(result: SearchResult, destination: Destination | "visit" = "current") {
     if (!openRef.current || validatingKey === result.key) return;
     const validationId = ++validationSequence.current;
     setValidatingKey(null);
@@ -447,7 +463,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       void doSearch("retry");
       return;
     }
-    if (pick && !visit && result.assessment.kind === "saved_version") {
+    if (pick && destination !== "visit" && result.assessment.kind === "saved_version") {
       setError(tr("msg-saved-versions-cannot-be-linked-as-current-records"));
       return;
     }
@@ -462,12 +478,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       }
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
       const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
-      if (visit) return visit(result.assessment.id, version);
+      if (destination === "visit") return pick?.onVisit?.(result.assessment.id, version);
       if (pick) {
         pick.onChoose(result.assessment.id, hitDisplayValues(result.raw));
         return;
       }
-      if (!ws.openExactRecord(owner, result.table_name, result.assessment.id, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
+      if (!openRow(owner, result.table_name, result.assessment.id, destination, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
       if (validationId === validationSequence.current && openRef.current) {
@@ -482,9 +498,24 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   // Choosing a link has no record to jump to, so `:number` is searched as typed there.
   const navigationNumber = mode === "data" && !picking ? directRecordNumber(q) : null;
 
+  function openSelectionBeside() {
+    if (!canOpenBeside) return;
+    if (mode === "tables") {
+      if (selectedTable) openTable(selectedTable, "beside");
+    } else if (navigationNumber) void openNavigationNumber(navigationNumber, "beside");
+    else if (!waiting && current !== null && selectedResult) void openResult(selectedResult, "beside");
+  }
+
+  function handleBesideKey(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!canOpenBeside || !isBesideKey(event)) return false;
+    event.preventDefault();
+    if (!event.repeat) openSelectionBeside();
+    return true;
+  }
+
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || handleBesideKey(event)) return;
     // Like Helix's picker, Tab and S-Tab move through the results like C-n and C-p.
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (results.length === 0) return;
@@ -518,7 +549,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   function handleTableKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     const action = listAction(event, "picker");
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading || handleBesideKey(event)) return;
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (!visibleTables.length) return;
       event.preventDefault();
@@ -573,6 +604,18 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
           </Button>
         </div>
       )}
+      {canOpenBeside && (
+        <Button
+          type="button" size="sm" variant="outline" className="ml-3 max-md:hidden"
+          aria-keyshortcuts="Alt+Enter"
+          disabled={mode === "tables" ? tableLoading || !selectedTable || !!selectedTable.error
+            : navigationNumber ? tableFilter === "__all__" : waiting || !selectedResult || !!validatingKey
+              || selectedResult.stale || selectedResult.assessment.kind === "stale"}
+          onClick={openSelectionBeside}
+        >
+          <Columns2 />{tr("record-pane-open-beside")} <kbd className="ml-1 text-xs text-muted-foreground">Alt+Enter</kbd>
+        </Button>
+      )}
       {mode === "tables" ? (
         <div className="space-y-2 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
           <div className="relative min-w-0">
@@ -619,7 +662,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     hoveredOption.current = event.currentTarget.id;
                     setTableHighlight(index);
                   }}
-                  onClick={() => void openTable(table)}
+                  onClick={(event) => openTable(table, event.altKey && canOpenBeside ? "beside" : "current")}
                   className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
                   <span className="min-w-0 flex-1 truncate max-md:flex-none max-md:whitespace-normal max-md:font-medium max-md:[overflow-wrap:anywhere]" title={table.name}>{table.name}</span>
@@ -678,7 +721,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                         {sampleRows?.map((hit, index) => {
                           const content = hitContent(hit);
                           return (
-                            <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={() => openSampleRow(selectedTable, hit)}>
+                            <tr key={`${String(hit.id)}:${index}`} className="cursor-pointer border-t hover:bg-accent hover:text-accent-foreground" onClick={(event) => openSampleRow(selectedTable, hit, event.altKey && canOpenBeside ? "beside" : "current")}>
                               {sampleColumns.map((column) => {
                                 const value = formatFieldValue(content[column.name] ?? "", column.fieldType);
                                 return <td key={column.name} className="max-w-[16rem] truncate whitespace-nowrap py-0.5 pr-4" title={value}>{value}</td>;
@@ -876,7 +919,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                       if (!waiting) hoveredOption.current = event.currentTarget.id;
                       setHighlightedIndex(index);
                     }}
-                    onClick={() => { if (!unavailable) void openResult(r); }}
+                    onClick={(event) => { if (!unavailable) void openResult(r, event.altKey && canOpenBeside ? "beside" : "current"); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >
                     <div className="contents max-md:hidden">
@@ -901,7 +944,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 return <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center pr-1">
                   {option}
                   <Button type="button" size="icon-sm" variant="ghost" title={visitLabel} aria-label={visitLabel}
-                    disabled={waiting || stale || validatingKey === r.key} onClick={() => void openResult(r, pick.onVisit)}>
+                    disabled={waiting || stale || validatingKey === r.key} onClick={() => void openResult(r, "visit")}>
                     <ExternalLink aria-hidden />
                   </Button>
                 </div>;

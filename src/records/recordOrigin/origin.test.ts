@@ -6,7 +6,8 @@ import { loadSource } from "../../shared/test/loadSource.ts";
 import type { RecordBuffer } from "../../workspace/store";
 import type { FieldDefinition } from "../lib/state";
 
-const { firstEmptyField, openNewRecord, originOf, unfinishedEntry } = loadSource("records/recordOrigin/origin") as typeof import("./origin");
+const { firstEmptyField, openNewRecord, originOf } = loadSource("records/recordOrigin/origin") as typeof import("./origin");
+const { unfinishedEntry } = loadSource("records/lib/rowKey") as typeof import("../lib/rowKey");
 const { applyKnownValues, beginNewRow, createEmptyFormState, hasUserEdits, markAutofilled } = loadSource("records/lib/state") as typeof import("../lib/state");
 const { applyScriptUpdates, markManualValue, recordSaveInputs, overrideWriteData } = loadSource("records/lib/computedScripts") as typeof import("../lib/computedScripts");
 const { useWorkspace } = loadSource("workspace/store") as typeof import("../../workspace/store");
@@ -92,4 +93,20 @@ test("an unfinished entry is never replaced, and one begun for the same line goe
   assert.deepEqual(opened, [[{ mappings: {}, sources: {}, filter: null, known: { Line: "7001" }, origin }, way]]);
   for (const other of [undefined, { ...origin, value: "7002" }, { ...origin, path: "/einvoicing/received?id=8" }]) assert.deepEqual([open([buffer({ kept: [kept], origin: other })]), opened], [false, []]);
   assert.deepEqual([open([buffer({ kept: [kept], origin: { ...origin } })]), opened], [true, [[undefined, way]]]);
+});
+
+test("returning from the checklist resumes the editor that owns the new entry across panes", (t: TestContext) => {
+  const opened: unknown[] = [];
+  t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
+  useWorkspace.setState({
+    activeRecordBufferKey: "1",
+    recordPanes: { direction: "vertical", keys: ["1", "2"] },
+    activateRecordBuffer: key => { opened.push(key); },
+    openKeptRow: (key, row) => { opened.push([key, row]); },
+  });
+  for (const draft of [{ dirty: true, newRecord: true }, { kept: [kept] }]) {
+    useWorkspace.setState({ recordBuffers: [buffer(), buffer({ ...draft, key: "2", origin })] });
+    assert.ok(openNewRecord({ profile: "2026", table: "Receipts", values: { Line: "7001" }, origin }));
+  }
+  assert.deepEqual(opened, ["2", ["2", { kind: "new" }]]);
 });

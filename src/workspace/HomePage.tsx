@@ -16,6 +16,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
 import { exactResponseMatchesTarget, recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { recordTabStatus } from "@/records/lib/recordTabStatus";
+import { recordTabLayout } from "@/records/panes/recordTabs";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile } from "@/tables/lib/tableTarget";
@@ -104,12 +105,9 @@ export default function HomePage() {
   }, [catalogByName, catalogTables, reconcilePinned, ws.selectedProfile]);
 
   const profileOptions = session ? [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))] : [];
-  const visibleBuffers = useMemo(
-    () => ws.selectedProfile
-      ? ws.recordBuffers.filter((buffer) => buffer.profile === ws.selectedProfile)
-      : [],
-    [ws.recordBuffers, ws.selectedProfile],
-  );
+  const visibleBuffers = ws.selectedProfile
+    ? recordTabLayout(ws).buffers.filter((buffer) => buffer.profile === ws.selectedProfile)
+    : [];
   const visibleRecentRecords = useMemo(
     () => recentRecordsForProfile(ws.recentRecords, ws.selectedProfile),
     [ws.recentRecords, ws.selectedProfile],

@@ -63,6 +63,7 @@ pub fn run() {
             commands::availability::nav_availability,
             commands::buffers::buffers_snapshot,
             commands::buffers::buffers_open_table,
+            commands::buffers::buffers_pane,
             commands::buffers::buffers_activate,
             commands::buffers::buffers_switch,
             commands::buffers::buffers_keep_row,

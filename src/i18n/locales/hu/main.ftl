@@ -5709,7 +5709,12 @@ tables-more-actions = További műveletek: { $table }
 tables-new-record = Új
 
 record-tab-open-table = Tábla megnyitása
-record-view-split = Osztott
+record-view-split = Sorok
+record-pane-open-beside = Megnyitás mellette
+record-pane-other-row = A másik panelen is látható
+record-pane-editing-elsewhere = Ezt a rekordot már szerkeszti egy másik lapon.
+record-pane-focus-editor = Ugrás a szerkesztőhöz
+record-pane-resize = A panelek méretét húzással vagy a nyílbillentyűkkel módosíthatja. Dupla kattintással vagy az Enter billentyűvel állíthatja vissza az egyforma méretet.
 record-view-switcher = Rekord elrendezése
 record-command-duplicate = Duplikálás
 record-duplicate-new-draft = Duplikálás előtt mentse vagy vesse el a táblázatban megkezdett új rekordot.

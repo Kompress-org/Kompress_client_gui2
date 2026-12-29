@@ -1,4 +1,10 @@
 import type { RecordId } from "./openExactRecord.ts";
+import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
+
+/** A failed background read invalidates only the exact, still clean row that went missing. */
+export function missingOnRefresh(error: unknown, requested: RecordId, current: RecordId | undefined, editing: boolean) {
+  return !editing && current === requested && grpcErrorCode(error) === ConnectionErrorCode.NotFound;
+}
 
 export type RecordInvalidation = { kind: "row"; table: string; id: RecordId } | { kind: "table"; table: string };
 export type PendingRows = Map<string, Set<RecordId> | "all">;

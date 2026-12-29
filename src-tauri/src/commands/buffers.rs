@@ -1,11 +1,11 @@
 //! Record buffers of the GUI, kept in the same `tui_pages::BufferState` the TUI
-//! uses. React only draws them; opening, switching and closing happen here.
+//! uses. The form supplies saved row identity for sharing tabs between editors.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tui_pages::BufferState;
+use tui_pages::{BufferState, FocusWrap, PaneId, PaneSplit};
 
 use crate::commands::record::SaveOperation;
 use crate::state::lock_state;
@@ -131,14 +131,13 @@ pub struct KeptEdits {
     draft: RowDraft,
 }
 
-/// Kept rows belong to the table, as in the TUI; closing its buffer (after the
-/// user confirmed) throws them away. `opened` is the row's place in the tab
+/// Kept rows belong to one buffer, even if another shows the same table.
+/// Closing it discards them. `opened` is the row's place in the tab
 /// order. While the row is on screen its edits are back in the form (`None`)
 /// and it holds that place, so leaving it again puts its tab back there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct KeptTableRow {
-    profile: String,
-    table: String,
+    key: u64,
     row: RowKey,
     opened: u64,
     edits: Option<KeptEdits>,
@@ -175,6 +174,58 @@ pub struct BuffersSnapshot {
     buffers: Vec<BufferView>,
     tabs: Vec<Tab>,
     active: Option<u64>,
+    panes: Option<RecordPanes>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PaneDirection {
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct RecordPanes {
+    direction: PaneDirection,
+    keys: [u64; 2],
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PaneTarget {
+    Buffer { key: u64 },
+    Table { profile: String, table: String },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PaneAction {
+    Split { direction: PaneDirection },
+    Focus { forward: bool },
+    Close,
+    Reset,
+    Beside { target: PaneTarget },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TabScope {
+    All,
+    FocusedPane,
+}
+
+/// One saved record, with a preferred editor and all its views in opening order.
+#[derive(Debug, Deserialize)]
+pub struct SharedTab {
+    key: u64,
+    members: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseReason {
+    Tab,
+    UnusedView,
 }
 
 /// `open` is the kept row the switch landed on, for the active buffer to show.
@@ -217,6 +268,7 @@ impl Workspace {
             GuiView::Start => None,
         };
         BuffersSnapshot {
+            panes: self.panes(),
             tabs: self
                 .places()
                 .into_iter()
@@ -247,7 +299,7 @@ impl Workspace {
         }
     }
 
-    /// The table's kept rows in the order they were opened.
+    /// The buffer's kept rows in the order they were opened.
     fn kept_for(&self, record: &RecordView) -> Vec<KeptEdits> {
         self.places_of(record)
             .filter_map(|kept| kept.edits.clone())
@@ -257,7 +309,7 @@ impl Workspace {
     fn places_of<'a>(&'a self, record: &'a RecordView) -> impl Iterator<Item = &'a KeptTableRow> {
         self.kept
             .iter()
-            .filter(|kept| kept.profile == record.profile && kept.table == record.table)
+            .filter(|kept| kept.key == record.key)
     }
 
     /// Every buffer and kept row in the order they were opened.
@@ -296,15 +348,6 @@ impl Workspace {
         }
     }
 
-    fn table_key(&self, profile: &str, table: &str) -> Option<u64> {
-        self.buffers.history.iter().find_map(|view| match view {
-            GuiView::Record(record) if record.profile == profile && record.table == table => {
-                Some(record.key)
-            }
-            _ => None,
-        })
-    }
-
     fn visit(&mut self) {
         if let Some(key) = self.active_key() {
             self.visited.retain(|visited| *visited != key);
@@ -314,30 +357,31 @@ impl Workspace {
 
     /// Leaving a row with edits: a row kept before gets its tab back in its
     /// old place, a new one goes last, like a newly opened helix buffer.
-    fn keep(&mut self, profile: &str, table: &str, edits: KeptEdits) {
-        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+    fn keep(&mut self, key: u64, edits: KeptEdits) {
+        if self.record(key).is_none() {
+            return;
+        }
         let at_shown_kept = self.at.is_some_and(|at| {
             self.kept
                 .iter()
-                .any(|kept| same_table(kept) && kept.edits.is_none() && kept.opened == at)
+                .any(|kept| kept.key == key && kept.edits.is_none() && kept.opened == at)
         });
-        // The table shows one row: a row it showed before is no longer on screen.
+        // The buffer shows one row: a row it showed before is no longer on screen.
         self.kept
-            .retain(|kept| !same_table(kept) || kept.edits.is_some() || kept.row == edits.row);
+            .retain(|kept| kept.key != key || kept.edits.is_some() || kept.row == edits.row);
         if at_shown_kept {
-            self.at = self.table_key(profile, table);
+            self.at = Some(key);
         }
         if let Some(kept) = self
             .kept
             .iter_mut()
-            .find(|kept| same_table(kept) && kept.row == edits.row)
+            .find(|kept| kept.key == key && kept.row == edits.row)
         {
             kept.edits = Some(edits);
             return;
         }
         self.kept.push(KeptTableRow {
-            profile: profile.to_owned(),
-            table: table.to_owned(),
+            key,
             row: edits.row.clone(),
             opened: self.next_key,
             edits: Some(edits),
@@ -346,33 +390,31 @@ impl Workspace {
     }
 
     /// The row is on screen again with its edits: its tab gives way to its
-    /// table's tab but holds its place until saved, discarded or left clean.
-    fn release(&mut self, profile: &str, table: &str, row: &RowKey) {
-        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+    /// buffer's tab but holds its place until saved, discarded or left clean.
+    fn release(&mut self, key: u64, row: &RowKey) {
         self.kept
-            .retain(|kept| !same_table(kept) || kept.edits.is_some() || kept.row == *row);
+            .retain(|kept| kept.key != key || kept.edits.is_some() || kept.row == *row);
         if let Some(kept) = self
             .kept
             .iter_mut()
-            .find(|kept| same_table(kept) && kept.row == *row)
+            .find(|kept| kept.key == key && kept.row == *row)
         {
             kept.edits = None;
         }
     }
 
     /// The restored kept row was saved, discarded or left clean: drop its
-    /// hidden placeholder and return switching to the table's own tab if needed.
-    fn forget_shown(&mut self, profile: &str, table: &str) {
-        let same_table = |kept: &KeptTableRow| kept.profile == profile && kept.table == table;
+    /// hidden placeholder and return switching to the buffer's own tab if needed.
+    fn forget_shown(&mut self, key: u64) {
         let at_shown_kept = self.at.is_some_and(|at| {
             self.kept
                 .iter()
-                .any(|kept| same_table(kept) && kept.edits.is_none() && kept.opened == at)
+                .any(|kept| kept.key == key && kept.edits.is_none() && kept.opened == at)
         });
         self.kept
-            .retain(|kept| !same_table(kept) || kept.edits.is_some());
+            .retain(|kept| kept.key != key || kept.edits.is_some());
         if at_shown_kept {
-            self.at = self.table_key(profile, table);
+            self.at = Some(key);
         }
     }
 
@@ -383,26 +425,128 @@ impl Workspace {
             .position(|view| matches!(view, GuiView::Record(record) if record.key == key))
     }
 
+    fn panes(&self) -> Option<RecordPanes> {
+        let [first, second] = self.buffers.panes() else { return None };
+        let (GuiView::Record(first), GuiView::Record(second)) = (&first.view, &second.view) else {
+            return None;
+        };
+        let direction = match self.buffers.split_direction()? {
+            PaneSplit::Vertical => PaneDirection::Vertical,
+            PaneSplit::Horizontal => PaneDirection::Horizontal,
+        };
+        Some(RecordPanes { direction, keys: [first.key, second.key] })
+    }
+
+    fn pane_for(&self, key: u64) -> Option<PaneId> {
+        self.buffers.panes().iter().find_map(|pane| {
+            matches!(&pane.view, GuiView::Record(record) if record.key == key).then_some(pane.pane_id)
+        })
+    }
+
+    fn pane(&mut self, action: PaneAction) -> Result<(), String> {
+        match action {
+            PaneAction::Split { direction } => {
+                let split = match direction {
+                    PaneDirection::Vertical => PaneSplit::Vertical,
+                    PaneDirection::Horizontal => PaneSplit::Horizontal,
+                };
+                if self.buffers.is_split() {
+                    self.buffers.workspace.split = Some(split);
+                } else if let Some(GuiView::Record(record)) = self.buffers.get_active_view().cloned() {
+                    self.buffers.split_active_pane(split);
+                    self.create_table(&record.profile, &record.table);
+                }
+                return Ok(());
+            }
+            PaneAction::Beside { target } => {
+                // Validate before changing focus. A request for the source itself
+                // gets an independent editor, just as a plain split does.
+                let target = match target {
+                    PaneTarget::Buffer { key } => {
+                        let record = self.record(key).ok_or_else(|| format!("No record buffer {key}"))?;
+                        if self.active_key() == Some(key) {
+                            PaneTarget::Table { profile: record.profile.clone(), table: record.table.clone() }
+                        } else {
+                            PaneTarget::Buffer { key }
+                        }
+                    }
+                    PaneTarget::Table { profile, table } => PaneTarget::Table {
+                        profile: required(profile, "profile")?,
+                        table: required(table, "table")?,
+                    },
+                };
+                if self.buffers.is_split() {
+                    self.buffers.focus_next_pane(FocusWrap::Wrap);
+                } else if self.active_key().is_some() {
+                    self.buffers.split_active_pane(PaneSplit::Vertical);
+                }
+                match target {
+                    PaneTarget::Buffer { key } => return self.activate(key, None),
+                    PaneTarget::Table { profile, table } => self.create_table(&profile, &table),
+                }
+                return Ok(());
+            }
+            PaneAction::Focus { forward } => {
+                let changed = if forward {
+                    self.buffers.focus_next_pane(FocusWrap::Wrap)
+                } else {
+                    self.buffers.focus_previous_pane(FocusWrap::Wrap)
+                };
+                if !changed {
+                    return Ok(());
+                }
+            }
+            PaneAction::Close => {
+                if !self.buffers.close_active_pane() {
+                    return Ok(());
+                }
+            }
+            PaneAction::Reset => {
+                // A profile change keeps the selected tab and drops only its layout.
+                if self.buffers.focus_next_pane(FocusWrap::Wrap) {
+                    self.buffers.close_active_pane();
+                }
+                return Ok(());
+            }
+        }
+        self.at = self.active_key();
+        self.visit();
+        Ok(())
+    }
+
     fn activate_index(&mut self, index: usize) {
+        if let GuiView::Record(record) = &self.buffers.history[index]
+            && let Some(pane) = self.pane_for(record.key)
+        {
+            self.buffers.focus_pane(pane);
+            return;
+        }
         self.buffers.active_index = index;
         self.buffers.sync_active_pane_to_active_buffer();
     }
 
-    /// A table has one buffer, as in the TUI: the active one if it shows the
-    /// table, else the first buffer of the table, else a new one.
-    fn open_table(&mut self, profile: &str, table: &str) {
+    /// Reuse the active or a hidden editor. Navigating the focused pane must
+    /// never send a different record or a carried new entry to its sibling.
+    fn open_table(&mut self, profile: &str, table: &str, protected: &[u64]) {
         let shows = |view: &GuiView| {
-            matches!(view, GuiView::Record(record) if record.profile == profile && record.table == table)
+            matches!(view, GuiView::Record(record) if record.profile == profile
+                && record.table == table && !protected.contains(&record.key))
         };
         if self.buffers.get_active_view().is_some_and(shows) {
             return;
         }
-        if let Some(index) = self.buffers.history.iter().position(shows) {
+        if let Some(index) = self.buffers.history.iter().position(|view| {
+            shows(view) && matches!(view, GuiView::Record(record) if self.pane_for(record.key).is_none())
+        }) {
             self.activate_index(index);
             self.at = self.active_key();
             self.visit();
             return;
         }
+        self.create_table(profile, table);
+    }
+
+    fn create_table(&mut self, profile: &str, table: &str) {
         let view = GuiView::Record(RecordView {
             key: self.next_key,
             profile: profile.to_owned(),
@@ -437,14 +581,32 @@ impl Workspace {
     }
 
     /// The next or previous tab from the one last landed on, wrapping, as
-    /// helix's `gn`/`gp` go through its buffers. Buffers that are not `visible`
-    /// are skipped. Landing on a kept row returns it for its buffer to show.
+    /// helix's `gn`/`gp` go through its buffers. Skip the sibling only when
+    /// both panes are visible. A kept row returns to its own buffer.
     fn switch(
         &mut self,
         forward: bool,
+        scope: TabScope,
+        shared: &[SharedTab],
         visible: impl Fn(&RecordView) -> bool,
     ) -> Option<RowKey> {
-        let places = self.places();
+        let mut places = self.places();
+        // Keep the first slot in the tab strip even when a later editor has
+        // focus. Kept drafts retain their own slots and their original owner.
+        places.retain_mut(|place| {
+            if place.row.is_some() {
+                return true;
+            }
+            let Some(tab) = shared.iter().find(|tab| tab.members.contains(&place.key)) else {
+                return true;
+            };
+            if tab.members.first() != Some(&place.key) {
+                return false;
+            }
+            place.key = tab.key;
+            place.opened = tab.key;
+            true
+        });
         let active = self.active_key()?;
         let at = self
             .at
@@ -458,6 +620,7 @@ impl Workspace {
                 let place = &places[*index];
                 place.listed
                     && !(place.key == active && place.row.is_none())
+                    && (scope == TabScope::All || place.key == active || self.pane_for(place.key).is_none())
                     && self.record(place.key).is_some_and(&visible)
             })?;
         let place = &places[next];
@@ -469,7 +632,27 @@ impl Workspace {
         row
     }
 
-    /// Closes any buffer and drops its table's kept rows. The active one stays
+    fn close_views(
+        &mut self,
+        keys: &[u64],
+        reason: CloseReason,
+        visible: impl Fn(&RecordView) -> bool,
+    ) -> Result<(), String> {
+        for &key in keys {
+            if self.record(key).is_none() {
+                continue;
+            }
+            if reason == CloseReason::UnusedView
+                && (self.pane_for(key).is_some() || self.kept.iter().any(|row| row.key == key && row.edits.is_some()))
+            {
+                continue;
+            }
+            self.close(key, &visible)?;
+        }
+        Ok(())
+    }
+
+    /// Closes any buffer and drops its kept rows. The active one stays
     /// active unless it is the one closed; then, as in helix, the visible buffer
     /// visited last before it takes over.
     fn close(
@@ -481,25 +664,31 @@ impl Workspace {
             .position(key)
             .ok_or_else(|| format!("No record buffer {key}"))?;
         self.visited.retain(|visited| *visited != key);
-        let next = self
-            .active_key()
-            .filter(|active| *active != key)
-            .or_else(|| {
-                self.visited
-                    .iter()
-                    .rev()
-                    .copied()
-                    .find(|visited| self.record(*visited).is_some_and(&visible))
-            })
-            .or_else(|| self.visited.last().copied());
-        if let Some(GuiView::Record(record)) = self.buffers.history.get(index) {
-            let (profile, table) = (record.profile.clone(), record.table.clone());
-            self.kept.retain(|kept| kept.profile != profile || kept.table != table);
-        }
-        self.activate_index(index);
-        self.buffers.close_active_buffer(GuiView::Start);
-        if let Some(index) = next.and_then(|next| self.position(next)) {
+        self.kept.retain(|kept| kept.key != key);
+        if self.buffers.is_split() {
+            if let Some(pane) = self.pane_for(key) {
+                self.buffers.close_pane(pane);
+            }
+            // Removing a hidden tab must not replace either visible editor.
+            self.buffers.history.remove(index);
+            self.buffers.sync_active_history_to_active_pane();
+        } else {
+            let next = self
+                .active_key()
+                .filter(|active| *active != key)
+                .or_else(|| {
+                    self.visited
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|visited| self.record(*visited).is_some_and(&visible))
+                })
+                .or_else(|| self.visited.last().copied());
             self.activate_index(index);
+            self.buffers.close_active_buffer(GuiView::Start);
+            if let Some(index) = next.and_then(|next| self.position(next)) {
+                self.activate_index(index);
+            }
         }
         if self.at.is_none_or(|at| self.places().iter().all(|place| place.opened != at)) {
             self.at = self.active_key();
@@ -541,13 +730,22 @@ pub fn buffers_open_table(
     buffers: tauri::State<'_, RecordBuffers>,
     profile: String,
     table: String,
+    protected: Vec<u64>,
 ) -> Result<BuffersSnapshot, String> {
     let profile = required(profile, "profile")?;
     let table = required(table, "table")?;
     with_workspace(&buffers, |workspace| {
-        workspace.open_table(&profile, &table);
+        workspace.open_table(&profile, &table, &protected);
         Ok(())
     })
+}
+
+#[tauri::command]
+pub fn buffers_pane(
+    buffers: tauri::State<'_, RecordBuffers>,
+    action: PaneAction,
+) -> Result<BuffersSnapshot, String> {
+    with_workspace(&buffers, |workspace| workspace.pane(action))
 }
 
 #[tauri::command]
@@ -565,9 +763,11 @@ pub fn buffers_switch(
     buffers: tauri::State<'_, RecordBuffers>,
     forward: bool,
     profiles: Vec<String>,
+    scope: TabScope,
+    shared: Vec<SharedTab>,
 ) -> Result<BufferSwitch, String> {
     let mut workspace = lock_state(&buffers.0, "record buffers")?;
-    let open = workspace.switch(forward, |record| profiles.contains(&record.profile));
+    let open = workspace.switch(forward, scope, &shared, |record| profiles.contains(&record.profile));
     Ok(BufferSwitch {
         snapshot: workspace.snapshot(),
         open,
@@ -577,14 +777,11 @@ pub fn buffers_switch(
 #[tauri::command]
 pub fn buffers_keep_row(
     buffers: tauri::State<'_, RecordBuffers>,
-    profile: String,
-    table: String,
+    key: u64,
     edits: KeptEdits,
 ) -> Result<BuffersSnapshot, String> {
-    let profile = required(profile, "profile")?;
-    let table = required(table, "table")?;
     with_workspace(&buffers, |workspace| {
-        workspace.keep(&profile, &table, edits);
+        workspace.keep(key, edits);
         Ok(())
     })
 }
@@ -592,14 +789,11 @@ pub fn buffers_keep_row(
 #[tauri::command]
 pub fn buffers_release_row(
     buffers: tauri::State<'_, RecordBuffers>,
-    profile: String,
-    table: String,
+    key: u64,
     row: RowKey,
 ) -> Result<BuffersSnapshot, String> {
-    let profile = required(profile, "profile")?;
-    let table = required(table, "table")?;
     with_workspace(&buffers, |workspace| {
-        workspace.release(&profile, &table, &row);
+        workspace.release(key, &row);
         Ok(())
     })
 }
@@ -607,13 +801,10 @@ pub fn buffers_release_row(
 #[tauri::command]
 pub fn buffers_forget_shown(
     buffers: tauri::State<'_, RecordBuffers>,
-    profile: String,
-    table: String,
+    key: u64,
 ) -> Result<BuffersSnapshot, String> {
-    let profile = required(profile, "profile")?;
-    let table = required(table, "table")?;
     with_workspace(&buffers, |workspace| {
-        workspace.forget_shown(&profile, &table);
+        workspace.forget_shown(key);
         Ok(())
     })
 }
@@ -633,11 +824,12 @@ pub fn buffers_drop_kept(
 #[tauri::command]
 pub fn buffers_close(
     buffers: tauri::State<'_, RecordBuffers>,
-    key: u64,
+    keys: Vec<u64>,
+    reason: CloseReason,
     profiles: Option<Vec<String>>,
 ) -> Result<BuffersSnapshot, String> {
     with_workspace(&buffers, |workspace| {
-        workspace.close(key, |record| {
+        workspace.close_views(&keys, reason, |record| {
             profiles
                 .as_ref()
                 .is_none_or(|profiles| profiles.contains(&record.profile))
@@ -698,35 +890,35 @@ mod tests {
     fn a_table_reuses_its_buffer_and_the_first_replaces_the_start() {
         let mut workspace = Workspace::default();
         assert_eq!(keys(&workspace), (vec![], None));
-        workspace.open_table("p", "invoices");
-        workspace.open_table("p", "items");
-        workspace.open_table("p", "invoices");
+        workspace.open_table("p", "invoices", &[]);
+        workspace.open_table("p", "items", &[]);
+        workspace.open_table("p", "invoices", &[]);
         assert_eq!(keys(&workspace), (vec![1, 2], Some(1)));
-        workspace.open_table("q", "invoices");
+        workspace.open_table("q", "invoices", &[]);
         assert_eq!(keys(&workspace), (vec![1, 2, 3], Some(3)));
     }
 
     #[test]
     fn switching_wraps_and_skips_hidden_profiles() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.open_table("q", "b");
-        workspace.open_table("p", "c");
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("q", "b", &[]);
+        workspace.open_table("p", "c", &[]);
         let shown = |record: &RecordView| record.profile == "p";
-        workspace.switch(true, shown);
+        workspace.switch(true, TabScope::All, &[], shown);
         assert_eq!(workspace.snapshot().active, Some(1));
-        workspace.switch(false, shown);
+        workspace.switch(false, TabScope::All, &[], shown);
         assert_eq!(workspace.snapshot().active, Some(3));
-        workspace.switch(true, |_| false);
+        workspace.switch(true, TabScope::All, &[], |_| false);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 
     #[test]
     fn closing_keeps_the_active_buffer_and_the_last_returns_to_start() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.open_table("p", "b");
-        workspace.open_table("p", "c");
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("p", "b", &[]);
+        workspace.open_table("p", "c", &[]);
         let all = |_: &RecordView| true;
         workspace.close(1, all).unwrap();
         assert_eq!(keys(&workspace), (vec![2, 3], Some(3)));
@@ -734,7 +926,7 @@ mod tests {
         assert_eq!(keys(&workspace), (vec![2], Some(2)));
         workspace.close(2, all).unwrap();
         assert_eq!(keys(&workspace), (vec![], None));
-        workspace.open_table("p", "d");
+        workspace.open_table("p", "d", &[]);
         assert_eq!(keys(&workspace), (vec![4], Some(4)));
     }
 
@@ -747,12 +939,178 @@ mod tests {
     }
 
     #[test]
+    fn split_focus_and_pane_close_keep_both_tabs_and_drafts() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        assert_eq!(keys(&workspace), (vec![1, 2], Some(2)));
+        assert_eq!(workspace.panes().unwrap().keys, [1, 2]);
+        workspace.keep(2, kept(5, 1));
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Horizontal }).unwrap();
+        assert_eq!(workspace.panes(), Some(RecordPanes {
+            direction: PaneDirection::Horizontal, keys: [1, 2],
+        }));
+        workspace.pane(PaneAction::Focus { forward: true }).unwrap();
+        assert_eq!(workspace.active_key(), Some(1));
+        workspace.pane(PaneAction::Focus { forward: false }).unwrap();
+        assert_eq!(workspace.active_key(), Some(2));
+        workspace.pane(PaneAction::Close).unwrap();
+        assert_eq!(workspace.panes(), None);
+        assert_eq!(keys(&workspace), (vec![1, 2], Some(1)));
+        assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(5, 1)]);
+    }
+
+    #[test]
+    fn tab_switching_uses_the_shared_slot_even_when_the_second_editor_is_focused() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.open_table("p", "customers", &[]);
+        workspace.activate(1, None).unwrap();
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        let shared = [SharedTab { key: 3, members: vec![1, 3] }];
+        assert_eq!(workspace.panes().unwrap().keys, [1, 3]);
+        workspace.switch(true, TabScope::All, &shared, |_| true);
+        assert_eq!(workspace.panes().unwrap().keys, [1, 2]);
+        assert_eq!(workspace.active_key(), Some(2));
+        let shared = [SharedTab { key: 1, members: vec![1, 3] }];
+        workspace.switch(false, TabScope::FocusedPane, &shared, |_| true);
+        assert_eq!(workspace.active_key(), Some(2));
+        workspace.switch(false, TabScope::All, &shared, |_| true);
+        assert_eq!(workspace.active_key(), Some(1));
+    }
+
+    #[test]
+    fn leaving_a_shared_pane_releases_only_hidden_views_without_kept_edits() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        workspace.close_views(&[1, 2], CloseReason::UnusedView, |_| true).unwrap();
+        assert_eq!(keys(&workspace), (vec![1, 2], Some(2)));
+        workspace.keep(2, kept(5, 1));
+        workspace.pane(PaneAction::Close).unwrap();
+        workspace.close_views(&[2], CloseReason::UnusedView, |_| true).unwrap();
+        assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(5, 1)]);
+        workspace.release(2, &RowKey::Record { id: 5 });
+        workspace.forget_shown(2);
+        workspace.close_views(&[2], CloseReason::UnusedView, |_| true).unwrap();
+        assert_eq!(keys(&workspace), (vec![1], Some(1)));
+    }
+
+    #[test]
+    fn closing_a_shared_tab_closes_both_views_and_preserves_the_other_tabs() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "customers", &[]);
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Horizontal }).unwrap();
+        workspace.close_views(&[2, 3], CloseReason::Tab, |_| true).unwrap();
+        assert_eq!(workspace.panes(), None);
+        assert_eq!(keys(&workspace), (vec![1], Some(1)));
+    }
+
+    #[test]
+    fn compact_tabs_can_reach_both_panes_and_restore_the_split() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        let layout = workspace.panes().unwrap();
+        assert_eq!(workspace.active_key(), Some(2));
+        workspace.switch(true, TabScope::All, &[], |_| true);
+        assert_eq!(workspace.active_key(), Some(1));
+        workspace.switch(false, TabScope::All, &[], |_| true);
+        assert_eq!(workspace.active_key(), Some(2));
+        assert_eq!(workspace.panes().unwrap(), layout);
+        workspace.switch(true, TabScope::FocusedPane, &[], |_| true);
+        assert_eq!(workspace.active_key(), Some(2));
+    }
+
+    #[test]
+    fn cycling_skips_the_sibling_and_its_kept_rows_in_both_directions() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a", &[]);
+        workspace.keep(1, kept(5, 1));
+        workspace.open_table("p", "b", &[]);
+        workspace.activate(1, None).unwrap();
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
+        assert_eq!(workspace.switch(true, TabScope::FocusedPane, &[], |_| true), None);
+        assert_eq!(workspace.panes().unwrap().keys, [1, 3]);
+        assert_eq!(workspace.active_key(), Some(3));
+        assert_eq!(workspace.switch(false, TabScope::FocusedPane, &[], |_| true), None);
+        assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
+        assert_eq!(workspace.active_key(), Some(4));
+        workspace.activate(1, None).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
+        assert_eq!(workspace.switch(true, TabScope::FocusedPane, &[], |_| true), Some(RowKey::Record { id: 5 }));
+    }
+
+    #[test]
+    fn same_table_buffers_isolate_kept_rows_and_restored_places() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        let row = RowKey::Record { id: 5 };
+        let mut left = kept(5, 1);
+        let mut right = kept(5, 2);
+        left.draft.values.insert("memo".into(), "left".into());
+        right.draft.values.insert("memo".into(), "right".into());
+        workspace.keep(1, left.clone());
+        workspace.keep(2, right.clone());
+        workspace.release(1, &row);
+        assert!(workspace.snapshot().buffers[0].kept.is_empty());
+        assert_eq!(workspace.snapshot().buffers[1].kept, vec![right.clone()]);
+        workspace.forget_shown(2);
+        workspace.keep(1, left.clone());
+        assert_eq!(workspace.snapshot().tabs[2], Tab::Kept { key: 1, row });
+        assert_eq!(workspace.snapshot().buffers[0].kept, vec![left]);
+        workspace.close(1, |_| true).unwrap();
+        assert_eq!(workspace.panes(), None);
+        assert_eq!(keys(&workspace), (vec![2], Some(2)));
+        assert_eq!(workspace.snapshot().buffers[0].kept, vec![right]);
+    }
+
+    #[test]
+    fn opening_beside_and_closing_tabs_preserve_the_source_pane() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("p", "b", &[]);
+        workspace.pane(PaneAction::Beside { target: PaneTarget::Buffer { key: 1 } }).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [2, 1]);
+        assert_eq!(workspace.active_key(), Some(1));
+        workspace.pane(PaneAction::Beside {
+            target: PaneTarget::Table { profile: "p".into(), table: "a".into() },
+        }).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [3, 1]);
+        workspace.close(2, |_| true).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [3, 1]);
+        assert_eq!(workspace.active_key(), Some(3));
+        workspace.close(3, |_| true).unwrap();
+        assert_eq!(keys(&workspace), (vec![1], Some(1)));
+        assert_eq!(workspace.panes(), None);
+    }
+
+    #[test]
+    fn opening_a_table_avoids_the_sibling_and_profile_reset_only_collapses_the_layout() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "a", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        workspace.open_table("p", "b", &[]);
+        workspace.close(2, |_| true).unwrap();
+        workspace.open_table("p", "a", &[]);
+        assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
+        workspace.open_table("p", "a", &[4]);
+        assert_eq!(workspace.panes().unwrap().keys, [1, 5]);
+        workspace.pane(PaneAction::Reset).unwrap();
+        assert_eq!(workspace.panes(), None);
+        assert_eq!(keys(&workspace), (vec![1, 3, 4, 5], Some(5)));
+    }
+
+    #[test]
     fn closing_the_active_buffer_returns_to_the_visible_one_visited_before() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.open_table("p", "b");
-        workspace.open_table("q", "hidden");
-        workspace.open_table("p", "c");
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("p", "b", &[]);
+        workspace.open_table("q", "hidden", &[]);
+        workspace.open_table("p", "c", &[]);
         workspace.activate(1, None).unwrap();
         let shown = |record: &RecordView| record.profile == "p";
         workspace.close(1, shown).unwrap();
@@ -764,90 +1122,90 @@ mod tests {
     #[test]
     fn tabs_keep_their_opening_order_and_switching_goes_on_from_the_last_one() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.open_table("p", "b");
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("p", "b", &[]);
         workspace.activate(1, None).unwrap();
-        workspace.keep("p", "a", kept(9, 9));
-        workspace.keep("p", "a", KeptEdits { row: RowKey::New, position: 11, draft: RowDraft::default() });
-        workspace.open_table("p", "c");
+        workspace.keep(1, kept(9, 9));
+        workspace.keep(1, KeptEdits { row: RowKey::New, position: 11, draft: RowDraft::default() });
+        workspace.open_table("p", "c", &[]);
         workspace.activate(1, None).unwrap();
-        workspace.keep("p", "a", kept(5, 5));
+        workspace.keep(1, kept(5, 5));
         let row = |id| Tab::Kept { key: 1, row: RowKey::Record { id } };
         let new = Tab::Kept { key: 1, row: RowKey::New };
         let buffer = |key| Tab::Buffer { key };
         assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), new.clone(), buffer(5), row(5)]);
         let shown = |_: &RecordView| true;
-        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), None);
         assert_eq!(workspace.snapshot().active, Some(2));
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), Some(RowKey::Record { id: 9 }));
         assert_eq!(workspace.snapshot().active, Some(1));
         // Showing the row hides its tab; switching goes on from its place.
-        workspace.release("p", "a", &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::New));
+        workspace.release(1, &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), Some(RowKey::New));
         // Leaving row 9 with edits again puts its tab back where it was.
-        workspace.keep("p", "a", kept(9, 9));
-        workspace.release("p", "a", &RowKey::New);
+        workspace.keep(1, kept(9, 9));
+        workspace.release(1, &RowKey::New);
         assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), buffer(5), row(5)]);
-        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
-        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.switch(false, TabScope::All, &[], shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(false, TabScope::All, &[], shown), None);
         assert_eq!(workspace.snapshot().active, Some(2));
     }
 
     #[test]
     fn switching_from_a_kept_row_skips_its_own_active_buffer_and_forgetting_resets_place() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.keep("p", "a", kept(9, 9));
-        workspace.open_table("p", "b");
-        workspace.open_table("p", "c");
+        workspace.open_table("p", "a", &[]);
+        workspace.keep(1, kept(9, 9));
+        workspace.open_table("p", "b", &[]);
+        workspace.open_table("p", "c", &[]);
         let shown = |_: &RecordView| true;
         // Landing on a:9 right after a(1), then pressing previous must skip a(1) and wrap to c(4).
         workspace.activate(3, None).unwrap();
-        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
-        workspace.release("p", "a", &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.switch(false, TabScope::All, &[], shown), Some(RowKey::Record { id: 9 }));
+        workspace.release(1, &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(false, TabScope::All, &[], shown), None);
         assert_eq!(workspace.snapshot().active, Some(4));
 
         // Saving or discarding a restored kept row forgets its hidden placeholder and returns to a(1).
         workspace.activate(1, Some(&RowKey::Record { id: 9 })).unwrap();
-        workspace.release("p", "a", &RowKey::Record { id: 9 });
-        workspace.forget_shown("p", "a");
-        assert_eq!(workspace.switch(true, shown), None);
+        workspace.release(1, &RowKey::Record { id: 9 });
+        workspace.forget_shown(1);
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), None);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 
     #[test]
     fn keeping_dirty_row_during_same_table_switch_preserves_target_place() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.keep("p", "a", kept(9, 9));
-        workspace.open_table("p", "b");
+        workspace.open_table("p", "a", &[]);
+        workspace.keep(1, kept(9, 9));
+        workspace.open_table("p", "b", &[]);
         workspace.activate(1, None).unwrap();
         let shown = |_: &RecordView| true;
         // Switch from a(1) onto a:9(2); React then keeps row 10 before release(9) runs.
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
-        workspace.keep("p", "a", kept(10, 10));
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), Some(RowKey::Record { id: 9 }));
+        workspace.keep(1, kept(10, 10));
         assert_eq!(workspace.at, Some(2));
-        workspace.release("p", "a", &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(true, shown), None);
+        workspace.release(1, &RowKey::Record { id: 9 });
+        assert_eq!(workspace.switch(true, TabScope::All, &[], shown), None);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 
     #[test]
     fn keeping_again_replaces_and_closing_drops_the_tables_kept_rows() {
         let mut workspace = Workspace::default();
-        workspace.open_table("p", "a");
-        workspace.open_table("p", "b");
-        workspace.keep("p", "a", kept(5, 5));
-        workspace.keep("p", "a", kept(5, 4));
-        workspace.keep("p", "b", kept(7, 7));
+        workspace.open_table("p", "a", &[]);
+        workspace.open_table("p", "b", &[]);
+        workspace.keep(1, kept(5, 5));
+        workspace.keep(1, kept(5, 4));
+        workspace.keep(2, kept(7, 7));
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(5, 4)]);
-        workspace.release("p", "a", &RowKey::Record { id: 5 });
+        workspace.release(1, &RowKey::Record { id: 5 });
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![]);
-        workspace.keep("p", "a", kept(5, 5));
+        workspace.keep(1, kept(5, 5));
         assert_eq!(workspace.snapshot().tabs[2], Tab::Kept { key: 1, row: RowKey::Record { id: 5 } });
         workspace.close(1, |_| true).unwrap();
-        workspace.open_table("p", "a");
+        workspace.open_table("p", "a", &[]);
         assert_eq!(workspace.snapshot().buffers[1].kept, vec![]);
         assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(7, 7)]);
     }

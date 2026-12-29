@@ -13,7 +13,7 @@ const { Select, SelectTrigger } = loadSource("shared/ui/select") as typeof impor
 function tabs() {
   // Server rendering reads Zustand's initial snapshot. Restore it before the next example.
   const state = useWorkspace.getInitialState();
-  const { recordBuffers, recordTabs, activeRecordBufferKey } = state;
+  const { recordBuffers, recordPlaces, activeRecordBufferKey } = state;
   try {
     state.recordBuffers = ["Customer invoices", "Warehouse documents"].map((table, i) => ({
       profile: "global", table, key: String(i + 1), id: "123", kept: [],
@@ -23,11 +23,11 @@ function tabs() {
     state.recordBuffers[0].kept.push({
       row, position: 45, draft: { values: {}, baselineValues: {}, rowRevision: "1", stickyValues: {}, lastRowValues: {}, companyQueries: {} },
     });
-    state.recordTabs = [{ kind: "buffer", key: 1 }, { kind: "kept", key: 1, row }, { kind: "buffer", key: 2 }];
+    state.recordPlaces = [{ kind: "buffer", key: 1 }, { kind: "kept", key: 1, row }, { kind: "buffer", key: 2 }];
     state.activeRecordBufferKey = "2";
     return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(RecordTabs, { renderEditor: () => null })));
   } finally {
-    Object.assign(state, { recordBuffers, recordTabs, activeRecordBufferKey });
+    Object.assign(state, { recordBuffers, recordPlaces, activeRecordBufferKey });
   }
 }
 

@@ -2,7 +2,8 @@ import type { RecordBuffer } from "../../workspace/store";
 import { wayAfterUpdate } from "../../workspace/way/way.ts";
 
 export type RecordBufferUpdate = Partial<Pick<RecordBuffer,
-  "id" | "version" | "label" | "dirty" | "gridEditId" | "newRecord" | "saving" | "saveError" | "accountingContext" | "request" | "origin"
+  "id" | "version" | "label" | "dirty" | "ownerProfile" | "editingId" | "gridEditId" | "gridSelectedId"
+  | "newRecord" | "saving" | "saveError" | "accountingContext" | "request" | "origin"
 >>;
 
 /** Zustand skips notifying subscribers only when the updater returns the original state. */

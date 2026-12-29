@@ -39,6 +39,8 @@ import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
 import { recordFormApi, type RecordFormResponse, type RecordFormSync } from "@/records/recordForm";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
+import { recordEditOwner, rememberSplitField } from "@/records/panes/editing";
+import { EditingElsewhere } from "@/records/panes/EditingElsewhere";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
@@ -84,8 +86,8 @@ import { applyStaleSaveReview, reviewStaleSave } from "@/records/lib/conflict";
 import { adjacentEditableField, firstEditableField } from "@/records/lib/keyboard";
 import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
-import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
-import { recordTabCanClose } from "@/records/lib/recordTabStatus";
+import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
+import { requestCloseRecordTab } from "@/records/panes/closeTab";
 import { useConfirmRecordChanges } from "@/records/components/confirmDatesOutsidePeriod";
 import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
@@ -104,7 +106,7 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
-import { pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
+import { missingOnRefresh, pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
@@ -135,7 +137,7 @@ import { buildRecordCommands } from "@/records/lib/recordCommands";
 import { duplicateCarryFields, duplicateInputs, duplicateRecordForm, duplicateRequestSource } from "@/records/lib/recordDuplicate";
 import { useDuplicateReview } from "@/records/components/DuplicateRecordDialog";
 import { recordDisplayLabel } from "@/records/lib/recentRecords";
-import { useRecordLayout } from "@/records/lib/recordLayoutStore";
+import { RECORD_PHONE_MEDIA, useRecordLayout } from "@/records/lib/recordLayoutStore";
 import type { AccountingPeriodSummary } from "@/records/lib/linkedRowInfo";
 import { dataMenuLayout } from "@/records/lib/dataMenu";
 import { RecordDataMenu } from "@/records/components/RecordDataMenu";
@@ -169,8 +171,6 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
   });
 }
 
-/** Phone layouts from `styles/mobile-record.css`: portrait phones and short landscape phones. */
-const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -178,6 +178,8 @@ const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridVi
 export type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
+  isVisible: boolean;
+  inSplit: boolean;
   reportReturn: RecordTopBarProps["reportReturn"];
   viewParam: string | null;
   searchOpen: boolean;
@@ -229,7 +231,7 @@ function RecordComparison({ profile, table, rowId }: ComparisonProps) {
   </div>;
 }
 
-const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportReturn, viewParam, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
+const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisible, inSplit, reportReturn, viewParam, searchOpen, openedRecord, narrowRequest, onFilterChange, onFind, onFindTables, onReviewCompanies, onReady, tabSwitcher }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace(useShallow((state) => ({
@@ -245,7 +247,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     releaseRecordRow: state.releaseRecordRow,
     openExactRecord: state.openExactRecord,
     openRecordBuffer: state.openRecordBuffer,
-    closeRecordBuffer: state.closeRecordBuffer,
     switchRecordBuffer: state.switchRecordBuffer,
   })));
   const session = useWorkspaceSession();
@@ -254,6 +255,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   const table = buffer.table;
   const profile = buffer.profile;
+  const activeRef = useRef(isActive);
+  useLayoutEffect(() => {
+    activeRef.current = isActive;
+    return () => { activeRef.current = false; };
+  }, [isActive]);
+  function focused() {
+    return activeRef.current && useWorkspace.getState().activeRecordBufferKey === buffer.key;
+  }
   const enabledModules = useEnabledModules(profile);
   const metadataProfile = recordSearchProfile(profile, ws.selectedProfile);
   const [initial] = useState(() => {
@@ -276,33 +285,33 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const sharedView = useRecordLayout((state) => state.viewMode);
   const sharedLastFormView = useRecordLayout((state) => state.lastFormView);
   const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
-  const setPreferredView = useRecordLayout((state) => state.setPreferredView);
-  const initialView = resolveInitialRecordView({
+  const setSharedView = useRecordLayout((state) => state.setPreferredView);
+  const initialView = inSplit ? "form" : resolveInitialRecordView({
     searchParam: viewParam,
     stored: sharedView,
     isPhone: initialPhone,
   });
   const [viewMode, setViewMode] = useState<RecordViewMode>(initial.version && initialView === "grid" ? "form" : initialView);
+  const [paneFormView, setPaneFormView] = useState<"form" | "split">("form");
+  const lastFormView = isPhone ? "form" : inSplit ? paneFormView : sharedLastFormView;
+  const chooseView = useCallback((view: RecordViewMode, updateRoute = true) => {
+    setViewMode(view);
+    if (!inSplit) {
+      setSharedView(view);
+      if (updateRoute) nav(`/record?view=${view}`, { replace: true });
+    }
+  }, [inSplit, nav, setSharedView]);
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
-  const gridSelectedIdRef = useRef("");
-  const [gridHasSelection, setGridHasSelection] = useState(false);
-  const rememberGridSelection = useCallback((id: string) => {
-    gridSelectedIdRef.current = id;
-    setGridHasSelection(Boolean(id));
-  }, []);
+  const [gridSelectedId, setGridSelectedId] = useState("");
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
     handledSearchOpen.current = openedRecord.sequence;
-    if (!gridDirty && !buffer.saving && viewMode === "grid") {
-      const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
-      setViewMode(nextView);
-      setPreferredView(nextView);
-    }
-  }, [buffer.key, buffer.saving, gridDirty, isActive, isPhone, openedRecord, setPreferredView, sharedLastFormView, viewMode]);
+    if (!gridDirty && !buffer.saving && viewMode === "grid") chooseView(lastFormView, false);
+  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord, chooseView, lastFormView, viewMode]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
   const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
@@ -336,6 +345,21 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const { active, visitedFields, setActive, forgetVisitedFields: clearVisitedFields, visitFields } = useRecordCursor(
     form ? `${form.profileName}/${form.tableName}/${form.id}` : "",
   );
+  const initialFieldKey = useRef(buffer.initialFieldKey);
+  useLayoutEffect(() => {
+    if (!form || !initialFieldKey.current) return;
+    const index = form.fields.findIndex(field => field.dataKey === initialFieldKey.current);
+    initialFieldKey.current = undefined;
+    if (index >= 0) {
+      clearVisitedFields();
+      setActive(index);
+    }
+  }, [form, clearVisitedFields, setActive]);
+  const splitField = viewMode === "grid" ? undefined : form?.fields[active]?.dataKey;
+  useLayoutEffect(() => {
+    rememberSplitField(buffer.key, splitField);
+    return () => rememberSplitField(buffer.key, undefined);
+  }, [buffer.key, splitField]);
   const [canvasPosition, setCanvasPosition] = useState<Pick<RecordFormResponse, "mode" | "field" | "cursor" | "selection"> & { rowId: string } | null>(null);
   const recordFieldsRef = useRef<HTMLDivElement>(null);
   const canvasIo = useRef<Promise<unknown>>(Promise.resolve());
@@ -361,6 +385,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     return () => window.clearTimeout(timer);
   }, [saveConfirmation]);
   const [error, setError] = useState("");
+  const [missingRow, setMissingRow] = useState(false);
   const showLoadingPlaceholder = useDeferredLoading(!form && !error, 150);
   const ready = form !== null || Boolean(error) || viewMode === "grid";
   useLayoutEffect(() => {
@@ -399,10 +424,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const [copiedRecord, setCopiedRecord] = useState<string>();
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
-  // Inspector open state is shared across all records and starts collapsed until the user opens it.
-  const panelOpen = useRecordLayout((state) => state.inspectorOpen);
-  const setPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
-  const togglePanel = useRecordLayout((state) => state.toggleInspector);
+  // Each pane starts with its inspector collapsed. Single-tab mode keeps the shared preference.
+  const sharedPanelOpen = useRecordLayout((state) => state.inspectorOpen);
+  const setSharedPanelOpen = useRecordLayout((state) => state.setInspectorOpen);
+  const [panePanelOpen, setPanePanelOpen] = useState(false);
+  const panelOpen = inSplit ? panePanelOpen : sharedPanelOpen;
+  const setPanelOpen = inSplit ? setPanePanelOpen : setSharedPanelOpen;
+  const togglePanel = () => setPanelOpen(open => !open);
+  useEffect(() => {
+    if (!inSplit) setPanePanelOpen(false);
+    else if (viewMode !== "grid") setPaneFormView(viewMode);
+  }, [inSplit, viewMode]);
   const menuKey = dataMenuKey(auth.serverId, auth.userId, metadataProfile, table);
   const menuPreference = useRecordLayout((state) => state.dataMenus[menuKey]);
   const setDataMenu = useRecordLayout((state) => state.setDataMenu);
@@ -431,15 +463,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     const update = () => {
       setIsPhone(query.matches);
       if (query.matches) {
-        setViewMode((current) => current === "split" ? "form" : current);
+        if (!inSplit) setViewMode((current) => current === "split" ? "form" : current);
         if (!isTextEntry(document.activeElement)) setPanelOpen(false);
-      } else if (useRecordLayout.getState().viewMode === "split") {
+      } else if (!inSplit && useRecordLayout.getState().viewMode === "split") {
         setViewMode((current) => current === "form" ? "split" : current);
       }
     };
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
-  }, [setPanelOpen]);
+  }, [inSplit, setPanelOpen]);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -503,17 +535,24 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     return registerAndroidBackHandler(() => androidBackRef.current());
   }, [isActive]);
   // The confirm bar blocks keys through a ref set during render, which nothing else announces.
-  useEffect(() => notifyGuideSurface());
+  useEffect(() => { if (isActive) notifyGuideSurface(); });
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
+  const ownerProfile = form?.ownerProfile ?? buffer.ownerProfile ?? profile;
+  const owner = useWorkspace(state => viewMode === "grid" ? undefined
+    : recordEditOwner(state.recordBuffers, ownerProfile, table, recordId, buffer.key));
+  const editedElsewhere = !!owner;
+  function ownedElsewhere(id: string) {
+    return !!recordEditOwner(useWorkspace.getState().recordBuffers, ownerProfile, table, id, buffer.key);
+  }
   const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, savedVersion, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
-    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion, enabled: !!form && viewMode !== "grid",
+    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingSavedVersion && !editedElsewhere, enabled: !!form && viewMode !== "grid",
     onAmount: (column, amount) => updateField(column, amount, true) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -527,9 +566,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const reviews = useSourceReviews(profile, table, reviewIds);
   const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
-  const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? lifecycleGuard;
+  const mutationGuard = recordMutationGuard({ viewingSavedVersion }) ?? (editedElsewhere ? tr("record-pane-editing-elsewhere") : lifecycleGuard);
   const permissions = tableCapabilities(auth.permissions, profile, table);
-  const recordAccess = lifecycleGuard ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
+  const recordAccess = lifecycleGuard || editedElsewhere ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
   const copiedKey = actionId && lifecycle?.row?.dynamic
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
@@ -538,7 +577,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
-    !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion,
+    !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !viewingSavedVersion && !editedElsewhere,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );
 
@@ -566,19 +605,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     clearVisitedFields();
   }
 
-  useEffect(() => {
-    const held = viewMode === "grid" && gridDirty ? gridHeldRowRef.current : null;
-    ws.updateRecordBuffer(buffer.key, {
-      dirty: viewMode === "grid" ? gridDirty : userDirty,
-      gridEditId: held?.kind === "record" ? held.id : undefined,
-    });
-  }, [buffer.key, userDirty, gridDirty, viewMode, ws.updateRecordBuffer]);
-
   // Keep already-mounted record tabs in sync when the user switches view mode on any record.
   useEffect(() => {
     if (syncedViewRevision.current === sharedViewRevision) return;
     syncedViewRevision.current = sharedViewRevision;
-    if (viewingSavedVersion && sharedView === "grid") return;
+    if (inSplit || (viewingSavedVersion && sharedView === "grid")) return;
     const nextView: RecordViewMode = isPhone && sharedView === "split" ? "form" : sharedView;
     if (nextView === viewMode) return;
     if (viewMode !== "grid" && nextView !== "grid") {
@@ -594,27 +625,42 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     }
     setViewMode(nextView);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedViewRevision, sharedView, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
+  }, [sharedViewRevision, sharedView, inSplit, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
 
   const hasForm = form !== null;
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
   const bufferLabel = recordId && currentRecordLabel ? currentRecordLabel : undefined;
+  const wasActive = useRef(isActive);
   useEffect(() => {
-    if (!hasForm) return;
+    const activated = isActive && !wasActive.current;
+    wasActive.current = isActive;
+    if (!activated || !focused() || buffer.request || busy) return;
+    const selected = viewMode === "grid" ? gridSelectedId : "";
+    if (selected || recordId) ws.rememberRecord(profile, table, selected || recordId, savedVersion ?? undefined,
+      userDirty || (selected && selected !== recordId) ? undefined : bufferLabel);
+  }, [isActive, buffer.request, busy, userDirty, viewMode, gridSelectedId, recordId, savedVersion, bufferLabel, profile, table, ws.rememberRecord]);
+  useLayoutEffect(() => {
     ws.updateRecordBuffer(buffer.key, {
-      id: recordId || undefined,
-      version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
-      label: bufferLabel,
-      newRecord: !recordId,
+      gridSelectedId: viewMode === "grid" ? gridSelectedId : undefined,
+      ...(viewMode !== "grid" && {
+        ownerProfile,
+        dirty: userDirty,
+        editingId: (editing || dirty || postingReviewOpen) && recordId ? recordId : undefined,
+        gridEditId: undefined,
+      }),
+      ...(hasForm && {
+        id: recordId || undefined,
+        version: viewingSavedVersion ? savedVersion ?? undefined : undefined,
+        label: bufferLabel,
+        newRecord: !recordId,
+      }),
     });
-  }, [savedVersion, buffer.key, hasForm, recordId, bufferLabel, viewingSavedVersion, ws.updateRecordBuffer]);
+  }, [savedVersion, buffer.key, ownerProfile, hasForm, recordId, bufferLabel, viewingSavedVersion, ws.updateRecordBuffer, viewMode, gridSelectedId, editing, dirty, userDirty, postingReviewOpen]);
 
   // The grid's selected row is the record the form opens on.
-  function openGridRecord(id: string) {
-    const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
-    setViewMode(nextView);
-    setPreferredView(nextView);
-    nav(`/record?view=${nextView}`, { replace: true });
+  function openGridRecord(id: string, nextView = lastFormView) {
+    if (!focused()) return;
+    chooseView(nextView);
     navigationHistoryStore.getState().push({ profile, table, recordId: id });
     void loadRecord(id);
   }
@@ -622,44 +668,43 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   // The grid's New on phones opens a new entry in the form. Loading it as a requested new row,
   // as opening a new entry of this table does, brings back a kept new entry and the current row count.
   function openGridNewRecord() {
+    if (!focused()) return;
     if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
-    const nextView: RecordViewMode = isPhone ? "form" : sharedLastFormView;
-    setViewMode(nextView);
-    setPreferredView(nextView);
-    nav(`/record?view=${nextView}`, { replace: true });
+    chooseView(lastFormView);
     pendingNewRowRef.current = `${profile}/${table}`;
     pendingCarryRef.current = undefined;
     void loadRecord(undefined);
   }
 
   async function setRecordView(requestedView: RecordViewMode) {
+    if (!focused() || buffer.saving) return;
     if (viewingSavedVersion && requestedView === "grid") {
       setStatusHint(tr("msg-saved-version-open-current-to-navigate"));
       return;
     }
     const nextView: RecordViewMode = isPhone && requestedView === "split" ? "form" : requestedView;
     if (nextView === viewMode) return;
+    if (viewMode === "grid" && nextView !== "grid" && gridSelectedId && !gridDirty) {
+      openGridRecord(gridSelectedId, nextView);
+      return;
+    }
     // Switching between Form and Split keeps the active form and any edits intact.
     if (viewMode !== "grid" && nextView !== "grid") {
-      setViewMode(nextView);
-      setPreferredView(nextView);
-      nav(`/record?view=${nextView}`, { replace: true });
+      chooseView(nextView);
       return;
     }
     const held = gridHeldRowRef.current;
     if (viewMode === "grid" && gridDirty && held) {
       // As in the TUI, the grid's edited row goes on in the form: the grid keeps its edits as it closes, and arriving brings them back.
       const targetFormView = nextView === "grid" ? "form" : nextView;
-      setViewMode(targetFormView);
-      setPreferredView(targetFormView);
-      nav(`/record?view=${targetFormView}`, { replace: true });
+      chooseView(targetFormView);
       if (held.kind === "new") pendingNewRowRef.current = `${profile}/${table}`;
       void loadRecord(held.kind === "record" ? held.id : undefined);
       return;
     }
     const hasUnsaved = viewMode === "grid" ? gridDirty : userDirty;
-    if (!await confirmDiscardUnsavedChanges(hasUnsaved)) return;
+    if (!await confirmDiscardUnsavedChanges(hasUnsaved) || !focused()) return;
     if (hasUnsaved) discardRecordBuffer(buffer.key);
     if (viewMode !== "grid" && form) {
       clearDraft();
@@ -672,9 +717,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
       else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
     }
-    setViewMode(nextView);
-    setPreferredView(nextView);
-    nav(`/record?view=${nextView}`, { replace: true });
+    chooseView(nextView);
   }
 
   function rowOf(target: FormStateShape): RowKey {
@@ -841,7 +884,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
     const metadataKey = JSON.stringify([profile, metadataProfile, table]);
     const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
+    let missing = false;
     if (!silent) {
+      setMissingRow(false);
       setStatusHint("");
       setBusy(true);
       setError("");
@@ -876,7 +921,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         if (requestedVersion) return recordsApi.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
         const mode = await modeForLoad;
         if (!exactRecordId) return recordsApi.getLastRecord(profile, table, mode);
-        return recordsApi.getRecordForNavigation(profile, table, exactRecordId, mode);
+        try {
+          return await recordsApi.getRecordForNavigation(profile, table, exactRecordId, mode);
+        } catch (cause) {
+          const current = formRef.current;
+          missing = silent && missingOnRefresh(cause, exactRecordId, current?.id,
+            editingRef.current || !!current?.hasUnsavedChanges || !!useWorkspace.getState().recordBuffers.find(b => b.key === buffer.key)?.dirty);
+          throw cause;
+        }
       };
       const [loaded, metadata, mode] = await Promise.all([
         opened ? opened.loaded : loadSelectedRecord(),
@@ -1006,8 +1058,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       else clearCommittedRowLedger();
       const loadedLabel = deriveRecordLabel(next, loaded);
-      if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion, loadedLabel);
-      else if (next.id) ws.rememberRecord(profile, table, next.id, undefined, loadedLabel);
+      if (next.id && focused()) ws.rememberRecord(profile, table, next.id, requestedVersion, loadedLabel);
       if (!keepCursor) {
         forgetVisitedFields();
         setActive(0);
@@ -1020,14 +1071,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         setEditing(true);
       }
     } catch (e: any) {
-      // A failed silent reload leaves the shown row as it was.
-      if (loadGeneration === loadGenerationRef.current && !silent) {
+      if (loadGeneration === loadGenerationRef.current && (!silent || missing)) {
+        setMissingRow(missing);
         setForm(null);
         setViewingSavedVersion(false);
         setSavedVersion(null);
         setOwnedChildren(null);
         clearCommittedRowLedger();
-        ws.clearRememberedRecord(profile, table);
+        if (focused()) ws.clearRememberedRecord(profile, table);
         setError(translateError(e));
       }
     } finally {
@@ -1102,8 +1153,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   useEffect(() => {
     if (!table) return;
+    // Changing the search profile of a shared table must not reload over an open edit.
+    if (formRef.current && (editingRef.current || userDirty || gridDirty || buffer.saving)) return;
     // Both StrictMode setups use the target from the same render.
     const request = buffer.request;
+    // The tab strip keeps the previous editor visible until this initial load is ready.
+    if (request && !isActive && formRef.current) return;
     if (request) {
       handledRequestRef.current = request.sequence;
       ws.updateRecordBuffer(buffer.key, { request: undefined });
@@ -1111,7 +1166,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     const prefetchedForm = initial.hydrated?.form;
     if (prefetchedForm && loadGenerationRef.current === 0
       && initial.metadata?.key === JSON.stringify([profile, metadataProfile, table])) {
-      if (prefetchedForm.id) ws.rememberRecord(profile, table, prefetchedForm.id, initial.version, deriveRecordLabel(prefetchedForm));
+      if (prefetchedForm.id && focused()) ws.rememberRecord(profile, table, prefetchedForm.id, initial.version, deriveRecordLabel(prefetchedForm));
       if (!pendingLinkHydrations(prefetchedForm).length) return;
       let cancelled = false;
       void fetchPendingLinks(prefetchedForm).then((links) => {
@@ -1142,17 +1197,22 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   // Opening a record or a new entry of this table reuses this buffer; unsaved work is kept as a draft.
   useEffect(() => {
     const request = buffer.request;
-    if (!request || request.sequence === handledRequestRef.current) return;
+    if (!isActive || !request || request.sequence === handledRequestRef.current) return;
     handledRequestRef.current = request.sequence;
     ws.updateRecordBuffer(buffer.key, { request: undefined });
     openRequest(request);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buffer.request]);
+  }, [isActive, buffer.request]);
 
   function openRequest(request: RecordBufferRequest) {
     if (buffer.saving) { setError(tr("record-buffer-wait-for-save")); return; }
-    if (viewMode === "grid" && gridDirty) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+    if (viewMode === "grid" && gridDirty && !(request.kind === "record"
+      && buffer.kept.some(({ row }) => row.kind === "record" && row.id === request.target.id))) {
+      setError(tr("msg-unsaved-changes-save-or-discard-first"));
+      return;
+    }
     const current = formRef.current;
+    if (dirty && !current?.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     // A carried new entry would take the place of the one new entry this table keeps.
     if (request.kind === "new" && request.initialCarry
       && (buffer.kept.some((kept) => kept.row.kind === "new") || (current && hasUserEdits(current) && !current.id))) {
@@ -1164,11 +1224,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
-    if (viewMode === "grid") {
-      const next = isPhone ? "form" : sharedLastFormView;
-      setViewMode(next);
-      setPreferredView(next);
-    }
+    if (viewMode === "grid") chooseView(lastFormView, false);
     pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
     pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
     void loadRecord(request.kind === "record" ? request.target : undefined, false, { usePrefetch: request.kind === "record" });
@@ -1187,7 +1243,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   // Arriving on a row whose edits were kept brings them back, as in the TUI.
   useEffect(() => {
-    if (busy || !form || viewingSavedVersion || viewMode === "grid") return;
+    if (busy || userDirty || !form || viewingSavedVersion || viewMode === "grid") return;
     const row = rowOf(form);
     const kept = buffer.kept.find((edits) => sameRow(edits.row, row));
     if (kept && restoreDraft(kept)) {
@@ -1195,7 +1251,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       ws.releaseRecordRow(buffer.key, row);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, form, buffer.kept, viewingSavedVersion, viewMode]);
+  }, [busy, userDirty, form, buffer.kept, viewingSavedVersion, viewMode, editedElsewhere]);
 
   // Rows saved in any buffer show here without Refresh. Edits are never replaced:
   // a row with edits refreshes only its counts, and a busy form waits until idle.
@@ -1206,7 +1262,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   });
   const blankSchemaAttempt = useRef<number | null>(null);
   useEffect(() => {
-    if (!isActive || postingReviewRef.current) return;
+    if (!isVisible || buffer.request || postingReviewRef.current) return;
     const pending = pendingRecordRefresh(recordDataRevision, lastSeenDataRevisionRef.current, schemaRevision, lastSeenSchemaRevisionRef.current);
     if (!pending) return;
     if (pending === "schema") {
@@ -1234,12 +1290,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       return;
     }
     const filter = recordFilterRef.current;
-    if (filter && current.id && current.currentPosition > 0) void loadFilteredRecord(filter, current.currentPosition - 1, false, { silent: true });
-    else if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true });
+    // The other pane's write can reorder the matches. Keep this pane on the same record.
+    if (filter && current.id && current.currentPosition > 0 && !inSplit) void loadFilteredRecord(filter, current.currentPosition - 1, false, { silent: true });
+    else if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true, afterWrite: inSplit && !!filter });
     // A blank new row stays; only its place among the rows moves.
     else void refreshNavigationTotal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, recordDataRevision, schemaRevision, refreshDecision, postingReviewOpen]);
+  }, [isVisible, inSplit, buffer.request, recordDataRevision, schemaRevision, refreshDecision, postingReviewOpen]);
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile, table, navigationMode, dataRevision: recordDataRevision };
@@ -1264,17 +1321,16 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
   const eshopAvailable = useCustomEshopAvailability();
+  const shopOpening = useRef<{ session: typeof session; profile: string; table: string } | null>(null);
   useEffect(() => {
-    if (!eshopAvailable || !table || !profile) return;
-    let cancelled = false;
+    if (!isVisible || !eshopAvailable || !session?.isCurrent() || !table || !profile) return;
+    const opened = shopOpening.current;
+    if (opened?.session === session && opened.profile === profile && opened.table === table) return;
+    shopOpening.current = { session, profile, table };
     void eshopApi.eshopRefreshTable(profile, table).then((result) => {
-      const current = formRef.current;
-      if (cancelled || !result.bound || result.received === 0 || current?.hasUnsavedChanges || editingRef.current) return;
-      void loadRecord(current?.id ? exactRecordTarget(profile, table, current.id) ?? undefined : undefined);
+      if (session.isCurrent() && result.bound && result.received > 0) ws.bumpRecordDataRevision();
     }).catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eshopAvailable, profile, table]);
+  }, [isVisible, eshopAvailable, session, profile, table, ws.bumpRecordDataRevision]);
 
   const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
   useEffect(() => {
@@ -1317,7 +1373,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
   useEffect(() => {
     const current = formRef.current;
-    if (!current || !editing || viewingSavedVersion || currencySources.length === 0) return;
+    if (!current || !editing || editedElsewhere || viewingSavedVersion || currencySources.length === 0) return;
     // Opening a row for editing is not choosing a source.
     for (const source of currencySources) {
       const linkIndex = current.fields.findIndex((field) => field.dataKey === source.link);
@@ -1376,7 +1432,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       }
     }, 180);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [currencySourceKey, currencySources, editing, viewingSavedVersion, profile, table, form?.id, form?.rowRevision]);
+  }, [currencySourceKey, currencySources, editing, editedElsewhere, viewingSavedVersion, profile, table, form?.id, form?.rowRevision]);
 
   useEffect(() => { setCurrencyNotice(null); }, [profile, table, form?.id, form?.rowRevision]);
 
@@ -1428,7 +1484,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
-    if (!editing || viewingSavedVersion || !current || !field || field.def.isComputed || field.filterLocked
+    if (!focused() || !editing || viewingSavedVersion || !current || ownedElsewhere(current.id) || !field || field.def.isComputed || field.filterLocked
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     if (fieldEditing === field.index) return;
     flushComputedScripts();
@@ -1463,24 +1519,24 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   useEffect(() => {
     const index = pendingFieldEditorRef.current;
-    if (!editing || index === null || !fieldViews[index]) return;
+    if (!isActive || !editing || index === null || !fieldViews[index]) return;
     pendingFieldEditorRef.current = null;
     beginFieldEdit(fieldViews[index]);
-  }, [editing, fieldViews]);
+  }, [isActive, editing, fieldViews]);
 
   useLayoutEffect(() => {
     const caret = insertCaret.current;
-    if (!editing || !caret || fieldEditing !== caret.field) return;
+    if (!isActive || !editing || !caret || fieldEditing !== caret.field) return;
     const input = insertInput();
     if (input && input.selectionStart !== null) {
       const offset = [...input.value].slice(0, caret.cursor).join("").length;
       input.setSelectionRange(offset, offset);
     }
     insertCaret.current = null;
-  }, [editing, fieldEditing]);
+  }, [isActive, editing, fieldEditing]);
 
   function enterEditMode(caret?: { field: number; cursor: number }) {
-    if (!form || viewingSavedVersion) return false;
+    if (!focused() || !form || viewingSavedVersion || ownedElsewhere(form.id)) return false;
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
       setError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
       return false;
@@ -1504,7 +1560,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   // lets the editor take focus within the gesture, which phones require before they raise the keyboard.
   function editFieldByTouch(field: FieldView) {
     const current = formRef.current;
-    if (editing || busy || viewingSavedVersion || !current || field.def.isComputed || field.filterLocked || field.def.childReference
+    if (!focused() || editing || busy || viewingSavedVersion || !current || ownedElsewhere(current.id) || field.def.isComputed || field.filterLocked || field.def.childReference
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return false;
     flushSync(() => {
       flushComputedScripts();
@@ -1521,7 +1577,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   // Phone boolean fields render Yes/No/Clear directly so toggling takes one tap without entering edit mode first.
   function setBooleanFieldDirectly(field: FieldView, value: string) {
     const current = formRef.current;
-    if (busy || viewingSavedVersion || !current || field.def.isComputed || field.filterLocked || field.def.childReference
+    if (!focused() || busy || viewingSavedVersion || !current || ownedElsewhere(current.id) || field.def.isComputed || field.filterLocked || field.def.childReference
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     openedByTapRef.current = null;
     setActive(field.index);
@@ -1585,15 +1641,19 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   useEffect(() => {
     // A focused phone field is scrolled clear of the keyboard by `revealField` once the keyboard is
     // up; scrolling it here first would measure the viewport the keyboard is about to cover.
-    const focused = document.activeElement;
-    if (isTextEntry(focused) && window.matchMedia?.("(pointer: coarse)").matches && activeLabelRef.current?.closest(".record-fields-scroll")?.contains(focused)) return;
+    if (!focused()) return;
+    const element = document.activeElement;
+    if (isTextEntry(element) && window.matchMedia?.("(pointer: coarse)").matches && activeLabelRef.current?.closest(".record-fields-scroll")?.contains(element)) return;
     activeLabelRef.current?.scrollIntoView({ block: "nearest" });
   }, [active, filterActive]);
 
   useEffect(() => {
     if (!isActive || !narrowRequest || narrowRequest.key !== buffer.key || handledNarrow.current === narrowRequest.sequence || !form) return;
     handledNarrow.current = narrowRequest.sequence;
-    if (viewMode === "grid") void setRecordView(isPhone ? "form" : sharedLastFormView);
+    if (viewMode === "grid") {
+      if (gridDirty || buffer.saving) return;
+      chooseView(lastFormView);
+    }
     void applyRecordFilter(narrowRequest.filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buffer.key, form, isActive, isPhone, narrowRequest, viewMode]);
@@ -1686,7 +1746,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     rowId: canvasRowId,
     fields: fieldViews.map((field) => ({
       name: field.def.originalDisplayName, dataKey: field.def.dataKey, dataType: field.def.dataType,
-      scriptComputed: field.isComputedScript, locked: field.filterLocked, readOnly: field.def.isComputed,
+      scriptComputed: field.isComputedScript, locked: field.filterLocked, readOnly: editedElsewhere || field.def.isComputed,
     })),
     values: form.values,
     active,
@@ -1839,7 +1899,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   function updateFields(form: FormStateShape, changes: { index: number; value: string; pin?: boolean }[]) {
-    if (busy || !changes.length || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
+    if (busy || !changes.length || mutationGuard || ownedElsewhere(form.id) || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -1884,12 +1944,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   function updateLinkField(fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) {
-    if (busy) return;
+    if (busy || mutationGuard || ownedElsewhere(recordId)) return;
     const linkColumn = form?.fields[fieldIndex]?.dataKey;
     if (linkColumn && pendingPricingLinks[linkColumn]) {
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
     }
-    if (!editing || !form || mutationGuard || isSuspendedLookupLink(form, fieldIndex)) return;
+    if (!editing || !form || isSuspendedLookupLink(form, fieldIndex)) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -1935,6 +1995,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   /** Puts kept edits back on the row. Edits of columns that no longer exist are named, never dropped quietly. */
   function restoreDraft({ row, draft }: KeptEdits): boolean {
+    if (row.kind === "record" && ownedElsewhere(row.id)) return false;
     if (mutationGuard) { setError(mutationGuard); return false; }
     const current = formRef.current;
     if (!current || (row.kind === "record" && current.id !== row.id)) return false;
@@ -1979,6 +2040,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       return index >= 0 && normalizeRecordId((next.values[index] ?? "").trim()) === entry.id;
     }));
     recomputeUnsavedChanges(next);
+    // Keep ownership continuous as releaseRecordRow removes the kept entry synchronously.
+    if (next.id && next.hasUnsavedChanges) ws.updateRecordBuffer(buffer.key, { editingId: next.id });
     setForm(next);
     hydrateFormLinksAsync(next);
     return true;
@@ -2043,7 +2106,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   async function postOption({ def, index, value }: FieldView, option: string | null, beforeWrite: () => void) {
-    if (!form?.id || !def.enumPosting || busy || viewingSavedVersion || option === value) return;
+    if (!focused() || !form?.id || !def.enumPosting || busy || viewingSavedVersion || ownedElsewhere(form.id) || option === value) return;
     setPostingBusy(true);
     setError("");
     setSaveConfirmation(null);
@@ -2077,11 +2140,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const guardPosting = useActionGuard(session, auth.timezone, auth.permissions, buffer.key, isActive, viewMode,
     recordBusy, viewingSavedVersion, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
-    if (!isActive || !form?.id || busy || viewingSavedVersion) return;
+    if (!isActive || !form?.id || busy || viewingSavedVersion || ownedElsewhere(form.id)) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
       let generation = loadGenerationRef.current;
-      const sameField = () => isCurrent() && session?.isCurrent() === true && generation === loadGenerationRef.current
+      const sameField = () => isCurrent() && !ownedElsewhere(form.id) && session?.isCurrent() === true && generation === loadGenerationRef.current
         && formRef.current?.id === form.id && formRef.current.rowRevision === form.rowRevision
         && formRef.current.fields[index] === def && (formRef.current.values[index] ?? "") === value;
       try {
@@ -2101,7 +2164,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
-    if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate) return;
+    if (!focused() || !form?.id || busy || editing || form.hasUnsavedChanges || viewingSavedVersion || mutationGuard || !recordAccess.canUpdate || ownedElsewhere(form.id)) return;
     if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
@@ -2138,7 +2201,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   async function handleSave() {
-    if (!form || !profile || !table || busy) return;
+    if (!focused() || !form || !profile || !table || busy || ownedElsewhere(form.id)) return;
     // Freeze edits from the first async validation through the write. A reset
     // can change only the mode and would be lost when the saved row reloads.
     setBusy(true);
@@ -2278,6 +2341,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       }
       if (declined !== null) { if (declined !== "cancel") setActive(dates[declined].index); return; }
     }
+    if (ownedElsewhere(form.id)) { showSaveError(tr("record-pane-editing-elsewhere")); return; }
     setError("");
     const origin = originOf(form, buffer.origin);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
@@ -2339,8 +2403,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
-          if (buffer.way) savedNewEntry(profile, table, next.id);
-          ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
+          if (focused()) {
+            if (buffer.way) savedNewEntry(profile, table, next.id);
+            ws.rememberRecord(profile, table, next.id, undefined, deriveRecordLabel(next, res));
+          }
         }
       }
       announceRecordWrite();
@@ -2431,8 +2497,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       setViewingSavedVersion(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
       const filteredLabel = deriveRecordLabel(next, response);
-      ws.rememberRecord(profile, table, target, undefined, filteredLabel);
-      navigationHistoryStore.getState().push({ profile, table, recordId: target, label: filteredLabel });
+      if (focused()) {
+        ws.rememberRecord(profile, table, target, undefined, filteredLabel);
+        if (!silent) navigationHistoryStore.getState().push({ profile, table, recordId: target, label: filteredLabel });
+      }
       if (!silent) {
         setActive(0);
         setEditing(false);
@@ -2580,8 +2648,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           setViewingSavedVersion(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
           const lastLabel = deriveRecordLabel(next, last);
-          ws.rememberRecord(profile, table, next.id, undefined, lastLabel);
-          navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: lastLabel });
+          if (focused()) {
+            ws.rememberRecord(profile, table, next.id, undefined, lastLabel);
+            navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: lastLabel });
+          }
           setActive(0);
           setEditing(false);
         } catch (e: any) {
@@ -2675,8 +2745,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       setViewingSavedVersion(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
       const nextLabel = deriveRecordLabel(next, r);
-      ws.rememberRecord(profile, table, next.id, undefined, nextLabel);
-      navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: nextLabel });
+      if (focused()) {
+        ws.rememberRecord(profile, table, next.id, undefined, nextLabel);
+        navigationHistoryStore.getState().push({ profile, table, recordId: next.id, label: nextLabel });
+      }
       setActive(0);
       setEditing(false);
     } catch (e: any) {
@@ -2798,7 +2870,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setBusy(true);
     try {
       const data = await deletionBlockers(profile, table, recordId);
-      if (generation !== loadGenerationRef.current || recordId !== formRef.current?.id) return;
+      if (!focused() || generation !== loadGenerationRef.current || recordId !== formRef.current?.id || ownedElsewhere(recordId)) return;
       if (data.restricted || data.groups.length) setBlockers({ id: recordId, data });
       else setConfirmDelete(true);
     } catch (cause) { setError(translateError(cause)); }
@@ -2808,13 +2880,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   async function handleDelete() {
     if (!recordId) return;
     setConfirmDelete(false);
+    if (!focused() || ownedElsewhere(recordId)) return;
     if (!recordAccess.canDelete) { setError(tr("record-permission-delete-required")); return; }
     if (form?.hasUnsavedChanges) {
       setError(tr("msg-unsaved-changes-save-or-discard-before-deleting-this-re"));
       return;
     }
     if (mutationGuard) { setError(mutationGuard); return; }
-    setBusy(true);
+    setActionBusy(true);
     try {
       await recordsApi.deleteRecord(profile, table, recordId, form?.rowRevision ?? "0");
       announceRecordWrite();
@@ -2822,7 +2895,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     } catch (e: any) {
       setError(translateError(e));
     } finally {
-      setBusy(false);
+      setActionBusy(false);
     }
   }
 
@@ -2831,7 +2904,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   function openRecordDocument() {
-    const id = viewMode === "grid" ? gridSelectedIdRef.current : recordId;
+    const id = viewMode === "grid" ? gridSelectedId : recordId;
     void leaveRecord(recordDocumentRoute(profile, table, id, viewingSavedVersion ? savedVersion : null));
   }
 
@@ -2843,7 +2916,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
 
   function backToOrigin({ path }: RecordOrigin) {
     ws.updateRecordBuffer(buffer.key, { origin: undefined });
-    nav(path, { replace: true });
+    if (focused()) nav(path, { replace: true });
   }
 
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
@@ -3012,7 +3085,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   function selectRowFromRail(id: string) {
-    if (!id || busy) return;
+    if (!focused() || !id || busy) return;
     const current = formRef.current;
     if (current?.id === id && !viewingSavedVersion) return;
     if (!keepDraftBeforeLeaving()) return;
@@ -3069,9 +3142,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
     rowRevision={form?.rowRevision ?? "0"}
     refreshKey={accountingRefresh + recordDataRevision}
-    disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
+    disabled={busy || editing || dirty || gridDirty || viewingSavedVersion || editedElsewhere}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid") { const next = isPhone ? "form" : sharedLastFormView; setViewMode(next); setPreferredView(next); } await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid" && focused()) chooseView(lastFormView, false); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
@@ -3086,12 +3159,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     : positionUnavailable || !form.id);
 
   function closeCurrentTab() {
-    void (async () => {
-      const current = useWorkspace.getState().recordBuffers.find((candidate) => candidate.key === buffer.key);
-      if (!current || !recordTabCanClose(current) || !await confirmUnsavedChanges(current.dirty || current.kept.length > 0)) return;
-      discardRecordBuffer(current.key);
-      ws.closeRecordBuffer(current.key);
-    })();
+    void requestCloseRecordTab(buffer.key);
   }
 
   const commands = buildRecordCommands({
@@ -3110,6 +3178,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     filterEntry,
     recordFilter,
     recordAccess,
+    editedElsewhere,
     previousRecordDisabled,
     nextRecordDisabled,
     hasSidePanel: true,
@@ -3124,7 +3193,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
-      onSwitchToForm: () => gridSelectedIdRef.current && !gridDirty ? openGridRecord(gridSelectedIdRef.current) : void setRecordView(isPhone ? "form" : sharedLastFormView),
+      onSwitchToForm: () => void setRecordView(lastFormView),
       onSwitchToGrid: () => void setRecordView("grid"),
       onSubmitFilter: submitFilterEntry,
       onCancelFilter: cancelFilterEntry,
@@ -3149,6 +3218,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     },
   });
   function runCommand(id: string) {
+    if (!focused()) return;
     const command = commands.find((candidate) => candidate.id === id);
     if (!command) { setStatusHint(tr("msg-command-not-available-here")); return; }
     if (command.blocked) { setStatusHint(command.blocked); return; }
@@ -3158,6 +3228,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   }
 
   function runCommandLine(action: CommandLineAction) {
+    if (!focused()) return;
     switch (action.kind) {
       case "save": runCommand("save"); return;
       case "save_and_next_entry": runCommand("saveNext"); return;
@@ -3235,7 +3306,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     status={lifecycle?.row} statusError={lifecycle?.error}
     onCopiedFields={openCopies}
     canCorrect={viewMode !== "grid" && !!form?.quantityLedgerFields.size && recordAccess.canUpdate}
-    canUpdate={permissions.canUpdate} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
+    canUpdate={permissions.canUpdate && !editedElsewhere} disabled={busy || dirty || gridDirty || (!!recordId && editing)}
     onBusy={setActionBusy}
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
@@ -3252,7 +3323,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
       className={isPhone ? "size-10 shrink-0" : "h-7"}
       title={tr("nav-documents")} aria-label={tr("nav-documents")}
-      disabled={busy || (viewMode === "grid" ? !gridHasSelection || gridDirty : !recordId || dirty)}
+      disabled={busy || (viewMode === "grid" ? !gridSelectedId || gridDirty : !recordId || dirty)}
       onClick={openRecordDocument}
     >
       <Files />
@@ -3310,7 +3381,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
             checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
             isActive={isActive}
-            onSelectedRecordChange={rememberGridSelection}
+            isVisible={isVisible}
+            onSelectedRecordChange={setGridSelectedId}
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
@@ -3339,6 +3411,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           )}
           {error && (
             <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
+          )}
+          {missingRow && (
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void loadRecord()}>
+              {tr("record-tab-open-table")}
+            </Button>
           )}
         </div>
       </div>
@@ -3381,12 +3458,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
     : dirty ? tr("record-changes-unsaved", { count: changedCount })
     : viewingSavedVersion ? tr("gui-saved-version-read-only")
+    : editedElsewhere ? ""
     : (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) ? (form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"))
     : !form.id ? (form.totalCount === 0 ? tr("record-no-rows") : tr("record-new-row-hint"))
     : "";
   const barTone = barError ? "error" : statusHint || (conflictReady && !viewingSavedVersion) ? "warning" : saveConfirmation ? "good" : "plain";
   const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingSavedVersion ? tr("record-badge-saved-version") : tr("record-badge-read");
-  const barConfirm = confirmDelete && !viewingSavedVersion ? {
+  const barConfirm = isActive && confirmDelete && !viewingSavedVersion ? {
     text: `${tr("msg-delete-record")}${recordId} ${tr("msg-permanently")} ${tr("gui-this-cannot-be-undone")}`,
     yesLabel: tr("td-tab-delete"),
     keepLabel: tr("gui-keep"),
@@ -3421,7 +3499,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
   const canResetOverride = (f: FieldView) => hasManualValue(form.valueOverrides?.[f.def.dataKey])
     && !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   const resetFieldOverride = (index: number) => {
-    if (busy) return;
+    if (!focused() || busy || ownedElsewhere(recordId)) return;
     const column = form.fields[index].dataKey;
     if (pendingPricingLinks[column]) {
       setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== column)) }));
@@ -3610,7 +3688,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           <span>{tr("record-lookup-paused")}</span>
         </div>
       )}
-      {tableHasLedger && ledgerFullscreen && (
+      {isActive && tableHasLedger && ledgerFullscreen && (
         <button
           type="button"
           className="fixed inset-0 z-50"
@@ -3619,9 +3697,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         />
       )}
 
-      <div className="record-body" data-ledger-fullscreen={ledgerFullscreen || undefined}>
+      <div className="record-body" data-ledger-fullscreen={(isActive && ledgerFullscreen) || undefined}>
         {!isPhone && viewMode === "split" && (
           <RecordRowRail
+            bufferKey={buffer.key}
             profile={profile}
             searchProfile={metadataProfile}
             table={table}
@@ -3638,8 +3717,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           {desktopForm && topBar}
           {desktopForm && deliveryNotice}
           {desktopForm && originBar}
+          {owner && !filterEntry && <EditingElsewhere owner={owner} id={recordId} />}
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
-            <ReviewButtons reviews={reviews} source={actionId} disabled={busy} onOpen={nav} onLeave={leaveRecord} />
+            <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
@@ -3662,6 +3742,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
             ) : (
               <RecordFormFields
                 tabActive={isActive}
+                editedElsewhere={editedElsewhere}
                 profile={profile}
                 bufferKey={buffer.key}
                 authServerId={auth.serverId}
@@ -3706,7 +3787,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
                 onUpdateField={updateField}
                 onFillTodayWord={fillTodayWord}
                 onUpdateCompanyQuery={(dataKey, query) => {
-                  if (busy) return;
+                  if (busy || mutationGuard || ownedElsewhere(recordId)) return;
                   updateField(dataKey, "");
                   setForm((current) => {
                     if (!current) return current;
@@ -3755,7 +3836,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           accountingTools={accountingTools}
           accountingContext={accountingContext}
           accountingTable={accountingTable}
-          busy={busy}
+          busy={busy || editedElsewhere}
           editing={editing}
           dirty={dirty}
           gridDirty={gridDirty}
@@ -3767,7 +3848,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
           pricing={pricing}
           pricingRow={pricingRow}
           pricingBaseline={pricingBaseline}
-          ledgerFullscreen={ledgerFullscreen}
+          ledgerFullscreen={isActive && ledgerFullscreen}
           ledgerSearch={ledgerSearch}
           normalizedLedgerSearch={normalizedLedgerSearch}
           journalLoading={journalLoading}
@@ -3884,7 +3965,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       />
       {qrInputConfig.enabled && (
         <QrScanRecordDialog
-          open={qrDialogOpen}
+          open={isActive && qrDialogOpen}
           onOpenChange={setQrDialogOpen}
           profile={profile}
           metadataProfile={metadataProfile}

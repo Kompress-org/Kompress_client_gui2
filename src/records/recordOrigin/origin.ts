@@ -1,6 +1,7 @@
 import { acceptsOverride } from "@/records/lib/computedScripts";
 import { isCarryWritable, type FormStateShape } from "@/records/lib/state";
-import { useWorkspace, type RecordBuffer } from "@/workspace/store";
+import { unfinishedEntry } from "@/records/lib/rowKey";
+import { useWorkspace } from "@/workspace/store";
 import type { Way } from "@/workspace/way/way";
 
 /** What a new record is made for. Once it is saved the person goes back to `path`. */
@@ -27,12 +28,6 @@ export function firstEmptyField(form: FormStateShape) {
   return open.find(index => !form.values[index]) ?? open[0] ?? 0;
 }
 
-type Entry = Pick<RecordBuffer, "profile" | "table" | "kept" | "newRecord" | "dirty" | "origin">;
-/** The new entry of the table somebody typed into and has not saved yet. A table keeps only one. */
-export function unfinishedEntry<Buffer extends Entry>(buffers: readonly Buffer[], profile: string, table: string) {
-  return buffers.find(buffer => buffer.profile === profile && buffer.table === table
-    && (buffer.newRecord && buffer.dirty || buffer.kept.some(({ row }) => row.kind === "new")));
-}
 const sameOrigin = (a: RecordOrigin | undefined, b: RecordOrigin) => !!a && a.path === b.path && a.column === b.column && a.value === b.value;
 
 type NewRecord = { profile: string; table: string; values: Record<string, string>; origin: RecordOrigin };

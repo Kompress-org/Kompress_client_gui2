@@ -12,9 +12,11 @@ import {
   type RecordViewPreference,
 } from "@/records/lib/recordViewPreference";
 
-const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+export const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
 
 export type RecordLayoutState = {
+  /** Only exclude a sibling from tab cycling while both panes fit on screen. */
+  tabScope: "all" | "focusedPane";
   /** User-chosen record view mode synced across all record tabs. Default: "form". */
   viewMode: RecordViewPreference;
   /** Most recent non-grid view ("form" or "split") so returning from grid restores it. */
@@ -38,6 +40,7 @@ const initialInspectorOpen = resolveInitialInspectorOpen({
 });
 
 export const useRecordLayout = create<RecordLayoutState>((set) => ({
+  tabScope: "all",
   viewMode: initialView,
   lastFormView: initialView === "split" ? "split" : "form",
   viewRevision: 0,

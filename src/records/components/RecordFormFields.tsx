@@ -21,6 +21,9 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
+import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
+import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
+import { useWorkspace } from "@/workspace/store";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
 import { acceptsOverride, hasManualValue, valueOverridesFromResponse } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
@@ -65,6 +68,7 @@ function recordCanvasText(value: string, cursor: number | null, from: number, to
 export type RecordFormFieldsProps = {
   /** False while the tab is hidden behind another one. */
   tabActive: boolean;
+  editedElsewhere?: boolean;
   profile: string;
   bufferKey: string;
   authServerId: string;
@@ -118,6 +122,7 @@ export type RecordFormFieldsProps = {
 
 export function RecordFormFields({
   tabActive,
+  editedElsewhere = false,
   profile,
   bufferKey,
   authServerId,
@@ -188,16 +193,18 @@ export function RecordFormFields({
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
-            const posting = form.id && !viewingSavedVersion && f.def.enumPosting
+            const posting = form.id && !viewingSavedVersion && !editedElsewhere && f.def.enumPosting
               && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
             const label = (state: string) => posting?.choices?.find(c => c.state === state)?.value ?? (state || "—");
             const closed = posting?.choices?.some(c => c.state === f.value && c.reserved);
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
-            const fieldReadOnly = viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
+            const fieldReadOnly = editedElsewhere || viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
+            const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
+              ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
             const rawText = !f.def.isLink && !f.def.isAccountNumber && !f.def.catalogReference && !f.isBoolean
               && !temporalInputType(f.def.dataType) && f.linkDisplay === undefined && !form.companyQueries?.[f.def.dataKey]
               && f.value === (form.values[f.index] ?? "") && (f.displayValue === f.value || (f.value === "" && f.displayValue === "—"));
@@ -321,7 +328,7 @@ export function RecordFormFields({
                       {tr("record-keep-manual")}
                     </button>
                   )}
-                  {canResetOverride(f) && (!isPhone || isFieldActive) && (
+                  {!editedElsewhere && canResetOverride(f) && (!isPhone || isFieldActive) && (
                     <button
                       type="button"
                       className="shrink-0 text-xs underline"
@@ -388,7 +395,7 @@ export function RecordFormFields({
                       <SelectTrigger
                         className="w-full min-w-0"
                         aria-label={f.def.originalDisplayName}
-                        autoFocus
+                        autoFocus={tabActive}
                         data-record-field-editor
                       >
                         <SelectValue />
@@ -414,7 +421,7 @@ export function RecordFormFields({
                         else onUpdateField(f.def.dataKey, option);
                       }}
                     >
-                      <SelectTrigger className={`min-w-0 ${isPhone ? "w-full" : "flex-1 basis-32"}`} aria-label={f.def.originalDisplayName} autoFocus={!posting} data-record-field-editor>
+                      <SelectTrigger className={`min-w-0 ${isPhone ? "w-full" : "flex-1 basis-32"}`} aria-label={f.def.originalDisplayName} autoFocus={tabActive && !posting} data-record-field-editor>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
@@ -435,7 +442,7 @@ export function RecordFormFields({
                         value={f.value}
                         onChange={(value) => onUpdateField(f.def.dataKey, value)}
                         placeholder={f.def.originalDisplayName}
-                        autoFocus
+                        autoFocus={tabActive}
                         problem={problem}
                       />
                     </div>
@@ -468,7 +475,7 @@ export function RecordFormFields({
                           onSelect={(id, displayValues) => { delete typedLinkQueries.current[f.def.dataKey]; onUpdateLinkField(f.index, id, displayValues); }}
                           onQueryChange={(text) => { typedLinkQueries.current[f.def.dataKey] = text; }}
                           placeholder={f.def.originalDisplayName}
-                          autoFocus
+                          autoFocus={tabActive}
                           problem={problem}
                           isPhone={isPhone}
                           onOpenPicker={(query) => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, query)}
@@ -498,7 +505,7 @@ export function RecordFormFields({
                             onFillTodayWord(f.def.dataKey, value);
                           }}
                           inputClassName="h-7 text-sm md:text-sm"
-                          inputProps={{ ...mobileInputProps(f.def), autoFocus: isFieldActive }}
+                          inputProps={{ ...mobileInputProps(f.def), autoFocus: tabActive && isFieldActive }}
                         />
                       ) : !temporalInputType(f.def.dataType) && !f.def.dataType.toLowerCase().includes("password") ? (
                         <WrappingInput
@@ -509,7 +516,7 @@ export function RecordFormFields({
                           onValueChange={(value) => onUpdateField(f.def.dataKey, value)}
                           placeholder={f.def.originalDisplayName}
                           aria-label={f.def.originalDisplayName}
-                          autoFocus={isFieldActive}
+                          autoFocus={tabActive && isFieldActive}
                         />
                       ) : (
                         <Input
@@ -522,7 +529,7 @@ export function RecordFormFields({
                           placeholder={f.def.originalDisplayName}
                           className="h-7 text-sm md:text-sm"
                           type={temporalInputType(f.def.dataType) ?? "password"}
-                          autoFocus={isFieldActive}
+                          autoFocus={tabActive && isFieldActive}
                         />
                       )}
                     </div>
@@ -530,7 +537,7 @@ export function RecordFormFields({
                     <div className={`flex gap-1.5 ${inlinePhoneBoolean ? "record-phone-bool-group" : ""}`} data-record-field-editor={editingField ? "" : undefined}>
                       <Button
                         type="button"
-                        autoFocus={!isPhone && editingField && f.value !== "false"}
+                        autoFocus={tabActive && !isPhone && editingField && f.value !== "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
                         reserveBorder
@@ -546,7 +553,7 @@ export function RecordFormFields({
                       </Button>
                       <Button
                         type="button"
-                        autoFocus={!isPhone && editingField && f.value === "false"}
+                        autoFocus={tabActive && !isPhone && editingField && f.value === "false"}
                         size="sm"
                         className={inlinePhoneBoolean ? "min-h-11 flex-1" : "h-7 [@media(pointer:coarse)]:min-h-10"}
                         reserveBorder
@@ -586,9 +593,15 @@ export function RecordFormFields({
                           title={f.linkDisplay ?? f.displayValue}
                           onClick={(event) => {
                             event.stopPropagation();
-                            onGoToDefinition(f);
+                            if (event.altKey && linkedTarget) useWorkspace.getState().openRecordBeside(linkedTarget);
+                            else onGoToDefinition(f);
                           }}
-                          className="record-field-link inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-secondary px-2 text-left text-sm text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                          onKeyDown={(event) => {
+                            if (!linkedTarget || !isBesideKey(event)) return;
+                            event.preventDefault();
+                            if (!event.repeat) useWorkspace.getState().openRecordBeside(linkedTarget);
+                          }}
+                          className="record-field-link inline-flex h-6 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border bg-secondary px-2 text-left text-sm text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <span className="record-field-text min-w-0 truncate">
                             {form.companyQueries?.[f.def.dataKey] || f.linkDisplay || (f.value === "" && f.displayValue === "—" ? tr("gui-open") : f.displayValue)}
@@ -616,6 +629,7 @@ export function RecordFormFields({
                           </Button>
                         </div>
                       )}
+                      {linkedTarget && <OpenBesideButton target={linkedTarget} label={f.def.originalDisplayName} disabled={busy} tabIndex={isFieldActive && !editing ? 0 : -1} />}
                       {automaticMark}
                     </div>
                   ) : (
