@@ -5,6 +5,7 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { documentsApi } from "@/documents/api";
 import { DocumentState, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
+import { useTextPdf, type TextPdfFile } from "@/documents/useTextPdf";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -15,42 +16,33 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/di
 import type { PrintedInvoice } from "./model";
 
 export type PdfEdition = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "version_number">; number: string };
-type FileView = { bytes: Uint8Array<ArrayBuffer>; url: string; pages: number };
 
 /** The PDF of one saved edition. A draft can only be looked at, an issued one also saved and printed. */
-export function DocumentPdf({ document: { profile_name: profile, document_id: id, version_number: version }, number }: PdfEdition) {
+export function DocumentPdf({ document: { profile_name: profile, document_id: id, version_number: version }, number, draftTemplate }: PdfEdition & { draftTemplate?: string }) {
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
-  const [file, setFile] = useState<FileView>();
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
   const { preview, error: previewError, template, templatePending } = useDocumentPreview(profile, saved);
   // Wait for the page setup saved with the template.
   const text = preview?.kind === "text" && !templatePending ? preview.text : undefined;
-  const failed = error || previewError;
+  const rendered = useTextPdf(text, template?.pdf_layout ?? null);
+  const file = rendered?.file;
+  const failed = error || previewError || rendered?.error;
 
   useEffect(() => {
     let current = true;
     setSaved(null); setError("");
     void documentsApi.getDocumentVersion(profile, id, version).then(({ document }) => {
-      if (!document) throw new Error(tr("documents-snapshot-not-found"));
+      if (!document || document.document_id !== id || document.version_number !== version) throw new Error(tr("documents-snapshot-not-found"));
+      if (draftTemplate && (document.state !== DocumentState.Draft || document.template_version_id !== draftTemplate)) {
+        throw new Error(tr("documents-workspace-gone"));
+      }
       if (current) setSaved(readDocument(document));
     }).catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
-  }, [profile, id, version]);
-  useEffect(() => {
-    setFile(undefined);
-    if (text === undefined) return;
-    let current = true;
-    void documentsApi.renderTextPdf(text, template?.pdf_layout ?? null).then(({ pdf, pages }) => {
-      if (!current) return;
-      const bytes = Uint8Array.from(pdf);
-      setFile({ bytes, pages, url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })) });
-    }).catch(cause => { if (current) setError(translateError(cause)); });
-    return () => { current = false; };
-  }, [text, template]);
-  useEffect(() => () => { if (file) URL.revokeObjectURL(file.url); }, [file]);
+  }, [profile, id, version, draftTemplate]);
 
-  async function download({ bytes }: FileView) {
+  async function download({ bytes }: TextPdfFile) {
     setError("");
     try {
       const path = await save({ defaultPath: `${invoiceFileStem("invoice", id, { number })}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -72,7 +64,7 @@ export function DocumentPdf({ document: { profile_name: profile, document_id: id
     {file && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
     {file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
     {file && <PdfViewer url={file.url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Finalized}
-      onSave={() => download(file)} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
+      onSave={saved?.state === DocumentState.Finalized ? () => download(file) : undefined} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
   </div>;
 }
 

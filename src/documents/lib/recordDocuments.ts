@@ -213,6 +213,21 @@ export function documentListStatus(state: DocumentStatus, history?: readonly Doc
   };
 }
 
+export function listView(state: DocumentStatus, revision: number, history: readonly DocumentEdition[], filter: DocumentStatus | "all"): DocumentView {
+  return state === "draft" || (filter === "draft" && activeDraft(history) !== undefined) ? "draft" : revision;
+}
+
+// Only the first source owns the run. A linked row with the same ID cannot identify it.
+export function recordDocumentForTemplate(docs: readonly DocumentRecordLike[], profile: string, table: string, record: string, templateVersion: string) {
+  const matches = docs.filter(doc => {
+    const root = documentSourceRecords(doc)[0];
+    return !!root && root.profile_name === profile && root.table_name === table && root.record_id === record
+      && !!templateVersion && doc.template_version_id === templateVersion;
+  });
+  if (matches.length !== 1) return;
+  return normalizeRecordDocument(matches[0]) ?? undefined;
+}
+
 export function documentActions(history: readonly DocumentEdition[], revision: number, archived: boolean) {
   const draft = activeDraft(history);
   const issued = history.filter((edition) => edition.finalized);

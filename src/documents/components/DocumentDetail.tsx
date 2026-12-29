@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer, ReceiptText } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
@@ -15,6 +15,8 @@ import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
+import { useTextPdf } from "@/documents/useTextPdf";
+import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -25,7 +27,7 @@ import { PdfViewer, type PdfPrint } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
@@ -99,12 +101,11 @@ function VersionHistory({ document, onClose, onSelect }: {
   );
 }
 
-export function DocumentDetail({ profile, id, revision, name, listActions, onBack, onSelect, onOpened, onChanged, onLock }: {
+export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, onOpened, onChanged, onLock }: {
   profile: string;
   id: string;
   revision?: DocumentView;
   name: (document: DocumentSnapshot) => string;
-  listActions: ReactNode;
   onBack: () => void;
   onSelect: (revision?: DocumentView) => void;
   onOpened: (document: DocumentSnapshot) => void;
@@ -124,11 +125,17 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
   const active = useRef(true);
   const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
   const [availableTemplateId, setAvailableTemplateId] = useState<string>();
+  const [rawText, setRawText] = useState(false);
+  const textPdf = useTextPdf(preview?.kind === "text" && !templatePending ? preview.text : undefined, template?.pdf_layout ?? null);
+  const pdf = preview?.kind === "pdf" ? preview : textPdf?.file;
+  const showText = preview?.kind === "text" && (rawText || !!textPdf?.error);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
+  const invoice = useInvoiceSource(source?.profile_name || profile, source?.table_name ?? "", source?.record_id ?? "");
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
   const pinned = revision !== undefined && revision !== "draft";
-  const canEdit = doc && !pinned && mayEditDocument(doc, auth.permissions, profile);
+  const canWork = doc && !invoice.pending && !invoice.route && source?.profile_name === profile && mayEditDocument(doc, auth.permissions, profile);
+  const canEdit = canWork && !pinned;
   const canApplyTemplate = canEdit && actions.applyTemplate;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
@@ -167,7 +174,7 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
           : await documentsApi.getDocumentVersion(profile, id, version);
         return result.document;
       },
-      (document) => !cancelled && mayEditDocument(document, auth.permissions, profile),
+      (document) => !cancelled && document.source_records[0]?.profile_name === profile && mayEditDocument(document, auth.permissions, profile),
       async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
       (cause) => { if (!cancelled) setError(translateError(cause)); },
     ).then((document) => {
@@ -218,11 +225,11 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
 
   function printDocument() {
     if (!actions.output || !ready || !preview) return;
-    if (preview.kind === "pdf") {
+    if (!showText && pdf) {
       void pdfPrinter?.print().catch(() => setError(tr("print-invoice-preview-unavailable")));
       return;
     }
-    if (preview.kind !== "text") return;
+    if (!showText || preview.kind !== "text") return;
     const frame = document.createElement("iframe");
     frame.style.position = "fixed";
     frame.style.width = frame.style.height = "0";
@@ -236,22 +243,23 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
     frame.contentWindow.print();
   }
 
-  async function download(pdfLayout?: TextPdfLayout) {
+  async function download(output: "pdf" | "text" | TextPdfLayout = "pdf") {
     if (!doc || !actions.output || !ready || !preview || preview.kind === "draft" || !preview.bytes) return;
+    if (output === "pdf" && !pdf) return;
     setChanging(true);
     setError("");
     try {
-      const text = preview.kind === "text" && !pdfLayout;
+      const text = output === "text";
       const extension = text ? "txt" : "pdf";
       const file = `${invoiceFileStem("invoice", id, doc.data_json)}.${extension}`;
       const path = await save({ defaultPath: file, filters: [{ name: text ? "Text" : "PDF", extensions: [extension] }] });
       if (!path) return;
-      if (preview.kind === "text" && pdfLayout) {
-        const { pdf, pages } = await documentsApi.renderTextPdf(preview.text, pdfLayout);
+      if (preview.kind === "text" && typeof output === "object") {
+        const { pdf, pages } = await documentsApi.renderTextPdf(preview.text, output);
         if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
         await writeFile(path, Uint8Array.from(pdf));
         setLayout(null);
-      } else await writeFile(path, preview.bytes);
+      } else await writeFile(path, output === "pdf" && pdf ? pdf.bytes : preview.bytes);
     } catch (cause) {
       setError(translateError(cause));
     } finally {
@@ -276,18 +284,36 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
             <div className="min-w-0 flex-1 basis-32">
               <h2 className="truncate font-semibold">{documentTitle(doc)}</h2>
               <p className="truncate text-xs text-muted-foreground" title={name(doc)}>{name(doc)}</p>
+              {template && <p className="truncate text-xs text-muted-foreground">{template.template_name} · {template.version
+                ? tr("documents-template-version", { version: String(template.version) }) : tr("template-workspace-unissued")}</p>}
             </div>
             <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} expanded />
             {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
           </>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+            {actions.issue && invoice.route && <Button size="sm" disabled={changing} onClick={() => nav(invoice.route!)}>
+              <ReceiptText />{tr("documents-workspace-review-invoice")}
+            </Button>}
+            {actions.issue && invoice.browse && <Button size="sm" variant="outline" disabled={changing} onClick={() => nav(invoice.browse!)}>
+              <ReceiptText />{tr("documents-workspace-invoices")}
+            </Button>}
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
-            {actions.output && <Button size="sm" disabled={changing || !ready || (preview?.kind === "pdf" && !pdfPrinter)} onClick={printDocument}><Printer />{tr("nav-print")}</Button>}
+            {actions.output && <>
+              <Button size="sm" disabled={changing || !ready || (!showText && (!pdf || !pdfPrinter))} onClick={printDocument}>
+                <Printer />{tr(showText ? "documents-workspace-print-text" : "nav-print")}
+              </Button>
+              <Button size="sm" variant="outline" disabled={changing || !ready || !pdf} onClick={() => void download()}><FileDown />{tr("print-invoice-save-pdf")}</Button>
+            </>}
+            {preview?.kind === "text" && !textPdf?.error && <Button size="sm" variant="outline" disabled={changing}
+              onClick={() => setRawText(value => !value)}>{tr(showText ? "print-invoice-preview-pdf" : "print-invoice-preview-text")}</Button>}
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
+            </Button>}
+            {canWork && pinned && actions.output && actions.applyTemplate && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
+              <FilePenLine />{tr("documents-workspace-working")}
             </Button>}
             {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
               {tr("documents-latest")}
@@ -302,9 +328,9 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {actions.output && (
-                  <DropdownMenuItem disabled={!ready} onSelect={() => void download()}>
-                    <FileDown />{preview?.kind === "text" ? tr("print-invoice-save-text") : tr("print-invoice-save-pdf")}
+                {actions.output && preview?.kind === "text" && (
+                  <DropdownMenuItem disabled={!ready} onSelect={() => void download("text")}>
+                    <FileDown />{tr("print-invoice-save-text")}
                   </DropdownMenuItem>
                 )}
                 {actions.output && preview?.kind === "text" && (
@@ -317,8 +343,6 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
                 {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
                 {actions.archive && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
-                {doc && <DropdownMenuSeparator />}
-                {listActions}
               </DropdownMenuContent>
             </DropdownMenu>
         </div>
@@ -327,14 +351,17 @@ export function DocumentDetail({ profile, id, revision, name, listActions, onBac
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
+      {textPdf?.error && <ErrorAlert>{textPdf.error}</ErrorAlert>}
+      {preview?.kind === "text" && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
+      {textPdf?.file && textPdf.file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(textPdf.file.pages) })}</FeedbackAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
-          {(!doc && !error || rendering) && <Skeleton className="h-[50dvh]" />}
+          {(!doc && !error || rendering || preview?.kind === "text" && !showText && !pdf) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
             {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
-            {preview?.kind === "text" && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
-            {preview?.kind === "pdf" && (
-              <PdfViewer url={preview.url} title={tr("record-documents-preview")} allowOutput={actions.output}
-                onSave={() => download()} onPrintReady={setPdfPrinter}
+            {showText && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
+            {pdf && !showText && (
+              <PdfViewer url={pdf.url} title={tr("record-documents-preview")} allowOutput={actions.output}
+                onSave={actions.output ? () => download() : undefined} onPrintReady={setPdfPrinter}
                 className="h-[max(21rem,calc(100dvh-22rem))] w-full" />
             )}
           </div>

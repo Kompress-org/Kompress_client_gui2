@@ -104,3 +104,19 @@ test("late template results invalidate only the session that successfully applie
     }
   }
 });
+
+test("version verification runs after confirmation and blocks both writes on a conflict or profile switch", async () => {
+  const events: string[] = [];
+  registerInteractionDialogHandler(async () => { events.push("confirm"); return "confirm"; });
+  const unexpected = async (): Promise<never> => assert.fail("Unexpected write");
+  await assert.rejects(activateDocumentTemplate(t, {
+    ...target, publish: unexpected, apply: unexpected, verify: async () => { events.push("verify"); throw new Error("conflict"); },
+  }), /conflict/);
+  let profile = true;
+  const result = await activateDocumentTemplate(t, {
+    ...target, profileCurrent: () => profile, publish: unexpected, apply: unexpected,
+    verify: async () => { events.push("verify"); profile = false; },
+  });
+  assert.equal(result, null);
+  assert.deepEqual(events, ["confirm", "verify", "confirm", "verify"]);
+});

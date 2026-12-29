@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/documents/api";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
@@ -7,45 +7,29 @@ import { Label } from "@/shared/ui/label";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { PdfViewer } from "@/shared/pdf/PdfViewer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { equalizeMargins, pageFit, pageSize, validLayout } from "../textEditor/pageFit";
 
-/** Real paper sizes in millimetres, portrait. */
-const PAPER_MM = { a4: [210, 297], letter: [215.9, 279.4] } as const;
-
-/** PDF page settings for a text document, with a live preview of `text`. */
-export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
+type Props = {
   text: string;
   layout: TextPdfLayout;
   onChange: (update: (layout: TextPdfLayout) => TextPdfLayout) => void;
   disabled?: boolean;
-}) {
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  const [pages, setPages] = useState(0);
+};
 
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  useEffect(() => { setUrl(""); setPages(0); }, [text]);
+/** Real document output, also available independently of the template editor. */
+export function TextPdfLayoutEditor(props: Props) {
+  return (
+    <div className="space-y-3">
+      <TextPdfSettings {...props} />
+      <TextPdfPreview text={props.text} layout={props.layout} allowOutput />
+    </div>
+  );
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    setError("");
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          const rendered = await documentsApi.renderTextPdf(text, layout);
-          if (cancelled) return;
-          setPages(rendered.pages);
-          setUrl(URL.createObjectURL(new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" })));
-        } catch (cause) {
-          if (cancelled) return;
-          setUrl(""); setPages(0); setError(translateError(cause));
-        }
-      })();
-    }, 500);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [text, layout]);
-
-  const [shortSide, longSide] = PAPER_MM[layout.paper];
-  const [width, height] = layout.orientation === "landscape" ? [longSide, shortSide] : [shortSide, longSide];
+export function TextPdfSettings({ text, layout, onChange, disabled }: Props) {
+  const { width, height } = pageSize(layout);
+  const { centered } = useMemo(() => pageFit(layout, text), [layout, text]);
+  const valid = validLayout(layout);
 
   return (
     <div className="space-y-3">
@@ -77,10 +61,73 @@ export function TextPdfLayoutEditor({ text, layout, onChange, disabled }: {
           ))}
         </div>
       </fieldset>
-      <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(() => ({ ...DEFAULT_TEXT_PDF_LAYOUT }))}>{tr("text-template-pdf-reset")}</Button>
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-      {pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pages) })}</FeedbackAlert>}
-      {url && <PdfViewer live url={url} title={tr("gui-preview")} allowOutput className="h-[clamp(24rem,55vh,46rem)] w-full max-sm:h-[70dvh]" />}
+      {!valid && <ErrorAlert>{tr("text-workspace-layout-invalid")}</ErrorAlert>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={disabled || !valid || layout.margin_left_mm === layout.margin_right_mm}
+          onClick={() => onChange(current => equalizeMargins(current))}>{tr("text-workspace-equal")}</Button>
+        <Button type="button" size="sm" variant="outline" disabled={disabled || !valid || centered === null}
+          onClick={() => { if (centered !== null) onChange(current => equalizeMargins(current, centered)); }}>
+          {tr("text-workspace-center")}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(() => ({ ...DEFAULT_TEXT_PDF_LAYOUT }))}>{tr("text-template-pdf-reset")}</Button>
+      </div>
+      {valid && centered !== null && <p className="text-sm text-muted-foreground">{tr("text-workspace-center-note", { mm: String(centered) })}</p>}
+      <p className="text-sm text-muted-foreground">{tr("text-workspace-spacing")}</p>
+    </div>
+  );
+}
+
+export function TextPdfPreview({ text, layout, allowOutput, onFallback, record }: {
+  text?: string;
+  layout: TextPdfLayout;
+  allowOutput: boolean;
+  onFallback?: () => void;
+  record?: object;
+}) {
+  const request = useMemo(() => ({ text, layout, record }), [text, layout, record]);
+  const [result, setResult] = useState<{ request: typeof request; url?: string; pages?: number; error?: string }>();
+  const pending = useRef(Promise.resolve());
+  const url = result?.url;
+  const valid = validLayout(layout);
+  const current = result?.request === request ? result : undefined;
+  const updating = !current && !!url && !!record && result?.request.record === record;
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  useEffect(() => {
+    if (!valid || text === undefined) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      // Only start the newest request when the current Typst process returns.
+      pending.current = pending.current.then(async () => {
+        if (cancelled) return;
+        try {
+          const rendered = await documentsApi.renderTextPdf(text, layout);
+          if (cancelled) return;
+          const file = new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" });
+          setResult({ request, pages: rendered.pages, url: URL.createObjectURL(file) });
+        } catch (cause) {
+          if (!cancelled) setResult({ request, error: translateError(cause) });
+        }
+      });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [text, layout, request, valid]);
+
+  if (!valid) return <ErrorAlert>{tr("text-workspace-layout-invalid")}</ErrorAlert>;
+  if (current?.error) return (
+    <div className="space-y-2 p-2">
+      <ErrorAlert>{current.error}</ErrorAlert>
+      {onFallback && <Button type="button" size="sm" variant="outline" onClick={onFallback}>{tr("text-workspace-text")}</Button>}
+    </div>
+  );
+  return (
+    <div className="relative min-w-0" aria-busy={!current}>
+      <div className="mx-auto h-[clamp(24rem,58vh,48rem)] w-full max-sm:h-[65dvh]" inert={!current}>
+        {url && (result?.request.record === record) && <PdfViewer live url={url} title={tr("gui-preview")} allowOutput={allowOutput}
+          className={current ? "size-full" : updating ? "size-full opacity-30" : "invisible size-full"} />}
+      </div>
+      {!current && <p role="status" className="absolute inset-0 grid place-items-center text-sm text-muted-foreground"><span className="rounded-md bg-background px-2 py-1">{tr(updating ? "text-workspace-updating" : "common-loading")}</span></p>}
+      {current?.pages && current.pages > 1 ? <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(current.pages) })}</FeedbackAlert> : null}
     </div>
   );
 }

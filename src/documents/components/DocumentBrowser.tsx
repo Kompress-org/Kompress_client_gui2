@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Search, SearchX, X } from "lucide-react";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { documentStatus, documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
-import { documentListStatus } from "@/documents/lib/recordDocuments";
+import { documentListStatus, listView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -27,7 +27,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
   selected: string;
   disabled: boolean;
   busy: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, view?: DocumentView) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState<Status>("all");
@@ -56,6 +56,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
           ))}
         </div>
       </div>
+      {docs.length >= 500 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{tr("documents-workspace-limit")}</p>}
       <div className="max-h-[max(20rem,calc(100dvh-20rem))] overflow-auto">
         {busy && !docs.length ? <Skeleton className="m-3 h-28" /> : filtered.length ? (
           <table className="block w-full table-fixed text-left text-sm @2xl/list:table">
@@ -65,6 +66,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                 <th>{tr("documents-source")}</th>
                 <th className="w-36">{tr("documents-status")}</th>
                 <th className="w-44">{tr("documents-updated")}</th>
+                <th className="w-24"><span className="sr-only">{tr("gui-open")}</span></th>
               </tr>
             </thead>
             <tbody className="block divide-y @2xl/list:table-row-group">
@@ -72,10 +74,12 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                 const id = doc.document_id;
                 const current = id === selected;
                 const source = name(doc);
+                const view = listView(documentStatus(doc), doc.version_number, doc.history, status);
+                const action = view === "draft" ? tr("documents-workspace-review") : tr("gui-open");
                 return (
                   <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>
                     <td className="min-w-0">
-                      <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id)}>
+                      <button type="button" className="block w-full truncate text-left font-semibold outline-none after:absolute after:inset-0 enabled:cursor-pointer" aria-current={current || undefined} aria-label={`${action} · ${title} · ${source}`} disabled={disabled} onClick={() => onOpen(id, view)}>
                         {title}
                       </button>
                     </td>
@@ -85,6 +89,7 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                       {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}
                     </td>
                     <td className="text-xs text-muted-foreground">{formatLocalDateTime(doc.updated_at || doc.created_at, "minute")}</td>
+                    <td aria-hidden className="text-xs font-medium text-primary-text @2xl/list:text-right">{action}</td>
                   </tr>
                 );
               })}

@@ -143,6 +143,25 @@ test("nothing can be issued before a check and an error keeps it closed", () => 
   assert.ok(findings(true).includes(translate("printed-ready")) && findings(true).includes(translate("postman-opening-pdf")));
 });
 
+test("the shared invoice review confirms the chosen PDF and never rechecks a refused issue by itself", async () => {
+  const chosen = invoice.templates[0];
+  const confirm = renderToStaticMarkup(onlyPdfConfirmation(invoice, chosen).description);
+  assert.ok(confirm.includes(chosen.profile_name) && confirm.includes(chosen.template_name));
+  assert.ok(confirm.includes(translate("documents-workspace-pdf-lock")));
+  const show = (template?: InvoiceTemplate) => renderToStaticMarkup(createElement(PrintInvoice, {
+    profile: "global", target: { Record: invoice.record_id }, number: invoice.number, templates: invoice.templates,
+    busy: false, review: { template, onCheck() { assert.fail(); } }, run: async () => assert.fail(),
+    openTemplates: undefined, onIssued() { assert.fail(); }, onRefused() { assert.fail(); },
+  }));
+  assert.ok(button(show(), "einvoicing-check").disabled);
+  assert.ok(!button(show(chosen), "einvoicing-check").disabled);
+  assert.ok(button(show(chosen), "printed-issue-only").disabled);
+  const stale = JSON.stringify({ kind: "grpc", code: 10, i18n_key: "server-document-review-again" });
+  let refused = 0;
+  await assert.rejects(issueReviewed(async () => { throw stale; }, () => { refused++; }), cause => cause === stale);
+  assert.equal(refused, 1);
+});
+
 test("changed data issue nothing and lead back to the check", async () => {
   const steps: string[] = [];
   const attempt = (cause: unknown, look = async () => { steps.push("look"); }) =>
