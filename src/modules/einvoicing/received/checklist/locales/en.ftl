@@ -41,6 +41,7 @@ checklist-created-none = Nothing could be created. The reason stands at each lin
 
 checklist-replace = Link it to this invoice instead?
 checklist-replace-help = This record is already linked to something else: { $linked }. That link would be replaced.
+checklist-replace-unnamed = This record is already linked to something else. That link would be replaced.
 checklist-replace-confirm = Replace the link
 checklist-unfinished = There is an unfinished new record in { $table }
 checklist-unfinished-help = Save it or discard it first. Then you can create another one from the invoice.

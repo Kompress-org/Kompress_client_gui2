@@ -42,6 +42,7 @@ checklist-created-none = Nic nešlo vytvořit. Důvod je u každého řádku.
 
 checklist-replace = Připojit ho k této faktuře?
 checklist-replace-help = Tento záznam je už připojený k něčemu jinému: { $linked }. Toto propojení by se nahradilo.
+checklist-replace-unnamed = Tento záznam je už připojený k něčemu jinému. Toto propojení by se nahradilo.
 checklist-replace-confirm = Nahradit propojení
 checklist-unfinished = V tabulce { $table } je rozepsaný nový záznam
 checklist-unfinished-help = Nejdřív ho uložte nebo zahoďte. Potom můžete z faktury vytvořit další.

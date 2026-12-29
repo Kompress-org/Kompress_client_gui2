@@ -13,12 +13,12 @@ import type { WorkspaceSession } from "@/workspace/workspaceCache";
 
 export type ExistingLink = { profile: string; table: string; record: string; column: string; value: string };
 
-/** What the record links to now, as its own page shows it. Empty when the link is free. */
+/** What the record links to now, as its own page shows it. `other` is missing when the link is free and empty when what it links to has no name. */
 export function linkedNow(form: Pick<FormStateShape, "fields" | "values" | "linkDisplayMap">, column: string, value: string) {
   const index = form.fields.findIndex(({ dataKey }) => dataKey === column);
   if (index < 0) return undefined;
   const id = form.values[index];
-  return { index, same: id === value, other: id && id !== value ? form.linkDisplayMap[index] || `#${id}` : "" };
+  return { index, same: id === value, other: id && id !== value ? form.linkDisplayMap[index] ?? "" : undefined };
 }
 
 /**
@@ -35,7 +35,7 @@ export async function linkExisting(session: WorkspaceSession | null | undefined,
   const now = linkedNow(form, column, value);
   if (!now) throw new Error(tr("record-link-column-gone", { table, column }));
   if (now.same) return true;
-  if (now.other && !await replace(now.other)) return false;
+  if (now.other !== undefined && !await replace(now.other)) return false;
 
   setFieldValue(form, now.index, value, true);
   markManualValue(form, now.index);

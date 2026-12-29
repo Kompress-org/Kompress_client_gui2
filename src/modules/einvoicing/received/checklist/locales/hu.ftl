@@ -40,6 +40,7 @@ checklist-created-none = Semmit sem lehetett létrehozni. Az ok minden sornál o
 
 checklist-replace = Csatolja inkább ehhez a számlához?
 checklist-replace-help = Ez a rekord már máshoz van csatolva: { $linked }. Ez a kapcsolat lecserélődne.
+checklist-replace-unnamed = Ez a rekord már máshoz van csatolva. Ez a kapcsolat lecserélődne.
 checklist-replace-confirm = Kapcsolat cseréje
 checklist-unfinished = A(z) { $table } táblában van egy befejezetlen új rekord
 checklist-unfinished-help = Előbb mentse el vagy vesse el. Utána a számláról létrehozhat egy másikat.

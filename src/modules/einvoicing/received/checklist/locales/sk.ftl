@@ -42,6 +42,7 @@ checklist-created-none = Nič sa nedalo vytvoriť. Dôvod je pri každom riadku.
 
 checklist-replace = Pripojiť ho k tejto faktúre?
 checklist-replace-help = Tento záznam je už pripojený k niečomu inému: { $linked }. Toto prepojenie by sa nahradilo.
+checklist-replace-unnamed = Tento záznam je už pripojený k niečomu inému. Toto prepojenie by sa nahradilo.
 checklist-replace-confirm = Nahradiť prepojenie
 checklist-unfinished = V tabuľke { $table } je rozpísaný nový záznam
 checklist-unfinished-help = Najprv ho uložte alebo zahoďte. Potom môžete z faktúry vytvoriť ďalší.

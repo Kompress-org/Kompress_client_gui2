@@ -55,7 +55,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
 
   const link = ({ item, target }: { item: Item; target: LinkTarget }, record: string) => run(item, () => change(
     () => linkExisting(session, { ...target, record, value: item.row }, linked => requestConfirm({
-      title: tr("checklist-replace"), description: tr("checklist-replace-help", { linked }), confirmLabel: tr("checklist-replace-confirm"), tone: "warning",
+      title: tr("checklist-replace"), description: linked ? tr("checklist-replace-help", { linked }) : tr("checklist-replace-unnamed"), confirmLabel: tr("checklist-replace-confirm"), tone: "warning",
     })), () => undefined), now => now.links.some(link => link.profile === target.profile && link.table === target.table && link.record === record));
 
   function create({ document }: Checklist, item: Item, { profile, table, column, values }: LinkTarget) {

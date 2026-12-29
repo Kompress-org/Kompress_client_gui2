@@ -51,7 +51,7 @@ test("the warnings of the table and the reviews before a save can still stop it"
   await assert.rejects(world(t, "").run(true, { column: "Gone" }), /no longer has the column Gone/);
 });
 
-test("an unreadable link is told by its number", () => {
-  const form = { fields: [{ dataKey: "Line" }], values: ["7002"], linkDisplayMap: {} } as unknown as Parameters<typeof linkedNow>[0];
-  assert.equal(linkedNow(form, "Line", "7001")!.other, "#7002");
+test("a link without a name is told from a free one and never named by its number", () => {
+  const other = (id: string) => linkedNow({ fields: [{ dataKey: "Line" }], values: [id], linkDisplayMap: {} } as unknown as Parameters<typeof linkedNow>[0], "Line", "7001")!.other;
+  assert.deepEqual([other("7002"), other(""), other("7001")], ["", undefined, undefined]);
 });
