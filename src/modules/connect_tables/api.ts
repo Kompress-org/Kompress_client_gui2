@@ -3,8 +3,8 @@ import type { Money } from "@/shared/utils/money";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 
 // The JSON shapes of `connect_tables.proto`. Fields left out get their default.
-export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean: boolean } | { Integer: number }
-  | { Decimal: string } | { Money: Money } | { Temporal: string } | { Link: { id: number } } | null };
+export type CellValue<Int64 extends number | string = number> = { kind: { Empty: object } | { Text: string } | { Boolean: boolean } | { Integer: Int64 }
+  | { Decimal: string } | { Money: Money } | { Temporal: string } | { Link: { id: Int64 } } | null };
 export type Table = { id: number; name: string; global: boolean };
 export type Column = { table: Table; id: number; name: string };
 export type Pair = { column: Column; value: Value; lock_empty?: boolean };

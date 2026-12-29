@@ -3,6 +3,7 @@
 pub mod answers;
 pub mod checklist;
 pub mod local_validation;
+pub mod mapping;
 pub mod postman;
 pub mod printed;
 

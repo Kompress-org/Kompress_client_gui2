@@ -7,7 +7,7 @@ export function rowLabel(display: string, row: number | string): string {
   return display && display !== `#${row}` ? display : tr("connect-review-unnamed");
 }
 
-export function cellText(value?: CellValue | null, display?: string): string {
+export function cellText(value?: CellValue<number | string> | null, display?: string): string {
   const kind = value?.kind;
   if (!kind || "Empty" in kind) return display || "";
   if ("Text" in kind) return kind.Text;

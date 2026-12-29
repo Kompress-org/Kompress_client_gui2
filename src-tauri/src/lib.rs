@@ -449,6 +449,8 @@ pub fn run() {
             commands::einvoicing::checklist::einvoicing_set_item_needed,
             commands::einvoicing::checklist::einvoicing_create_missing,
             commands::einvoicing::checklist::einvoicing_decide,
+            commands::einvoicing::mapping::einvoicing_get_invoice_mapping,
+            commands::einvoicing::mapping::einvoicing_save_invoice_mapping,
             commands::einvoicing::einvoicing_import_again,
             commands::einvoicing::einvoicing_recheck_received,
             commands::einvoicing::einvoicing_list_received,
