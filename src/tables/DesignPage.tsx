@@ -33,6 +33,7 @@ import { blueprintImportTableStatuses, currentBlueprintPlan, type BlueprintPlanR
 import { BlueprintImportPlan } from "@/tables/components/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/modules/accounting/components/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
+import { connectionSetupTarget } from "@/modules/connect_tables/setup/connectionFiles";
 import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { canManage, permitsTable, STRUCT_TABLE } from "@/auth/authz";
@@ -284,6 +285,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportError, setBlueprintImportError] = useState("");
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
+  const connectionTarget = blueprintImportSuccess && canManageTables ? connectionSetupTarget(blueprintSource) : undefined;
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintKeepExisting, setBlueprintKeepExisting] = useState<BlueprintTableRef[]>([]);
   const [blueprintPlan, setBlueprintPlan] = useState<(BlueprintPlanReview & { session: typeof session; schemaRevision: number }) | null>(null);
@@ -3575,7 +3577,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <CheckCircle2 className="h-5 w-5 text-success-text" />
           {tr("import-success-title")}
         </span>
-      )} description={tr("blueprint-import-success")} />
+      )} description={tr("blueprint-import-success")}>
+        {connectionTarget && blueprintPlan?.session === session && <>
+          <p className={uiText.help}>{tr("connect-file-after-blueprint", { profile: connectionTarget })}</p>
+          <Button variant="outline" onClick={async () => {
+            if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
+            ws.setSelectedProfile(connectionTarget);
+            ws.setSelectedTable("", "");
+            navigate("/connect-tables", { replace: true, state: { tab: "setup" } });
+          }}>{tr("connect-title")} · {tr("connect-setup-tab")}</Button>
+        </>}
+      </MessageDialog>
 
       <MessageDialog
         open={!!blueprintExportSuccess}

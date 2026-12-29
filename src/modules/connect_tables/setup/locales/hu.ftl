@@ -4,6 +4,7 @@ connect-setup-saved = Mentett kapcsolatok
 connect-setup-empty = Ebben a profilban még nincs mentett kapcsolat.
 connect-setup-new = Új kapcsolat
 connect-file-blueprint-hint = A terv nem tartalmazza a kapcsolatok szabályait. Ezeket külön exportálhatja az Összekapcsolt táblák modul Beállítás lapján.
+connect-file-after-blueprint = Ez a terv nem tartalmaz kapcsolati szabályokat. Ha van külön fájlja a kapcsolatokhoz, az adatok rögzítése előtt importálja a(z) { $profile } profilba.
 connect-file-filter = Táblakapcsolatok (JSON)
 connect-file-encoding = Importálás előtt mentse a kapcsolatokat tartalmazó fájlt UTF-8 kódolással.
 connect-file-import = JSON importálása

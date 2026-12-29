@@ -1,3 +1,13 @@
+import type { BlueprintSource } from "../../../tables/lib/blueprintDraft.ts";
+
+export function connectionSetupTarget(source: BlueprintSource | null): string | undefined {
+  if (!source?.target || source.target === "global") return;
+  const { modules, profile } = source.blueprint;
+  if (Array.isArray(modules) && modules.includes("connect_tables") && !profile?.table_connections?.length) {
+    return source.target;
+  }
+}
+
 export const ConnectionImportAction = { Unspecified: 0, Create: 1, Unchanged: 2, Replace: 3, Invalid: 4 } as const;
 export type ConnectionImportAction = typeof ConnectionImportAction[keyof typeof ConnectionImportAction];
 export type ConnectionsImportRequest = { profile: string; json: string };

@@ -4,6 +4,7 @@ connect-setup-saved = Saved connections
 connect-setup-empty = No connections saved in this profile yet.
 connect-setup-new = New connection
 connect-file-blueprint-hint = This blueprint leaves out connection rules. Export them separately in Connected tables under Setup.
+connect-file-after-blueprint = This blueprint contains no connection rules. If you have a separate connections file, import it into { $profile } before entering records.
 connect-file-filter = Table connections (JSON)
 connect-file-encoding = Save the connections file as UTF-8 before importing.
 connect-file-import = Import JSON

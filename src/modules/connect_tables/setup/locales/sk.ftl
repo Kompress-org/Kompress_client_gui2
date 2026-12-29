@@ -4,6 +4,7 @@ connect-setup-saved = Uložené prepojenia
 connect-setup-empty = V tomto profile ešte nie sú uložené žiadne prepojenia.
 connect-setup-new = Nové prepojenie
 connect-file-blueprint-hint = Návrh neobsahuje pravidlá prepojení. Exportujte ich samostatne v module Prepojené tabuľky na karte Nastavenie.
+connect-file-after-blueprint = Tento návrh neobsahuje pravidlá prepojení. Ak máte samostatný súbor prepojení, importujte ho do profilu { $profile } pred zadávaním záznamov.
 connect-file-filter = Prepojenia tabuliek (JSON)
 connect-file-encoding = Pred importom uložte súbor prepojení v kódovaní UTF-8.
 connect-file-import = Importovať JSON

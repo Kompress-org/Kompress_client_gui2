@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { isReadCommand } from "../../../connection_management/recovery.ts";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import {
-  bulkChoices, ConnectionImportAction as Action, importRequest, initialChoices, type ConnectionFile,
+  bulkChoices, connectionSetupTarget, ConnectionImportAction as Action, importRequest, initialChoices, type ConnectionFile,
 } from "./connectionFiles.ts";
 
 const file: Extract<ConnectionFile, { kind: "import" }> = {
@@ -21,6 +21,16 @@ const file: Extract<ConnectionFile, { kind: "import" }> = {
     ],
   },
 };
+
+test("blueprint completion offers setup in the imported year only for separate rules", () => {
+  const source = { target: "year", blueprint: { modules: ["connect_tables"], profile: {} }, filePath: "warehouse.json", returnTo: "" };
+  assert.equal(connectionSetupTarget(source), "year");
+  assert.equal(connectionSetupTarget({ ...source, target: "global" }), undefined);
+  assert.equal(connectionSetupTarget({ ...source, blueprint: { modules: [] } }), undefined);
+  assert.equal(connectionSetupTarget({ ...source, blueprint: {
+    ...source.blueprint, profile: { table_connections: [{ name: "Delivery" }] },
+  } }), undefined);
+});
 
 test("export selects every saved connection while bulk import selects only new names", () => {
   const names = file.plan.items.map(item => item.name);
