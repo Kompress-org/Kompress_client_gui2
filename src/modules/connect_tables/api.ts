@@ -2,6 +2,7 @@ import { invoke } from "@/shared/api/transport";
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { Money } from "@/shared/utils/money";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
+import type { ApplyConnectionsImportRequest, ConnectionsImportPlan, ConnectionsImportRequest } from "./setup/connectionFiles";
 
 // The JSON shapes of `connect_tables.proto`. Fields left out get their default.
 export type CellValue = { kind: { Empty: object } | { Text: string } | { Boolean: boolean } | { Integer: number }
@@ -63,6 +64,9 @@ export type ButtonResult = { outcome: ButtonOutcome; differences: Difference[] }
 
 export const connectApi = {
   list: (profile: string) => invoke<Connections>("connect_list", { payload: { profile } }),
+  exportConnections: (profile: string, names: string[]) => invoke<{ json: string }>("connect_export", { payload: { profile, names } }),
+  planImport: (payload: ConnectionsImportRequest) => invoke<ConnectionsImportPlan>("connect_plan_import", { payload }),
+  importConnections: (payload: ApplyConnectionsImportRequest) => invoke<object>("connect_import", { payload }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
   delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
   sources: (profile: string, connection: string, query: { ids: number[] } | { waiting_only: boolean; before?: number; limit: number }) =>

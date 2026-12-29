@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Plus, Trash2, Upload } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -13,6 +13,8 @@ import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { connectApi, type Connection } from "../api";
 import { ConnectionEditor } from "./ConnectionEditor";
+import { chooseConnectionFile, ConnectionFilePanel } from "./ConnectionFilePanel";
+import type { ConnectionFile } from "./connectionFiles";
 import { blankTable, connectionForSave } from "./editing";
 import { EditorTables } from "./tables";
 
@@ -21,6 +23,7 @@ export function SetupPanel({ profile }: { profile: string }) {
   const session = useWorkspaceSession();
   const editable = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [file, setFile] = useState<ConnectionFile>();
   const [draft, setDraft] = useState<Connection>();
   const [focused, setFocused] = useState<string>();
   const row = draft?.groups.flatMap(group => group.targets).find(target => target.key === focused);
@@ -47,15 +50,33 @@ export function SetupPanel({ profile }: { profile: string }) {
     }
   }, [session, profile]);
 
-  const load = useCallback(() => run(async current => {
+  const refresh = useCallback(async (current: () => boolean) => {
     const list = await connectApi.list(profile);
     if (current()) setConnections(list.connections);
-  }), [profile, run]);
+  }, [profile]);
+  const load = useCallback(() => run(refresh), [refresh, run]);
 
   useEffect(() => {
+    setFile(undefined);
+    setConnections([]);
     void load();
     return () => { operation.current++; };
   }, [load]);
+
+  useEffect(() => {
+    if (!editable) setFile(undefined);
+  }, [editable]);
+
+  async function finishFile(current: () => boolean) {
+    setFile(undefined);
+    setSaved(true);
+    if (file?.kind === "import") {
+      session?.invalidateProfile(profile);
+      useWorkspace.getState().bumpSchemaRevision();
+      setConnections([]);
+      await refresh(current);
+    }
+  }
 
   function close() {
     setDraft(undefined);
@@ -96,7 +117,11 @@ export function SetupPanel({ profile }: { profile: string }) {
 
   return <section className="@container min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]" data-dirty={dirty} aria-busy={busy}>
     {!editable && <FeedbackAlert>{tr("connect-setup-read-only")}</FeedbackAlert>}
-    {draft ? <>
+    {editable && file ? <>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      <ConnectionFilePanel profile={profile} file={file} busy={busy} run={run}
+        cancel={() => { setFile(undefined); setError(""); }} finish={finishFile} />
+    </> : draft ? <>
       <div className="sticky top-0 z-10 space-y-2 border-b bg-background py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
@@ -126,6 +151,15 @@ export function SetupPanel({ profile }: { profile: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-lg font-semibold">{tr("connect-setup-saved")}</h2>
         <RefreshButton loading={busy} onRefresh={load} />
+        {editable && <Button variant="outline" disabled={busy} onClick={() => run(async current => {
+          const chosen = await chooseConnectionFile(profile, current);
+          if (chosen && current()) setFile(chosen);
+        })}><Upload />{tr("connect-file-import")}</Button>}
+        {editable && <Button variant="outline" disabled={busy || !connections.length} onClick={() => {
+          setSaved(false);
+          setError("");
+          setFile({ kind: "export", names: connections.map(item => item.name) });
+        }}><Download />{tr("connect-file-export")}</Button>}
         {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: 0,
           source: blankTable(), conditions: [], groups: [], year_dates: [] })}><Plus />{tr("connect-setup-new")}</Button>}
       </div>

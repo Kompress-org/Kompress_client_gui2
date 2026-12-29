@@ -32,6 +32,9 @@ macro_rules! commands {
 commands! {
     ConnectTablesSetupClient {
         connect_list: list_connections(ConnectionsRequest) -> Connections;
+        connect_export: export_connections(ExportConnectionsRequest) -> ConnectionsFile;
+        connect_plan_import: plan_connections_import(ConnectionsImportRequest) -> ConnectionsImportPlan;
+        connect_import: import_connections(ApplyConnectionsImportRequest) -> ImportConnectionsResponse;
         connect_put: put_connection(PutConnectionRequest) -> Connection;
         connect_delete: delete_connection(DeleteConnectionRequest) -> DeleteConnectionResponse;
     }

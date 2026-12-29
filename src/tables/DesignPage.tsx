@@ -3155,8 +3155,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Download />
                   {tr("blueprint-export-profile")}
                 </Button>
-
               </div>
+              {modules.configuration?.effective_modules.includes("connect_tables") &&
+                <p className="text-sm text-muted-foreground">{tr("connect-file-blueprint-hint")}</p>}
               {blueprintExportError && (<ErrorAlert>{blueprintExportError}</ErrorAlert>
               )}
             </CardContent>
