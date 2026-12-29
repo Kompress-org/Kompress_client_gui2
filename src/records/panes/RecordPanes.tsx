@@ -52,7 +52,7 @@ export function useRecordPanes(activeKey: string | undefined, split: RecordPaneD
     return registerActions(paneBindings(useWorkspace.getState(), limits, !!direction));
   }, [keysAllowed, host, limits, direction]);
 
-  return { setHost, limits, direction };
+  return { host, setHost, limits, direction };
 }
 
 function shortcutTitle(action: string) {

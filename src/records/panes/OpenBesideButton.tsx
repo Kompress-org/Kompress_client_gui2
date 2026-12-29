@@ -4,12 +4,13 @@ import { Button } from "@/shared/ui/button";
 import { useWorkspace } from "@/workspace/store";
 import type { RecordPaneTarget } from "./workspace";
 
-export function OpenBesideButton({ target, label, disabled, tabIndex, otherRow }: {
+export function OpenBesideButton({ target, label, disabled, tabIndex, otherRow, keepSource }: {
   target: RecordPaneTarget;
   label: string;
   disabled?: boolean;
   tabIndex?: number;
   otherRow?: boolean;
+  keepSource?: string;
 }) {
   const action = tr("record-pane-open-beside");
   const description = otherRow ? tr("record-pane-other-row") : undefined;
@@ -23,8 +24,8 @@ export function OpenBesideButton({ target, label, disabled, tabIndex, otherRow }
       aria-description={description}
       onClick={(event) => {
         event.stopPropagation();
-        event.currentTarget.blur();
-        useWorkspace.getState().openRecordBeside(target);
+        if (!keepSource) event.currentTarget.blur();
+        useWorkspace.getState().openRecordBeside(target, keepSource);
       }}
     >
       <Columns2 className={otherRow ? "size-3.5 text-primary-text" : "size-3.5"} />

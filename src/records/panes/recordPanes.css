@@ -1,4 +1,5 @@
 .record-panes {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
@@ -99,14 +100,6 @@
   .record-panes[data-split] .record-body {
     flex-direction: column;
     justify-content: flex-start;
-  }
-
-  .record-panes[data-split] .record-row-rail {
-    flex: 0 0 clamp(9rem, 28%, 12rem);
-    min-width: 0;
-    max-width: none;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
   }
 
   .record-panes[data-split] .record-shell .record-side {

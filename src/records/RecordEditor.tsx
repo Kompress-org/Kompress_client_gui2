@@ -145,7 +145,7 @@ import { useRecordCursor } from "@/records/useRecordCursor";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { dataMenuKey, resolveInitialRecordView } from "@/records/lib/recordViewPreference";
 import { RecordNavigation, RecordTitle, RecordTopBar, type RecordTopBarProps, RecordViewSwitcher } from "@/records/components/RecordTopBar";
-import { RecordRowRail } from "@/records/components/RecordRowRail";
+import { RecordRowRail, type RowListMemory } from "@/records/components/RecordRowRail";
 import { RecordFilterFields } from "@/records/components/RecordFilterFields";
 import { RecordFieldDetails, RecordFormFields } from "@/records/components/RecordFormFields";
 import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/components/RecordInspectorPanel";
@@ -283,17 +283,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const initialPhone = typeof window !== "undefined" && !!window.matchMedia?.(RECORD_PHONE_MEDIA).matches;
   const [isPhone, setIsPhone] = useState(initialPhone);
   const sharedView = useRecordLayout((state) => state.viewMode);
-  const sharedLastFormView = useRecordLayout((state) => state.lastFormView);
   const sharedViewRevision = useRecordLayout((state) => state.viewRevision);
   const setSharedView = useRecordLayout((state) => state.setPreferredView);
   const initialView = inSplit ? "form" : resolveInitialRecordView({
     searchParam: viewParam,
     stored: sharedView,
-    isPhone: initialPhone,
   });
   const [viewMode, setViewMode] = useState<RecordViewMode>(initial.version && initialView === "grid" ? "form" : initialView);
-  const [paneFormView, setPaneFormView] = useState<"form" | "split">("form");
-  const lastFormView = isPhone ? "form" : inSplit ? paneFormView : sharedLastFormView;
+  const rowListMemory = useRef<RowListMemory>({ query: "", scope: "", count: 0, scrollTop: 0 });
   const chooseView = useCallback((view: RecordViewMode, updateRoute = true) => {
     setViewMode(view);
     if (!inSplit) {
@@ -310,8 +307,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   useEffect(() => {
     if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
     handledSearchOpen.current = openedRecord.sequence;
-    if (!gridDirty && !buffer.saving && viewMode === "grid") chooseView(lastFormView, false);
-  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord, chooseView, lastFormView, viewMode]);
+    if (!gridDirty && !buffer.saving && viewMode === "grid") chooseView("form", false);
+  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord, chooseView, viewMode]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>(initial.navigationMode ?? "id");
   const [navigationConfigPath, setNavigationConfigPath] = useState(initial.metadata ? `${profile}/${table}` : "");
 
@@ -433,8 +430,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const togglePanel = () => setPanelOpen(open => !open);
   useEffect(() => {
     if (!inSplit) setPanePanelOpen(false);
-    else if (viewMode !== "grid") setPaneFormView(viewMode);
-  }, [inSplit, viewMode]);
+  }, [inSplit]);
   const menuKey = dataMenuKey(auth.serverId, auth.userId, metadataProfile, table);
   const menuPreference = useRecordLayout((state) => state.dataMenus[menuKey]);
   const setDataMenu = useRecordLayout((state) => state.setDataMenu);
@@ -458,20 +454,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const query = typeof window === "undefined" ? undefined : window.matchMedia?.(RECORD_PHONE_MEDIA);
     if (!query) return;
     setIsPhone(query.matches);
-    // Rotating into the phone layout closes the panel so it does not cover the fields and exits split view.
-    // Leaving the phone layout respects whatever view and inspector state the user chose.
     const update = () => {
       setIsPhone(query.matches);
-      if (query.matches) {
-        if (!inSplit) setViewMode((current) => current === "split" ? "form" : current);
-        if (!isTextEntry(document.activeElement)) setPanelOpen(false);
-      } else if (!inSplit && useRecordLayout.getState().viewMode === "split") {
-        setViewMode((current) => current === "form" ? "split" : current);
-      }
+      if (query.matches && !isTextEntry(document.activeElement)) setPanelOpen(false);
     };
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
-  }, [inSplit, setPanelOpen]);
+  }, [setPanelOpen]);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
@@ -610,22 +599,17 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (syncedViewRevision.current === sharedViewRevision) return;
     syncedViewRevision.current = sharedViewRevision;
     if (inSplit || (viewingSavedVersion && sharedView === "grid")) return;
-    const nextView: RecordViewMode = isPhone && sharedView === "split" ? "form" : sharedView;
-    if (nextView === viewMode) return;
-    if (viewMode !== "grid" && nextView !== "grid") {
-      setViewMode(nextView);
-      return;
-    }
+    if (sharedView === viewMode) return;
     const hasUnsaved = viewMode === "grid" ? gridDirty : userDirty;
     if (hasUnsaved) return;
-    if (viewMode === "grid" && nextView !== "grid") {
+    if (viewMode === "grid") {
       const current = formRef.current;
       if (current?.id && !current.hasUnsavedChanges) void loadRecord(current.id, true);
       else if (current && !current.id && !current.hasUnsavedChanges) void refreshNavigationTotal();
     }
-    setViewMode(nextView);
+    setViewMode(sharedView);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedViewRevision, sharedView, inSplit, isPhone, viewMode, gridDirty, userDirty, viewingSavedVersion]);
+  }, [sharedViewRevision, sharedView, inSplit, viewMode, gridDirty, userDirty, viewingSavedVersion]);
 
   const hasForm = form !== null;
   const currentRecordLabel = useMemo(() => deriveRecordLabel(form), [form]);
@@ -658,9 +642,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [savedVersion, buffer.key, ownerProfile, hasForm, recordId, bufferLabel, viewingSavedVersion, ws.updateRecordBuffer, viewMode, gridSelectedId, editing, dirty, userDirty, postingReviewOpen]);
 
   // The grid's selected row is the record the form opens on.
-  function openGridRecord(id: string, nextView = lastFormView) {
+  function openGridRecord(id: string) {
     if (!focused()) return;
-    chooseView(nextView);
+    chooseView("form");
     navigationHistoryStore.getState().push({ profile, table, recordId: id });
     void loadRecord(id);
   }
@@ -671,34 +655,27 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (!focused()) return;
     if (gridDirty) { setStatusHint(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (!recordAccess.canInsert) { setStatusHint(tr("record-permission-insert-required")); return; }
-    chooseView(lastFormView);
+    chooseView("form");
     pendingNewRowRef.current = `${profile}/${table}`;
     pendingCarryRef.current = undefined;
     void loadRecord(undefined);
   }
 
-  async function setRecordView(requestedView: RecordViewMode) {
+  async function setRecordView(nextView: RecordViewMode) {
     if (!focused() || buffer.saving) return;
-    if (viewingSavedVersion && requestedView === "grid") {
+    if (viewingSavedVersion && nextView === "grid") {
       setStatusHint(tr("msg-saved-version-open-current-to-navigate"));
       return;
     }
-    const nextView: RecordViewMode = isPhone && requestedView === "split" ? "form" : requestedView;
     if (nextView === viewMode) return;
-    if (viewMode === "grid" && nextView !== "grid" && gridSelectedId && !gridDirty) {
-      openGridRecord(gridSelectedId, nextView);
-      return;
-    }
-    // Switching between Form and Split keeps the active form and any edits intact.
-    if (viewMode !== "grid" && nextView !== "grid") {
-      chooseView(nextView);
+    if (viewMode === "grid" && gridSelectedId && !gridDirty) {
+      openGridRecord(gridSelectedId);
       return;
     }
     const held = gridHeldRowRef.current;
     if (viewMode === "grid" && gridDirty && held) {
       // As in the TUI, the grid's edited row goes on in the form: the grid keeps its edits as it closes, and arriving brings them back.
-      const targetFormView = nextView === "grid" ? "form" : nextView;
-      chooseView(targetFormView);
+      chooseView("form");
       if (held.kind === "new") pendingNewRowRef.current = `${profile}/${table}`;
       void loadRecord(held.kind === "record" ? held.id : undefined);
       return;
@@ -1224,7 +1201,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       pricing.reset();
       setPricingLinks({ key: "", values: {} });
     }
-    if (viewMode === "grid") chooseView(lastFormView, false);
+    if (viewMode === "grid") chooseView("form", false);
     pendingNewRowRef.current = request.kind === "new" ? `${profile}/${table}` : "";
     pendingCarryRef.current = request.kind === "new" ? request.initialCarry : undefined;
     void loadRecord(request.kind === "record" ? request.target : undefined, false, { usePrefetch: request.kind === "record" });
@@ -1652,7 +1629,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     handledNarrow.current = narrowRequest.sequence;
     if (viewMode === "grid") {
       if (gridDirty || buffer.saving) return;
-      chooseView(lastFormView);
+      chooseView("form");
     }
     void applyRecordFilter(narrowRequest.filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3144,7 +3121,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     refreshKey={accountingRefresh + recordDataRevision}
     disabled={busy || editing || dirty || gridDirty || viewingSavedVersion || editedElsewhere}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid" && focused()) chooseView(lastFormView, false); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onReload={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) { if (viewMode === "grid" && focused()) chooseView("form", false); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
     onReturn={leaveRecord}
   />;
@@ -3193,7 +3170,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
-      onSwitchToForm: () => void setRecordView(lastFormView),
+      onSwitchToForm: () => void setRecordView("form"),
       onSwitchToGrid: () => void setRecordView("grid"),
       onSubmitFilter: submitFilterEntry,
       onCancelFilter: cancelFilterEntry,
@@ -3666,6 +3643,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     />
   );
 
+  const rowsPanel = isActive && !isPhone ? tabSwitcher?.rowsPanel : undefined;
   const wide = (filterEntry ? filterEntry.length : fieldViews.length) > 24;
   return (
     <div
@@ -3673,7 +3651,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       data-mode={barMode}
       data-desktop-form={desktopForm || undefined}
       data-side={panelOpen || undefined}
-      data-rail={(!isPhone && viewMode === "split") || undefined}
+      data-rail={rowsPanel?.position === "docked" || undefined}
       data-wide={wide || undefined}
     >
       {!desktopForm && topBar}
@@ -3698,8 +3676,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       )}
 
       <div className="record-body" data-ledger-fullscreen={(isActive && ledgerFullscreen) || undefined}>
-        {!isPhone && viewMode === "split" && (
+        {rowsPanel && (
           <RecordRowRail
+            panel={rowsPanel}
+            memory={rowListMemory}
             bufferKey={buffer.key}
             profile={profile}
             searchProfile={metadataProfile}
