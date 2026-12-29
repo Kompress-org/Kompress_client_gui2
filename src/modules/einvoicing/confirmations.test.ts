@@ -6,6 +6,7 @@ import { runGuardedAction } from "../../shared/utils/guardedAction.ts";
 import { DeliveryResolution, DeliveryStatus } from "./delivery.ts";
 import { emptyChannel, Protocol, ProviderEnvironment, type Channel, type Provider } from "./postman/model.ts";
 import { Change, Waiting } from "./postman/setup.ts";
+import { SlovakPreset } from "./presets.ts";
 
 const { accountSelection, approveDelivery, channelConfirmation, saveReviewedChannel, deliveryConfirmation, deliveryReviewFields } =
   loadSource("modules/einvoicing/confirmations") as typeof import("./confirmations");
@@ -95,6 +96,11 @@ test("a rename and an initial built-in sandbox account stay quiet while an unkno
   assert.equal(channelConfirmation({ ...live, name: "Invoices" }, Change.Rename, [live], []), null);
   assert.equal(channelConfirmation(trial, Change.Connect, [], [provider]), null);
   assert.ok(channelConfirmation(trial, Change.Connect, [], [provider], preset));
+  const placeholder = { ...trial, ...preset.route, disabled: true, endpoint: "" };
+  const warehouse = { ...preset, name: SlovakPreset.Warehouse };
+  const approval = channelConfirmation(trial, Change.Connect, [placeholder], [provider], warehouse);
+  assert.match(String(approval?.description), /Warehouse and sales 2.*XML/);
+  assert.doesNotMatch(JSON.stringify(approval), /private-blueprint/);
   assert.ok(channelConfirmation({ ...trial, credentials: custom.credentials }, Change.Connect, [], [provider]));
   const review = channelConfirmation(trial, Change.Connect, [live], [provider]);
   assert.match(String(review?.title), /Trial.*Sandbox/);

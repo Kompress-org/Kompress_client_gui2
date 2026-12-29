@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installed, setupPreset, tablesBlueprint, tableState } from "./presets.ts";
+import { existingInvoiceRoute, hasInvoiceRoute, setupPreset, tablesBlueprint, tableState } from "./presets.ts";
 import { emptyChannel } from "./postman/model.ts";
 
 const route = { format: "Billing", mapping: "Invoice XML", name: "Template", disabled: true, endpoint: "",
@@ -10,17 +10,29 @@ const preset = setupPreset({
   blueprint_json: JSON.stringify({ profile: { einvoicing: { channels: [route], formats: ["Billing"] } } }),
 });
 
-test("installation follows the invoice mapping and format even after a rename", () => {
+test("the invoice route follows the mapping and format even after a rename", () => {
   const channel = { ...emptyChannel("global"), ...route, name: "ipostar-test" };
-  assert.ok(installed(preset, [channel]));
-  assert.ok(installed(preset, [{ ...channel, name: "New name", disabled: false }]));
-  assert.ok(!installed(preset, [{ ...channel, mapping: "Other" }]));
-  assert.ok(!installed(preset, [{ ...channel, format: "Other" }]));
+  assert.ok(hasInvoiceRoute(preset, [channel]));
+  assert.ok(hasInvoiceRoute(preset, [{ ...channel, name: "New name", disabled: false }]));
+  assert.ok(!hasInvoiceRoute(preset, [{ ...channel, mapping: "Other" }]));
+  assert.ok(!hasInvoiceRoute(preset, [{ ...channel, format: "Other" }]));
 });
 
 test("Connect installs the setup without a placeholder and keeps every document layout", () => {
   assert.deepEqual(JSON.parse(preset.withoutChannel).profile.einvoicing, { channels: [], formats: ["Billing"] });
   assert.deepEqual(preset.route.layouts, route.layouts);
+});
+
+test("a reused route preserves customized layouts or supplies all three preset layouts without account details", () => {
+  const layouts = ["380", "381", "384"].map(code => ({ type_codes: [code], format: code, mapping: "XML " + code }));
+  const presets = [{ ...preset, route: { ...preset.route, layouts } }];
+  const channel = { ...emptyChannel("global"), ...route, format: "BILLING", endpoint: "https://example.invalid",
+    credentials: { api_key: "" }, participant_id: "0245:1000000000" };
+  const expected = { format: channel.format, mapping: channel.mapping, layouts: channel.layouts };
+  assert.deepEqual(existingInvoiceRoute(presets, channel), expected);
+  assert.deepEqual(existingInvoiceRoute(presets, { ...channel, layouts: [] }), { ...expected, layouts });
+  assert.equal(existingInvoiceRoute(presets, { ...channel, format: "Other" }), undefined);
+  assert.equal(existingInvoiceRoute(presets, { ...channel, mapping: "Other" }), undefined);
 });
 
 test("standalone setup keeps the PDF channel unless an account or empty channel already supplies its route", () => {

@@ -3,7 +3,8 @@ import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { integrationOrigin } from "@/shared/utils/integrationOrigin";
 import type { Delivery, einvoicingApi } from "./api";
 import { DeliveryResolution } from "./delivery";
-import { installed, type SetupPreset } from "./presets";
+import type { SetupPreset } from "./presets";
+import { presetTitle } from "./useInvoiceSetup";
 import { environmentLabels, knownProvider, Protocol, ProviderEnvironment, type Channel, type Provider } from "./postman/model";
 import { accountEnvironment, activeChannels, Change, saveChannel } from "./postman/setup";
 
@@ -20,9 +21,8 @@ export function channelConfirmation(draft: Channel, change: Change, channels: Ch
     && Object.entries(draft.credentials).every(([key, value]) => value === testCredentials[key]);
   const environment = change === Change.GoLive ? ProviderEnvironment.Production
     : change === Change.Connect && !testAccount ? ProviderEnvironment.Unspecified : accountEnvironment(draft, providers);
-  const setup = preset && !installed(preset, channels);
   const entered = Object.values(draft.credentials).some(value => value.trim()) || Object.values(draft.headers).some(value => value.trim());
-  if (change === Change.Connect && !stopping.length && !setup && testAccount && !Object.keys(draft.headers).length) return null;
+  if (change === Change.Connect && !stopping.length && !preset && testAccount && !Object.keys(draft.headers).length) return null;
 
   const label = tr(change === Change.GoLive ? "postman-go-live" : change === Change.ChangeKey ? "postman-change-key"
     : change === Change.UseAgain ? "postman-reuse" : stopping.length ? "postman-switch" : "postman-connect");
@@ -40,7 +40,7 @@ export function channelConfirmation(draft: Channel, change: Change, channels: Ch
       environment === ProviderEnvironment.Production && tr("impact-access-channel-live"),
       environment === ProviderEnvironment.Unspecified && tr("impact-access-channel-unknown"),
       stopping.length > 0 && tr("impact-access-channel-stop", { count: stopping.length, accounts: accounts.join(", ") }),
-      setup && tr("impact-access-channel-setup"),
+      preset && [presetTitle(preset), tr("impact-access-channel-setup")].join(" · "),
     ].filter(Boolean).join(" "),
     confirmLabel: label,
     tone: "warning",

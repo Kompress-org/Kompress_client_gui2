@@ -5,7 +5,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
-import { installed } from "../presets.ts";
+import { hasInvoiceRoute, SlovakPreset, type TablePreview } from "../presets.ts";
 import { ProviderCapability, ProviderEnvironment, channelForSave, emptyChannel, ipostarEndpoint, Protocol, type Provider } from "./model.ts";
 
 const { ChannelEditor, rejectionMessage } = loadSource("modules/einvoicing/postman/ChannelEditor.tsx") as typeof import("./ChannelEditor");
@@ -31,6 +31,56 @@ test("first connection asks for provider, editable provider name and a masked ke
   assert.ok(html.includes(translate("postman-connect")));
   assert.doesNotMatch(html, /type="checkbox"|<textarea|https:/);
   assert.ok(!html.includes(translate("einvoicing-participant")));
+});
+
+test("Connect requires an explicit setup on first use and selects the matching address book on reload", t => {
+  const setup = loadSource("modules/einvoicing/useInvoiceSetup") as typeof import("../useInvoiceSetup");
+  const route = { format: preset.format, mapping: preset.mapping, layouts: preset.layouts };
+  const presets = [SlovakPreset.Standalone, SlovakPreset.Warehouse].map(name =>
+    ({ name, route, description: "", blueprint_json: "", withoutChannel: "" }));
+  let previews: TablePreview[] = presets.map(item => ({ preset: item, state: { kind: "missing" } }));
+  t.mock.method(setup, "useInvoicePreviews", () => ({ previews, refresh() {} }));
+  const fresh = render({ presets });
+  assert.match(fresh, /<option value="choose"[^>]*selected=""/);
+  assert.ok(fresh.includes(translate("postman-tables-warehouse")) && fresh.includes(translate("einvoicing-sk-title")));
+  for (const installed of presets) {
+    previews = [{ preset: installed, state: { kind: "ready" } }];
+    const html = render({ presets, channels: [preset] });
+    assert.ok(html.includes('value="' + installed.name + '" selected=""'));
+    assert.ok(!html.includes(translate("postman-tables-choose")));
+    assert.ok(html.includes(translate(installed.name === SlovakPreset.Warehouse ? "postman-tables-warehouse-description" : "postman-tables-description")));
+  }
+  previews = presets.map(item => ({ preset: item, state: { kind: "conflict", items: ["einvoices"] } }));
+  const blocked = render({ presets, channels: [{ ...preset, mapping: "Other" }] });
+  assert.ok(blocked.includes(translate("einvoicing-preset-blocked")));
+  assert.doesNotMatch(blocked, /sk-efaktura-peppol-bis3/);
+  const custom = render({ presets, formats: [{ name: "Custom", root_element: "Invoice" }],
+    mappings: [{ name: "Other", table_name: "custom", root_element: "Invoice" }] });
+  assert.ok(custom.includes(translate("postman-custom")));
+  assert.doesNotMatch(custom, /sk-efaktura-peppol-bis3/);
+});
+
+test("Connect and Switch keep a configured invoice route when a table plan conflicts or is denied", t => {
+  const setup = loadSource("modules/einvoicing/useInvoiceSetup") as typeof import("../useInvoiceSetup");
+  const presets = [SlovakPreset.Standalone, SlovakPreset.Warehouse].map(name =>
+    ({ name, route: preset, description: "", blueprint_json: "", withoutChannel: "" }));
+  const providers = [{ ...provider, name: "Test", protocol: Protocol.SapiSk, endpoint: "https://example.invalid",
+    credential_names: ["client_id", "client_secret"], test_participant_id: "0245:1000000000",
+    test_credentials: { client_id: "public", client_secret: "test" } }];
+  const current = { ...saved, disabled: false, participant_id: "0245:1234567890" };
+  let previews: TablePreview[];
+  t.mock.method(setup, "useInvoicePreviews", () => ({ previews, refresh() {} }));
+  for (const state of [{ kind: "conflict" as const, items: ["einvoices"] }, { kind: "error" as const, message: "Denied" }]) {
+    previews = presets.map(item => ({ preset: item, state }));
+    assert.match(render({ providers, presets }), /<button[^>]*type="submit"[^>]*disabled=""/);
+    for (const channel of [preset, saved, current]) {
+      const html = render({ channels: [channel], providers, presets });
+      assert.ok(html.includes(translate(channel === current ? "postman-switch" : "postman-connect")));
+      assert.ok(html.includes(translate("postman-tables-existing")));
+      assert.ok(!html.includes(translate("einvoicing-preset-blocked")));
+      assert.doesNotMatch(html, /Denied|sk-efaktura-peppol-bis3|<button[^>]*type="submit"[^>]*disabled=""/);
+    }
+  }
 });
 
 test("setup progress keeps the connection form mounted and prevents another submission", () => {
@@ -140,7 +190,7 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   assert.ok(activeChannel && canTestChannel(activeChannel));
   assert.equal(activeChannel.account?.id, account.id);
   assert.ok(storedCredential(activeChannel, activeChannel, "api_key"));
-  assert.ok(installed(setup.presets[0], channels));
+  assert.ok(hasInvoiceRoute(setup.presets[0], channels));
   const scope = { kind: "profile" as const, profile_name: "global" };
   const panel = (active: "send" | "received" | "postman" | "tables", data = setup, enabled = true) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
       scope: "global", tab: active, enabled, filter: "", onFilter() {}, onSwitch() {},
