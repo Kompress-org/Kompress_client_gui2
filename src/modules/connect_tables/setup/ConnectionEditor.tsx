@@ -10,7 +10,7 @@ import { Switch } from "@/shared/ui/switch";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
-import { changeSource, linePaths, linkedTableLabel, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
+import { changeSource, hasRemaining, linePaths, linkedTableLabel, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
 import { RowEditor } from "./RowEditor";
 import { TablePicker, useColumns, useTables, type Field } from "./tables";
 
@@ -89,7 +89,7 @@ function Part({ connection, group, onChange, onRemove, onFocusTarget }: {
         </div>
         <Button size="sm" variant="ghost" onClick={onRemove}><Trash2 />{tr("connect-setup-remove-part")}</Button>
       </div>
-      {!multiple ? <Add label={tr("connect-setup-related")} onClick={() => addRow(0)} /> : <>
+      {!multiple ? !hasRemaining(group) && <Add label={tr("connect-setup-related")} onClick={() => addRow(0)} /> : <>
         {targets.map((target, i) => <div key={target.key} className="flex flex-wrap items-center gap-2">
           <span className="mr-auto font-medium">{target.label || target.table.name || tr("connect-setup-new-row")}</span>
           <Add label={tr("connect-setup-before")} onClick={() => addRow(i)} />
@@ -128,6 +128,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
   const links = useMemo(() => linePaths(source, entries.flatMap(entry => entry.fields), connection.follow)
     .filter(path => !connection.follow || groups.length || path.each_of), [source, entries, connection.follow, groups.length]);
   const hasLinkedRows = groups.some(group => group.each_of);
+  const remaining = groups.some(hasRemaining);
   const active = focused && groups.find(group => group.targets.includes(focused));
   function update(group: Group) {
     onChange({ ...connection, groups: replace(groups, groups.findIndex(g => g.key === group.key), group) });
@@ -159,7 +160,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
         <label className="col-span-full flex items-center gap-2 text-sm">
-          <Switch disabled={hasLinkedRows} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
+          <Switch disabled={hasLinkedRows || remaining} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
           {tr("connect-setup-follow")}
         </label>
         {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length))) && (
@@ -207,7 +208,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
             onRemove={() => onChange({ ...connection, groups: groups.filter(item => item !== group) })} />
         </fieldset>}
       </section>)}
-      {!focused && editable && <div className="flex flex-wrap gap-2">
+      {!focused && editable && !remaining && <div className="flex flex-wrap gap-2">
         <Add label={tr("connect-setup-add-record")} onClick={() => addPart()} />
         {links.length > 0 && <DropdownMenu>
           <DropdownMenuTrigger asChild>

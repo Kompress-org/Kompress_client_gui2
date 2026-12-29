@@ -15,8 +15,10 @@ export type Ask = { key: string; label: string; initial?: Value | null; suggest_
 export type Operands = { left: Value; right: Value };
 export type Value = { kind: { Source: Column } | { Fixed: CellValue } | { Today: object } | { ThisRecord: object } | { SourceRecord: object } | { Row: string } | { Ask: Ask }
   | { Multiply: Operands } | { Divide: Operands } | { First: { values: Value[] } } | { Lookup: { table: Table; find: Match[] } }
-  | { Child: { via: Column; column: Column; find: Match[] } } | { Share: { amount: Column; by: Column } } | { Reduced: Reduced } | null; only_when?: Condition[] };
+  | { Child: { via: Column; column: Column; find: Match[] } } | { Share: { amount: Column; by: Column } } | { Reduced: Reduced }
+  | { Remaining: Remaining } | null; only_when?: Condition[] };
 export type Reduced = { amount: Column; via: Column; column: Column; find: Match[]; label: string };
+export type Remaining = { amount: Column; owner: Column; item: Column; via: Column; used_item: Column; used_amount: Column };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
   reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_last?: boolean };

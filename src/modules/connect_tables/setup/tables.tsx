@@ -29,6 +29,10 @@ export type Field = {
   currency?: string;
 };
 
+export function isQuantity(field: Field) {
+  return field.kind === CellKind.Decimal;
+}
+
 type RawColumn = {
   name: string; link_target?: string | null; column_id?: number; read_only?: boolean;
   field_type?: string; enum_options?: string[]; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;

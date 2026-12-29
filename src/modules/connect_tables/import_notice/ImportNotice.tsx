@@ -7,7 +7,7 @@ import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { connectApi } from "../api";
 import { skipped } from "./startsFrom";
 
-// An import saves its rows without starting the connections that follow every other save.
+// Warn only about the following connections that imports skip.
 export function ImportNotice({ profile, table }: { profile: string; table: string }) {
   const tree = useModuleTree(profile);
   const [result, setResult] = useState<{ names?: string; hidden?: boolean; error?: string }>({});
