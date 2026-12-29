@@ -57,6 +57,7 @@ export function ReceivedLine({ profile, year, item, today, selected, select, ope
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:col-start-5 @4xl:row-start-1 @4xl:grid @4xl:min-w-32 @4xl:justify-items-start @4xl:pl-3">
         <StateText state={state} />
+        {state.kind === "approved" && state.left && <span className="text-warning-text tabular-nums">{tr("received-state-part", state.left)}</span>}
         {state.kind === "approved" && state.changed && <span className="text-warning-text">{tr("received-changed-since")}</span>}
       </div>
       <Button size="sm" variant="outline" className="ml-auto @4xl:col-start-6 @4xl:row-start-1 @4xl:ml-0" onClick={openPage}>{tr("gui-open")}</Button>

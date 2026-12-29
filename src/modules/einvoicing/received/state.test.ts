@@ -13,9 +13,16 @@ test("a row says how far the document is and a decision of a person comes first"
   assert.deepEqual(state({ checklist: checklist(5, 5) }), { kind: "ready", linked: true });
   // No table can link to it, so only the decision is left.
   assert.deepEqual(state({ checklist: checklist(0, 0) }), { kind: "ready", linked: false });
-  assert.deepEqual(state({ checklist: checklist(1, 5, 2) }), { kind: "approved", changed: false });
-  assert.deepEqual(state({ checklist: checklist(4, 5, 2, { changed_since_decision: true }) }), { kind: "approved", changed: true });
+  assert.deepEqual(state({ checklist: checklist(5, 5, 2, { changed_since_decision: true }) }), { kind: "approved", changed: true });
   assert.deepEqual(state({ checklist: checklist(5, 5, 3) }), { kind: "rejected", changed: false });
+});
+
+test("an approved invoice still says what is missing in the tables, a rejected one does not", () => {
+  assert.deepEqual(state({ checklist: checklist(0, 3, 2) }), { kind: "approved", changed: false, left: { done: 0, total: 3 } });
+  assert.deepEqual(state({ checklist: checklist(3, 3, 2) }), { kind: "approved", changed: false });
+  // Without a year nobody can tell, and nobody expects a rejected one in the tables.
+  assert.deepEqual(state({ checklist: checklist(0, 0, 2) }, ""), { kind: "approved", changed: false });
+  assert.deepEqual(state({ checklist: checklist(0, 3, 3) }), { kind: "rejected", changed: false });
 });
 
 test("a document that did not arrive whole can still be decided and then is no problem any more", () => {

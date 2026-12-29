@@ -9,8 +9,9 @@ export const kindLabels: Record<ReceivedKind, string> = {
 
 /** What a person has to know about a received document. Only the first that applies is shown, in the order of the views. */
 export type RowState =
-  /** With `changed` something in the own tables is not as it was at the decision. */
-  | { kind: "approved" | "rejected"; changed: boolean }
+  /** With `changed` something in the own tables is not as it was at the decision. `left` counts what is linked when something is still open. */
+  | { kind: "approved"; changed: boolean; left?: { done: number; total: number } }
+  | { kind: "rejected"; changed: boolean }
   | { kind: "problem" }
   | { kind: "open"; done: number; total: number }
   /** Nothing is open, a person still has to decide. */
@@ -35,7 +36,8 @@ export const isRejected = (item: Pick<ReceivedDocument, "checklist">) => decisio
 export function rowState(item: ReceivedDocument, year: string): RowState {
   const { checklist } = item;
   const changed = !!checklist?.changed_since_decision;
-  if (isApproved(item)) return { kind: "approved", changed };
+  // Approving never needs the tables, but whoever looks at the list wants to know what is still missing there.
+  if (isApproved(item)) return { kind: "approved", changed, ...year && checklist && checklist.done < checklist.total && { left: { done: checklist.done, total: checklist.total } } };
   if (isRejected(item)) return { kind: "rejected", changed: false };
   if (hasProblem(item)) return { kind: "problem" };
   if (!checklist || !year) return { kind: "received" };

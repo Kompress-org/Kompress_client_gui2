@@ -51,6 +51,10 @@ test("a row says how far the invoice is and has the one button that opens it", (
   }
   assert.ok(render(receipt({ checklist: checklist(4, 5, 2, { changed_since_decision: true }) })).includes("changed since the approval"));
   assert.ok(!render(receipt({ checklist: checklist(5, 5, 2) })).includes("changed since"));
+  // Approved, but nobody has it in the tables yet.
+  const approved = render(receipt({ checklist: checklist(0, 3, 2) }));
+  assert.ok(approved.includes(">Approved</span>") && approved.includes(">0 of 3 linked</span>"));
+  for (const done of [checklist(3, 3, 2), checklist(0, 3, 3)]) assert.ok(!render(receipt({ checklist: done })).includes("linked</span>"));
   // Without a year nobody can tell what is missing.
   assert.ok(render(receipt({ checklist: checklist(0, 0) }), { year: "" }).includes(">Received</span>"));
 });
