@@ -1,14 +1,24 @@
-import { useEffect, useRef, useState } from "react";
-import { Compartment, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
-import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
+import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, isolateHistory, redo, undo } from "@codemirror/commands";
 import { acceptCompletion, autocompletion, completionKeymap, completionStatus, startCompletion, type Completion, type CompletionSource } from "@codemirror/autocomplete";
 import { setDiagnostics } from "@codemirror/lint";
-import { documentsApi, type TextTemplateAttachment, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
-import { attachableField, linkedParentPath, parentScope, startTables, textColumnCompletion, textSourceRoute, type TextSourceTable } from "@/documents/lib/invoiceHydration";
+import { Redo2, Undo2 } from "lucide-react";
+import { documentsApi, type TextPdfLayout, type TextTemplateAttachment, type TextTemplateOutline, type TextTemplatePreviewSegment, type TextTemplateTag } from "@/documents/api";
+import { parentScope, startTable, startTables, textColumnCompletion, textSourceRoute, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 import { recordsApi } from "@/records/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
-import { translate as tr } from "@/i18n";
+import { RecordPickDialog } from "@/records/components/RecordPickDialog";
+import { translate as tr, translateError } from "@/i18n";
+import { Button } from "@/shared/ui/button";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { TextPdfPreview, TextPdfSettings } from "./TextPdfLayoutEditor";
+import { FieldPicker } from "../textEditor/FieldPicker";
+import { fieldInsertion, scopeAt, sourcesAt } from "../textEditor/fields";
+import { editExampleValues, exampleRowsReader, recordPreviewReader } from "../textEditor/recordPreview";
+import { decorations, tokenEffect } from "../textEditor/tokens";
+import { pageFit, validLayout } from "../textEditor/pageFit";
 
 // Matches an open single-line placeholder up to the cursor, stopping before
 // braces, `:width`, or a line break so spaces inside column names still complete.
@@ -20,6 +30,12 @@ type Props = {
   tables: TextSourceTable[];
   attachment?: TextTemplateAttachment;
   profile: string;
+  rootTable?: string;
+  initialRecordId?: string;
+  sampleOnly?: boolean;
+  onPreviewRecordChange?(selected: boolean): void;
+  layout: TextPdfLayout;
+  onLayoutChange(update: (layout: TextPdfLayout) => TextPdfLayout): void;
   onFieldsChange(fields: string[]): void;
   onSampleChange(json: string): void;
   listRows: Record<string, number>;
@@ -29,42 +45,13 @@ type Props = {
   disabled?: boolean;
 };
 
-const outlineEffect = StateEffect.define<TextTemplateOutline>();
-const decorations = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(value, transaction) {
-    value = value.map(transaction.changes);
-    for (const effect of transaction.effects) {
-      if (!effect.is(outlineEffect)) continue;
-      const ranges = [];
-      const stack: TextTemplateTag[] = [];
-      const lines = new Set<number>();
-      const addLines = (from: number, to: number) => {
-        for (let number = transaction.state.doc.lineAt(from).number; number <= transaction.state.doc.lineAt(to).number; number++) {
-          lines.add(transaction.state.doc.line(number).from);
-        }
-      };
-      for (const tag of effect.value.tags) {
-        if (tag.from < 0 || tag.to > transaction.state.doc.length || tag.to <= tag.from) continue;
-        ranges.push(Decoration.mark({ class: tag.kind === "field" ? (tag.link ? "cm-tt-link" : "cm-tt-field") : "cm-tt-section" }).range(tag.from, tag.to));
-        if (tag.kind === "open") stack.push(tag);
-        if (tag.kind === "close") {
-          const open = stack.pop();
-          if (open) addLines(open.from, tag.to);
-        }
-      }
-      for (const open of stack) addLines(open.from, transaction.state.doc.length);
-      for (const from of lines) ranges.push(Decoration.line({ class: "cm-tt-list" }).range(from));
-      value = Decoration.set(ranges, true);
-    }
-    return value;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
+type SelectedRecord = { profile: string; table: string; owner?: string; id: string };
+type Preview = { segments: TextTemplatePreviewSegment[]; text: string; placeholders: boolean; label?: string };
+const EMPTY_TAGS: TextTemplateTag[] = [];
 
 const theme = EditorView.theme({
-  "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "1rem", minHeight: "18rem" },
-  ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)", minHeight: "18rem" },
+  "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "0.9375rem", height: "100%" },
+  ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)", minHeight: "100%" },
   ".cm-scroller": { overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
   ".cm-activeLine": { backgroundColor: "var(--cursorline)" },
@@ -77,6 +64,8 @@ const theme = EditorView.theme({
   ".cm-tt-field": { color: "var(--syntax-function)" },
   ".cm-tt-link": { color: "var(--syntax-string)" },
   ".cm-tt-section": { color: "var(--muted-foreground)", fontWeight: "600" },
+  ".cm-tt-token": { display: "inline-block", background: "var(--muted)", borderRadius: "0.25rem", padding: "0 0.3rem", cursor: "pointer", fontSize: "0.9em" },
+  ".cm-tt-long": { textDecoration: "underline wavy var(--warning-text)", textUnderlineOffset: "3px" },
   ".cm-tt-list": { boxShadow: "inset 2px 0 0 var(--border)" },
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive-text)", textUnderlineOffset: "3px" },
   ".cm-tooltip-lint": { display: "none" },
@@ -88,10 +77,44 @@ export function TextTemplateEditor(props: Props) {
   const latest = useRef(props);
   latest.current = props;
   const outlineRef = useRef<TextTemplateOutline>({ tags: [], fields: [], problem: null });
-  const rowCache = useRef(new Map<string, Promise<Record<string, unknown>>>());
   const [editable] = useState(() => new Compartment());
-  const [preview, setPreview] = useState<{ segments: TextTemplatePreviewSegment[]; tags: TextTemplateTag[]; source: string }>({ segments: [], tags: [], source: "" });
-  const [stale, setStale] = useState(false);
+  const [visual, setVisual] = useState(true);
+  const [setup, setSetup] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const [showText, setShowText] = useState(false);
+  const [choose, setChoose] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selection, setSelection] = useState<SelectedRecord | undefined>(() => {
+    const id = normalizeRecordId(props.initialRecordId);
+    const table = props.attachment?.root_table ?? props.rootTable;
+    const owner = table && startTable(props.tables, table, props.profile)?.profileName;
+    return !props.sampleOnly && id && table ? { profile: props.profile, table, owner, id } : undefined;
+  });
+  const input = useMemo(() => ({ source: props.value, tables: props.tables, profile: props.profile }),
+    [props.value, props.tables, props.profile]);
+  const [parsed, setParsed] = useState<{ input: typeof input; outline: TextTemplateOutline }>();
+  const outline = parsed?.input === input ? parsed.outline : undefined;
+  const tags = outline?.tags ?? EMPTY_TAGS;
+  const scope = scopeAt(tags, cursor);
+  const rootName = props.sampleOnly ? undefined : props.attachment?.root_table ?? props.rootTable
+    ?? tags.find(tag => tag.link && tag.path === tag.relative)?.link?.table;
+  const root = rootName ? startTable(props.tables, rootName, props.profile) : undefined;
+  const record = selection?.profile === props.profile && selection.table === rootName
+    && (!selection.owner || selection.owner === root?.profileName) ? selection : undefined;
+  const readRecord = useMemo(() => recordPreviewReader(recordsApi), [props.profile, props.tables, record, revision]);
+  const readExamples = useMemo(() => exampleRowsReader(recordsApi, props.positions),
+    [props.profile, props.tables, props.positions, record, revision]);
+  const attachmentKey = JSON.stringify(props.attachment);
+  const request = useMemo(() => ({
+    input, outline, record, revision, attachmentKey, values: props.values, positions: props.positions, listRows: props.listRows,
+  }), [input, outline, record, revision, attachmentKey, props.values, props.positions, props.listRows]);
+  const [response, setResponse] = useState<{ request: typeof request; preview?: Preview; error?: string }>();
+  const current = response?.request === request ? response : undefined;
+  const preview = current?.preview;
+  const links = useMemo(() => new Map(tags.map(tag => [tag.from, tag.link])), [tags]);
+  const fit = useMemo(() => preview && validLayout(props.layout)
+    ? pageFit(props.layout, preview.text, preview.segments, input.source) : undefined, [preview, props.layout, input]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -111,15 +134,15 @@ export function TextTemplateEditor(props: Props) {
         if (tag.kind === "close") { stack.pop(); list = parentScope(list) ?? ""; }
       }
       const scope = stack.join("\u0000");
-      const { tables, profile, attachment } = latest.current;
-      const start = startTables(tables, profile, attachment, list);
+      const { tables, attachment, rootTable } = latest.current;
+      const { start } = sourcesAt(latest.current, outlineRef.current.tags, list);
       const fields = new Set<string>();
       const lists = new Set<string>();
       const seen: string[] = [];
       for (const tag of outlineRef.current.tags) {
         if (tag.kind === "close") { seen.pop(); continue; }
         if (seen.join("\u0000") === scope) {
-          if (tag.kind === "field" && (!attachment || attachableField(tables, profile, start, tag.relative))) fields.add(tag.relative);
+          if (tag.kind === "field" && (!attachment && !rootTable || start.some(table => table.name === tag.link?.table))) fields.add(tag.relative);
           if (tag.kind === "open") lists.add(tag.relative);
         }
         if (tag.kind === "open") seen.push(tag.relative);
@@ -168,13 +191,14 @@ export function TextTemplateEditor(props: Props) {
       state: EditorState.create({
         doc: latest.current.value,
         extensions: [
-          lineNumbers(), history(), drawSelection(), highlightActiveLine(), theme, decorations,
+          EditorState.lineSeparator.of("\n"), lineNumbers(), history(), drawSelection(), highlightActiveLine(), theme, decorations,
           autocompletion({ override: [completion] }),
           // Tab only accepts a suggestion; otherwise it does nothing.
           keymap.of([{ key: "Tab", run: (view) => acceptCompletion(view) || true }, ...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           editable.of([EditorState.readOnly.of(Boolean(latest.current.disabled)), EditorView.editable.of(!latest.current.disabled)]),
           EditorView.contentAttributes.of({ "aria-label": tr("text-template-editor"), spellcheck: "false" }),
           EditorView.updateListener.of((update) => {
+            if (update.selectionSet || update.docChanged) setCursor(update.state.selection.main.from);
             if (!update.docChanged) return;
             if (!update.transactions.every((transaction) => transaction.annotation(Transaction.userEvent) === "external")) {
               latest.current.onChange(update.state.doc.toString());
@@ -200,115 +224,213 @@ export function TextTemplateEditor(props: Props) {
     viewRef.current?.dispatch({ effects: editable.reconfigure([EditorState.readOnly.of(Boolean(props.disabled)), EditorView.editable.of(!props.disabled)]) });
   }, [props.disabled, editable]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
-    setStale(true);
     const timer = setTimeout(() => {
       void (async () => {
-        const outline = await documentsApi.textTemplateOutline(props.value, startTables(props.tables, props.profile).map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) })));
+        const { source, profile, tables } = input;
+        const outline = await documentsApi.textTemplateOutline(source, startTables(tables, profile).map(table =>
+          ({ name: table.name, columns: table.columns.map(column => column.name) })));
         if (cancelled) return;
-        const routes = new Map<string, Array<{ column: string; target: TextSourceTable }>>();
         for (const tag of outline.tags) {
           if (tag.kind !== "field" || tag.link) continue;
-          const route = textSourceRoute(props.tables, tag.relative);
+          const route = textSourceRoute(tables, tag.relative, profile);
           if (!route) continue;
           if (route.kind === "invalid") {
             outline.problem ??= { from: tag.from, to: tag.to, message: tr("text-template-invalid-link", { path: tag.relative }) };
             break;
           }
           tag.link = { table: route.table, column: route.column };
-          routes.set(tag.path, route.steps);
         }
+        return outline;
+      })().catch((cause): TextTemplateOutline => ({
+        tags: [], fields: [], problem: { from: 0, to: 0, message: translateError(cause) },
+      })).then(outline => {
+        if (cancelled || !outline || viewRef.current?.state.doc.toString() !== input.source) return;
         outlineRef.current = outline;
-        const view = viewRef.current;
-        if (view && view.state.doc.toString() === props.value) {
-          view.dispatch({ effects: outlineEffect.of(outline) });
-          // An empty editor is not a mistake yet.
-          const problem = props.value.trim() ? outline.problem : null;
-          view.dispatch(setDiagnostics(view.state, problem ? [{ from: Math.max(0, Math.min(problem.from, view.state.doc.length)), to: Math.max(0, Math.min(problem.to, view.state.doc.length)), severity: "error", message: problem.message }] : []));
-        }
-        const tables = [...new Set(outline.tags.flatMap((tag) => tag.link ? [tag.link.table] : []))];
+        setParsed({ input, outline });
         latest.current.onOutline(outline);
-        if (outline.problem) return;
-        latest.current.onFieldsChange(outline.fields);
-        const readSample = (table: string, profile: string, id?: string) => {
-          const position = props.positions[table] ?? 1;
-          const key = JSON.stringify([profile, table, id ?? position]);
-          let row = rowCache.current.get(key);
-          if (!row) {
-            const request = id ? recordsApi.getRecord(profile, table, id) : recordsApi.getRecordAtPosition(profile, table, position);
-            row = request.then((response) => response?.row?.data ?? response?.data ?? {}).catch(() => ({}));
-            rowCache.current.set(key, row);
-          }
-          return row;
-        };
-        const rows = new Map<string, Record<string, unknown>>();
-        await Promise.all(tables.map(async (table) => {
-          const profile = props.tables.find((source) => source.name === table && !source.linkOnly)?.profileName ?? props.profile;
-          rows.set(table, await readSample(table, profile));
-        }));
-        for (const tag of outline.tags) {
-          const steps = routes.get(tag.path);
-          if (!steps || !tag.link || rows.has(tag.path)) continue;
-          let row = rows.get(tag.link.table)!;
-          for (const { column, target } of steps) {
-            if (cancelled) return;
-            const id = normalizeRecordId(row[column]);
-            if (!id) { row = {}; break; }
-            row = await readSample(target.name, target.profileName ?? props.profile, id);
-          }
-          rows.set(tag.path, { [tag.link.column]: row[tag.link.column] ?? null });
-        }
-        if (cancelled) return;
-        const json = await documentsApi.textTemplateSample(props.value, props.listRows, Object.fromEntries(rows));
-        if (cancelled) return;
-        const sample = JSON.parse(json);
-        for (const [path, value] of Object.entries(props.values)) {
-          const parts = path.split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
-          let schema = "";
-          let linked = false;
-          let target = sample;
-          for (const part of parts) {
-            schema += Array.isArray(target) ? "[]" : `${schema ? "." : ""}${part}`;
-            if (outline.tags.some((tag) => linkedParentPath(tag) === schema)) linked = true;
-            target = target && Object.prototype.hasOwnProperty.call(target, part) ? target[part] : undefined;
-          }
-          if (linked) continue;
-          target = sample;
-          for (const part of parts.slice(0, -1)) {
-            target = target && Object.prototype.hasOwnProperty.call(target, part) ? target[part] : undefined;
-          }
-          const key = parts[parts.length - 1];
-          if (target && Object.prototype.hasOwnProperty.call(target, key) && typeof target[key] === "string") target[key] = value;
-        }
-        const sampleJson = JSON.stringify(sample, null, 2);
-        latest.current.onSampleChange(sampleJson);
-        const segments = await documentsApi.textTemplatePreview(props.value, sampleJson);
-        if (cancelled) return;
-        setPreview({ segments, tags: outline.tags, source: props.value });
-        setStale(false);
-      })().catch(() => { if (!cancelled) setStale(true); });
-    }, 150);
+        latest.current.onFieldsChange(outline.problem ? [] : outline.fields);
+      });
+    }, 120);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [props.value, props.tables, props.profile, props.listRows, props.positions, props.values]);
+  }, [input]);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || view.state.doc.toString() !== input.source) return;
+    if (outline || !visual) {
+      const warnings = new Set(fit?.lines.flatMap(line => line.fields.map(field => field.from)));
+      view.dispatch({ effects: tokenEffect.of({ tags, visual, warnings }) });
+    }
+    const problem = outline?.problem;
+    const position = (offset: number) => Math.max(0, Math.min(offset, view.state.doc.length));
+    view.dispatch(setDiagnostics(view.state, problem ? [{
+      from: position(problem.from), to: position(problem.to), severity: "error", message: problem.message,
+    }] : []));
+  }, [outline, input, tags, visual, fit]);
+
+  useLayoutEffect(() => {
+    if (selection && !record && (props.sampleOnly || rootName || outline && !outline.problem)) setSelection(undefined);
+    latest.current.onPreviewRecordChange?.(!!record);
+  }, [selection, record, rootName, outline, props.sampleOnly]);
+
+  useLayoutEffect(() => {
+    const { input, outline, record, attachmentKey, listRows, values } = request;
+    latest.current.onSampleChange("");
+    if (!outline || outline.problem) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const context = { ...input, outline, signal };
+    const timer = setTimeout(() => {
+      void (async () => {
+        let data;
+        let label: string | undefined;
+        let placeholders = false;
+        if (record) {
+          const result = await readRecord(context, record.table, record.id, attachmentKey ? JSON.parse(attachmentKey) : undefined);
+          data = result.data;
+          label = result.label;
+        } else {
+          const examples = await readExamples(context);
+          signal.throwIfAborted();
+          placeholders = examples.placeholders;
+          const sample = await documentsApi.textTemplateSample(input.source, listRows, examples.rows);
+          data = editExampleValues(JSON.parse(sample), outline.tags, values);
+        }
+        signal.throwIfAborted();
+        const json = JSON.stringify(data, null, 2);
+        const segments = await documentsApi.textTemplatePreview(input.source, json);
+        if (signal.aborted) return;
+        const missing = segments.find(segment => segment.field?.missing);
+        if (missing?.field) throw new Error(tr("text-workspace-missing", { path: missing.field.path }));
+        setResponse({ request, preview: { segments, text: segments.map(segment => segment.text).join(""), placeholders, label } });
+        latest.current.onSampleChange(json);
+      })().catch(cause => {
+        if (!signal.aborted) setResponse({ request, error: translateError(cause) });
+      });
+    }, 100);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [request, readRecord, readExamples]);
+
+  const insert = (path: string, list?: string) => {
+    const view = viewRef.current;
+    if (!view || props.disabled || !outline || view.state.doc.toString() !== input.source) return;
+    const { from, to } = view.state.selection.main;
+    const { insert, cursor } = fieldInsertion(path, list);
+    view.dispatch({
+      changes: { from, to, insert }, selection: { anchor: from + cursor }, scrollIntoView: true,
+      annotations: isolateHistory.of("full"), userEvent: "input",
+    });
+    setPicker(false);
+    view.focus();
+  };
+
+  const select = ({ from, to }: { from: number; to: number }, source = false) => {
+    const view = viewRef.current;
+    if (!view || view.state.doc.toString() !== input.source) return;
+    setSetup(false);
+    if (source) setVisual(false);
+    requestAnimationFrame(() => {
+      if (viewRef.current !== view || view.state.doc.toString() !== input.source) return;
+      view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from) });
+      view.focus();
+    });
+  };
+
+  const error = outline?.problem?.message || current?.error;
+  const identity = record ? [`#${record.id} · ${record.table}`, preview?.label].filter(Boolean).join(" · ") : tr("text-workspace-sample");
   return (
-    <div className="grid min-w-0 gap-0 overflow-hidden rounded-md border">
-      <div ref={host} className="min-w-0 overflow-hidden" />
-      <div className="relative min-w-0 border-t">
-        <pre className={`min-h-72 max-h-[36rem] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-base ${stale ? "opacity-50" : ""}`}>
-          {preview.segments.map((segment, index) => {
-            const field = segment.field;
-            if (!field) return segment.text;
-            const link = preview.tags.find((tag) => tag.from === field.from)?.link;
-            return <span key={index} className={`cursor-pointer ${field.missing ? "rounded bg-muted px-1 text-sm text-muted-foreground" : ""}`} style={field.missing ? undefined : { color: link ? "var(--syntax-string)" : "var(--syntax-function)" }} title={link ? tr("text-template-from-link", link) : tr("text-template-field", { path: field.path })} onClick={() => {
-              const view = viewRef.current;
-              if (!view || view.state.doc.toString() !== preview.source) return;
-              view.dispatch({ selection: { anchor: field.from, head: field.to }, effects: EditorView.scrollIntoView(field.from) });
-              view.focus();
-            }}>{field.missing ? field.path : segment.text}</span>;
-          })}
-        </pre>
+    <div className="@container min-w-0">
+      <div className="grid min-w-0 divide-y overflow-hidden rounded-md border @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @4xl:divide-x @4xl:divide-y-0">
+        <section className="min-w-0">
+          <div className="flex min-h-12 flex-wrap items-center gap-1 border-b p-2">
+            <Button type="button" size="sm" variant={!setup && visual ? "secondary" : "ghost"} aria-pressed={!setup && visual}
+              onClick={() => { setSetup(false); setVisual(true); }}>{tr("text-workspace-visual")}</Button>
+            <Button type="button" size="sm" variant={!setup && !visual ? "secondary" : "ghost"} aria-pressed={!setup && !visual}
+              onClick={() => { setSetup(false); setVisual(false); }}>{tr("text-workspace-source")}</Button>
+            <Button type="button" size="sm" variant={setup ? "secondary" : "ghost"} aria-pressed={setup}
+              onClick={() => setSetup(!setup)}>{tr("text-workspace-setup")}</Button>
+            {!setup && <>
+              <Button type="button" size="sm" variant="outline" aria-expanded={picker} className="@6xl:hidden" disabled={props.disabled}
+                onClick={() => setPicker(!picker)}>{tr("text-workspace-insert")}</Button>
+              <Button type="button" size="icon-sm" variant="ghost" className="ml-auto" aria-label={tr("text-workspace-undo")} title={tr("text-workspace-undo")}
+                disabled={props.disabled} onClick={() => { if (viewRef.current) { undo(viewRef.current); viewRef.current.focus(); } }}><Undo2 /></Button>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={tr("text-workspace-redo")} title={tr("text-workspace-redo")}
+                disabled={props.disabled} onClick={() => { if (viewRef.current) { redo(viewRef.current); viewRef.current.focus(); } }}><Redo2 /></Button>
+            </>}
+          </div>
+          <div className={setup ? "hidden" : "grid min-w-0 @6xl:grid-cols-[12rem_minmax(0,1fr)]"}>
+            <div className={`${picker ? "block" : "hidden"} h-60 min-w-0 border-b @6xl:block @6xl:h-[clamp(24rem,58vh,48rem)] @6xl:border-r @6xl:border-b-0`}>
+              <FieldPicker key={JSON.stringify([props.profile, rootName, scope])} profile={props.profile} rootTable={props.rootTable}
+                tables={props.tables} tags={tags} scope={scope} attachment={props.attachment} disabled={props.disabled || !outline} onInsert={insert} />
+            </div>
+            <div ref={host} className="h-[clamp(24rem,58vh,48rem)] min-w-0 overflow-hidden max-sm:h-[45dvh]" />
+          </div>
+          {setup && <div className="h-[clamp(24rem,58vh,48rem)] overflow-auto p-3">
+            <TextPdfSettings text={preview?.text ?? ""} layout={props.layout} onChange={props.onLayoutChange} disabled={props.disabled} />
+          </div>}
+          {!setup && <p className="border-t p-2 text-xs text-muted-foreground">{tr("text-workspace-spacing")}</p>}
+          {fit && <div className="border-t p-2 text-sm">
+            <p className="text-muted-foreground">{tr("text-workspace-width", { capacity: String(fit.capacity), widest: String(fit.widest) })}</p>
+            {fit.lines.length > 0 && <div className="mt-1 max-h-40 space-y-2 overflow-auto text-warning-text">
+              <p>{tr("text-workspace-wrap")}</p>
+              {fit.lines.map(line => (
+                <div key={line.number} className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {tr("text-workspace-line", { line: String(line.number), length: String(line.length) })}
+                    {line.fields[0] && <Button type="button" size="xs" variant="outline" onClick={() => select(line.fields[0], true)}>{tr("text-workspace-jump")}</Button>}
+                  </div>
+                  <pre className="overflow-auto text-xs">{line.text}</pre>
+                </div>
+              ))}
+            </div>}
+          </div>}
+        </section>
+
+        <section className="min-w-0" aria-label={tr("gui-preview")}>
+          <div className="flex min-h-12 flex-wrap items-center gap-1 border-b p-2">
+            <Button type="button" size="sm" variant={showText ? "ghost" : "secondary"} aria-pressed={!showText} onClick={() => setShowText(false)}>PDF</Button>
+            <Button type="button" size="sm" variant={showText ? "secondary" : "ghost"} aria-pressed={showText} onClick={() => setShowText(true)}>{tr("text-workspace-text")}</Button>
+            <span className="min-w-28 flex-1 break-words px-1 text-sm font-medium" title={identity}>{identity}</span>
+            {root && root.issued !== "list" && <>
+              <Button type="button" size="sm" variant="outline" disabled={props.disabled} onClick={() => setChoose(true)}>
+                {tr("text-workspace-choose")}
+              </Button>
+              <RecordPickDialog key={JSON.stringify([props.profile, root.name])} open={choose && !props.disabled} onOpenChange={setChoose}
+                profile={root.profileName ?? props.profile} targetTable={root.name} fieldName={root.name}
+                onChoose={id => {
+                  const normalized = normalizeRecordId(id);
+                  if (normalized) setSelection({ profile: props.profile, table: root.name, owner: root.profileName, id: normalized });
+                }} />
+            </>}
+            {record && <Button type="button" size="sm" variant="ghost" disabled={props.disabled} onClick={() => setSelection(undefined)}>{tr("text-workspace-sample")}</Button>}
+          </div>
+          {error ? <div className="space-y-2 p-2">
+            <ErrorAlert>{error}</ErrorAlert>
+            {!outline?.problem && <Button type="button" size="sm" variant="outline" onClick={() => setRevision(value => value + 1)}>{tr("common-retry")}</Button>}
+          </div> : <>
+            <div hidden={showText}>
+              <TextPdfPreview text={preview?.text} record={record} layout={props.layout} allowOutput={false} onFallback={() => setShowText(true)} />
+            </div>
+            {showText && <pre className="h-[clamp(24rem,58vh,48rem)] min-w-0 overflow-auto p-3 font-mono text-sm">
+              {!preview ? tr("common-loading") : preview.segments.map((segment, index) => {
+                const field = segment.field;
+                if (!field) return segment.text;
+                const link = links.get(field.from);
+                return <button key={index} type="button" className="cursor-pointer text-left hover:underline"
+                  style={{ color: link ? "var(--syntax-string)" : "var(--syntax-function)" }}
+                  title={link ? tr("text-template-from-link", link) : tr("text-template-field", { path: field.path })}
+                  onClick={() => select(field)}>{segment.text}</button>;
+              })}
+            </pre>}
+          </>}
+          {preview?.placeholders && <FeedbackAlert tone="warning">{tr("text-workspace-placeholder")}</FeedbackAlert>}
+          <div className="flex flex-wrap items-center gap-1 border-t p-2 text-xs text-muted-foreground">
+            <span className="min-w-24 flex-1">{record ? tr("text-workspace-record-note") : tr("text-workspace-sample-note")}</span>
+            <Button type="button" size="xs" variant="ghost" disabled={props.disabled || !preview} onClick={() => setRevision(value => value + 1)}>{tr("common-refresh")}</Button>
+          </div>
+        </section>
       </div>
     </div>
   );

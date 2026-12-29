@@ -9,12 +9,11 @@ import { Button } from "@/shared/ui/button";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, resizeKey, type PaneLimits } from "./paneLayout";
 import type { RecordPaneDirection } from "./workspace";
-import "./recordPanes.css";
 
 export function useRecordPanes(activeKey: string | undefined, split: RecordPaneDirection | undefined) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [limits, setLimits] = useState(() => paneLimits(0, 0));
-  const keysAllowed = useSyncExternalStore(subscribeGuideSurface, () => acceptsPaneKeys(guideSurface())) && !!activeKey;
+  const keysAllowed = useSyncExternalStore(subscribeGuideSurface, () => acceptsPaneKeys(guideSurface()), () => false) && !!activeKey;
   const direction = split && limits[split] !== null ? split : undefined;
   const active = useRef<string | undefined>(undefined);
 

@@ -1,4 +1,6 @@
 answer-checking = Állapot ellenőrzése…
+answer-saving = Mentés…
+answer-comparing = Bankszámla összehasonlítása…
 answer-test = { $side ->
     [customer] Tesztfiók. A vevő nem kap semmit.
    *[supplier] Tesztfiók. A szállító nem kap semmit.
@@ -13,10 +15,12 @@ answer-only-decision = { $side ->
     [customer] Csak a saját döntése menthető. Amit korábban közölt a vevővel, érvényben marad.
    *[supplier] Csak a saját döntése menthető. Amit korábban közölt a szállítóval, érvényben marad.
     }
-answer-nothing-left = { $side ->
-    [customer] Erről a bizonylatról már nem lehet mit közölni a vevővel.
-   *[supplier] Erről a bizonylatról már nem lehet mit közölni a szállítóval.
+answer-last-unknown = Nem ismert, hogy az utolsó üzenet elment-e. Amíg ez nem tisztázódik, csak a saját döntése menthető.
+answer-not-offered = { $side ->
+    [customer] Ez a postás nem továbbít válaszokat. A vevőt más módon értesítse.
+   *[supplier] Ez a postás nem továbbít válaszokat. A szállítót más módon értesítse.
     }
+answer-not-here = Ez a dokumentum még nincs itt teljesen, ezért egyelőre senkit sem lehet értesíteni róla. Csak a saját döntése mentődik el.
 answer-gone = { $kind ->
     [credit] Az iPoštárnál már nincs meg ez a jóváíró számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
    *[invoice] Az iPoštárnál már nincs meg ez a számla, vagy ez a kulcs nem láthatja. A döntés Önnél marad elmentve.
@@ -40,6 +44,11 @@ answer-approve-tell = { $pays ->
     }
    *[yes] Közlöm a szállítóval, hogy határidőre kifizetjük
     }
+answer-approve-anyway = Jóváhagyás így is
+answer-approve-again = Jóváhagyás újra
+answer-approve-open = { $count ->
+   *[other] { $count } dolog nincs csatolva. Így is jóváhagyja?
+    }
 answer-new-supplier = Ez az első számla ettől a szállítótól. Ellenőrizze, hogy megrendelték, és hogy az IBAN helyes.
 
 answer-iban-changed = A szállító bankszámlája megváltozott
@@ -49,17 +58,13 @@ answer-iban-now = Ezen a számlán
 answer-iban-since = már a(z) { $number } számlán is, { $date }
 answer-iban-none = Nincs IBAN
 answer-iban-not-ours = A saját számláinkban nincs meg a korábbi bankszámla.
-answer-iban-unknown = Nem állapítható meg, hogy egy ugyanezzel a bankszámlával érkezett korábbi számla szerepel-e már a tábláiban, ezért a bankszámlát ellenőrizni kell. { $why ->
-    [year] Nincs kiválasztva év.
-    [off] A(z) { $year } évben ki vannak kapcsolva az Összekapcsolt táblák.
-    [setup] A(z) { $year } évben nincs beállítva, mely táblákba kerüljenek a beérkezett számlák, vagy nincs hozzájuk hozzáférése.
-   *[failed] A(z) { $year } év tábláit nem sikerült beolvasni.
-    }
 answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító bankszámlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.
 answer-iban-list = A bankszámlák listájának megnyitása
 answer-iban-verified = Az új bankszámlát ellenőriztem
+answer-iban-checked = A bankszámlát ellenőriztem
 answer-iban-note = Az új bankszámla ellenőrizve: { $iban }
-answer-iban-seen = A szállító azt is olvashatja, hogy az új bankszámlát ellenőrizte.
+answer-iban-checked-note = A bankszámla ellenőrizve: { $iban }
+answer-iban-seen = A szállító azt is olvashatja, hogy a bankszámlát ellenőrizte.
 
 answer-reject-title = { $kind ->
     [credit] { $number } jóváíró számla elutasítása
@@ -94,7 +99,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Előbb válasszon indokot.
 answer-missing-message = Előbb írja meg a magyarázatot.
-answer-missing-verified = Előbb ellenőrizze az új bankszámlát.
+answer-missing-verified = Előbb ellenőrizze a bankszámlát.
 
 answer-decision-approved = { $kind ->
     [credit] Jóváhagyva.
@@ -107,6 +112,10 @@ answer-decision-rejected = { $kind ->
 answer-end-untold = { $side ->
     [customer] A vevő nem kapott értesítést.
    *[supplier] A szállító nem kapott értesítést.
+    }
+answer-end-going = { $side ->
+    [customer] Az üzenet úton van a vevőhöz. Nem kell megvárnia.
+   *[supplier] Az üzenet úton van a szállítóhoz. Nem kell megvárnia.
     }
 answer-end-told = { $side ->
     [customer] A vevő értesült róla.
@@ -125,12 +134,15 @@ answer-end-not-peppol = { $side ->
     [customer] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a vevőt más módon.
    *[supplier] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a szállítót más módon.
     }
-answer-end-not-sent = Az üzenet nem ment el.
+answer-end-not-sent = { $side ->
+    [customer] A vevő nem tud róla, az üzenet nem ment el.
+   *[supplier] A szállító nem tud róla, az üzenet nem ment el.
+    }
+answer-approved-untold = { $side ->
+    [customer] A jóváhagyás érvényes, de a vevő nem kapott értesítést. { $reason }
+   *[supplier] A jóváhagyás érvényes, de a szállító nem kapott értesítést. { $reason }
+    }
 answer-end-unknown = Nem ismert, hogy az üzenet elment-e. Ellenőrizze az iPoštár webhelyén.
-answer-end-stopped = A postás nem érhető el. Semmi sem lett mentve vagy elküldve.
-answer-end-refused = Semmi sem lett mentve vagy elküldve.
-answer-still-possible = Amit beírt, itt marad, amíg be nem zárja az ablakot. A számla döntés nélkül is importálható.
-answer-send-again = Újraküldés
 
 answer-finished = Az Ön üzenete
 answer-copy = Az üzenet másolása

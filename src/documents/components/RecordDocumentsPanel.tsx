@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText } from "lucide-react";
+import { ExternalLink, FileText, FolderOpen, ReceiptText } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
-import { documentListStatus, filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
+import { documentListStatus, filterDocumentsForRecord, recordDocumentRoute, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
+import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -30,6 +31,7 @@ export function RecordDocumentsPanel({
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [docsError, setDocsError] = useState("");
   const docsRequest = useRef(0);
+  const { route: review, browse } = useInvoiceSource(profile, table, recordId, true);
   const loadDocuments = useCallback(async () => {
     if (!profile || !table || !recordId) {
       setDocs([]);
@@ -71,6 +73,19 @@ export function RecordDocumentsPanel({
         <RefreshButton className="ml-auto" loading={loadingDocs} disabled={loadingDocs} onRefresh={loadDocuments} />
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {review && <Button type="button" size="sm" disabled={disabled || !recordId} onClick={() => onOpenRoute(review)}>
+          <ReceiptText />{tr("documents-workspace-review-invoice")}
+        </Button>}
+        {browse && <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onOpenRoute(browse)}>
+          <ReceiptText />{tr("documents-workspace-invoices")}
+        </Button>}
+        <Button type="button" size="sm" variant="outline" disabled={disabled || !recordId}
+          onClick={() => onOpenRoute(recordDocumentRoute(profile, table, recordId))}>
+          <FolderOpen />{tr("documents-workspace-create")}
+        </Button>
+      </div>
+
       {docsError && (
         <ErrorAlert descriptionClassName="break-words text-xs whitespace-pre-wrap">
           {docsError}
@@ -90,7 +105,7 @@ export function RecordDocumentsPanel({
         <div className="divide-y rounded-md border">
           {docs.map((doc) => {
             const { pendingDraft } = documentListStatus(doc.state, doc.raw.history);
-            const route = `/documents?profile=${encodeURIComponent(profile)}&document=${encodeURIComponent(doc.id)}`;
+            const route = `/documents?${new URLSearchParams({ profile, document: doc.id })}`;
             return (
               <div key={doc.id} className="space-y-1.5 px-3 py-2">
                 <div className="flex items-center gap-1.5">
@@ -113,10 +128,10 @@ export function RecordDocumentsPanel({
                     variant="secondary"
                     className="h-7 text-xs"
                     disabled={disabled}
-                    onClick={() => onOpenRoute(route)}
+                    onClick={() => onOpenRoute(doc.state === "draft" ? `${route}&draft=1` : `${route}&revision=${doc.version}`)}
                   >
                     <ExternalLink className="size-3.5" />
-                    {tr("record-documents-open-in-documents")}
+                    {doc.state === "draft" ? tr("documents-workspace-review") : tr("record-documents-open-in-documents")}
                   </Button>
                   {pendingDraft && (
                     <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={disabled} onClick={() => onOpenRoute(`${route}&draft=1`)}>

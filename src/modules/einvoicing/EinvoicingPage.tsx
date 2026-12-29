@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Inbox, Lock, Mail, Send, Table2 } from "lucide-react";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
@@ -82,6 +83,8 @@ function invoiceModuleEnabled(enabled: boolean, modules: ModuleState) {
 
 function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: string; enabled: boolean }) {
   useTranslation();
+  const [params] = useSearchParams();
+  const reviewing = params.get("review") === "1";
   const modules = useModuleConfiguration(moduleScope(profile));
   const blocked = !invoiceModuleEnabled(enabled, modules);
   const [filter, setFilter] = useState(() => keptChannel(scope));
@@ -97,11 +100,11 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     setSetup(undefined);
     void loadSetup(profile, blocked).then(next => {
       if (!active) return;
-      setTab(selected => initialTab(next.channels, selected));
+      setTab(selected => reviewing && next.channels.length ? Tab.Send : initialTab(next.channels, selected));
       setSetup(next);
     }).catch(cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
-  }, [profile, blocked, modules.loading, modules.revision]);
+  }, [profile, blocked, modules.loading, modules.revision, reviewing]);
 
   return <PageLayout>
     <PageHeaderRow>

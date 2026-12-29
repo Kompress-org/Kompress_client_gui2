@@ -2,7 +2,7 @@ import type { RecordBuffer } from "../../workspace/store";
 
 export type RecordBufferUpdate = Partial<Pick<RecordBuffer,
   "id" | "version" | "label" | "dirty" | "ownerProfile" | "editingId" | "gridEditId" | "gridSelectedId"
-  | "newRecord" | "saving" | "saveError" | "accountingContext" | "request"
+  | "newRecord" | "saving" | "saveError" | "accountingContext" | "request" | "origin"
 >>;
 
 /** Zustand skips notifying subscribers only when the updater returns the original state. */

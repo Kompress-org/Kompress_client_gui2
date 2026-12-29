@@ -19,8 +19,7 @@ export const HistoryRead = { Unspecified: 0, Complete: 1, Incomplete: 2, Forbidd
 export type HistoryRead = typeof HistoryRead[keyof typeof HistoryRead];
 export const Finding = { Sent: 1, NotSent: 2 } as const;
 export type Finding = typeof Finding[keyof typeof Finding];
-export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8, LimitedHistory: 9,
-  DecisionNotSaved: 10, DecisionUncertain: 11 } as const;
+export const View = { Current: 1, Changed: 2, Offline: 3, Forbidden: 4, Incomplete: 5, Unauthorized: 6, NotFound: 7, RateLimited: 8, LimitedHistory: 9 } as const;
 export type View = typeof View[keyof typeof View];
 export type Answer = { status: Status; reason_code: Reason | null; reason: string };
 export type Decision = { approval: ProviderApproval; decided_by: string; decided_at: string; note: string };
@@ -30,12 +29,14 @@ export type Entry = {
   retry_after_seconds: number | null;
   /** Known only from iPoštár's own list, such as one sent from its website. */
   from_postman: boolean;
+  /** Only a decision saved here. No message belongs to it. */
+  decision_only: boolean;
 };
 export type AnswerSummary = { latest: Entry | null; answer_by: string; environment: ProviderEnvironment };
 export type Answers = {
   summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
   state: View; history_read: HistoryRead; can_resolve: boolean; can_decide: boolean;
-  /** Why the postman could not be asked or refused the decision. */
+  /** Why the postman could not be asked. */
   problem: PostmanProblem | null;
 };
 
@@ -63,7 +64,6 @@ export const notices: Record<View, string> = {
   [View.Current]: "", [View.LimitedHistory]: "", [View.Changed]: changed, [View.Offline]: "postman-answer-offline",
   [View.Forbidden]: forbidden, [View.Incomplete]: "postman-answer-incomplete",
   [View.Unauthorized]: unauthorized, [View.NotFound]: missing, [View.RateLimited]: "postman-history-temporary",
-  [View.DecisionNotSaved]: "postman-decision-not-saved", [View.DecisionUncertain]: "postman-decision-uncertain",
 };
 export const results: Record<Delivery, string> = {
   [Delivery.Sent]: "postman-answer-sent", [Delivery.Queued]: "postman-answer-queued", [Delivery.Sandbox]: "postman-test-only",
@@ -109,13 +109,14 @@ export const isGone = (view: Answers) => view.state === View.NotFound && view.ca
 export const isKeptHere = (entry: Entry) => entry.delivery === Delivery.NotFound && !!entry.saved_decision;
 /** A decision made at iPoštár that ours outweighs. It is no message that failed. */
 export const isPostmanDecision = (entry: Entry) => entry.from_postman && entry.delivery === Delivery.NotSent && !!entry.saved_decision;
-export const isMessage = (entry: Entry) => !isKeptHere(entry) && !isPostmanDecision(entry);
+export const isMessage = (entry: Entry) => !entry.decision_only && !isKeptHere(entry) && !isPostmanDecision(entry);
 /**
  * Only we know the decision of this entry. At an account without approvals its message can go out all the same. The server gives such a
  * decision the time of the entry, one saved at iPoštár has the time iPoštár told.
  */
-export const isDecidedHere = (entry: Entry) => isKeptHere(entry) || !entry.from_postman && entry.saved_decision?.decided_at === entry.created_at;
+export const isDecidedHere = (entry: Entry) => entry.decision_only || isKeptHere(entry) || !entry.from_postman && entry.saved_decision?.decided_at === entry.created_at;
 
+/** Where an earlier decision was made. */
 export function decisionText(approval: ProviderApproval, here: boolean) {
   if (here && approval === ProviderApproval.Approved) return tr("answer-approved-here");
   if (here && approval === ProviderApproval.Rejected) return tr("answer-rejected-here");
@@ -128,24 +129,8 @@ export function stoppedBefore(view: Answers) {
     || view.state === View.Unauthorized || view.state === View.NotFound && !isGone(view) || view.state === View.RateLimited;
 }
 
-export function matchesDecision(approval: ProviderApproval, status: Status) {
-  return (approval === ProviderApproval.Approved && status === Status.Accepted)
-    || (approval === ProviderApproval.Rejected && status === Status.Rejected);
-}
-
-export function summaryText(summary: AnswerSummary, approval: ProviderApproval) {
-  const entry = summary.latest;
-  const decided = approval === ProviderApproval.Approved || approval === ProviderApproval.Rejected;
-  const parts: string[] = [];
-  const same = entry && matchesDecision(approval, entry.answer.status);
-  if (decided && (!same || entry?.delivery !== Delivery.Sent)) parts.push(tr(approvalLabels[approval]));
-  if (entry) {
-    if (!same || entry.delivery === Delivery.Sent) parts.push(answerText(entry.answer));
-    parts.push(resultText(entry, summary.environment));
-  }
-  if (!entry && summary.environment === ProviderEnvironment.Sandbox) parts.push(tr("postman-test-only"));
-  return parts.join(" · ");
-}
+/** The message and how it ended, in one line. */
+export const summaryText = (entry: Entry, environment: ProviderEnvironment) => [answerText(entry.answer), resultText(entry, environment)].join(" · ");
 
 /** What a rejection is about. Peppol has no code for a doubtful account, so that one goes as Other with a text. */
 export const DoubtfulIban = "iban";
@@ -169,24 +154,6 @@ export function requestText(kind: ReceivedKind, subject: Subject | null) {
 /** Several sentences in one piece. */
 export function sentences(...parts: string[]) {
   return parts.map(part => part.trim()).filter(Boolean).map(part => /[.!?…]$/.test(part) ? part : `${part}.`).join(" ");
-}
-
-export type Submission = { answer: Answer; notifySupplier: boolean; approvalNote: string };
-
-/** Without a decision to save the message always goes. */
-export function submission(decides: boolean, status: Status, notify: boolean, note: string, code: Reason | null, text: string): Submission {
-  const notifySupplier = !decides || notify;
-  const privateNote = decides && (!notifySupplier || status === Status.Accepted);
-  // A note entered before ticking “tell the supplier” is never copied into a rejection message.
-  const reason = privateNote ? "" : text.trim();
-  const reason_code = privateNote ? null : code;
-  return { answer: { status, reason_code, reason }, notifySupplier, approvalNote: privateNote ? note.trim() : "" };
-}
-
-export function rejected(view: Answers) {
-  return view.decision.approval === ProviderApproval.Rejected ||
-    view.history.some(entry => entry.answer.status === Status.Rejected &&
-      (entry.delivery === Delivery.Sent || entry.delivery === Delivery.Sandbox || entry.delivery === Delivery.Queued));
 }
 
 /** On a self-billed document we are the supplier. */

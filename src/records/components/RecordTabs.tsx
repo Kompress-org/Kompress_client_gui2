@@ -16,6 +16,7 @@ import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import type { KeptEdits } from "@/records/buffers";
 import { sameRow } from "@/records/lib/rowKey";
 import { Button } from "@/shared/ui/button";
+import { MiddleEllipsis } from "@/shared/ui/middle-ellipsis";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
@@ -126,16 +127,24 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
     return () => clearTimeout(timer);
   }, [activeKey, shownKey]);
 
-  // On phones the bufferline scrolls sideways; keep the active tab in view without scrolling any other ancestor.
+  // Keep the active tab visible when the toolbar or the window changes width.
   useEffect(() => {
     const line = bufferlineRef.current;
-    if (!routeActive || !line || line.scrollWidth <= line.clientWidth) return;
+    if (!routeActive || !line) return;
     const tab = line.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
     if (!tab) return;
-    const lineBox = line.getBoundingClientRect();
-    const tabBox = (tab.parentElement ?? tab).getBoundingClientRect();
-    if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left + 8;
-    else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right + 8;
+    const group = tab.parentElement ?? tab;
+    const revealTab = () => {
+      if (line.scrollWidth <= line.clientWidth) return;
+      const lineBox = line.getBoundingClientRect();
+      const tabBox = group.getBoundingClientRect();
+      if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left;
+      else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right;
+    };
+    const observer = new ResizeObserver(revealTab);
+    observer.observe(line);
+    observer.observe(group);
+    return () => observer.disconnect();
   }, [routeActive, activeKey, count, limits]);
 
   useEffect(() => {
@@ -176,7 +185,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   return (
     <Tabs value={activeKey ?? ""} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
       <div className="record-bufferline flex shrink-0 items-center gap-x-2 border-b bg-bufferline px-4 text-bufferline-foreground">
-        <TabsList ref={bufferlineRef} aria-label={tr("record-buffers-label")} className="min-w-0 shrink justify-start overflow-x-auto overscroll-x-contain rounded-none p-0 group-data-[orientation=horizontal]/tabs:h-11">
+        <TabsList ref={bufferlineRef} aria-label={tr("record-buffers-label")} className="min-w-0 shrink justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none p-0 group-data-[orientation=horizontal]/tabs:h-11">
         {tabEntries.flatMap((entry) => {
           const buffer = entry.buffer;
           if (entry.kind === "kept") {
@@ -187,7 +196,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
                 type="button"
                 data-status="dirty"
                 title={`${buffer.profile}/${label} · ${tr("record-buffer-unsaved")}`}
-                className="inline-flex h-[calc(100%-1px)] min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer max-md:min-h-9 max-md:max-w-[12rem] items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex h-[calc(100%-1px)] min-w-[min(7rem,100%)] max-w-[min(20rem,100%)] flex-initial cursor-pointer max-md:min-h-9 max-md:max-w-[12rem] items-center gap-1 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={(event) => {
                   event.currentTarget.blur();
                   ws.openKeptRow(buffer.key, kept.row);
@@ -196,7 +205,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
                 <span className="flex w-4 shrink-0 items-center justify-center">
                   <span className="h-1.5 w-1.5 rounded-full bg-current" aria-label={tr("record-buffer-unsaved")} />
                 </span>
-                <span className="truncate">{label}</span>
+                <MiddleEllipsis className="overflow-hidden" text={label} />
               </button>,
             ];
           }
@@ -207,14 +216,14 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
           return [
             <div
               key={buffer.key}
-              className={cn("flex h-full min-w-0 max-w-[min(20rem,100%)] flex-none items-center border-t-2 border-transparent pr-1",
+              className={cn("flex h-full min-w-[min(9rem,100%)] max-w-[min(20rem,100%)] flex-initial shrink items-center border-t-2 border-transparent pr-1",
                 current && "border-t-primary bg-bufferline-active text-bufferline-active-foreground")}
             >
               <TabsTrigger
                 data-status={status}
                 value={buffer.key}
                 title={title}
-                className="min-w-0 shrink cursor-pointer gap-1 rounded-none border-0 pl-3 pr-1"
+                className="min-w-0 shrink cursor-pointer gap-1 overflow-hidden rounded-none border-0 pl-3 pr-1 transition-colors after:hidden"
                 onClick={(event) => { event.currentTarget.blur(); }}
               >
                 <span className="flex w-4 shrink-0 items-center justify-center">
@@ -228,7 +237,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
                     <Table2 className="h-4 w-4" aria-hidden="true" />
                   )}
                 </span>
-                <span className="truncate font-medium">{label}</span>
+                <MiddleEllipsis className="overflow-hidden font-medium" text={label} />
               </TabsTrigger>
               {(direction || limits.vertical !== null) && (
                 <OpenBesideButton target={{ kind: "buffer", key: buffer.key }} label={label} />

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
-import { sameRow, type RowKey } from "@/records/lib/rowKey";
+import { sameRow, unfinishedEntry, type RowKey } from "@/records/lib/rowKey";
 import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/recordBufferUpdate";
 import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { recordTabLayout } from "@/records/panes/recordTabs";
@@ -12,6 +12,7 @@ import {
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
+import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
@@ -74,7 +75,12 @@ export type WorkspaceState = {
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
-export type InitialCarry = { mappings: CarryFields; sources: Record<string, string>; filter: FormFilter | null };
+export type InitialCarry = {
+  mappings: CarryFields; sources: Record<string, string>; filter: FormFilter | null;
+  /** Values another page knows, by column. What the new row can not take stays empty. */
+  known?: Record<string, string>;
+  origin?: RecordOrigin;
+};
 
 /** What an open buffer is asked to show next: a record, or a new entry. */
 export type RecordBufferRequest = { sequence: number }
@@ -84,6 +90,7 @@ export type RecordBuffer = {
   accountingContext?: AccountingRecordContext;
   initialFieldKey?: string;
   request?: RecordBufferRequest;
+  origin?: RecordOrigin;
   key: string;
   profile: string;
   ownerProfile?: string;
@@ -326,6 +333,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
     if (!selectedProfileForTable || !selectedTable) return false;
+    // The invoice checklist can resume a new entry in another pane or a hidden tab.
+    if (newRecord && !initialCarry) {
+      const unfinished = unfinishedEntry(get().recordBuffers, selectedProfileForTable, selectedTable);
+      if (unfinished) {
+        if (unfinished.newRecord && unfinished.dirty) get().activateRecordBuffer(unfinished.key);
+        else get().openKeptRow(unfinished.key, { kind: "new" });
+        return true;
+      }
+    }
     navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
@@ -338,6 +354,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       ...(newRecord ? {
         ...(created ? { newRecord: true } : {}),
         request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
+        ...(initialCarry?.origin ? { origin: initialCarry.origin } : {}),
       } : {}),
       ...(accountingContext ? { accountingContext } : {}),
     }));

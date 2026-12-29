@@ -16,8 +16,8 @@ export function TemplateChoice({ templates, year = "", chosen, disabled, onChoos
   const several = new Set(templates.map(template => template.profile_name)).size > 1;
   const label = (template: InvoiceTemplate) => several ? `${template.profile_name} · ${template.template_name}` : template.template_name;
   return <div className="grid min-w-0 gap-2 text-sm">
-    {usable.length === 1 && <p>{tr("printed-template")} · <bdi className="font-medium">{label(usable[0])}</bdi></p>}
-    {usable.length > 1 && <label className="grid min-w-0 max-w-full gap-1 justify-self-start">{tr("printed-template")}
+    {usable.length === 1 && chosen && <p>{tr("printed-template")} · <bdi className="font-medium">{label(chosen)}</bdi></p>}
+    {(usable.length > 1 || usable.length === 1 && !chosen) && <label className="grid min-w-0 max-w-full gap-1 justify-self-start">{tr("printed-template")}
       <select className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2" disabled={disabled}
         value={chosen ? templateKey(chosen) : ""} onChange={event => {
           const picked = usable.find(template => templateKey(template) === event.target.value);

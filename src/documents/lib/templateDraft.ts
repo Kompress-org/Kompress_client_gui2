@@ -1,6 +1,7 @@
 import type { TextPdfLayout } from "../api";
-import type { ExistingTextTables } from "./invoiceHydration";
-import type { InvoiceTemplateSummary } from "./invoiceTemplates";
+import { parentScope, type ExistingTextTables } from "./invoiceHydration.ts";
+import type { InvoiceTemplateSummary, TemplateHeads } from "./invoiceTemplates";
+import type { LinkMode } from "../../tables/lib/linkMode";
 
 type DocumentDraft = {
   name: string;
@@ -62,4 +63,94 @@ export async function allowMappingPreview(
   if (!isCurrent()) return false;
   if (!edited || (!usesSavedMapping && templateMappingKey(next) === templateMappingKey(edited))) return true;
   return await confirmDiscard() && isCurrent();
+}
+
+export function importedText(source: string) {
+  return source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+}
+
+export function importedName(filename: string) {
+  return filename.replace(/\.(typ|txt)$/i, "").toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
+}
+
+export type PrivateTemplateDraft = {
+  id: number;
+  name: string;
+  source: string;
+  layout: TextPdfLayout;
+  filename: string;
+  root: string;
+  createTable: string | null;
+  parentLinks: Record<string, string>;
+  linkModes: Record<string, LinkMode>;
+  base?: TemplateHeads;
+  registered?: { id: string; signature: string };
+};
+
+export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSummary, base?: TemplateHeads): PrivateTemplateDraft {
+  return {
+    id: 0, name: template?.templateName ?? "", source: template?.sourceCode ?? "",
+    layout: { ...layout, ...template?.pdfLayout }, filename: "", root: template?.existingTables?.root_table ?? template?.inputTableName ?? "",
+    createTable: null, parentLinks: {}, linkModes: {}, base,
+  };
+}
+
+export function copyTextDraft(draft: PrivateTemplateDraft, catalogue: InvoiceTemplateSummary[], attachment?: InvoiceTemplateSummary["existingTables"]) {
+  const base = draft.name.trim() || "template";
+  let name = base + "_copy";
+  let index = 2;
+  while (catalogue.some(template => template.templateName.toLocaleLowerCase() === name.toLocaleLowerCase())) name = base + "_copy_" + index++;
+  const parentLinks = { ...draft.parentLinks };
+  if (attachment && attachment.root_table === draft.root) {
+    for (const list of attachment.lists) {
+      const scope = list.collection_path;
+      const parentPath = parentScope(scope);
+      const parent = parentPath ? attachment.lists.find(item => item.collection_path === parentPath)?.table_name : attachment.root_table;
+      if (!parent) continue;
+      const key = attachmentLinkKey(attachment.root_table, { scope, parent, table: list.table_name, links: [] });
+      parentLinks[key] ??= list.parent_link;
+    }
+  }
+  return { ...draft, id: 0, name, parentLinks, base: undefined, registered: undefined };
+}
+
+// The workspace replaces its session object on logout or a server, endpoint or user change.
+// Never serialize a preview, record id, test values, or any of the editor's transient state.
+type DraftSession = { isCurrent(): boolean };
+let nextSessionId = 0;
+const sessions = new WeakMap<DraftSession, { key: number; drafts: Map<string, Map<number, PrivateTemplateDraft>>; nextId: number }>();
+
+export function templateDrafts(session: DraftSession, profile: string) {
+  const previous = sessions.get(session);
+  const store = previous ?? { key: ++nextSessionId, drafts: new Map<string, Map<number, PrivateTemplateDraft>>(), nextId: 1 };
+  if (!previous) sessions.set(session, store);
+  const drafts = store.drafts.get(profile) ?? new Map<number, PrivateTemplateDraft>();
+  store.drafts.set(profile, drafts);
+  return {
+    key: store.key,
+    list: () => session.isCurrent() ? [...drafts.values()] : [],
+    save(draft: PrivateTemplateDraft) {
+      if (!session.isCurrent()) return;
+      const { name, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered } = draft;
+      const saved = { id: draft.id || store.nextId++, name, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered };
+      drafts.set(saved.id, saved);
+      return saved;
+    },
+    discard(id: number) {
+      if (session.isCurrent()) drafts.delete(id);
+    },
+  };
+}
+
+export function draftRegistrationSignature(name: string, inputTable: string, source: string, layout: TextPdfLayout) {
+  return JSON.stringify([name.trim(), inputTable, source, layout]);
+}
+
+export function draftPublication(draft: PrivateTemplateDraft, current: TemplateHeads, signature: string) {
+  const base = draft.base ?? { active: null, published: null };
+  if (draft.registered) {
+    if (base.active === current.active && draft.registered.id === current.published && draft.registered.signature === signature) return "retry";
+    return "stale";
+  }
+  return base.active === current.active && base.published === current.published ? "publish" : "stale";
 }

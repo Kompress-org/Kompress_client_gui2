@@ -11,7 +11,9 @@ import {
   documentRevision,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
+  listView,
   openDocumentView,
+  recordDocumentForTemplate,
   recordDocumentRoute,
 } from "./recordDocuments.ts";
 
@@ -97,6 +99,32 @@ test("the draft filter includes pending drafts without counting an initial draft
   assert.equal(pending.matches("finalized"), true);
   assert.equal(documentListStatus("draft").matches("finalized"), false);
   assert.equal(documentListStatus("finalized", []).matches("draft"), false);
+});
+
+test("review opens the pending draft while issued results pin the displayed revision", () => {
+  const history = [
+    { document_version: 1, first_revision: 1, last_revision: 4, finalized: true },
+    { document_version: 2, first_revision: 5, last_revision: 7, finalized: false },
+  ];
+  assert.equal(listView("draft", 7, history, "all"), "draft");
+  assert.equal(listView("finalized", 4, history, "draft"), "draft");
+  assert.equal(listView("finalized", 4, history, "finalized"), 4);
+  assert.equal(listView("finalized", 4, history, "all"), 4);
+});
+
+test("a record resumes only one exact root and template version, never a linked row or a similar title", () => {
+  const root = { profile_name: "year", table_name: "orders", record_id: "9007199254740993" };
+  const draft = { document_id: "49", template_version_id: "23", template_name: "Order", state: 1, source_records: [root] };
+  const others = [
+    { ...draft, document_id: "50", template_version_id: "22" },
+    { ...draft, document_id: "51", source_records: [{ ...root, table_name: "items" }, root] },
+    { ...draft, document_id: "52", source_records: [{ ...root, profile_name: "other" }] },
+    { ...draft, document_id: "53", source_records: [{ ...root, record_id: "9007199254740992" }] },
+  ];
+  const find = (docs: typeof draft[]) => recordDocumentForTemplate(docs, "year", "orders", root.record_id, "23");
+  assert.equal(find(others), undefined);
+  assert.equal(find([...others, draft])?.id, "49");
+  assert.equal(find([draft, { ...draft, document_id: "54" }]), undefined);
 });
 
 test("only the latest initial draft can be issued and none of its revisions can be printed or discarded", () => {

@@ -152,7 +152,7 @@ type Props = {
 const GRID_LIMIT = 2000;
 /** Cards rendered per batch on phones; Load more adds the next batch. */
 const CARD_BATCH = 50;
-const PHONE_GRID_STYLE = { position: "absolute", inset: 0 } as const;
+const GRID_STYLE = { position: "absolute", inset: 0 } as const;
 /** Values shown on a card under its title. */
 const CARD_FIELDS = 4;
 const cardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -175,11 +175,8 @@ const lightGridTheme = themeQuartz.withParams({
   browserColorScheme: "light",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
-  dataFontSize: "calc(1rem * var(--record-scale, 1))",
-  fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: "calc(1rem * var(--record-scale, 1))",
   headerCellHoverBackgroundColor: "var(--muted)",
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
@@ -197,11 +194,8 @@ const darkGridTheme = themeQuartz.withParams({
   browserColorScheme: "dark",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
-  dataFontSize: "calc(1rem * var(--record-scale, 1))",
-  fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: "calc(1rem * var(--record-scale, 1))",
   headerCellHoverBackgroundColor: "var(--muted)",
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--background)",
@@ -526,6 +520,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, []);
 
   const gridTheme = useMemo(() => (isDark ? darkGridTheme : lightGridTheme).withParams({
+    // AG Grid's select editor and its list use the base font, independently of cell text.
+    fontSize: "calc(1rem * var(--record-scale, 1))",
+    dataFontSize: { ref: "fontSize" },
+    headerFontSize: { ref: "fontSize" },
     rowHeight: `calc(${density === "compact" ? "2.125rem" : "2.75rem"} * var(--record-scale, 1))`,
     headerHeight: `calc(${density === "compact" ? "2.25rem" : "2.625rem"} * var(--record-scale, 1))`,
   }), [isDark, density]);
@@ -1451,9 +1449,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   return (
     <section
       className={isPhone
-        // Phones: the pane's whole height, with the cards or the grid as its one scrolling area.
-        ? "record-grid-view flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
-        : "record-grid-view flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:shadow-none"}
+        ? "record-grid-view flex flex-col overflow-hidden bg-card"
+        : "record-grid-view flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:rounded-none max-md:border-x-0 max-md:shadow-none"}
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
@@ -1657,14 +1654,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         />
       ) : (
       <div
-        className={isPhone ? "record-scaled relative min-h-0 flex-1" : "record-scaled h-[calc(100dvh-15rem)] min-h-[360px] flex-1 max-md:h-[calc(100dvh-17rem)] max-md:min-h-[16rem]"}
+        className="record-grid-rows record-scaled"
         aria-busy={loading}
         inert={loading && rows.length > 0}
       >
         <AgGridReact<GridRow>
           ref={gridRef}
-          // On phones the grid fills its flexed box exactly, so the page itself never scrolls.
-          containerStyle={isPhone ? PHONE_GRID_STYLE : undefined}
+          containerStyle={GRID_STYLE}
           // Column names such as "C.Skladu" are plain keys, not paths into nested objects.
           suppressFieldDotNotation
           theme={gridTheme}

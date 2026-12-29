@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Answer, Group, ReviewRow } from "../api";
+import type { Answer, Group, ReviewRow, Value } from "../api";
 import { clearsReviewValues, hasReviewAnswers, acceptDifference, answerFor, answerQuestion, chooseTarget, linkRows, selectedRows, sourceSummary, typeValue, withAnswer } from "./answers.ts";
 
 const line: Answer = {
@@ -119,6 +119,24 @@ test("a line keeps its name and discount with the original amount, ahead of othe
   assert.equal(summary.title, source[1]);
   assert.deepEqual(summary.visible, source.slice(2));
   assert.deepEqual(summary.rest, [source[0]]);
+});
+
+test("the unit stands beside the count that a typed number multiplies", () => {
+  const table = { id: 8, name: "Lines", global: true }, column = (name: string) => ({ id: name.length, name, table });
+  const source = (name: string) => ({ kind: { Source: column(name) } }), pieces = { kind: { Ask: { key: "pieces", label: "Pieces", suggest_next: false } } };
+  const line = (code: string, right: Value = pieces) => {
+    const group: Group = { key: "goods", label: "Goods", each: column("Lines"), main: "item", can_leave_out: true, targets: [{ key: "item", table, label: "Item", find: [], can_create: true,
+      pairs: [{ column: column("Stock"), value: { kind: { Multiply: { left: source("Amount in"), right } } } }],
+      remember: { table, keys: [{ column: column("Kept"), value: source("Counted in") }], row: column("Row"), inputs: [] } }] };
+    const fields: ReviewRow["source"] = [{ name: "Amount in", value: { kind: { Decimal: "25" } } }, { name: "Counted in", value: { kind: { Text: code } } }];
+    const { visible, rest, counted } = sourceSummary(group, fields, text => text === "XBX");
+    return [visible.map(({ name }) => name), rest.map(({ name }) => name), counted && [counted.count!.name, counted.unit.name]];
+  };
+  // The code itself stays with the details.
+  assert.deepEqual(line("XBX"), [["Amount in"], ["Counted in"], ["Amount in", "Counted in"]]);
+  // A text that is no unit, or a count nobody types anything for, keeps its own row.
+  assert.deepEqual(line("SKU-7"), [["Amount in", "Counted in"], [], undefined]);
+  assert.deepEqual(line("XBX", source("Other")), [["Amount in", "Counted in"], [], undefined]);
 });
 
 test("the source summary uses display fields before technical details", () => {

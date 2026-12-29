@@ -5,20 +5,7 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/tempo
 import { writtenAmount, type Money } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import { readInvoice, type Adjustment, type Dated, type Entry, type Invoice, type Line, type Party, type Payment, type Vat } from "./invoice";
-
-// The units suppliers use most. Any other stays as its code.
-const units = new Map([
-  ["H87", "received-read-pieces"], ["C62", "received-read-pieces"], ["EA", "received-read-pieces"], ["PCE", "received-read-pieces"],
-  ["DAY", "received-read-days"], ["MON", "received-read-months"],
-]);
-const symbols = new Map([
-  ["KGM", "kg"], ["GRM", "g"], ["TNE", "t"], ["LTR", "l"], ["MTR", "m"], ["KMT", "km"], ["MTK", "m²"], ["MTQ", "m³"], ["HUR", "h"], ["KWH", "kWh"],
-]);
-
-function unitText(code: string) {
-  const key = units.get(code);
-  return key ? tr(key) : symbols.get(code) ?? code;
-}
+import { unitText } from "./units";
 
 function moneyText(money: Money | undefined) {
   return money && tr("postman-money", { amount: writtenAmount(money), currency: money.currency });

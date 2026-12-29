@@ -360,7 +360,7 @@ export function RecordFormFields({
                           </TooltipTrigger>
                           <TooltipContent
                             side="right"
-                            className="max-w-[min(320px,calc(100vw-1rem))] whitespace-pre-wrap break-words text-xs"
+                            className="record-text max-w-[min(320px,calc(100vw-1rem))] whitespace-pre-wrap break-words text-xs"
                           >
                             {f.diagnostic}
                           </TooltipContent>
@@ -804,7 +804,7 @@ export function RecordFieldDetails({
         <SheetContent
           side="bottom"
           aria-describedby={undefined}
-          className="record-field-info-sheet gap-3 px-4"
+          className="record-field-info-sheet record-text gap-3 px-4"
           onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}
         >
           {infoField && (

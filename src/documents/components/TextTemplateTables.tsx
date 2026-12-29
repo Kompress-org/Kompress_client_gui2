@@ -1,4 +1,4 @@
-import { useInvoiceSourceLinks } from "./InvoiceSourceLinks";
+import { useInvoiceSourceLinks, type TemplateLinkChoices } from "./InvoiceSourceLinks";
 import { useMemo, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { Badge } from "@/shared/ui/badge";
@@ -23,7 +23,8 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   moduleMapping: TemplateModuleMapping;
   busy: boolean;
-  onDirtyChange: (dirty: boolean) => void;
+  linkChoices: TemplateLinkChoices;
+  retry?: boolean;
   onSubmit(mapping: ApplyInvoiceTemplateMapping): Promise<void>;
 };
 
@@ -33,7 +34,7 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
   busy: boolean;
   parentLinks: Record<string, string>;
   onLinkChange: (key: string, link: string) => void;
-  onSubmit: Props["onSubmit"];
+  onSubmit?: Props["onSubmit"];
 }) {
   const [error, setError] = useState("");
   const choices = attachmentChoices(match, parentLinks);
@@ -49,7 +50,7 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
         return (
           <div className="flex flex-wrap items-center gap-2" key={scope}>
             <span>{label}</span>
-            {links.length > 1 && (link ? <strong>{link}</strong> : (
+            {link || links.length === 1 ? <strong>{link ?? links[0]}</strong> : (
               <Select value={choices[scope] ?? ""} disabled={busy}
                 onValueChange={(value) => onLinkChange(attachmentLinkKey(match.root, list), value)}>
                 <SelectTrigger aria-label={label}><SelectValue placeholder={tr("text-template-choose-link")} /></SelectTrigger>
@@ -57,18 +58,18 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
                   {links.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            ))}
+            )}
           </div>
         );
       })}
       {error && <p className="text-destructive-text">{error}</p>}
-      <Button type="button" disabled={busy || !selection} onClick={async () => {
+      {onSubmit && <Button type="button" disabled={busy || !selection} onClick={async () => {
         if (!selection) return;
         setError("");
         try {
           await onSubmit({ tables: [], fieldBindings: [], existingTables: selection });
         } catch (cause) { setError(translateError(cause)); }
-      }}>{saved ? tr("invoice-update-layout") : tr("text-template-attach")}</Button>
+      }}>{tr("template-workspace-review")}</Button>}
     </div>
   );
 }
@@ -82,7 +83,7 @@ export function TextTemplateTables(props: Props) {
     () => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables),
     [props.fieldPaths, props.inputTableName, props.sourceTables],
   );
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, undefined, props.linkChoices);
   const depth = (table: TemplateTableDraft): number => {
     const parent = draft.tables.find((candidate) => candidate.scope === table.parentScope);
     return parent ? depth(parent) + 1 : 0;
@@ -104,7 +105,7 @@ export function TextTemplateTables(props: Props) {
 
   return (
     <section className="space-y-3 rounded-lg border p-4 text-sm max-sm:p-3">
-      <h3 className="font-semibold">{tr("text-template-tables-heading")}</h3>
+      <h3 className="font-semibold">{tr("text-template-create-tables")}</h3>
       {draft.tables.map((table) => (
         <div key={table.scope} className="space-y-1" style={{ paddingLeft: `${depth(table) * 1.5}rem` }}>
           <div className="flex items-center gap-2 max-sm:flex-wrap">
@@ -123,7 +124,7 @@ export function TextTemplateTables(props: Props) {
       ))}
       {controls}
       {error && <p className="text-xs text-destructive-text">{error}</p>}
-      <Button type="button" onClick={save} disabled={props.busy}>{tr("text-template-save")}</Button>
+      <Button type="button" onClick={save} disabled={props.busy}>{tr(props.retry ? "invoice-apply-mapping" : "invoice-publish-and-apply")}</Button>
     </section>
   );
 }

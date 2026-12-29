@@ -33,11 +33,11 @@ export function RegisterAnswer({ invoice, channel, customer, problem }: Pick) {
 export function PickWay(pick: Pick) {
   const { invoice, channel, maySend, mayIssue, onPick, openPostman } = pick;
   const sandbox = channel?.account?.environment === ProviderEnvironment.Sandbox;
-  return <div className="grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
+  return <div className="@container/pick grid min-w-0 gap-3 text-sm [overflow-wrap:anywhere]">
     <bdi className="font-medium">{[invoice.number || tr("postman-no-number"), invoiceSummary(invoice)].filter(Boolean).join(" · ")}</bdi>
     <FeedbackAlert>{tr(suggestionReason(invoice.suggestion))}</FeedbackAlert>
     <RegisterAnswer {...pick} />
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 @xl/pick:grid-cols-2">
       {([
         { way: Way.Electronic, help: sandbox ? "postman-confirm-send-test" : "printed-electronic-help", choose: "printed-choose-electronic",
           refused: maySend ? undefined : "printed-no-right-send", connected: !!channel },
@@ -53,7 +53,7 @@ export function PickWay(pick: Pick) {
                 {tr("postman-connect-first")}
               </Button>}
           </div>
-          <Button variant="outline" disabled={!!refused || !connected} onClick={() => onPick(way)}>{tr(choose)}</Button>
+          <Button variant="outline" className="h-auto min-h-9 whitespace-normal" disabled={!!refused || !connected} onClick={() => onPick(way)}>{tr(choose)}</Button>
         </section>)}
     </div>
   </div>;

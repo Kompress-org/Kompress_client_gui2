@@ -148,7 +148,7 @@ export function RecordSortSheet({ options, sort, onSortChange, className }: Sort
             </Button>
           ))}
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="record-text min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <li>
             <button type="button" className={optionClass} data-selected={!sort ? "true" : undefined} onClick={() => choose(null)}>
               <span className="min-w-0 flex-1 truncate">{tr("record-grid-sort-default")}</span>

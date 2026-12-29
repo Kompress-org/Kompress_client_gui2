@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Building2, ChevronDown, Link2, Plus, RotateCcw, SkipForward } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
+import { isUnit, unitText } from "@/modules/einvoicing/received/readable/units";
 import { cn } from "@/shared/utils/utils";
 import { CellState, Choice, RowState, type Answer, type Group, type ReviewRow } from "../api";
 import type { Field } from "../setup/tables";
@@ -13,15 +14,15 @@ import { groupHeading } from "./sourceState";
 import { TargetRows } from "./TargetRows";
 import { cellText, rowLabel } from "./values";
 
-export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen, sourceName }: {
+export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen }: {
   profile: string; group: Group; row: ReviewRow; answer: Answer; fields: Map<number, Field[]>;
-  number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void; sourceName?: (column: string) => string;
+  number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void;
 }) {
   const choiceName = useId();
   const [details, setDetails] = useState(false);
   const main = group.targets.find(target => target.key === group.main)!;
   const heading = groupHeading(group, main);
-  const { title, visible, rest } = sourceSummary(group, row.source);
+  const { title, visible, rest, counted } = sourceSummary(group, row.source, isUnit);
   const waiting = row.state === RowState.Waiting;
   const choices = [
     { choice: Choice.Link, icon: Link2, label: tr("connect-review-link") },
@@ -46,8 +47,8 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         <h3 className="flex min-h-8 items-center font-semibold"><bdi>{title ? cellText(title.value) : heading}</bdi></h3>
         <dl className="mt-1 grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
           {[...visible, ...(details ? rest : [])].map((field, i) => <div key={i} className="contents">
-            <dt className="text-muted-foreground">{sourceName?.(field.name) ?? field.name}</dt>
-            <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}</bdi></dd>
+            <dt className="text-muted-foreground">{field.name}</dt>
+            <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}{field === counted?.count && ` ${unitText(cellText(counted.unit.value))}`}</bdi></dd>
           </div>)}
         </dl>
       </div>
@@ -58,7 +59,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         {waiting && choices.length > 1 && <div role="radiogroup" aria-label={heading}
           className="flex min-w-0 max-w-full flex-wrap gap-1 rounded-lg bg-bufferline p-[3px] text-bufferline-foreground">
           {choices.map(({ choice, icon: Icon, label }) => <label key={choice}
-            className="flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-medium has-checked:bg-bufferline-active has-checked:text-bufferline-active-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
+            className="relative flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-medium has-checked:bg-bufferline-active has-checked:text-bufferline-active-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring">
             <input type="radio" name={choiceName} className="sr-only" checked={(answer.choice || row.choice) === choice}
               onChange={() => choose(choice)} />
             <Icon className="hidden size-4 shrink-0 @3xl:inline" />{label}

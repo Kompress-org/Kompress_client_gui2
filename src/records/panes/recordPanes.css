@@ -83,21 +83,6 @@
   background: var(--ring);
 }
 
-.record-panes[data-split] .record-grid-pane:has(> .record-grid-view) {
-  display: flex;
-  flex-direction: column;
-}
-
-.record-panes[data-split] .record-grid-view {
-  flex: 1 0 auto;
-  min-height: 14rem;
-}
-
-.record-panes[data-split] .record-grid-view > .record-scaled {
-  height: auto;
-  min-height: 7rem;
-}
-
 .record-panes[data-split] .record-topline,
 .record-panes[data-split] .record-topline > div {
   flex-wrap: wrap;

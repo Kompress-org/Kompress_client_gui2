@@ -42,7 +42,8 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
       - Number(a.kind?.ProviderWarning?.code === Code.IbanChanged)).map((warning, index) => {
       const notice = warning.kind?.ProviderWarning;
       if (notice) {
-        const urgent = notice.severity === Severity.Warning;
+        // Every supplier sends a first invoice, whatever weight the postman gives it.
+        const urgent = notice.severity === Severity.Warning && notice.code !== Code.NewSupplier;
         const className = urgent
           ? "min-w-0 rounded border-l-2 border-red-600 bg-red-50 px-2 py-1 text-sm text-red-800 [overflow-wrap:anywhere] dark:border-red-400 dark:bg-red-950 dark:text-red-200"
           : "min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]";
@@ -81,7 +82,7 @@ export function RecordWarnings({ profile, warnings, compact, inline }: { profile
           {other.total && " " + tr("record-similar-total", { amount: amountOf(other.total), currency: other.total.currency })}
         </span>
         <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => open(other)}>
-          {tr("gui-open-record")} #{other.record_id}<ExternalLink />
+          {tr("gui-open-record")}<ExternalLink />
         </Button>
       </FeedbackAlert>;
     })}

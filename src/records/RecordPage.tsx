@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { usePageMark } from "@/shared/utils/pageMarks";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import "@/records/styles/mobile-record.css";
+import "@/records/panes/recordPanes.css";
 
 type NarrowRequest = { key: string; filter: ActiveRecordFilter; sequence: number };
 

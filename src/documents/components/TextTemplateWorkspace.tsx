@@ -1,0 +1,381 @@
+import { useImperativeHandle, useMemo, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { ChevronLeft, FileDown, FileUp, Save } from "lucide-react";
+import { toast } from "sonner";
+import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
+import { DEFAULT_TEXT_PDF_LAYOUT, documentsApi, type TextTemplateOutline } from "@/documents/api";
+import {
+  changedList, matchTextTemplateTables, matchesSavedTables, startTable, textTemplateAttachment,
+  type ExistingTextTables, type TableMatch, type TextSourceTable,
+} from "@/documents/lib/invoiceHydration";
+import type { ApplyInvoiceTemplateMapping, TemplateModuleMapping } from "@/documents/lib/invoiceTemplateMapping";
+import { invoiceTemplatesFromResponse, namedTemplate, templateHeads, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
+import {
+  attachmentChoices, copyTextDraft, documentTemplateEdited, draftPublication, draftRegistrationSignature,
+  importedName, importedText, templateDrafts, type PrivateTemplateDraft,
+} from "@/documents/lib/templateDraft";
+import { validLayout } from "@/documents/textEditor/pageFit";
+import { translate as tr, translateError } from "@/i18n";
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
+import { canonicalTableName } from "@/tables/lib/tableNames";
+import { useWorkspace } from "@/workspace/store";
+import type { WorkspaceSession } from "@/workspace/workspaceCache";
+import type { TemplateLeaveRef } from "./DocumentTemplatesSection";
+import { TemplateReview } from "./TemplateReview";
+import { versionLabel } from "./TemplateLibrary";
+import { TextTemplateEditor } from "./TextTemplateEditor";
+import { ExistingTextTemplateTables, TextTemplateTables } from "./TextTemplateTables";
+import { TextTemplateTestData } from "./TextTemplateTestData";
+
+export async function pickTextSource(current: () => boolean) {
+  const path = await open({ filters: [{ name: "Text", extensions: ["txt"] }] });
+  if (typeof path !== "string" || !current()) return;
+  const filename = path.split(/[\\/]/).at(-1) || "invoice.txt";
+  try {
+    const source = importedText(await documentsApi.renderTemplate(path));
+    if (current()) return { filename, source };
+  } catch (cause) {
+    throw new Error(tr("template-workspace-import-error", { error: translateError(cause) }));
+  }
+}
+
+export function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
+  return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })
+    : match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
+    : match.kind === "link" ? (match.use ? tr("text-template-link", { path: match.path, name: match.use }) : tr("text-template-link-unnamed", { path: match.path }))
+    : match.kind === "mixed" ? tr("text-template-mixed", { path: match.path, table: match.table })
+    : match.kind === "noParent" ? tr("text-template-no-parent", { list: match.scope.replaceAll("[]", "") })
+    : tr("text-template-no-link", { list: match.scope.replaceAll("[]", ""), table: match.table, parent: match.parent });
+}
+
+function templateConflict({ templateName: name, existingTables: saved }: InvoiceTemplateSummary, match: ExistingTextTables) {
+  if (!saved) return tr("text-template-attach-again");
+  if (match.root !== saved.root_table) return tr("text-template-root-changed", { name, saved: saved.root_table, table: match.root });
+  const list = changedList(match, saved);
+  return list ? tr("text-template-list-changed", { name, list: list.scope.replaceAll("[]", ""), saved: list.saved, table: list.table })
+    : tr("text-template-attach-again");
+}
+
+export function TextTemplateWorkspace({ initial, initialRecordId, profile, session, tables, catalogue, enabled, moduleMapping, canPublish, beforeLeave, onClose, onPublished }: {
+  initial: PrivateTemplateDraft;
+  initialRecordId?: string;
+  profile: string;
+  session: WorkspaceSession;
+  tables: TextSourceTable[];
+  catalogue: InvoiceTemplateSummary[];
+  enabled: InvoiceTemplateSummary[];
+  moduleMapping: TemplateModuleMapping;
+  canPublish: boolean;
+  beforeLeave: TemplateLeaveRef;
+  onClose: () => void;
+  onPublished: (name: string, root: string, created: boolean) => Promise<void>;
+}) {
+  const store = templateDrafts(session, profile);
+  const [draft, setDraft] = useState(initial);
+  const [saved, setSaved] = useState(initial.id ? initial : undefined);
+  const [editorKey, setEditorKey] = useState(0);
+  const [listRows, setListRows] = useState<Record<string, number>>({});
+  const [positions, setPositions] = useState<Record<string, number>>({});
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [actual, setActual] = useState(false);
+  const [sample, setSample] = useState("");
+  const [outline, setOutline] = useState<TextTemplateOutline>();
+  const [fields, setFields] = useState<string[]>();
+  const [inferredRoot, setInferredRoot] = useState("");
+  const [review, setReview] = useState<{ fields: string[]; signature: string }>();
+  const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const linkControls = useRef<HTMLDivElement>(null);
+  const { source, layout, parentLinks, filename, createTable } = draft;
+  const name = draft.name.trim();
+  const creating = createTable !== null;
+  const active = draft.base?.active ? namedTemplate(enabled, name) : undefined;
+  const published = namedTemplate(catalogue, name);
+  const editing = draft.base && (active ?? published);
+  const mapped = !!active && !active.existingTables;
+  const savedTables = active?.existingTables;
+  // A page-only update retains the existing bindings, including columns renamed since attachment.
+  const reuse = !!savedTables && active?.sourceCode === source;
+  const candidates = useMemo(() => tables.filter(table => table.issued !== "list" && startTable(tables, table.name, profile) === table), [tables, profile]);
+  const match = useMemo(() => !creating && !mapped && !reuse && outline && !outline.problem && fields?.length
+    ? matchTextTemplateTables(fields, profile, tables, outline.tags.filter(tag => tag.kind === "open").map(tag => tag.path))
+    : null, [creating, mapped, reuse, outline, fields, profile, tables]);
+  const matched = match?.kind === "existing" ? match : null;
+  const attachment = useMemo(() => matched ? textTemplateAttachment(matched, attachmentChoices(matched, parentLinks), savedTables) : undefined,
+    [matched, parentLinks, savedTables]);
+  const root = draft.root || matched?.root || inferredRoot;
+  const table = creating ? createTable.trim() : root;
+  const signature = draftRegistrationSignature(name, table, source, layout);
+  const heads = templateHeads(name, catalogue, enabled);
+  const duplicate = !draft.base && !draft.registered && (published ?? namedTemplate(enabled, name));
+  const blocked = stale || (!duplicate && !draft.registered && draftPublication(draft, heads, signature) === "stale")
+    || (draft.registered && signature !== draft.registered.signature);
+  const unbound = mapped && fields && active ? unboundFields(fields, active) : [];
+  const problem = duplicate ? tr("text-template-name-used", { name, table: duplicate.inputTableName })
+    : creating && table && tables.some(item => item.profileName === profile && canonicalTableName(item.name) === canonicalTableName(table)) ? tr("template-workspace-table-used", { table })
+    : unbound.length ? tr("invoice-template-fields-unbound", { fields: unbound.join(", ") })
+    : match && match.kind !== "existing" ? tableProblem(match)
+    : matched && active && savedTables && !matchesSavedTables(matched, savedTables) ? templateConflict(active, matched)
+    : matched && root !== matched.root ? tr("template-workspace-root-conflict", { root, table: matched.root }) : "";
+  const needsLink = !!matched && !problem && !attachment;
+  const unchanged = active && source === active.sourceCode && !draft.registered && Object.keys(DEFAULT_TEXT_PDF_LAYOUT)
+    .every(key => layout[key as keyof typeof layout] === (active.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT)[key as keyof typeof layout]);
+  const ready = canPublish && !unchanged && !!name && !!table && !!source.trim() && !!sample && !!outline && !outline.problem && !!fields
+    && validLayout(layout) && !blocked && !problem && (creating || mapped || reuse || !!attachment);
+  const guard = useGuardedAction(session, profile, draft, tables, catalogue, enabled, listRows, positions, values, review);
+  const publishGuard = useGuardedAction(session, profile, draft, tables, catalogue, enabled, outline, fields, sample, review, canPublish);
+  const title = name || tr("nav-new-document-template");
+  const dirty = saved ? JSON.stringify(saved) !== JSON.stringify(draft)
+    : documentTemplateEdited({
+      name: draft.name, table: draft.root, source, layout, path: filename, listRows: {}, positions: {}, values: {}, sampleEdited: false,
+    }, editing, DEFAULT_TEXT_PDF_LAYOUT) || creating || !!draft.registered || Object.keys(parentLinks).length > 0;
+  const sampleEdited = Object.keys(values).length > 0 || Object.values(positions).some(n => n !== 1) || Object.values(listRows).some(n => n !== 2);
+  const discard = tr("template-draft-discard", { name: title, profile });
+  function leave(done: () => void) {
+    if (busy) return;
+    void guard(null, async current => {
+      if (await confirmUnsavedChanges(dirty || sampleEdited, discard) && current()) done();
+    });
+  }
+  useImperativeHandle(beforeLeave, () => leave);
+
+  function changeSource(value: string) {
+    setOutline(undefined); setFields(undefined); setSample(""); setReview(undefined); setError("");
+    if (matched) setInferredRoot(matched.root);
+    setDraft(current => ({ ...current, source: value }));
+  }
+
+  async function replaceFile(current: () => boolean) {
+    setBusy(true);
+    try {
+      const file = await pickTextSource(current);
+      if (!file || !current()) return;
+      if (!await confirmUnsavedChanges(dirty || sampleEdited, tr("template-draft-replace", { name: title, replacement: file.filename })) || !current()) return;
+      changeSource(file.source);
+      setDraft(previous => ({ ...previous, filename: file.filename, name: previous.name || importedName(file.filename) }));
+      setInferredRoot(""); setEditorKey(value => value + 1);
+      setPositions({}); setListRows({}); setValues({}); setActual(false);
+    } catch (cause) {
+      if (current()) setError(translateError(cause));
+    } finally { setBusy(false); }
+  }
+
+  async function exportSource(current: () => boolean) {
+    const stem = name.replace(/[^\p{L}\p{N}_-]+/gu, "_").slice(0, 100) || "template";
+    try {
+      const path = await save({ defaultPath: `${stem}.txt`, filters: [{ name: "Text", extensions: ["txt"] }] });
+      if (!path || !current()) return;
+      await writeTextFile(path, source);
+      if (current()) toast.success(tr("template-workspace-exported"));
+    } catch (cause) {
+      if (current()) setError(translateError(cause));
+    }
+  }
+
+  function makeCopy() {
+    setDraft(copyTextDraft(draft, [...catalogue, ...enabled], savedTables));
+    setStale(false); setSaved(undefined); setError(""); setReview(undefined);
+  }
+
+  function saveDraft() {
+    if (!session.isCurrent() || profile !== useWorkspace.getState().selectedProfile) return;
+    const snapshot = store.save(draft);
+    if (!snapshot) return;
+    setSaved(snapshot); setDraft(snapshot);
+    toast.success(tr("template-workspace-saved"));
+  }
+
+  async function openReview(current: () => boolean) {
+    if (!ready || !fields || busy) return;
+    setBusy(true); setError("");
+    try {
+      const [contract] = await Promise.all([
+        documentsApi.parseInvoiceTemplateContract(source, "text"),
+        documentsApi.renderTextInvoice(source, sample),
+      ]);
+      if (!current()) return;
+      if (contract.length !== fields.length || !contract.every(path => fields.includes(path))) throw new Error(tr("template-workspace-review-again"));
+      setReview({ fields: contract, signature });
+    } catch (cause) {
+      if (current()) setError(translateError(cause));
+    } finally { setBusy(false); }
+  }
+
+  async function publish(mapping: ApplyInvoiceTemplateMapping) {
+    if (busy || !ready || !review || review.signature !== signature) return;
+    await publishGuard(null, async isCurrent => {
+      const generation = currentGeneration();
+      const sessionCurrent = () => session.isCurrent() && isCurrentGeneration(generation);
+      const profileCurrent = () => sessionCurrent() && !isSwitching() && useWorkspace.getState().selectedProfile === profile;
+      const current = () => isCurrent() && profileCurrent();
+      if (!current()) return;
+      const registered = draft.registered;
+      let recovery = registered ? draft : undefined;
+      setBusy(true); setError("");
+      try {
+        const names = mapping.tables.map(item => String(item.definition.table_name));
+        const conflict = names.find(item => tables.some(candidate => candidate.profileName === profile && canonicalTableName(candidate.name) === canonicalTableName(item)));
+        if (conflict) throw new Error(tr("template-workspace-table-used", { table: conflict }));
+        const response = await activateDocumentTemplate(tr, {
+          profile, name, version: tr(registered ? "template-workspace-pending" : "invoice-mapping-new-version"),
+          versionId: registered?.id ?? "", tables: names, attachment: mapping.existingTables ?? savedTables,
+          replacing: !!active, current, sessionCurrent, profileCurrent,
+          verify: async () => {
+            const [library, inProfile] = await Promise.all([
+              documentsApi.listDocumentTemplates("text", name), documentsApi.listEnabledDocumentTemplates(profile),
+            ]);
+            const latest = templateHeads(name, invoiceTemplatesFromResponse(library), invoiceTemplatesFromResponse(inProfile));
+            if (draftPublication(draft, latest, signature) === "stale") {
+              if (current()) setStale(true);
+              throw new Error(tr("template-workspace-stale"));
+            }
+          },
+          publish: registered ? undefined : async () => {
+            const result = await documentsApi.registerInvoiceTemplate(name, table, source, "", "text", layout);
+            const version = result.template_version ?? result.templateVersion;
+            const id = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
+            if (/^[1-9]\d*$/.test(id)) recovery = store.save({ ...draft, registered: { id, signature } });
+            return id;
+          },
+          apply: id => documentsApi.applyInvoiceTemplateTable(profile, name, id, mapping.tables, mapping.fieldBindings, { existingTables: mapping.existingTables }),
+          invalidate: () => {
+            store.discard(recovery?.id ?? draft.id);
+            session.invalidateAll();
+            useWorkspace.getState().bumpSchemaRevision();
+          },
+        });
+        if (!response || !current()) return;
+        if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
+        await onPublished(name, table, creating);
+      } catch (cause) {
+        if (!current()) return;
+        if (recovery) { setSaved(recovery); setDraft(recovery); }
+        setReview(undefined);
+        setError(translateError(cause));
+      } finally { setBusy(false); }
+    });
+  }
+
+  return <div className="min-w-0 space-y-3" data-dirty={dirty || sampleEdited || undefined} data-unsaved-description={discard}>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => leave(onClose)}>
+        <ChevronLeft />{tr("nav-document-templates")}
+      </Button>
+      <Badge variant="secondary">{tr(draft.registered ? "template-workspace-pending" : "template-workspace-private")}</Badge>
+      <span className="min-w-0 flex-1 break-words text-sm text-muted-foreground">
+        {profile}{active && <> · {tr("template-workspace-active")} {versionLabel(active)}</>}
+        {filename && <> · {filename}</>}
+      </span>
+      <Button variant="outline" disabled={busy || (!!saved && !dirty)} onClick={saveDraft}>
+        <Save />{tr("template-workspace-save")}
+      </Button>
+      <Button disabled={busy || !ready} onClick={() => void publishGuard(null, openReview)}>{tr("template-workspace-review")}</Button>
+    </div>
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="min-w-0 flex-1 basis-52 space-y-1">
+        <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
+        <Input id="invoice-template-name" value={draft.name} disabled={busy} readOnly={!!draft.base}
+          onChange={event => setDraft({ ...draft, name: event.target.value })} />
+      </div>
+      <div className="min-w-0 flex-1 basis-52 space-y-1">
+        <Label htmlFor="invoice-input-table">{tr(creating ? "invoice-input-table-placeholder" : "blueprint-detail-source-table")}</Label>
+        {creating || draft.base ? <Input id="invoice-input-table" value={creating ? createTable : root} disabled={busy} readOnly={!!draft.base}
+          onChange={event => setDraft({ ...draft, createTable: event.target.value })} /> :
+          <Select value={root || ""} disabled={busy} onValueChange={value => {
+            setDraft({ ...draft, root: value }); setInferredRoot("");
+          }}>
+            <SelectTrigger id="invoice-input-table" className="w-full min-w-0 truncate"><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
+            <SelectContent>
+              {candidates.map(item => <SelectItem key={item.name} value={item.name}>{item.name}{item.issued && <> · {item.profileName}</>}</SelectItem>)}
+            </SelectContent>
+          </Select>}
+      </div>
+      <Button variant="outline" disabled={busy} onClick={() => void guard(null, replaceFile)}><FileUp />{tr("invoice-import-text-file")}</Button>
+    </div>
+    <div className="flex h-6 min-w-0 items-center gap-3 text-xs text-muted-foreground">
+      <span className="shrink-0">{tr(saved && !dirty ? "template-workspace-saved" : "template-workspace-unsaved")}</span>
+      {needsLink || problem ? <Button variant="link" size="xs" className="min-w-0 shrink justify-start text-warning-text"
+        onClick={() => linkControls.current?.scrollIntoView({ block: "nearest" })}>
+        <span className="truncate">{problem || tr("text-template-choose-link")}</span>
+      </Button> : <span className="truncate" title={tr("template-workspace-lifetime")}>{tr("template-workspace-lifetime")}</span>}
+    </div>
+    {error && !stale && <ErrorAlert>{error}</ErrorAlert>}
+    {blocked && <FeedbackAlert tone="warning">
+      {tr("template-workspace-stale")}{" "}
+      <Button size="sm" variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>
+    </FeedbackAlert>}
+    {draft.registered && !blocked && <FeedbackAlert tone="warning">{tr("template-workspace-retry")}</FeedbackAlert>}
+    {active?.lostFields && <FeedbackAlert tone="warning">
+      {tr("text-template-lost-column", { name: active.templateName, fields: active.lostFields.join(", ").replaceAll("[]", "") })}
+    </FeedbackAlert>}
+    {creating && <FeedbackAlert tone="warning">
+      {tr("template-workspace-create-warning")}{" "}
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => setDraft({ ...draft, createTable: null })}>{tr("text-template-existing")}</Button>
+    </FeedbackAlert>}
+    <TextTemplateEditor key={editorKey} value={source} profile={profile} listRows={listRows} positions={positions} values={values}
+      onOutline={setOutline} tables={tables} attachment={creating ? undefined : attachment?.root_table === root ? attachment : savedTables}
+      onChange={changeSource} onFieldsChange={setFields} onSampleChange={setSample} disabled={busy}
+      layout={layout} onLayoutChange={update => setDraft(current => ({ ...current, layout: update(current.layout) }))}
+      rootTable={creating ? undefined : root || undefined} initialRecordId={editorKey ? undefined : initialRecordId}
+      sampleOnly={creating || mapped} onPreviewRecordChange={setActual} />
+    {(problem || !!matched?.lists.length) && <div ref={linkControls}>
+      {problem ? <FeedbackAlert tone="warning">{problem}</FeedbackAlert> : matched && <Disclosure defaultOpen={needsLink} className="rounded-lg border">
+        <DisclosureTrigger>{tr(needsLink ? "text-template-choose-link" : "text-template-existing")}</DisclosureTrigger>
+        <DisclosureContent className="p-3">
+          <ExistingTextTemplateTables match={matched} saved={savedTables} busy={busy} parentLinks={parentLinks}
+            onLinkChange={(key, link) => setDraft({ ...draft, parentLinks: { ...parentLinks, [key]: link } })} />
+        </DisclosureContent>
+      </Disclosure>}
+    </div>}
+    <Disclosure className="rounded-lg border">
+      <DisclosureTrigger>{tr("template-workspace-test-data")}</DisclosureTrigger>
+      <DisclosureContent>
+        <TextTemplateTestData actual={actual} outline={outline ?? { tags: [], fields: [], problem: null }} sampleJson={sample}
+          listRows={listRows} positions={positions} values={values} setListRows={setListRows} setPositions={setPositions} setValues={setValues} disabled={busy} />
+      </DisclosureContent>
+    </Disclosure>
+    <Disclosure className="rounded-lg border">
+      <DisclosureTrigger>{tr("text-template-advanced")}</DisclosureTrigger>
+      <DisclosureContent className="space-y-3 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {editing && <Button variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>}
+          {!creating && !active && <Button variant="outline" disabled={busy} onClick={() => setDraft({ ...draft, createTable: draft.base ? draft.root : "" })}>
+            {tr("text-template-create-tables")}
+          </Button>}
+          <Button variant="outline" disabled={busy || !source} onClick={() => void guard(null, exportSource)}>
+            <FileDown />{tr("template-workspace-export")}
+          </Button>
+          <span className="text-sm text-muted-foreground">{tr("template-workspace-source-only")}</span>
+        </div>
+        <h3 className="text-sm font-medium">{tr("invoice-text-format-help")}</h3>
+        <pre className="overflow-x-auto rounded-lg border p-3 text-xs">
+          <code>{"Faktúra {{ cislo:10 }}\nOdberateľ: {{ adresar.Nazov }}\n{{ #polozky }}{{ nazov:20 }}{{ mnozstvo:5 }}\n{{ /polozky }}"}</code>
+        </pre>
+      </DisclosureContent>
+    </Disclosure>
+    {review && <TemplateReview name={name} profile={profile} table={table} layout={layout}
+      activeVersion={active && versionLabel(active)} libraryVersion={editing && published && versionLabel(published)}
+      fields={review.fields} attachment={attachment ?? savedTables} publish={!draft.registered}
+      version={tr(draft.registered ? "template-workspace-pending" : "invoice-mapping-new-version")}
+      busy={busy} advanced={creating} onCancel={() => setReview(undefined)}>
+      {creating ? <TextTemplateTables
+        fieldPaths={review.fields} inputTableName={table} profileName={profile} sourceTables={tables.filter(item => !item.linkOnly)}
+        moduleMapping={moduleMapping} busy={busy || !ready} retry={!!draft.registered} onSubmit={publish}
+        linkChoices={{ choices: draft.linkModes, onChange: (id, value) => setDraft(current => ({ ...current, linkModes: { ...current.linkModes, [id]: value } })) }}
+      /> : <Button disabled={busy || !ready} onClick={() => void publish({ tables: [], fieldBindings: [], existingTables: attachment })}>
+        {tr(draft.registered ? "invoice-enable-for-profile" : "invoice-publish-template")}
+      </Button>}
+    </TemplateReview>}
+  </div>;
+}

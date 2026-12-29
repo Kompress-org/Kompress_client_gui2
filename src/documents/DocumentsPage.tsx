@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, Ellipsis, FilePlus, Files, FileText, FileUp, FolderOpen } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Files, FileText, FolderOpen, ReceiptText } from "lucide-react";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
-import { DocumentTemplatesSection, type DocumentTemplatesMode, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
+import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import type { DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
-import { moduleScope } from "@/modules/shared/modules";
+import { invoiceReviewRoute, reviewReturnRoute } from "@/modules/einvoicing/prepared/review";
+import { enabledModulesInTree } from "@/modules/shared/modules";
 import { recordsApi } from "@/records/api";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
-import { RefreshIcon } from "@/shared/layout/RefreshButton";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { Button } from "@/shared/ui/button";
@@ -26,33 +26,26 @@ import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
-import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { workspaceSharedProfile, workspaceTableName } from "@/workspace/workspaceCache";
+import { templateDrafts } from "@/documents/lib/templateDraft";
 
 function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
-  const modules = useModuleConfiguration(moduleScope(profile));
-  const canWrite = modules.configuration?.effective_modules.includes("documents_text");
-  const [mode, setMode] = useState<DocumentTemplatesMode>("published");
-  const [attached, setAttached] = useState("");
-  const active = mode === "new" && !canWrite && !modules.loading ? "published" : mode;
+  const session = useWorkspaceSession();
+  const [params, setParams] = useSearchParams();
+  const [handoff] = useState(() => ({ session, profile, params: new URLSearchParams(params) }));
   const [reset, setReset] = useState(0);
   useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
-  const switchMode = (next: DocumentTemplatesMode) => beforeLeave.current?.(() => setMode(next));
-  return (
-    <div className="space-y-4">
-      <PageHeaderRow>
-        <PageHeader icon={<FileText />} title={active === "published" ? tr("nav-document-templates") : active === "new" ? tr("nav-new-document-template") : tr("nav-import-document-template")} />
-        <div className="flex flex-wrap gap-2">
-          {active === "published" ? <>
-            <Button variant="outline" onClick={() => switchMode("import")}><FileUp />{tr("nav-import-document-template")}</Button>
-            {canWrite && <Button onClick={() => switchMode("new")}><FilePlus />{tr("nav-new-document-template")}</Button>}
-          </> : <Button variant="outline" onClick={() => switchMode("published")}><ChevronLeft />{tr("nav-document-templates")}</Button>}
-        </div>
-      </PageHeaderRow>
-      <DocumentTemplatesSection key={`${profile}:${active}:${reset}`} mode={active} beforeLeave={beforeLeave} initialTemplate={attached}
-        onAttached={(name) => { setAttached(name); setMode("published"); }} />
-    </div>
-  );
+  useEffect(() => {
+    if (!params.has("editTemplate")) return;
+    const next = new URLSearchParams(params);
+    next.delete("editTemplate");
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+  if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
+  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset])}
+    beforeLeave={beforeLeave} handoff={!reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }
 
 function useDocumentList(profile: string, table: string, refresh: number) {
@@ -146,15 +139,20 @@ function useDocumentList(profile: string, table: string, refresh: number) {
 
 export default function DocumentsPage() {
   const ws = useWorkspace();
+  const navigate = useNavigate();
   const canManageTemplates = useAuth((auth) => canManage(auth.permissions, STRUCT_TABLE));
   const [params, setParams] = useSearchParams();
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
   const beforeLeave = useRef<TemplateLeaveRef["current"]>(null);
-  const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
+  const workspaceProfile = ws.selectedProfile || ws.selectedProfileForTable;
   const profile = params.get("profile") || workspaceProfile;
-  const table = profile === workspaceProfile && ws.selectedTable !== "doc_runs" ? ws.selectedTable : "";
-  const [wholeProfile, setWholeProfile] = useState(false);
-  const scopedTable = wholeProfile ? "" : table;
+  const tree = useModuleTree(profile);
+  const shared = workspaceSharedProfile(tree);
+  const invoices = tree && shared && enabledModulesInTree(tree, shared).includes("einvoicing");
+  const returnToReview = invoices && reviewReturnRoute(params, ws.selectedProfile, shared);
+  const table = profile === (ws.selectedProfileForTable || workspaceProfile) && ws.selectedTable !== "doc_runs" ? ws.selectedTable : "";
+  const [sourceFilter, setSourceFilter] = useState({ profile: "", table: "" });
+  const scopedTable = sourceFilter.profile === profile ? sourceFilter.table : "";
   const scope = scopedTable ? `${profile}/${scopedTable}` : profile;
   const [refresh, setRefresh] = useState(0);
   const [locked, setLocked] = useState(false);
@@ -166,6 +164,10 @@ export default function DocumentsPage() {
   }, [params]);
   const lookup = params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
+  const profileTables = tree?.profiles?.find(item => item.name === profile)?.tables ?? [];
+  const sources = [...new Set([table, scopedTable, ...profileTables.filter(item => !item.global || profile === shared)
+    .map(workspaceTableName).filter(name => name !== "doc_runs"), ...list.docs.flatMap(doc => doc.source_records
+    .filter(source => source.profile_name === profile).map(source => source.table_name))].filter(Boolean))].sort();
 
   function select(id = "", version?: DocumentView, targetProfile = profile) {
     const next = new URLSearchParams();
@@ -177,21 +179,6 @@ export default function DocumentsPage() {
     setParams(next, { replace: true });
   }
 
-  const listActions = (
-    <>
-      <DropdownMenuItem disabled={locked || list.busy || !profile} onSelect={() => setRefresh((n) => n + 1)}>
-        <RefreshIcon busy={list.busy} />{tr("common-refresh")}
-      </DropdownMenuItem>
-      <DropdownMenuItem disabled={locked} onSelect={() => {
-        const next = new URLSearchParams(params);
-        next.set("lookup", "1");
-        setParams(next, { replace: true });
-      }}>
-        <FolderOpen />{tr("documents-open-record")}
-      </DropdownMenuItem>
-    </>
-  );
-
   return (
     <PageLayout>
       <SectionSwitcher
@@ -202,6 +189,11 @@ export default function DocumentsPage() {
           else switchSection();
         }}
         label={tr("nav-documents")}
+        trailing={section === "templates" && returnToReview && (
+          <Button variant="outline" size="sm" onClick={() => beforeLeave.current?.(() => navigate(returnToReview))}>
+            <ArrowLeft />{tr("documents-workspace-return")}
+          </Button>
+        )}
         sections={[
           { value: "documents", label: tr("nav-documents"), icon: <Files /> },
           { value: "templates", label: tr("nav-document-templates"), icon: <FileText />, hidden: !canManageTemplates, disabled: locked },
@@ -211,35 +203,38 @@ export default function DocumentsPage() {
           <PageHeaderRow>
             <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
-              {table && (
-                <Select value={wholeProfile ? "profile" : "table"} disabled={locked} onValueChange={(value) => {
-                  setWholeProfile(value === "profile");
+              {sources.length > 0 && (
+                <Select value={scopedTable ? `table:${scopedTable}` : "profile"} disabled={locked} onValueChange={(value) => {
+                  setSourceFilter({ profile, table: value === "profile" ? "" : value.slice(6) });
                   select();
                 }}>
-                  <SelectTrigger aria-label={tr("documents-scope")}><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="max-w-60" aria-label={tr("documents-scope")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="table">{tr("documents-current-table")}</SelectItem>
                     <SelectItem value="profile">{tr("documents-whole-profile")}</SelectItem>
+                    {sources.map(name => <SelectItem key={name} value={`table:${name}`}>{name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               )}
-              {(!selected || !profile) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button variant="outline"><Ellipsis />{tr("gui-more")}</Button></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">{listActions}</DropdownMenuContent>
-                </DropdownMenu>
-              )}
+              <RefreshButton disabled={locked || !profile} loading={list.busy} onRefresh={() => setRefresh(n => n + 1)} />
+              {invoices && <Button variant="outline" disabled={locked} onClick={() => navigate(invoiceReviewRoute(profile === shared ? "" : profile))}>
+                <ReceiptText />{tr("documents-workspace-invoices")}
+              </Button>}
+              <Button disabled={locked} onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set("lookup", "1");
+                setParams(next, { replace: true });
+              }}><FolderOpen />{tr("documents-workspace-create")}</Button>
             </div>
           </PageHeaderRow>
           {list.error && <ErrorAlert>{list.error}</ErrorAlert>}
           {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser {...list} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={(id) => select(id)} />
+                <DocumentBrowser key={profile} {...list} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={select} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
-                profile={profile} id={selected} revision={revision} name={list.name} listActions={listActions}
+                profile={profile} id={selected} revision={revision} name={list.name}
                 onSelect={(version) => select(selected, version)}
                 onBack={() => select()}
                 onOpened={list.onOpened}
@@ -249,11 +244,11 @@ export default function DocumentsPage() {
             </div>
           )}
           {lookup && <RecordDocumentDialog
-            initialProfile={profile} initialTable={params.get("table") || table} initialRecordId={params.get("record") ?? ""}
+            initialProfile={profile} initialTable={params.get("table") || scopedTable || table} initialRecordId={params.get("record") ?? ""}
             onClose={() => select(selected, revision)}
-            onOpen={(target, id, sourceTable) => {
-              if (sourceTable !== table) setWholeProfile(true);
-              select(id, undefined, target);
+            onOpen={(target, id, sourceTable, view) => {
+              if (sourceTable !== scopedTable) setSourceFilter({ profile: target, table: "" });
+              select(id, view, target);
               setRefresh((n) => n + 1);
             }}
           />}

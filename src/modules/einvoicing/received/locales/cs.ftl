@@ -3,8 +3,9 @@ received-search-hint = Dodavatel, číslo nebo Peppol ID
 received-from = Přijaté od
 received-to = Přijaté do
 received-views = Pohledy na přijaté doklady
-received-view-import = K importu
+received-view-open = Nedokončené
 received-view-approve = Ke schválení
+received-view-approved = Schválené
 received-view-rejected = Odmítnuté
 received-view-problem = Problémy
 received-view-all = Všechny
@@ -13,8 +14,10 @@ received-shown = Zobrazeno { $shown } z { $total }
 
 received-empty-match = Tomuto filtru nic neodpovídá.
 received-clear-filter = Zrušit filtr
-received-empty-import = Žádná faktura nečeká na import.
+received-empty-open = Všechny faktury jsou vyřízené.
+received-empty-no-links = Žádná tabulka v roce { $year } nemá sloupec, který ukazuje na přijaté faktury, proto se k nim nedá nic připojit.
 received-empty-approve = Žádná faktura nečeká na schválení.
+received-empty-approved = Zatím není schválená žádná faktura.
 received-empty-rejected = Žádná faktura nebyla odmítnuta.
 received-empty-problem = Žádná faktura nemá problém.
 
@@ -26,28 +29,24 @@ received-due = Splatná { $date }
 received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturace
-received-belongs = patří do { $year }
 received-sender = Odesílatel s Peppol ID { $id }
 
 received-state-problem = Problém
+received-deleted = Tato faktura už není mezi přijatými fakturami. Importujte ji znovu, aby šlo připojit její položky.
 received-state-rejected = Odmítnutá
-received-state-approve = Ke schválení
-received-state-import = K importu
-received-state-import-year = K importu do { $year }
-received-state-partial = Částečně importovaná, { $part } z { $total }
-received-state-imported = Importovaná
-received-state-imported-year = Importovaná v roce { $year }
+received-state-part = Připojeno { $done } z { $total }
+received-state-nothing = Nic není připojeno
+received-state-ready = Vše připojeno, schvalte
+received-state-decide = Ke schválení
 received-state-approved = Schválená
 received-state-received = Přijatá
+received-changed-since = změněno od schválení
 
 received-label-iban = změněný IBAN
 received-label-sender = jiný odesílatel
 received-label-similar = možný duplikát
 received-label-supplier = nový dodavatel
 
-received-import = Importovat
-received-check = Zkontrolovat
-received-show-import = Zobrazit import
 received-open-record = Otevřít v tabulce přijatých faktur
 received-approve = Schválit
 
