@@ -3,6 +3,16 @@ import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Advanced } from "./Advanced";
 import { Severity, type Findings } from "./validation";
 
+export function ConfirmationWarnings({ issues }: Pick<Findings, "issues">) {
+  const warnings = issues.filter(issue => issue.severity === Severity.Warning);
+  if (!warnings.length) return null;
+  return <div className="grid max-h-[35vh] gap-2 overflow-y-auto">
+    {warnings.map((issue, index) => <FeedbackAlert key={index} tone="warning">
+      <bdi>{translateError(issue.message)}</bdi>
+    </FeedbackAlert>)}
+  </div>;
+}
+
 export function CheckFindings({ check }: { check: Findings }) {
   const technical = check.issues.filter(issue => issue.path);
   return <>

@@ -30,6 +30,7 @@ connect-review-missing = Kötelező
 connect-review-rounded = Kerekítve, eredetileg { $value }
 connect-review-currency = Pénznem
 connect-review-new-row = Új sor
+connect-review-create-manually = Kézi létrehozás
 connect-review-search = Keresés a teljes táblában
 connect-review-add-row = További sor hozzáadása
 connect-review-remove = Sor eltávolítása a kijelölésből · { $row }

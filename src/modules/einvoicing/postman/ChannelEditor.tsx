@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage } from "@/i18n";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
@@ -13,7 +15,8 @@ import {
   selectProvider, type Channel, type Provider,
 } from "./model";
 import { activeChannels, canTestChannel, Change, storedCredential } from "./setup";
-import type { SetupPreset } from "../presets";
+import type { TablePreview } from "../presets";
+import { presetDescription, presetTitle, useInvoicePreviews } from "../useInvoiceSetup";
 
 const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2";
 
@@ -37,7 +40,7 @@ export function ProviderHint({ provider }: { provider?: Provider }) {
 
 type EditorProps = Pick<Setup, "profile" | "channels" | "formats" | "mappings" | "providers" | "presets"> & {
   mode: Change; saved?: Channel; status: string; needsId: boolean; advanced?: ReactNode;
-  submit: (channel: Channel, change: Change, preset?: SetupPreset) => void; cancel?: () => void;
+  submit: (channel: Channel, change: Change, preview?: TablePreview) => void; cancel?: () => void;
 };
 
 export function ChannelEditor({ mode, saved, profile, channels, formats, mappings, providers, presets,
@@ -48,7 +51,15 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const rename = mode === Change.Rename;
   const live = mode === Change.GoLive;
   const connectLabel = activeChannels(channels).length ? "postman-switch" : "postman-connect";
-  const [preset, setPreset] = useState<SetupPreset | undefined>(presets[0]);
+  const { previews, refresh } = useInvoicePreviews(profile, connecting ? presets : undefined);
+  const [selection, setSelection] = useState<string>();
+  const choices = previews?.filter(item => item.state.kind === "ready" || item.state.kind === "missing") ?? [];
+  const problem = previews?.find(item => item.state.kind === "error")?.state;
+  const only = choices.length === 1 ? choices[0] : undefined;
+  const selected = selection === undefined && (only?.state.kind === "ready" || presets.length === 1)
+    ? only : choices.find(item => item.preset.name === selection);
+  const manual = !!formats.length && !!mappings.length;
+  const customRoute = manual && (selection === "" || !presets.length);
   function suggested(provider?: Provider) {
     if (!provider) return "";
     const base = translateSystemMessage(provider.name);
@@ -58,20 +69,21 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
     }
     return name;
   }
-  const [draft, setDraft] = useState<Channel>(() => {
+  const [details, setDraft] = useState<Channel>(() => {
     // A key typed before the account turned out to be activated is kept.
     if (saved && live) return { ...saved, name: suggested(knownProvider(providers, saved)) };
     if (saved) return { ...saved, credentials: {} };
     const provider = providers[0];
-    return selectProvider({ ...emptyChannel(profile), ...preset?.route, name: suggested(provider) }, provider);
+    return selectProvider({ ...emptyChannel(profile), name: suggested(provider) }, provider);
   });
+  const draft = selected ? { ...details, ...selected.preset.route } : details;
   const [headers, setHeaders] = useState("");
   const native = draft.protocol === Protocol.Ipostar;
   const provider = knownProvider(providers, draft);
   const fields = credentialFields(draft.protocol, provider);
   const duplicate = channels.some(item => (!saved || live || item.account?.id !== saved.account?.id)
     && item.name.toLowerCase() === draft.name.trim().toLowerCase());
-  const ready = !!draft.name.trim() && !duplicate && (rename || (
+  const ready = (!connecting || !!selected || customRoute) && !!draft.name.trim() && !duplicate && (rename || (
     !!draft.mapping && !!draft.format && (live || canTestChannel(saved ?? emptyChannel(profile), draft))
     && (native && !needsId || !!draft.participant_id.trim())
     && (connecting || live || !!draft.credentials[native ? "api_key" : "client_secret"]?.trim())
@@ -88,7 +100,7 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
   const custom = !native && !provider;
   return <form className="min-w-0" onSubmit={event => {
     event.preventDefault();
-    if (ready && !status) submit(channelForSave(draft, headers), mode, connecting ? preset : undefined);
+    if (ready && !status) submit(channelForSave(draft, headers), mode, connecting ? selected : undefined);
   }}>
     <fieldset disabled={!!status} className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
       {connecting && <div className="grid min-w-0 gap-1">
@@ -122,33 +134,37 @@ export function ChannelEditor({ mode, saved, profile, channels, formats, mapping
         </label>;
       })}
       {connecting && (needsId || (!native && !provider?.test_participant_id)) && participant}
-      {connecting && (advanced || presets.length > 1 || !native || (formats.length > 0 && mappings.length > 0)) &&
+      {connecting && !previews && !status && <LoadingStatus label={tr("postman-preparing")} />}
+      {connecting && previews && !choices.length && !customRoute && <ErrorAlert className="sm:col-span-2">
+        {problem?.kind === "error" ? problem.message : tr("einvoicing-preset-blocked")}
+        <RefreshButton onRefresh={refresh} />
+      </ErrorAlert>}
+      {connecting && previews && (choices.length > 0 || manual) && <label className="grid gap-1 sm:col-span-2">
+        {tr("postman-setup")}
+        <select className={selectStyle} value={customRoute ? "" : selected?.preset.name ?? "choose"} onChange={event => {
+          setSelection(event.target.value);
+          setDraft({ ...draft, mapping: "", format: "", layouts: [] });
+        }}>
+          {!customRoute && !selected && <option value="choose" disabled>{tr("postman-tables-choose")}</option>}
+          {choices.map(({ preset }) => <option key={preset.name} value={preset.name}>{presetTitle(preset)}</option>)}
+          {manual && <option value="">{tr("postman-custom")}</option>}
+        </select>
+        {selected && <span className="text-muted-foreground">{presetDescription(selected.preset)}</span>}
+      </label>}
+      {connecting && customRoute && <>
+        <label className="grid gap-1">{tr("einvoicing-format")}
+          <select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
+            <option value="" />{formats.map(item => <option key={item.name}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">{tr("einvoicing-mapping")}
+          <select className={selectStyle} value={draft.mapping} onChange={e => setDraft({ ...draft, mapping: e.target.value })}>
+            <option value="" />{mappings.map(item => <option key={item.name}>{item.name}</option>)}
+          </select>
+        </label>
+      </>}
+      {connecting && (advanced || !native) &&
         <div className="min-w-0 sm:col-span-2"><Advanced>
-          {(presets.length > 1 || (formats.length > 0 && mappings.length > 0)) && <label className="grid gap-1">
-            {tr("postman-setup")}
-            <select className={selectStyle} value={preset?.name ?? ""} onChange={event => {
-              const next = presets.find(item => item.name === event.target.value);
-              setPreset(next);
-              setDraft({ ...draft, ...(next?.route ?? { mapping: "", format: "", layouts: [] }) });
-            }}>
-              {presets.map(item => <option key={item.name} value={item.name}>
-                {item.name === "sk-efaktura-peppol-bis3" ? tr("einvoicing-sk-title") : item.name}
-              </option>)}
-              {!!formats.length && !!mappings.length && <option value="">{tr("postman-custom")}</option>}
-            </select>
-          </label>}
-          {!preset && <>
-            <label className="grid gap-1">{tr("einvoicing-format")}
-              <select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
-                <option value="" />{formats.map(item => <option key={item.name}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1">{tr("einvoicing-mapping")}
-              <select className={selectStyle} value={draft.mapping} onChange={e => setDraft({ ...draft, mapping: e.target.value })}>
-                <option value="" />{mappings.map(item => <option key={item.name}>{item.name}</option>)}
-              </select>
-            </label>
-          </>}
           {custom && <label className="grid gap-1">{tr("einvoicing-endpoint")}
             <Input value={draft.endpoint} onChange={event => {
               setDraft({ ...draft, endpoint: event.target.value, credentials: {} });

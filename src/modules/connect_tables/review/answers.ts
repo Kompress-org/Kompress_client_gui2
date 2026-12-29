@@ -1,4 +1,5 @@
 import type { Answer, CellValue, Group, ReviewRow } from "../api";
+import { sameTable } from "../setup/editing.ts";
 
 type RowKey = Pick<Answer, "group" | "source_row">;
 type Difference = Answer["accepted"][number];
@@ -27,7 +28,27 @@ export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
   return retargeted && (!!previous.typed?.some(item => !next.typed?.includes(item))
     || previous.accepted.some(item => !next.accepted.includes(item))
     || (previous.choice !== next.choice && previous.main_rows.some(id => !next.main_rows.includes(id)))
+    || Object.keys(previous.rows).some(key => !next.rows[key] && !next.create.includes(key))
     || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
+}
+
+// A picked bill brings its own contact, and a picked contact brings its own company.
+// Follow the same first later owner as the server, leaving independent answers alone.
+export function followPickedRow(answer: Answer, key: string, targets: Group["targets"]): Answer {
+  const linked = new Set([key]);
+  for (let i = targets.findIndex(target => target.key === key) - 1; i >= 0; i--) {
+    const table = targets[i].reached_by?.table;
+    if (!table) continue;
+    const owner = targets.slice(i + 1).find(target => sameTable(target.table, table));
+    if (owner && linked.has(owner.key)) linked.add(targets[i].key);
+  }
+  linked.delete(key);
+  if (!linked.size) return answer;
+  const rows = { ...answer.rows };
+  for (const related of linked) delete rows[related];
+  return { ...answer, rows, create: answer.create.filter(item => !linked.has(item)),
+    typed: answer.typed?.filter(item => !linked.has(item.target)),
+    accepted: answer.accepted.filter(item => !linked.has(item.target)) };
 }
 
 export function chooseTarget(answer: Answer, target: string, row: number | "create"): Answer {

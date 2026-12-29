@@ -13,7 +13,7 @@ import { accountSelection, saveReviewedChannel } from "../confirmations";
 import { Advanced } from "../Advanced";
 import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
-import type { SetupPreset } from "../presets";
+import type { SetupPreset, TablePreview } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
 import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
@@ -28,7 +28,7 @@ export type Setup = {
 
 type Settings = Setup & {
   current: () => boolean; saved: () => Promise<void>; advanced: ReactNode;
-  prepare: (preset: SetupPreset, progress: (label: string) => void, valid: () => boolean) => Promise<void>;
+  prepare: (preview: TablePreview, progress: (label: string) => void, valid: () => boolean) => Promise<void>;
 };
 
 function Identity({ channel, providers, test }: { channel: Channel; providers: Provider[]; test?: ChannelTest }) {
@@ -125,17 +125,18 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     setSandbox(from);
   }
 
-  function submit(draft: Channel, change: Change, preset?: SetupPreset) {
+  function submit(draft: Channel, change: Change, preview?: TablePreview) {
     const label = change === Change.Rename ? "common-saving" : "postman-connecting";
     const asked = change === Change.ChangeKey || change === Change.UseAgain ? draft : undefined;
     void run("msg-working", async valid => {
       const switching = activeChannels(channels).some(item => item.account?.id !== draft.account?.id);
       const response = await saveReviewedChannel(draft, change, channels, providers, {
-        current, reviewed: valid, put: einvoicingApi.einvoicingPutChannel, confirm, preset,
+        current, reviewed: valid, put: einvoicingApi.einvoicingPutChannel, confirm,
+        preset: preview?.state.kind === "missing" ? preview.preset : undefined,
         prepare: async () => {
           setError("");
           setShowReport(false);
-          if (preset) await prepare(preset, setStatus, valid);
+          if (preview) await prepare(preview, setStatus, valid);
           if (valid()) setStatus(tr(switching ? "postman-switching" : label));
         },
       });

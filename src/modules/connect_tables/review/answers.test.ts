@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Answer, Group, ReviewRow, Value } from "../api";
-import { clearsReviewValues, hasReviewAnswers, acceptDifference, answerFor, answerQuestion, chooseTarget, linkRows, selectedRows, sourceSummary, typeValue, withAnswer } from "./answers.ts";
+import { clearsReviewValues, hasReviewAnswers, acceptDifference, answerFor, answerQuestion, chooseTarget, followPickedRow, linkRows, selectedRows, sourceSummary, typeValue, withAnswer } from "./answers.ts";
 
 const line: Answer = {
   group: "lines", source_row: 7, choice: 1, main_rows: [], rows: {}, create: [], accepted: [],
@@ -62,6 +62,30 @@ test("choosing an existing row and creating a row for a related table are mutual
   assert.deepEqual(picked.create, []);
   assert.deepEqual(picked.rows, { item: 7, card: 12 });
   assert.equal(original.rows.card, 5);
+});
+
+test("choosing a bill or supplier releases earlier company answers and keeps independent choices", () => {
+  const bill = { id: 8, name: "Bill", global: false };
+  const contact = { id: 9, name: "Address book", global: true };
+  const company = { id: 10, name: "Directory", global: true };
+  const base = { label: "", can_create: true, pairs: [], find: [] };
+  const targets = [
+    { ...base, key: "company", table: company, reached_by: { id: 3, name: "Company", table: contact } },
+    { ...base, key: "supplier", table: contact, reached_by: { id: 4, name: "Supplier", table: bill } },
+    { ...base, key: "bill", table: bill },
+  ];
+  const previous = { ...line, rows: { supplier: 6, company: 5, extra: 7 }, accepted: [{ target: "company", row: 5, column: 8 }] };
+  const selected = followPickedRow(linkRows(previous, "bill", [41]), "bill", targets);
+  assert.deepEqual(selected.rows, { extra: 7 });
+  assert.deepEqual(selected.main_rows, [41]);
+  assert.deepEqual(selected.accepted, []);
+  assert.ok(clearsReviewValues(previous, selected));
+  const manual = typeValue(chooseTarget(previous, "company", "create"), "company", 3, { kind: { Text: "My company" } });
+  const picked = followPickedRow(chooseTarget(manual, "supplier", 11), "supplier", targets);
+  assert.deepEqual(picked.rows, { supplier: 11, extra: 7 });
+  assert.deepEqual(picked.create, []);
+  assert.deepEqual(picked.typed, []);
+  assert.ok(clearsReviewValues(manual, picked));
 });
 
 test("ticking a difference twice does not duplicate it and unticking preserves the other columns", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installed, setupPreset, tablesBlueprint, tableState } from "./presets.ts";
+import { hasInvoiceRoute, setupPreset, tablesBlueprint, tableState } from "./presets.ts";
 import { emptyChannel } from "./postman/model.ts";
 
 const route = { format: "Billing", mapping: "Invoice XML", name: "Template", disabled: true, endpoint: "",
@@ -10,12 +10,12 @@ const preset = setupPreset({
   blueprint_json: JSON.stringify({ profile: { einvoicing: { channels: [route], formats: ["Billing"] } } }),
 });
 
-test("installation follows the invoice mapping and format even after a rename", () => {
+test("the invoice route follows the mapping and format even after a rename", () => {
   const channel = { ...emptyChannel("global"), ...route, name: "ipostar-test" };
-  assert.ok(installed(preset, [channel]));
-  assert.ok(installed(preset, [{ ...channel, name: "New name", disabled: false }]));
-  assert.ok(!installed(preset, [{ ...channel, mapping: "Other" }]));
-  assert.ok(!installed(preset, [{ ...channel, format: "Other" }]));
+  assert.ok(hasInvoiceRoute(preset, [channel]));
+  assert.ok(hasInvoiceRoute(preset, [{ ...channel, name: "New name", disabled: false }]));
+  assert.ok(!hasInvoiceRoute(preset, [{ ...channel, mapping: "Other" }]));
+  assert.ok(!hasInvoiceRoute(preset, [{ ...channel, format: "Other" }]));
 });
 
 test("Connect installs the setup without a placeholder and keeps every document layout", () => {
