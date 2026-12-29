@@ -126,7 +126,7 @@ test("a year attaches its text to the shared invoice tables, other shared tables
     { collection_path: "items[].properties[]", table_name: "einvoice_line_properties", parent_link: "Line" },
   ] });
   assert.deepEqual(startTables(tables, "shop", attachment, "items[]").map((table) => table.name), ["einvoice_lines"]);
-  assert.deepEqual(matchTextTemplateTables(["einvoice_adresar.Name"], "shop", tables), { kind: "unknown", path: "einvoice_adresar.Name" });
+  assert.deepEqual(matchTextTemplateTables(["einvoice_adresar.Name"], "shop", tables), { kind: "shared", table: "einvoice_adresar", path: "einvoice_adresar.Name" });
   // A document belongs to the invoice, never to one of its lines.
   for (const path of ["einvoice_lines.Name", "items[].einvoices.Name"]) {
     assert.deepEqual(matchTextTemplateTables([path], "shop", tables), { kind: "unknown", path });

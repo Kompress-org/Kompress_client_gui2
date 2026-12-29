@@ -120,7 +120,10 @@ export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: stri
 export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number; problem: PostmanProblem | null };
 
 export const einvoicingApi = {
-  xmlMapping: (profile_name: string, name: string) => invoke<XmlMapping>("xml_get_mapping", { payload: { profile_name, name } }),
+  xmlMapping: (profile_name: string, name: string) => invoke<{ mapping: XmlMapping | null }>("xml_get_mapping", { payload: { profile_name, name } }).then(({ mapping }) => {
+    if (!mapping) throw { i18n_key: "invoice-mapping-missing", args: { name } };
+    return mapping;
+  }),
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
   xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
   xmlImport: (profile_name: string, mapping_name: string, xml: string) => invoke<XmlImported>("xml_import", { payload: { profile_name, mapping_name, xml } }),

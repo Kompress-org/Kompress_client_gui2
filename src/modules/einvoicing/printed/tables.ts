@@ -5,6 +5,12 @@ import { einvoicingApi } from "../api";
 
 export type InvoiceTables = { profile: string; main: string[]; lists: string[] };
 
+export function invoiceTableRole(tables: InvoiceTables, profile: string, name: string): "main" | "list" | undefined {
+  if (profile !== tables.profile) return;
+  if (tables.main.includes(name)) return "main";
+  if (tables.lists.includes(name)) return "list";
+}
+
 /** The shared tables of the invoices. A year can attach its own text template to a main one and repeat the lists. */
 export async function invoiceTables(tree: ProfileTree): Promise<InvoiceTables> {
   const profile = workspaceSharedProfile(tree);

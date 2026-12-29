@@ -36,7 +36,7 @@ import { ExistingTextTemplateTables, TextTemplateTables } from "@/documents/comp
 import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
-import { invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
+import { invoiceTableRole, invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { toast } from "sonner";
 import { uiText } from "@/shared/utils/uiText";
@@ -76,6 +76,8 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
+  const [tableRevision, setTableRevision] = useState(0);
+  const [invoiceLoadError, setInvoiceLoadError] = useState("");
   // Names also go on through the tables of modules. New tables are mapped to the profile's own.
   const [linkedTables, setLinkedTables] = useState<InvoiceSourceTable[]>([]);
   const invoiceSourceTables = useMemo(() => linkedTables.filter((table) => !table.linkOnly), [linkedTables]);
@@ -154,6 +156,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     ? matchTextTemplateTables(importedTemplateFields, profile, linkedTables, textOutline.tags.filter((tag) => tag.kind === "open").map((tag) => tag.path)) : null,
     [documentFormat, mode, editing, editedText, templatePath, textOutline, importedTemplateFields, profile, linkedTables]);
   const matched = match?.kind === "existing" && (editing || !createTables) ? match : null;
+  const sharedUnavailable = match?.kind === "shared" && !createTables && !editing;
   const existing = templatePath && !createTables ? matched : null;
   const active = enabledTemplate(templateName);
   const attached = active?.existingTables;
@@ -493,13 +496,13 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     if (!profile || !session) return;
     let cancelled = false;
     const isCurrent = () => !cancelled && session.isCurrent();
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setInvoiceLoadError("");
     // Other tables stay available without the invoices.
-    const invoices = session.profileTree.fetch().then(invoiceTables).catch((cause): InvoiceTables => {
-      if (isCurrent()) setError(translateError(cause));
+    const invoices = session.profileTree.fetch({ force: tableRevision > 0 }).then(invoiceTables).catch((cause): InvoiceTables => {
+      if (isCurrent()) setInvoiceLoadError(translateError(cause));
       return { profile: "", main: [], lists: [] };
     });
-    void Promise.all([session.profileDetails(profile).fetch(), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
+    void Promise.all([session.profileDetails(profile).fetch({ force: tableRevision > 0 }), tablesApi.listColumnTypes(), session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
       if (!isCurrent()) return;
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const typeMeta: Record<string, any> = {};
@@ -535,9 +538,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
         name: String(candidate.name),
         profileName: candidate.profile_name || profile,
         linkOnly: parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.Dynamic,
-        issued: candidate.profile_name !== issued.profile ? undefined
-          : issued.main.includes(String(candidate.name)) ? "main" as const
-          : issued.lists.includes(String(candidate.name)) ? "list" as const : undefined,
+        issued: invoiceTableRole(issued, candidate.profile_name, candidate.name),
         rowDisplay: candidate.row_display_columns ?? [],
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
@@ -548,7 +549,7 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
       if (isCurrent()) setBusy(false);
     });
     return () => { cancelled = true; };
-  }, [session, profile]);
+  }, [session, profile, tableRevision]);
 
   useEffect(() => {
     void loadInvoiceCatalogue();
@@ -576,6 +577,12 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
         <TextPdfLayoutEditor text={pdfPreviewText} layout={pdfLayout} onChange={setPdfLayout} disabled={busy} />
       </DisclosureContent>
     </Disclosure>
+  );
+
+  const retryTables = (
+    <Button type="button" className="ml-2" variant="outline" disabled={busy} onClick={() => setTableRevision(value => value + 1)}>
+      {tr("common-retry")}
+    </Button>
   );
 
   const tableStep = matched && (conflict && published
@@ -637,6 +644,12 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
     <div className="space-y-4" data-dirty={dirty || undefined} data-unsaved-description={discardDescription}>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
+      )}
+      {invoiceLoadError && documentFormat === "text" && (
+        <ErrorAlert>
+          {tr("invoice-tables-load-error")} {invoiceLoadError}
+          {retryTables}
+        </ErrorAlert>
       )}
       {ok && (
         <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{ok}</FeedbackAlert>
@@ -798,20 +811,31 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
                 {documentFormat === "text" ? tr("invoice-import-text-file") : tr("invoice-import-typst-file")}
               </Button>
             )}
-            {existing && <span className="ml-2 text-sm">{templatePath.split(/[\\/]/).at(-1)}</span>}
+            {(existing || sharedUnavailable) && <span className="ml-2 text-sm">{templatePath.split(/[\\/]/).at(-1)}</span>}
             {documentFormat === "text" && textOutline.problem && <ErrorAlert>{textOutline.problem.message}</ErrorAlert>}
-            {match && match.kind !== "existing" && (
+            {match?.kind === "shared" && (editing || !createTables) && <>
+              {!invoiceLoadError && <FeedbackAlert tone="warning">{tableProblem(match)}{retryTables}</FeedbackAlert>}
+              {!editing && <Disclosure>
+                <DisclosureTrigger>{tr("text-template-advanced")}</DisclosureTrigger>
+                <DisclosureContent>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => switchTableMode(true)}>
+                    {tr("text-template-create-tables")}
+                  </Button>
+                </DisclosureContent>
+              </Disclosure>}
+            </>}
+            {match && match.kind !== "existing" && match.kind !== "shared" && (
               <FeedbackAlert tone="info">
                 {tableProblem(match)}
                 {!editing && <>{" "}{tr("text-template-can-create")}</>}
               </FeedbackAlert>
             )}
-            {!editing && createTables && match?.kind === "existing" && (
+            {!editing && createTables && (match?.kind === "existing" || match?.kind === "shared") && (
               <Button type="button" variant="outline" disabled={busy} onClick={() => switchTableMode(false)}>
                 {tr("text-template-existing")}
               </Button>
             )}
-            {!existing && documentFormat === "text" && (mode === "new" || templatePath) && (
+            {!existing && !sharedUnavailable && documentFormat === "text" && (mode === "new" || templatePath) && (
               <TextTemplateEditor
                 value={templateSource}
                 profile={profile}
@@ -854,9 +878,9 @@ export function DocumentTemplatesSection({ mode: pageMode, beforeLeave, initialT
           </section>
 
           {existing && pdfStep}
-          {(mode !== "new" || existing) && (documentFormat !== "text" || templatePath) && detailsSection}
+          {!sharedUnavailable && (mode !== "new" || existing) && (documentFormat !== "text" || templatePath) && detailsSection}
 
-          {!existing && (mode === "new" || documentFormat !== "text" || templatePath) && <>
+          {!existing && !sharedUnavailable && (mode === "new" || documentFormat !== "text" || templatePath) && <>
           {documentFormat === "text" && (mode === "new" || templatePath) && (
             <TextTemplateTestData outline={textOutline} sampleJson={templateSampleJson} listRows={listRows} positions={positions} values={values} setListRows={setListRows} setPositions={setPositions} setValues={setValues} disabled={busy} />
           )}
@@ -1031,7 +1055,8 @@ function templateConflict({ templateName: name, inputTableName, existingTables: 
 }
 
 function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
-  return match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
+  return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })
+    : match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
     : match.kind === "link" ? (match.use ? tr("text-template-link", { path: match.path, name: match.use }) : tr("text-template-link-unnamed", { path: match.path }))
     : match.kind === "mixed" ? tr("text-template-mixed", { path: match.path, table: match.table })
     : match.kind === "noParent" ? tr("text-template-no-parent", { list: match.scope.replaceAll("[]", "") })
