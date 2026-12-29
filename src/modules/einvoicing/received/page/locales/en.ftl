@@ -41,6 +41,7 @@ received-read-supplier-code = Supplier’s code
 received-read-our-code = Our code
 received-read-bar-code = Barcode
 received-read-pieces = pcs
+received-read-packages = pkg
 received-read-days = days
 received-read-months = months
 received-read-discount = Discount

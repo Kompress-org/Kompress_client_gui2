@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Building2, ChevronDown, Link2, Plus, RotateCcw, SkipForward } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
+import { isUnit, unitText } from "@/modules/einvoicing/received/readable/units";
 import { cn } from "@/shared/utils/utils";
 import { CellState, Choice, RowState, type Answer, type Group, type ReviewRow } from "../api";
 import type { Field } from "../setup/tables";
@@ -21,7 +22,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
   const [details, setDetails] = useState(false);
   const main = group.targets.find(target => target.key === group.main)!;
   const heading = groupHeading(group, main);
-  const { title, visible, rest } = sourceSummary(group, row.source);
+  const { title, visible, rest, counted } = sourceSummary(group, row.source, isUnit);
   const waiting = row.state === RowState.Waiting;
   const choices = [
     { choice: Choice.Link, icon: Link2, label: tr("connect-review-link") },
@@ -47,7 +48,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         <dl className="mt-1 grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
           {[...visible, ...(details ? rest : [])].map((field, i) => <div key={i} className="contents">
             <dt className="text-muted-foreground">{field.name}</dt>
-            <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}</bdi></dd>
+            <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}{field === counted?.count && ` ${unitText(cellText(counted.unit.value))}`}</bdi></dd>
           </div>)}
         </dl>
       </div>

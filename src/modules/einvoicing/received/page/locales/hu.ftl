@@ -41,6 +41,7 @@ received-read-supplier-code = A szállító kódja
 received-read-our-code = A mi kódunk
 received-read-bar-code = Vonalkód
 received-read-pieces = db
+received-read-packages = csom.
 received-read-days = nap
 received-read-months = hónap
 received-read-discount = Engedmény

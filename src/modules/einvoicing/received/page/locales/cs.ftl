@@ -41,6 +41,7 @@ received-read-supplier-code = Kód dodavatele
 received-read-our-code = Náš kód
 received-read-bar-code = Čárový kód
 received-read-pieces = ks
+received-read-packages = bal.
 received-read-days = dny
 received-read-months = měsíce
 received-read-discount = Sleva

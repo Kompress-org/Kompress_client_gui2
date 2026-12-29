@@ -9,7 +9,11 @@ const symbols = new Map([
   ["KGM", "kg"], ["GRM", "g"], ["TNE", "t"], ["LTR", "l"], ["MTR", "m"], ["KMT", "km"], ["MTK", "m²"], ["MTQ", "m³"], ["HUR", "h"], ["KWH", "kWh"],
 ]);
 
+// Boxes, cartons, pallets and every other package have a code of their own that begins with X.
+const isPackage = (code: string) => /^X[A-Z0-9]{2}$/.test(code);
+
+export const isUnit = (code: string) => units.has(code) || symbols.has(code) || isPackage(code);
 export function unitText(code: string) {
-  const key = units.get(code);
+  const key = units.get(code) ?? (isPackage(code) ? "received-read-packages" : undefined);
   return key ? tr(key) : symbols.get(code) ?? code;
 }
