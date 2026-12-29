@@ -7,6 +7,7 @@ import { connectionsApi } from "@/connection_management/api";
 import { openSavedConnection } from "@/connection_management/workflow";
 import { isConnectionRecovering, subscribeConnectionRecovery } from "@/connection_management/recovery";
 import { ConnectionLockOverlay } from "@/connection_management/ConnectionLockOverlay";
+import { SetupPauseOverlay, useSetupPauseGuard } from "@/setup_pause/SetupPauseOverlay";
 import { PageLayout, PageViewport } from "@/shared/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { useSyncExternalStore } from "react";
@@ -294,6 +295,7 @@ export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const reconnecting = useSyncExternalStore(subscribeConnectionRecovery, isConnectionRecovering);
   const connectionLock = useSyncExternalStore(connectionOutage.subscribe, connectionOutage.lock);
+  const pauseOverlay = useSetupPauseGuard();
   const customEshopAvailable = useCustomEshopAvailability();
   useEshopSyncNotices();
   useRecordSync();
@@ -617,6 +619,7 @@ export default function App() {
       />
       <ImportCompletionDialog />
       <AiHelperDrawer />
+      {connectionLock === "none" && <SetupPauseOverlay ref={pauseOverlay} />}
       <ConnectionLockOverlay lock={connectionLock} signInActive={connectionOutage.signInRequired} onSession={resumeAfterSignIn} onSignOut={signOutFromLock} />
       <SidebarProvider
         open={!ui.sidebarCollapsed}
