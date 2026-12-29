@@ -1,4 +1,6 @@
 answer-checking = Checking the state…
+answer-saving = Saving…
+answer-comparing = Comparing the account…
 answer-test = { $side ->
     [customer] Test account. Nothing goes to the customer.
    *[supplier] Test account. Nothing goes to the supplier.
@@ -13,10 +15,12 @@ answer-only-decision = { $side ->
     [customer] Only your decision can be saved. What you told the customer earlier stays valid.
    *[supplier] Only your decision can be saved. What you told the supplier earlier stays valid.
     }
-answer-nothing-left = { $side ->
-    [customer] There is nothing more to tell the customer about this document.
-   *[supplier] There is nothing more to tell the supplier about this document.
+answer-last-unknown = It is not known whether the last message went out. Until that is clear, only your decision can be saved.
+answer-not-offered = { $side ->
+    [customer] This postman passes no answers on. Tell the customer another way.
+   *[supplier] This postman passes no answers on. Tell the supplier another way.
     }
+answer-not-here = This document is not completely here yet, so nobody can be told about it. Only your decision is saved.
 answer-gone = { $kind ->
     [credit] iPoštár no longer has this credit note or this key is not allowed to see it. The decision stays saved with you.
    *[invoice] iPoštár no longer has this invoice or this key is not allowed to see it. The decision stays saved with you.
@@ -40,6 +44,12 @@ answer-approve-tell = { $pays ->
     }
    *[yes] Tell the supplier that we will pay it when due
     }
+answer-approve-anyway = Approve anyway
+answer-approve-again = Approve again
+answer-approve-open = { $count ->
+    [one] { $count } thing is not linked. Approve anyway?
+   *[other] { $count } things are not linked. Approve anyway?
+    }
 answer-new-supplier = First invoice from this supplier. Check that you ordered it and that the IBAN is right.
 
 answer-iban-changed = The supplier’s bank account has changed
@@ -49,17 +59,13 @@ answer-iban-now = On this invoice
 answer-iban-since = already on invoice { $number }, { $date }
 answer-iban-none = No IBAN
 answer-iban-not-ours = Our invoices do not hold the earlier account.
-answer-iban-unknown = Nobody can tell whether an earlier invoice with this account is already in your tables, so the account has to be verified. { $why ->
-    [year] No year is chosen.
-    [off] Connected tables are switched off in { $year }.
-    [setup] It is not set up which tables in { $year } the received invoices are written into, or you have no access to them.
-   *[failed] The tables in { $year } could not be read.
-    }
 answer-iban-help = Call the supplier on a number you already know, not the one on this invoice. A supplier who pays VAT must also have the account in the public list of the tax office.
 answer-iban-list = Open the list of accounts
 answer-iban-verified = I have verified the new account
+answer-iban-checked = I have verified the account
 answer-iban-note = New account verified: { $iban }
-answer-iban-seen = The supplier may also read that you have verified the new account.
+answer-iban-checked-note = Account verified: { $iban }
+answer-iban-seen = The supplier may also read that you have verified the account.
 
 answer-reject-title = { $kind ->
     [credit] Reject credit note { $number }
@@ -94,7 +100,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Choose a reason first.
 answer-missing-message = Write the explanation first.
-answer-missing-verified = Verify the new account first.
+answer-missing-verified = Verify the account first.
 
 answer-decision-approved = { $kind ->
     [credit] Approved.
@@ -107,6 +113,10 @@ answer-decision-rejected = { $kind ->
 answer-end-untold = { $side ->
     [customer] The customer was not told.
    *[supplier] The supplier was not told.
+    }
+answer-end-going = { $side ->
+    [customer] The message to the customer is on its way. You do not have to wait for it.
+   *[supplier] The message to the supplier is on its way. You do not have to wait for it.
     }
 answer-end-told = { $side ->
     [customer] The customer has been told.
@@ -125,12 +135,15 @@ answer-end-not-peppol = { $side ->
     [customer] This document did not arrive through Peppol. Contact the customer another way.
    *[supplier] This document did not arrive through Peppol. Contact the supplier another way.
     }
-answer-end-not-sent = The message was not sent.
+answer-end-not-sent = { $side ->
+    [customer] The customer was not told, the message did not go out.
+   *[supplier] The supplier was not told, the message did not go out.
+    }
+answer-approved-untold = { $side ->
+    [customer] The approval counts, but the customer was not told. { $reason }
+   *[supplier] The approval counts, but the supplier was not told. { $reason }
+    }
 answer-end-unknown = It is not known whether the message went out. Check it on iPoštár’s website.
-answer-end-stopped = The postman cannot be reached. Nothing was saved or sent.
-answer-end-refused = Nothing was saved or sent.
-answer-still-possible = What you typed stays here until you close this window. The invoice can be imported even without a decision.
-answer-send-again = Send again
 
 answer-finished = Your message
 answer-copy = Copy the message

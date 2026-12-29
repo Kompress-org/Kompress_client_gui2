@@ -1,11 +1,13 @@
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
-import { Delivery, isGone, isKeptHere, Reason, Status, stoppedBefore, wentOut, type Answers, type Submission } from "./model";
+import { decisionOf, isApproved } from "../received/state";
+import type { AccountChange } from "./accounts";
+import { Delivery, isKeptHere, Reason, Status, stoppedBefore, wentOut, type Answers } from "./model";
 
 /** What a person can do with a received document. Each one has its own dialog. */
 export const Act = { Approve: "approve", Reject: "reject" } as const;
 export type Act = typeof Act[keyof typeof Act];
-type Document = Pick<ReceivedDocument, "answer_summary" | "provider_approval" | "sender_participant_id">;
+type Document = Pick<ReceivedDocument, "answer_summary" | "checklist" | "sender_participant_id">;
 
 const { Received, InProcess, Disputed, Conditional, Rejected, Accepted, Paid } = Status;
 /** Table 3 of the Peppol Invoice Response, as `may_follow` of the server. */
@@ -22,15 +24,6 @@ export function isCurrent(view: Answers | undefined): view is Answers {
   return !!view && !stoppedBefore(view);
 }
 
-export function approvalOf(item: Document, view?: Answers) {
-  return isCurrent(view) ? view.decision.approval : item.provider_approval;
-}
-
-/** Whether a decision is saved. At an account without approvals only the message says it, unless iPoštár lost the document. */
-export function savesDecision(item: Document, view?: Answers) {
-  return approvalOf(item, view) !== ProviderApproval.Unspecified || (isCurrent(view) && isGone(view));
-}
-
 /** Whether this answer can go to the supplier now, as far as it is known. The server decides. */
 export function maySend(item: Document, view: Answers | undefined, status: Status) {
   if (isCurrent(view)) return view.allowed.includes(status);
@@ -41,21 +34,10 @@ export function maySend(item: Document, view: Answers | undefined, status: Statu
   return following[latest.answer.status].includes(status) || (status === Paid && latest.answer.status === Paid && latest.answer.reason_code === Reason.PartialPayment);
 }
 
-/** Whether the request fits the state the postman told. */
-export function permits(view: Answers | undefined, { answer: { status }, notifySupplier }: Submission) {
-  return isCurrent(view) && (notifySupplier ? view.allowed.includes(status) : view.can_decide);
-}
-
 /** Only a document that came through Peppol can be answered there. A supplier who takes no answers is known after the first try and may take them later. */
 export function cameThroughPeppol(item: Document, view?: Answers) {
   const entries = view?.history ?? [item.answer_summary?.latest];
   return !!item.sender_participant_id && !entries.some(entry => entry?.delivery === Delivery.NotPeppol);
-}
-
-function mayDecide(item: Document, view?: Answers) {
-  if (isCurrent(view)) return view.can_decide;
-  const latest = item.answer_summary?.latest;
-  return !(latest?.delivery === Delivery.Unknown && !latest.from_postman);
 }
 
 /**
@@ -63,24 +45,23 @@ function mayDecide(item: Document, view?: Answers) {
  * only with us can be told once iPoštár shows the document again.
  */
 function failedToTell(item: Document, view: Answers | undefined, status: Status) {
-  const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman);
+  const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman && !entry.decision_only);
   return last?.answer.status === status && !wentOut(last) && (!isKeptHere(last) || isCurrent(view)) && last.delivery !== Delivery.NotSupported;
 }
 
+/** An approval whose links are gone since, or whose changed account nobody verified, can be made once more. */
+export const mayApproveAgain = (item: Document, account: AccountChange | null) => isApproved(item) && (!!item.checklist?.changed_since_decision || !!account?.ibans.length);
+
 /**
- * The buttons of a document in their order. What is not possible any more is left out. `asksResponse` marks an invoice whose sender
- * has to be answered. Accepting is always offered where otherwise nothing could do it, and a decision whose message failed can be told again.
+ * The buttons of a document in their order. A decision can always be made and changed, whatever iPoštár says. The first button of a decided
+ * one only tells the supplier, when the sender has to be answered or the earlier message failed. With `again` it can be
+ * approved once more.
  */
-export function offers(item: Document, mayAnswer: boolean, view?: Answers, asksResponse = false): Act[] {
-  if (!mayAnswer || !item.answer_summary) return [];
-  const may = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status);
-  const untold = (status: Status) => may(status) && failedToTell(item, view, status);
-  const decide = mayDecide(item, view);
-  switch (approvalOf(item, view)) {
-    case ProviderApproval.Pending: return decide ? [Act.Approve, Act.Reject] : [];
-    case ProviderApproval.Approved: return !decide ? [] : asksResponse && may(Accepted) || untold(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
-    case ProviderApproval.Rejected: return !decide ? [] : asksResponse && may(Rejected) || untold(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
-    // Without an approval at the account the message is the whole decision.
-    case ProviderApproval.Unspecified: return savesDecision(item, view) ? [Act.Approve, Act.Reject] : [...may(Accepted) ? [Act.Approve] : [], ...may(Rejected) ? [Act.Reject] : []];
+export function offers(item: Document, view?: Answers, asksResponse = false, again = false): Act[] {
+  const tells = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status) && (asksResponse || failedToTell(item, view, status));
+  switch (decisionOf(item)) {
+    case ProviderApproval.Approved: return again || tells(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
+    case ProviderApproval.Rejected: return tells(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
+    default: return [Act.Approve, Act.Reject];
   }
 }

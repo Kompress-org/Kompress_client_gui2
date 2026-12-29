@@ -1,66 +1,67 @@
 import assert from "node:assert/strict";
 import test, { beforeEach, type TestContext } from "node:test";
 import { loadSource } from "../../../shared/test/loadSource.ts";
-import type { ReceivedPage, ReceivedQuery } from "../api";
-import { receipt } from "./testDocument.ts";
+import type { InboxCounts, ReceivedPage, ReceivedQuery } from "../api";
+import { checklist, receipt } from "./testDocument.ts";
 
-const { appliedFilter, emptyFilter, hasFilter, keptChannel, nextWaiting, openInbox, openPage, readPage, receivedQuery, showChannel, useInbox, viewCount } =
+const { appliedFilter, emptyFilter, hasFilter, hasNoLinks, keptChannel, nextUnfinished, openInbox, openPage, receivedQuery, showChannel, shownView, useInbox, viewCount } =
   loadSource("modules/einvoicing/received/inbox") as typeof import("./inbox");
 const { einvoicingApi, InboxView } = loadSource("modules/einvoicing/api") as typeof import("../api");
-const { connectApi } = loadSource("modules/connect_tables/api") as typeof import("../../connect_tables/api");
 
-const review = { profile: "2026", connections: ["Purchases", "Credit notes"] };
-const inbox = { profile: "global", channel: "", filter: emptyFilter, review };
-const page = (ids: string[], next = "0"): ReceivedPage =>
-  ({ documents: ids.map(id => receipt({ id, record_id: "1" + id })), next_before_id: next, problem: null, counts: null });
+const inbox = { profile: "global", channel: "", filter: emptyFilter, year: "2026" };
+const counts: InboxCounts = { all: 9, not_finished: 0, to_approve: 0, approved: 3, rejected: 1, problem: 2 };
+const page = (ids: string[], changes: Partial<InboxCounts> = {}): ReceivedPage =>
+  ({ documents: ids.map(id => receipt({ id })), next_before_id: "0", problem: null, counts: { ...counts, ...changes } });
 function server(t: TestContext, answer: (query: ReceivedQuery) => ReceivedPage) {
   const asked: ReceivedQuery[] = [];
   t.mock.method(einvoicingApi, "einvoicingReceived", async (query: ReceivedQuery) => { asked.push(query); return answer(query); });
   return asked;
 }
-
-/** Every connection still waits for the document, which belongs to `year` when that is another one. */
-const belongs = (t: TestContext, year = "") => t.mock.method(connectApi, "sources", async (_profile: string, _connection: string, { ids = [] }: { ids?: number[] }) => ({ next_before: 0,
-  sources: ids.map(id => ({ id, display: "", rows: 2, linked: 0, left_out: 0, taken_by: "", records: [], other_year: year ? { profile: year } : null })) }) as never);
-
 beforeEach(() => useInbox.setState(useInbox.getInitialState(), true));
 
 test("the request carries the whole filter and leaves out a date that is still being typed", () => {
   const filter = { text: "  Železiarne ", from: "2026-12-01", to: "2026-12-3" };
   assert.deepEqual(receivedQuery({ ...inbox, channel: "Old", filter }, InboxView.Rejected, "90"), {
-    profile_name: "global", channel: "Old", before_id: "90", text: "Železiarne", received_from: "2026-12-01", received_to: "",
-    view: InboxView.Rejected, review,
+    profile_name: "global", channel: "Old", before_id: "90", text: "Železiarne", received_from: "2026-12-01", received_to: "", view: InboxView.Rejected, year: "2026",
   });
   assert.deepEqual(appliedFilter({ text: " ", from: "2026-02-30", to: "" }), emptyFilter);
   assert.ok(!hasFilter("", { text: " ", from: "28-12-20", to: "" }));
   assert.ok(hasFilter("Old", emptyFilter) && hasFilter("", { ...emptyFilter, to: "2026-12-31" }));
 });
 
-test("without a connection nothing can wait for the import, so everything is shown", () => {
-  assert.equal(receivedQuery({ ...inbox, review: null }, InboxView.ToImport).view, InboxView.All);
-  assert.equal(receivedQuery(inbox, InboxView.ToImport).view, InboxView.ToImport);
+test("without a year nobody can tell what is missing, so everything is shown", () => {
+  for (const view of [InboxView.NotFinished, InboxView.ToApprove]) assert.equal(shownView(view, ""), InboxView.All);
+  for (const view of [InboxView.Approved, InboxView.Rejected, InboxView.Problem]) assert.equal(shownView(view, ""), view);
+  assert.equal(shownView(InboxView.NotFinished, "2026"), InboxView.NotFinished);
 });
 
-test("the list opens on what waits for the import and on everything when nothing does", async t => {
-  let waiting = page(["5"]);
-  const asked = server(t, query => query.view === InboxView.ToImport ? waiting : page(["9", "5"]));
-  assert.equal((await openPage(inbox)).view, InboxView.ToImport);
+test("the list opens on what is not finished, then on what waits for a decision, then on everything", async t => {
+  const has = new Set<number>([InboxView.NotFinished, InboxView.ToApprove, InboxView.All]);
+  const asked = server(t, ({ view }) => page(has.has(view) ? ["5"] : [], { to_approve: has.has(InboxView.ToApprove) ? 1 : 0 }));
+  assert.equal((await openPage(inbox)).view, InboxView.NotFinished);
   assert.equal(asked.length, 1);
-  waiting = page([]);
-  const all = await openPage(inbox);
-  assert.deepEqual([all.view, all.page.documents.length], [InboxView.All, 2]);
-  asked.length = 0;
-  assert.equal((await openPage({ ...inbox, review: null })).view, InboxView.All);
-  assert.equal(asked.length, 1);
-  assert.equal((await openPage(inbox, InboxView.Rejected)).view, InboxView.Rejected);
-});
-
-test("a connection that is gone hides only its own view", async t => {
-  const asked = server(t, query => { if (query.review) throw new Error("gone"); return page(["9"]); });
-  assert.equal((await readPage(receivedQuery(inbox, InboxView.All))).documents.length, 1);
-  assert.equal(asked.at(-1)!.review, null);
+  has.delete(InboxView.NotFinished);
+  assert.equal((await openPage(inbox)).view, InboxView.ToApprove);
+  has.delete(InboxView.ToApprove);
   assert.equal((await openPage(inbox)).view, InboxView.All);
-  await assert.rejects(readPage(receivedQuery(inbox, InboxView.ToImport)));
+  asked.length = 0;
+  assert.equal((await openPage({ ...inbox, year: "" })).view, InboxView.All);
+  assert.equal((await openPage(inbox, InboxView.Rejected)).view, InboxView.Rejected);
+  assert.equal(asked.length, 2);
+});
+
+test("a year without a column for received invoices is told from one where everything is done", async t => {
+  const year = (...documents: ReturnType<typeof receipt>[]) => { const asked = server(t, () => ({ ...page([]), documents })); return { asked, none: () => hasNoLinks(inbox) }; };
+  const empty = year(receipt({ checklist: checklist(0, 0, 2) }));
+  assert.equal(await empty.none(), true);
+  // The filter of the list and the postman do not matter for it.
+  assert.deepEqual([empty.asked[0].view, empty.asked[0].text, empty.asked[0].year], [InboxView.All, "", "2026"]);
+  assert.equal(await year(receipt({ checklist: checklist(4, 4, 2) })).none(), false);
+  // What did not arrive whole has no items in any year.
+  for (const problem of [{ not_fetched: true }, { settled: false }, { import_error: "Unknown currency" }, { record_id: null }]) assert.equal(await year(receipt({ ...problem, checklist: checklist(0, 0) })).none(), false);
+  const asked = server(t, () => page(["5"]));
+  assert.equal(await hasNoLinks({ ...inbox, year: "" }), false);
+  assert.equal(asked.length, 0);
 });
 
 test("the list goes on where the person left it and otherwise starts anew", () => {
@@ -81,58 +82,35 @@ test("the list goes on where the person left it and otherwise starts anew", () =
 });
 
 test("the invoices of one postman are all shown, also when the list opens only then", () => {
-  useInbox.setState({ scope: "me", profile: "global", view: InboxView.ToImport, review, filter: { ...emptyFilter, text: "Lipa" } });
+  useInbox.setState({ scope: "me", profile: "global", view: InboxView.NotFinished, filter: { ...emptyFilter, text: "Lipa" } });
   showChannel("me", "global", "Old");
   openInbox("me", "global");
-  const { view, channel, filter, review: kept } = useInbox.getState();
-  assert.deepEqual({ view, channel, filter, kept }, { view: InboxView.All, channel: "Old", filter: emptyFilter, kept: review });
+  const { view, channel, filter } = useInbox.getState();
+  assert.deepEqual({ view, channel, filter }, { view: InboxView.All, channel: "Old", filter: emptyFilter });
 });
 
-test("the next document to import keeps the filter and comes after the current one", async t => {
+test("the next one that is not finished keeps the filter of the list, whatever view it shows", async t => {
   const asked = server(t, () => page(["6", "4"]));
-  belongs(t);
-  const filter = { ...emptyFilter, text: "Lipa" };
-  useInbox.setState({ profile: "global", channel: "Old", filter, review, view: InboxView.All });
-  const next = await nextWaiting({ channel: "Old", id: "7" });
-  assert.deepEqual([next!.item.id, next!.year], ["6", ""]);
-  assert.deepEqual([asked[0].view, asked[0].before_id, asked[0].text, asked[0].channel, asked[0].review], [InboxView.ToImport, "7", "Lipa", "Old", review]);
+  useInbox.setState({ profile: "global", channel: "Old", filter: { ...emptyFilter, text: "Lipa" }, view: InboxView.Approved });
+  assert.equal((await nextUnfinished("global", "2026", { channel: "Old", id: "7" }))!.id, "6");
+  assert.deepEqual(asked.map(({ view, before_id, text, channel, year }) => [view, before_id, text, channel, year]), [[InboxView.NotFinished, "7", "Lipa", "Old", "2026"]]);
 });
 
-test("in another view the next document is the first one that also waits for the import", async t => {
-  const waiting = page(["8", "7"], "7");
-  belongs(t);
-  waiting.documents[0].provider_approval = 2;
-  waiting.documents[1].warnings = [{ kind: { RejectedDocument: {} } }];
-  const asked = server(t, query => query.before_id === "9" ? waiting : page(["6", "5"]));
-  useInbox.setState({ profile: "global", review, view: InboxView.ToApprove });
-  assert.equal((await nextWaiting({ channel: "Old", id: "9" }))!.item.id, "6");
-  assert.deepEqual(asked.map(({ view, before_id }) => [view, before_id]), [[InboxView.ToImport, "9"], [InboxView.ToImport, "7"]]);
+test("after the last one it goes on from the top and never offers the same invoice", async t => {
+  let newer = ["9", "7"];
+  const asked = server(t, ({ before_id }) => page(before_id === "0" ? newer : []));
+  assert.equal((await nextUnfinished("global", "2026", { channel: "", id: "7" }))!.id, "9");
+  assert.deepEqual(asked.map(({ before_id }) => before_id), ["7", "0"]);
+  newer = ["7"];
+  assert.equal(await nextUnfinished("global", "2026", { channel: "", id: "7" }), undefined);
+  asked.length = 0;
+  assert.equal(await nextUnfinished("global", "", { channel: "", id: "7" }), undefined);
+  assert.equal(asked.length, 0);
 });
 
-test("the next document opens in the year it belongs to, as from the list", async t => {
-  server(t, () => page(["6"]));
-  const asked = belongs(t, "2027");
-  useInbox.setState({ profile: "global", review, view: InboxView.ToImport });
-  assert.equal((await nextWaiting({ channel: "Old", id: "7" }))!.year, "2027");
-  assert.deepEqual(asked.mock.calls.map(({ arguments: [profile, name, { ids }] }) => [profile, name, ids]), [["2026", "Purchases", [16]], ["2026", "Credit notes", [16]]]);
-  // The invoice is not lost when the year can not be read. The page says itself where it belongs.
-  t.mock.method(connectApi, "sources", async () => { throw new Error("gone"); });
-  assert.deepEqual([(await nextWaiting({ channel: "Old", id: "7" }))!.item.id, (await nextWaiting({ channel: "Old", id: "7" }))!.year], ["6", ""]);
-});
-
-test("without a next document or without a connection there is nothing to go on with", async t => {
-  const asked = server(t, () => page([]));
-  useInbox.setState({ profile: "global", review, view: InboxView.ToImport });
-  assert.equal(await nextWaiting({ channel: "Old", id: "1" }), undefined);
-  useInbox.setState({ review: null });
-  assert.equal(await nextWaiting({ channel: "Old", id: "1" }), undefined);
-  assert.equal(asked.length, 1);
-});
-
-test("each view has its own count and a count nobody asked for stays empty", () => {
-  const counts = { all: 9, to_approve: 4, rejected: 1, problem: 2, to_import: null };
-  assert.deepEqual([InboxView.All, InboxView.ToApprove, InboxView.Rejected, InboxView.Problem, InboxView.ToImport].map(view => viewCount(view, counts)),
-    [9, 4, 1, 2, undefined]);
-  assert.equal(viewCount(InboxView.ToImport, { ...counts, to_import: 0 }), 0);
+test("each view has its own count and a count nobody can know stays empty", () => {
+  const views = [InboxView.All, InboxView.NotFinished, InboxView.ToApprove, InboxView.Approved, InboxView.Rejected, InboxView.Problem];
+  assert.deepEqual(views.map(view => viewCount(view, { ...counts, not_finished: 2 })), [9, 2, 0, 3, 1, 2]);
+  assert.deepEqual([InboxView.NotFinished, InboxView.ToApprove].map(view => viewCount(view, { ...counts, not_finished: null, to_approve: null })), [undefined, undefined]);
   assert.equal(viewCount(InboxView.All, null), undefined);
 });

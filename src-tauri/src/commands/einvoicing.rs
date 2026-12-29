@@ -1,6 +1,7 @@
 //! Electronic invoices: formats, channels, checks, deliveries and received
 //! documents.
 pub mod answers;
+pub mod checklist;
 pub mod local_validation;
 pub mod postman;
 pub mod printed;
@@ -269,7 +270,9 @@ pub struct ReceivedQuery {
     received_from: String,
     received_to: String,
     view: i32,
-    review: Option<api::ReviewScope>,
+    year: String,
+    #[serde(default)]
+    page_size: i32,
 }
 
 impl ReceivedQuery {
@@ -277,13 +280,13 @@ impl ReceivedQuery {
         Ok(api::ListReceivedDocumentsRequest {
             profile_name: self.profile_name,
             channel: self.channel,
-            page_size: 0,
+            page_size: self.page_size,
             before_id: if self.before_id == "0" { 0 } else { positive_id(&self.before_id)? },
             text: self.text,
             received_from: self.received_from,
             received_to: self.received_to,
             view: api::InboxView::try_from(self.view).map_err(command_error)?.into(),
-            review: self.review,
+            year: self.year,
         })
     }
 }
@@ -309,6 +312,16 @@ pub struct ReceivedTarget {
     profile_name: String,
     channel: String,
     id: String,
+}
+
+impl ReceivedTarget {
+    fn proto(self) -> Result<api::GetReceivedDocumentRequest, String> {
+        Ok(api::GetReceivedDocumentRequest {
+            profile_name: self.profile_name,
+            channel: self.channel,
+            id: positive_id(&self.id)?,
+        })
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -358,16 +371,29 @@ pub async fn einvoicing_import_again(
     state: State<'_, AppState>,
     target: ReceivedTarget,
 ) -> Result<serde_json::Value, String> {
-    let payload = api::GetReceivedDocumentRequest {
-        profile_name: target.profile_name,
-        channel: target.channel,
-        id: positive_id(&target.id)?,
-    };
+    let payload = target.proto()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     json_with_string_ids(service
         .import_received_again(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+/// Asks the postman once more for late warnings. This can take up to ten seconds.
+#[tauri::command]
+pub async fn einvoicing_recheck_received(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+) -> Result<serde_json::Value, String> {
+    let payload = target.proto()?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service
+        .recheck_received_invoice(request)
         .await
         .map_err(command_error)?
         .into_inner())
@@ -408,12 +434,12 @@ mod tests {
         let query = |view: i32, before_id: &str| serde_json::from_value::<ReceivedQuery>(serde_json::json!({
             "profile_name": "global", "channel": "", "before_id": before_id, "text": "zeleziarne",
             "received_from": "2026-12-01", "received_to": "", "view": view,
-            "review": { "profile": "rok_2026", "connections": ["Nákup", "Dobropisy"] },
+            "year": "rok_2026",
         })).unwrap().proto();
         let request = query(1, &i64::MAX.to_string()).unwrap();
-        assert_eq!(request.view(), api::InboxView::ToImport);
+        assert_eq!(request.view(), api::InboxView::NotFinished);
         assert_eq!((request.before_id, request.text.as_str(), request.received_from.as_str()), (i64::MAX, "zeleziarne", "2026-12-01"));
-        assert_eq!(request.review.unwrap().connections, ["Nákup", "Dobropisy"]);
+        assert_eq!(request.year, "rok_2026");
         assert_eq!(query(0, "0").unwrap().before_id, 0);
         assert!(query(99, "0").is_err() && query(0, "-1").is_err());
     }

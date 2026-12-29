@@ -12,13 +12,13 @@ const warning = "border-warning-text bg-warning-surface text-warning-surface-for
 const notice = "border-border text-foreground";
 
 const stateClass: Record<RowState["kind"], string> = {
-  problem: "text-destructive-text", rejected: "text-destructive-text", approve: "text-warning-text", import: "text-primary-text",
-  partial: "text-warning-text", imported: "text-success-text", approved: "text-success-text", received: "text-muted-foreground",
+  problem: "text-destructive-text", rejected: "text-destructive-text", open: "text-warning-text", ready: "text-success-text",
+  approved: "text-success-text", received: "text-muted-foreground",
 };
 
 export function stateText(state: RowState) {
-  if (state.kind === "partial") return tr("received-state-partial", { part: state.part, total: state.total });
-  if ((state.kind === "imported" || state.kind === "import") && state.year) return tr(`received-state-${state.kind}-year`, { year: state.year });
+  if (state.kind === "open") return state.done ? tr("received-state-part", { done: state.done, total: state.total }) : tr("received-state-nothing");
+  if (state.kind === "ready") return tr(state.linked ? "received-state-ready" : "received-state-decide");
   return tr(`received-state-${state.kind}`);
 }
 

@@ -1,33 +1,41 @@
 import { useState } from "react";
 import { translate as tr } from "@/i18n";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { cn } from "@/shared/utils/utils";
 import { ProviderApproval } from "../postman/model";
+import { isApproved, isRejected } from "../received/state";
 import { AnswerFrame, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
-import { approvalLine } from "./AnswerHistory";
+import { PresentDecision } from "./AnswerHistory";
 import { prepareApproval, silenceText } from "./decisions";
-import { ChangedAccount, Tick } from "./InvoiceFacts";
+import { Tick } from "./InvoiceFacts";
 import { wordsOf } from "./model";
-import { approvalOf, isCurrent } from "./offers";
+import { mayApproveAgain } from "./offers";
 
 export function ApproveInvoice(props: AnswerDialogProps) {
-  const { item, answers: { view }, facts } = props;
-  // Once it is approved only the message is left. A colleague who approves it while the dialog is open must not set the tick.
-  const [tell, setTell] = useState(() => approvalOf(item, view) === ProviderApproval.Approved ? true : undefined);
-  const [verified, setVerified] = useState(false);
+  const { item, view, facts, open } = props;
+  const already = isApproved(item);
+  const again = mayApproveAgain(item, facts.account);
+  // Once it is approved only the message is left. Whoever chose that on the page needs no tick for it.
+  const onlyTells = already && !again;
+  const [toTell] = useState(onlyTells);
+  const chosen = toTell && onlyTells;
+  const [tell, setTell] = useState(false);
+  // A tick for an account nobody could compare says nothing about the change that is found afterwards.
+  const doubt = facts.account ? JSON.stringify(facts.account.ibans) : facts.error && "uncompared";
+  const [ticked, setTicked] = useState("");
+  const verified = !!doubt && ticked === doubt;
   const words = wordsOf(item);
   const pays = words.side === "supplier" && words.kind === "invoice" ? "yes" : "no";
-  const { silence, decides, canTell, told, seen, request, missing } = prepareApproval(item, view, facts, { tell, verified });
-  // Somebody was faster. Only the message can be left to do.
-  const already = isCurrent(view) && approvalOf(item, view) === ProviderApproval.Approved;
-  const silent = silence && silenceText(silence, decides, words);
+  const { silence, told, seen, request, missing } = prepareApproval(item, view, { account: facts.account, uncompared: !!facts.error }, { tell: chosen || tell, verified });
+  const asks = !onlyTells && open > 0;
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", words)}
-    label={tr(already ? "answer-tell" : "received-approve", words)} request={request} missing={missing} waiting={!facts.settled} pointless={already && !told}
-    blocked={already && !canTell ? approvalLine(item, view) : !decides && silence ? silent : undefined}
-    changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} retry={facts.retry} verified={{ checked: verified, set: setVerified }} />}>
-    {already && <p>{approvalLine(item, view)}</p>}
-    {canTell && <div className="grid gap-1">
-      <Tick checked={told} disabled={!decides} onChange={setTell}>{tr("answer-approve-tell", { ...words, pays })}</Tick>
-      {told && <p className="pl-6 text-muted-foreground">{tr("answer-irreversible")}{seen && ` ${tr("answer-iban-seen")}`}</p>}
+    label={onlyTells ? tr("answer-tell", words) : isRejected(item) ? tr("answer-change-approved", words) : tr(asks ? "answer-approve-anyway" : again ? "answer-approve-again" : "received-approve")} request={request} missing={missing} waiting={!facts.settled} pointless={onlyTells && !told}
+    verified={{ checked: verified, set: checked => setTicked(checked && doubt || "") }}>
+    <PresentDecision item={item} approval={ProviderApproval.Approved} />
+    {asks && <FeedbackAlert tone="warning"><p className="font-medium">{tr("answer-approve-open", { count: open })}</p></FeedbackAlert>}
+    {silence ? <p className="text-muted-foreground">{silenceText(silence, words)}</p> : <div className="grid gap-1">
+      {chosen ? <p>{tr("answer-approve-tell", { ...words, pays })}</p> : <Tick checked={told} onChange={setTell}>{tr("answer-approve-tell", { ...words, pays })}</Tick>}
+      {told && <p className={cn("text-muted-foreground", !chosen && "pl-6")}>{tr("answer-irreversible")}{seen && ` ${tr("answer-iban-seen")}`}</p>}
     </div>}
-    {!already && silent && <p className="text-muted-foreground">{silent}</p>}
   </AnswerFrame>;
 }

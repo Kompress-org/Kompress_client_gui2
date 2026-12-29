@@ -9,8 +9,6 @@ const records = [{ table, row: 25, display: source.display }];
 
 test("linked and left out parts count towards finishing the same source", () => {
   assert.deepEqual(sourceState(source), { kind: "waiting" });
-  assert.deepEqual(sourceState({ ...source, other_year: { date: "2027-01-02", profile: "2027" } }), { kind: "waiting", year: "2027" });
-  assert.deepEqual(sourceState({ ...source, other_year: { date: "2030-01-02", profile: "" } }), { kind: "waiting" });
   const partial = { kind: "partial", part: 2, total: 4, records };
   assert.deepEqual(sourceState({ ...source, linked: 2, records }), partial);
   assert.deepEqual(sourceState({ ...source, linked: 1, left_out: 1, records }), partial);

@@ -76,7 +76,7 @@ export function answerQuestion(answer: Answer, key: string, value?: CellValue): 
 }
 
 // Use the configured name suggestion and match columns, never a particular supplier's column names.
-export function sourceSummary(group: Group, source: ReviewRow["source"]) {
+export function sourceSummary(group: Group, source: ReviewRow["source"], isUnit = (_code: string) => false) {
   const values = group.targets.flatMap(target => target.pairs.map(pair => pair.value.kind));
   const names = values.flatMap(kind => {
     const start = kind && "Ask" in kind && kind.Ask.initial?.kind;
@@ -106,5 +106,13 @@ export function sourceSummary(group: Group, source: ReviewRow["source"]) {
     const display = source.filter(field => field.in_display);
     visible.push(...(display.length ? display.filter(field => field !== title) : ordinary.slice(0, 2)));
   }
-  return { title, visible, rest: source.filter(field => field !== title && !visible.includes(field)) };
+  // Where a person types what the count is multiplied by, such as the pieces in a box, the unit it is about stands beside the count.
+  const multiplied = values.flatMap(kind => {
+    const parts = kind && "Multiply" in kind ? [kind.Multiply.left.kind, kind.Multiply.right.kind] : [];
+    return parts.some(part => part && "Ask" in part) ? parts.flatMap(part => part && "Source" in part ? [part.Source.name] : []) : [];
+  });
+  const count = visible.find(field => multiplied.includes(field.name));
+  const unit = count && visible.find(({ name, value }) => keys.includes(name) && value?.kind && "Text" in value.kind && isUnit(value.kind.Text));
+  const shown = visible.filter(field => field !== unit);
+  return { title, visible: shown, rest: source.filter(field => field !== title && !shown.includes(field)), counted: unit && { count, unit } };
 }

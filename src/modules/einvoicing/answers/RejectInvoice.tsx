@@ -3,12 +3,12 @@ import { translate as tr } from "@/i18n";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ProviderApproval } from "../postman/model";
+import { isApproved, isRejected } from "../received/state";
 import { AnswerFrame, Quote, TextField, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
-import { approvalLine } from "./AnswerHistory";
-import { prepareRejection, Silence, silenceText } from "./decisions";
+import { PresentDecision } from "./AnswerHistory";
+import { prepareRejection, silenceText } from "./decisions";
 import { Tick } from "./InvoiceFacts";
 import { subjects, subjectText, wordsOf, type Subject } from "./model";
-import { approvalOf, isCurrent } from "./offers";
 
 function SubjectField({ value, onChange }: { value: Subject | null; onChange: (subject: Subject) => void }) {
   const id = useId();
@@ -22,21 +22,19 @@ function SubjectField({ value, onChange }: { value: Subject | null; onChange: (s
 }
 
 export function RejectInvoice(props: AnswerDialogProps) {
-  const { item, answers: { view }, facts } = props;
+  const { item, view, facts } = props;
   const [tell, setTell] = useState(true);
   const [chosen, setChosen] = useState<Subject>();
   const [text, setText] = useState("");
   const about = wordsOf(item);
-  const { silence, decides, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
-  const already = isCurrent(view) && decides && approvalOf(item, view) === ProviderApproval.Rejected;
-  const silent = silence && silenceText(silence, decides, about);
+  const { silence, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
+  const already = isRejected(item);
+  // Then only the message is left. The person chose it on the page, so it needs no tick.
+  const [toTell] = useState(already);
   return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", about)}
-    label={tr(already ? "answer-tell" : "postman-reject", about)} request={request} missing={missing} pointless={already && !told}
-    blocked={already && silence ? approvalLine(item, view) : !decides && silence ? silent : undefined}
-    copy={`${tr("answer-statement-rejected", titleArgs(item))} ${words}`}>
-    {already && <p>{approvalLine(item, view)}</p>}
-    {decides && silence !== Silence.NotPeppol && silence !== Silence.Gone && <Tick checked={told} disabled={!!silence} onChange={setTell}>{tr("answer-tell", about)}</Tick>}
-    {silent && <p>{silent}</p>}
+    label={already ? tr("answer-tell", about) : isApproved(item) ? tr("answer-change-rejected", about) : tr("postman-reject")} request={request} missing={missing} pointless={already && !told}>
+    <PresentDecision item={item} approval={ProviderApproval.Rejected} />
+    {silence ? <p>{silenceText(silence, about)}</p> : !toTell && <Tick checked={told} onChange={setTell}>{tr("answer-tell", about)}</Tick>}
     <SubjectField value={subject} onChange={setChosen} />
     <TextField label={tr("answer-explanation")} value={text} onChange={setText} />
     {told ? <>
