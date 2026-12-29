@@ -171,6 +171,9 @@ export const einvoicingApi = {
   einvoicingReceived: (query: ReceivedQuery) => invoke<ReceivedPage>("einvoicing_list_received", { query }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
+  /** Asks the postman once more for late warnings, such as a changed account. It can take ten seconds, so nobody waits for it. */
+  recheck: (target: { profile_name: string; channel: string; id: string }) =>
+    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
   originalFile: (source: OriginalFile, target: { profile_name: string; channel: string; id: string }) =>
     invoke<string>("einvoicing_get_received", { source, target }),
   invoicePdf: async (source: DocumentSource, target: { profile_name: string; channel: string; id: string }, preference: PdfSource = PdfSource.Auto) => {

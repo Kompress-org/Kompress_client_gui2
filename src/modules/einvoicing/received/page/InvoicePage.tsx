@@ -184,6 +184,8 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     setTried({ year, left });
     say(result.created.length ? tr("checklist-created", { tables: createdText(result.created, year) }) : tr(left.length < open ? "checklist-linked-only" : "checklist-created-none"));
   }, setProblem);
+  // iPoštár can find a changed account late. Nobody waits for this look and nobody has to know when it fails.
+  const recheck = () => void einvoicingApi.recheck({ profile_name: profile, channel: item.channel, id: item.id }).then(list.warn, () => {});
   async function find(finding: Finding) {
     say("");
     const outcome = await answers.record(finding);
@@ -207,7 +209,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
           : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
         <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} problem={problem}
-          acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse) : []} choose={act => { say(""); setProblem(""); setAct(act); }}
+          acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse) : []} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
           createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />
         <AnswersSection item={item} answers={answers} facts={facts} mayAnswer={mayWork} record={find} />

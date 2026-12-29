@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateRefusal } from "@/i18n";
 import { onRecordChanges } from "@/records/useRecordSync";
+import type { ReceivedDocument } from "../../api";
 import { checklistApi, type ChecklistTarget } from "./api";
 import type { Checklist } from "./model";
+import { withWarnings } from "./state";
 
 /** `null` when there is no such document. */
 type Read = { target: ChecklistTarget; checklist: Checklist | null };
@@ -25,10 +27,12 @@ export function useChecklist(target: ChecklistTarget, kept?: Checklist) {
   latest.current = read;
   const sequence = useRef(0);
   const running = useRef(false);
+  /** Something else changed while a change of this page was running. */
+  const outdated = useRef(false);
 
   // Whoever waited for it sees it before the page is drawn again.
   const show = (checklist: Checklist | null) => setRead(latest.current = { target, checklist });
-  const load = useCallback(async () => {
+  const readNow = useCallback(async () => {
     const request = ++sequence.current;
     try {
       const checklist = await checklistApi.read(target).catch(cause => { if (missing(cause)) return null; throw cause; });
@@ -41,9 +45,14 @@ export function useChecklist(target: ChecklistTarget, kept?: Checklist) {
     }
   }, [target]);
   useEffect(() => {
-    void load();
+    void readNow();
     return () => { sequence.current++; };
-  }, [load]);
+  }, [readNow]);
+  // A read beside a change could come back with the state before it.
+  const load = useCallback(async () => {
+    if (running.current) outdated.current = true;
+    else await readNow();
+  }, [readNow]);
   const tables = useMemo(() => read?.checklist && followed(read.checklist), [read]);
   useEffect(() => onRecordChanges((_profile, rows) => {
     // A change made here is read by itself.
@@ -65,20 +74,30 @@ export function useChecklist(target: ChecklistTarget, kept?: Checklist) {
       const checklist = checklistOf(result);
       if (sequence.current === request) {
         if (checklist) show(checklist);
-        else await load();
+        else await readNow();
       }
       return result;
     } catch (cause) {
-      if (sequence.current === request) await load();
+      if (sequence.current === request) await readNow();
       throw cause;
     } finally {
       running.current = false;
       setWorking(false);
+      if (outdated.current && sequence.current === request) void readNow();
+      outdated.current = false;
     }
-  }, [target, load]);
+  }, [target, readNow]);
+
+  /** A late warning counts at once, also for a button that is just about to be pressed. */
+  const warn = useCallback((found: ReceivedDocument) => {
+    const checklist = latest.current?.checklist;
+    if (!latest.current || !checklist || withWarnings(checklist, found) === checklist) return;
+    if (running.current) outdated.current = true;
+    setRead(latest.current = { ...latest.current, checklist: withWarnings(checklist, found) });
+  }, []);
 
   return {
-    checklist: read?.checklist, current: () => latest.current?.checklist, error, change, load,
+    checklist: read?.checklist, current: () => latest.current?.checklist, error, change, load, warn,
     /** Nothing may be started while a change runs or while the page still shows another year. */
     busy: working || !!read && read.target !== target,
   };

@@ -4,10 +4,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
-import { checklist, item, linkOf } from "../testDocument.ts";
+import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons } =
+const { createdText, differenceText, itemState, itemWords, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
+const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
+const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
 const { ItemRow } = loadSource("modules/einvoicing/received/checklist/ItemRow") as typeof import("./ItemRow");
 const mark = { marked_at: "2026-12-27T09:12:00Z", marked_by: "Peter Lipták" };
 const target = (table: string, column = "Line", profile = "2026") => ({ profile, table, column, values: { [column]: "7001" } });
@@ -38,6 +40,16 @@ test("why a table refused a row stays beside it although the next read does not 
   assert.equal(read({ not_certain: "Several cards fit." }), "Several cards fit.");
   assert.deepEqual([read({ links: [linkOf("Prijem", "1")] }), read({ not_needed: mark })], ["", ""]);
   assert.equal(withReasons([item({ row: "3" })], [refused])[0].not_certain, "");
+});
+
+test("a late warning reaches the open document and no other one", () => {
+  const list = { document: receipt({ id: "7" }), items: [], can_create_missing: false, unavailable: "" };
+  const warnings = receipt({ warnings: [{ kind: { ProviderWarning: { code: Code.IbanChanged } } }] as never }).warnings;
+  const late = withWarnings(list, receipt({ id: "7", warnings }));
+  assert.ok(!warnedOfIban(list.document) && warnedOfIban(late.document));
+  assert.equal(withWarnings(list, receipt({ id: "8", warnings })), list);
+  // Nothing new draws nothing again.
+  assert.equal(withWarnings(late, receipt({ id: "7", warnings: structuredClone(warnings) })), late);
 });
 
 test("a decision whose answer got lost is found again, also one that was only approved again", () => {

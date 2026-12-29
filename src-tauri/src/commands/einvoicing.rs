@@ -380,6 +380,23 @@ pub async fn einvoicing_import_again(
         .into_inner())
 }
 
+/// Asks the postman once more for late warnings. This can take up to ten seconds.
+#[tauri::command]
+pub async fn einvoicing_recheck_received(
+    state: State<'_, AppState>,
+    target: ReceivedTarget,
+) -> Result<serde_json::Value, String> {
+    let payload = target.proto()?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service
+        .recheck_received_invoice(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
 #[tauri::command]
 pub async fn einvoicing_list_providers(
     state: State<'_, AppState>,
