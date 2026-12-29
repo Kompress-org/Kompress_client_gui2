@@ -14,6 +14,7 @@ export async function activateDocumentTemplate<T extends { success: boolean }>(t
   profileCurrent: () => boolean;
   sessionCurrent: () => boolean;
   invalidate: () => void;
+  verify?: () => Promise<void>;
   publish?: () => Promise<string>;
   apply: (versionId: string) => Promise<T>;
 }): Promise<T | null> {
@@ -36,6 +37,10 @@ export async function activateDocumentTemplate<T extends { success: boolean }>(t
     tone: "warning",
   });
   if (!approved || !target.current() || !target.profileCurrent()) return null;
+  if (target.verify) {
+    await target.verify();
+    if (!target.current() || !target.profileCurrent()) return null;
+  }
   const id = target.publish ? await target.publish() : target.versionId;
   // Once publication starts, leaving the page must not strand the new version.
   if (!target.profileCurrent()) return null;

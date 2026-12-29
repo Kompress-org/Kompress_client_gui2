@@ -98,3 +98,52 @@ export function closingPostings(tables: { name: string; global?: boolean; column
       }];
     })));
 }
+
+export function namedTemplate(templates: InvoiceTemplateSummary[], name: string) {
+  const key = name.trim().toLocaleLowerCase();
+  return templates.find((item) => item.templateName.toLocaleLowerCase() === key);
+}
+
+export type TemplateHeads = { published: string | null; active: string | null };
+
+export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[]): TemplateHeads {
+  return {
+    published: namedTemplate(catalogue, name)?.templateVersionId ?? null,
+    active: namedTemplate(enabled, name)?.templateVersionId ?? null,
+  };
+}
+
+export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
+  return base.published === current.published && base.active === current.active;
+}
+
+export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
+
+export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string) {
+  const byName = new Map<string, InvoiceTemplateSummary>();
+  for (const template of [...catalogue, ...enabled]) {
+    const key = template.templateName.toLocaleLowerCase();
+    if (!byName.has(key)) byName.set(key, template);
+  }
+  const query = search.trim().toLocaleLowerCase();
+  return [...byName.values()].flatMap((published) => {
+    const active = namedTemplate(enabled, published.templateName);
+    if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
+    const current = active ?? published;
+    if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
+    return [{ current, active, published }];
+  }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
+}
+
+export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[], tables: TextSourceTable[]) {
+  const name = params.get("editTemplate");
+  if (!name || !profile || params.get("section") !== "templates" || (params.has("profile") && params.get("profile") !== profile)) return;
+  const matches = enabled.filter(template => template.templateName === name && template.format === "text");
+  if (matches.length !== 1) return;
+  const template = matches[0];
+  const root = startTable(tables, template.inputTableName, profile);
+  const invoice = root?.issued === "main" && root.profileName === params.get("invoiceProfile")
+    && root.name === params.get("invoiceTable") && template.existingTables?.root_table === root.name
+    ? params.get("reviewInvoice") : null;
+  return { template, invoice };
+}

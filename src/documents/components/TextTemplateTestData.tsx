@@ -1,4 +1,4 @@
-import { useId, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useId, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { TextTemplateOutline } from "@/documents/api";
 import { linkedParentPath } from "@/documents/lib/invoiceHydration";
 import { translate as tr } from "@/i18n";
@@ -15,14 +15,25 @@ type Props = {
   setPositions: Dispatch<SetStateAction<Record<string, number>>>;
   setValues: Dispatch<SetStateAction<Record<string, string>>>;
   disabled?: boolean;
+  actual?: boolean;
 };
 
 const pointerKey = (key: string) => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 export function TextTemplateTestData(props: Props) {
   const id = useId();
+  // Keep the text inputs mounted while their edited example is rendering.
+  const [example, setExample] = useState<Pick<Props, "outline" | "listRows" | "positions" | "sampleJson">>();
+  const { actual, outline, listRows, positions, sampleJson } = props;
+  useEffect(() => {
+    if (actual) setExample(undefined);
+    else if (sampleJson) setExample({ outline, listRows, positions, sampleJson });
+  }, [actual, outline, listRows, positions, sampleJson]);
+  if (actual) return <p className="text-sm text-muted-foreground">{tr("text-workspace-sample-switch")}</p>;
+  const draft = example?.outline === outline && example.positions === positions && example.listRows === listRows
+    ? example.sampleJson : "";
   let sample: unknown = {};
-  try { if (props.outline.tags.length) sample = JSON.parse(props.sampleJson); } catch { /* No sample yet. */ }
+  try { if (outline.tags.length) sample = JSON.parse(sampleJson || draft); } catch { /* No sample yet. */ }
   const linkedParents = new Set(props.outline.tags.flatMap((tag) => {
     const parent = linkedParentPath(tag);
     return parent === null ? [] : [parent];
@@ -93,7 +104,7 @@ export function TextTemplateTestData(props: Props) {
   };
   return (
     <section className="space-y-3 rounded-lg border p-4 text-sm max-sm:p-3">
-      <h3 className="font-semibold">{tr("text-template-test-data-heading")}</h3>
+      <p className="text-muted-foreground">{tr("text-workspace-sample-note")}</p>
       <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
         {tables.map((table) => <div key={table} className="contents"><label htmlFor={`${id}-table-${table}`} className="font-mono">{table}</label><div className="flex items-center gap-2"><span>{tr("text-template-row")}</span><Input id={`${id}-table-${table}`} type="number" min={1} step={1} className="h-8 w-20 text-sm" disabled={props.disabled} value={props.positions[table] ?? 1} onChange={(event) => { const value = Number(event.target.value); if (Number.isSafeInteger(value) && value >= 1) props.setPositions((current) => ({ ...current, [table]: value })); }} /></div></div>)}
         {fields(sample, "", "").map((field) => <div key={field.path} className="contents"><label htmlFor={`${id}-${field.path}`} className="font-mono max-sm:break-all">{field.label}</label>{input(field)}</div>)}

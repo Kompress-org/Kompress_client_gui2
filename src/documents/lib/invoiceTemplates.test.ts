@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, publishedTextTables, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -94,4 +94,42 @@ test("the issue setting offers only a unique dated posting to the attached root"
   ] })[0].issueClosure, issue_closure);
   writer.columns[0].unique = false;
   assert.deepEqual(closingPostings(tables, "Orders"), []);
+});
+
+test("library search edits the active layout while preserving the separately published version and inactive templates", () => {
+  const catalogue = invoiceTemplatesFromResponse({ templates: [
+    { id: "11", format: "text", template_name: "Invoice", input_table_name: "Sales" },
+    { id: "12", format: "text", template_name: "Receipt", input_table_name: "Orders" },
+  ] });
+  const enabled = [{ ...catalogue[0], templateVersionId: "9", sourceCode: "active" }];
+  assert.equal(libraryTemplates(catalogue, enabled, "all", "").length, 2);
+  const [row] = libraryTemplates(catalogue, enabled, "active", "sale");
+  assert.equal(row.current.sourceCode, "active");
+  assert.equal(row.published.templateVersionId, "11");
+  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "RECEIPT")[0].current.templateName, "Receipt");
+  assert.deepEqual(libraryTemplates(catalogue, enabled, "drafts", ""), []);
+  const heads = templateHeads("  invoice ", catalogue, enabled);
+  assert.deepEqual(heads, { active: "9", published: "11" });
+  assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", catalogue, [])));
+  assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
+});
+
+test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {
+  const [template] = invoiceTemplatesFromResponse({ templates: [{
+    id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },
+  }] });
+  const tables = [{ name: "Sales", profileName: "Shared", columns: [], issued: "main" as const }];
+  const params = new URLSearchParams({ section: "templates", editTemplate: "Invoice", profile: "Year",
+    invoiceProfile: "Shared", invoiceTable: "Sales", reviewInvoice: "9007199254740993" });
+  assert.deepEqual(templateHandoff(params, "Year", [template], tables), { template, invoice: "9007199254740993" });
+  assert.equal(templateHandoff(params, "Other", [template], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [template, template], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [{ ...template, format: "typst" }], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [template], [{ ...tables[0], issued: "list" }])?.invoice, null);
+  assert.equal(templateHandoff(params, "Year", [template], [...tables, { ...tables[0], profileName: "Year", issued: undefined }])?.invoice, null);
+  params.set("invoiceProfile", "Other");
+  assert.equal(templateHandoff(params, "Year", [template], tables)?.invoice, null);
+  params.delete("editTemplate");
+  assert.equal(templateHandoff(params, "Year", [template], tables), undefined);
 });

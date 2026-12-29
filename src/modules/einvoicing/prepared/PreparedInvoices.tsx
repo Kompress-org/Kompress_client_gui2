@@ -103,7 +103,10 @@ export function PreparedLine({ invoice, customer, sandbox, open, disabled, onCho
   return <article className="col-span-full grid min-w-0 grid-cols-subgrid gap-y-2 py-2 text-sm [overflow-wrap:anywhere]">
     <button type="button" aria-expanded={open} disabled={disabled} onClick={onChoose}
       className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-1 rounded-md py-1 text-left hover:bg-accent focus-visible:outline-2">
-      <bdi className="min-w-0 font-medium">{invoice.number || tr("postman-no-number")}</bdi>
+      <span className="min-w-0">
+        <bdi className="font-medium">{invoice.number || tr("postman-no-number")}</bdi>
+        {invoice.source_profile && <bdi className="block text-xs text-muted-foreground">{invoice.source_profile}</bdi>}
+      </span>
       <span className="flex min-w-0 items-center gap-1.5">
         <bdi className="min-w-0">{invoice.customer}</bdi>
         {reachable && <CircleCheck role="img" aria-label={reachable} className="size-4 shrink-0 text-green-800 dark:text-green-300">

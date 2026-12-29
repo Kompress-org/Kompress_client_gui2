@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FilePenLine, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
+import { documentsApi } from "@/documents/api";
 import { einvoicingApi } from "@/modules/einvoicing/api";
 import { useInvoiceCheck } from "./useInvoiceCheck";
 import { useWorkspace } from "@/workspace/store";
+import { useEnabledModules } from "@/workspace/useModuleConfiguration";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { DocumentSource, DeliveryStatus, DraftKind, RowFreezeState, type Channel, type Check, type Delivery, type XmlMappingSummary } from "./api";
 import { AttachFile } from "./AttachFile";
 import { CheckFindings } from "./CheckFindings";
@@ -38,10 +43,11 @@ import { InvoicePdf } from "./postman/InvoicePdf";
 import { OriginalDocument } from "./postman/OriginalDocument";
 import { PreparedInvoices, sendConfirmation, usePreparedInvoices } from "./prepared/PreparedInvoices";
 import { forgetAccountProblem, useCustomers } from "./prepared/customer";
+import { invoiceTemplateRoute, matchingInvoices, reviewTarget, reviewTemplate } from "./prepared/review";
 import { DeliveryPdf } from "./printed/DeliveryPdf";
-import { DocumentPdfDialog, type PdfEdition } from "./printed/DocumentPdf";
-import { objection, templateToUse, usableTemplates, Way, wayLabels, type InvoiceTarget, type InvoiceTemplate } from "./printed/model";
-import { PickDialog } from "./printed/PickDialog";
+import { DocumentPdf, DocumentPdfDialog, type PdfEdition } from "./printed/DocumentPdf";
+import { objection, templateKey, templateToUse, usableTemplates, Way, wayLabels, type InvoiceTarget, type InvoiceTemplate } from "./printed/model";
+import { PickDialog, PickWay } from "./printed/PickDialog";
 import { onlyPdfConfirmation, PrintInvoice } from "./printed/PrintInvoice";
 import { PrintedInvoices, usePrintedInvoices } from "./printed/PrintedInvoices";
 import { TemplateChoice } from "./printed/TemplateChoice";
@@ -81,11 +87,18 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
 }) {
   const [submitted, setSubmitted] = useState<string>();
   const [tracked, setTracked] = useState<string>();
-  const [recordId, setRecordId] = useState("");
+  const [params] = useSearchParams();
+  const sourceTable = mappings.find(item => item.name === setup?.mapping)?.table_name;
+  const [requested, setRequested] = useState(() => params.get("review") === "1" && params.has("reviewInvoice"));
+  const [year, setYear] = useState(() => requested ? "" : params.get("year") ?? "");
+  const [query, setQuery] = useState("");
+  const [selection, setSelection] = useState("");
+  const recordId = requested ? reviewTarget(params, profile, sourceTable) ?? "" : selection;
   const [way, setWay] = useState<Way>();
   const [picking, setPicking] = useState(false);
   const [pickedTemplate, setTemplate] = useState<InvoiceTemplate>();
   const [pdf, setPdf] = useState<PdfEdition>();
+  const [draft, setDraft] = useState<PdfEdition>();
   const mayAttach = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [message, setMessage] = useState("");
@@ -140,15 +153,48 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
   const customers = useCustomers(selected, prepared.invoices);
   const sandbox = selected?.account?.environment === ProviderEnvironment.Sandbox;
   const chosen = prepared.invoices.find(item => item.record_id === recordId);
-  const template = chosen && templateToUse(chosen.templates, pickedTemplate);
+  const returned = requested && params.has("reviewTemplate");
+  const previousWay = returned ? params.get("reviewWay") : null;
+  const template = chosen && (returned && !pickedTemplate ? reviewTemplate(params, chosen) : templateToUse(chosen.templates, pickedTemplate));
   const templateMissing = !!chosen && !template && usableTemplates(chosen.templates).length > 0;
+  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents_text") && mayAttach;
+  const paused = prepared.loading || !!prepared.error;
+  const matching = matchingInvoices(prepared.invoices, year, query);
+  const visible = requested ? (chosen ? [chosen] : []) : matching;
   const against = way && chosen && objection(way, chosen.suggestion);
+  const confirmDelivery = useGuardedAction(profile, sourceTable, selected, chosen, way, check, template, prepared.maySend, paused);
+  const preparePreview = useGuardedAction(profile, sourceTable, selected, chosen, template, paused);
+  useLayoutEffect(() => {
+    setCheck(null); setDraft(undefined);
+  }, [chosen, template, sourceTable, paused]);
+  useLayoutEffect(() => {
+    if (!chosen || (way === Way.Electronic && (!selected || !prepared.maySend)) || (way === Way.OnlyPdf && !prepared.mayIssue)) {
+      setWay(undefined);
+      setCheck(null);
+    }
+  }, [chosen, selected, prepared.mayIssue, prepared.maySend, way]);
   function choose(record: string) {
-    setRecordId(record);
+    setRequested(false); setSelection(record);
     setWay(undefined); setPicking(false); setTemplate(undefined);
     setCheck(null); setError(""); setMessage(""); setSubmitted(undefined); setProblem(null);
   }
-  const sourceTable = mappings.find(item => item.name === setup?.mapping)?.table_name;
+  function preparePdf() {
+    if (!chosen || !template || busy || paused) return;
+    void preparePreview(null, current => run(async () => {
+      setCheck(null);
+      setDraft(undefined);
+      const { profile_name, template_name, template_version_id } = template;
+      const { document } = await documentsApi.getRecordDocument(profile_name, template_name, template_version_id, chosen.record_id);
+      if (!current()) return;
+      if (!document) throw new Error(tr("documents-snapshot-not-found"));
+      setDraft({ document: { profile_name, document_id: document.document_id, version_number: document.version_number }, number: chosen.number });
+    }));
+  }
+  function editTemplate() {
+    if (!editable || !template || !sourceTable || busy || paused) return;
+    useWorkspace.getState().setSelectedProfile(template.profile_name);
+    navigate(invoiceTemplateRoute({ profile, table: sourceTable, record: recordId }, template, way));
+  }
   const [files, setFiles] = useState<{ channel: Channel; target: ReturnType<typeof sharedAttachmentTarget> }>();
   useEffect(() => {
     setFiles(undefined);
@@ -210,8 +256,9 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
   const { canSend, showProviderCheck, editableDraft } = checkActions(check, !!selected);
 
   const record = Number(recordId);
+  const exactNumber = Number.isSafeInteger(record) && record > 0 && String(record) === recordId;
   async function attach(file: File, description: string) {
-    if (!attachment || busy) return;
+    if (!attachment || busy || !exactNumber) return;
     const result = await attachDocument(attachment, record, file, description, () => alive.current && currentChannel.current === selected,
       (table, data) => {
         setCheck(null);
@@ -230,7 +277,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     return reviewCheck(check, setCheck);
   }
   async function sendDocument() {
-    if (busy || !check || !canSend || templateMissing) return;
+    if (busy || paused || !exactNumber || !check || !canSend || templateMissing || !prepared.maySend || way !== Way.Electronic) return;
     let sent;
     try { sent = await einvoicingApi.einvoicingSend(profile, channel, record, check.xml_sha256, template ?? null); }
     catch (cause) {
@@ -250,9 +297,11 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     const delivery = sent.delivery;
     if (delivery) onFilter("");
     if (delivery?.status === DeliveryStatus.Submitted) {
+      setRequested(false); setSelection("");
       setSubmitted(delivery.id);
       setDeliveries(items => [delivery, ...items.filter(item => item.id !== delivery.id)]);
     } else if (delivery?.status === DeliveryStatus.Accepted) {
+      setRequested(false); setSelection("");
       setMessage(submissionMessage(delivery, sent.archive_id));
       if (archivePending(delivery)) toast.warning(tr("delivery-archive-pending"), { duration: Infinity });
       if (delivery.printed) setPdf({ document: delivery.printed, number: delivery.number });
@@ -271,13 +320,12 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     }
   }
   async function confirmSend() {
-    if (!chosen || !selected) return;
-    if (!await requestConfirm(sendConfirmation(chosen, sandbox, template?.template_name))) return;
-    if (alive.current && currentChannel.current === selected) await run(sendDocument);
+    if (!chosen || !selected || paused || busy || !prepared.maySend) return;
+    await confirmDelivery(sendConfirmation(chosen, sandbox, template?.template_name), () => run(sendDocument));
   }
   function pick(picked: Way) {
     setPicking(false);
-    if (picked === way) return;
+    if (picked === way || busy || paused) return;
     setWay(picked);
     setCheck(null); setError(""); setMessage(""); setProblem(null);
   }
@@ -286,6 +334,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     navigate("/documents?section=templates");
   } : undefined;
   async function exportXml(mapping: string, checkedXml?: string) {
+    if (!exactNumber) throw new Error(tr("einvoicing-check-invalid-id"));
     const xml = checkedXml ?? await einvoicingApi.xmlExport(profile, mapping, record);
     const path = await save({ defaultPath: `${mapping}-${recordId}.xml`, filters: [{ name: "XML", extensions: ["xml"] }] });
     if (path) { await writeTextFile(path, xml); toast.success(tr("einvoicing-xml-saved")); }
@@ -306,7 +355,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{tr("einvoicing-send-heading")}</h2>
         {selected && <PostmanName name={channel} channel={selected} />}
-        <RefreshButton className="ml-auto" loading={prepared.loading || refreshing}
+        <RefreshButton className="ml-auto" disabled={busy} loading={prepared.loading || refreshing}
           onRefresh={() => {
             if (selected) forgetAccountProblem(selected);
             return Promise.all([loadPrepared(), loadPrinted(), reloadDeliveries()]);
@@ -315,37 +364,82 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
       {!chosen && results}
       {selected?.account?.activated && !problem && <ProblemNotice problem={activatedProblem()} openPostman={openPostman} />}
       {prepared.error && <ErrorAlert>{prepared.error}</ErrorAlert>}
-      {!prepared.loading && !prepared.error && !prepared.invoices.length &&
-        <p className="text-sm text-muted-foreground">{tr("postman-nothing-to-send")}</p>}
-      {prepared.invoices.length > 0 && <PreparedInvoices customers={customers} sandbox={sandbox} invoices={prepared.invoices}
-        chosen={recordId} disabled={busy} onChoose={choose} said={problem?.kind} openPostman={openPostman}>
+      {requested ? <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => choose("")}>{tr("postman-to-send")}</Button>
+        {!chosen && !paused && <p className="text-sm text-muted-foreground">
+          {tr(recordId && prepared.older !== "0" ? "documents-workspace-older" : "documents-workspace-gone")}
+        </p>}
+      </div> : <div className="flex flex-wrap items-center gap-2">
+        <Input type="search" value={query} className="max-w-md" disabled={busy} aria-label={tr("documents-workspace-search")}
+          placeholder={tr("documents-workspace-search")} onChange={event => { setQuery(event.target.value); choose(""); }} />
+        {year && <>
+          <span className="text-sm">{tr("documents-workspace-choose-year", { year })}</span>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => { setYear(""); choose(""); }}>{tr("gui-clear-filter")}</Button>
+        </>}
+      </div>}
+      {!paused && !requested && !visible.length && <p className="text-sm text-muted-foreground">
+        {tr(prepared.invoices.length ? "msg-no-documents-match-the-filter" : "postman-nothing-to-send")}
+      </p>}
+      {prepared.loading && <LoadingStatus label={tr("common-loading")} />}
+      {visible.length > 0 && <PreparedInvoices customers={customers} sandbox={sandbox} invoices={visible}
+        chosen={recordId} disabled={busy || paused} onChoose={choose} said={problem?.kind} openPostman={openPostman}>
         {results}
-        <div className="flex flex-wrap items-center gap-3">
-          {way && <strong>{tr(wayLabels[way])}</strong>}
-          <Button size={way ? "sm" : "default"} variant={way ? "outline" : "default"} disabled={busy} onClick={() => setPicking(true)}>
-            {tr(way ? "printed-pick-again" : "printed-pick")}
-          </Button>
+        {chosen && !paused && <>
+        {returned && !way && <FeedbackAlert tone={template ? "info" : "warning"}>
+          {tr(template ? "documents-workspace-recheck" : "documents-workspace-template-changed")}
+          {(previousWay === String(Way.Electronic) || previousWay === String(Way.OnlyPdf)) &&
+            <p>{tr("documents-workspace-previous", { way: tr(previousWay === String(Way.Electronic) ? "printed-electronic" : "printed-only-pdf") })}</p>}
+        </FeedbackAlert>}
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3">
+          <div className="min-w-0 flex-1 basis-48">
+            <TemplateChoice templates={chosen.templates} year={chosen.source_profile} chosen={template} disabled={busy}
+              onChoose={setTemplate} openTemplates={openTemplates}>
+              {way === Way.Electronic && <p>{tr("printed-send-without")}</p>}
+            </TemplateChoice>
+          </div>
+          {editable && template && sourceTable && <Button size="sm" variant="outline" disabled={busy} onClick={editTemplate}>
+            <FilePenLine />{tr("documents-workspace-edit")}
+          </Button>}
+          {template && way !== Way.OnlyPdf && <Button size="sm" variant="outline" disabled={busy} onClick={preparePdf}>
+            <FileText />{tr("documents-workspace-draft-pdf")}
+          </Button>}
         </div>
+        <div className={draft ? "grid min-w-0 items-start gap-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]" : "min-w-0"}>
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+        {way ? <div className="flex flex-wrap items-center gap-3">
+          <strong>{tr(wayLabels[way])}</strong>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setPicking(true)}>{tr("printed-pick-again")}</Button>
+        </div> : <>
+          <h3 className="font-semibold">{tr("printed-pick")}</h3>
+          <fieldset className="min-w-0" disabled={busy}>
+            <PickWay invoice={chosen} channel={selected} problem={customers.problem}
+              customer={customers.customerOf(chosen.recipient_participant_id)} maySend={prepared.maySend}
+              mayIssue={prepared.mayIssue} onPick={pick} openPostman={openPostman} />
+          </fieldset>
+        </>}
         {against && <FeedbackAlert tone="warning">{tr(against)}</FeedbackAlert>}
-        {way === Way.OnlyPdf && chosen && <PrintInvoice key={recordId} profile={profile} target={{ Record: recordId }} number={chosen.number}
-          templates={chosen.templates} year={chosen.source_profile} busy={busy} run={run} openTemplates={openTemplates}
-          confirm={() => requestConfirm(onlyPdfConfirmation(chosen))}
-          onRefused={() => { void loadPrepared(); void loadPrinted(); void reloadDeliveries(); }}
-          onIssued={document => {
-            void loadPrepared(); void loadPrinted();
-            choose("");
-            setMessage(tr("printed-issued", { number: chosen.number }));
-            setPdf({ document, number: chosen.number });
-          }} />}
-        {way === Way.Electronic && chosen && <>
-        <TemplateChoice templates={chosen.templates} year={chosen.source_profile} chosen={template} disabled={busy}
-          onChoose={setTemplate} openTemplates={openTemplates}><p>{tr("printed-send-without")}</p></TemplateChoice>
+        {way === Way.OnlyPdf && prepared.mayIssue && <>
+          <FeedbackAlert tone="warning">{tr("documents-workspace-pdf-lock")}</FeedbackAlert>
+          <PrintInvoice key={JSON.stringify([recordId, template && templateKey(template)])} profile={profile} target={{ Record: recordId }} number={chosen.number}
+            templates={chosen.templates} year={chosen.source_profile} busy={busy} run={run} openTemplates={openTemplates}
+            review={{ template, onCheck: () => setDraft(undefined) }} confirm={() => requestConfirm(onlyPdfConfirmation(chosen, template))}
+            onRefused={() => { void loadPrepared(); void loadPrinted(); void reloadDeliveries(); }}
+            onIssued={document => {
+              void loadPrepared(); void loadPrinted();
+              choose("");
+              setMessage(tr("printed-issued", { number: chosen.number }));
+              setPdf({ document, number: chosen.number });
+            }} />
+        </>}
+        {way === Way.Electronic && selected && prepared.maySend && <>
+        {chosen.recipient_participant_id && <p className="text-sm">{tr("documents-workspace-recipient")} · <bdi>{chosen.recipient_participant_id}</bdi></p>}
+        {!exactNumber && <ErrorAlert>{tr("einvoicing-check-invalid-id")}</ErrorAlert>}
         <div className="flex flex-wrap items-end gap-3">
           {attachment && <AttachFile described={!!attachment.description}
-            disabled={busy || (!!check && check.freeze_state !== RowFreezeState.Open)}
+            disabled={busy || !exactNumber || (!!check && check.freeze_state !== RowFreezeState.Open)}
             onAttach={(file, description) => run(() => attach(file, description))} />}
-          <Button variant="outline" disabled={busy} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
-          <Button disabled={busy || !canSend || templateMissing || !prepared.maySend}
+          <Button variant="outline" disabled={busy || !exactNumber} onClick={() => run(checkDocument)}>{tr("einvoicing-check")}</Button>
+          <Button disabled={busy || !exactNumber || !canSend || templateMissing || !prepared.maySend}
             onClick={() => void confirmSend()}>{tr("einvoicing-send")}</Button>
           {!check && <span className="self-center text-sm text-muted-foreground">{tr("einvoicing-check-first")}</span>}
         </div>
@@ -362,16 +456,34 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
           {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           <CheckFindings check={check} />
+          {check.xml && <Collapsible className="min-w-0">
+            <CollapsibleTrigger asChild>
+              <Button className="group" size="sm" variant="outline">
+                <span className="group-data-[state=open]:hidden">{tr("postman-show-xml")}</span>
+                <span className="group-data-[state=closed]:hidden">{tr("postman-hide-xml")}</span>
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
+            </CollapsibleContent>
+          </Collapsible>}
           {check.official_validation
             ? <OfficialReport report={check.official_validation} context="current" />
             : canSend && !hasFindings(check) && <p className="text-sm">{tr("einvoicing-no-issues")}</p>}
         </div>}
         </>}
+        </div>
+        {draft && <div className="min-w-0 space-y-2">
+          <p className="font-medium">{tr("documents-state-draft")} · {template?.template_name}</p>
+          <DocumentPdf key={JSON.stringify(draft.document)} {...draft} draftTemplate={template?.template_version_id} />
+        </div>}
+        </div>
+        </>}
       </PreparedInvoices>}
-      {picking && chosen && <PickDialog invoice={chosen} channel={selected} problem={customers.problem}
+      {picking && !paused && chosen && <PickDialog invoice={chosen} channel={selected} problem={customers.problem}
         customer={customers.customerOf(chosen.recipient_participant_id)} maySend={prepared.maySend} mayIssue={prepared.mayIssue}
         onPick={pick} onClose={() => setPicking(false)} openPostman={() => { setPicking(false); openPostman(); }} />}
-      {prepared.older !== "0" && <Button size="sm" variant="outline" className="justify-self-start" disabled={prepared.loading}
+      {prepared.older !== "0" && (!requested || !chosen) && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy || prepared.loading}
         onClick={() => loadPrepared(prepared.older)}>{tr("gui-load-more")}</Button>}
     </section>}
     {pdf && <DocumentPdfDialog {...pdf} onClose={() => setPdf(undefined)} />}
@@ -406,17 +518,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
     {selected && <Advanced>
       {xmlExport.busy && <LoadingStatus label={tr("common-loading")} />}
       {xmlExport.error && <ErrorAlert>{xmlExport.error}</ErrorAlert>}
-      {check?.xml ? <Collapsible className="min-w-0">
-        <CollapsibleTrigger asChild>
-          <Button className="group" size="sm" variant="outline">
-            <span className="group-data-[state=open]:hidden">{tr("postman-show-xml")}</span>
-            <span className="group-data-[state=closed]:hidden">{tr("postman-hide-xml")}</span>
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-2 text-xs">{check.xml}</pre>
-        </CollapsibleContent>
-      </Collapsible> : <p className="text-sm text-muted-foreground">{tr("postman-check-xml")}</p>}
+      {!check?.xml && <p className="text-sm text-muted-foreground">{tr("postman-check-xml")}</p>}
       {selected.layouts.length ? check?.xml && <Button size="sm" className="justify-self-start" variant="outline" disabled={busy || xmlExport.busy}
         onClick={() => xmlExport.run(() => exportXml(selected.name, check.xml))}>{tr("einvoicing-export-xml")}</Button>
         : mappings.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">{tr("einvoicing-export-xml")}
