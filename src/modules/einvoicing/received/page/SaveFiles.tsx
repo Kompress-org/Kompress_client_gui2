@@ -28,7 +28,7 @@ export function SaveFiles({ profile, item }: { profile: string; item: ReceivedDo
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant="outline" disabled={busy}><FileDown />{tr("received-import-save")}<ChevronDown /></Button>
+        <Button type="button" size="sm" variant="outline" disabled={busy}><FileDown />{tr("received-page-save")}<ChevronDown /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {storedFiles(item).map(file => <DropdownMenuItem key={file} onSelect={() => void run(file)}>{tr(storedFileLabels[file])}</DropdownMenuItem>)}

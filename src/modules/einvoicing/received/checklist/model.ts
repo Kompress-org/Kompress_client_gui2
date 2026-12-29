@@ -23,8 +23,8 @@ export type ItemKind = typeof ItemKind[keyof typeof ItemKind];
 export const Field = { Quantity: 1, Amount: 2, Vat: 3 } as const;
 export type Field = typeof Field[keyof typeof Field];
 
-/** `display` is how the record is called in its table, `quantity` its count when the program knows the column. */
-export type Link = { profile: string; table: string; record: string; display: string; quantity?: string };
+/** `display` is how the record is called in its table, `quantity` how much of the item it holds, empty when the program does not know the column. */
+export type Link = { profile: string; table: string; record: string; display: string; quantity: string };
 /** A table with a column that can point to the item. `values` are known for a new record, the link itself is among them. */
 export type LinkTarget = { profile: string; table: string; column: string; values: Record<string, string> };
 /** Compared without the sign, because a credit note turns it round. */
@@ -39,7 +39,7 @@ export type Item = {
   quantity: string; unit: string;
   amount: Money | null;
   /** The tax of a VAT row, whose `amount` is the base. */
-  tax?: Money | null;
+  tax: Money | null;
   links: Link[];
   /** Linked in tables the person may not read. */
   linked_elsewhere: boolean;

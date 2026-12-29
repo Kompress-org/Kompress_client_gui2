@@ -26,18 +26,18 @@ export function InvoiceSide({ profile, item, original }: { profile: string; item
     if (next === View.Pdf) setOpened(true);
   }
   const panel = "flex min-h-0 min-w-0 flex-col gap-3 data-[state=inactive]:hidden";
-  return <section aria-label={tr("received-import-invoice")} className="flex h-full min-w-0 flex-col gap-3">
+  return <section aria-label={tr("received-page-invoice")} className="flex h-full min-w-0 flex-col gap-3">
     {copy === CopyState.Saved || copy === CopyState.Waiting ? <Tabs value={view} onValueChange={show} className="min-h-0 min-w-0 flex-1">
-      <TabsList aria-label={tr("received-import-invoice")}>
+      <TabsList aria-label={tr("received-page-invoice")}>
         <TabsTrigger value={View.Pdf}>PDF</TabsTrigger>
-        <TabsTrigger value={View.Data}>{tr("received-import-data")}</TabsTrigger>
+        <TabsTrigger value={View.Data}>{tr("received-page-data")}</TabsTrigger>
       </TabsList>
       <TabsContent value={View.Pdf} forceMount={opened || undefined} className={panel}>
         <Pdf profile={profile} item={item}>{readable}</Pdf>
       </TabsContent>
       <TabsContent value={View.Data} forceMount className={panel}>{readable}</TabsContent>
     </Tabs> : <>
-      {copy === CopyState.Unavailable && <p className="text-sm text-muted-foreground">{tr("received-import-no-pdf")}</p>}
+      {copy === CopyState.Unavailable && <p className="text-sm text-muted-foreground">{tr("received-page-no-pdf")}</p>}
       {readable}
     </>}
     <div className="max-h-40 shrink-0 overflow-auto empty:hidden">{original.xml !== undefined && <ReceivedFiles xml={original.xml} />}</div>
@@ -70,7 +70,7 @@ function Pdf({ profile, item: { id, channel }, children }: { profile: string; it
     };
   }, [profile, channel, id]);
   if (error) return <>
-    <FeedbackAlert tone="warning"><p>{tr("received-import-pdf-failed")}</p><p>{error}</p></FeedbackAlert>
+    <FeedbackAlert tone="warning"><p>{tr("received-page-pdf-failed")}</p><p>{error}</p></FeedbackAlert>
     {children}
   </>;
   if (!url) return <LoadingStatus label={tr("postman-opening-pdf")} />;

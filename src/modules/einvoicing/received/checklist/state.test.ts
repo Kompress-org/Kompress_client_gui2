@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { loadSource } from "../../../../shared/test/loadSource.ts";
+import type { Item } from "./model";
+import { item, linkOf } from "../testDocument.ts";
+
+const { certainItems, createdText, differenceText, itemState, itemWords, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText } =
+  loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
+const { ItemRow } = loadSource("modules/einvoicing/received/checklist/ItemRow") as typeof import("./ItemRow");
+const mark = { marked_at: "2026-12-27T09:12:00Z", marked_by: "Peter Lipták" };
+const target = (table: string, column = "Line", profile = "2026") => ({ profile, table, column, values: { [column]: "7001" } });
+
+test("a link in any table counts, also one in another year or in a table the person may not see", () => {
+  for (const linked of [item({ links: [linkOf("Prijem", "1")] }), item({ links: [linkOf("Vydaj", "1")] }), item({ links: [linkOf("Prijem", "1", "", "2025")] }),
+    item({ linked_elsewhere: true }), item({ links: [linkOf("Prijem", "1")], not_needed: mark })]) assert.equal(itemState(linked), State.Linked);
+  assert.equal(itemState(item({ not_needed: mark })), State.NotNeeded);
+  assert.equal(itemState(item()), State.Open);
+});
+
+test("only what is neither linked nor marked is open, and only the certain part of it is created by the program", () => {
+  const items = [item({ row: "1" }), item({ row: "2", not_certain: "Several cards fit." }), item({ row: "3", not_needed: mark }), item({ row: "4", links: [linkOf("Prijem", "1")] })];
+  assert.deepEqual(openItems(items).map(({ row }) => row), ["1", "2"]);
+  assert.deepEqual(certainItems(items).map(({ row }) => row), ["1"]);
+});
+
+test("counts are added exactly and without their sign, and an unknown one makes the sum unknown", () => {
+  assert.equal(sumOf(["6", "4"]), "10");
+  assert.equal(sumOf(["0.1", "0.2"]), "0.3");
+  assert.equal(sumOf(["-6", "4.50"]), "10.5");
+  assert.equal(sumOf(["9007199254740993", "1"]), "9007199254740994");
+  assert.equal(sumOf(["6", ""]), undefined);
+  assert.equal(sumOf([]), undefined);
+  assert.deepEqual(["2.000", "2.50", "250", "0.05", "a.0"].map(plainCount), ["2", "2.5", "250", "0.05", "a.0"]);
+});
+
+test("several records of one line say together how much of it there is", () => {
+  const two = [linkOf("Prijem", "1", "6"), linkOf("Prijem", "2", "4")];
+  assert.equal(togetherText(item({ links: two })), "together 10 of 10 pcs");
+  assert.equal(togetherText(item({ links: two.slice(0, 1) })), "");
+  // The program does not know the column, or a difference already says it.
+  assert.equal(togetherText(item({ links: [two[0], linkOf("Zakazka", "3")] })), "");
+  assert.equal(togetherText(item({ links: two, quantity: "12", differences: [{ field: 1, on_document: "12", in_tables: "10" }] })), "");
+});
+
+test("a difference names the one table or all of them, and the document by its kind", () => {
+  const linked = item({ links: [linkOf("Prijem", "1", "1")] });
+  const count = { field: 1, on_document: "2.00", in_tables: "1" } as const;
+  assert.equal(differenceText(count, linked, 1, "2026"), "invoice 2 pcs, Prijem 1 pcs");
+  assert.equal(differenceText(count, linked, 2, "2026"), "credit note 2 pcs, Prijem 1 pcs");
+  assert.equal(differenceText(count, item({ links: [linkOf("Prijem", "1"), linkOf("Vydaj", "2")] }), 1, "2026"), "invoice 2 pcs, your tables 1 pcs");
+  assert.equal(differenceText({ field: 3, on_document: "4.60", in_tables: "4.50" }, item({ kind: 2, links: [linkOf("DPH", "1")] }), 1, "2026"), "VAT 4.60 EUR, DPH 4.50 EUR");
+});
+
+test("each kind of item says what stands on the document", () => {
+  assert.deepEqual(itemWords(item(), 1), { title: "Demo chair", detail: "10 pcs · 50.00 EUR" });
+  assert.deepEqual(itemWords(item({ kind: 2, title: "23.00", quantity: "", unit: "", amount: { amount: "20.00", currency: "EUR" }, tax: { amount: "4.60", currency: "EUR" } }), 1),
+    { title: "VAT 23 %", detail: "20.00 EUR + 4.60 EUR" });
+  assert.deepEqual(itemWords(item({ kind: 1, title: "CN-42", quantity: "", unit: "" }), 2), { title: "Credit note", detail: "CN-42 · 50.00 EUR" });
+});
+
+test("a year is named only when it is another one, and a column only when the table has two of them", () => {
+  assert.equal(placeOf({ profile: "2026", table: "Prijem" }, "2026"), "Prijem");
+  assert.equal(placeOf({ profile: "2025", table: "Prijem" }, "2026"), "Prijem · 2025");
+  assert.equal(placeOf({ profile: "global", table: "adresar" }, "2026"), "adresar");
+  assert.deepEqual(targetNames([target("Prijem"), target("Vydaj", "Line"), target("Vydaj", "Second")], "2026"), ["Prijem", "Vydaj · Line", "Vydaj · Second"]);
+  assert.equal(createdText([linkOf("Prijem", "1"), linkOf("Faktura", "2"), linkOf("Prijem", "3")], "2026"), "Prijem 2×, Faktura");
+});
+
+function render(shown: Item, { link = shown.targets, create = shown.targets, mayMark = true } = {}) {
+  return renderToStaticMarkup(createElement(ItemRow, { item: shown, kind: 1, year: "2026", actions: {
+    open() {}, link: { targets: link, choose() {} }, create: { targets: create, choose() {} }, setNeeded: mayMark ? () => {} : undefined } }));
+}
+const labels = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<svg.*?<\/svg>/g, ""));
+
+test("nothing can be typed or chosen on the page, there are only buttons", () => {
+  for (const shown of [item({ targets: [target("Prijem"), target("Vydaj")] }), item({ links: [linkOf("Prijem", "1", "6")], targets: [target("Prijem")] }), item({ not_needed: mark })]) {
+    assert.doesNotMatch(render(shown), /<(input|select|textarea)|contenteditable|role="(textbox|combobox|checkbox|switch)"/);
+  }
+});
+
+test("an open item can be linked, created or marked, and never says which table is the right one", () => {
+  const html = render(item({ targets: [target("Prijem"), target("Vydaj")], not_certain: "Several cards fit." }));
+  assert.deepEqual(labels(html), ["Link", "Create", "Not needed"]);
+  assert.ok(html.includes("not in your tables") && html.includes("Several cards fit."));
+  assert.doesNotMatch(html, /Prijem|Vydaj/);
+  // Whoever may change no table and mark nothing only reads.
+  assert.deepEqual(labels(render(item({ targets: [target("Prijem")] }), { link: [], create: [], mayMark: false })), []);
+  assert.deepEqual(labels(render(item({ targets: [target("Prijem")] }), { link: [] })), ["Create", "Not needed"]);
+});
+
+test("a linked item shows every record with its own button and can get another one", () => {
+  const html = render(item({ links: [linkOf("Prijem", "1", "6"), linkOf("Vydaj", "2", "4")], targets: [target("Prijem")] }));
+  for (const text of ["Prijem", "N-1 · 6 pcs", "Vydaj", "N-2 · 4 pcs", "together 10 of 10 pcs", 'aria-label="More for Demo chair"']) assert.ok(html.includes(text), text);
+  assert.equal(labels(html).filter(label => label === "Open").length, 2);
+  assert.ok(!html.includes("not in your tables"));
+  const hidden = render(item({ linked_elsewhere: true }));
+  assert.ok(hidden.includes("linked in a table you have no access to") && !labels(hidden).includes("Open"));
+});
+
+test("a mark says who made it and can be taken back", () => {
+  const html = render(item({ not_needed: mark }));
+  assert.ok(html.includes("Peter Lipták"));
+  assert.deepEqual(labels(html), ["Needed after all"]);
+  assert.deepEqual(labels(render(item({ not_needed: mark }), { mayMark: false })), []);
+});

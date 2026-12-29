@@ -6,7 +6,7 @@ import { XmlLinkMiss, type ReceivedDocument } from "../../api";
 export function SupportDetails({ profile, item }: { profile: string; item: ReceivedDocument }) {
   const several = item.unfilled_links.filter(link => link.reason === XmlLinkMiss.Several);
   const ids = [
-    tr("received-import-postman", { name: item.channel }), tr("postman-inbox-id", { id: item.id }),
+    tr("received-page-postman", { name: item.channel }), tr("postman-inbox-id", { id: item.id }),
     item.provider_document_id && tr("postman-provider-id", { id: item.provider_document_id }),
     item.sender_participant_id && tr("postman-sender-id", { id: item.sender_participant_id }),
     item.receiver_participant_id && tr("postman-receiver-id", { id: item.receiver_participant_id }),
@@ -17,7 +17,7 @@ export function SupportDetails({ profile, item }: { profile: string; item: Recei
       : kind?.ProviderWarning?.unknown_code && tr("postman-warning-code", { code: kind.ProviderWarning.unknown_code })),
   ].filter(Boolean);
   return <details className="min-w-0 border-t pt-3 text-sm [overflow-wrap:anywhere]">
-    <summary className="w-fit cursor-pointer text-muted-foreground">{tr("received-import-support")}</summary>
+    <summary className="w-fit cursor-pointer text-muted-foreground">{tr("received-page-support")}</summary>
     <div className="grid min-w-0 justify-items-start gap-2 pt-3">
       {several.map(link => <p key={JSON.stringify([link.table, link.row_id, link.link_column])}>
         {tr("inbox-many-matches", { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}</p>)}

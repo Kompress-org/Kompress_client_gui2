@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { translateRefusal } from "@/i18n";
 import { einvoicingApi, OriginalFile } from "../../api";
-import type { Target } from "./useReceived";
 
+export type Target = { channel: string; id: string };
 /** `xml` is missing while it is being read and when it could not be. */
 export type Original = { xml?: string; error: string; retry: () => void };
 

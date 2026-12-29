@@ -1,0 +1,23 @@
+import { translate as tr } from "@/i18n";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ItemRow } from "./ItemRow";
+import type { Checklist } from "./model";
+import type { ChecklistOf } from "./useChecklist";
+import { useItemActions } from "./useItemActions";
+
+/** What is on the document and where the person has it. Only buttons, so nothing can be changed by a slip. */
+export function ChecklistPanel({ list, checklist, year, mayWork }: { list: ChecklistOf; checklist: Checklist; year: string; mayWork: boolean }) {
+  const actions = useItemActions(list, year, mayWork);
+  return <>
+    <fieldset disabled={list.busy} className="@container min-w-0 rounded-lg border bg-card text-sm text-card-foreground">
+      <ul aria-label={tr("checklist-title")} className="divide-y">
+        {checklist.items.map(item => {
+          const problem = actions.problemOf(item);
+          return <ItemRow key={`${item.kind}/${item.row}`} item={item} kind={checklist.document.kind} year={year} actions={actions.of(checklist, item)}
+            problem={problem && <ErrorAlert>{problem}</ErrorAlert>} />;
+        })}
+      </ul>
+    </fieldset>
+    {actions.picker}
+  </>;
+}
