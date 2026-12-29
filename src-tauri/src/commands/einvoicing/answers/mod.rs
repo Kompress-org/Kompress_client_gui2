@@ -1,12 +1,4 @@
-use super::{AppState, ReceivedTarget, State, api, command_error, positive_id, service};
-
-fn document(target: ReceivedTarget) -> Result<api::GetReceivedDocumentRequest, String> {
-    Ok(api::GetReceivedDocumentRequest {
-        profile_name: target.profile_name,
-        channel: target.channel,
-        id: positive_id(&target.id)?,
-    })
-}
+use super::{AppState, ReceivedTarget, State, api, command_error, service};
 
 #[tauri::command]
 pub async fn einvoicing_get_answers(
@@ -15,7 +7,7 @@ pub async fn einvoicing_get_answers(
 ) -> Result<api::InvoiceAnswers, String> {
     let (mut client, token) = service(&state)?;
     let request =
-        kompress_app::transport::authenticated_request(token.as_deref(), document(target)?)
+        kompress_app::transport::authenticated_request(token.as_deref(), target.proto()?)
             .map_err(command_error)?;
     Ok(client
         .get_invoice_answers(request)
@@ -35,7 +27,7 @@ pub async fn einvoicing_send_answer(
 ) -> Result<api::InvoiceAnswers, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::SendInvoiceAnswerRequest {
-        document: Some(document(target)?),
+        document: Some(target.proto()?),
         revision,
         answer: Some(answer),
         notify_supplier,
@@ -59,7 +51,7 @@ pub async fn einvoicing_resolve_answer(
 ) -> Result<api::InvoiceAnswers, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::ResolveInvoiceAnswerRequest {
-        document: Some(document(target)?),
+        document: Some(target.proto()?),
         revision,
         finding: api::InvoiceAnswerFinding::try_from(finding)
             .map_err(command_error)?
