@@ -12,8 +12,8 @@ import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { documentName } from "../ReceivedLine";
-import { invoiceRoute, kindLabels } from "../state";
+import { kindLabels } from "../state";
+import { invoiceWay } from "../way";
 import { checklistApi } from "./api";
 import type { ItemActions } from "./ItemRow";
 import type { Checklist, Item, Link, LinkTarget } from "./model";
@@ -43,15 +43,17 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   }
   const leave = (action: () => void | Promise<void>) => void guard(() => confirmLeaveUnsavedChanges(), action);
 
-  function open(link: Link) {
+  function open(link: Pick<Link, "profile" | "table" | "record">, version?: string) {
+    const checklist = current();
+    if (!checklist) return;
     leave(async () => {
       // The record page always works in the year chosen for the whole program.
-      if (link.profile !== year) {
+      if (link.profile !== "global" && link.profile !== year) {
         if (!await requestConfirm({ title: tr("checklist-other-year", { year: link.profile }), description: tr("checklist-other-year-help", { year: link.profile }),
           confirmLabel: tr("checklist-switch-year", { year: link.profile }) })) return;
         useWorkspace.getState().setSelectedProfile(link.profile);
       }
-      openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate);
+      await openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document), version);
     });
   }
 
@@ -63,8 +65,9 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   function create({ document }: Checklist, item: Item, { profile, table, column, values }: LinkTarget) {
     leave(async () => {
       const { title } = itemWords(item, document.kind);
-      const invoice = `${tr(kindLabels[document.kind])} ${documentName(document)}`;
-      const origin = { path: invoiceRoute(document), title: item.title === document.document_id ? invoice : `${invoice} · ${title}`, column, value: item.row };
+      const way = invoiceWay(document);
+      const invoice = `${tr(kindLabels[document.kind])} ${way[1].label}`;
+      const origin = { path: way[1].to, way, title: item.title === document.document_id ? invoice : `${invoice} · ${title}`, column, value: item.row };
       if (!openNewRecord({ profile, table, values: { ...values, [column]: item.row }, origin })) {
         // Nothing typed there may be lost, and a table keeps only one new entry.
         if (!await requestConfirm({ title: tr("checklist-unfinished", { table }), description: tr("checklist-unfinished-help"), confirmLabel: tr("checklist-unfinished-open") })) return;
@@ -90,6 +93,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
       };
     },
     picker: picking && <RecordPickDialog open onOpenChange={open => { if (!open) setPicking(undefined); }} profile={picking.target.profile}
-      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table} onChoose={record => void link(picking, record)} />,
+      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table} onChoose={record => void link(picking, record)}
+      onVisit={(record, version) => open({ ...picking.target, record }, version)} />,
   };
 }

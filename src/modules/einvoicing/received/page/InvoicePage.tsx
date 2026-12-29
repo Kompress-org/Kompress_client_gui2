@@ -15,6 +15,7 @@ import { cn } from "@/shared/utils/utils";
 import { ProfileSelector } from "@/workspace/ProfileSelector";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
+import { usePageWay } from "@/workspace/way/usePageWay";
 import { AnswersSection } from "../../answers/AnswerHistory";
 import { ApproveInvoice } from "../../answers/ApproveInvoice";
 import type { Deciding } from "../../answers/decisions";
@@ -35,6 +36,7 @@ import { useChecklist, type ChecklistOf } from "../checklist/useChecklist";
 import { nextUnfinished } from "../inbox";
 import { MappingButton } from "../mapping/MappingButton";
 import { decisionOf, invoiceRoute } from "../state";
+import { invoiceWay } from "../way";
 import { DecisionCard } from "./DecisionCard";
 import { InvoiceHeader } from "./InvoiceHeader";
 import { InvoiceSide } from "./InvoiceSide";
@@ -64,9 +66,9 @@ function InvoiceScope({ scope, profile, enabled }: Scope) {
   const modules = useModuleConfiguration(moduleScope(profile));
   const read = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "read"));
   const finished = useRef(false);
+  useEffect(() => showReceived(scope), [scope]);
   function back() {
     finished.current = true;
-    showReceived(scope);
     navigate("/einvoicing");
   }
   const off = !enabled || moduleUnavailable(modules, "einvoicing");
@@ -139,6 +141,8 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const navigate = useNavigate();
   const mayWork = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
   const { document: item } = checklist;
+  const { language } = useTranslation();
+  usePageWay(useMemo(() => invoiceWay(item), [item, language]));
   // What the program left open the last time it was asked, and in which year. `answer` is what it said then.
   const [tried, setTried] = useState<{ year: string; answer: Item[]; left: Item[] }>();
   useEffect(() => setTried(tried => tried && tried.answer !== checklist.items ? { ...tried, left: stillUntold(tried.left, checklist.items) } : tried), [checklist.items]);

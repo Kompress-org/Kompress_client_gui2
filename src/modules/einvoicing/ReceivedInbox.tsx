@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr } from "@/i18n";
+import { translate as tr, useTranslation } from "@/i18n";
 import { todayDateString } from "@/records/lib/behaviour";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -13,6 +13,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
+import { usePageWay } from "@/workspace/way/usePageWay";
 import { PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { ProviderEnvironment } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
@@ -25,6 +26,7 @@ import { MappingButton } from "./received/mapping/MappingButton";
 import { ReceivedLine } from "./received/ReceivedLine";
 import { needsYear, rowKey } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
+import { receivedWay } from "./received/way";
 
 const views = [
   { view: InboxView.NotFinished, label: "received-view-open", empty: "received-empty-open" },
@@ -47,6 +49,8 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const read = permitsTable(permissions, profile, "e_inbox", "read");
   const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
   const { filter, view: chosenView } = useInbox();
+  const { language } = useTranslation();
+  usePageWay(useMemo(() => active ? receivedWay() : undefined, [active, language]));
 
   // The shared profile is no year.
   const year = useWorkspace(state => state.selectedProfile === profile ? "" : state.selectedProfile);
