@@ -340,7 +340,7 @@ export function RecordColumnsMenu({
               )}
             </div>
           )}
-          <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+          <ul className="record-text min-h-0 flex-1 space-y-0.5 overflow-y-auto">
             {shown.length === 0 && <li className="px-2 py-3 text-center text-xs text-muted-foreground">{tr("record-columns-none")}</li>}
             {shown.map(({ field, index }, shownIndex) => {
               const key = field.dataKey;
