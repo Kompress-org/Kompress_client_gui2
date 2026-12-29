@@ -6,6 +6,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
+import { requestConfirm } from "@/shared/utils/confirmService";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { ButtonOutcome, ButtonState, connectApi, type ButtonResult, type Connection } from "../api";
 import { useYearConnections } from "../useYearConnections";
@@ -19,7 +20,7 @@ type SavedRecord = {
   disabled: boolean; onBusy: (busy: boolean) => void; onDone: (current: boolean) => Promise<void>;
 };
 
-/** The connections of the open year that one click runs for this saved record. The server decides what each of them may do. */
+/** The connections of the open year available on this saved record. The server decides what each of them may do. */
 export function RecordButtons({ profile, table, id, revision, ...record }: Omit<SavedRecord, "source" | "revision"> & {
   profile: string; table: string; id: string; revision: RowRevision;
 }) {
@@ -35,7 +36,7 @@ function RunButton({ connection, source, revision, epoch, disabled, onBusy, onDo
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<ButtonResult>();
   const [error, setError] = useState("");
-  const guard = useActionGuard(profile, name, source);
+  const guardWrite = useActionGuard(profile, name, source);
   useEffect(() => {
     let active = true;
     setError("");
@@ -48,9 +49,31 @@ function RunButton({ connection, source, revision, epoch, disabled, onBusy, onDo
   }, [profile, name, source, revision, key]);
 
   const ready = shown?.key === key && shown.state === ButtonState.Ready;
+  // Starting the write disables the form. Only the approval depends on its eligibility.
+  const guardApproval = useActionGuard(connection, source, key, ready, disabled);
   function press() {
     if (!ready || disabled || pending) return;
-    void guard(async isCurrent => {
+    void guardApproval(async eligible => {
+      if (connection.button?.stock) {
+        const approved = await requestConfirm({
+          title: tr("connect-button-confirm-title"),
+          description: tr("connect-button-confirm-description"),
+          confirmLabel: tr("connect-button-confirm-issue"),
+          cancelLabel: tr("common-cancel"),
+          destructive: true,
+        });
+        if (!approved) return;
+        if (!eligible()) {
+          setError(tr("connect-button-confirm-stale"));
+          return;
+        }
+      }
+      await write();
+    });
+  }
+
+  function write() {
+    return guardWrite(async isCurrent => {
       setPending(true);
       setError("");
       onBusy(true);
