@@ -10,6 +10,7 @@ import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import type { RecordWay, Way } from "./way/way";
 
 export type CarryRulesUpdate = {
   serverId: string;
@@ -44,8 +45,8 @@ export type WorkspaceState = {
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
-  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext) => boolean;
-  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext) => boolean;
+  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
+  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
   activateRecordBuffer: (key: string) => void;
   switchRecordBuffer: (forward: boolean) => void;
   keepRecordRow: (key: string, edits: KeptEdits) => void;
@@ -75,6 +76,7 @@ export type RecordBufferRequest = { sequence: number }
   & ({ kind: "record"; target: ExactRecordTarget } | { kind: "new"; initialCarry?: InitialCarry });
 
 export type RecordBuffer = {
+  way?: RecordWay;
   accountingContext?: AccountingRecordContext;
   request?: RecordBufferRequest;
   origin?: RecordOrigin;
@@ -241,7 +243,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     wsPersistRecord(null);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
   },
-  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext) => {
+  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext, way) => {
     const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
     if (!pendingExactRecord) return false;
     navigationHistoryStore.getState().push({
@@ -255,7 +257,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     wsPersistRecord(pendingExactRecord);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord, lastRecord: pendingExactRecord });
     const shown = get().recordBuffers.find((buffer) => sameRecordBuffer(buffer, pendingExactRecord));
-    const context = accountingContext ? { accountingContext } : {};
+    const context = { way: way && { id: pendingExactRecord.id, steps: way }, ...(accountingContext ? { accountingContext } : {}) };
     if (shown) {
       changeBuffers(() => buffersApi.activate(Number(shown.key)), () => context);
       return true;
@@ -265,13 +267,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       : { request: { sequence: nextRecordBufferRequest++, kind: "record", target: pendingExactRecord }, ...context });
     return true;
   },
-  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
+  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext, way) => {
     if (!selectedProfileForTable || !selectedTable) return false;
     navigationHistoryStore.getState().push({ profile: selectedProfileForTable, table: selectedTable });
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
     changeBuffers(() => buffersApi.openTable(selectedProfileForTable, selectedTable), (_, created) => ({
+      way: way && { steps: way },
       ...(newRecord ? {
         ...(created ? { newRecord: true } : {}),
         request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
