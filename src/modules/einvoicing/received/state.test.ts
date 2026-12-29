@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import { checklist, providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
-const { hasPdf, invoiceRoute, isApproved, isOverdue, isRejected, labels, rowState } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
+const { hasPdf, invoiceRoute, isApproved, isOverdue, isRejected, labels, rowState, withoutCode } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
 const rejection = { kind: { RejectedDocument: {} } };
 const state = (changes: Parameters<typeof receipt>[0], year = "2026") => rowState(receipt(changes), year);
 
@@ -63,4 +63,10 @@ test("the page of an invoice gets the postman and the document whatever the post
   const [path, query] = invoiceRoute({ channel: "Môj & iný?", id: "7" }).split("?");
   assert.equal(path, "/einvoicing/received");
   assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), { channel: "Môj & iný?", id: "7" });
+});
+
+test("only the technical code is taken out of a sentence", () => {
+  assert.deepEqual(withoutCode("Poštár to neprijal (HTTP 409). U vás platí."), { text: "Poštár to neprijal. U vás platí.", code: "HTTP 409" });
+  assert.deepEqual(withoutCode("Not taken (HTTP 422: no (more) changes). It counts."), { text: "Not taken. It counts.", code: "HTTP 422: no (more) changes" });
+  for (const sentence of ["", "The document (E-554) is gone.", "Enter a valid HTTP address."]) assert.deepEqual(withoutCode(sentence), { text: sentence, code: "" });
 });

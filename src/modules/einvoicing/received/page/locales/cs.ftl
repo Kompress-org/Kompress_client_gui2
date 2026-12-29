@@ -111,4 +111,3 @@ received-decision = Vaše rozhodnutí
 received-only-you = Je to správně? Schválit to můžete jen vy.
 received-changed-help = Od schválení byl některý připojený záznam smazán nebo bylo jeho připojení zrušeno. Zkontrolujte to znovu.
 received-postman-waiting = iPoštár o tom ještě neví. Program mu to oznámí sám, nemusíte čekat.
-received-postman-ask = Oznámit znovu službě iPoštár

@@ -8,7 +8,7 @@ import { decisionLine } from "../../answers/AnswerHistory";
 import { wordsOf } from "../../answers/model";
 import { Act } from "../../answers/offers";
 import type { ReceivedDocument } from "../../api";
-import { hasProblem, isApproved, isRejected } from "../state";
+import { hasProblem, isApproved, isRejected, withoutCode } from "../state";
 
 type Props = {
   item: ReceivedDocument;
@@ -22,8 +22,6 @@ type Props = {
   again?: boolean;
   /** The approval is saved, but telling the supplier failed. */
   untold?: boolean;
-  /** Tells iPoštár the same decision once more. */
-  askPostman?: () => void;
   /** Missing when the program can not create anything here. */
   createMissing?: () => void;
   busy: boolean;
@@ -38,7 +36,7 @@ type Props = {
 };
 
 /** What is left and what the person decides. It stays in sight below a long list. */
-export function DecisionCard({ item, open, total, marked, acts, again, untold, choose, askPostman, createMissing, busy, showOpen, said, nothing, problem, next }: Props) {
+export function DecisionCard({ item, open, total, marked, acts, again, untold, choose, createMissing, busy, showOpen, said, nothing, problem, next }: Props) {
   const words = wordsOf(item);
   const approved = isApproved(item), rejected = isRejected(item), decided = approved || rejected;
   const decision = item.checklist?.decision;
@@ -72,10 +70,7 @@ export function DecisionCard({ item, open, total, marked, acts, again, untold, c
           {said && <p aria-live="polite" className="text-muted-foreground">{said}</p>}
           {untold && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{tr("answer-end-not-sent", words)}</Line>}
           {decision?.postman_waiting && !said && <p className="text-muted-foreground">{tr("received-postman-waiting")}</p>}
-          {decision?.postman_refused && <div className="grid justify-items-start gap-1">
-            <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{translateSystemMessage(decision.postman_refused)}</Line>
-            {askPostman && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={askPostman}>{tr("received-postman-ask")}</Button>}
-          </div>}
+          {decision?.postman_refused && <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{withoutCode(translateSystemMessage(decision.postman_refused)).text}</Line>}
         </> : finished ? <>
           <Line strong icon={<Check aria-hidden className="text-success-text" />}>{tr(marked ? "checklist-finished-marked" : "checklist-finished")}</Line>
           <p className="text-muted-foreground">{tr("received-only-you")}</p>

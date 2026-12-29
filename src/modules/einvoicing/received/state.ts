@@ -66,6 +66,12 @@ export function labels(item: ReceivedDocument) {
   return [...found].filter(([, warnings]) => warnings.length).map(([label, warnings]) => ({ label, warnings }));
 }
 
+/** A sentence of the server for a person, and the answer of the postman inside it that only support can read. */
+export function withoutCode(sentence: string) {
+  const [found, code] = /\s*\((HTTP \d{3}.*?)\)(?=\.|$)/.exec(sentence) ?? [];
+  return { text: found ? sentence.replace(found, "") : sentence, code: code ?? "" };
+}
+
 /** Kept with us or still being copied. The server keeps trying and asks the postman when somebody wants it earlier. */
 export function hasPdf({ copies }: Pick<ReceivedDocument, "copies">) {
   return copies.some(({ kind, state }) => kind === CopyKind.Pdf && (state === CopyState.Saved || state === CopyState.Waiting));

@@ -111,4 +111,3 @@ received-decision = Az Ön döntése
 received-only-you = Helyes így? Csak Ön hagyhatja jóvá.
 received-changed-help = A jóváhagyás óta egy csatolt rekordot töröltek, vagy megszüntették a csatolását. Ellenőrizze újra.
 received-postman-waiting = Az iPoštár még nem tud róla. A program magától értesíti, nem kell várnia.
-received-postman-ask = Az iPoštár újbóli értesítése

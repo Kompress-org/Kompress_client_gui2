@@ -190,9 +190,6 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     }
     forgetUntold(item);
   }
-  // The same decision again changes nothing here. Links that are gone since would count as seen, so there only a new approval asks iPoštár.
-  const askPostman = decided && mayWork && !item.checklist?.changed_since_decision
-    ? () => start(() => decide({ approval: decisionOf(item) as Deciding["approval"], note: "", tellSupplier: null, verifiedIbans: [] }), setProblem) : undefined;
   const createMissing = () => start(async () => {
     const result = await list.change(checklistApi.createMissing, ({ checklist }) => checklist).catch(cause => {
       // Only the answer got lost. The ticks say what was written.
@@ -230,7 +227,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
           : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
         <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} nothing={nothing} problem={problem}
-          acts={mayWork ? offers(item, answers.view, untold || !!facts.details?.asksResponse, again) : []} untold={untold} again={again} askPostman={askPostman} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
+          acts={mayWork ? offers(item, answers.view, untold || !!facts.details?.asksResponse, again) : []} untold={untold} again={again} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
           createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />
         <AnswersSection item={item} answers={answers} facts={facts} mayAnswer={mayWork} record={find} />

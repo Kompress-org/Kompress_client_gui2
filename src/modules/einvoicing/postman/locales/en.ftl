@@ -214,6 +214,7 @@ postman-document-type = Document type { $id }
 postman-process-id = Process { $id }
 postman-similar-id = Similar record #{ $id }
 postman-warning-code = Warning code { $code }
+postman-refusal-code = Answer to the decision · { $code }
 postman-rejected-short = A rejection was recorded for this document.
 postman-rejected-review = A rejection was recorded for this document. Review it before allowing it.
 postman-similar-short = Similar document { $number }. Check before continuing.

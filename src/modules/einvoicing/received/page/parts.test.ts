@@ -107,10 +107,11 @@ test("a decision says who made it, what changed since and leads on", () => {
   assert.deepEqual(rejected.buttons, ["Change to approved", "Next one that is not finished!"]);
   const waiting = checklist(4, 4, 2);
   assert.ok(card({ checklist: { ...waiting, decision: { ...waiting.decision!, postman_waiting: true } } }).html.includes(tr("received-postman-waiting")));
-  // One that iPoštár never takes counts all the same, with the reason and a way to ask it again.
-  const refused = card({ checklist: { ...waiting, decision: { ...waiting.decision!, postman_refused: "The postman does not take it. It counts here all the same." } } }, { acts: [], askPostman() {} });
-  for (const text of ["Approved.", "The postman does not take it. It counts here all the same."]) assert.ok(refused.html.includes(text), text);
-  assert.deepEqual(refused.buttons, [tr("received-postman-ask")]);
+  // One that iPoštár never takes counts all the same. Its answer in technical words stands only with the data for support.
+  const refusal = { ...waiting, decision: { ...waiting.decision!, postman_refused: "The postman does not take it (HTTP 409: already_decided). It counts here all the same." } };
+  const refused = card({ checklist: refusal }, { acts: [] });
+  assert.ok(refused.html.includes("The postman does not take it. It counts here all the same.") && !refused.html.includes("HTTP") && !refused.buttons.length);
+  assert.ok(markup(createElement(SupportDetails, { profile: "global", item: receipt({ checklist: refusal }) })).includes(tr("postman-refusal-code", { code: "HTTP 409: already_decided" })));
 });
 
 test("an approval nobody could tell the supplier stays marked until another message or decision", () => {

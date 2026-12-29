@@ -71,7 +71,6 @@ export function ChangedAccount({ item, account: { ibans, before, since }, help, 
       <div className="grid min-w-0 gap-1">
         <a className="inline-flex items-center gap-1 justify-self-start font-medium text-primary-text underline" href={accountList} target="_blank" rel="noreferrer">
           {tr("answer-iban-list")}<ExternalLink aria-hidden className="size-4" /></a>
-        <span className="text-xs break-all text-muted-foreground select-all">{accountList}</span>
         {help.vatId && <span className="flex flex-wrap items-center gap-2">{tr("received-read-vat-id")} <bdi className="font-medium select-all">{help.vatId}</bdi>
           <CopyButton text={help.vatId} label="answer-copy-short" /></span>}
       </div>
@@ -109,6 +108,9 @@ export function InvoiceFacts({ profile, item, account, since, children }: Compar
   // The changed account has its own block, and a rejection is already the state of the invoice.
   const warnings = item.warnings.filter(warning => !isNew(warning) && !warning.kind?.RejectedDocument
     && !(account && warning.kind?.ProviderWarning?.code === Code.IbanChanged));
+  // One the program does not know speaks in the words of the postman. Its code stands with the data for support.
+  const isUnknown = (warning: ReceivedDocument["warnings"][number]) => warning.kind?.ProviderWarning?.code === Code.Unknown;
+  const unknown = warnings.filter(isUnknown), known = warnings.filter(warning => !isUnknown(warning));
   return <div className="grid min-w-0 gap-3">
     <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-md bg-muted p-3">
       <div className="min-w-0">
@@ -128,6 +130,7 @@ export function InvoiceFacts({ profile, item, account, since, children }: Compar
     {account && children}
     {item.warnings.some(isNew) && <p className="flex items-start gap-2 rounded-md border border-warning-text bg-warning-surface p-3 text-warning-surface-foreground">
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{tr("answer-new-supplier")}</p>}
-    {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
+    {known.length > 0 && <RecordWarnings profile={profile} warnings={known} />}
+    {unknown.length > 0 && <RecordWarnings inline profile={profile} warnings={unknown} />}
   </div>;
 }
