@@ -39,7 +39,9 @@ test("IBAN advice comes first and new warning codes keep their text in both view
         { kind: { ProviderWarning: { code: 3, severity: 1, unknown_code: "", message: "Sender" } } },
       ],
     })));
-    assert.equal(html.match(/dark:text-red-200/g)?.length, 3);
+    // The first invoice of a supplier is only told, also when the postman calls it a warning.
+    assert.equal(html.match(/dark:text-red-200/g)?.length, 2);
+    assert.match(html, /<details[^>]*text-muted-foreground[^>]*><summary class="cursor-pointer">First invoice from this supplier/);
     assert.ok(html.includes("Message from the digital postman"));
     assert.ok(html.indexOf("Check with the supplier before paying") < html.indexOf("new_code"));
     assert.match(html, /Please verify/);
