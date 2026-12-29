@@ -2,9 +2,10 @@ import { useId, useState } from "react";
 import { translate as tr } from "@/i18n";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { isRejected } from "../received/state";
+import { ProviderApproval } from "../postman/model";
+import { isApproved, isRejected } from "../received/state";
 import { AnswerFrame, Quote, TextField, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
-import { decisionLine } from "./AnswerHistory";
+import { PresentDecision } from "./AnswerHistory";
 import { prepareRejection, silenceText } from "./decisions";
 import { Tick } from "./InvoiceFacts";
 import { subjects, subjectText, wordsOf, type Subject } from "./model";
@@ -29,8 +30,8 @@ export function RejectInvoice(props: AnswerDialogProps) {
   const { silence, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
   const already = isRejected(item);
   return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", about)}
-    label={already ? tr("answer-tell", about) : tr("postman-reject")} request={request} missing={missing} pointless={already && !told}>
-    {already && <p>{decisionLine(item)}</p>}
+    label={already ? tr("answer-tell", about) : isApproved(item) ? tr("answer-change-rejected", about) : tr("postman-reject")} request={request} missing={missing} pointless={already && !told}>
+    <PresentDecision item={item} approval={ProviderApproval.Rejected} />
     {silence ? <p>{silenceText(silence, about)}</p> : <Tick checked={told} onChange={setTell}>{tr("answer-tell", about)}</Tick>}
     <SubjectField value={subject} onChange={setChosen} />
     <TextField label={tr("answer-explanation")} value={text} onChange={setText} />

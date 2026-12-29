@@ -2,9 +2,10 @@ import { useState } from "react";
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { cn } from "@/shared/utils/utils";
-import { isApproved } from "../received/state";
+import { ProviderApproval } from "../postman/model";
+import { isApproved, isRejected } from "../received/state";
 import { AnswerFrame, titleArgs, type AnswerDialogProps } from "./AnswerFrame";
-import { decisionLine } from "./AnswerHistory";
+import { PresentDecision } from "./AnswerHistory";
 import { prepareApproval, silenceText } from "./decisions";
 import { ChangedAccount, Tick } from "./InvoiceFacts";
 import { wordsOf } from "./model";
@@ -23,9 +24,9 @@ export function ApproveInvoice(props: AnswerDialogProps) {
   const { silence, told, seen, request, missing } = prepareApproval(item, view, facts.account, { tell: onlyTells || tell && !again, verified });
   const asks = !onlyTells && open > 0;
   return <AnswerFrame {...props} title={tr("answer-approve-title", titleArgs(item))} help={tr("answer-approve-help", words)}
-    label={onlyTells ? tr("answer-tell", words) : tr(asks ? "answer-approve-anyway" : again ? "answer-approve-again" : "received-approve")} request={request} missing={missing} waiting={!facts.settled} pointless={already && !again && !told}
+    label={onlyTells ? tr("answer-tell", words) : isRejected(item) ? tr("answer-change-approved", words) : tr(asks ? "answer-approve-anyway" : again ? "answer-approve-again" : "received-approve")} request={request} missing={missing} waiting={!facts.settled} pointless={already && !again && !told}
     changed={facts.account && <ChangedAccount item={item} account={facts.account} help={{ vatId: facts.details?.vatId }} verified={{ checked: verified, set: setVerified }} />}>
-    {already && <p>{decisionLine(item)}</p>}
+    <PresentDecision item={item} approval={ProviderApproval.Approved} />
     {asks && <FeedbackAlert tone="warning"><p className="font-medium">{tr("answer-approve-open", { count: open })}</p></FeedbackAlert>}
     {/* A message beside it would leave the changed links as they are, so approving again comes first. */}
     {again ? null : silence ? <p className="text-muted-foreground">{silenceText(silence, words)}</p> : <div className="grid gap-1">

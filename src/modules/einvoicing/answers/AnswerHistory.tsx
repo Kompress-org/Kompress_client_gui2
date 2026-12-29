@@ -3,13 +3,13 @@ import { translate as tr } from "@/i18n";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
 import { ProblemNotice } from "../postman/ProblemNotice";
 import { Work } from "./exchange";
-import { isRejected } from "../received/state";
+import { decisionOf, isRejected } from "../received/state";
 import {
   answerText, decisionText, Delivery, Finding, HistoryRead, isDecidedHere, isGone, isMessage, notices, openEntry, reasons, resultText, sideOf, summaryText, View, wentOut, wordsOf,
   type Answers, type Decision,
@@ -93,6 +93,14 @@ export function decisionLine(item: ReceivedDocument) {
   const decision = item.checklist?.decision;
   if (!decision || decision.approval !== ProviderApproval.Approved && decision.approval !== ProviderApproval.Rejected) return "";
   return [tr(isRejected(item) ? "answer-decision-rejected" : "answer-decision-approved", wordsOf(item)), decidedBy(decision)].filter(Boolean).join(" ");
+}
+
+/** What is decided already, also by a colleague while the dialog is open. `approval` is what the dialog would save, so another one stands out. */
+export function PresentDecision({ item, approval }: { item: ReceivedDocument; approval: ProviderApproval }) {
+  const line = decisionLine(item), note = item.checklist?.decision?.note;
+  if (!line) return null;
+  const words = <><p className="font-medium"><bdi>{line}</bdi></p>{note && <p className="whitespace-pre-wrap"><bdi>{note}</bdi></p>}</>;
+  return decisionOf(item) === approval ? <div className="grid gap-1">{words}</div> : <FeedbackAlert tone="warning" descriptionClassName="grid gap-1">{words}</FeedbackAlert>;
 }
 
 /**

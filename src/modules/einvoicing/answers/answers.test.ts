@@ -311,6 +311,19 @@ test("approving with open things asks first, rejecting does not", t => {
   assert.doesNotMatch(dialog(t, "RejectInvoice", receipt(), { open: 2 }).html, /not linked/);
 });
 
+test("a dialog says what is decided already, also when a colleague was faster", t => {
+  const decided = (approval: 2 | 3, note: string) => receipt({ checklist: checklist(4, 4, approval, { decision: { approval, decided_at: "2026-12-28T10:00:00Z", decided_by: "Peter Lipták", note, postman_waiting: false } }) });
+  for (const [name, item, label] of [["ApproveInvoice", decided(3, "The goods did not arrive"), "Change to approved"], ["RejectInvoice", decided(2, "Checked with the store"), "Change to rejected"]] as const) {
+    const { html, shown } = dialog(t, name, item);
+    for (const text of [decisionLine(item), "Peter Lipták", item.checklist!.decision!.note]) assert.ok(html.includes(text), text);
+    // The other decision is not to be overlooked.
+    assert.ok(html.includes("bg-warning-surface") && shown.label === label);
+  }
+  // The same decision informs only, and without one there is nothing to say.
+  assert.ok(!dialog(t, "RejectInvoice", decided(3, "Too much")).html.includes("bg-warning-surface"));
+  assert.ok(!dialog(t, "ApproveInvoice").html.includes("Hronsk"));
+});
+
 test("the promise to pay is never ticked by the program, also when the supplier asks for an answer", t => {
   const { html, shown } = dialog(t, "ApproveInvoice", receipt(), { facts: { details: { vatId: "", contact: [], asksResponse: true } } });
   assert.ok(html.includes(tr("answer-approve-tell", { side: "supplier", kind: "invoice", pays: "yes" })) && !html.includes('data-state="checked"') && !shown.request.tellSupplier);
