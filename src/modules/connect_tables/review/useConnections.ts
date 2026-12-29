@@ -9,7 +9,7 @@ export function useConnections(profile: string) {
     if (!profile) { setResult(undefined); return; }
     let active = true;
     void connectApi.list(profile).then(({ connections }) => {
-      if (active) setResult({ profile, connections: connections.filter(item => !item.follow), hasConnections: connections.length > 0 });
+      if (active) setResult({ profile, connections: connections.filter(item => !item.follow && !item.button), hasConnections: connections.length > 0 });
     }, cause => {
       if (active) setResult({ profile, error: translateError(cause) });
     });

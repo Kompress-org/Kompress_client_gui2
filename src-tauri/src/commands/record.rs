@@ -43,7 +43,7 @@ fn parse_navigation_mode(
         .ok_or_else(|| format!("Unknown record navigation mode: {value}"))
 }
 
-fn parse_record_id(value: &str) -> Result<i64, String> {
+pub(super) fn parse_record_id(value: &str) -> Result<i64, String> {
     value
         .trim()
         .parse::<i64>()
