@@ -36,7 +36,7 @@ export type AnswerSummary = { latest: Entry | null; answer_by: string; environme
 export type Answers = {
   summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
   state: View; history_read: HistoryRead; can_resolve: boolean; can_decide: boolean;
-  /** Why the postman could not be asked or refused the decision. */
+  /** Why the postman could not be asked. */
   problem: PostmanProblem | null;
 };
 
