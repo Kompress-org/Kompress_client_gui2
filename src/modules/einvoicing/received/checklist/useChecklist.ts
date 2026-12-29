@@ -17,10 +17,11 @@ const followed = ({ items }: Checklist) => new Set(["e_inbox", "received_invoice
 
 /**
  * The checklist of one document, read from the links as they are now. The last one stays on the page until the next is here. `kept` is
- * the one the person left, so a page opened again stands in its place at once.
+ * the one the person left, so a page opened again stands in its place at once. Its buttons wait for the new one, because a record may
+ * have been made meanwhile or another year chosen.
  */
 export function useChecklist(target: ChecklistTarget, kept?: Checklist) {
-  const [read, setRead] = useState<Read | undefined>(() => kept && { target, checklist: kept });
+  const [read, setRead] = useState<Read | undefined>(() => kept && { target: { ...target }, checklist: kept });
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
   const latest = useRef(read);
