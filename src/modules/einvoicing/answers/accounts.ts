@@ -1,3 +1,4 @@
+import type { RowChanges } from "@/records/lib/recordRefresh";
 import { Code } from "@/shared/record-warnings/RecordWarnings";
 import { einvoicingApi, InboxView, ReceivedKind, type ReceivedDocument } from "../api";
 import { isApproved, isRejected } from "../received/state";
@@ -43,6 +44,15 @@ export async function invoicesOf(profile: string, item: ReceivedDocument) {
 export function supplierInvoices(profile: string, item: ReceivedDocument) {
   let rows: Promise<ReceivedDocument[]> | undefined;
   return { read: () => rows ??= invoicesOf(profile, item), changed: () => { rows = undefined; } };
+}
+
+/**
+ * Whether another invoice than this one changed in the inbox. What changed on this one comes with it anyway, and asking the postman about
+ * its account already writes to it. A decision is announced for the whole table.
+ */
+export function othersChanged(rows: RowChanges, { id }: Pick<ReceivedDocument, "id">) {
+  const changed = rows ? rows.get("e_inbox") : "all";
+  return changed === "all" || !!changed && [...changed].some(row => row !== id);
 }
 
 /** On so many invoices an account still counts as new. */

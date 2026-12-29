@@ -4,7 +4,7 @@ import { onRecordChanges } from "@/records/useRecordSync";
 import { ReceivedKind, type ReceivedDocument } from "../api";
 import type { Original } from "../received/page/useOriginal";
 import { readInvoice } from "../received/readable/invoice";
-import { compareAccount, supplierInvoices, type Compared } from "./accounts";
+import { compareAccount, othersChanged, supplierInvoices, type Compared } from "./accounts";
 
 const withResponse = "urn:peppol:bis:billing_with_response";
 /** What only the stored original says. `asksResponse` marks the one kind of invoice whose sender wants an answer. */
@@ -26,7 +26,7 @@ export type InvoiceFacts = Compared & { details: Details | null; settled: boolea
 
 const nothing: Compared = { account: null };
 
-/** `approving` compares anew whenever something in the inbox changed since the invoices were read. Without it that can wait. */
+/** `approving` compares anew whenever another invoice changed since the invoices were read. Without it that can wait. */
 export function useInvoiceFacts(profile: string, item: ReceivedDocument | null | undefined, { xml }: Pick<Original, "xml">, approving = false): InvoiceFacts {
   const [read, setRead] = useState<{ comparison: object; found: Compared; error: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -35,7 +35,7 @@ export function useInvoiceFacts(profile: string, item: ReceivedDocument | null |
   const others = useMemo(() => item && key ? supplierInvoices(profile, item) : undefined, [key]);
   const [changes, setChanges] = useState(0);
   useEffect(() => onRecordChanges((_profile, rows) => {
-    if (!rows || rows.has("e_inbox")) { others?.changed(); setChanges(count => count + 1); }
+    if (item && othersChanged(rows, item)) { others?.changed(); setChanges(count => count + 1); }
     return false;
   }), [others]);
   // A later warning of the postman or the tick of a person can change the answer.

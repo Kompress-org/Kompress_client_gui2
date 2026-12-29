@@ -4,7 +4,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedDocument } from "../api";
 import { checklist, providerWarning, receipt } from "../received/testDocument.ts";
 
-const { compareAccount, invoicesOf, supplierInvoices } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
+const { compareAccount, invoicesOf, othersChanged, supplierInvoices } = loadSource("modules/einvoicing/answers/accounts") as typeof import("./accounts");
 const { prepareApproval, prepareRejection } = loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
 const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
 
@@ -74,6 +74,17 @@ test("a tick that was taken back settles nothing any more, although the invoices
   others.changed();
   assert.deepEqual(compareAccount(item, await others.read()), changed());
   assert.equal(again.length, 1);
+});
+
+test("the question about this invoice reads nothing again, and its rejection still brings the tick back", async t => {
+  const item = ticked("90", [NEW]), row = (...ids: string[]) => new Map([["e_inbox", new Set(ids)]]);
+  assert.ok(!othersChanged(row("90"), item) && !othersChanged(new Map([["Prijem", "all" as const]]), item));
+  for (const changes of [row("9"), row("90", "9"), new Map([["e_inbox", "all" as const]]), null]) assert.ok(othersChanged(changes, item));
+  // The invoices read before are still used when a colleague rejects this one while the dialog is open.
+  const asked = inbox(t, [ticked("90", [NEW]), approved("5", [OLD])]), others = supplierInvoices("global", item);
+  assert.equal(compareAccount(item, await others.read()).account, null);
+  assert.deepEqual(compareAccount(rejected("90", [NEW]), await others.read()), changed());
+  assert.equal(asked.length, 1);
 });
 
 test("without a sender or an account only the tick on the invoice itself settles the warning", () => {
