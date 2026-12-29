@@ -3,9 +3,9 @@ import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { einvoicingApi, InboxView, type Channel, type InboxCounts, type ReceivedDocument } from "../api";
 import type { PostmanProblem } from "../postman/model";
-import { appliedFilter, openPage, receivedQuery, useInbox } from "./inbox";
+import { appliedFilter, hasNoLinks, openPage, receivedQuery, useInbox } from "./inbox";
 
-type Rows = { key: string; entries: ReceivedDocument[]; older: string; counts: InboxCounts | null };
+type Rows = { key: string; entries: ReceivedDocument[]; older: string; counts: InboxCounts | null; noLinks: boolean };
 
 /** The loaded part of the received list. The rows on the screen stay until the newer ones are here. */
 export function useReceivedList({ profile, read, channel, current, year }: {
@@ -44,10 +44,11 @@ export function useReceivedList({ profile, read, channel, current, year }: {
         page = await einvoicingApi.einvoicingReceived(receivedQuery(inbox, shown, page.next_before_id));
         entries.push(...page.documents);
       }
+      const noLinks = shown === InboxView.NotFinished && !entries.length && await hasNoLinks(inbox);
       if (sequence.current !== request) return;
       viewAsked.current = shown;
       useInbox.setState({ view: shown });
-      setRows({ key: keyOf(shown), entries, older: page.next_before_id, counts: first.counts });
+      setRows({ key: keyOf(shown), entries, older: page.next_before_id, counts: first.counts, noLinks });
       setProblem(first.problem ?? stopped);
       setListError("");
     } catch (cause) {
@@ -123,6 +124,8 @@ export function useReceivedList({ profile, read, channel, current, year }: {
 
   return {
     entries: rows?.entries ?? [], older: rows?.older ?? "0", counts: rows?.counts ?? null, loaded: !!rows,
+    /** Nothing is open only because no table of the year can be linked. */
+    noLinks: !!rows?.noLinks,
     /** The rows still answer the previous filter or view. */
     outdated: !!rows && rows.key !== keyOf(view),
     problem, reading, receiving, listError, error, message, more, refresh,

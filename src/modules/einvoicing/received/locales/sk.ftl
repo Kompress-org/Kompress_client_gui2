@@ -15,6 +15,7 @@ received-shown = Zobrazené { $shown } z { $total }
 received-empty-match = Tomuto filtru nič nezodpovedá.
 received-clear-filter = Zrušiť filter
 received-empty-open = Všetky faktúry sú vybavené.
+received-empty-no-links = Žiadna tabuľka v roku { $year } nemá stĺpec, ktorý ukazuje na prijaté faktúry, preto sa k nim nedá nič pripojiť.
 received-empty-approve = Žiadna faktúra nečaká na schválenie.
 received-empty-approved = Zatiaľ nie je schválená žiadna faktúra.
 received-empty-rejected = Žiadna faktúra nebola odmietnutá.

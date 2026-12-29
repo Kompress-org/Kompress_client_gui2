@@ -15,6 +15,7 @@ received-shown = Megjelenítve { $shown } / { $total }
 received-empty-match = Ennek a szűrőnek semmi sem felel meg.
 received-clear-filter = Szűrő törlése
 received-empty-open = Minden számla el van intézve.
+received-empty-no-links = A(z) { $year } év egyik táblájában sincs olyan oszlop, amely a beérkezett számlákra mutat, ezért semmit sem lehet hozzájuk csatolni.
 received-empty-approve = Egyetlen számla sem vár jóváhagyásra.
 received-empty-approved = Még nincs jóváhagyott számla.
 received-empty-rejected = Egyetlen számlát sem utasítottak el.

@@ -15,6 +15,7 @@ received-shown = Shown { $shown } of { $total }
 received-empty-match = Nothing matches this filter.
 received-clear-filter = Clear the filter
 received-empty-open = Every invoice is finished.
+received-empty-no-links = No table in the year { $year } has a column that points to received invoices, so nothing can be linked to them.
 received-empty-approve = No invoice is waiting for approval.
 received-empty-approved = No invoice has been approved yet.
 received-empty-rejected = No invoice has been rejected.

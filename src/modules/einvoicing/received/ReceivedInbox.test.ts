@@ -27,12 +27,12 @@ const counts: InboxCounts = { all: 80, not_finished: 7, to_approve: 12, approved
 
 function page(t: TestContext, { entries = [], view, year = "2026", channels = [channel("One")], ...list }: {
   entries?: ReceivedDocument[]; view?: 0 | 1 | 2 | 3 | 4 | 5; year?: string; channels?: Channel[];
-  outdated?: boolean; problem?: PostmanProblem; listError?: string; older?: string;
+  outdated?: boolean; noLinks?: boolean; problem?: PostmanProblem; listError?: string; older?: string;
 }) {
   t.mock.method(authz, "permitsTable", () => true);
   t.mock.method(workspace, "useWorkspace", (select: (state: { selectedProfile: string }) => unknown) => select({ selectedProfile: year }));
   t.mock.method(lists, "useReceivedList", (options: Parameters<typeof lists.useReceivedList>[0]) => (asked = options.year, {
-    entries, older: "0", counts, loaded: view !== undefined, outdated: false, problem: null, reading: false, receiving: false, listError: "", error: "",
+    entries, older: "0", counts, loaded: view !== undefined, noLinks: false, outdated: false, problem: null, reading: false, receiving: false, listError: "", error: "",
     message: "", more: async () => {}, refresh: async () => {}, ...list,
   }));
   useInbox.setState({ scope: "me", profile: "global", view, place: { rows: 0, top: 0 } });
@@ -89,6 +89,13 @@ test("an empty list says whether the filter is the reason and offers to clear it
   const waiting = page(t, { view: InboxView.ToApprove, outdated: true });
   assert.ok(waiting.includes(translate("common-loading")) && !waiting.includes(translate("received-empty-match")));
   assert.doesNotMatch(page(t, {}), /role="tab"/);
+});
+
+test("a year that can not link anything is never told to be done", t => {
+  const text = translate("received-empty-no-links", { year: "2026" });
+  const none = page(t, { view: InboxView.NotFinished, noLinks: true });
+  assert.ok(none.includes(text) && text.includes("2026") && !none.includes(translate("received-empty-open")));
+  assert.ok(page(t, { view: InboxView.NotFinished }).includes(translate("received-empty-open")));
 });
 
 test("selected invoices can only be saved, they are approved one by one on their page", () => {

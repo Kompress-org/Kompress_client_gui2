@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { isCanonicalDate } from "@/shared/temporal/temporal";
 import { einvoicingApi, InboxView, type InboxCounts, type ReceivedDocument, type ReceivedQuery } from "../api";
-import { needsYear } from "./state";
+import { hasProblem, needsYear } from "./state";
 
 export type InboxFilter = { text: string; from: string; to: string };
 /** `rows` were loaded and `top` was the scroll place when the person left the list. */
@@ -64,6 +64,16 @@ export async function openPage(inbox: Listed, view?: InboxView) {
   const open = await read(InboxView.NotFinished);
   if (open.page.documents.length) return open;
   return read(open.page.counts?.to_approve ? InboxView.ToApprove : InboxView.All);
+}
+
+/**
+ * Whether no table of the year can point to a received invoice. Then nothing ever counts as open, which does not mean that everything is
+ * done. A document that arrived whole always has something to link otherwise.
+ */
+export async function hasNoLinks({ profile, year }: Pick<Listed, "profile" | "year">) {
+  if (!year) return false;
+  const { documents } = await einvoicingApi.einvoicingReceived(receivedQuery({ profile, year, channel: "", filter: emptyFilter }, InboxView.All));
+  return documents.some(item => !hasProblem(item) && item.checklist?.total === 0);
 }
 
 export function viewCount(view: InboxView, counts: InboxCounts | null) {

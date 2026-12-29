@@ -106,7 +106,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
         <TabsContent value={String(view)} aria-busy={list.reading} className={cn("grid min-w-0 grid-cols-1 gap-3", list.outdated && "opacity-60")}>
           {entries.length === 0 ? <Placeholder bordered>
             {list.outdated ? <LoadingStatus label={tr("common-loading")} /> : <div className="grid justify-items-start gap-3">
-              <p>{tr(filtered ? "received-empty-match" : views.find(item => item.view === view)!.empty)}</p>
+              <p>{tr(filtered ? "received-empty-match" : list.noLinks ? "received-empty-no-links" : views.find(item => item.view === view)!.empty, { year })}</p>
               {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
             </div>}
           </Placeholder> : <div className="@container min-w-0 rounded-lg border">
