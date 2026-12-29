@@ -55,7 +55,7 @@ export const buffersApi = {
   releaseRow: (key: number, row: RowKey) => invoke<BuffersSnapshot>("buffers_release_row", { key, row }),
   forgetShown: (key: number) => invoke<BuffersSnapshot>("buffers_forget_shown", { key }),
   dropKept: () => invoke<BuffersSnapshot>("buffers_drop_kept"),
-  close: (keys: number[], profiles: string[], reason: RecordCloseReason | "unusedView") =>
+  close: (keys: number[], profiles: string[], reason: RecordCloseReason | { unusedView: SharedTab[] }) =>
     invoke<BuffersSnapshot>("buffers_close", { keys, profiles, reason }),
   clear: () => invoke<BuffersSnapshot>("buffers_clear"),
 };

@@ -221,12 +221,12 @@ pub struct SharedTab {
     members: Vec<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CloseReason {
     Tab,
     FocusedBuffer,
-    UnusedView,
+    UnusedView(Vec<SharedTab>),
 }
 
 /// `open` is the kept row the switch landed on, for the active buffer to show.
@@ -249,6 +249,18 @@ struct Workspace {
     at: Option<u64>,
     /// Buffer keys, most recently visited last, for closing as helix does.
     visited: Vec<u64>,
+}
+
+/// Retiring a duplicate editor leaves its tab open. If both editors were
+/// shown in this pane, keep the position of the most recent visit.
+fn merge_pane_history(history: &mut Vec<u64>, retired: u64, survivor: u64) {
+    let Some(index) = history.iter().position(|&key| key == retired) else { return };
+    if let Some(other) = history.iter().position(|&key| key == survivor) {
+        history[index.max(other)] = survivor;
+        history.remove(index.min(other));
+    } else {
+        history[index] = survivor;
+    }
 }
 
 impl Default for Workspace {
@@ -646,8 +658,8 @@ impl Workspace {
         reason: CloseReason,
         visible: impl Fn(&RecordView) -> bool,
     ) -> Result<(), String> {
-        if reason == CloseReason::FocusedBuffer {
-            let [key] = keys else { return Ok(()) };
+        if let CloseReason::FocusedBuffer = &reason {
+            let [key] = keys else { return Err("Closing a focused buffer requires exactly one key".into()) };
             if self.active_key() != Some(*key) || !self.record(*key).is_some_and(&visible) {
                 return Ok(());
             }
@@ -667,10 +679,17 @@ impl Workspace {
             if self.record(key).is_none() {
                 continue;
             }
-            if reason == CloseReason::UnusedView
-                && (self.pane_for(key).is_some() || self.kept.iter().any(|row| row.key == key && row.edits.is_some()))
-            {
-                continue;
+            if let CloseReason::UnusedView(shared) = &reason {
+                if self.pane_for(key).is_some() || self.kept.iter().any(|row| row.key == key && row.edits.is_some()) {
+                    continue;
+                }
+                let Some(tab) = shared.iter().find(|tab| tab.members.contains(&key)) else { continue };
+                if tab.key == key || self.record(tab.key).is_none() {
+                    continue;
+                }
+                for pane in &mut self.buffers.workspace.panes {
+                    merge_pane_history(&mut pane.state, key, tab.key);
+                }
             }
             self.close(key, &visible)?;
         }
@@ -1012,16 +1031,48 @@ mod tests {
         let mut workspace = Workspace::default();
         workspace.open_table("p", "orders", &[]);
         workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
-        workspace.close_views(&[1, 2], CloseReason::UnusedView, |_| true).unwrap();
+        let unused = || CloseReason::UnusedView(vec![SharedTab { key: 1, members: vec![1, 2] }]);
+        workspace.close_views(&[1, 2], unused(), |_| true).unwrap();
         assert_eq!(keys(&workspace), (vec![1, 2], Some(2)));
         workspace.keep(2, kept(5, 1));
         workspace.pane(PaneAction::Close).unwrap();
-        workspace.close_views(&[2], CloseReason::UnusedView, |_| true).unwrap();
+        workspace.close_views(&[2], unused(), |_| true).unwrap();
         assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(5, 1)]);
         workspace.release(2, &RowKey::Record { id: 5 });
         workspace.forget_shown(2);
-        workspace.close_views(&[2], CloseReason::UnusedView, |_| true).unwrap();
+        workspace.close_views(&[2], unused(), |_| true).unwrap();
         assert_eq!(keys(&workspace), (vec![1], Some(1)));
+    }
+
+    #[test]
+    fn closing_after_a_shared_view_is_retired_restores_the_surviving_tab() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        workspace.open_table("p", "customers", &[]);
+        let unused = serde_json::from_value(serde_json::json!({
+            "unusedView": [{ "key": 1, "members": [1, 2] }]
+        })).unwrap();
+        workspace.close_views(&[2], unused, |_| true).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [1, 3]);
+
+        workspace.activate(1, None).unwrap();
+        workspace.open_table("p", "invoices", &[]);
+        workspace.activate(3, None).unwrap();
+        workspace.close_views(&[3], CloseReason::FocusedBuffer, |_| true).unwrap();
+        assert_eq!(workspace.panes().unwrap().keys, [4, 1]);
+        assert_eq!(keys(&workspace), (vec![1, 4], Some(1)));
+    }
+
+    #[test]
+    fn merging_shared_editors_keeps_the_latest_visit_in_each_pane() {
+        for mut history in [vec![1, 3, 2, 4], vec![2, 3, 1, 4]] {
+            merge_pane_history(&mut history, 2, 1);
+            assert_eq!(history, [3, 1, 4]);
+        }
+        let mut unrelated = vec![3, 4];
+        merge_pane_history(&mut unrelated, 2, 1);
+        assert_eq!(unrelated, [3, 4]);
     }
 
     #[test]

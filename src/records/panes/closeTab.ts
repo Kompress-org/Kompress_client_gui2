@@ -20,7 +20,10 @@ export async function requestCloseRecordTab(key: string, reason: RecordCloseReas
   const editors = closing(useWorkspace.getState());
   if (!editors.length || !editors.every(recordTabCanClose)) return;
   const hasChanges = editors.some((editor) => editor.dirty || editor.kept.length > 0);
-  if (hasChanges && !await confirmUnsavedChanges(true)) return;
+  if (hasChanges) {
+    if (!await confirmUnsavedChanges(true)) return;
+    if (reason === "focusedBuffer" && useWorkspace.getState().buffersPending) await recordBuffersSettled();
+  }
   const state = useWorkspace.getState();
   const current = closing(state);
   if (current.length !== editors.length || current.some((editor, index) =>

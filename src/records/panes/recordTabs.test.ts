@@ -62,6 +62,7 @@ test("following the customer link retires only the hidden clean view of the orde
   const linked = workspace([order, copy, customer], "3", panes);
   assert.deepEqual(linked.tabs, [tab(1), tab(3)]);
   assert.deepEqual(linked.unused, [2]);
+  assert.deepEqual(linked.shared, [{ key: 1, members: [1, 2] }]);
   const moved = workspace([order, { ...copy, id: "1002" }, customer], "3", panes);
   assert.deepEqual(moved.tabs, [tab(1), tab(2), tab(3)]);
   assert.deepEqual(moved.unused, []);
@@ -160,4 +161,25 @@ test("close buffer respects saving, cancelled discard and a focus change during 
   assert.equal(confirm.mock.callCount(), 2);
   assert.equal(discard.mock.callCount(), 0);
   assert.equal(closeRecordTab.mock.callCount(), 0);
+});
+
+test("a pane switch queued during confirmation settles before discarding the buffer", async t => {
+  const store = loadSource("workspace/store") as typeof import("../../workspace/store");
+  const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");
+  const { requestCloseFocusedBuffer } = loadSource("records/panes/closeTab") as typeof import("./closeTab");
+  const state = { ...workspace([order, { ...copy, dirty: true }]), buffersPending: 0, closeRecordTab: t.mock.fn() };
+  t.mock.method(store.useWorkspace, "getState", () => state);
+  t.mock.method(unsaved, "confirmUnsavedChanges", async () => {
+    state.buffersPending = 1;
+    return true;
+  });
+  t.mock.method(store, "recordBuffersSettled", async () => {
+    state.activeRecordBufferKey = order.key;
+    state.buffersPending = 0;
+  });
+  const discard = t.mock.method(unsaved, "discardRecordBuffer", () => {});
+  await requestCloseFocusedBuffer();
+  assert.equal(state.activeRecordBufferKey, order.key);
+  assert.equal(discard.mock.callCount(), 0);
+  assert.equal(state.closeRecordTab.mock.callCount(), 0);
 });

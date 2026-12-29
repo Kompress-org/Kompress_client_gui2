@@ -496,8 +496,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       // Re-evaluate after queued navigation or draft changes. A hidden view
       // may have become the only copy of a saved record in the meantime.
       const state = get();
-      const { unused } = recordTabLayout(state);
-      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], "unusedView") : null;
+      const { unused, shared } = recordTabLayout(state);
+      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], { unusedView: shared }) : null;
     });
   },
   clearRecordBuffers: () => {
