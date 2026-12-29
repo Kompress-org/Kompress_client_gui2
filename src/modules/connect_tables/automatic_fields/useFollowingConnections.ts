@@ -1,25 +1,9 @@
-import { useEffect, useState } from "react";
-import { enabledModulesInTree } from "@/modules/shared/modules";
-import { useWorkspace } from "@/workspace/store";
-import { useModuleTree } from "@/workspace/useModuleConfiguration";
-import { connectApi, type Connection } from "../api";
+import type { Connection } from "../api";
+import { useYearConnections } from "../useYearConnections";
 
-const NONE: Connection[] = [];
+const follows = ({ follow }: Connection) => !!follow;
 
-/** The connections of the open year that run by themselves. Empty until they are read, and when they cannot be: they only add a mark. */
+/** The connections of the open year that run by themselves. They only add a mark. */
 export function useFollowingConnections(active: boolean): Connection[] {
-  const year = useWorkspace((state) => state.selectedProfile);
-  const schemaRevision = useWorkspace((state) => state.schemaRevision);
-  const tree = useModuleTree(year);
-  const enabled = active && !!tree && enabledModulesInTree(tree, year).includes("connect_tables");
-  const [result, setResult] = useState<{ year: string; connections: Connection[] }>();
-  useEffect(() => {
-    if (!enabled) return;
-    let current = true;
-    void connectApi.list(year).then(({ connections }) => {
-      if (current) setResult({ year, connections: connections.filter(({ follow }) => follow) });
-    }, () => { if (current) setResult(undefined); });
-    return () => { current = false; };
-  }, [enabled, year, schemaRevision]);
-  return result?.year === year ? result.connections : NONE;
+  return useYearConnections(active, follows);
 }

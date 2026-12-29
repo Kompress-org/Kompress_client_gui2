@@ -60,7 +60,9 @@ export function linkedTableLabel(paths: LinePath[], each: Column, eachOf: Column
 
 export function changeSource(connection: Connection, source: Table): Connection {
   if (sameTable(connection.source, source)) return connection;
-  return { ...connection, source, conditions: [], groups: [], year_dates: [] };
+  // The rules of a button name columns of the old source.
+  const { button: _, ...rest } = connection;
+  return { ...rest, source, conditions: [], groups: [], year_dates: [] };
 }
 
 // Only following connections can write on seal. Keep the editor draft intact until save succeeds.

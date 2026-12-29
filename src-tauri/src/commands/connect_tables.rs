@@ -1,4 +1,4 @@
-//! Connected tables: the saved setup and the review of one source record.
+//! Connected tables: the saved setup, the review of one source record and the buttons on it.
 use common::proto::kompress::connect_tables::{
     self as api, connect_tables_review_client::ConnectTablesReviewClient,
     connect_tables_setup_client::ConnectTablesSetupClient,
@@ -6,6 +6,7 @@ use common::proto::kompress::connect_tables::{
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
+use super::record::parse_record_id;
 
 fn request<T>(
     state: &State<'_, AppState>,
@@ -40,4 +41,47 @@ commands! {
         connect_allow: allow_review(AllowRequest) -> Allowed;
         connect_reopen: reopen_row(ReopenRowRequest) -> ReopenRowResponse;
     }
+}
+
+// Keep record IDs and revisions as decimal text on the JavaScript side.
+#[derive(serde::Deserialize)]
+pub struct ButtonRequest {
+    profile: String,
+    connection: String,
+    source: String,
+    revision: String,
+}
+
+impl ButtonRequest {
+    fn into_proto(self) -> Result<api::ButtonRequest, String> {
+        Ok(api::ButtonRequest {
+            profile: self.profile,
+            connection: self.connection,
+            source: parse_record_id(&self.source)?,
+            revision: parse_record_id(&self.revision)?,
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn connect_button(
+    state: State<'_, AppState>,
+    payload: ButtonRequest,
+) -> Result<api::ButtonStatus, String> {
+    let (channel, request) = request(&state, payload.into_proto()?)?;
+    Ok(ConnectTablesReviewClient::new(channel).get_button(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn connect_press(
+    state: State<'_, AppState>,
+    payload: ButtonRequest,
+) -> Result<serde_json::Value, String> {
+    let (channel, request) = request(&state, payload.into_proto()?)?;
+    let result = ConnectTablesReviewClient::new(channel).press_button(request).await.map_err(command_error)?.into_inner();
+    let mut value = serde_json::to_value(&result).map_err(command_error)?;
+    for (index, row) in result.differences.iter().enumerate() {
+        value["differences"][index]["item"] = row.item.to_string().into();
+    }
+    Ok(value)
 }

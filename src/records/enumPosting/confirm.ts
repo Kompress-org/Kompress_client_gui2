@@ -3,7 +3,7 @@ import { formatTemporal } from "@/shared/temporal/temporal";
 import { calendarToday } from "@/shared/temporal/temporalCalendar";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { Permission } from "@/auth/authz";
-import { canEditPosting, postingDecision, type EnumPosting } from "./save";
+import { canEditPosting, keepsPosting, postingDecision, type EnumPosting } from "./save";
 
 type PostingChoice = {
   profile: string;
@@ -47,7 +47,7 @@ export async function confirmEnumPosting(
   isCurrent: () => boolean,
 ) {
   if (!id || !posting || option === value || !isCurrent() || !canEditPosting(permissions, profile, posting)) return false;
-  if (posting.choices?.some(c => c.state === value && c.reserved)) return false;
+  if (keepsPosting(posting, value, option)) return false;
   const decision = postingDecision(posting, option);
   if (!decision) return false;
   const target = { profile, table, id, ledger: posting.table };

@@ -160,7 +160,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
         </Labeled>
         <YearDates columns={columns} dates={connection.year_dates} onChange={year_dates => onChange({ ...connection, year_dates })} />
         <label className="col-span-full flex items-center gap-2 text-sm">
-          <Switch disabled={hasLinkedRows || remaining} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
+          <Switch disabled={hasLinkedRows || remaining || !!connection.button} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
           {tr("connect-setup-follow")}
         </label>
         {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length))) && (
@@ -170,6 +170,8 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
           </label>
         )}
         {hasLinkedRows && <p className="col-span-full text-xs text-muted-foreground">{tr("connect-setup-follow-required")}</p>}
+        {connection.button && <p className="col-span-full text-xs text-muted-foreground">
+          {tr("connect-setup-button", { label: connection.button.label })}</p>}
       </>}
     </fieldset>}
     {source.name && <div className={cn("min-w-0 space-y-3", focused && "hidden @5xl:block")}>

@@ -21,6 +21,7 @@ import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface,
 import { useFieldModes, type FieldModesScreen } from "@/records/lib/fieldModes";
 import { createFieldPresenter } from "@/records/lib/fieldPresentation";
 import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
+import { RecordButtons } from "@/modules/connect_tables/button/RecordButtons";
 import { ReviewButtons } from "@/modules/connect_tables/review/ReviewButtons";
 import { useSourceReviews } from "@/modules/connect_tables/review/useSourceReviews";
 import { useInvoiceLink } from "@/modules/einvoicing/received/invoiceLink";
@@ -3703,6 +3704,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}
+          {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
+            <RecordButtons profile={profile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
+              disabled={busy || dirty || editing || !!mutationGuard || !!conflictState || !lifecycle?.row || !!buffer.request
+                || schemaRevision !== lastSeenSchemaRevisionRef.current}
+              onBusy={setActionBusy} onDone={async current => {
+                if (!session?.isCurrent()) return;
+                if (current) await reloadAfterAction(actionId);
+                else ws.bumpRecordDataRevision();
+              }} />}
           {dirty && (form.id || form.duplicateSource) && !filterEntry && !viewingSavedVersion &&
             <ModeChanges changes={pendingValueModes(form.fields, form.valueOverrides ?? {})} />}
           <RecordFieldsScroll>

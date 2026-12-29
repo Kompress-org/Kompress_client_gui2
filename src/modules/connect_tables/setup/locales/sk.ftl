@@ -118,3 +118,4 @@ connect-setup-remove-discount = Odstrániť zľavu
 connect-setup-remove-rule = Odstrániť pravidlo
 connect-setup-empty-omits = Ak zostane výber prázdny, položka sa nabudúce vynechá.
 connect-setup-lock-empty = Keď je zdroj prázdny, pole vymazať a zamknúť
+connect-setup-button = Toto prepojenie sa spúšťa tlačidlom „{ $label }“ na uloženom zázname. Riadky zapíše naraz a bez kontroly človekom.

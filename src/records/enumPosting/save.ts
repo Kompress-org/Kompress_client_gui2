@@ -7,8 +7,23 @@ import { requireRowRevision, type RowRevision } from "../lib/rowRevision.ts";
 export type EnumPosting = {
   overridable?: boolean;
   choices?: { state: string; value: string; reserved: boolean }[];
+  finalOptions?: string[];
   table: string; link: string; value: string; date: string; options: string[];
 };
+
+/**
+ * What a state the program set by itself still allows. A final one closes the record. From any other
+ * one a person can move on by hand, but going back to the automatic value would undo the program.
+ */
+export function postingProtection(posting: EnumPosting | undefined, state: string): "closed" | "manual" | undefined {
+  if (!posting?.choices?.some(c => c.state === state && c.reserved)) return undefined;
+  return posting.finalOptions && !posting.finalOptions.includes(state) ? "manual" : "closed";
+}
+
+export function keepsPosting(posting: EnumPosting, state: string, option: string | null) {
+  const protection = postingProtection(posting, state);
+  return protection === "closed" || protection === "manual" && option === null;
+}
 
 export function canEditPosting(permissions: Permission[], profile: string, posting: EnumPosting) {
   return permitsTable(permissions, profile, posting.table, "read")
@@ -46,7 +61,7 @@ export async function saveEnumPosting(
   displayed: { column: string; state: string; beforeWrite: () => void }, posting: EnumPosting, option: string | null, timezone?: string,
 ) {
   const decision = postingDecision(posting, option);
-  if (!id || !decision) return;
+  if (!id || !decision || keepsPosting(posting, displayed.state, option)) return;
   displayed.beforeWrite();
   // Keep the confirmed date even if the lookup crosses midnight.
   const data = decision.mode === "dated"

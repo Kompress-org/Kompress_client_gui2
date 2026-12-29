@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { RowRevision } from "@/records/lib/rowRevision";
 import type { Money } from "@/shared/utils/money";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 
@@ -25,7 +26,8 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
 export type Connection = { profile: string; name: string; revision: number; source: Table;
-  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean };
+  conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean; button?: Button | null };
+export type Button = { label: string; done_label: string; stock?: { quantity: Column; owner: Column } | null; on_success: Pair };
 // `hidden_starts` are the tables where a connection starts that the person may not see.
 export type Connections = { connections: Connection[]; hidden_starts?: Table[] };
 
@@ -52,6 +54,13 @@ export type Review = { rows: ReviewRow[]; complete: boolean; digest: string; dis
   warnings: RecordWarning[] };
 export type Allowed = { rows: { table: Table; row: number; created: boolean }[] };
 
+export enum ButtonState { Unspecified, Hidden, Blocked, Ready, Done }
+export enum ButtonOutcome { Unspecified, Completed, Shortage, Mismatch }
+export type ButtonRequest = { profile: string; connection: string; source: string; revision: RowRevision };
+// Quantities are exact decimal text. `available` is the stock, or what earlier rows took when they do not match.
+export type Difference = { item: string; display: string; required: string; available: string; missing: string };
+export type ButtonResult = { outcome: ButtonOutcome; differences: Difference[] };
+
 export const connectApi = {
   list: (profile: string) => invoke<Connections>("connect_list", { payload: { profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
@@ -62,4 +71,6 @@ export const connectApi = {
   allow: (review: ReviewRequest, digest: string) => invoke<Allowed>("connect_allow", { payload: { review, digest } }),
   reopen: (profile: string, connection: string, group: string, source_row: number) =>
     invoke<object>("connect_reopen", { payload: { profile, connection, group, source_row } }),
+  button: (payload: ButtonRequest) => invoke<{ state: ButtonState }>("connect_button", { payload }),
+  press: (payload: ButtonRequest) => invoke<ButtonResult>("connect_press", { payload }),
 };
