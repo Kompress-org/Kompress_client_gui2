@@ -59,7 +59,7 @@ test("visiting a suggestion asks before leaving and carries the invoice without 
   let leave = false;
   t.mock.method(unsaved, "confirmLeaveUnsavedChanges", async () => leave);
   const switchYear = t.mock.method(confirm, "requestConfirm", async () => false);
-  const opened = t.mock.method(records, "openRecord", () => {});
+  const opened = t.mock.method(records, "openRecord", async () => {});
   const { open, written } = actionsOf(t, bill(), []);
   open(may_be);
   await pending;

@@ -274,9 +274,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null });
-    changeBuffers(() => buffersApi.openTable(selectedProfileForTable, selectedTable), (_, created) => ({
+    changeBuffers(() => buffersApi.openTable(selectedProfileForTable, selectedTable), (buffer, created) => ({
       way: way && { steps: way },
-      ...(newRecord ? {
+      // Reopening the shown entry must keep even the values filled in before the person typed.
+      ...(newRecord && !(way && !initialCarry && buffer.newRecord) ? {
         ...(created ? { newRecord: true } : {}),
         request: { sequence: nextRecordBufferRequest++, kind: "new" as const, ...(initialCarry ? { initialCarry } : {}) },
         ...(initialCarry?.origin ? { origin: initialCarry.origin } : {}),

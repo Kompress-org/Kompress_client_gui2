@@ -44,6 +44,19 @@ test("a new entry keeps the invoice when it gets its own id", () => {
   assert.deepEqual(labels(trail(saved.recordBuffers), true), ["E-554", "#901 · Bill"]);
 });
 
+test("revisiting a new entry keeps the form and its prefilled values in place", async t => {
+  const { profile, table } = record;
+  const snapshot = { buffers: [{ key: 1, profile, table, kept: [] }], tabs: [], active: 1 };
+  t.mock.method(buffersApi, "openTable", async () => snapshot);
+  t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
+  useWorkspace.setState({ recordBuffers: [{ ...record, id: undefined, newRecord: true, way: undefined }] });
+  useWorkspace.getState().openRecordBuffer(profile, table, true, undefined, undefined, invoice);
+  await recordBuffersSettled();
+  const { recordBuffers } = useWorkspace.getState();
+  assert.equal(recordBuffers[0].request, undefined);
+  assert.deepEqual(labels(trail(recordBuffers), true), ["E-554", "New"]);
+});
+
 test("opening the same record or table from somewhere else removes its way", async t => {
   const { profile, table, id } = record;
   const snapshot = { buffers: [{ key: 1, profile, table, kept: [] }], tabs: [], active: 1 };

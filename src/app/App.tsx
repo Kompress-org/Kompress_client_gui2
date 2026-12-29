@@ -235,6 +235,10 @@ function HistoryNavButtons() {
     if (!target) return;
     if ("route" in target) return nav(target.route, { state: { way: target.way } });
     const workspace = useWorkspace.getState();
+    const fromPage = "route" in history.entries[history.index];
+    if ((fromPage || target.way) && target.profile !== "global" && target.profile !== workspace.selectedProfile) {
+      workspace.setSelectedProfile(target.profile);
+    }
     history.withoutRecording(() => {
       if (target.recordId) {
         workspace.openExactRecord(target.profile, target.table, target.recordId, target.version, undefined, target.way);

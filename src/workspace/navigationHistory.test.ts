@@ -71,6 +71,7 @@ test("history stack respects maximum entry bound", () => {
     state = pushEntry(state, { profile: "books", table: "invoices", recordId: String(i) }, 50);
   }
   assert.equal(state.entries.length, 50);
+  assert.ok("table" in state.entries[0] && "table" in state.entries[49]);
   assert.equal(state.entries[0].recordId, "11");
   assert.equal(state.entries[49].recordId, "60");
   assert.equal(state.index, 49);

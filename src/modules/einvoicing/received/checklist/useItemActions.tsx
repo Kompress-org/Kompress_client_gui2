@@ -53,7 +53,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
           confirmLabel: tr("checklist-switch-year", { year: link.profile }) })) return;
         useWorkspace.getState().setSelectedProfile(link.profile);
       }
-      openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document), version);
+      await openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document), version);
     });
   }
 
