@@ -5,28 +5,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { ReceivedDocument } from "../api";
-import type { Taken } from "./state";
-import { providerWarning, receipt, similarWarning } from "./testDocument.ts";
+import { checklist, providerWarning, receipt, similarWarning } from "./testDocument.ts";
 
 const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
 const { ReceivedLine } = loadSource("modules/einvoicing/received/ReceivedLine") as typeof import("./ReceivedLine");
-const { InboxView } = loadSource("modules/einvoicing/api") as typeof import("../api");
-const { sourceState } = loadSource("modules/connect_tables/review/sourceState") as typeof import("../../connect_tables/review/sourceState");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
 
-const actions = { open() {}, importAgain() {} };
-const button = (label: string) => new RegExp(`<button[^>]*>(?:<svg.*?</svg>)?${label}</button>`);
-const bill = { table: { id: 3, name: "Bill", global: false }, row: 25, display: "BILL-4" };
-function taken(linked: number, takenBy = ""): Taken {
-  return {
-    connection: { profile: "2026", name: "Purchases", revision: 1, source: { id: 2, name: "received_invoices", global: true }, conditions: [], groups: [], year_dates: [] },
-    state: sourceState({ id: 98767, display: "", rows: 4, linked, left_out: 0, taken_by: takenBy, records: linked ? [bill] : [] }),
-  };
-}
 function render(item: ReceivedDocument, props: Partial<Parameters<typeof ReceivedLine>[0]> = {}) {
   return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ReceivedLine, {
-    item, profile: "global", reviewing: false, view: InboxView.All, today: "2026-12-28", selected: false, select() {},
-    mayImport: true, busy: false, actions, ...props,
+    item, profile: "global", year: "2026", today: "2026-12-28", selected: false, select() {}, open() {}, ...props,
   })));
 }
 
@@ -34,7 +21,7 @@ test("a row tells the supplier, the number, the dates, the amount and one state 
   const item = receipt({ warnings: [providerWarning(2), similarWarning, providerWarning(1, "Verify"), providerWarning(0, "Reference")], kind: 2 });
   const html = render(item);
   for (const text of ["Northwind", "INV-4", "Credit note", formatLocalDateTime(item.received_at, "date"), `Due ${formatTemporal(item.due_date)}`, "12.50 EUR",
-    ">To approve</span>", "changed IBAN", "possible duplicate", "new supplier"]) {
+    ">Nothing linked</span>", "changed IBAN", "possible duplicate", "new supplier"]) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(html.indexOf("changed IBAN") < html.indexOf("possible duplicate"));
@@ -49,78 +36,36 @@ test("an overdue invoice says so and a paid state is never claimed", () => {
   assert.ok(render(item).includes(`Overdue ${formatTemporal(item.due_date)}`));
   assert.ok(render(item, { today: "2026-12-27" }).includes(`Due ${formatTemporal(item.due_date)}`));
   assert.doesNotMatch(render(receipt({ due_date: "" })), /Due |Overdue/);
-  // The payment of an imported one is followed elsewhere, and until that is known nothing is claimed.
-  for (const calm of [render(item, { taken: taken(4) }), render(item, { taken: taken(0, "2025") }), render(item, { reviewing: true })]) {
-    assert.ok(calm.includes(`Due ${formatTemporal(item.due_date)}`) && !calm.includes("Overdue"));
+  // The payment of an approved one is followed elsewhere, one that is only linked still waits for the decision.
+  const approved = render(receipt({ due_date: item.due_date, checklist: checklist(4, 4, 2) }));
+  assert.ok(approved.includes(`Due ${formatTemporal(item.due_date)}`) && !approved.includes("Overdue"));
+  assert.ok(render(receipt({ due_date: item.due_date, checklist: checklist(4, 4) })).includes("Overdue"));
+});
+
+test("a row says how far the invoice is and has the one button that opens it", () => {
+  for (const [summary, text] of [[checklist(0, 5), "Nothing linked"], [checklist(3, 5), "3 of 5 linked"], [checklist(5, 5), "Everything linked, approve"], [checklist(0, 0), "To approve"],
+    [checklist(5, 5, 2), "Approved"], [checklist(1, 5, 3), "Rejected"]] as const) {
+    const html = render(receipt({ checklist: summary }));
+    assert.ok(html.includes(`>${text}</span>`), text);
+    assert.deepEqual([...html.matchAll(/<button[^>]*data-slot="button"[^>]*>(.*?)<\/button>/g)].map(([, label]) => label), ["Open"], text);
   }
-  assert.ok(render(item, { taken: taken(2) }).includes("Overdue"));
+  assert.ok(render(receipt({ checklist: checklist(4, 5, 2, { changed_since_decision: true }) })).includes("changed since the approval"));
+  assert.ok(!render(receipt({ checklist: checklist(5, 5, 2) })).includes("changed since"));
+  // Without a year nobody can tell what is missing.
+  assert.ok(render(receipt({ checklist: checklist(0, 0) }), { year: "" }).includes(">Received</span>"));
 });
 
-test("the one button opens the import or leads to the bill", () => {
-  const approved = receipt({ provider_approval: 2 });
-  assert.match(render(approved, { taken: taken(0) }), button("Import"));
-  const partial = render(approved, { taken: taken(2) });
-  assert.match(partial, button("Import"));
-  assert.ok(partial.includes("Partly imported, 2 of 4"));
-  const done = render(approved, { taken: taken(4) });
-  assert.ok(done.includes(">Bill BILL-4</bdi>") && done.includes(">Imported</span>"));
-  assert.doesNotMatch(done, button("Import"));
-  const elsewhere = render(approved, { taken: taken(0, "2025") });
-  assert.equal(elsewhere.split("Imported in 2025").length, 2, "told once");
-  assert.match(elsewhere, button("Show the import"));
-  assert.doesNotMatch(elsewhere, button("Import"));
-  // Connect tables is off, or it has no connection. The import page explains it.
-  const alone = render(approved);
-  assert.match(alone, button("Import"));
-  assert.ok(alone.includes(">Approved</span>"));
-  // An imported invoice may still wait for approval. The bill is reached all the same.
-  const waiting = render(receipt(), { taken: taken(4) });
-  assert.ok(waiting.includes(">To approve</span>") && waiting.includes(">Bill BILL-4</bdi>"));
-});
-
-test("a document of another year says which one and is imported there", () => {
-  const next = { ...taken(0), state: { kind: "waiting" as const, year: "2027" } };
-  const html = render(receipt({ provider_approval: 2 }), { taken: next });
-  assert.ok(html.includes("To import into 2027"));
-  assert.match(html, button("Import"));
-  // Another state comes first, but the year is not kept back.
-  const waiting = render(receipt(), { taken: next });
-  assert.ok(waiting.includes("To approve") && waiting.includes("belongs to 2027"));
-  assert.doesNotMatch(html, /belongs to/);
-});
-
-test("nothing is claimed about the import while it is still being read", () => {
-  const html = render(receipt({ provider_approval: 2 }), { reviewing: true });
-  assert.doesNotMatch(html, button("Import"));
-  assert.doesNotMatch(html, />Approved<|>Received</);
-  assert.ok(render(receipt(), { reviewing: true }).includes(">To approve</span>"));
-});
-
-test("a decision is made on the page of the invoice, the row only leads there", () => {
-  for (const view of Object.values(InboxView)) for (const label of ["Approve", "Reject"]) assert.doesNotMatch(render(receipt(), { view }), button(label));
-  const check = (item: ReceivedDocument, props = {}) => render(item, { view: InboxView.ToApprove, ...props });
-  assert.match(check(receipt()), button("Check"));
-  assert.doesNotMatch(check(receipt()), button("Import"));
-  // Who came to approve goes there also from an imported one, from one with a problem and before the import is known.
-  for (const html of [check(receipt(), { taken: taken(4) }), check(receipt({ record_id: null, import_error: "No table" })), check(receipt(), { reviewing: true })]) {
-    assert.match(html, button("Check"));
-    assert.doesNotMatch(html, /BILL-4/);
-  }
-  assert.doesNotMatch(render(receipt()), button("Check"));
-});
-
-test("a problem shows its reason and the way out of it", () => {
+test("a problem shows its reason in the row, also when nothing of the document came", () => {
   const { translate } = loadSource("i18n") as typeof import("../../../i18n");
   const reason = translate("server-receipt-size");
   const missing = render(receipt({ not_fetched: true, supplier_name: "", document_id: "", total: null, answer_summary: null, archive_id: null,
     record_id: null, import_error: reason, provider_document_id: "812", kind: 0, due_date: "", ibans: [], copies: [] }));
   for (const text of [translate("postman-no-supplier"), "Peppol ID senderId", reason, ">Problem</span>"]) assert.ok(missing.includes(text), text);
-  assert.match(missing, button(translate("postman-fetch-again")));
-  assert.doesNotMatch(missing, />Import</);
-  const refused = receipt({ record_id: null, import_error: "No table", provider_approval: 2 });
-  assert.match(render(refused), button(translate("inbox-import-again")));
-  assert.match(render({ ...refused, settled: false }), button(translate("postman-finish")));
-  assert.doesNotMatch(render(refused, { mayImport: false }), button(translate("inbox-import-again")));
+  assert.match(missing, />Open<\/button>/);
+  const refused = receipt({ record_id: null, import_error: "No table" });
+  assert.ok(render(refused).includes("No table"));
+  // Once it is decided nothing about it is a problem.
+  assert.ok(!render({ ...refused, checklist: checklist(0, 0, 3) }).includes("No table"));
 });
 
 test("the supplier and the number open the page of the invoice", () => {

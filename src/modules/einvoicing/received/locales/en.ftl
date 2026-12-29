@@ -3,8 +3,9 @@ received-search-hint = Supplier, number or Peppol ID
 received-from = Received from
 received-to = Received to
 received-views = Views of received documents
-received-view-import = To import
+received-view-open = Not finished
 received-view-approve = To approve
+received-view-approved = Approved
 received-view-rejected = Rejected
 received-view-problem = Problems
 received-view-all = All
@@ -13,8 +14,9 @@ received-shown = Shown { $shown } of { $total }
 
 received-empty-match = Nothing matches this filter.
 received-clear-filter = Clear the filter
-received-empty-import = No invoice is waiting for import.
+received-empty-open = Every invoice is finished.
 received-empty-approve = No invoice is waiting for approval.
+received-empty-approved = No invoice has been approved yet.
 received-empty-rejected = No invoice has been rejected.
 received-empty-problem = No invoice has a problem.
 
@@ -26,28 +28,23 @@ received-due = Due { $date }
 received-overdue = Overdue { $date }
 received-kind-credit = Credit note
 received-kind-self = Self-billing
-received-belongs = belongs to { $year }
 received-sender = Sender with Peppol ID { $id }
 
 received-state-problem = Problem
 received-state-rejected = Rejected
-received-state-approve = To approve
-received-state-import = To import
-received-state-import-year = To import into { $year }
-received-state-partial = Partly imported, { $part } of { $total }
-received-state-imported = Imported
-received-state-imported-year = Imported in { $year }
+received-state-part = { $done } of { $total } linked
+received-state-nothing = Nothing linked
+received-state-ready = Everything linked, approve
+received-state-decide = To approve
 received-state-approved = Approved
 received-state-received = Received
+received-changed-since = changed since the approval
 
 received-label-iban = changed IBAN
 received-label-sender = different sender
 received-label-similar = possible duplicate
 received-label-supplier = new supplier
 
-received-import = Import
-received-check = Check
-received-show-import = Show the import
 received-open-record = Open in the received invoices table
 received-approve = Approve
 

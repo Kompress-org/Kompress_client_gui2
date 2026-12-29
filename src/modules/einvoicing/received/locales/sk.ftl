@@ -3,8 +3,9 @@ received-search-hint = Dodávateľ, číslo alebo Peppol ID
 received-from = Prijaté od
 received-to = Prijaté do
 received-views = Pohľady na prijaté doklady
-received-view-import = Na import
+received-view-open = Nedokončené
 received-view-approve = Na schválenie
+received-view-approved = Schválené
 received-view-rejected = Odmietnuté
 received-view-problem = Problémy
 received-view-all = Všetky
@@ -13,8 +14,9 @@ received-shown = Zobrazené { $shown } z { $total }
 
 received-empty-match = Tomuto filtru nič nezodpovedá.
 received-clear-filter = Zrušiť filter
-received-empty-import = Žiadna faktúra nečaká na import.
+received-empty-open = Všetky faktúry sú vybavené.
 received-empty-approve = Žiadna faktúra nečaká na schválenie.
+received-empty-approved = Zatiaľ nie je schválená žiadna faktúra.
 received-empty-rejected = Žiadna faktúra nebola odmietnutá.
 received-empty-problem = Žiadna faktúra nemá problém.
 
@@ -26,28 +28,23 @@ received-due = Splatná { $date }
 received-overdue = Po splatnosti { $date }
 received-kind-credit = Dobropis
 received-kind-self = Samofakturácia
-received-belongs = patrí do { $year }
 received-sender = Odosielateľ s Peppol ID { $id }
 
 received-state-problem = Problém
 received-state-rejected = Odmietnutá
-received-state-approve = Na schválenie
-received-state-import = Na import
-received-state-import-year = Na import do { $year }
-received-state-partial = Čiastočne importovaná, { $part } z { $total }
-received-state-imported = Importovaná
-received-state-imported-year = Importovaná v roku { $year }
+received-state-part = Pripojené { $done } z { $total }
+received-state-nothing = Nič nie je pripojené
+received-state-ready = Všetko pripojené, schváľte
+received-state-decide = Na schválenie
 received-state-approved = Schválená
 received-state-received = Prijatá
+received-changed-since = zmenené od schválenia
 
 received-label-iban = zmenený IBAN
 received-label-sender = iný odosielateľ
 received-label-similar = možný duplikát
 received-label-supplier = nový dodávateľ
 
-received-import = Importovať
-received-check = Skontrolovať
-received-show-import = Zobraziť import
 received-open-record = Otvoriť v tabuľke prijatých faktúr
 received-approve = Schváliť
 
