@@ -1,4 +1,4 @@
-export type RecordViewPreference = "form" | "split" | "grid";
+export type RecordViewPreference = "form" | "grid";
 export type DataMenuField = { column: string; linkColumn?: string };
 export type DataMenuPreference = { order: DataMenuField[]; hidden: DataMenuField[] };
 export type DataMenuPreferences = Record<string, DataMenuPreference>;
@@ -16,7 +16,7 @@ export function fieldKey(field: DataMenuField): string {
 }
 
 export function parseRecordViewPreference(raw: string | null | undefined): RecordViewPreference | null {
-  if (raw === "form" || raw === "split" || raw === "grid") return raw;
+  if (raw === "form" || raw === "grid") return raw;
   return null;
 }
 
@@ -71,17 +71,8 @@ export function writeRecordInspectorPreference(
 export function resolveInitialRecordView(input: {
   searchParam: string | null | undefined;
   stored: RecordViewPreference | null | undefined;
-  isPhone: boolean;
 }): RecordViewPreference {
-  const explicit = parseRecordViewPreference(input.searchParam);
-  if (input.isPhone) {
-    if (explicit === "grid") return "grid";
-    if (explicit === "form" || explicit === "split") return "form";
-    return input.stored === "grid" ? "grid" : "form";
-  }
-  if (explicit) return explicit;
-  if (input.stored) return input.stored;
-  return "form";
+  return parseRecordViewPreference(input.searchParam) ?? input.stored ?? "form";
 }
 
 export function resolveInitialInspectorOpen(input: {

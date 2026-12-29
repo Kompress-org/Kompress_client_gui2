@@ -11,18 +11,17 @@ import {
   writeRecordViewPreference,
 } from "./recordViewPreference.ts";
 
-test("resolveInitialRecordView defaults to form and respects explicit params, stored preference, and phones", () => {
-  assert.equal(resolveInitialRecordView({ searchParam: null, stored: null, isPhone: false }), "form");
-  assert.equal(resolveInitialRecordView({ searchParam: null, stored: "split", isPhone: false }), "split");
-  assert.equal(resolveInitialRecordView({ searchParam: null, stored: "grid", isPhone: false }), "grid");
-  assert.equal(resolveInitialRecordView({ searchParam: "grid", stored: "form", isPhone: false }), "grid");
-  assert.equal(resolveInitialRecordView({ searchParam: "form", stored: "split", isPhone: false }), "form");
+test("record views default to Form and only Form and Grid can override the preference", () => {
+  assert.equal(resolveInitialRecordView({ searchParam: null, stored: null }), "form");
+  assert.equal(resolveInitialRecordView({ searchParam: null, stored: "grid" }), "grid");
+  assert.equal(resolveInitialRecordView({ searchParam: "grid", stored: "form" }), "grid");
+  assert.equal(resolveInitialRecordView({ searchParam: "form", stored: "grid" }), "form");
+});
 
-  // Phones never enter split view.
-  assert.equal(resolveInitialRecordView({ searchParam: "split", stored: "split", isPhone: true }), "form");
-  assert.equal(resolveInitialRecordView({ searchParam: null, stored: "split", isPhone: true }), "form");
-  assert.equal(resolveInitialRecordView({ searchParam: null, stored: "grid", isPhone: true }), "grid");
-  assert.equal(resolveInitialRecordView({ searchParam: "grid", stored: "form", isPhone: true }), "grid");
+test("a saved Rows view or URL cannot open the list on startup", () => {
+  const stored = readRecordViewPreference({ getItem: () => "split" });
+  assert.equal(stored, null);
+  assert.equal(resolveInitialRecordView({ searchParam: "split", stored }), "form");
 });
 
 test("resolveInitialInspectorOpen defaults to collapsed and respects stored desktop preference", () => {
@@ -39,8 +38,8 @@ test("read and write global record view and inspector preferences", () => {
     setItem: (key: string, value: string) => { map.set(key, value); },
   };
   assert.equal(readRecordViewPreference(storage), null);
-  writeRecordViewPreference("split", storage);
-  assert.equal(readRecordViewPreference(storage), "split");
+  writeRecordViewPreference("grid", storage);
+  assert.equal(readRecordViewPreference(storage), "grid");
   assert.equal(parseRecordViewPreference("invalid"), null);
 
   assert.equal(readRecordInspectorPreference(storage), null);

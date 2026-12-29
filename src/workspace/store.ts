@@ -58,7 +58,7 @@ export type WorkspaceState = {
   splitRecordPane: (direction: RecordPaneDirection) => void;
   focusRecordPane: (forward: boolean) => void;
   closeRecordPane: () => void;
-  openRecordBeside: (target: RecordPaneTarget) => void;
+  openRecordBeside: (target: RecordPaneTarget, keepSource?: string) => void;
   switchRecordBuffer: (forward: boolean) => void;
   keepRecordRow: (key: string, edits: KeptEdits) => void;
   releaseRecordRow: (key: string, row: RowKey) => void;
@@ -182,9 +182,9 @@ function changeBuffers(call: BufferCall, patch?: BufferPatch, pending?: PendingC
   useWorkspace.setState((state) => ({ buffersPending: state.buffersPending + 1 }));
 }
 
-function changePane(call: BufferCall, patch?: BufferPatch) {
+function changePane(call: BufferCall, patch?: BufferPatch, pending?: PendingChange) {
   const profile = profileGeneration;
-  changeBuffers((source) => profile === profileGeneration ? call(source) : null, patch);
+  changeBuffers((source) => profile === profileGeneration ? call(source) : null, patch, pending);
 }
 
 /** Resolves once every buffer change asked for so far is shown. */
@@ -403,10 +403,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ pendingExactRecord: null });
     changePane(() => buffersApi.pane({ kind: "close" }));
   },
-  openRecordBeside: (target) => {
+  openRecordBeside: (target, keepSource) => {
     let seed: Partial<RecordBuffer> = {};
     changePane((source) => {
       const { recordBuffers, selectedProfile } = get();
+      if (keepSource && source?.key !== keepSource) return null;
       const open = recordBeside(recordBuffers, source?.key ?? "", selectedProfile, target);
       if (!open) return null;
       seed = open.seed;
@@ -414,7 +415,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       const entry = destination.kind === "buffer"
         ? recordBuffers.find((buffer) => Number(buffer.key) === destination.key) : undefined;
       const table = destination.kind === "table" ? destination : entry;
-      if (table) navigationHistoryStore.getState().push({
+      if (table && !keepSource) navigationHistoryStore.getState().push({
         profile: table.profile, table: table.table, recordId: exact?.id ?? entry?.id, version: exact?.version ?? entry?.version,
         way: entry && wayOf(entry),
       });
@@ -425,6 +426,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       }
       return buffersApi.pane({ kind: "beside", target: destination });
     }, (_, created) => created ? seed : {});
+    // Tauri activates the destination to seed its editor. Queue the source now so
+    // the list never briefly targets the other pane and later clicks still win.
+    if (keepSource) changePane(
+      (active) => active?.key !== keepSource && get().recordPanes?.keys.includes(keepSource)
+        ? buffersApi.activate(Number(keepSource)) : null,
+      undefined, { focus: keepSource },
+    );
   },
   switchRecordBuffer: (forward) => {
     const profile = get().selectedProfile;

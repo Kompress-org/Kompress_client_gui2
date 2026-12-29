@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, type SearchHit } from "@/records/api";
@@ -6,11 +6,12 @@ import type { KeptEdits } from "@/records/buffers";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
+import { RowsPanel, type RowsPanelState } from "@/records/rows/RowsPanel";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
 import { Badge } from "@/shared/ui/badge";
-import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -24,7 +25,11 @@ type RailRow = {
   raw: SearchHit;
 };
 
+export type RowListMemory = { query: string; scope: string; count: number; scrollTop: number };
+
 export type RecordRowRailProps = {
+  panel: RowsPanelState;
+  memory: RefObject<RowListMemory>;
   bufferKey: string;
   profile: string;
   searchProfile: string;
@@ -39,6 +44,8 @@ export type RecordRowRailProps = {
 };
 
 export function RecordRowRail({
+  panel,
+  memory,
   bufferKey,
   profile,
   searchProfile,
@@ -57,7 +64,10 @@ export function RecordRowRail({
     const other = state.recordBuffers.find((b) => b.key === otherKey && b.profile === profile && b.table === table);
     return other?.gridSelectedId ?? (other?.version ? undefined : other?.id);
   });
-  const [query, setQuery] = useState("");
+  const filter = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState(() => memory.current.query);
+  const keepSource = panel.keepSource ? bufferKey : undefined;
   const [rows, setRows] = useState<RailRow[]>([]);
   const [totalHits, setTotalHits] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -66,9 +76,21 @@ export function RecordRowRail({
   const [error, setError] = useState("");
   const requestSeq = useRef(0);
   const scope = JSON.stringify([profile, searchProfile, table, recordFilter?.query, recordFilter?.fields, query.trim()]);
-  const extent = useRef({ scope: "", count: 0 });
   const [loadedScope, setLoadedScope] = useState("");
   const formatting = useRecordFormatting(profile);
+
+  useLayoutEffect(() => {
+    if (panel.focusFilter.current) {
+      panel.focusFilter.current = false;
+      filter.current?.focus({ preventScroll: true });
+    }
+  }, [panel]);
+
+  useLayoutEffect(() => {
+    if (memory.current.scope !== scope) memory.current = { query, scope, count: 0, scrollTop: 0 };
+    else memory.current.query = query;
+    if (list.current && loadedScope === scope) list.current.scrollTop = memory.current.scrollTop;
+  }, [memory, scope, query, loadedScope, panel.position]);
 
   const keptIds = useMemo(() => {
     const ids = new Set<string>();
@@ -80,7 +102,7 @@ export function RecordRowRail({
 
   const fetchRows = useCallback(async (append: boolean) => {
     if (!profile || !table) return;
-    const loaded = extent.current.scope === scope ? extent.current.count : 0;
+    const loaded = memory.current.scope === scope ? memory.current.count : 0;
     if (append && !loaded) return;
     const offset = append ? loaded : 0;
     const target = append ? PAGE_SIZE : Math.max(PAGE_SIZE, Math.ceil(loaded / PAGE_SIZE) * PAGE_SIZE);
@@ -116,7 +138,8 @@ export function RecordRowRail({
           : `#${id}`;
         mapped.push({ id, label: fallback, raw: hit });
       }
-      extent.current = { scope, count: offset + hits.length };
+      if (memory.current.scope !== scope) return;
+      memory.current.count = offset + hits.length;
       setLoadedScope(scope);
       setTotalHits(total);
       setHasMore(more);
@@ -133,7 +156,7 @@ export function RecordRowRail({
         setLoadingMore(false);
       }
     }
-  }, [profile, searchProfile, table, recordFilter, query, scope]);
+  }, [profile, searchProfile, table, recordFilter, query, scope, memory]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -146,22 +169,35 @@ export function RecordRowRail({
   }, [fetchRows, recordDataRevision]);
 
   return (
-    <aside className="record-row-rail flex min-h-0 flex-col border-r bg-card" aria-label={tr("record-rail-heading")}>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          {tr("record-rail-heading")}
-        </span>
+    <RowsPanel
+      panel={panel}
+      table={table}
+      onEscape={() => {
+        if (!query) return panel.close();
+        setQuery("");
+        filter.current?.focus();
+      }}
+      tools={<>
         {totalHits !== null && (
           <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none tabular-nums">
             {totalHits}
           </Badge>
         )}
-        <RefreshButton className="ml-auto" loading={loading} disabled={loading} onRefresh={() => fetchRows(false)} />
-      </div>
+        {panel.position === "docked" ? (
+          <RefreshButton className="ml-auto" loading={loading} disabled={loading || loadingMore} onRefresh={() => fetchRows(false)} />
+        ) : (
+          <Button type="button" variant="ghost" size="icon-sm" title={tr("common-refresh")} aria-label={tr("common-refresh")}
+            disabled={loading || loadingMore} onClick={() => void fetchRows(false)}>
+            <RefreshIcon busy={loading} />
+          </Button>
+        )}
+      </>}
+    >
       <div className="shrink-0 border-b px-2.5 py-2">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
           <Input
+            ref={filter}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={tr("record-rail-search")}
@@ -173,7 +209,7 @@ export function RecordRowRail({
               type="button"
               aria-label={tr("gui-clear-filter")}
               title={tr("gui-clear-filter")}
-              onClick={() => setQuery("")}
+              onClick={() => { setQuery(""); filter.current?.focus(); }}
               className="absolute right-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"
             >
               <X className="size-3" />
@@ -181,7 +217,13 @@ export function RecordRowRail({
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        ref={list}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        onScroll={(event) => {
+          if (loadedScope === scope) memory.current.scrollTop = event.currentTarget.scrollTop;
+        }}
+      >
         {loading && rows.length === 0 ? (
           <div className="space-y-1.5 p-2.5">
             <Skeleton className="h-10 w-full" />
@@ -202,7 +244,7 @@ export function RecordRowRail({
               const dirtyRow = keptIds.has(row.id) || (active && currentDirty);
               const display = formatting.label(row.raw, row.label, table);
               const target = { kind: "record", profile, table, id: row.id } as const;
-              const openBeside = () => useWorkspace.getState().openRecordBeside(target);
+              const openBeside = () => useWorkspace.getState().openRecordBeside(target, keepSource);
               return (
                 <li key={row.id} className={`flex items-center pr-2 ${active ? "bg-selection text-selection-foreground" : ""}`}>
                   <button
@@ -229,7 +271,7 @@ export function RecordRowRail({
                       />
                     )}
                   </button>
-                  <OpenBesideButton target={target} label={display} disabled={disabled || scope !== loadedScope} otherRow={row.id === otherId} />
+                  <OpenBesideButton target={target} keepSource={keepSource} label={display} disabled={disabled || scope !== loadedScope} otherRow={row.id === otherId} />
                 </li>
               );
             })}
@@ -250,6 +292,6 @@ export function RecordRowRail({
           </div>
         )}
       </div>
-    </aside>
+    </RowsPanel>
   );
 }

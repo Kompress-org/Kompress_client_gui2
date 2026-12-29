@@ -11,6 +11,7 @@ import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatu
 import { requestCloseRecordTab } from "@/records/panes/closeTab";
 import { recordTabLayout, recordTabs } from "@/records/panes/recordTabs";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
+import { useRowsPanel, type RowsPanelState } from "@/records/rows/RowsPanel";
 import { RecordPaneButtons, RecordPaneHeader, RecordPanes, useRecordPanes } from "@/records/panes/RecordPanes";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import type { KeptEdits } from "@/records/buffers";
@@ -25,6 +26,7 @@ import { cn } from "@/shared/utils/utils";
 /** The desktop toolbar shares the tab strip. Phones use the record title to open a sheet. */
 export type RecordTabSwitcher = {
   desktopTools: HTMLElement | null;
+  rowsPanel?: RowsPanelState;
   count: number;
   hasDirty: boolean;
   hasError: boolean;
@@ -86,7 +88,13 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
   const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
   const panes = ws.recordPanes?.keys.every((key) => buffers.some((buffer) => buffer.key === key)) ? ws.recordPanes : null;
-  const { setHost, limits, direction } = useRecordPanes(routeActive && !searchOpen && !tabsSheetOpen ? activeKey : undefined, panes?.direction);
+  const { host, setHost, limits, direction } = useRecordPanes(routeActive && !searchOpen && !tabsSheetOpen ? activeKey : undefined, panes?.direction);
+  const { button: rowsButton, panel: rowsPanel } = useRowsPanel(host, {
+    direction,
+    slot: panes?.keys.indexOf(activeKey ?? "") ?? -1,
+    grid: activeBuffer?.gridSelectedId !== undefined,
+    canSplit: limits.vertical !== null,
+  });
   const layout = recordTabLayout(ws);
   const unused = layout.unused.join(",");
   useEffect(() => {
@@ -105,8 +113,8 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   const hasDirty = tabEntries.some((entry) => entry.kind === "kept" || recordTabStatus(entry.buffer) === "dirty");
   const hasError = tabEntries.some((entry) => entry.kind === "buffer" && recordTabStatus(entry.buffer) === "error");
   const tabSwitcher = useMemo<RecordTabSwitcher>(() => ({
-    desktopTools, count, hasDirty, hasError, open: openTabsSheet,
-  }), [desktopTools, count, hasDirty, hasError, openTabsSheet]);
+    desktopTools, rowsPanel, count, hasDirty, hasError, open: openTabsSheet,
+  }), [desktopTools, rowsPanel, count, hasDirty, hasError, openTabsSheet]);
 
   const markReady = useCallback((key: string) => {
     setReadyKeys((current) => current.has(key) ? current : new Set(current).add(key));
@@ -272,7 +280,8 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
           <Plus className="size-3.5" />
           <span className="hidden lg:inline">{tr("record-tab-open-table")}</span>
         </Button>
-        <div className="flex gap-0.5 empty:hidden">
+        <div className="flex items-center gap-0.5">
+          {rowsButton}
           <RecordPaneButtons limits={limits} direction={direction} />
         </div>
         <div ref={setDesktopTools} className="ml-auto flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1 empty:hidden" />

@@ -19,8 +19,6 @@ export type RecordLayoutState = {
   tabScope: "all" | "focusedPane";
   /** User-chosen record view mode synced across all record tabs. Default: "form". */
   viewMode: RecordViewPreference;
-  /** Most recent non-grid view ("form" or "split") so returning from grid restores it. */
-  lastFormView: "form" | "split";
   /** Monotonic revision bumped whenever the user switches view mode. */
   viewRevision: number;
   /** User-chosen inspector open state synced across all record tabs. Default: false (collapsed). */
@@ -42,7 +40,6 @@ const initialInspectorOpen = resolveInitialInspectorOpen({
 export const useRecordLayout = create<RecordLayoutState>((set) => ({
   tabScope: "all",
   viewMode: initialView,
-  lastFormView: initialView === "split" ? "split" : "form",
   viewRevision: 0,
   inspectorOpen: initialInspectorOpen,
   dataMenus: readDataMenus(),
@@ -51,7 +48,6 @@ export const useRecordLayout = create<RecordLayoutState>((set) => ({
       writeRecordViewPreference(view);
       return {
         viewMode: view,
-        lastFormView: view === "grid" ? state.lastFormView : view,
         viewRevision: state.viewRevision + 1,
       };
     }),

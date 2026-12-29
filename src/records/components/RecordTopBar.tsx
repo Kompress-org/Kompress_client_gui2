@@ -58,7 +58,6 @@ export function RecordTitle({ text, isPhone, tabSwitcher }: { text: string; isPh
 function recordViews(): Array<{ value: RecordViewMode; label: string; icon: ReactNode }> {
   return [
     { value: "form", label: tr("record-view-form"), icon: <FileText className="size-3.5" /> },
-    { value: "split", label: tr("record-view-split"), icon: <LayoutList className="size-3.5" /> },
     { value: "grid", label: tr("record-view-grid"), icon: <Table2 className="size-3.5" /> },
   ];
 }
