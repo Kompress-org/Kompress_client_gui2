@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Columns2, Rows2, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { RECORD_PHONE_MEDIA } from "@/records/lib/recordLayoutStore";
+import { RECORD_PHONE_MEDIA, useRecordLayout } from "@/records/lib/recordLayoutStore";
 import { recordTabStatus } from "@/records/lib/recordTabStatus";
 import { keybindingLabel } from "@/shared/keybindings/keybindingLabels";
 import { guideSurface, keysFor, registerActions, subscribeGuideSurface } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
-import { acceptsPaneKeys, paneBindings, paneLimits, panePercent, resizeKey, type PaneLimits } from "./paneLayout";
+import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, resizeKey, type PaneLimits } from "./paneLayout";
 import type { RecordPaneDirection } from "./workspace";
 import "./recordPanes.css";
 
@@ -32,13 +32,19 @@ export function useRecordPanes(activeKey: string | undefined, split: RecordPaneD
   }, [host]);
 
   useLayoutEffect(() => {
+    if (!direction) return;
+    useRecordLayout.setState({ tabScope: "focusedPane" });
+    return () => { useRecordLayout.setState({ tabScope: "all" }); };
+  }, [direction]);
+
+  useLayoutEffect(() => {
     const previous = active.current;
     active.current = activeKey;
     if (!host || !previous || !activeKey || previous === activeKey) return;
     const target = host.querySelector<HTMLElement>(':scope > [role="tabpanel"][data-state="active"]:not([hidden])');
     const focused = document.activeElement;
     if (target && !target.contains(focused) && (focused === document.body || host.contains(focused))) {
-      target.focus({ preventScroll: true });
+      focusRecordPane(target);
     }
   }, [activeKey, host]);
 

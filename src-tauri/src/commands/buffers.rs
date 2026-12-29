@@ -204,6 +204,13 @@ pub enum PaneAction {
     Beside { target: PaneTarget },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TabScope {
+    All,
+    FocusedPane,
+}
+
 /// `open` is the kept row the switch landed on, for the active buffer to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -557,11 +564,12 @@ impl Workspace {
     }
 
     /// The next or previous tab from the one last landed on, wrapping, as
-    /// helix's `gn`/`gp` go through its buffers. Skip hidden profiles and the
-    /// sibling's tabs. Landing on a kept row returns it for its buffer to show.
+    /// helix's `gn`/`gp` go through its buffers. Skip the sibling only when
+    /// both panes are visible. A kept row returns to its own buffer.
     fn switch(
         &mut self,
         forward: bool,
+        scope: TabScope,
         visible: impl Fn(&RecordView) -> bool,
     ) -> Option<RowKey> {
         let places = self.places();
@@ -578,7 +586,7 @@ impl Workspace {
                 let place = &places[*index];
                 place.listed
                     && !(place.key == active && place.row.is_none())
-                    && (place.key == active || self.pane_for(place.key).is_none())
+                    && (scope == TabScope::All || place.key == active || self.pane_for(place.key).is_none())
                     && self.record(place.key).is_some_and(&visible)
             })?;
         let place = &places[next];
@@ -701,9 +709,10 @@ pub fn buffers_switch(
     buffers: tauri::State<'_, RecordBuffers>,
     forward: bool,
     profiles: Vec<String>,
+    scope: TabScope,
 ) -> Result<BufferSwitch, String> {
     let mut workspace = lock_state(&buffers.0, "record buffers")?;
-    let open = workspace.switch(forward, |record| profiles.contains(&record.profile));
+    let open = workspace.switch(forward, scope, |record| profiles.contains(&record.profile));
     Ok(BufferSwitch {
         snapshot: workspace.snapshot(),
         open,
@@ -840,11 +849,11 @@ mod tests {
         workspace.open_table("q", "b", &[]);
         workspace.open_table("p", "c", &[]);
         let shown = |record: &RecordView| record.profile == "p";
-        workspace.switch(true, shown);
+        workspace.switch(true, TabScope::All, shown);
         assert_eq!(workspace.snapshot().active, Some(1));
-        workspace.switch(false, shown);
+        workspace.switch(false, TabScope::All, shown);
         assert_eq!(workspace.snapshot().active, Some(3));
-        workspace.switch(true, |_| false);
+        workspace.switch(true, TabScope::All, |_| false);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 
@@ -896,6 +905,22 @@ mod tests {
     }
 
     #[test]
+    fn compact_tabs_can_reach_both_panes_and_restore_the_split() {
+        let mut workspace = Workspace::default();
+        workspace.open_table("p", "orders", &[]);
+        workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
+        let layout = workspace.panes().unwrap();
+        assert_eq!(workspace.active_key(), Some(2));
+        workspace.switch(true, TabScope::All, |_| true);
+        assert_eq!(workspace.active_key(), Some(1));
+        workspace.switch(false, TabScope::All, |_| true);
+        assert_eq!(workspace.active_key(), Some(2));
+        assert_eq!(workspace.panes().unwrap(), layout);
+        workspace.switch(true, TabScope::FocusedPane, |_| true);
+        assert_eq!(workspace.active_key(), Some(2));
+    }
+
+    #[test]
     fn cycling_skips_the_sibling_and_its_kept_rows_in_both_directions() {
         let mut workspace = Workspace::default();
         workspace.open_table("p", "a", &[]);
@@ -904,15 +929,15 @@ mod tests {
         workspace.activate(1, None).unwrap();
         workspace.pane(PaneAction::Split { direction: PaneDirection::Vertical }).unwrap();
         assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
-        assert_eq!(workspace.switch(true, |_| true), None);
+        assert_eq!(workspace.switch(true, TabScope::FocusedPane, |_| true), None);
         assert_eq!(workspace.panes().unwrap().keys, [1, 3]);
         assert_eq!(workspace.active_key(), Some(3));
-        assert_eq!(workspace.switch(false, |_| true), None);
+        assert_eq!(workspace.switch(false, TabScope::FocusedPane, |_| true), None);
         assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
         assert_eq!(workspace.active_key(), Some(4));
         workspace.activate(1, None).unwrap();
         assert_eq!(workspace.panes().unwrap().keys, [1, 4]);
-        assert_eq!(workspace.switch(true, |_| true), Some(RowKey::Record { id: 5 }));
+        assert_eq!(workspace.switch(true, TabScope::FocusedPane, |_| true), Some(RowKey::Record { id: 5 }));
     }
 
     #[test]
@@ -1007,19 +1032,19 @@ mod tests {
         let buffer = |key| Tab::Buffer { key };
         assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), new.clone(), buffer(5), row(5)]);
         let shown = |_: &RecordView| true;
-        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.switch(true, TabScope::All, shown), None);
         assert_eq!(workspace.snapshot().active, Some(2));
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(true, TabScope::All, shown), Some(RowKey::Record { id: 9 }));
         assert_eq!(workspace.snapshot().active, Some(1));
         // Showing the row hides its tab; switching goes on from its place.
         workspace.release(1, &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::New));
+        assert_eq!(workspace.switch(true, TabScope::All, shown), Some(RowKey::New));
         // Leaving row 9 with edits again puts its tab back where it was.
         workspace.keep(1, kept(9, 9));
         workspace.release(1, &RowKey::New);
         assert_eq!(workspace.snapshot().tabs, vec![buffer(1), buffer(2), row(9), buffer(5), row(5)]);
-        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
-        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.switch(false, TabScope::All, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(false, TabScope::All, shown), None);
         assert_eq!(workspace.snapshot().active, Some(2));
     }
 
@@ -1033,16 +1058,16 @@ mod tests {
         let shown = |_: &RecordView| true;
         // Landing on a:9 right after a(1), then pressing previous must skip a(1) and wrap to c(4).
         workspace.activate(3, None).unwrap();
-        assert_eq!(workspace.switch(false, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(false, TabScope::All, shown), Some(RowKey::Record { id: 9 }));
         workspace.release(1, &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(false, shown), None);
+        assert_eq!(workspace.switch(false, TabScope::All, shown), None);
         assert_eq!(workspace.snapshot().active, Some(4));
 
         // Saving or discarding a restored kept row forgets its hidden placeholder and returns to a(1).
         workspace.activate(1, Some(&RowKey::Record { id: 9 })).unwrap();
         workspace.release(1, &RowKey::Record { id: 9 });
         workspace.forget_shown(1);
-        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.switch(true, TabScope::All, shown), None);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 
@@ -1055,11 +1080,11 @@ mod tests {
         workspace.activate(1, None).unwrap();
         let shown = |_: &RecordView| true;
         // Switch from a(1) onto a:9(2); React then keeps row 10 before release(9) runs.
-        assert_eq!(workspace.switch(true, shown), Some(RowKey::Record { id: 9 }));
+        assert_eq!(workspace.switch(true, TabScope::All, shown), Some(RowKey::Record { id: 9 }));
         workspace.keep(1, kept(10, 10));
         assert_eq!(workspace.at, Some(2));
         workspace.release(1, &RowKey::Record { id: 9 });
-        assert_eq!(workspace.switch(true, shown), None);
+        assert_eq!(workspace.switch(true, TabScope::All, shown), None);
         assert_eq!(workspace.snapshot().active, Some(3));
     }
 

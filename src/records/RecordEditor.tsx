@@ -102,7 +102,7 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
-import { pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
+import { missingOnRefresh, pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
@@ -382,6 +382,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     return () => window.clearTimeout(timer);
   }, [saveConfirmation]);
   const [error, setError] = useState("");
+  const [missingRow, setMissingRow] = useState(false);
   const showLoadingPlaceholder = useDeferredLoading(!form && !error, 150);
   const ready = form !== null || Boolean(error) || viewMode === "grid";
   useLayoutEffect(() => {
@@ -880,7 +881,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
     const metadataKey = JSON.stringify([profile, metadataProfile, table]);
     const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
+    let missing = false;
     if (!silent) {
+      setMissingRow(false);
       setStatusHint("");
       setBusy(true);
       setError("");
@@ -915,7 +918,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         if (requestedVersion) return recordsApi.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
         const mode = await modeForLoad;
         if (!exactRecordId) return recordsApi.getLastRecord(profile, table, mode);
-        return recordsApi.getRecordForNavigation(profile, table, exactRecordId, mode);
+        try {
+          return await recordsApi.getRecordForNavigation(profile, table, exactRecordId, mode);
+        } catch (cause) {
+          const current = formRef.current;
+          missing = silent && missingOnRefresh(cause, exactRecordId, current?.id,
+            editingRef.current || !!current?.hasUnsavedChanges || !!useWorkspace.getState().recordBuffers.find(b => b.key === buffer.key)?.dirty);
+          throw cause;
+        }
       };
       const [loaded, metadata, mode] = await Promise.all([
         opened ? opened.loaded : loadSelectedRecord(),
@@ -1047,8 +1057,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         setActive(0);
       }
     } catch (e: any) {
-      // A failed silent reload leaves the shown row as it was.
-      if (loadGeneration === loadGenerationRef.current && !silent) {
+      if (loadGeneration === loadGenerationRef.current && (!silent || missing)) {
+        setMissingRow(missing);
         setForm(null);
         setViewingSavedVersion(false);
         setSavedVersion(null);
@@ -1133,7 +1143,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (formRef.current && (editingRef.current || userDirty || gridDirty || buffer.saving)) return;
     // Both StrictMode setups use the target from the same render.
     const request = buffer.request;
-    if (request && !isActive) return;
+    // The tab strip keeps the previous editor visible until this initial load is ready.
+    if (request && !isActive && formRef.current) return;
     if (request) {
       handledRequestRef.current = request.sequence;
       ws.updateRecordBuffer(buffer.key, { request: undefined });
@@ -1296,14 +1307,16 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
   const eshopAvailable = useCustomEshopAvailability();
+  const shopOpening = useRef<{ session: typeof session; profile: string; table: string } | null>(null);
   useEffect(() => {
-    if (!isActive || !eshopAvailable || !table || !profile) return;
-    let cancelled = false;
+    if (!isVisible || !eshopAvailable || !session?.isCurrent() || !table || !profile) return;
+    const opened = shopOpening.current;
+    if (opened?.session === session && opened.profile === profile && opened.table === table) return;
+    shopOpening.current = { session, profile, table };
     void eshopApi.eshopRefreshTable(profile, table).then((result) => {
-      if (!cancelled && result.bound && result.received > 0) ws.bumpRecordDataRevision();
+      if (session.isCurrent() && result.bound && result.received > 0) ws.bumpRecordDataRevision();
     }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [isActive, eshopAvailable, profile, table, ws.bumpRecordDataRevision]);
+  }, [isVisible, eshopAvailable, session, profile, table, ws.bumpRecordDataRevision]);
 
   const rustCheckRevision = useSyncExternalStore(subscribeRustChecks, rustChecksVersion);
   useEffect(() => {
@@ -3378,6 +3391,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           )}
           {error && (
             <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
+          )}
+          {missingRow && (
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void loadRecord()}>
+              {tr("record-tab-open-table")}
+            </Button>
           )}
         </div>
       </div>

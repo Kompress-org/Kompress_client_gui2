@@ -5,6 +5,7 @@ import type { RowKey } from "@/records/lib/rowKey";
 import type { DuplicateSource } from "@/records/lib/recordDuplicate";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 import type { PaneDestination, RecordPaneDirection } from "@/records/panes/workspace";
+import type { RecordLayoutState } from "@/records/lib/recordLayoutStore";
 
 /** The unsaved edits of one row, by column name. */
 export type RowDraft = {
@@ -46,7 +47,8 @@ export const buffersApi = {
   openTable: (profile: string, table: string, protectedKeys: number[] = []) =>
     invoke<BuffersSnapshot>("buffers_open_table", { profile, table, protected: protectedKeys }),
   activate: (key: number, row?: RowKey) => invoke<BuffersSnapshot>("buffers_activate", { key, row: row ?? null }),
-  switch: (forward: boolean, profiles: string[]) => invoke<BufferSwitch>("buffers_switch", { forward, profiles }),
+  switch: (forward: boolean, profiles: string[], scope: RecordLayoutState["tabScope"]) =>
+    invoke<BufferSwitch>("buffers_switch", { forward, profiles, scope }),
   keepRow: (key: number, edits: KeptEdits) => invoke<BuffersSnapshot>("buffers_keep_row", { key, edits }),
   releaseRow: (key: number, row: RowKey) => invoke<BuffersSnapshot>("buffers_release_row", { key, row }),
   forgetShown: (key: number) => invoke<BuffersSnapshot>("buffers_forget_shown", { key }),

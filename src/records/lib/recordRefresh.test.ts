@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRecordChange, affectsRecord, gridCanRefresh, recordRefreshDecision, type PendingRows, type RecordRefreshState,
+  addRecordChange, affectsRecord, gridCanRefresh, missingOnRefresh, recordRefreshDecision, type PendingRows, type RecordRefreshState,
 } from "./recordRefresh.ts";
+
+test("a missing record clears only an unchanged sibling and never blanks it for a network failure", () => {
+  const missing = JSON.stringify({ kind: "grpc", code: 5 });
+  assert.equal(missingOnRefresh(missing, "7", "7", false), true);
+  assert.equal(missingOnRefresh(missing, "7", "8", false), false);
+  assert.equal(missingOnRefresh(missing, "7", "7", true), false);
+  assert.equal(missingOnRefresh({ kind: "grpc", code: 14 }, "7", "7", false), false);
+  assert.equal(missingOnRefresh("not found", "7", "7", false), false);
+});
 
 test("row, table and reconnect events keep separate scopes and exact record IDs", () => {
   const rows: PendingRows = new Map();

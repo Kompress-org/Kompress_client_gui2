@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acceptsPaneKeys, paneBindings, paneLimits, panePercent, resizeKey } from "./paneLayout.ts";
+import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, resizeKey } from "./paneLayout.ts";
+
+test("returning to a pane resumes the live field and falls back to the panel in read mode", () => {
+  const calls: string[] = [];
+  const input = { focus() { calls.push("field"); } };
+  const editor = { querySelector: () => input };
+  let editing = true;
+  const panel = {
+    querySelector: () => editing ? editor : null,
+    focus() { calls.push("panel"); },
+  } as unknown as HTMLElement;
+  focusRecordPane(panel);
+  editing = false;
+  focusRecordPane(panel);
+  assert.deepEqual(calls, ["field", "panel"]);
+});
 
 test("record panes fall back to tabs when the available width or height cannot fit the split", () => {
   assert.deepEqual(paneLimits(30, 65), { vertical: null, horizontal: null });

@@ -3,6 +3,7 @@ import type { AccountingRecordContext } from "@/modules/accounting/lib/accountin
 import { buffersApi, type BuffersSnapshot, type KeptEdits, type RecordBufferView, type RecordTab } from "@/records/buffers";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { patchRecordBuffer, type RecordBufferUpdate } from "@/records/lib/recordBufferUpdate";
+import { useRecordLayout } from "@/records/lib/recordLayoutStore";
 import {
   protectedRecordBuffers, recordBeside, recordPaneSelection, selectRecordPane, showsRecord, splitRecordSeed,
   type RecordPaneDirection, type RecordPanes, type RecordPaneTarget,
@@ -391,9 +392,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   switchRecordBuffer: (forward) => {
     const profile = get().selectedProfile;
+    const scope = useRecordLayout.getState().tabScope;
     let open: RowKey | null = null;
     changeBuffers(async () => {
-      const result = await buffersApi.switch(forward, [profile, "global"]);
+      const result = await buffersApi.switch(forward, [profile, "global"], scope);
       open = result.open;
       return result.snapshot;
     }, (buffer) => {

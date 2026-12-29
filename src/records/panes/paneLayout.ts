@@ -31,6 +31,14 @@ export function resizeKey(direction: RecordPaneDirection, key: string, current: 
 
 type PaneActions = Pick<WorkspaceState, "splitRecordPane" | "focusRecordPane" | "closeRecordPane">;
 
+/** A mounted input keeps its caret when focus returns. Only resume the active field. */
+export function focusRecordPane(panel: HTMLElement) {
+  const editor = panel.querySelector<HTMLElement>('.record-shell[data-mode="edit"] [data-active="true"] [data-record-field-editor]');
+  const input = editor?.querySelector<HTMLElement>('input:not([type="hidden"]):enabled, textarea:enabled, [contenteditable="true"]');
+  const control = input ?? (editor?.matches("button:enabled") ? editor : editor?.querySelector<HTMLElement>("button:enabled"));
+  (control ?? panel).focus({ preventScroll: true });
+}
+
 /** Modified presets can use editing keys such as Ctrl+W. Remove those candidates while typing. */
 export function acceptsPaneKeys({ modes, typing, dialog, list }: Pick<GuideSurface, "modes" | "typing" | "dialog" | "list">) {
   return (modes[0] === "nor" || modes[0] === "sel") && !typing && !dialog && !list;
