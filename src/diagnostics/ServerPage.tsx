@@ -66,6 +66,7 @@ type Health = {
   server_version: string;
   database_name: string;
   database_healthy: boolean;
+  archive_transfers: { database_name: string; pending: number; oldest_age_seconds: number; last_error: string } | null;
   search_enabled: boolean;
   search_ready: boolean;
   search_healthy: boolean;
@@ -484,12 +485,14 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
     void loadServerDumps();
   }, [canManageServer]);
 
+  const archive = health?.archive_transfers;
+  const archivePending = (archive?.pending ?? 0) > 0;
   const companySyncRunning = [health?.sk_companies, health?.cz_companies].some((status) => ["working", "not_loaded"].includes(status?.state ?? ""));
   useEffect(() => {
-    if (!companySyncRunning) return;
+    if (!companySyncRunning && !archivePending) return;
     const timer = window.setInterval(() => { void loadHealth(); }, 5000);
     return () => window.clearInterval(timer);
-  }, [companySyncRunning]);
+  }, [companySyncRunning, archivePending]);
 
   const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
   const dumpStorageReady = !!health && health.dump_directory_exists && health.dump_directory_readable && health.dump_directory_writable;
@@ -540,6 +543,25 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                   {health?.database_name || "—"}
                 </div>
               </div>
+              {canManageServer && (
+                <div className="rounded-md border p-3">
+                  <div className="mb-2 text-sm font-medium">{tr("server-archive-transfers")}</div>
+                  {archive ? (
+                    <>
+                      <Badge variant={archive.last_error ? "destructive" : archivePending ? "secondary" : "default"}>
+                        {tr("server-archive-pending", { count: archive.pending })}
+                      </Badge>
+                      <div className="mt-1 break-all text-xs text-muted-foreground">{archive.database_name}</div>
+                      {archivePending && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {tr("server-archive-oldest", { seconds: archive.oldest_age_seconds })}
+                        </div>
+                      )}
+                      {archive.last_error && <div className="mt-1 break-words text-xs text-destructive">{translateSystemMessage(archive.last_error)}</div>}
+                    </>
+                  ) : <HealthBadge healthy={health ? false : undefined} />}
+                </div>
+              )}
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-search")}</div>
                 <HealthBadge healthy={health?.search_healthy} />

@@ -8,9 +8,10 @@ const t = (key: string, args?: object) => [key, ...Object.values(args ?? {})].jo
 afterEach(() => registerInteractionDialogHandler(null));
 
 test("database creation rejects reserved names and requires explicit approval for the named database", async () => {
-  for (const invalid of ["", "postgres", "template0", "template1", "two words"]) {
+  for (const invalid of ["", "postgres", "template0", "template1", "two words", "books_archive", "a".repeat(56)]) {
     assert.equal(databaseCreationReview(t, invalid), null);
   }
+  assert.ok(databaseCreationReview(t, "a".repeat(55)));
   const review = databaseCreationReview(t, "books_2026");
   assert.ok(review);
   const writes: string[] = [];
