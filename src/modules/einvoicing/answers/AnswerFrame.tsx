@@ -9,7 +9,7 @@ import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../api";
 import { ProviderEnvironment } from "../postman/model";
 import type { Deciding } from "./decisions";
-import { ChangedAccount, InvoiceFacts } from "./InvoiceFacts";
+import { ChangedAccount, InvoiceFacts, UncomparedAccount } from "./InvoiceFacts";
 import { noteLimit, wordsOf, type Answers } from "./model";
 import { decidedOutcome, outcomeText } from "./outcome";
 import type { InvoiceFacts as Facts } from "./useInvoiceFacts";
@@ -32,7 +32,7 @@ export const titleArgs = (item: ReceivedDocument) => ({ ...wordsOf(item), number
  * One task about one invoice. It opens at once from our own data and waits for no postman. What was typed stays here whatever happens
  * to it.
  */
-export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, changed, children, ...props }: AnswerDialogProps & {
+export function AnswerFrame({ title, help, label, request, missing, waiting, pointless, verified, children, ...props }: AnswerDialogProps & {
   title: string; help: string;
   /** What the last button says. */
   label: string;
@@ -43,8 +43,8 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
   waiting?: boolean;
   /** Nothing would change, because it is decided so already and nobody is told. */
   pointless?: boolean;
-  /** The changed account with its tick. */
-  changed?: ReactNode;
+  /** The tick about the account, for a decision that needs it. */
+  verified?: { checked: boolean; set: (checked: boolean) => void };
   children?: ReactNode;
 }) {
   const { profile, item, view, facts, decide, done, onClose } = props;
@@ -73,22 +73,19 @@ export function AnswerFrame({ title, help, label, request, missing, waiting, poi
         <DialogDescription>{help}</DialogDescription>
       </DialogHeader>
       {test && <FeedbackAlert tone="warning">{tr("answer-test", words)}</FeedbackAlert>}
-      <InvoiceFacts profile={profile} item={item} account={facts.account} vouched={facts.vouched}>
-        {changed ?? (facts.account && <ChangedAccount item={item} account={facts.account} />)}
+      <InvoiceFacts profile={profile} item={item} account={facts.account} since={facts.since}>
+        {facts.account && <ChangedAccount item={item} account={facts.account} verified={verified} help={verified && { vatId: facts.details?.vatId }} />}
       </InvoiceFacts>
+      {facts.error && <UncomparedAccount error={facts.error} retry={facts.retry} verified={verified} />}
       <fieldset disabled={busy} className="grid min-w-0 gap-4 empty:hidden">{children}</fieldset>
       <div className="grid min-w-0 gap-3 empty:hidden" aria-live="polite">
         {error && <ErrorAlert>{error}</ErrorAlert>}
-        {facts.error && <ErrorAlert descriptionClassName="grid justify-items-start gap-2">
-          <p>{tr("received-page-compare-failed")} {facts.error}</p>
-          <Button type="button" size="sm" variant="outline" onClick={facts.retry}>{tr("postman-fetch-again")}</Button>
-        </ErrorAlert>}
       </div>
       <DialogFooter className="items-center">
         {missing && <p className="mr-auto min-w-0 flex-1 basis-40 text-muted-foreground max-sm:basis-full">{missing}</p>}
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{tr("common-cancel")}</Button>
         <Button type="button" className="h-auto min-h-(--control-height) whitespace-normal" disabled={busy || waiting || pointless || !!missing} onClick={() => void confirm()}>
-          {busy ? tr("answer-saving") : waiting && !facts.error ? tr("answer-comparing") : label}</Button>
+          {busy ? tr("answer-saving") : waiting ? tr("answer-comparing") : label}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

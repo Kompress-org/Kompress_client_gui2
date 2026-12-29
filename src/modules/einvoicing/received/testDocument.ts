@@ -16,7 +16,7 @@ export function receipt(changes: Partial<ReceivedDocument> = {}): ReceivedDocume
 
 export const checklist = (done: number, total: number, approval?: 2 | 3, changes: Partial<ChecklistSummary> = {}): ChecklistSummary => ({
   done, total, changed_since_decision: false, decision: approval
-    ? { approval, decided_at: "2026-12-28T10:00:00Z", decided_by: "Jana Hronská", note: "", postman_waiting: false } : null, ...changes,
+    ? { approval, decided_at: "2026-12-28T10:00:00Z", decided_by: "Jana Hronská", note: "", postman_waiting: false, verified_ibans: [] } : null, ...changes,
 });
 /** One line of goods that is linked nowhere. */
 export function item(changes: Partial<Item> = {}): Item {

@@ -19,7 +19,7 @@ import { AnswersSection } from "../../answers/AnswerHistory";
 import { ApproveInvoice } from "../../answers/ApproveInvoice";
 import type { Deciding } from "../../answers/decisions";
 import { wordsOf, type Finding } from "../../answers/model";
-import { Act, offers } from "../../answers/offers";
+import { Act, mayApproveAgain, offers } from "../../answers/offers";
 import { outcomeText } from "../../answers/outcome";
 import { RejectInvoice } from "../../answers/RejectInvoice";
 import { useAnswers } from "../../answers/useAnswers";
@@ -140,7 +140,8 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
   const items = withReasons(checklist.items, left);
   const arrived = !item.not_fetched;
   const original = useOriginal(profile, item, arrived);
-  const facts = useInvoiceFacts(profile, year, item, original);
+  const facts = useInvoiceFacts(profile, item, original);
+  const again = mayApproveAgain(item, facts.account);
   const answers = useAnswers(profile, item, view => {
     if (JSON.stringify(view.summary) !== JSON.stringify(item.answer_summary)) void list.load();
   });
@@ -209,7 +210,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
           : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
         <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} problem={problem}
-          acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse) : []} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
+          acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse, again) : []} again={again} choose={act => { say(""); setProblem(""); setAct(act); if (act === Act.Approve) recheck(); }}
           createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />
         <AnswersSection item={item} answers={answers} facts={facts} mayAnswer={mayWork} record={find} />

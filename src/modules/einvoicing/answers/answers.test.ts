@@ -15,6 +15,7 @@ const { codeOf, Delivery, DoubtfulIban, HistoryRead, Reason, reasons, requestTex
 const { AnswersSection, decisionLine, FindingPanel, History } = loadSource("modules/einvoicing/answers/AnswerHistory") as typeof import("./AnswerHistory");
 const { approvalNote, prepareApproval, prepareRejection, Silence, silenceText } =
   loadSource("modules/einvoicing/answers/decisions") as typeof import("./decisions");
+const { UncomparedAccount } = loadSource("modules/einvoicing/answers/InvoiceFacts") as typeof import("./InvoiceFacts");
 const { finishedMessage } = loadSource("modules/einvoicing/answers/Undelivered") as typeof import("./Undelivered");
 const { translate: tr } = loadSource("i18n") as typeof import("../../../i18n");
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
@@ -33,7 +34,9 @@ const plainFacts = { account: null, details: null };
 const asking = { account: null, details: { vatId: "", contact: [], asksResponse: true } };
 const section = (view: Answers | undefined, item = receipt(), facts: Parameters<typeof AnswersSection>[0]["facts"] = plainFacts) =>
   renderToStaticMarkup(createElement(AnswersSection, { item, facts, mayAnswer: true, record() {}, answers: idle(view) }));
+const sure = { account: null, uncompared: false };
 const account = { ibans: ["SK3112000000198742637541"], before: { ibans: ["SK0212000000009876545671"], number: "INV-1", date: "2026-11-01" } };
+const changed = { account, uncompared: false };
 
 /** The checking rules T111 of Peppol, and that Other says what it means. */
 function meetsRules({ status, reason_code, reason }: NonNullable<Deciding["tellSupplier"]>) {
@@ -82,7 +85,7 @@ test("a rejection tells the supplier by default, needs a reason and shows exactl
   const message = "Agreed was 10 EUR. Please cancel the invoice with a credit note and send a corrected one.";
   assert.deepEqual([price.missing, price.words], [undefined, `Incorrect price. ${message}`]);
   // The same words stay with our own decision.
-  assert.deepEqual(price.request, { approval: 3, note: price.words, tellSupplier: { status: Status.Rejected, reason_code: Reason.Price, reason: message } });
+  assert.deepEqual(price.request, { approval: 3, note: price.words, tellSupplier: { status: Status.Rejected, reason_code: Reason.Price, reason: message }, verifiedIbans: [] });
   // A changed account is the reason already.
   const iban = prepareRejection(receipt(), undefined, account, start);
   assert.ok(iban.subject === DoubtfulIban && !iban.missing && iban.words.startsWith("Incorrect or unverified IBAN. Please cancel"));
@@ -94,14 +97,14 @@ test("a rejection tells the supplier by default, needs a reason and shows exactl
 test("a rejection nobody is told about keeps the reason and the text with the decision", () => {
   const silent = (input: Parameters<typeof prepareRejection>[3], change: typeof account | null = null) => prepareRejection(receipt(), undefined, change, input);
   const price = silent({ tell: false, subject: Reason.Price, text: "Too much" });
-  assert.deepEqual(price.request, { approval: 3, note: "Incorrect price. Too much.", tellSupplier: null });
+  assert.deepEqual(price.request, { approval: 3, note: "Incorrect price. Too much.", tellSupplier: null, verifiedIbans: [] });
   assert.equal(silent({ tell: false, text: "" }, account).request.note, "Incorrect or unverified IBAN.");
   const nothing = silent({ tell: false, text: "" });
   assert.deepEqual([nothing.missing, nothing.request.note], [undefined, ""]);
 });
 
 test("a decision is saved with us whatever iPoštár says, only the message depends on it", () => {
-  const quiet = { approval: 3, note: "Incorrect price.", tellSupplier: null };
+  const quiet = { approval: 3, note: "Incorrect price.", tellSupplier: null, verifiedIbans: [] };
   const input = { tell: true, subject: Reason.Price, text: "" };
   const kept = entry(Status.Rejected, Delivery.NotFound, { saved_decision: { approval: 3, decided_at: "", decided_by: "Anna", note: "" } });
   const said = [entry(Status.Received, Delivery.Sent)];
@@ -116,14 +119,14 @@ test("a decision is saved with us whatever iPoštár says, only the message depe
     [Silence.AlreadyAnswered, receipt(), answers({ allowed: [Status.Paid], history: said })],
     [Silence.Unknown, receipt(), answers({ allowed: [], can_decide: false, can_resolve: true, history: [entry(Status.Accepted, Delivery.Unknown)] })],
   ] as [Exclude<typeof Silence[keyof typeof Silence], "">, ReturnType<typeof receipt>, Answers | undefined][]) {
-    const rejection = prepareRejection(item, view, null, input), approval = prepareApproval(item, view, null, { tell: true, verified: false });
+    const rejection = prepareRejection(item, view, null, input), approval = prepareApproval(item, view, sure, { tell: true, verified: false });
     assert.deepEqual([rejection.silence, rejection.request, rejection.missing], [silence, quiet, undefined], silence);
-    assert.deepEqual([approval.silence, approval.told, approval.request], [silence, false, { approval: 2, note: "", tellSupplier: null }], silence);
+    assert.deepEqual([approval.silence, approval.told, approval.request], [silence, false, { approval: 2, note: "", tellSupplier: null, verifiedIbans: [] }], silence);
     assert.doesNotMatch(silenceText(silence, { side: "supplier", kind: "invoice" }), /⟪/);
   }
   // A postman nobody reaches now is no reason either, our own data say what is likely.
   assert.ok(prepareRejection(receipt(), answers({ state: View.Offline, allowed: [], can_decide: false }), null, input).told);
-  assert.ok(prepareApproval(receipt(), undefined, null, { tell: true, verified: false }).told);
+  assert.ok(prepareApproval(receipt(), undefined, sure, { tell: true, verified: false }).told);
 });
 
 test("only a message takes a line on the page, a decision alone does not", () => {
@@ -194,19 +197,25 @@ test("a supplier who heard that we accept is not told of a rejection any more", 
 
 test("approving tells nobody by itself and a changed account needs its tick", () => {
   const input = { tell: false, verified: false };
-  const plain = prepareApproval(receipt(), answers(), null, input);
+  const plain = prepareApproval(receipt(), answers(), sure, input);
   assert.deepEqual([plain.silence, plain.told, plain.missing], [Silence.Possible, false, undefined]);
-  assert.deepEqual(plain.request, { approval: 2, note: "", tellSupplier: null });
-  assert.deepEqual(prepareApproval(receipt(), answers(), null, { ...input, tell: true }).request.tellSupplier, { status: Status.Accepted, reason_code: null, reason: "" });
-  assert.equal(prepareApproval(receipt(), answers(), account, input).missing, tr("answer-missing-verified"));
-  const verified = prepareApproval(receipt(), answers(), account, { ...input, verified: true });
+  assert.deepEqual(plain.request, { approval: 2, note: "", tellSupplier: null, verifiedIbans: [] });
+  assert.deepEqual(prepareApproval(receipt(), answers(), sure, { ...input, tell: true }).request.tellSupplier, { status: Status.Accepted, reason_code: null, reason: "" });
+  assert.equal(prepareApproval(receipt(), answers(), changed, input).missing, tr("answer-missing-verified"));
+  const verified = prepareApproval(receipt(), answers(), changed, { ...input, verified: true });
   assert.equal(verified.missing, undefined);
-  assert.ok(!verified.seen && prepareApproval(receipt(), answers(), account, { tell: true, verified: true }).seen, "the supplier may read it too");
+  assert.ok(!verified.seen && prepareApproval(receipt(), answers(), changed, { tell: true, verified: true }).seen, "the supplier may read it too");
   assert.equal(verified.request.note, "New account verified: SK3112000000198742637541");
-  assert.equal(approvalNote(null), "");
-  assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), null, input).silence, Silence.AlreadyAnswered);
+  assert.deepEqual(verified.request.verifiedIbans, account.ibans);
+  assert.equal(approvalNote(receipt(), sure), "");
+  // When nobody could compare the account the person can go on too, with a tick and a note of its own.
+  const uncompared = { account: null, uncompared: true };
+  assert.equal(prepareApproval(receipt(), answers(), uncompared, input).missing, tr("answer-missing-verified"));
+  const checked = prepareApproval(receipt(), answers(), uncompared, { ...input, verified: true });
+  assert.deepEqual([checked.missing, checked.request.note, checked.request.verifiedIbans], [undefined, "Account verified: SK3112000000198742637541", receipt().ibans]);
+  assert.equal(prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), sure, input).silence, Silence.AlreadyAnswered);
   // The supplier can not hear the same twice.
-  assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), null, { ...input, tell: true }).told);
+  assert.ok(!prepareApproval(receipt(), answers({ allowed: [Status.Paid] }), sure, { ...input, tell: true }).told);
 });
 
 test("writes never replay", () => {
@@ -292,7 +301,7 @@ function dialog(t: TestContext, name: "ApproveInvoice" | "RejectInvoice", item =
   let shown!: Parameters<typeof frame.AnswerFrame>[0];
   t.mock.method(frame, "AnswerFrame", (props: typeof shown) => { shown = props; return createElement("div", {}, props.children); });
   const html = renderToStaticMarkup(createElement({ ApproveInvoice, RejectInvoice }[name], { profile: "global", item, view, open, decide: async () => {}, done() {}, onClose() {},
-    facts: { details: null, account: null, vouched: null, settled: true, error: "", retry() {}, ...facts } }));
+    facts: { details: null, account: null, settled: true, error: "", retry() {}, ...facts } }));
   return { html, shown };
 }
 
@@ -324,6 +333,16 @@ test("a dialog says what is decided already, also when a colleague was faster", 
   // The same decision informs only, and without one there is nothing to say.
   assert.ok(!dialog(t, "RejectInvoice", decided(3, "Too much")).html.includes("bg-warning-surface"));
   assert.ok(!dialog(t, "ApproveInvoice").html.includes("Hronsk"));
+});
+
+test("approving is never blocked because earlier invoices can not be read", t => {
+  const { shown } = dialog(t, "ApproveInvoice", receipt(), { facts: { error: "The server did not answer." } });
+  assert.ok(shown.verified && !shown.verified.checked && !shown.waiting && shown.missing === tr("answer-missing-verified"));
+  const box = (verified?: typeof shown.verified) => renderToStaticMarkup(createElement(UncomparedAccount, { error: "The server did not answer.", retry() {}, verified }));
+  for (const text of [tr("received-page-compare-failed"), "The server did not answer.", tr("answer-iban-checked")]) assert.ok(box(shown.verified).includes(text), text);
+  assert.ok(!box().includes(tr("answer-iban-checked")));
+  // Only a comparison that still runs is waited for.
+  assert.ok(dialog(t, "ApproveInvoice", receipt(), { facts: { settled: false } }).shown.waiting);
 });
 
 test("the promise to pay is never ticked by the program, also when the supplier asks for an answer", t => {

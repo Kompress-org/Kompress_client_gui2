@@ -1,6 +1,7 @@
 import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
-import { decisionOf } from "../received/state";
+import { decisionOf, isApproved } from "../received/state";
+import type { AccountChange } from "./accounts";
 import { Delivery, isKeptHere, Reason, Status, stoppedBefore, wentOut, type Answers } from "./model";
 
 /** What a person can do with a received document. Each one has its own dialog. */
@@ -48,15 +49,18 @@ function failedToTell(item: Document, view: Answers | undefined, status: Status)
   return last?.answer.status === status && !wentOut(last) && (!isKeptHere(last) || isCurrent(view)) && last.delivery !== Delivery.NotSupported;
 }
 
+/** An approval whose links are gone since, or whose changed account nobody verified, can be made once more. */
+export const mayApproveAgain = (item: Document, account: AccountChange | null) => isApproved(item) && (!!item.checklist?.changed_since_decision || !!account?.ibans.length);
+
 /**
  * The buttons of a document in their order. A decision can always be made and changed, whatever iPoštár says. The first button of a decided
- * one only tells the supplier, when the sender has to be answered or the earlier message failed. What changed since the approval can be
- * approved again.
+ * one only tells the supplier, when the sender has to be answered or the earlier message failed. With `again` it can be
+ * approved once more.
  */
-export function offers(item: Document, view?: Answers, asksResponse = false): Act[] {
+export function offers(item: Document, view?: Answers, asksResponse = false, again = false): Act[] {
   const tells = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status) && (asksResponse || failedToTell(item, view, status));
   switch (decisionOf(item)) {
-    case ProviderApproval.Approved: return item.checklist?.changed_since_decision || tells(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
+    case ProviderApproval.Approved: return again || tells(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
     case ProviderApproval.Rejected: return tells(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
     default: return [Act.Approve, Act.Reject];
   }

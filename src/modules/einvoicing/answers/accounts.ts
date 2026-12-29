@@ -1,21 +1,14 @@
 import { Code } from "@/shared/record-warnings/RecordWarnings";
 import { einvoicingApi, InboxView, ReceivedKind, type ReceivedDocument } from "../api";
-import { ProviderApproval } from "../postman/model";
 import { isApproved, isRejected } from "../received/state";
-import { Delivery, Status, wentOut } from "./model";
 
 type Source = { number: string; date: string };
 /** An account the supplier used before. */
 export type KnownAccount = Source & { ibans: string[] };
 /** `before` is missing when our own invoices do not hold the earlier account, `since` names the first one that already has the new account. */
 export type AccountChange = { ibans: string[]; before?: KnownAccount; since?: Source };
-/**
- * An earlier invoice vouches for the account. `since` is told while the account is new or the postman still warns of it. With `unseen` the
- * account changed, but nobody approved an invoice with it and nobody can tell whether a person saw the warning.
- */
-export type Vouched = { since?: Source; unseen?: boolean };
-/** Without both the account is the one we always saw. */
-export type Compared = { account: AccountChange | null; vouched: Vouched | null };
+/** Without a change `since` names the earlier invoice with the account, as long as it is new or the postman still warns of it. */
+export type Compared = { account: AccountChange | null; since?: Source };
 
 /** People and programs write the same account with other spaces and letters. */
 export const plainIban = (iban: string) => iban.replace(/\s/g, "").toUpperCase();
@@ -24,97 +17,70 @@ const plainName = (name: string) => name.normalize("NFD").replace(/[^\p{L}\p{N}]
 
 export const warnedOfIban = (item: ReceivedDocument) => item.warnings.some(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged);
 const sourceOf = ({ document_id, issue_date }: ReceivedDocument): Source => ({ number: document_id, date: issue_date });
+const ibansOf = ({ ibans }: ReceivedDocument) => [...new Set(ibans.map(plainIban))];
+/** The accounts somebody confirmed when they approved this invoice. */
+const confirmed = (item: ReceivedDocument) => isApproved(item) ? item.checklist!.decision!.verified_ibans.map(plainIban) : [];
+/** On a self-billed document the account is our own, and without a sender nobody can tell whose invoices to look at. */
+const comparable = ({ kind, ibans, sender_participant_id }: ReceivedDocument) => kind !== ReceivedKind.SelfBilling && ibans.length > 0 && !!sender_participant_id;
 
-/** Somebody accepted the invoice. Without an approval at the account a message says it, also one that nobody could deliver. */
-function isAccepted(item: ReceivedDocument) {
-  const { provider_approval, answer_summary } = item;
-  const latest = answer_summary?.latest;
-  if (isApproved(item) || provider_approval === ProviderApproval.Approved) return true;
-  if (latest?.answer.status !== Status.Accepted && latest?.answer.status !== Status.Paid) return false;
-  return wentOut(latest) || provider_approval === ProviderApproval.Unspecified && (latest.delivery === Delivery.NotSupported || latest.delivery === Delivery.NotPeppol);
-}
-
-/** Something of the invoice is linked in the own tables, so a person or the program took it over. */
-const isWritten = ({ checklist }: ReceivedDocument) => !!checklist?.done;
-
-/** An account of the invoice that the earlier one does not name. */
-function hasNew(item: ReceivedDocument, earlier: ReceivedDocument) {
-  const known = new Set(earlier.ibans.map(plainIban));
-  return item.ibans.some(iban => !known.has(plainIban(iban)));
-}
-
-/** The earlier invoices of the same supplier page by page, the newest first. No page is read twice. */
-export function earlierInvoices(profile: string, year: string, item: ReceivedDocument) {
-  type Page = { rows: ReceivedDocument[]; next: string };
-  const pages: Promise<Page>[] = [];
+const PAGE = 200;
+/** Every invoice of the same supplier that names an account, the newest first. A rejected one never says anything about the supplier's. */
+export async function invoicesOf(profile: string, item: ReceivedDocument) {
+  const rows: ReceivedDocument[] = [];
+  if (!comparable(item)) return rows;
   const supplier = plainName(item.supplier_name);
-  async function read(before_id: string): Promise<Page> {
-    const { documents, next_before_id } = await einvoicingApi.einvoicingReceived({ profile_name: profile, channel: "", before_id,
-      text: item.sender_participant_id, received_from: "", received_to: "", view: InboxView.All, year });
-    // A self-billed document holds our own account, and a rejected one never says anything about the supplier's.
-    return { next: next_before_id, rows: documents.filter(earlier => earlier.sender_participant_id === item.sender_participant_id
-      && plainName(earlier.supplier_name) === supplier && earlier.kind !== ReceivedKind.SelfBilling && earlier.ibans.length > 0 && !isRejected(earlier)) };
-  }
-  return (index: number) => pages[index] ??= index ? pages[index - 1].then(({ next }) => read(next)) : read(item.id);
+  let before_id = "0";
+  do {
+    const { documents, next_before_id } = await einvoicingApi.einvoicingReceived({ profile_name: profile, channel: "", before_id, page_size: PAGE,
+      text: item.sender_participant_id, received_from: "", received_to: "", view: InboxView.All, year: "" });
+    rows.push(...documents.filter(row => row.sender_participant_id === item.sender_participant_id && plainName(row.supplier_name) === supplier && comparable(row) && !isRejected(row)));
+    before_id = next_before_id;
+  } while (before_id !== "0");
+  return rows;
 }
-export type EarlierInvoices = ReturnType<typeof earlierInvoices>;
 
-const PAGES = 5;
-/** On so many invoices an accepted account still counts as new, and so many written ones vouch for it without an approval. */
+/** On so many invoices an account still counts as new. */
 const NEW = 3;
 
 /**
- * Compares the account with the earlier invoices of the same supplier. It counts as changed until a person approved one of them or wrote
- * several into the own tables. The postman warns too, but its warning can come hours later. A single written one vouches for nothing,
- * because a record can be linked without looking at the account.
+ * Compares the account with the other invoices of the same supplier. A changed one stays changed until a person approved an invoice with
+ * the tick that they verified it. Neither links nor marks nor the number of invoices nor an approval without the tick settle that.
  */
-export async function compareAccount(item: ReceivedDocument, earlier: EarlierInvoices): Promise<Compared> {
-  const same: Compared = { account: null, vouched: null };
-  // On a self-billed document the account is our own.
-  if (item.kind === ReceivedKind.SelfBilling) return same;
+export function compareAccount(item: ReceivedDocument, rows: ReceivedDocument[]): Compared {
   const warned = warnedOfIban(item);
-  if (!item.ibans.length || !item.sender_participant_id) return warned ? { account: { ibans: item.ibans }, vouched: null } : same;
+  if (!comparable(item)) return { account: warned && item.kind !== ReceivedKind.SelfBilling ? { ibans: item.ibans } : null };
+  const earlier = rows.filter(({ id }) => BigInt(id) < BigInt(item.id));
 
-  const rows: ReceivedDocument[] = [];
-  const open = new Set(item.ibans.map(plainIban));
-  const names = (row: ReceivedDocument) => row.ibans.some(iban => open.has(plainIban(iban)));
-  const vouching = new Map<string, Set<string>>();
-  /** Whether nothing is left to vouch for after this one, when every account needs so many of them. */
-  function vouch(row: ReceivedDocument, needed: number) {
-    for (const iban of row.ibans.map(plainIban)) {
-      const by = vouching.get(iban) ?? new Set<string>();
-      vouching.set(iban, by.add(row.id));
-      if (by.size >= needed) open.delete(iban);
+  // A tick counts for every invoice, also when the person began with the newest one.
+  const verified = new Set([item, ...rows].flatMap(confirmed));
+  const known = new Set(verified), doubted = new Set<string>(), seen = new Map<string, number>();
+  let count = 0;
+  /** The postman warned of the account and nobody verified it, or it is not on every invoice so far and none of them settled it. */
+  const isChanged = (row: ReceivedDocument) => ibansOf(row).some(iban => !verified.has(iban) && (warnedOfIban(row) || doubted.has(iban))
+    || !known.has(iban) && (seen.get(iban) ?? 0) < count);
+  for (const row of [...earlier].reverse()) {
+    // Whoever approves an account that did not change has nothing to verify.
+    const settled = isApproved(row) && !isChanged(row);
+    for (const iban of ibansOf(row)) {
+      if (settled) known.add(iban);
+      if (warnedOfIban(row)) doubted.add(iban);
+      seen.set(iban, (seen.get(iban) ?? 0) + 1);
     }
-    return !open.size;
-  }
-  function vouchedBy(row: ReceivedDocument): Vouched {
-    const other = rows.findIndex(row => hasNew(item, row));
-    const isNew = other > 0 && other <= NEW && rows.slice(other).every(row => hasNew(item, row));
-    return isNew ? { since: sourceOf(rows[other - 1]) } : warned ? { since: sourceOf(row) } : {};
-  }
-  /** The postman warned of the account on an earlier invoice, maybe only after that one was written. */
-  const doubted = () => rows.some(row => names(row) && warnedOfIban(row));
-
-  for (let page = 0, more = true; more && page < PAGES; page++) {
-    const { rows: read, next } = await earlier(page);
-    rows.push(...read);
-    more = next !== "0";
-    const accepted = read.find(row => isAccepted(row) && vouch(row, 1));
-    if (accepted) return { account: null, vouched: vouchedBy(accepted) };
-    const differs = warned || doubted() || rows.some(row => hasNew(item, row));
-    const written = rows.find(row => isWritten(row) && names(row) && vouch(row, differs ? NEW : 1));
-    if (written) return { account: null, vouched: { ...vouchedBy(written), ...differs && { unseen: true } } };
+    count++;
   }
 
-  const others = rows.filter(row => hasNew(item, row));
-  const accepted = others.findIndex(isAccepted);
-  const newer = accepted < 0 ? others : others.slice(0, accepted);
-  // An invoice nobody accepted yet is only the second best, and one that waits or that the postman warned of proves nothing.
-  const before = newer.find(isWritten) || others[accepted]
-    || others.find(row => row.provider_approval !== ProviderApproval.Pending && !warnedOfIban(row));
-  if (!before && !warned && !doubted()) return same;
-  const since = rows.slice(0, before && rows.indexOf(before)).findLast(names);
-  return { vouched: null, account: { ibans: item.ibans, ...before && { before: { ...sourceOf(before), ibans: before.ibans } },
-    ...since && { since: sourceOf(since) } } };
+  const present = ibansOf(item);
+  const names = (row: ReceivedDocument) => ibansOf(row).some(iban => present.includes(iban));
+  const differs = (row: ReceivedDocument) => { const ibans = ibansOf(row); return present.some(iban => !ibans.includes(iban)); };
+  if (!isChanged(item)) {
+    const other = earlier.findIndex(differs);
+    const isNew = other > 0 && other <= NEW && earlier.slice(other).every(differs);
+    const since = isNew ? earlier[other - 1] : warned ? earlier.find(names) : undefined;
+    return { account: null, ...since && { since: sourceOf(since) } };
+  }
+  // An account somebody settled comes first, then one the postman had no doubts about.
+  const others = earlier.filter(differs);
+  const before = others.find(row => ibansOf(row).every(iban => known.has(iban))) ?? others.find(row => !warnedOfIban(row)) ?? others[0];
+  const since = earlier.slice(0, before && earlier.indexOf(before)).findLast(names);
+  return { account: { ibans: item.ibans, ...before && { before: { ...sourceOf(before), ibans: before.ibans } }, ...since && { since: sourceOf(since) } } };
 }

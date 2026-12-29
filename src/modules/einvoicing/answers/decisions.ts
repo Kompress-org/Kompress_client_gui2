@@ -6,12 +6,20 @@ import { codeOf, Delivery, DoubtfulIban, isGone, openEntry, Reason, requestText,
 import { cameThroughPeppol, isCurrent, maySend } from "./offers";
 
 /** What is saved with us first. `tellSupplier` goes out once with it, and only when the person wants it. */
-export type Deciding = { approval: typeof ProviderApproval.Approved | typeof ProviderApproval.Rejected; note: string; tellSupplier: Answer | null };
+export type Deciding = { approval: typeof ProviderApproval.Approved | typeof ProviderApproval.Rejected; note: string; tellSupplier: Answer | null;
+  /** The bank accounts the person said they verified. Only this settles a changed account, the note is for people. */
+  verifiedIbans: string[] };
 /** What a dialog would save now and, in words, what is still missing for it. */
 export type Prepared = { request: Deciding; missing?: string };
 
-/** The tick about the account is kept with the decision as its note. */
-export const approvalNote = (account: AccountChange | null) => account ? tr("answer-iban-note", { iban: account.ibans.join(", ") }) : "";
+/** Why an approval needs the tick about the account: it changed, or our own invoices could not be read to compare it. */
+export type Doubt = { account: AccountChange | null; uncompared: boolean };
+const doubtful = (item: ReceivedDocument, { account, uncompared }: Doubt) => account?.ibans ?? (uncompared ? item.ibans : undefined);
+/** The tick is kept with the decision as its note, for people to read. */
+export function approvalNote(item: ReceivedDocument, doubt: Doubt) {
+  const ibans = doubtful(item, doubt);
+  return ibans ? tr(doubt.account ? "answer-iban-note" : "answer-iban-checked-note", { iban: ibans.join(", ") }) : "";
+}
 
 /** Why a decision can not be told to the supplier. The decision itself never depends on it. */
 export const Silence = { Possible: "", AlreadyAccepted: "accepted", NotPeppol: "peppol", AlreadyAnswered: "answered", Gone: "gone", Unknown: "unknown", NotHere: "not here", NoAnswers: "none" } as const;
@@ -39,17 +47,18 @@ function silenceOf(item: ReceivedDocument, view: Answers | undefined, status: St
 }
 
 export type Approving = { tell: boolean; verified: boolean };
-/** Approving tells nobody unless the person wants it, also when the supplier asks for an answer. A changed account needs its tick. */
-export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, account: AccountChange | null,
+/** Approving tells nobody unless the person wants it, also when the supplier asks for an answer. An account in doubt needs its tick. */
+export function prepareApproval(item: ReceivedDocument, view: Answers | undefined, doubt: Doubt,
   { tell, verified }: Approving): Prepared & { silence: Silence; told: boolean; seen: boolean } {
   const silence = silenceOf(item, view, Status.Accepted);
   const told = !silence && tell;
+  const ibans = doubtful(item, doubt);
   return {
     silence, told,
     // iPoštár may pass the note about the checked account on together with the message.
-    seen: told && !!account,
-    request: { approval: ProviderApproval.Approved, note: approvalNote(account), tellSupplier: told ? { status: Status.Accepted, reason_code: null, reason: "" } : null },
-    missing: account && !verified ? tr("answer-missing-verified") : undefined,
+    seen: told && !!ibans,
+    request: { approval: ProviderApproval.Approved, note: approvalNote(item, doubt), tellSupplier: told ? { status: Status.Accepted, reason_code: null, reason: "" } : null, verifiedIbans: ibans ?? [] },
+    missing: ibans && !verified ? tr("answer-missing-verified") : undefined,
   };
 }
 
@@ -65,7 +74,7 @@ export function prepareRejection(item: ReceivedDocument, view: Answers | undefin
   const message = sentences(doubt, input.text, told ? requestText(item.kind, subject) : "");
   const words = subject || input.text.trim() ? sentences(reason, message) : "";
   const request: Deciding = { approval: ProviderApproval.Rejected, note: words,
-    tellSupplier: told ? { status: Status.Rejected, reason_code: subject && codeOf(subject), reason: message } : null };
+    tellSupplier: told ? { status: Status.Rejected, reason_code: subject && codeOf(subject), reason: message } : null, verifiedIbans: [] };
   const missing = !told ? undefined : !subject ? tr("answer-missing-reason")
     : subject === Reason.Other && !input.text.trim() ? tr("answer-missing-message") : undefined;
   return { silence, told, subject, words, request, missing };

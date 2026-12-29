@@ -19,7 +19,7 @@ const { translate: tr } = loadSource("i18n") as typeof import("../../../../i18n"
 const { formatLocalDateTime, formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../../shared/temporal/temporal");
 
 const markup = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, {}, element));
-const facts: InvoiceFacts = { account: null, vouched: null, details: { vatId: "SK2020123456", contact: [], asksResponse: false }, settled: true, error: "", retry() {} };
+const facts: InvoiceFacts = { account: null, details: { vatId: "SK2020123456", contact: [], asksResponse: false }, settled: true, error: "", retry() {} };
 const header = (change: Parameters<typeof receipt>[0] = {}, known: Partial<InvoiceFacts> = {}) => markup(createElement(InvoiceHeader, { profile: "global", item: receipt(change), facts: { ...facts, ...known }, children: null }));
 const steps = (changes: Parameters<typeof receipt>[0], done: number, total: number, year = "2026") => stepsOf(receipt(changes), year, done, total).map(({ look, text }) => `${look}: ${text}`);
 
@@ -52,7 +52,7 @@ test("a changed account stands beside the earlier one with what to do about it",
   const unknown = header({ warnings: [providerWarning(1, "Until now …5671")] }, { account: { ibans: account.ibans } });
   assert.ok(unknown.includes(tr("answer-iban-not-ours")) && unknown.includes("Until now …5671"));
   // One that was accepted stands there quietly.
-  const quiet = header({}, { vouched: { since: { number: "FA-0b", date: "2026-12-15" } } });
+  const quiet = header({}, { since: { number: "FA-0b", date: "2026-12-15" } });
   assert.ok(quiet.includes(since) && !quiet.includes(tr("answer-iban-changed")));
   const failed = header({}, { error: "The list could not be read" });
   for (const text of [tr("received-page-compare-failed"), "The list could not be read", tr("postman-fetch-again")]) assert.ok(failed.includes(text), text);
@@ -95,7 +95,7 @@ test("with open things approving and rejecting stay possible and creating comes 
 
 test("a decision says who made it, what changed since and leads on", () => {
   const next = { label: "Next one that is not finished", go() {} };
-  const approved = card({ checklist: checklist(3, 4, 2, { changed_since_decision: true }) }, { open: 1, acts: ["approve", "reject"], createMissing() {}, next, said: "The supplier was not told." });
+  const approved = card({ checklist: checklist(3, 4, 2, { changed_since_decision: true }) }, { open: 1, acts: ["approve", "reject"], again: true, createMissing() {}, next, said: "The supplier was not told." });
   for (const text of ["Jana Hronská", tr("received-changed-help"), "1 thing is not in your tables yet.", "The supplier was not told."]) assert.ok(approved.html.includes(text), text);
   assert.deepEqual(approved.buttons, ["Approve again", "Change to rejected", "Create everything missing", "Next one that is not finished!"]);
   assert.deepEqual(card({ checklist: checklist(4, 4, 2) }, { acts: ["approve", "reject"] }).buttons, ["Tell the supplier", "Change to rejected"]);

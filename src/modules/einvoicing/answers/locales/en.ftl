@@ -62,8 +62,10 @@ answer-iban-not-ours = Our invoices do not hold the earlier account.
 answer-iban-help = Call the supplier on a number you already know, not the one on this invoice. A supplier who pays VAT must also have the account in the public list of the tax office.
 answer-iban-list = Open the list of accounts
 answer-iban-verified = I have verified the new account
+answer-iban-checked = I have verified the account
 answer-iban-note = New account verified: { $iban }
-answer-iban-seen = The supplier may also read that you have verified the new account.
+answer-iban-checked-note = Account verified: { $iban }
+answer-iban-seen = The supplier may also read that you have verified the account.
 
 answer-reject-title = { $kind ->
     [credit] Reject credit note { $number }
@@ -98,7 +100,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Choose a reason first.
 answer-missing-message = Write the explanation first.
-answer-missing-verified = Verify the new account first.
+answer-missing-verified = Verify the account first.
 
 answer-decision-approved = { $kind ->
     [credit] Approved.

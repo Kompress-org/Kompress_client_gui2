@@ -1,20 +1,18 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
-import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { todayDateString } from "@/records/lib/behaviour";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { Button } from "@/shared/ui/button";
 import { amountOf } from "@/shared/utils/money";
-import { ChangedAccount, ibanInFours, Since } from "../../answers/InvoiceFacts";
+import { ChangedAccount, ibanInFours, Since, UncomparedAccount } from "../../answers/InvoiceFacts";
 import type { InvoiceFacts } from "../../answers/useInvoiceFacts";
 import type { ReceivedDocument } from "../../api";
 import { documentName, supplierName } from "../ReceivedLine";
 import { isOverdue, kindLabels } from "../state";
 
 /** Who wants how much, until when and where. A changed bank account stands beside the earlier one in its own block. */
-export function InvoiceHeader({ profile, item, facts: { account, vouched, details, error, retry }, children }: {
+export function InvoiceHeader({ profile, item, facts: { account, since, details, error, retry }, children }: {
   profile: string; item: ReceivedDocument; facts: Omit<InvoiceFacts, "settled">;
   /** How far the invoice is. */
   children: ReactNode;
@@ -34,14 +32,11 @@ export function InvoiceHeader({ profile, item, facts: { account, vouched, detail
         : <Field label="received-read-due">{item.due_date && formatTemporal(item.due_date)}</Field>}
       <Field label="received-page-received">{item.received_at && formatLocalDateTime(item.received_at, "date")}</Field>
       <Field label="received-read-account">{!account && item.ibans.length > 0
-        && <>{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={vouched?.since} /></>}</Field>
+        && <>{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={since} /></>}</Field>
     </dl>
     {children}
     {account && <ChangedAccount item={item} account={account} help={{ vatId: details?.vatId }} />}
-    {error && <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
-      <p>{tr("received-page-compare-failed")} {error}</p>
-      <Button type="button" size="sm" variant="outline" onClick={retry}>{tr("postman-fetch-again")}</Button>
-    </FeedbackAlert>}
+    {error && <UncomparedAccount error={error} retry={retry} />}
     {warnings.length > 0 && <RecordWarnings inline profile={profile} warnings={warnings} />}
   </section>;
 }

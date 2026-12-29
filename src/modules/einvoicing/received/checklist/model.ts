@@ -7,6 +7,8 @@ export type LocalDecision = {
   approval: ProviderApproval; decided_at: string; decided_by: string; note: string;
   /** iPoštár does not know it yet. The server keeps trying by itself. */
   postman_waiting: boolean;
+  /** The bank accounts the person said they verified. */
+  verified_ibans: string[];
 };
 /** How far a document is, read from the links as they are now. */
 export type ChecklistSummary = {

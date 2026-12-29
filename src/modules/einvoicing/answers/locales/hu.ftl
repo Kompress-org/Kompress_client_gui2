@@ -61,8 +61,10 @@ answer-iban-not-ours = A saját számláinkban nincs meg a korábbi bankszámla.
 answer-iban-help = Hívja fel a szállítót egy már ismert számon, ne azon, amelyik ezen a számlán szerepel. Az áfafizető szállító bankszámlájának a szlovák adóhatóság nyilvános listáján is szerepelnie kell.
 answer-iban-list = A bankszámlák listájának megnyitása
 answer-iban-verified = Az új bankszámlát ellenőriztem
+answer-iban-checked = A bankszámlát ellenőriztem
 answer-iban-note = Az új bankszámla ellenőrizve: { $iban }
-answer-iban-seen = A szállító azt is olvashatja, hogy az új bankszámlát ellenőrizte.
+answer-iban-checked-note = A bankszámla ellenőrizve: { $iban }
+answer-iban-seen = A szállító azt is olvashatja, hogy a bankszámlát ellenőrizte.
 
 answer-reject-title = { $kind ->
     [credit] { $number } jóváíró számla elutasítása
@@ -97,7 +99,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Előbb válasszon indokot.
 answer-missing-message = Előbb írja meg a magyarázatot.
-answer-missing-verified = Előbb ellenőrizze az új bankszámlát.
+answer-missing-verified = Előbb ellenőrizze a bankszámlát.
 
 answer-decision-approved = { $kind ->
     [credit] Jóváhagyva.

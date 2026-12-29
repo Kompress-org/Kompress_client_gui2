@@ -271,6 +271,8 @@ pub struct ReceivedQuery {
     received_to: String,
     view: i32,
     year: String,
+    #[serde(default)]
+    page_size: i32,
 }
 
 impl ReceivedQuery {
@@ -278,7 +280,7 @@ impl ReceivedQuery {
         Ok(api::ListReceivedDocumentsRequest {
             profile_name: self.profile_name,
             channel: self.channel,
-            page_size: 0,
+            page_size: self.page_size,
             before_id: if self.before_id == "0" { 0 } else { positive_id(&self.before_id)? },
             text: self.text,
             received_from: self.received_from,

@@ -6,7 +6,7 @@ import { checklist, receipt } from "../received/testDocument.ts";
 import type { Answers, Entry } from "./model";
 
 const { Delivery, Reason, Status, View } = loadSource("modules/einvoicing/answers/model") as typeof import("./model");
-const { Act, cameThroughPeppol, maySend, offers } = loadSource("modules/einvoicing/answers/offers") as typeof import("./offers");
+const { Act, cameThroughPeppol, mayApproveAgain, maySend, offers } = loadSource("modules/einvoicing/answers/offers") as typeof import("./offers");
 const { ibanInFours } = loadSource("modules/einvoicing/answers/InvoiceFacts") as typeof import("./InvoiceFacts");
 
 const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"] = Delivery.Sent, changes: Partial<Entry> = {}): Entry => ({
@@ -30,9 +30,11 @@ test("a document offers the buttons of our own decision in their order", () => {
   }
 });
 
-test("what changed since the approval can be approved again", () => {
-  const changed = (decision: 2 | 3) => document(decision, null, { checklist: checklist(4, 4, decision, { changed_since_decision: true }) });
-  assert.deepEqual([offers(changed(2)), offers(changed(3))], [[Approve, Reject], [Approve]]);
+test("what changed since the approval can be approved again, also an account that nobody verified", () => {
+  const changed = (decision?: 2 | 3) => document(decision, null, { checklist: checklist(4, 4, decision, { changed_since_decision: true }) }), account = { ibans: ["SK31"] };
+  assert.deepEqual([mayApproveAgain(changed(2), null), mayApproveAgain(document(2), account), mayApproveAgain(document(2), null)], [true, true, false]);
+  assert.deepEqual([mayApproveAgain(changed(3), account), mayApproveAgain(document(), account)], [false, false]);
+  assert.deepEqual([offers(document(2), undefined, false, true), offers(document(3))], [[Approve, Reject], [Approve]]);
 });
 
 test("nothing at the postman can take the decision away", () => {

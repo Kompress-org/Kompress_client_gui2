@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -9,7 +10,7 @@ import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../api";
 import { kindLabels } from "../received/state";
-import { plainIban, type AccountChange, type Compared, type Vouched } from "./accounts";
+import { plainIban, type AccountChange, type Compared } from "./accounts";
 import { sideOf } from "./model";
 
 /** The public list of accounts of VAT payers at the tax office. Kompress never asks it by itself. */
@@ -32,7 +33,7 @@ function Ibans({ ibans, others }: { ibans: string[]; others?: string[] }) {
 }
 
 /** An earlier invoice that already has the account. */
-export function Since({ source, className }: { source: Vouched["since"]; className?: string }) {
+export function Since({ source, className }: { source: Compared["since"]; className?: string }) {
   return source && <bdi className={cn("text-muted-foreground", className)}>{tr("answer-iban-since", {
     number: source.number || tr("postman-no-number"), date: source.date ? formatTemporal(source.date) : "",
   })}</bdi>;
@@ -79,6 +80,16 @@ export function ChangedAccount({ item, account: { ibans, before, since }, help, 
   </section>;
 }
 
+/** Our own invoices could not be read, so nobody knows whether the account changed. That stops no decision, an approval only needs the tick. */
+export function UncomparedAccount({ error, retry, verified }: { error: string; retry: () => void; verified?: { checked: boolean; set: (checked: boolean) => void } }) {
+  return <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
+    <p className="font-medium">{tr("received-page-compare-failed")}</p>
+    <p>{error}</p>
+    <Button type="button" size="sm" variant="outline" onClick={retry}>{tr("postman-fetch-again")}</Button>
+    {verified && <Tick checked={verified.checked} onChange={verified.set} className="font-medium">{tr("answer-iban-checked")}</Tick>}
+  </FeedbackAlert>;
+}
+
 export function Tick({ checked, onChange, disabled, className, children }: {
   checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; className?: string; children: ReactNode;
 }) {
@@ -89,7 +100,7 @@ export function Tick({ checked, onChange, disabled, className, children }: {
 }
 
 /** What the person decides about: who wants how much, until when and where. It stands on top of every dialog. */
-export function InvoiceFacts({ profile, item, account, vouched, children }: Compared & {
+export function InvoiceFacts({ profile, item, account, since, children }: Compared & {
   profile: string; item: ReceivedDocument; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
@@ -111,7 +122,7 @@ export function InvoiceFacts({ profile, item, account, vouched, children }: Comp
         {item.due_date && <dd className="whitespace-nowrap tabular-nums">{tr("received-due", { date: formatTemporal(item.due_date) })}</dd>}
       </div>
       {!account && item.ibans.length > 0 && <div className="col-span-2 min-w-0">
-        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={vouched?.since} className="block" /></dd>
+        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={since} className="block" /></dd>
       </div>}
     </dl>
     {account && children}

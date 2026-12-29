@@ -112,6 +112,8 @@ export type ReceivedQuery = {
   text: string; received_from: string; received_to: string; view: InboxView;
   /** The year whose tables say what a document is still missing. Empty when none is chosen. */
   year: string;
+  /** The server chooses it when it is missing. */
+  page_size?: number;
 };
 /** How many documents each view holds for the same text, dates and channel. `not_finished` and `to_approve` are known only with a year. */
 export type InboxCounts = { all: number; to_approve: number | null; rejected: number; problem: number; not_finished: number | null; approved: number };

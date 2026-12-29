@@ -63,8 +63,10 @@ answer-iban-not-ours = V našich fakturách předchozí účet není.
 answer-iban-help = Zavolejte dodavateli na číslo, které už znáte, ne na číslo z této faktury. Dodavatel, který je plátcem DPH, musí mít účet i ve veřejném seznamu slovenské finanční správy.
 answer-iban-list = Otevřít seznam účtů
 answer-iban-verified = Nový účet je ověřený
+answer-iban-checked = Účet je ověřený
 answer-iban-note = Nový účet ověřen: { $iban }
-answer-iban-seen = Dodavatel si může přečíst i to, že jste nový účet ověřili.
+answer-iban-checked-note = Účet ověřen: { $iban }
+answer-iban-seen = Dodavatel si může přečíst i to, že jste účet ověřili.
 
 answer-reject-title = { $kind ->
     [credit] Odmítnout dobropis { $number }
@@ -99,7 +101,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Nejdřív vyberte důvod.
 answer-missing-message = Nejdřív napište vysvětlení.
-answer-missing-verified = Nejdřív ověřte nový účet.
+answer-missing-verified = Nejdřív ověřte účet.
 
 answer-decision-approved = { $kind ->
     [credit] Schválen.

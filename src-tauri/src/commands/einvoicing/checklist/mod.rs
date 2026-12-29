@@ -125,6 +125,7 @@ pub async fn einvoicing_decide(
     note: String,
     with_open_items: bool,
     tell_supplier: Option<api::InvoiceAnswer>,
+    verified_ibans: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::DecideReceivedInvoiceRequest {
@@ -133,6 +134,7 @@ pub async fn einvoicing_decide(
         note,
         with_open_items,
         tell_supplier,
+        verified_ibans,
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

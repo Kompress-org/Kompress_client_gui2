@@ -18,6 +18,8 @@ type Props = {
   marked: boolean;
   /** The buttons of a decision in their order. Empty for a person who may only read. */
   acts: Act[]; choose: (act: Act) => void;
+  /** Something changed since the approval, so it can be approved once more. */
+  again?: boolean;
   /** Missing when the program can not create anything here. */
   createMissing?: () => void;
   busy: boolean;
@@ -30,13 +32,13 @@ type Props = {
 };
 
 /** What is left and what the person decides. It stays in sight below a long list. */
-export function DecisionCard({ item, open, total, marked, acts, choose, createMissing, busy, showOpen, said, problem, next }: Props) {
+export function DecisionCard({ item, open, total, marked, acts, again, choose, createMissing, busy, showOpen, said, problem, next }: Props) {
   const words = wordsOf(item);
   const approved = isApproved(item), rejected = isRejected(item), decided = approved || rejected;
   const decision = item.checklist?.decision;
   const labels: Record<Act, string> = {
     // Once it is decided so, only the message is left.
-    [Act.Approve]: approved ? item.checklist?.changed_since_decision ? tr("answer-approve-again") : tr("answer-tell", words) : rejected ? tr("answer-change-approved", words) : tr("received-approve"),
+    [Act.Approve]: approved ? again ? tr("answer-approve-again") : tr("answer-tell", words) : rejected ? tr("answer-change-approved", words) : tr("received-approve"),
     [Act.Reject]: rejected ? tr("answer-tell", words) : approved ? tr("answer-change-rejected", words) : tr("postman-reject"),
   };
   const finished = !decided && !open && total > 0;
