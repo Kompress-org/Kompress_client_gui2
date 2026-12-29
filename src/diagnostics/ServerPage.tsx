@@ -66,7 +66,7 @@ type Health = {
   server_version: string;
   database_name: string;
   database_healthy: boolean;
-  archive_transfers: { database_name: string; pending: number; oldest_age_seconds: number; last_error: string } | null;
+  archive_transfers: { database_name: string; healthy: boolean; pending: number; oldest_age_seconds: number; last_error: string } | null;
   search_enabled: boolean;
   search_ready: boolean;
   search_healthy: boolean;
@@ -487,12 +487,13 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
 
   const archive = health?.archive_transfers;
   const archivePending = (archive?.pending ?? 0) > 0;
+  const refreshArchive = archivePending || archive?.healthy === false;
   const companySyncRunning = [health?.sk_companies, health?.cz_companies].some((status) => ["working", "not_loaded"].includes(status?.state ?? ""));
   useEffect(() => {
-    if (!companySyncRunning && !archivePending) return;
+    if (!companySyncRunning && !refreshArchive) return;
     const timer = window.setInterval(() => { void loadHealth(); }, 5000);
     return () => window.clearInterval(timer);
-  }, [companySyncRunning, archivePending]);
+  }, [companySyncRunning, refreshArchive]);
 
   const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
   const dumpStorageReady = !!health && health.dump_directory_exists && health.dump_directory_readable && health.dump_directory_writable;
@@ -548,9 +549,10 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                   <div className="mb-2 text-sm font-medium">{tr("server-archive-transfers")}</div>
                   {archive ? (
                     <>
-                      <Badge variant={archive.last_error ? "destructive" : archivePending ? "secondary" : "default"}>
+                      <HealthBadge healthy={archive.healthy && !archive.last_error} />
+                      <div className="mt-1 text-xs text-muted-foreground">
                         {tr("server-archive-pending", { count: archive.pending })}
-                      </Badge>
+                      </div>
                       <div className="mt-1 break-all text-xs text-muted-foreground">{archive.database_name}</div>
                       {archivePending && (
                         <div className="mt-1 text-xs text-muted-foreground">

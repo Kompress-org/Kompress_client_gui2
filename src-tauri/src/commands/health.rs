@@ -123,6 +123,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
       "database_healthy": response.database_healthy,
       "archive_transfers": response.archive_transfers.map(|status| serde_json::json!({
           "database_name": status.database_name,
+          "healthy": status.healthy,
           "pending": status.pending,
           "oldest_age_seconds": status.oldest_age_seconds,
           "last_error": status.last_error,
