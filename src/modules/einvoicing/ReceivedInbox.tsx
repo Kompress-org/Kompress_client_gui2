@@ -21,6 +21,7 @@ import { InboxView, type Channel } from "./api";
 import { BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
 import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
+import { MappingButton } from "./received/mapping/MappingButton";
 import { ReceivedLine } from "./received/ReceivedLine";
 import { needsYear, rowKey } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
@@ -90,6 +91,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     {current && current.account?.environment !== ProviderEnvironment.Production && <PostmanName name={current.name} channel={current} />}
     <FilterBar channels={channels} filter={channel} onFilter={onFilter}>
       <RefreshButton loading={list.receiving} onRefresh={() => list.refresh(canImport)} />
+      <MappingButton year={year} channel={channel || current?.name || ""} open={leave} />
     </FilterBar>
     {problem && <ProblemNotice problem={problem} stopped="postman-receiving-stopped" openPostman={openPostman}>{tr("received-only-new-missing")}</ProblemNotice>}
     {list.message && <FeedbackAlert tone="success">{list.message}</FeedbackAlert>}

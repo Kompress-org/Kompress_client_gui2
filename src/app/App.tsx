@@ -97,6 +97,7 @@ const pageLoaders = {
   EshopPage: () => import("@/modules/eshop/EshopPage"),
   EinvoicingPage: () => import("@/modules/einvoicing/EinvoicingPage"),
   ReceivedInvoicePage: () => import("@/modules/einvoicing/received/page/InvoicePage"),
+  InvoiceMappingPage: () => import("@/modules/einvoicing/received/mapping/MappingPage"),
   ConnectTablesPage: () => import("@/modules/connect_tables/ConnectTablesPage"),
   ArchivePage: () => import("@/modules/legal_archive/ArchivePage"),
   SalesPage: () => import("@/modules/sales/SalesPage"),
@@ -132,6 +133,7 @@ const SalesPage = lazy(pageLoaders.SalesPage);
 const EshopPage = lazy(pageLoaders.EshopPage);
 const EinvoicingPage = lazy(pageLoaders.EinvoicingPage);
 const ReceivedInvoicePage = lazy(pageLoaders.ReceivedInvoicePage);
+const InvoiceMappingPage = lazy(pageLoaders.InvoiceMappingPage);
 const ConnectTablesPage = lazy(pageLoaders.ConnectTablesPage);
 const ArchivePage = lazy(pageLoaders.ArchivePage);
 const BankReconciliationPage = lazy(pageLoaders.BankReconciliationPage);
@@ -711,6 +713,7 @@ export default function App() {
                 <Route path="/pricing" element={<Protected><PricingPage /></Protected>} />
                 <Route path="/einvoicing" element={<Protected><EinvoicingPage /></Protected>} />
                 <Route path="/einvoicing/received" element={<Protected><ReceivedInvoicePage /></Protected>} />
+                <Route path="/einvoicing/mapping" element={<Protected><InvoiceMappingPage /></Protected>} />
                 {/* An older link to the import of the same invoice. */}
                 <Route path="/einvoicing/import" element={<Navigate to={{ pathname: "/einvoicing/received", search: loc.search }} replace />} />
                 <Route path="/connect-tables" element={<Protected><ConnectTablesPage /></Protected>} />

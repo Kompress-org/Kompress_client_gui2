@@ -33,6 +33,7 @@ import type { Checklist, Item } from "../checklist/model";
 import { createdText, itemState, openItems, State, stillUntold, wentThrough, withReasons } from "../checklist/state";
 import { useChecklist, type ChecklistOf } from "../checklist/useChecklist";
 import { nextUnfinished } from "../inbox";
+import { MappingButton } from "../mapping/MappingButton";
 import { decisionOf, invoiceRoute } from "../state";
 import { DecisionCard } from "./DecisionCard";
 import { InvoiceHeader } from "./InvoiceHeader";
@@ -108,7 +109,10 @@ function Invoice({ profile, target: { channel, id }, back, finished }: { profile
   return <div ref={root} className="@container grid min-w-0 grid-cols-1 gap-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Button variant="outline" size="sm" onClick={back}><ArrowLeft />{tr("received-page-back")}</Button>
-      {checklist && <SaveFiles profile={profile} item={checklist.document} />}
+      {checklist && <div className="flex flex-wrap items-center gap-2">
+        <MappingButton year={year} channel={channel} document={id} />
+        <SaveFiles profile={profile} item={checklist.document} />
+      </div>}
     </div>
     {error && <ErrorAlert>{error}<RefreshButton onRefresh={load} /></ErrorAlert>}
     {checklist ? <Received profile={profile} year={year} list={list} checklist={checklist} back={back} />
