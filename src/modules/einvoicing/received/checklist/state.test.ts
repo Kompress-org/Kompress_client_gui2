@@ -6,7 +6,7 @@ import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
 import { checklist, item, linkOf, receipt } from "../testDocument.ts";
 
-const { createdText, differenceText, itemState, itemWords, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
+const { createdText, differenceText, itemState, itemWords, linkDetail, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons, withWarnings } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as typeof import("../../answers/accounts");
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
@@ -77,6 +77,13 @@ test("several records of one line say together how much of it there is", () => {
   assert.equal(togetherText(item({ links: two, quantity: "12", differences: [{ field: 1, on_document: "12", in_tables: "10" }] })), "");
 });
 
+test("the internal number of a row is never the name of a record", () => {
+  assert.equal(linkDetail({ ...linkOf("Prijem", "937", "250"), display: "#937" }, "H87"), "250 pcs");
+  assert.equal(linkDetail({ ...linkOf("Prijem", "937"), display: "" }, "H87"), "");
+  // A name the person gave stays, also one with that sign.
+  assert.equal(linkDetail({ ...linkOf("Prijem", "937", "250"), display: "#12" }, "H87"), "#12 · 250 pcs");
+});
+
 test("a difference names the one table or all of them, and the document by its kind", () => {
   const linked = item({ links: [linkOf("Prijem", "1", "1")] });
   const count = { field: 1, on_document: "2.00", in_tables: "1" } as const;
@@ -90,6 +97,9 @@ test("each kind of item says what stands on the document", () => {
   assert.deepEqual(itemWords(item(), 1), { title: "Demo chair", detail: "10 pcs · 50.00 EUR" });
   assert.deepEqual(itemWords(item({ kind: 2, title: "23.00", quantity: "", unit: "", amount: { amount: "20.00", currency: "EUR" }, tax: { amount: "4.60", currency: "EUR" } }), 1),
     { title: "VAT 23 %", detail: "20.00 EUR + 4.60 EUR" });
+  // Peppol forbids a rate for some categories. Then the server sends the category.
+  const vat = (title: string) => itemWords(item({ kind: 2, title, quantity: "", unit: "" }), 1).title;
+  assert.deepEqual(["O", "AE", "0", "L", ""].map(vat), ["VAT · Not subject to VAT", "VAT · Reverse charge", "VAT 0 %", "VAT · L", "VAT"]);
   assert.deepEqual(itemWords(item({ kind: 1, title: "CN-42", quantity: "", unit: "" }), 2), { title: "Credit note", detail: "CN-42 · 50.00 EUR" });
 });
 

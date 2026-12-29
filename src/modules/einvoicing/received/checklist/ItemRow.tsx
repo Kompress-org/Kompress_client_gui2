@@ -6,7 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../../api";
 import type { Item, Link, LinkTarget } from "./model";
-import { differenceText, itemState, itemWords, linkDetail, placeOf, State, togetherText } from "./state";
+import { differenceText, itemState, itemWords, linkDetail, placeOf, recordName, State, togetherText } from "./state";
 import { MoreMenu, TableButton } from "./TableMenu";
 
 /** What the person may do with one item. The tables are only those they may change. */
@@ -45,7 +45,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, link, crea
       {state === State.Linked && <>
         {item.links.map((record, index) => <div key={`${record.profile}/${record.table}/${record.record}/${index}`} className={placed}>
           <div className="min-w-0"><bdi className="font-medium">{placeOf(record, year)}</bdi><bdi className={small}>{linkDetail(record, item.unit)}</bdi></div>
-          <Button type="button" size="sm" variant="outline" aria-label={tr("checklist-open", { record: `${placeOf(record, year)} ${record.display}` })} onClick={() => open(record)}>{tr("gui-open")}</Button>
+          <Button type="button" size="sm" variant="outline" aria-label={tr("checklist-open", { record: `${placeOf(record, year)} ${recordName(record)}`.trim() })} onClick={() => open(record)}>{tr("gui-open")}</Button>
           {index === 0 && <MoreMenu about={title} year={year} choices={[
             { label: tr("checklist-link-more"), ...link }, { label: tr("checklist-create-more"), ...create }]} />}
         </div>)}

@@ -2,6 +2,7 @@ import { translate as tr } from "@/i18n";
 import { amountOf, type Money } from "@/shared/utils/money";
 import { ReceivedKind, type ReceivedDocument } from "../../api";
 import type { ProviderApproval } from "../../postman/model";
+import { vatLabels } from "../readable/invoice";
 import { unitText } from "../readable/units";
 import { kindLabels } from "../state";
 import { Field, ItemKind, type Checklist, type ChecklistSummary, type Difference, type Item, type Link, type LinkTarget } from "./model";
@@ -50,11 +51,18 @@ const money = (value: Money | null | undefined) => value ? tr("postman-money", {
 const counted = (count: string, unit: string) => count && [plainCount(count), unitText(unit)].filter(Boolean).join(" ");
 const joined = (parts: string[]) => parts.filter(Boolean).join(" · ");
 
+/** A row without a rate names its category instead, such as reverse charge. */
+function vatTitle(rate: string) {
+  if (plainNumber.test(rate)) return tr("checklist-vat", { rate: plainCount(rate) });
+  const label = vatLabels.get(rate);
+  return joined([tr("received-read-vat"), label ? tr(label) : rate]);
+}
+
 /** What stands on the document, in one line and a smaller one under it. */
 export function itemWords(item: Item, kind: ReceivedDocument["kind"]): { title: string; detail: string } {
   switch (item.kind) {
     case ItemKind.Document: return { title: tr(kindLabels[kind]), detail: joined([item.title, money(item.amount)]) };
-    case ItemKind.Vat: return { title: tr("checklist-vat", { rate: plainCount(item.title) }), detail: [money(item.amount), money(item.tax)].filter(Boolean).join(" + ") };
+    case ItemKind.Vat: return { title: vatTitle(item.title), detail: [money(item.amount), money(item.tax)].filter(Boolean).join(" + ") };
     case ItemKind.Line: return { title: item.title || tr("checklist-unnamed"), detail: joined([counted(item.quantity, item.unit), money(item.amount)]) };
   }
 }
@@ -86,7 +94,9 @@ export function togetherText({ links, quantity, unit, differences }: Item) {
   const sum = sumOf(links.map(link => link.quantity));
   return sum ? tr("checklist-together", { sum, total: counted(quantity, unit) }) : "";
 }
-export const linkDetail = ({ display, quantity }: Link, unit: string) => joined([display, quantity ? counted(quantity, unit) : ""]);
+/** What names a record under its table. The number of its row is an internal one and names nothing. */
+export const recordName = ({ display, record }: Pick<Link, "display" | "record">) => display === `#${record}` ? "" : display;
+export const linkDetail = (link: Link, unit: string) => joined([recordName(link), link.quantity ? counted(link.quantity, unit) : ""]);
 
 /** How many records of which table were written, as one sentence. */
 export function createdText(created: Link[], year: string) {
