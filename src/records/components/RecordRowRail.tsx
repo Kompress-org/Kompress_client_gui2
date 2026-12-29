@@ -6,6 +6,9 @@ import type { KeptEdits } from "@/records/buffers";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
+import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
+import { isBesideKey } from "@/records/panes/openBeside";
+import { useWorkspace } from "@/workspace/store";
 import { Badge } from "@/shared/ui/badge";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
@@ -22,6 +25,7 @@ type RailRow = {
 };
 
 export type RecordRowRailProps = {
+  bufferKey: string;
   profile: string;
   searchProfile: string;
   table: string;
@@ -35,6 +39,7 @@ export type RecordRowRailProps = {
 };
 
 export function RecordRowRail({
+  bufferKey,
   profile,
   searchProfile,
   table,
@@ -46,6 +51,12 @@ export function RecordRowRail({
   disabled = false,
   onSelectRow,
 }: RecordRowRailProps) {
+  const otherId = useWorkspace((state) => {
+    const otherKey = state.recordPanes?.keys.find((key) => key !== bufferKey);
+    if (!otherKey) return undefined;
+    const other = state.recordBuffers.find((b) => b.key === otherKey && b.profile === profile && b.table === table);
+    return other?.gridSelectedId ?? (other?.version ? undefined : other?.id);
+  });
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<RailRow[]>([]);
   const [totalHits, setTotalHits] = useState<number | null>(null);
@@ -190,14 +201,21 @@ export function RecordRowRail({
               const active = row.id === currentRecordId;
               const dirtyRow = keptIds.has(row.id) || (active && currentDirty);
               const display = formatting.label(row.raw, row.label, table);
+              const target = { kind: "record", profile, table, id: row.id } as const;
+              const openBeside = () => useWorkspace.getState().openRecordBeside(target);
               return (
-                <li key={row.id}>
+                <li key={row.id} className={`flex items-center pr-2 ${active ? "bg-selection text-selection-foreground" : ""}`}>
                   <button
                     type="button"
                     disabled={disabled || scope !== loadedScope}
                     aria-current={active ? "true" : undefined}
-                    onClick={() => onSelectRow(row.id)}
-                    className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "bg-selection text-selection-foreground" : "hover:bg-accent hover:text-accent-foreground"}`}
+                    onClick={(event) => event.altKey ? openBeside() : onSelectRow(row.id)}
+                    onKeyDown={(event) => {
+                      if (!isBesideKey(event)) return;
+                      event.preventDefault();
+                      if (!event.repeat) openBeside();
+                    }}
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${active ? "" : "hover:bg-accent hover:text-accent-foreground"}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium">{display}</div>
@@ -211,6 +229,7 @@ export function RecordRowRail({
                       />
                     )}
                   </button>
+                  <OpenBesideButton target={target} label={display} disabled={disabled || scope !== loadedScope} otherRow={row.id === otherId} />
                 </li>
               );
             })}

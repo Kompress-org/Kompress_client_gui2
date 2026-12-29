@@ -6030,7 +6030,12 @@ tables-more-actions = Další akce pro { $table }
 tables-new-record = Nový
 
 record-tab-open-table = Otevřít tabulku
-record-view-split = Rozdělený
+record-view-split = Řádky
+record-pane-open-beside = Otevřít vedle
+record-pane-other-row = Zobrazeno také ve druhém panelu
+record-pane-editing-elsewhere = Tento záznam už upravujete na jiné kartě.
+record-pane-focus-editor = Přejít na úpravy
+record-pane-resize = Velikost panelů změníte přetažením nebo šipkami. Dvojitým kliknutím nebo klávesou Enter obnovíte stejnou velikost.
 record-view-switcher = Rozvržení záznamu
 record-command-duplicate = Duplikovat
 record-duplicate-new-draft = Před duplikováním uložte nebo zahoďte nový záznam v této tabulce.

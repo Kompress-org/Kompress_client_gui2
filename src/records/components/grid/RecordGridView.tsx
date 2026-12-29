@@ -17,7 +17,7 @@ import {
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
-import { AlertCircle, ExternalLink, LayoutList, Plus, Search, SlidersHorizontal, Table2, X } from "lucide-react";
+import { AlertCircle, ExternalLink, LayoutList, Plus, Search, SlidersHorizontal, SquareSplitHorizontal, Table2, X } from "lucide-react";
 
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
 import { recordResolvedLinks } from "@/records/lib/linkVersions";
@@ -73,6 +73,9 @@ import { toast } from "sonner";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
+import { recordEditOwner } from "@/records/panes/editing";
+import { EditingElsewhere } from "@/records/panes/EditingElsewhere";
+import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import type { KeptEdits } from "@/records/buffers";
 import { actionIn, claimsKey, registerActions } from "@/shared/keybindings/keybindings";
 import { gridCanRefresh, pendingRecordRefresh, revisionAfterWrite } from "@/records/lib/recordRefresh";
@@ -138,6 +141,7 @@ type Props = {
   checkingAccess?: boolean;
   bufferKey: string;
   isActive: boolean;
+  isVisible: boolean;
   initialMetadata?: RecordGridMetadata;
   /** Phones get the columns menu as a bottom sheet, and the rows as cards unless the table is chosen. */
   isPhone?: boolean;
@@ -302,7 +306,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, initialMetadata, isPhone = false, onNewRecord }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, isVisible, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -312,6 +316,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const fieldsRef = useRef<FieldDefinition[]>([]);
   const metadataRef = useRef<{
     profile: string;
+    ownerProfile: string;
     table: string;
     complete: boolean;
     fields: FieldDefinition[];
@@ -330,7 +335,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const interactionsRef = useRef<TableInteractionRule[]>([]);
   const moneyCurrenciesRef = useRef<Record<string, MoneyCurrency>>({});
   const savingRef = useRef(false);
-  const [postingReviewOpen, setPostingReviewOpen] = useState(false);
+  const [postingId, setPostingId] = useState<string>();
+  const postingReviewOpen = !!postingId;
+  const [editingId, setEditingId] = useState<string>();
+  const updateRecordBuffer = useWorkspace(state => state.updateRecordBuffer);
+  const openRecordBeside = useWorkspace(state => state.openRecordBeside);
+  const ownedElsewhere = useCallback((id: string) =>
+    !!recordEditOwner(useWorkspace.getState().recordBuffers, profile, table, id, bufferKey), [profile, table, bufferKey]);
+  const isFocused = useCallback(() => useWorkspace.getState().activeRecordBufferKey === bufferKey, [bufferKey]);
   const recordDataRevision = useWorkspace((state) => state.recordDataRevision);
   const bumpRecordDataRevision = useWorkspace((state) => state.bumpRecordDataRevision);
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
@@ -545,6 +557,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
         const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
+        const ownerProfile = tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile;
         const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
         const protectedFields = new Set<string>(
           (tableDetail?.columns ?? columns)
@@ -558,7 +571,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
         const accountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
         const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
+        return { profile, ownerProfile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -577,6 +590,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const nextRows = [...serverRows];
       const nextBaselines = new Map(serverRows.map((row) => [row.__key, { ...row }]));
       metadataRef.current = metadata.complete ? metadata : null;
+      updateRecordBuffer(bufferKey, { ownerProfile: metadata.ownerProfile });
       baselineRef.current = nextBaselines;
       setFields(nextFields);
       setDisplayColumns(metadata.displayColumns);
@@ -605,17 +619,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     } finally {
       if (loadGeneration === loadGenerationRef.current && !silent) setLoading(false);
     }
-  }, [profile, table, query, onSaveStateChange, session]);
+  }, [profile, table, query, onSaveStateChange, session, bufferKey, updateRecordBuffer]);
 
   // Only an applied load acknowledges a revision. Closing the review retries pending changes.
   useEffect(() => {
     const pending = pendingRecordRefresh(recordDataRevision, lastSeenDataRevisionRef.current, schemaRevision, lastSeenSchemaRevisionRef.current);
-    if (!isActive || !pending || savingRef.current) return;
+    if (!isVisible || !pending || savingRef.current) return;
     if (!gridCanRefresh({ dirtyRows: dirtyKeys.size, editingCells: gridRef.current?.api?.getEditingCells()?.length ?? 0, saving, loading, confirmOpen: postingReviewOpen })) return;
     void loadRows(loadedQueryRef.current, pending === "schema", { silent: true });
     // loadRows changes with the search text, which must not reload by itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, recordDataRevision, schemaRevision, dirtyKeys.size, saving, loading, postingReviewOpen]);
+  }, [isVisible, recordDataRevision, schemaRevision, dirtyKeys.size, saving, loading, postingReviewOpen, editingId]);
 
   useEffect(() => {
     void loadRows("", false);
@@ -645,11 +659,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (edits) keepRecordRow(bufferKey, edits);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const heldId = heldRow ? `${heldRow.__new}:${heldRow.__id}` : "";
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => onHeldRowChange(heldRow ? rowKeyOf(heldRow) : null), [onHeldRowChange, heldId]);
-  useEffect(() => onDirtyChange(Boolean(heldRow)), [heldRow, onDirtyChange]);
-  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  const heldId = heldRow?.__id;
+  useLayoutEffect(() => {
+    const dirty = heldId !== undefined;
+    // An empty ID belongs to an unsaved grid row and must not lock the last form row.
+    updateRecordBuffer(bufferKey, { editingId: postingId ?? editingId, gridEditId: heldId ?? postingId, dirty });
+    onHeldRowChange(!dirty ? null : heldId ? { kind: "record", id: heldId } : { kind: "new" });
+    onDirtyChange(dirty);
+  }, [bufferKey, editingId, heldId, postingId, onHeldRowChange, onDirtyChange, updateRecordBuffer]);
+  useEffect(() => () => {
+    onDirtyChange(false);
+    onSelectedRecordChange("");
+  }, [onDirtyChange, onSelectedRecordChange]);
   const centeredOpenedRow = useRef(false);
   useEffect(() => {
     centeredOpenedRow.current = false;
@@ -658,7 +679,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (!isActive || cardsMode || !openedRecordId || centeredOpenedRow.current || rows.length === 0) return;
     const frame = requestAnimationFrame(() => {
       const api = gridRef.current?.api;
-      if (!api) return;
+      if (!api || !isFocused()) return;
       let openedRowIndex: number | null = null;
       api.forEachNode((node) => {
         if (node.data?.__id === openedRecordId) openedRowIndex = node.rowIndex;
@@ -668,16 +689,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       centeredOpenedRow.current = true;
       // The cursor starts on the record the form was showing.
       const firstColumn = api.getAllDisplayedColumns()[1];
-      if (firstColumn && !api.getFocusedCell()) api.setFocusedCell(openedRowIndex, firstColumn);
+      if (firstColumn && !api.getFocusedCell() && !document.activeElement?.matches("input,textarea,[contenteditable]")) api.setFocusedCell(openedRowIndex, firstColumn);
     });
     return () => cancelAnimationFrame(frame);
-  }, [openedRecordId, rows, isActive, cardsMode]);
+  }, [openedRecordId, rows, isActive, cardsMode, isFocused]);
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
   const saveOption = useCallback(async (row: GridRow, field: FieldDefinition, option: string | null, beforeWrite: () => void) => {
     const key = field.dataKey;
-    if (!row.__id || !field.enumPosting || option === row[key]) return;
+    if (!row.__id || !field.enumPosting || option === row[key] || ownedElsewhere(row.__id)) return;
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
@@ -708,11 +729,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setSaving(false);
       onSaveStateChange(false, message);
     }
-  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange]);
+  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange, ownedElsewhere]);
 
   const guardGridAction = useActionGuard(session, auth.timezone, auth.permissions, bufferKey, isActive, profile, table, fields);
   const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string | null) => {
-    if (!isActive || savingRef.current || loadingRef.current || option === row[field.dataKey]) return;
+    if (!isActive || savingRef.current || loadingRef.current || option === row[field.dataKey] || ownedElsewhere(row.__id)) return;
     return guardGridAction(async isCurrent => {
       const { __key: rowKey, __id: id, __rowRevision: revision } = row;
       const value = row[field.dataKey] ?? "";
@@ -724,7 +745,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         target = current;
         return isCurrent() && session?.isCurrent() === true && generation === loadGenerationRef.current && !loadingRef.current
           && fieldsRef.current.includes(field) && current.__id === id && current.__rowRevision === revision
-          && (current[field.dataKey] ?? "") === value && !isKept(current)
+          && (current[field.dataKey] ?? "") === value && !isKept(current) && !ownedElsewhere(id)
           && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(current.__key));
       };
       // stopEditing() can commit this cell during a grid save. Block the competing save.
@@ -735,14 +756,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         }, sameCell, open => {
           if (open) generation = ++loadGenerationRef.current;
           savingRef.current = open;
-          setPostingReviewOpen(open);
+          setPostingId(open ? id : undefined);
         }, beforeWrite => saveOption(target, field, option, beforeWrite));
       } catch (error) {
         if (isCurrent()) setError(translateError(error));
         else toast.error(translateError(error));
       }
     });
-  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session]);
+  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session, ownedElsewhere]);
 
   // AG Grid reapplies column sizes and order when definitions change. The setter
   // needs the latest active buffer without rebuilding columns on every tab switch.
@@ -800,7 +821,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && !posting.choices?.some(c => c.reserved && c.state === params.data?.[field.dataKey])
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
-          && !!params.data && !isKept(params.data)
+          && !!params.data && !isKept(params.data) && !ownedElsewhere(params.data.__id)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
         valueSetter: posting ? params => {
           const option = menu?.get(params.newValue);
@@ -837,13 +858,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const override = gridValueOverrides(params.data)[field.dataKey];
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
             ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
+            ?? (ownedElsewhere(params.data.__id) ? tr("record-pane-editing-elsewhere") : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
         },
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, recordScale]);
+  }, [auth.permissions, profile, canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes, isPhone, recordScale, ownedElsewhere]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -857,6 +879,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   function applyGridEdit(row: GridRow, fieldIndex: number, before: string, reset = false) {
     const fieldKey = fields[fieldIndex].dataKey;
+    if (ownedElsewhere(row.__id) || isKept(row) || (dirtyKeysRef.current.size && !dirtyKeysRef.current.has(row.__key))) {
+      row[fieldKey] = before;
+      return;
+    }
     const pending = scriptRunners.current.get(row.__key);
     if (pending) { pending.runner.cancel(); pending.key = ""; }
     row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
@@ -903,12 +929,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       return next;
     });
     const changed = rowChanged(row, baselineRef.current.get(row.__key), fields);
-    setDirtyKeys((previous) => {
-      const next = new Set(previous);
-      if (changed) next.add(row.__key);
-      else next.delete(row.__key);
-      return next;
-    });
+    // Undo and paste may dispatch another cell change before React commits the first one.
+    dirtyKeysRef.current = changed ? new Set([row.__key]) : new Set();
+    setDirtyKeys(dirtyKeysRef.current);
   }
 
   /** What the currency notice calls a source: its own name, or the link column's when that is unavailable. */
@@ -978,7 +1001,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setSelectedKey(key);
     requestAnimationFrame(() => {
       const api = gridRef.current?.api;
-      if (!api) return;
+      if (!api || !isFocused()) return;
       api.ensureIndexVisible(0, "top");
       const firstEditable = editableFields(fields).find((field) => !hiddenColumns.has(field.dataKey));
       if (!firstEditable) return;
@@ -989,13 +1012,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   async function saveChanges(): Promise<boolean> {
-    if (savingRef.current) return false;
+    if (!isActive || !isFocused() || savingRef.current) return false;
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
     gridRef.current?.api?.stopEditing();
     if (savingRef.current) return false;
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
+    if (pending.some(row => ownedElsewhere(row.__id))) return false;
     // Saving from here on, so a second save cannot start while the rows are checked or the dialog is open.
     savingRef.current = true;
     try {
@@ -1056,6 +1080,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       if (api && rowIndex != null) {
         if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
         window.setTimeout(() => {
+          if (!isFocused()) return;
           api.ensureIndexVisible(rowIndex);
           api.ensureColumnVisible(dataKey);
           api.setFocusedCell(rowIndex, dataKey);
@@ -1140,6 +1165,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
 
     for (const { row, payload } of ready) {
+      if (ownedElsewhere(row.__id)) {
+        failed.set(row.__key, tr("record-pane-editing-elsewhere"));
+        continue;
+      }
       try {
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
@@ -1200,6 +1229,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
+  const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
@@ -1218,11 +1248,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
     const rowIndex = api.getFocusedCell()?.rowIndex ?? 0;
     window.setTimeout(() => {
+      if (!isFocused()) return;
       api.ensureColumnVisible(dataKey);
       api.setFocusedCell(rowIndex, dataKey);
     });
   };
   const openableId = loading ? "" : selectedRow?.__id ?? "";
+  function openBeside(id: string) {
+    const target = besideRecord(profile, table, id);
+    if (target && isActive && isFocused() && !saving && !loading) openRecordBeside(target);
+  }
   useEffect(() => onSelectedRecordChange(selectedRow?.__id ?? ""), [onSelectedRecordChange, selectedRow?.__id]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
@@ -1242,7 +1277,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (atEnd === null) return;
     window.setTimeout(() => {
       const input = document.activeElement;
-      if (!(input instanceof HTMLInputElement) || !input.closest(".ag-cell") || input.type !== "text") return;
+      if (!isFocused() || !(input instanceof HTMLInputElement) || !input.closest(".ag-cell") || input.type !== "text") return;
       const at = atEnd ? input.value.length : 0;
       input.setSelectionRange(at, at);
     });
@@ -1302,6 +1337,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (!api || rowIndex == null) return;
     if (hiddenColumns.has(dataKey)) handleToggleColumn(dataKey, true);
     window.setTimeout(() => {
+      if (!isFocused()) return;
       api.ensureIndexVisible(rowIndex);
       api.ensureColumnVisible(dataKey);
       api.setFocusedCell(rowIndex, dataKey);
@@ -1420,7 +1456,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         : "record-grid-view flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:shadow-none"}
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
-      <CurrencySourceNotice notice={currencyNotice} onClose={() => setCurrencyNotice(null)} />
+      <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
       {isPhone ? (
         <div className="flex shrink-0 flex-col gap-2 border-b bg-card px-3 py-2">
           <form
@@ -1572,6 +1608,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
+      {!cardsMode && selectedOwner && selectedRow && <EditingElsewhere owner={selectedOwner} id={selectedRow.__id} />}
       {!cardsMode && !checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
           {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
@@ -1638,6 +1675,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
               // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
               const event = params.event;
+              if (!params.editing && event.type === "keydown" && !event.repeat && isBesideKey(event) && params.data?.__id) {
+                event.preventDefault();
+                openBeside(params.data.__id);
+                return true;
+              }
               if (!params.editing) return claimsKey(event) || (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey);
               // Leaving insert keeps what was typed, like the form; the grid's own Escape would throw it away.
               if (event.type !== "keydown" || actionIn(event, "ins", "general", "global") !== "exit") return false;
@@ -1676,7 +1718,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             writeGridColumnsPreference(columnsStorageKey, next);
           }}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
-          onCellEditingStarted={placeInsertCaret}
+          onCellEditingStarted={({ data, api }) => {
+            if (!data || !isFocused() || ownedElsewhere(data.__id)) {
+              api.stopEditing(true);
+              return;
+            }
+            setEditingId(data.__id);
+            placeInsertCaret();
+          }}
+          onCellEditingStopped={() => setEditingId(undefined)}
           onCellFocused={(event: CellFocusedEvent<GridRow>) => {
             const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
             if (key) setSelectedKey(key);
@@ -1714,7 +1764,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <>
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
-            {selectedRow && acceptsOverride(focusedField)
+            {selectedRow && !selectedOwner && acceptsOverride(focusedField)
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
@@ -1750,6 +1800,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {" "}
             {tr("record-grid-open-form")}
           </Button>
+          {!isPhone && (
+            <Button type="button" size="sm" variant="outline" className="h-7" disabled={!openableId || saving}
+              onClick={() => openBeside(openableId)}>
+              <SquareSplitHorizontal />
+              {tr("record-pane-open-beside")}
+            </Button>
+          )}
           {dirtyKeys.size > 0 && (
             <Button variant="ghost" size="sm" className={isPhone ? "h-11" : "h-7 max-md:h-9"} disabled={saving} onClick={() => keyDiscardRef.current()}>
               {tr("common-discard")}
@@ -1758,7 +1815,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <Button
             size="sm"
             className={isPhone ? "h-11" : "h-7 max-md:h-9"}
-            disabled={dirtyKeys.size === 0 || saving}
+            disabled={dirtyKeys.size === 0 || saving || !!(heldRow && ownedElsewhere(heldRow.__id))}
             onClick={() => void saveChanges()}
           >
             <GridButtonLabel label={tr("record-grid-save-changes")} activeLabel={tr("record-grid-saving")} active={saving} />

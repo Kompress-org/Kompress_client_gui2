@@ -146,11 +146,14 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
       <div className={reviewing ? "hidden" : "contents"}>
         <RecordTabs
           routeActive={routeActive && !reviewing}
+          searchOpen={searchOpen}
           onOpenTablePicker={openTablePicker}
-          renderEditor={(buffer, isActive, onReady, tabSwitcher) => (
+          renderEditor={(buffer, { isActive, isVisible, inSplit }, onReady, tabSwitcher) => (
             <RecordEditor
               buffer={buffer}
               isActive={isActive}
+              isVisible={isVisible}
+              inSplit={inSplit}
               onReady={onReady}
               tabSwitcher={tabSwitcher}
               reportReturn={reportReturn}

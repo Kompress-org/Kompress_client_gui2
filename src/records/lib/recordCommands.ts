@@ -21,6 +21,7 @@ export type BuildRecordCommandsArgs = {
   filterEntry: FilterSlot[] | null;
   recordFilter: ActiveRecordFilter | null;
   recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean };
+  editedElsewhere?: boolean;
   previousRecordDisabled: boolean;
   nextRecordDisabled: boolean;
   hasSidePanel: boolean;
@@ -96,7 +97,8 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
       { id: "nextField", label: tr("keybindings-action-move-down"), group: "navigate" as const, blocked: working, run: () => actions.onMoveFilter(1) },
     ] : []),
   ];
-  const writeBlock = working ?? savedVersionBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
+  const otherEditor = args.editedElsewhere ? tr("record-pane-editing-elsewhere") : undefined;
+  const writeBlock = working ?? savedVersionBlock ?? otherEditor ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
   const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
   const noRow = !recordId ? tr("record-no-saved-row") : undefined;
   // Leaving the row keeps its edits as a draft; edits only the pricing tools hold cannot be kept.
@@ -135,7 +137,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     ...fieldSteps,
     ...(hasSidePanel ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), group: "view" as const, run: actions.onTogglePanel }] : []),
     ...(viewingSavedVersion ? [] : [
-      { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, group: "danger" as const, run: actions.onDelete },
+      { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? otherEditor ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, group: "danger" as const, run: actions.onDelete },
     ]),
     ...appCommands,
   ];

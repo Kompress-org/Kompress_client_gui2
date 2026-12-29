@@ -6010,7 +6010,12 @@ tables-more-actions = More actions for { $table }
 tables-new-record = New
 
 record-tab-open-table = Open table
-record-view-split = Split
+record-view-split = Rows
+record-pane-open-beside = Open beside
+record-pane-other-row = Also shown in the other pane
+record-pane-editing-elsewhere = You are already editing this record in another tab.
+record-pane-focus-editor = Go to the editor
+record-pane-resize = Drag or use the arrow keys to resize panes. Click twice or press Enter to restore equal sizes.
 record-view-switcher = Record layout
 record-command-duplicate = Duplicate
 record-duplicate-new-draft = Save or discard the new record in this table before duplicating.

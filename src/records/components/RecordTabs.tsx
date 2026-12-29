@@ -1,5 +1,6 @@
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
@@ -7,6 +8,8 @@ import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/shared/utils/unsaved";
 import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatus";
+import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
+import { RecordPaneButtons, RecordPaneHeader, RecordPanes, useRecordPanes } from "@/records/panes/RecordPanes";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
 import type { KeptEdits } from "@/records/buffers";
 import { sameRow } from "@/records/lib/rowKey";
@@ -28,8 +31,9 @@ export type RecordTabSwitcher = {
 type RecordTabsProps = {
   /** False while the record page is kept hidden behind another page. */
   routeActive?: boolean;
+  searchOpen?: boolean;
   onOpenTablePicker?: () => void;
-  renderEditor: (buffer: RecordBuffer, isActive: boolean, onReady: (bufferKey: string) => void, tabSwitcher: RecordTabSwitcher) => ReactNode;
+  renderEditor: (buffer: RecordBuffer, visibility: { isActive: boolean; isVisible: boolean; inSplit: boolean }, onReady: (bufferKey: string) => void, tabSwitcher: RecordTabSwitcher) => ReactNode;
 };
 
 type RecordTabEntry =
@@ -37,7 +41,8 @@ type RecordTabEntry =
   | { kind: "kept"; buffer: RecordBuffer; kept: KeptEdits; label: string };
 
 function bufferLabel(buffer: RecordBuffer): string {
-  if (buffer.id) return `${buffer.table} · #${buffer.id}`;
+  const id = buffer.gridSelectedId || buffer.id;
+  if (id) return `${buffer.table} · #${id}`;
   return `${buffer.table} · ${tr("record-grid-new-row")}`;
 }
 
@@ -48,13 +53,14 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
   return `${buffer.table}:${place}`;
 }
 
-export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor }: RecordTabsProps) {
+export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, renderEditor }: RecordTabsProps) {
   const ws = useWorkspace(useShallow((state) => ({
     selectedProfile: state.selectedProfile,
     recordBuffers: state.recordBuffers,
     activeRecordBufferKey: state.activeRecordBufferKey,
     buffersPending: state.buffersPending > 0,
     recordTabs: state.recordTabs,
+    recordPanes: state.recordPanes,
     activateRecordBuffer: state.activateRecordBuffer,
     closeRecordBuffer: state.closeRecordBuffer,
     openKeptRow: state.openKeptRow,
@@ -66,13 +72,15 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
   const activeKey = activeBuffer?.key;
   const [readyKeys, setReadyKeys] = useState(() => new Set<string>());
   const [displayedKey, setDisplayedKey] = useState<string>();
-  const shownKey = activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
+  const shownKey = !ws.recordPanes && activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
     ? displayedKey : activeKey;
   const showEmpty = useDeferredLoading(ws.buffersPending, 150);
   const bufferlineRef = useRef<HTMLDivElement>(null);
   const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
   const openTabsSheet = useCallback(() => setTabsSheetOpen(true), []);
+  const panes = ws.recordPanes?.keys.every((key) => buffers.some((buffer) => buffer.key === key)) ? ws.recordPanes : null;
+  const { setHost, limits, direction } = useRecordPanes(routeActive && !searchOpen && !tabsSheetOpen ? activeKey : undefined, panes?.direction);
   // Tabs come in the order they were opened, as in helix; hidden profiles' tabs are left out.
   const tabEntries = ws.recordTabs.flatMap((tab): RecordTabEntry[] => {
     const buffer = buffers.find((candidate) => candidate.key === String(tab.key));
@@ -114,10 +122,10 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
     const tab = line.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
     if (!tab) return;
     const lineBox = line.getBoundingClientRect();
-    const tabBox = tab.getBoundingClientRect();
+    const tabBox = (tab.parentElement ?? tab).getBoundingClientRect();
     if (tabBox.left < lineBox.left) line.scrollLeft -= lineBox.left - tabBox.left + 8;
     else if (tabBox.right > lineBox.right) line.scrollLeft += tabBox.right - lineBox.right + 8;
-  }, [routeActive, activeKey, ws.recordTabs.length]);
+  }, [routeActive, activeKey, ws.recordTabs.length, limits]);
 
   useEffect(() => {
     if (routeActive && activeBuffer && activeBuffer.key !== ws.activeRecordBufferKey) ws.activateRecordBuffer(activeBuffer.key);
@@ -189,20 +197,22 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
             ];
           }
           const status = recordTabStatus(buffer);
-          const title = buffer.saveError
-            ? `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""} · ${tr("record-buffer-save-failed")}: ${buffer.saveError}`
-            : `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`;
+          const label = bufferLabel(buffer);
+          const title = `${buffer.profile}/${label}` + (buffer.saveError ? ` · ${tr("record-buffer-save-failed")}: ${buffer.saveError}` : "");
+          const current = buffer.key === activeKey;
           return [
-            <TabsTrigger
+            <div
               key={buffer.key}
-              asChild
-              data-status={status}
-              value={buffer.key}
-              title={title}
-              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer rounded-none border-x-0 border-b-0 border-t-2 px-3 data-[state=active]:border-t-primary"
-              onClick={(event) => { event.currentTarget.blur(); }}
+              className={cn("flex h-full min-w-0 max-w-[min(20rem,100%)] flex-none items-center border-t-2 border-transparent pr-1",
+                current && "border-t-primary bg-bufferline-active text-bufferline-active-foreground")}
             >
-              <div className="flex items-center gap-1">
+              <TabsTrigger
+                data-status={status}
+                value={buffer.key}
+                title={title}
+                className="min-w-0 shrink cursor-pointer gap-1 rounded-none border-0 pl-3 pr-1"
+                onClick={(event) => { event.currentTarget.blur(); }}
+              >
                 <span className="flex w-4 shrink-0 items-center justify-center">
                   {status === "saving" ? (
                     <LoaderCircle className="h-3 w-3 animate-spin" aria-label={tr("record-buffer-saving")} />
@@ -214,24 +224,23 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
                     <Table2 className="h-4 w-4" aria-hidden="true" />
                   )}
                 </span>
-                <span className="truncate font-medium">{bufferLabel(buffer)}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="max-md:size-7"
-                  disabled={!recordTabCanClose(buffer)}
-                  aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void closeBuffer(buffer);
-                  }}
-                >
-                  <X className="size-3" />
-                </Button>
-              </div>
-            </TabsTrigger>,
+                <span className="truncate font-medium">{label}</span>
+              </TabsTrigger>
+              {(direction || limits.vertical !== null) && (
+                <OpenBesideButton target={{ kind: "buffer", key: buffer.key }} label={label} />
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="max-md:size-7"
+                disabled={!recordTabCanClose(buffer)}
+                aria-label={tr("record-buffer-close", { record: label })}
+                onClick={() => void closeBuffer(buffer)}
+              >
+                <X className="size-3" />
+              </Button>
+            </div>,
           ];
         })}
         </TabsList>
@@ -250,14 +259,46 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
           <Plus className="size-3.5" />
           <span className="hidden lg:inline">{tr("record-tab-open-table")}</span>
         </Button>
+        <div className="flex gap-0.5 empty:hidden">
+          <RecordPaneButtons limits={limits} direction={direction} />
+        </div>
         <div ref={setDesktopTools} className="ml-auto flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1 empty:hidden" />
       </div>
-      {ws.recordBuffers.map((buffer) => {
-        const paneShown = buffer.key === shownKey;
-        return (
-          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!paneShown} className={paneShown ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{renderEditor(buffer, routeActive && paneShown && buffer.key === activeKey, markReady, tabSwitcher)}</TabsContent>
-        );
-      })}
+      <RecordPanes setHost={setHost} direction={direction} limits={limits}>
+        {ws.recordBuffers.map((buffer) => {
+          const slot = direction && panes ? panes.keys.indexOf(buffer.key) : -1;
+          const shown = direction ? slot >= 0 : buffer.key === shownKey;
+          const isVisible = routeActive && shown;
+          const isActive = isVisible && buffer.key === activeKey;
+          const activate = (beforeClick: boolean) => {
+            if (slot < 0 || !isVisible || searchOpen || useWorkspace.getState().activeRecordBufferKey === buffer.key) return;
+            if (beforeClick) flushSync(() => ws.activateRecordBuffer(buffer.key));
+            else ws.activateRecordBuffer(buffer.key);
+          };
+          return (
+            <TabsContent
+              key={buffer.key}
+              value={buffer.key}
+              forceMount
+              hidden={!shown}
+              data-pane={slot >= 0 ? slot : undefined}
+              className={shown ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+              onPointerDownCapture={(event) => {
+                if (event.pointerType === "mouse" && event.button === 0 && event.currentTarget.contains(event.target as Node)) activate(true);
+              }}
+              onClickCapture={(event) => {
+                if (event.currentTarget.contains(event.target as Node)) activate(true);
+              }}
+              onFocusCapture={(event) => {
+                if (event.currentTarget.contains(event.target)) activate(false);
+              }}
+            >
+              {slot >= 0 && <RecordPaneHeader buffer={buffer} label={bufferLabel(buffer)} active={isActive} />}
+              {renderEditor(buffer, { isActive, isVisible, inSplit: !!panes }, markReady, tabSwitcher)}
+            </TabsContent>
+          );
+        })}
+      </RecordPanes>
       {/* Phones hide the tab strip; the record title opens this sheet instead. */}
       <Sheet open={tabsSheetOpen} onOpenChange={setTabsSheetOpen}>
         <SheetContent side="bottom" aria-describedby={undefined} className="gap-0">
@@ -270,7 +311,7 @@ export function RecordTabs({ routeActive = true, onOpenTablePicker, renderEditor
               const kept = entry.kind === "kept";
               const status = kept ? "dirty" : recordTabStatus(buffer);
               const current = !kept && buffer.key === activeKey;
-              const label = kept ? entry.label : `${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`;
+              const label = kept ? entry.label : bufferLabel(buffer);
               const statusLabel = status === "saving" ? tr("record-buffer-saving")
                 : status === "error" ? tr("record-buffer-save-failed")
                 : status === "dirty" ? tr("record-buffer-unsaved") : undefined;

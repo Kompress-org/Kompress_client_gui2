@@ -58,7 +58,7 @@ export function RecordTitle({ text, isPhone, tabSwitcher }: { text: string; isPh
 function recordViews(): Array<{ value: RecordViewMode; label: string; icon: ReactNode }> {
   return [
     { value: "form", label: tr("record-view-form"), icon: <FileText className="size-3.5" /> },
-    { value: "split", label: tr("record-view-split"), icon: <Columns2 className="size-3.5" /> },
+    { value: "split", label: tr("record-view-split"), icon: <LayoutList className="size-3.5" /> },
     { value: "grid", label: tr("record-view-grid"), icon: <Table2 className="size-3.5" /> },
   ];
 }
@@ -378,7 +378,7 @@ export function RecordTopBar({
   );
 
   return (
-    <div className={filterEntryActive ? "record-topline flex-wrap gap-y-1.5 border-b bg-card" : "mx-2 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-4"}>
+    <div className={filterEntryActive ? "record-topline flex-wrap gap-y-1.5 border-b bg-card" : "record-form-toolbar mx-2 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-4"}>
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && (
         <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-full" onClick={() => onLeaveRecord(-1)}>
           <ArrowLeft />

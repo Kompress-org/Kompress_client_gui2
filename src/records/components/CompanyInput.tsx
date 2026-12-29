@@ -140,7 +140,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild><div className="min-w-0 flex-1">
     <WrappingInput
       data-company-input
-      autoFocus
+      autoFocus={active}
       value={query ?? selectedDisplay}
       // Read-only rather than disabled: a blocked field keeps focus, so the
       // record's keys still move between fields and leave edit mode.

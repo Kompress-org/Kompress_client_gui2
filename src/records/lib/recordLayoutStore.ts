@@ -12,7 +12,7 @@ import {
   type RecordViewPreference,
 } from "@/records/lib/recordViewPreference";
 
-const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
+export const RECORD_PHONE_MEDIA = "(max-width: 47.9375rem), (max-width: 59.9375rem) and (max-height: 30rem) and (pointer: coarse)";
 
 export type RecordLayoutState = {
   /** User-chosen record view mode synced across all record tabs. Default: "form". */
