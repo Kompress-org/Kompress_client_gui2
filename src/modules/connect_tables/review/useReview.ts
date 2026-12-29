@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
-import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
-import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { tablesApi } from "@/tables/api";
@@ -15,8 +13,6 @@ import type { Receipt } from "./useDocuments";
 
 export type DocumentProps = {
   profile: string; connection: Connection; source: number; onAllowed: (receipt: Receipt) => void;
-  /** What Allow asks first, if anything. */
-  confirmAllow?: (warnings: RecordWarning[]) => ConfirmRequest | null;
 };
 
 function coversReview(connection: Connection, review: Review) {
@@ -26,7 +22,7 @@ function coversReview(connection: Connection, review: Review) {
   });
 }
 
-export function useReview({ profile, connection, source, onAllowed, confirmAllow }: DocumentProps) {
+export function useReview({ profile, connection, source, onAllowed }: DocumentProps) {
   const session = useWorkspaceSession();
   const [request, setRequest] = useState<ReviewRequest>({ profile, connection: connection.name, source, answers: [] });
   const initialRows = useRef<ReviewRow[]>([]);
@@ -141,11 +137,6 @@ export function useReview({ profile, connection, source, onAllowed, confirmAllow
     }
   }
 
-  function allowConfirmed() {
-    const question = canAllow && review && confirmAllow?.(review.warnings);
-    return question ? guard(question, allow) : allow();
-  }
-
   async function reopen(row: ReviewRow) {
     if (saving) return;
     setSaving(true);
@@ -177,5 +168,5 @@ export function useReview({ profile, connection, source, onAllowed, confirmAllow
     void guard(dirty ? { ...confirmDiscard(), confirmLabel: tr("connect-review-undo") } : null, () => setRequest({ ...shown.request }));
   } : undefined;
   const missing = lines.filter(line => line.problem);
-  return { dirty, leave, review, lines, fields: fields.current, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow: allowConfirmed, refresh, undo };
+  return { dirty, leave, review, lines, fields: fields.current, current, missing, saving, held, previewError, writeError, canAllow, change, reopen, allow, refresh, undo };
 }

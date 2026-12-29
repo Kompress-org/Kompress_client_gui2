@@ -13,9 +13,9 @@ import { groupHeading } from "./sourceState";
 import { TargetRows } from "./TargetRows";
 import { cellText, rowLabel } from "./values";
 
-export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen, sourceName }: {
+export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen }: {
   profile: string; group: Group; row: ReviewRow; answer: Answer; fields: Map<number, Field[]>;
-  number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void; sourceName?: (column: string) => string;
+  number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void;
 }) {
   const choiceName = useId();
   const [details, setDetails] = useState(false);
@@ -46,7 +46,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         <h3 className="flex min-h-8 items-center font-semibold"><bdi>{title ? cellText(title.value) : heading}</bdi></h3>
         <dl className="mt-1 grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
           {[...visible, ...(details ? rest : [])].map((field, i) => <div key={i} className="contents">
-            <dt className="text-muted-foreground">{sourceName?.(field.name) ?? field.name}</dt>
+            <dt className="text-muted-foreground">{field.name}</dt>
             <dd className="whitespace-pre-wrap tabular-nums"><bdi>{cellText(field.value)}</bdi></dd>
           </div>)}
         </dl>
