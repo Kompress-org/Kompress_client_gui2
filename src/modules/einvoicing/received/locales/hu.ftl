@@ -3,8 +3,9 @@ received-search-hint = Szállító, szám vagy Peppol-azonosító
 received-from = Beérkezett ettől
 received-to = Beérkezett eddig
 received-views = A beérkezett dokumentumok nézetei
-received-view-import = Importálandó
+received-view-open = Befejezetlen
 received-view-approve = Jóváhagyandó
+received-view-approved = Jóváhagyott
 received-view-rejected = Elutasított
 received-view-problem = Problémás
 received-view-all = Összes
@@ -13,8 +14,10 @@ received-shown = Megjelenítve { $shown } / { $total }
 
 received-empty-match = Ennek a szűrőnek semmi sem felel meg.
 received-clear-filter = Szűrő törlése
-received-empty-import = Egyetlen számla sem vár importálásra.
+received-empty-open = Minden számla el van intézve.
+received-empty-no-links = A(z) { $year } év egyik táblájában sincs olyan oszlop, amely a beérkezett számlákra mutat, ezért semmit sem lehet hozzájuk csatolni.
 received-empty-approve = Egyetlen számla sem vár jóváhagyásra.
+received-empty-approved = Még nincs jóváhagyott számla.
 received-empty-rejected = Egyetlen számlát sem utasítottak el.
 received-empty-problem = Egyetlen számlával sincs probléma.
 
@@ -26,28 +29,24 @@ received-due = Esedékes { $date }
 received-overdue = Lejárt { $date }
 received-kind-credit = Jóváíró számla
 received-kind-self = Önszámlázás
-received-belongs = ide tartozik: { $year }
 received-sender = Feladó, Peppol ID: { $id }
 
 received-state-problem = Probléma
+received-deleted = Ez a számla már nincs a beérkezett számlák között. Importálja újra, hogy a tételeit csatolni lehessen.
 received-state-rejected = Elutasítva
-received-state-approve = Jóváhagyandó
-received-state-import = Importálandó
-received-state-import-year = Importálandó ide: { $year }
-received-state-partial = Részben importálva, { $part } / { $total }
-received-state-imported = Importálva
-received-state-imported-year = Importálva · { $year }
+received-state-part = Csatolva { $done } / { $total }
+received-state-nothing = Nincs semmi csatolva
+received-state-ready = Minden csatolva, hagyja jóvá
+received-state-decide = Jóváhagyandó
 received-state-approved = Jóváhagyva
 received-state-received = Beérkezett
+received-changed-since = a jóváhagyás óta megváltozott
 
 received-label-iban = megváltozott IBAN
 received-label-sender = más feladó
 received-label-similar = lehetséges másolat
 received-label-supplier = új szállító
 
-received-import = Importálás
-received-check = Ellenőrzés
-received-show-import = Importálás megjelenítése
 received-open-record = Megnyitás a beérkezett számlák táblájában
 received-approve = Jóváhagyás
 

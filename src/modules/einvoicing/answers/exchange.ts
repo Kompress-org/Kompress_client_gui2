@@ -1,14 +1,11 @@
 import { translateRefusal } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
-import { ProviderApproval } from "../postman/model";
-import type { Answers, Finding, Submission } from "./model";
-import { End, outcomeOf, resolvedOutcome, type Outcome } from "./outcome";
+import type { Answers, Finding } from "./model";
+import { End, resolvedOutcome, type Outcome } from "./outcome";
 
 export type AnswerTarget = { profile_name: string; channel: string; id: string };
 export const answersApi = {
   read: (target: AnswerTarget) => invoke<Answers>("einvoicing_get_answers", { target }),
-  send: (target: AnswerTarget, view: Answers, request: Submission) =>
-    invoke<Answers>("einvoicing_send_answer", { target, revision: view.revision, ...request }),
   record: (target: AnswerTarget, view: Answers, finding: Finding) =>
     invoke<Answers>("einvoicing_resolve_answer", { target, revision: view.revision, finding }),
 };
@@ -18,7 +15,7 @@ export type Work = typeof Work[keyof typeof Work];
 export type ExchangeState = { view?: Answers; work: Work; error: string };
 
 /** Nothing may be confirmed from a state nobody could read again. */
-const locked = (view?: Answers): Answers | undefined => view && { ...view, allowed: [], can_resolve: false, can_decide: false };
+const locked = (view?: Answers): Answers | undefined => view && { ...view, allowed: [], can_resolve: false };
 
 /**
  * The answers of one document at its postman. One question or one write at a time.
@@ -58,32 +55,30 @@ export function createExchange(target: AnswerTarget, update: (view: Answers) => 
     return asking;
   }
 
-  async function write(send: (view: Answers) => Promise<Answers>, outcome: (before: Answers, after: Answers) => Outcome | undefined,
-    missing: End, lost: End): Promise<Outcome | undefined> {
+  /** What a person found out about a message whose result is not known. */
+  async function record(finding: Finding): Promise<Outcome | undefined> {
     const before = state.view;
     if (state.work || !before) return undefined;
     const request = ++sequence;
     const here = () => open && sequence === request;
-    const nothing = { decision: ProviderApproval.Unspecified };
     set({ work: Work.Sending, error: "" });
     try {
-      const after = await send(before);
+      const after = await api.record(target, before, finding);
       if (!here()) return undefined;
       take(after);
-      return outcome(before, after) ?? { ...nothing, end: missing };
+      return resolvedOutcome(before, after) ?? { end: End.Changed };
     } catch (cause) {
       if (!here()) return undefined;
       const error = translateRefusal(cause);
       try {
         const after = await api.read(target);
         if (!here()) return undefined;
-        const found = outcome(before, after);
-        const known = found && found.end !== End.Stopped;
-        take(after, known ? "" : error);
-        return known ? found : found && { ...nothing, end: lost };
+        const found = resolvedOutcome(before, after);
+        take(after, found ? "" : error);
+        return found;
       } catch {
         if (here()) set({ view: locked(before), error });
-        return { ...nothing, end: lost };
+        return { end: End.Unknown };
       }
     } finally {
       if (sequence === request) set({ work: Work.None });
@@ -97,9 +92,7 @@ export function createExchange(target: AnswerTarget, update: (view: Answers) => 
       return () => { listeners.delete(listener); };
     },
     read,
-    send: (request: Submission) => write(view => api.send(target, view, request), (before, after) => outcomeOf(before, after, request),
-      request.notifySupplier ? End.NotSent : End.Unsaved, request.notifySupplier ? End.Unknown : End.Uncertain),
-    record: (finding: Finding) => write(view => api.record(target, view, finding), resolvedOutcome, End.Changed, End.Unknown),
+    record,
     open() { open = true; },
     close() {
       open = false;

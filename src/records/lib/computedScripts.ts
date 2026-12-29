@@ -19,6 +19,8 @@ export type ValueOverrideEntry = {
   liveExpected?: string;
   /** Original value under a stored override, even while previewing another source. */
   savedExpected?: string;
+  /** Filled in by another page and not by the person. It is calculated again once the calculation gives the same. */
+  given?: boolean;
 };
 
 export type ValueOverrideState = Record<string, ValueOverrideEntry>;
@@ -127,8 +129,14 @@ export function markManualValue(form: OverrideFields, index: number): void {
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
     ...previous, baseline: previous?.baseline ?? "automatic", intent: "manual",
     expected: previous?.liveExpected ?? previous?.expected ?? "", actual: form.values[index],
-    overriddenAt: undefined, overriddenBy: undefined,
+    overriddenAt: undefined, overriddenBy: undefined, given: undefined,
   } };
+}
+
+/** Whether two amounts are the same, however many zeros they end with. */
+function sameAmount(a: string, b: string) {
+  const plain = (value: string) => /^-?\d+\.\d+$/.test(value) ? value.replace(/\.?0+$/, "") : value;
+  return plain(a) === plain(b);
 }
 
 /** Only deliberate new-row assignments select a mode. Hydration and defaults leave it alone. */
@@ -334,6 +342,9 @@ export function applyScriptUpdates(form: OverrideFields & Pick<FormStateShape, "
       }
     } else if (override.intent === "omitted") {
       form.valueOverrides![key] = { ...override, liveExpected: updates[key] };
+    } else if (override.given && sameAmount(form.values[index], updates[key])) {
+      form.values[index] = updates[key];
+      form.valueOverrides![key] = { baseline: "automatic", intent: "automatic", liveExpected: updates[key] };
     } else {
       form.valueOverrides![key] = { ...override, expected: updates[key], liveExpected: updates[key] };
     }

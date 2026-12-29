@@ -35,7 +35,8 @@ const titles = new Map([
   ["261", "received-read-self-credit"], ["383", "received-read-debit-note"], ["384", "received-read-corrected"],
   ["386", "received-read-prepayment"], ["389", "received-read-self-billing"], ["527", "received-read-self-debit"],
 ]);
-const vatLabels = new Map([
+/** The VAT categories of Peppol that need a word instead of a rate. */
+export const vatLabels = new Map([
   ["AE", "received-read-vat-reverse"], ["E", "received-read-vat-exempt"], ["G", "received-read-vat-export"],
   ["K", "received-read-vat-union"], ["O", "received-read-vat-outside"],
 ]);

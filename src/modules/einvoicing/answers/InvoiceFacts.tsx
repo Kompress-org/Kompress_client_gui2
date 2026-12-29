@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, TriangleAlert } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Code, RecordWarnings } from "@/shared/record-warnings/RecordWarnings";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -9,9 +10,8 @@ import { amountOf } from "@/shared/utils/money";
 import { cn } from "@/shared/utils/utils";
 import type { ReceivedDocument } from "../api";
 import { kindLabels } from "../received/state";
-import { plainIban, type AccountChange, type Compared, type Vouched } from "./accounts";
+import { plainIban, type AccountChange, type Compared } from "./accounts";
 import { sideOf } from "./model";
-import { Unread } from "./ownTables";
 
 /** The public list of accounts of VAT payers at the tax office. Kompress never asks it by itself. */
 export const accountList = "https://www.financnasprava.sk/sk/elektronicke-sluzby/verejne-sluzby/zoznamy/detail/_3a11bae5-4c60-46fd-b57e-ae0700a98ee7";
@@ -33,7 +33,7 @@ function Ibans({ ibans, others }: { ibans: string[]; others?: string[] }) {
 }
 
 /** An earlier invoice that already has the account. */
-export function Since({ source, className }: { source: Vouched["since"]; className?: string }) {
+export function Since({ source, className }: { source: Compared["since"]; className?: string }) {
   return source && <bdi className={cn("text-muted-foreground", className)}>{tr("answer-iban-since", {
     number: source.number || tr("postman-no-number"), date: source.date ? formatTemporal(source.date) : "",
   })}</bdi>;
@@ -41,10 +41,10 @@ export function Since({ source, className }: { source: Vouched["since"]; classNa
 
 /**
  * The earlier and the present account side by side. `help` says what to do about it, with the VAT ID the public list is searched by.
- * `verified` is the tick an approval needs, `retry` asks the own tables again.
+ * `verified` is the tick an approval needs.
  */
-export function ChangedAccount({ item, account: { ibans, before, since, unknown }, help, verified, retry }: {
-  item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void }; retry: () => void;
+export function ChangedAccount({ item, account: { ibans, before, since }, help, verified }: {
+  item: ReceivedDocument; account: AccountChange; help?: { vatId?: string }; verified?: { checked: boolean; set: (checked: boolean) => void };
 }) {
   const messages = item.warnings.flatMap(warning => warning.kind?.ProviderWarning?.code === Code.IbanChanged ? warning.kind.ProviderWarning.message || [] : []);
   return <section className="grid min-w-0 gap-3 rounded-md border-2 border-destructive-text p-3">
@@ -66,22 +66,27 @@ export function ChangedAccount({ item, account: { ibans, before, since, unknown 
       </div>
     </div>
     {!before && messages.map((message, index) => <p key={index} className="whitespace-pre-wrap">{tr("postman-message")} · <bdi>{message}</bdi></p>)}
-    {unknown && <div className="grid min-w-0 gap-2">
-      <p>{[tr("answer-iban-unknown", { why: unknown.why, year: unknown.year }), unknown.error].filter(Boolean).join(" ")}</p>
-      {unknown.why === Unread.Failed && <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={retry}>{tr("postman-fetch-again")}</Button>}
-    </div>}
     {help && <>
       <p>{tr("answer-iban-help")}</p>
       <div className="grid min-w-0 gap-1">
         <a className="inline-flex items-center gap-1 justify-self-start font-medium text-primary-text underline" href={accountList} target="_blank" rel="noreferrer">
           {tr("answer-iban-list")}<ExternalLink aria-hidden className="size-4" /></a>
-        <span className="text-xs break-all text-muted-foreground select-all">{accountList}</span>
         {help.vatId && <span className="flex flex-wrap items-center gap-2">{tr("received-read-vat-id")} <bdi className="font-medium select-all">{help.vatId}</bdi>
           <CopyButton text={help.vatId} label="answer-copy-short" /></span>}
       </div>
     </>}
     {verified && <Tick checked={verified.checked} onChange={verified.set} className="font-medium">{tr("answer-iban-verified")}</Tick>}
   </section>;
+}
+
+/** Our own invoices could not be read, so nobody knows whether the account changed. That stops no decision, an approval only needs the tick. */
+export function UncomparedAccount({ error, retry, verified }: { error: string; retry: () => void; verified?: { checked: boolean; set: (checked: boolean) => void } }) {
+  return <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
+    <p className="font-medium">{tr("received-page-compare-failed")}</p>
+    <p>{error}</p>
+    <Button type="button" size="sm" variant="outline" onClick={retry}>{tr("postman-fetch-again")}</Button>
+    {verified && <Tick checked={verified.checked} onChange={verified.set} className="font-medium">{tr("answer-iban-checked")}</Tick>}
+  </FeedbackAlert>;
 }
 
 export function Tick({ checked, onChange, disabled, className, children }: {
@@ -94,7 +99,7 @@ export function Tick({ checked, onChange, disabled, className, children }: {
 }
 
 /** What the person decides about: who wants how much, until when and where. It stands on top of every dialog. */
-export function InvoiceFacts({ profile, item, account, vouched, children }: Compared & {
+export function InvoiceFacts({ profile, item, account, since, children }: Compared & {
   profile: string; item: ReceivedDocument; children?: ReactNode;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
@@ -103,6 +108,9 @@ export function InvoiceFacts({ profile, item, account, vouched, children }: Comp
   // The changed account has its own block, and a rejection is already the state of the invoice.
   const warnings = item.warnings.filter(warning => !isNew(warning) && !warning.kind?.RejectedDocument
     && !(account && warning.kind?.ProviderWarning?.code === Code.IbanChanged));
+  // One the program does not know speaks in the words of the postman. Its code stands with the data for support.
+  const isUnknown = (warning: ReceivedDocument["warnings"][number]) => warning.kind?.ProviderWarning?.code === Code.Unknown;
+  const unknown = warnings.filter(isUnknown), known = warnings.filter(warning => !isUnknown(warning));
   return <div className="grid min-w-0 gap-3">
     <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 rounded-md bg-muted p-3">
       <div className="min-w-0">
@@ -111,17 +119,18 @@ export function InvoiceFacts({ profile, item, account, vouched, children }: Comp
         <dd>{tr(kindLabels[item.kind])} <bdi>{item.document_id || tr("postman-no-number")}</bdi></dd>
       </div>
       <div className="text-right">
-        <dt className="sr-only">{tr("received-import-amount")}</dt>
+        <dt className="sr-only">{tr("received-page-amount")}</dt>
         {item.total && <dd className="font-semibold whitespace-nowrap tabular-nums">{tr("postman-money", { amount: amountOf(item.total), currency: item.total.currency })}</dd>}
         {item.due_date && <dd className="whitespace-nowrap tabular-nums">{tr("received-due", { date: formatTemporal(item.due_date) })}</dd>}
       </div>
       {!account && item.ibans.length > 0 && <div className="col-span-2 min-w-0">
-        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={vouched?.since} className="block" /></dd>
+        <dt className="inline">IBAN</dt> <dd className="inline tabular-nums">{item.ibans.map(iban => <bdi key={iban} className="mr-3">{ibanInFours(iban)}</bdi>)}<Since source={since} className="block" /></dd>
       </div>}
     </dl>
     {account && children}
     {item.warnings.some(isNew) && <p className="flex items-start gap-2 rounded-md border border-warning-text bg-warning-surface p-3 text-warning-surface-foreground">
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />{tr("answer-new-supplier")}</p>}
-    {warnings.length > 0 && <RecordWarnings profile={profile} warnings={warnings} />}
+    {known.length > 0 && <RecordWarnings profile={profile} warnings={known} />}
+    {unknown.length > 0 && <RecordWarnings inline profile={profile} warnings={unknown} />}
   </div>;
 }

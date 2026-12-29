@@ -73,7 +73,7 @@ export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
 export const OriginalFile = { ...DocumentSource, Evidence: "Evidence" } as const;
 export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
 /** As declared in einvoicing.proto. */
-export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3 } as const;
+export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3, DebitNote: 4 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
 export const CopyKind = { Unspecified: 0, Pdf: 1, Envelope: 2 } as const;
 export type CopyKind = typeof CopyKind[keyof typeof CopyKind];
@@ -82,11 +82,9 @@ export const CopyState = { Unspecified: 0, Saved: 1, Waiting: 2, Unavailable: 3 
 export type CopyState = typeof CopyState[keyof typeof CopyState];
 export const PdfSource = { Auto: 1, Embedded: 2, Generated: 3 } as const;
 export type PdfSource = typeof PdfSource[keyof typeof PdfSource];
-/** `All` also holds what is imported already. `ToImport` needs a `ReviewScope`. */
-export const InboxView = { All: 0, ToImport: 1, ToApprove: 2, Rejected: 3, Problem: 4 } as const;
+/** Every document is in exactly one of the views besides `All`. `NotFinished` and `ToApprove` need a year. */
+export const InboxView = { All: 0, NotFinished: 1, ToApprove: 2, Rejected: 3, Problem: 4, Approved: 5 } as const;
 export type InboxView = typeof InboxView[keyof typeof InboxView];
-/** The connections of Connect tables that take received documents into the person's own tables. A document waits while one of them waits for it. */
-export type ReviewScope = { profile: string; connections: string[] };
 export type ReceivedDocument = {
   supplier_name: string; total: import("@/shared/utils/money").Money | null;
   answer_summary: import("./answers/model").AnswerSummary | null;
@@ -106,14 +104,19 @@ export type ReceivedDocument = {
   copies: { kind: CopyKind; state: CopyState }[];
   warnings: RecordWarning[];
   unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
+  checklist: import("./received/checklist/model").ChecklistSummary | null;
 };
 /** An empty text, date or channel leaves that part of the filter open. The dates are whole days of receipt, both included. */
 export type ReceivedQuery = {
   profile_name: string; channel: string; before_id: string;
-  text: string; received_from: string; received_to: string; view: InboxView; review: ReviewScope | null;
+  text: string; received_from: string; received_to: string; view: InboxView;
+  /** The year whose tables say what a document is still missing. Empty when none is chosen. */
+  year: string;
+  /** The server chooses it when it is missing. */
+  page_size?: number;
 };
-/** How many documents each view holds for the same text, dates and channel. `to_import` is known only with a `ReviewScope`. */
-export type InboxCounts = { all: number; to_approve: number; rejected: number; problem: number; to_import: number | null };
+/** How many documents each view holds for the same text, dates and channel. `not_finished` and `to_approve` are known only with a year. */
+export type InboxCounts = { all: number; to_approve: number | null; rejected: number; problem: number; not_finished: number | null; approved: number };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. Only the first page has the counts and says why nothing arrives. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: string; problem: PostmanProblem | null; counts: InboxCounts | null };
 export type Received = { warning_notice: string; documents: ReceivedDocument[]; failures: { provider_document_id: string; error: string }[]; has_more: boolean; received_count: number; problem: PostmanProblem | null };
@@ -170,6 +173,9 @@ export const einvoicingApi = {
   einvoicingReceived: (query: ReceivedQuery) => invoke<ReceivedPage>("einvoicing_list_received", { query }),
   importAgain: (target: { profile_name: string; channel: string; id: string }) =>
     invoke<ReceivedDocument>("einvoicing_import_again", { target }),
+  /** Asks the postman once more for late warnings, such as a changed account. It can take ten seconds, so nobody waits for it. */
+  recheck: (target: { profile_name: string; channel: string; id: string }) =>
+    invoke<ReceivedDocument>("einvoicing_recheck_received", { target }),
   originalFile: (source: OriginalFile, target: { profile_name: string; channel: string; id: string }) =>
     invoke<string>("einvoicing_get_received", { source, target }),
   invoicePdf: async (source: DocumentSource, target: { profile_name: string; channel: string; id: string }, preference: PdfSource = PdfSource.Auto) => {

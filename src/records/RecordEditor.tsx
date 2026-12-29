@@ -5,6 +5,8 @@ import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { saveEnumPosting } from "@/records/enumPosting/save";
 import { reviewEnumPosting } from "@/records/enumPosting/confirm";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { OriginBar } from "@/records/recordOrigin/OriginBar";
+import { firstEmptyField, originOf, type RecordOrigin } from "@/records/recordOrigin/origin";
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
@@ -57,6 +59,7 @@ import {
   setFieldValue,
   beginNewRow,
   applyCarryMappings,
+  applyKnownValues,
   hasUserEdits,
   isDerivedFieldValue,
   markAutofilled,
@@ -942,7 +945,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         pendingNewRowRef.current = "";
         pendingCarryRef.current = undefined;
         beginNewRow(next);
-        if (carry) { applyCarryMappings(next, carry.mappings, carry.sources); markAutofilled(next); }
+        if (carry) {
+          applyCarryMappings(next, carry.mappings, carry.sources);
+          applyKnownValues(next, carry.known ?? {});
+          markAutofilled(next);
+        }
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
         if (carriedFilter) {
@@ -1003,6 +1010,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       if (!keepCursor) {
         forgetVisitedFields();
         setActive(0);
+      }
+      // The person came to fill in the rest.
+      if (carry?.known && recordAccess.canInsert) {
+        const first = firstEmptyField(next);
+        setActive(first);
+        pendingFieldEditorRef.current = first;
+        setEditing(true);
       }
     } catch (e: any) {
       // A failed silent reload leaves the shown row as it was.
@@ -2264,6 +2278,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       if (declined !== null) { if (declined !== "cancel") setActive(dates[declined].index); return; }
     }
     setError("");
+    const origin = originOf(form, buffer.origin);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
       const data = recordSaveInputs(form, form.baselineValues, (idx) =>
@@ -2332,6 +2347,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
       setEditing(false);
       setSaveConfirmation("saved");
       toast.success(tr("gui-saved"));
+      if (origin) return backToOrigin(origin);
       return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
@@ -2821,6 +2837,21 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     if (!await confirmDiscardUnsavedChanges()) return;
     if (typeof path === "function") return path();
     if (typeof path === "number") nav(path); else nav(path);
+  }
+
+  function backToOrigin({ path }: RecordOrigin) {
+    ws.updateRecordBuffer(buffer.key, { origin: undefined });
+    nav(path, { replace: true });
+  }
+
+  /** Goes back without the new record. */
+  async function giveUpNewRecord(origin: RecordOrigin) {
+    if (!await confirmUnsavedChanges(userDirty)) return;
+    clearDraft();
+    ws.updateRecordBuffer(buffer.key, { saveError: "" });
+    setEditing(false);
+    backToOrigin(origin);
+    void loadRecord(undefined);
   }
 
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
@@ -3480,6 +3511,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     setPanelOpen(true);
   }
 
+  const origin = filterEntry || viewingSavedVersion ? undefined : originOf(form, buffer.origin);
+  const originBar = origin && <OriginBar origin={origin} busy={busy} back={() => void giveUpNewRecord(origin)} />;
   const deliveryNotice = !filterEntry && lifecycle?.row && <DeliveryNotice status={lifecycle.row} />;
   const topBar = (
     <RecordTopBar
@@ -3574,6 +3607,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
     >
       {!desktopForm && topBar}
       {!desktopForm && deliveryNotice}
+      {!desktopForm && originBar}
       {duplicateReview.dialog}
       {isActive && blockers && blockers.id === recordId && !viewingSavedVersion &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
@@ -3610,6 +3644,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, reportRe
         <section className="record-fields-pane">
           {desktopForm && topBar}
           {desktopForm && deliveryNotice}
+          {desktopForm && originBar}
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy} onOpen={nav} onLeave={leaveRecord} />
           </div>}

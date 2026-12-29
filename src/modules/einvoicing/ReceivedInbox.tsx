@@ -1,10 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import { translate as tr, translateRefusal } from "@/i18n";
-import type { Connection } from "@/modules/connect_tables/api";
-import { useReviewSetup, useReviewStates } from "@/modules/connect_tables/review/useSourceReviews";
+import { translate as tr } from "@/i18n";
 import { todayDateString } from "@/records/lib/behaviour";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -19,32 +17,23 @@ import { PostmanName, type HistoryFilter } from "./ChannelPicker";
 import { ProviderEnvironment } from "./postman/model";
 import { ProblemNotice } from "./postman/ProblemNotice";
 import { currentChannel } from "./postman/setup";
-import { einvoicingApi, InboxView, type Channel, type ReceivedDocument, type ReviewScope } from "./api";
+import { InboxView, type Channel } from "./api";
 import { BulkBar, SavingResult, useSaveFiles } from "./received/BulkActions";
 import { FilterBar } from "./received/FilterBar";
 import { emptyFilter, hasFilter, openInbox, shownView, useInbox, viewCount } from "./received/inbox";
 import { ReceivedLine } from "./received/ReceivedLine";
-import { rowKey, takenOf } from "./received/state";
+import { needsYear, rowKey } from "./received/state";
 import { useReceivedList } from "./received/useReceivedList";
 
 const views = [
-  { view: InboxView.ToImport, label: "received-view-import", empty: "received-empty-import" },
+  { view: InboxView.NotFinished, label: "received-view-open", empty: "received-empty-open" },
   { view: InboxView.ToApprove, label: "received-view-approve", empty: "received-empty-approve" },
+  { view: InboxView.Approved, label: "received-view-approved", empty: "received-empty-approved" },
   { view: InboxView.Rejected, label: "received-view-rejected", empty: "received-empty-rejected" },
   { view: InboxView.Problem, label: "received-view-problem", empty: "received-empty-problem" },
   { view: InboxView.All, label: "received-view-all", empty: "einvoicing-no-received" },
 ];
 const columns = ["received-column-supplier", "received-column-dates", "received-column-amount", "received-column-state"];
-
-/** What was read about the rows last stays until the newer states are here, so that a refresh does not take them away. */
-function useRowReviews(connections: Connection[], ids: string[]) {
-  const read = useReviewStates(connections, ids);
-  const last = useRef({ read, ids: new Set<string>() });
-  if (read.length && last.current.read !== read) last.current = { read, ids: new Set(ids) };
-  const reviews = connections.flatMap(({ profile, name }) =>
-    last.current.read.find(({ connection }) => connection.profile === profile && connection.name === name) ?? []);
-  return { reviews, isUnread: (id: string) => reviews.length < connections.length || connections.length > 0 && !last.current.ids.has(id) };
-}
 
 export function ReceivedInbox({ scope, profile, active, channels, filter: channel, onFilter, openPostman }: HistoryFilter & {
   scope: string; profile: string; active: boolean; channels: Channel[]; openPostman: () => void;
@@ -58,52 +47,31 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   const canImport = read && permitsTable(permissions, profile, "e_inbox", "import");
   const { filter, view: chosenView } = useInbox();
 
-  const setup = useReviewSetup(profile, "received_invoices", read);
-  const { connections } = setup;
-  const review = useMemo<ReviewScope | null>(() => connections.length
-    ? { profile: connections[0].profile, connections: connections.map(({ name }) => name) } : null, [connections]);
-  const list = useReceivedList({ profile, read, channel, current, review, pending: setup.pending });
-  const { entries, counts, problem, reload } = list;
-  useEffect(() => useInbox.setState({ channel, review }), [channel, review]);
-
-  // Allow can change the links without changing any of the inbox record IDs.
-  const recordDataRevision = useWorkspace(state => state.recordDataRevision);
-  const reviewIds = useMemo(() => active && read ? entries.flatMap(item => item.record_id ?? []) : [],
-    [active, read, entries, recordDataRevision]);
-  const { reviews, isUnread } = useRowReviews(connections, reviewIds);
+  // The shared profile is no year.
+  const year = useWorkspace(state => state.selectedProfile === profile ? "" : state.selectedProfile);
+  const list = useReceivedList({ profile, read, channel, current, year });
+  const { entries, counts, problem } = list;
+  useEffect(() => useInbox.setState({ channel }), [channel]);
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
   const files = useSaveFiles(profile);
   const root = useRef<HTMLElement>(null);
   const viewport = () => root.current?.closest("[data-slot=page-viewport]");
-  const view = chosenView === undefined ? undefined : shownView(chosenView, review);
+  const view = chosenView === undefined ? undefined : shownView(chosenView, year);
   const chosen = entries.filter(item => selected.has(rowKey(item)));
   const filtered = hasFilter(channel, filter);
   useEffect(() => setSelected(new Set()), [view, channel, filter]);
 
-  // The rows get their final height only with what the connections know about them.
-  const settled = reviewIds.every(id => !isUnread(id));
   useLayoutEffect(() => {
     const { place } = useInbox.getState();
     if (!list.loaded || !active || !place) return;
     viewport()?.scrollTo({ top: place.top });
-    if (settled) useInbox.setState({ place: undefined });
-  }, [list.loaded, active, settled]);
+    useInbox.setState({ place: undefined });
+  }, [list.loaded, active]);
 
   function leave(route: string) {
     useInbox.setState({ place: { rows: entries.length, top: viewport()?.scrollTop ?? 0 } });
     navigate(route);
-  }
-  async function importAgain({ channel, id }: ReceivedDocument) {
-    setBusy(true);
-    list.setError("");
-    try {
-      list.update(await einvoicingApi.importAgain({ profile_name: profile, channel, id }));
-      // A successful retry can change the warnings on other rows too.
-      await reload();
-    } catch (cause) { list.setError(translateRefusal(cause)); }
-    finally { setBusy(false); }
   }
   async function saveSelected() {
     const results = await files.save(chosen);
@@ -116,7 +84,6 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
   }
 
   if (!read) return <FeedbackAlert>{tr("postman-no-access")}</FeedbackAlert>;
-  const working = busy || files.saving;
   const allSelected = chosen.length === entries.length;
   const total = view === undefined ? undefined : viewCount(view, counts);
   return <section ref={root} aria-label={tr("einvoicing-received")} className="grid min-w-0 grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere]">
@@ -132,14 +99,14 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
     {view === undefined ? !list.listError && <LoadingStatus label={tr("common-loading")} />
       : <Tabs value={String(view)} onValueChange={value => useInbox.setState({ view: Number(value) as InboxView })} className="min-w-0 gap-3">
         <TabsList aria-label={tr("received-views")} className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
-          {views.filter(item => item.view !== InboxView.ToImport || review).map(item => <TabsTrigger key={item.view} value={String(item.view)} className="h-auto min-h-7">
+          {views.filter(item => year || !needsYear(item.view)).map(item => <TabsTrigger key={item.view} value={String(item.view)} className="h-auto min-h-7">
             {tr(item.label)}<span className="text-xs tabular-nums">{viewCount(item.view, counts)}</span>
           </TabsTrigger>)}
         </TabsList>
         <TabsContent value={String(view)} aria-busy={list.reading} className={cn("grid min-w-0 grid-cols-1 gap-3", list.outdated && "opacity-60")}>
           {entries.length === 0 ? <Placeholder bordered>
             {list.outdated ? <LoadingStatus label={tr("common-loading")} /> : <div className="grid justify-items-start gap-3">
-              <p>{tr(filtered ? "received-empty-match" : views.find(item => item.view === view)!.empty)}</p>
+              <p>{tr(filtered ? "received-empty-match" : list.noLinks ? "received-empty-no-links" : views.find(item => item.view === view)!.empty, { year })}</p>
               {filtered && <Button size="sm" variant="outline" onClick={clearFilter}>{tr("received-clear-filter")}</Button>}
             </div>}
           </Placeholder> : <div className="@container min-w-0 rounded-lg border">
@@ -148,7 +115,7 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
                 <Checkbox checked={allSelected ? true : chosen.length ? "indeterminate" : false} aria-label={tr("received-select-all")}
                   onCheckedChange={() => setSelected(new Set(allSelected ? [] : entries.map(rowKey)))} />
                 {chosen.length > 0 ? <div className="@4xl:col-start-2 @4xl:col-end-[-1]">
-                  <BulkBar count={chosen.length} busy={working} clear={() => setSelected(new Set())} save={() => void saveSelected()} />
+                  <BulkBar count={chosen.length} busy={files.saving} clear={() => setSelected(new Set())} save={() => void saveSelected()} />
                 </div> : <>
                   <span aria-hidden className="text-muted-foreground @4xl:hidden">{tr("received-select-all")}</span>
                   {columns.map((column, index) => <span key={column} className={cn("hidden font-medium @4xl:block", index === 2 && "text-right", index === 3 && "pl-3")}>{tr(column)}</span>)}
@@ -156,11 +123,8 @@ export function ReceivedInbox({ scope, profile, active, channels, filter: channe
               </li>
               {entries.map(item => {
                 const key = rowKey(item);
-                const source = item.record_id;
-                return <ReceivedLine key={key} profile={profile} item={item} taken={takenOf(item, reviews)}
-                  reviewing={!!source && isUnread(source)} view={view} today={today} selected={selected.has(key)} mayImport={canImport} busy={working}
-                  select={value => setSelected(previous => { const next = new Set(previous); if (value) next.add(key); else next.delete(key); return next; })}
-                  actions={{ open: leave, importAgain: () => importAgain(item) }} />;
+                return <ReceivedLine key={key} profile={profile} year={year} item={item} today={today} selected={selected.has(key)} open={leave}
+                  select={value => setSelected(previous => { const next = new Set(previous); if (value) next.add(key); else next.delete(key); return next; })} />;
               })}
             </ul>
           </div>}

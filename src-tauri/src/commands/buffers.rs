@@ -97,6 +97,9 @@ pub struct ValueOverrideEntry {
     live_expected: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     saved_expected: Option<String>,
+    /// Filled in by another page and not by the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given: Option<bool>,
 }
 
 /// The unsaved edits of one row, by column name, as React's form holds them.
@@ -665,7 +668,7 @@ mod tests {
         let mut json = serde_json::to_value(RowDraft::default()).unwrap();
         json["valueOverrides"] = serde_json::json!({
             "price": { "intent": "reset", "baseline": "manual", "savedExpected": "15" },
-            "total": { "intent": "manual", "baseline": "automatic", "actual": "15" },
+            "total": { "intent": "manual", "baseline": "automatic", "actual": "15", "given": true },
         });
         let draft = serde_json::from_value::<RowDraft>(json.clone()).unwrap();
         assert_eq!(serde_json::to_value(draft).unwrap(), json);

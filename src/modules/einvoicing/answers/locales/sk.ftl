@@ -1,4 +1,6 @@
 answer-checking = Overuje sa stav…
+answer-saving = Ukladá sa…
+answer-comparing = Porovnáva sa účet…
 answer-test = { $side ->
     [customer] Testovací účet. Odberateľovi sa nič neodošle.
    *[supplier] Testovací účet. Dodávateľovi sa nič neodošle.
@@ -13,10 +15,12 @@ answer-only-decision = { $side ->
     [customer] Uložiť možno iba vaše rozhodnutie. To, čo ste odberateľovi oznámili skôr, zostáva v platnosti.
    *[supplier] Uložiť možno iba vaše rozhodnutie. To, čo ste dodávateľovi oznámili skôr, zostáva v platnosti.
     }
-answer-nothing-left = { $side ->
-    [customer] K tomuto dokladu už odberateľovi nemožno nič oznámiť.
-   *[supplier] K tomuto dokladu už dodávateľovi nemožno nič oznámiť.
+answer-last-unknown = Nie je známe, či sa posledná správa odoslala. Kým sa to nezistí, uložiť možno iba vaše rozhodnutie.
+answer-not-offered = { $side ->
+    [customer] Tento poštár odpovede neposiela. Odberateľovi dajte vedieť inak.
+   *[supplier] Tento poštár odpovede neposiela. Dodávateľovi dajte vedieť inak.
     }
+answer-not-here = Tento doklad tu ešte nie je celý, preto sa o ňom zatiaľ nedá nikomu dať vedieť. Uloží sa iba vaše rozhodnutie.
 answer-gone = { $kind ->
     [credit] iPoštár tento dobropis už nemá alebo ho tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
    *[invoice] iPoštár túto faktúru už nemá alebo ju tento kľúč nesmie vidieť. Rozhodnutie zostane uložené u vás.
@@ -40,6 +44,13 @@ answer-approve-tell = { $pays ->
     }
    *[yes] Oznámiť dodávateľovi, že ju uhradíme v lehote splatnosti
     }
+answer-approve-anyway = Schváliť aj tak
+answer-approve-again = Schváliť znova
+answer-approve-open = { $count ->
+    [one] { $count } vec nie je pripojená. Schváliť aj tak?
+    [few] { $count } veci nie sú pripojené. Schváliť aj tak?
+   *[other] { $count } vecí nie je pripojených. Schváliť aj tak?
+    }
 answer-new-supplier = Prvá faktúra od tohto dodávateľa. Overte, že ste si ju objednali a že IBAN je správny.
 
 answer-iban-changed = Dodávateľ má iný bankový účet
@@ -49,17 +60,13 @@ answer-iban-now = Na tejto faktúre
 answer-iban-since = už na faktúre { $number }, { $date }
 answer-iban-none = Bez IBAN
 answer-iban-not-ours = V našich faktúrach predchádzajúci účet nie je.
-answer-iban-unknown = Nedá sa zistiť, či je skoršia faktúra s týmto účtom už vo vašich tabuľkách, preto treba účet overiť. { $why ->
-    [year] Nie je vybraný žiadny rok.
-    [off] V roku { $year } sú vypnuté Prepojené tabuľky.
-    [setup] V roku { $year } nie je nastavené, do ktorých tabuliek sa prijaté faktúry zapisujú, alebo k nim nemáte prístup.
-   *[failed] Tabuľky v roku { $year } sa nepodarilo prečítať.
-    }
 answer-iban-help = Zavolajte dodávateľovi na číslo, ktoré už poznáte, nie na číslo z tejto faktúry. Dodávateľ, ktorý je platiteľom DPH, musí mať účet aj vo verejnom zozname finančnej správy.
 answer-iban-list = Otvoriť zoznam účtov
-answer-iban-verified = Nový účet je overený
+answer-iban-verified = Potvrdzujem, že nový účet je overený
+answer-iban-checked = Potvrdzujem, že účet je overený
 answer-iban-note = Nový účet overený: { $iban }
-answer-iban-seen = Dodávateľ si môže prečítať aj to, že ste nový účet overili.
+answer-iban-checked-note = Účet overený: { $iban }
+answer-iban-seen = Dodávateľ si môže prečítať aj to, že ste účet overili.
 
 answer-reject-title = { $kind ->
     [credit] Odmietnuť dobropis { $number }
@@ -94,7 +101,7 @@ answer-reject-accepted = { $side ->
 
 answer-missing-reason = Najprv vyberte dôvod.
 answer-missing-message = Najprv napíšte vysvetlenie.
-answer-missing-verified = Najprv overte nový účet.
+answer-missing-verified = Najprv overte účet.
 
 answer-decision-approved = { $kind ->
     [credit] Schválený.
@@ -107,6 +114,10 @@ answer-decision-rejected = { $kind ->
 answer-end-untold = { $side ->
     [customer] Odberateľovi sa nič neodoslalo.
    *[supplier] Dodávateľovi sa nič neodoslalo.
+    }
+answer-end-going = { $side ->
+    [customer] Správa odberateľovi sa odosiela. Nemusíte na ňu čakať.
+   *[supplier] Správa dodávateľovi sa odosiela. Nemusíte na ňu čakať.
     }
 answer-end-told = { $side ->
     [customer] Odberateľ o tom vie.
@@ -125,12 +136,15 @@ answer-end-not-peppol = { $side ->
     [customer] Tento doklad neprišiel cez Peppol. Kontaktujte odberateľa inak.
    *[supplier] Tento doklad neprišiel cez Peppol. Kontaktujte dodávateľa inak.
     }
-answer-end-not-sent = Správa sa neodoslala.
+answer-end-not-sent = { $side ->
+    [customer] Odberateľ o tom nevie, správa sa neodoslala.
+   *[supplier] Dodávateľ o tom nevie, správa sa neodoslala.
+    }
+answer-approved-untold = { $side ->
+    [customer] Schválenie platí, ale odberateľovi sa to neoznámilo. { $reason }
+   *[supplier] Schválenie platí, ale dodávateľovi sa to neoznámilo. { $reason }
+    }
 answer-end-unknown = Nie je známe, či sa správa odoslala. Overte to na webe služby iPoštár.
-answer-end-stopped = Poštár je nedostupný. Nič sa neuložilo ani neodoslalo.
-answer-end-refused = Nič sa neuložilo ani neodoslalo.
-answer-still-possible = Čo ste napísali, tu zostane, kým okno nezavriete. Importovať faktúru môžete aj bez rozhodnutia.
-answer-send-again = Odoslať znova
 
 answer-finished = Vaša správa
 answer-copy = Kopírovať správu
