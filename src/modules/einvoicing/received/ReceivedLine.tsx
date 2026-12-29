@@ -10,7 +10,7 @@ import { RowLabels, StateText } from "./RowState";
 import { invoiceRoute, isDeleted, isOverdue, rowState } from "./state";
 
 const kinds: Partial<Record<ReceivedKind, string>> = {
-  [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self",
+  [ReceivedKind.CreditNote]: "received-kind-credit", [ReceivedKind.SelfBilling]: "received-kind-self", [ReceivedKind.DebitNote]: "received-read-debit-note",
 };
 
 /** Of a document that is not here yet only the electronic address of the sender is known. */

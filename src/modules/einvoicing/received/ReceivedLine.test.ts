@@ -59,6 +59,14 @@ test("a row says how far the invoice is and has the one button that opens it", (
   assert.ok(render(receipt({ checklist: checklist(0, 0) }), { year: "" }).includes(">Received</span>"));
 });
 
+test("a debit note is called so in the list and on its page, and is paid like an invoice", () => {
+  const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+  const { kindLabels } = loadSource("modules/einvoicing/received/state") as typeof import("./state");
+  const html = render(receipt({ kind: 4, due_date: "2026-12-27" }));
+  assert.ok(html.includes(` · ${translate("received-read-debit-note")}`) && html.includes("Overdue"));
+  assert.equal(translate(kindLabels[4]), "Debit note");
+});
+
 test("a problem shows its reason in the row, also when nothing of the document came", () => {
   const { translate } = loadSource("i18n") as typeof import("../../../i18n");
   const reason = translate("server-receipt-size");

@@ -5,6 +5,7 @@ import { ProviderApproval } from "../postman/model";
 export const kindLabels: Record<ReceivedKind, string> = {
   [ReceivedKind.Unspecified]: "received-read-invoice", [ReceivedKind.Invoice]: "received-read-invoice",
   [ReceivedKind.CreditNote]: "received-read-credit-note", [ReceivedKind.SelfBilling]: "received-read-self-billing",
+  [ReceivedKind.DebitNote]: "received-read-debit-note",
 };
 
 /** What a person has to know about a received document. Only the first that applies is shown, in the order of the views. */

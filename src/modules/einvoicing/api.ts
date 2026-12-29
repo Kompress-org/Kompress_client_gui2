@@ -73,7 +73,7 @@ export type DocumentSource = typeof DocumentSource[keyof typeof DocumentSource];
 export const OriginalFile = { ...DocumentSource, Evidence: "Evidence" } as const;
 export type OriginalFile = typeof OriginalFile[keyof typeof OriginalFile];
 /** As declared in einvoicing.proto. */
-export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3 } as const;
+export const ReceivedKind = { Unspecified: 0, Invoice: 1, CreditNote: 2, SelfBilling: 3, DebitNote: 4 } as const;
 export type ReceivedKind = typeof ReceivedKind[keyof typeof ReceivedKind];
 export const CopyKind = { Unspecified: 0, Pdf: 1, Envelope: 2 } as const;
 export type CopyKind = typeof CopyKind[keyof typeof CopyKind];
