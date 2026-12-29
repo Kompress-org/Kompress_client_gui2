@@ -3,9 +3,13 @@ import type { ReceivedDocument } from "../api";
 import { documentName } from "./ReceivedLine";
 import { invoiceRoute } from "./state";
 
+export function receivedWay() {
+  return [{ label: tr("postman-received"), to: "/einvoicing" }] as const;
+}
+
 export function invoiceWay(document: ReceivedDocument) {
   return [
-    { label: tr("postman-received"), to: "/einvoicing" },
+    ...receivedWay(),
     { label: documentName(document), to: invoiceRoute(document) },
   ] as const;
 }

@@ -73,6 +73,7 @@ test("opening the same record or table from somewhere else removes its way", asy
 });
 
 test("an invoice shows only the record it came from and a phone keeps its exact target", () => {
+  assert.deepEqual(labels(pageSteps(invoice.slice(0, 1))), ["Received"]);
   assert.deepEqual(labels(pageSteps(invoice)), ["Received", "E-554"]);
   const page = pageSteps(invoice, fromRecord(record, "New"));
   assert.deepEqual(labels(page), ["rok_2026", "Prijata_faktura", "#901", "E-554"]);
