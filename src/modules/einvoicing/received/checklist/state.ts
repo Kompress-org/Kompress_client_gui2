@@ -29,9 +29,13 @@ export function withWarnings(checklist: Checklist, { channel, id, warnings }: Re
     : { ...checklist, document: { ...document, warnings } };
 }
 
-/** Whether a decision was saved although its answer got lost. Approving again keeps the first time, it only settles what changed since. */
+/**
+ * Whether a decision was saved although its answer got lost. Approving again keeps the first time, it only settles what changed since,
+ * and a message to the supplier waits then.
+ */
 export const wentThrough = (approval: ProviderApproval, before?: ChecklistSummary | null, now?: ChecklistSummary | null) => now?.decision?.approval === approval
-  && (now.decision.decided_at !== before?.decision?.decided_at || !!before?.changed_since_decision && !now.changed_since_decision);
+  && (now.decision.decided_at !== before?.decision?.decided_at || !!before?.changed_since_decision && !now.changed_since_decision
+    || !before?.decision?.postman_waiting && now.decision.postman_waiting);
 
 const plainNumber = /^[+-]?(\d+)(?:\.(\d+))?$/;
 /** Adds counts without rounding and without their sign, because a credit note turns it round. Undefined when one of them is not known. */

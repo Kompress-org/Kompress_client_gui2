@@ -167,8 +167,17 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     say(""); setProblem(""); setFailed("");
     void work().catch(cause => fail(translateRefusal(cause)));
   }
-  async function decide(request: Deciding) {
-    const before = item.checklist;
+  /** A message leaves what changed since the approval as it is. So an approval that settles it goes first and the message after it. */
+  async function decide({ tellSupplier, ...request }: Deciding) {
+    if (!tellSupplier || request.approval !== ProviderApproval.Approved || !item.checklist?.changed_since_decision) return save({ tellSupplier, ...request });
+    await save({ ...request, tellSupplier: null });
+    // The dialog stays open with this, and its button sends only the message then.
+    await save({ approval: request.approval, note: "", tellSupplier, verifiedIbans: [] }).catch(cause => {
+      throw new Error(tr("answer-approved-untold", { ...wordsOf(item), reason: translateRefusal(cause) }));
+    });
+  }
+  async function save(request: Deciding) {
+    const before = list.current()?.document.checklist;
     try {
       if (!await list.change(target => checklistApi.decide(target, { ...request, withOpenItems: open > 0 }), checklist => checklist)) throw new Error(tr("error-server-conflict"));
     } catch (cause) {
@@ -189,6 +198,7 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     const left = openItems(result.checklist.items);
     setTried({ year, left });
     say(result.created.length ? tr("checklist-created", { tables: createdText(result.created, year) }) : tr(left.length < open ? "checklist-linked-only" : "checklist-created-none"));
+    setNothing(!result.created.length && left.length >= open);
   }, setProblem);
   // iPoštár can find a changed account late. Nobody waits for this look and nobody has to know when it fails.
   const recheck = () => void einvoicingApi.recheck({ profile_name: profile, channel: item.channel, id: item.id }).then(list.warn, () => {});
@@ -198,7 +208,6 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     if (outcome) say(outcomeText(outcome, wordsOf(item)));
   }
 
-    setNothing(!result.created.length && left.length >= open);
   const column = useRef<HTMLDivElement>(null);
   const showOpen = () => column.current?.querySelector("[data-open-item]")?.scrollIntoView({ block: "center", behavior: "smooth" });
 

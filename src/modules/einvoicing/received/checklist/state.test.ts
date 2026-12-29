@@ -60,6 +60,9 @@ test("a late warning reaches the open document and no other one", () => {
 test("a decision whose answer got lost is found again, also one that was only approved again", () => {
   const before = checklist(4, 4, 2, { changed_since_decision: true }), again = checklist(4, 4, 2);
   assert.ok(wentThrough(2, undefined, again) && wentThrough(2, before, again));
+  // A message to the supplier waits now, so the request that asked for it was saved.
+  const waits = (postman_waiting: boolean) => checklist(4, 4, 2, { decision: { ...again.decision!, postman_waiting } });
+  assert.ok(wentThrough(2, waits(false), waits(true)) && !wentThrough(2, waits(true), waits(true)));
   assert.ok(!wentThrough(2, before, before) && !wentThrough(2, again, again) && !wentThrough(3, before, again) && !wentThrough(2, before, null));
 });
 

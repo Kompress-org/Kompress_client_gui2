@@ -277,7 +277,7 @@ test("the last answer is told in one line", () => {
 
 test("the texts stand in four languages without a semicolon or a dash and nobody is called a supplier on a self-billed document", () => {
   const supplier = { en: /supplier/i, sk: /dodávateľ/i, cs: /dodavatel/i, hu: /szállító/i };
-  const args = { number: "INV-4", date: "2026-12-04", iban: "SK31", text: "x", kind: "invoice", pays: "no", count: 2 };
+  const args = { number: "INV-4", date: "2026-12-04", iban: "SK31", text: "x", kind: "invoice", pays: "no", count: 2, reason: "x" };
   for (const [locale, word] of Object.entries(supplier)) {
     const source = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /[;—–]/, locale);
@@ -364,7 +364,7 @@ test("telling the supplier of an approval that is already there needs no other c
   for (const view of [failed, undefined]) assert.deepEqual(open(approved, view), [false, true, false, "Tell the supplier", false]);
   // An invoice nobody decided about is still approved without a word.
   assert.deepEqual(open(receipt(), answers()), [false, false, false, "Approve anyway", true]);
-  // One that changed since is approved again first. A message beside it would leave the changed links as they are.
+  // One that changed since is approved again, and the supplier is told only when the person wants it.
   assert.deepEqual(open(receipt({ checklist: checklist(4, 4, 2, { changed_since_decision: true }) }), answers()), [false, false, false, "Approve anyway", true]);
 });
 

@@ -138,6 +138,10 @@ answer-end-not-sent = { $side ->
     [customer] A vevő nem tud róla, az üzenet nem ment el.
    *[supplier] A szállító nem tud róla, az üzenet nem ment el.
     }
+answer-approved-untold = { $side ->
+    [customer] A jóváhagyás érvényes, de a vevő nem kapott értesítést. { $reason }
+   *[supplier] A jóváhagyás érvényes, de a szállító nem kapott értesítést. { $reason }
+    }
 answer-end-unknown = Nem ismert, hogy az üzenet elment-e. Ellenőrizze az iPoštár webhelyén.
 
 answer-finished = Az Ön üzenete

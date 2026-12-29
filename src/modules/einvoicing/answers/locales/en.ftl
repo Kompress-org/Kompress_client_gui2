@@ -139,6 +139,10 @@ answer-end-not-sent = { $side ->
     [customer] The customer was not told, the message did not go out.
    *[supplier] The supplier was not told, the message did not go out.
     }
+answer-approved-untold = { $side ->
+    [customer] The approval counts, but the customer was not told. { $reason }
+   *[supplier] The approval counts, but the supplier was not told. { $reason }
+    }
 answer-end-unknown = It is not known whether the message went out. Check it on iPoštár’s website.
 
 answer-finished = Your message

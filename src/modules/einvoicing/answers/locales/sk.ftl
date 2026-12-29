@@ -140,6 +140,10 @@ answer-end-not-sent = { $side ->
     [customer] Odberateľ o tom nevie, správa sa neodoslala.
    *[supplier] Dodávateľ o tom nevie, správa sa neodoslala.
     }
+answer-approved-untold = { $side ->
+    [customer] Schválenie platí, ale odberateľovi sa to neoznámilo. { $reason }
+   *[supplier] Schválenie platí, ale dodávateľovi sa to neoznámilo. { $reason }
+    }
 answer-end-unknown = Nie je známe, či sa správa odoslala. Overte to na webe služby iPoštár.
 
 answer-finished = Vaša správa
