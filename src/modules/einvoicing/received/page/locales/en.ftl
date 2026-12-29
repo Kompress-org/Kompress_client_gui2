@@ -111,3 +111,4 @@ received-decision = Your decision
 received-only-you = Is it correct? Only you can approve it.
 received-changed-help = Since the approval a linked record was deleted or its link was removed. Check it again.
 received-postman-waiting = iPoštár does not know it yet. The program will tell it by itself, you do not have to wait.
+received-postman-ask = Tell iPoštár again

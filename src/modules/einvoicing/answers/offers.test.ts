@@ -30,6 +30,16 @@ test("a document offers the buttons of our own decision in their order", () => {
   }
 });
 
+test("a message that never went out can be sent again, as long as its decision counts", () => {
+  for (const delivery of [Delivery.NotSent, Delivery.NotFound]) {
+    const rejected = entry(Status.Rejected, delivery);
+    for (const known of [undefined, view({ history: [rejected], summary: { environment: 2, latest: rejected, answer_by: "" } })]) {
+      assert.deepEqual(offers(document(3, rejected), known), [Reject, Approve]);
+      assert.deepEqual(offers(document(2, rejected), known), [Reject]);
+    }
+  }
+});
+
 test("what changed since the approval can be approved again, also an account that nobody verified", () => {
   const changed = (decision?: 2 | 3) => document(decision, null, { checklist: checklist(4, 4, decision, { changed_since_decision: true }) }), account = { ibans: ["SK31"] };
   assert.deepEqual([mayApproveAgain(changed(2), null), mayApproveAgain(document(2), account), mayApproveAgain(document(2), null)], [true, true, false]);

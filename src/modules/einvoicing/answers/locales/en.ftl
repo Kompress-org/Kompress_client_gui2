@@ -135,7 +135,10 @@ answer-end-not-peppol = { $side ->
     [customer] This document did not arrive through Peppol. Contact the customer another way.
    *[supplier] This document did not arrive through Peppol. Contact the supplier another way.
     }
-answer-end-not-sent = The message was not sent.
+answer-end-not-sent = { $side ->
+    [customer] The customer was not told, the message did not go out.
+   *[supplier] The supplier was not told, the message did not go out.
+    }
 answer-end-unknown = It is not known whether the message went out. Check it on iPoštár’s website.
 
 answer-finished = Your message

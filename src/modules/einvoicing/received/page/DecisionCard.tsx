@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRight, Check, TriangleAlert, X } from "lucide-react";
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateSystemMessage } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
@@ -20,6 +20,8 @@ type Props = {
   acts: Act[]; choose: (act: Act) => void;
   /** Something changed since the approval, so it can be approved once more. */
   again?: boolean;
+  /** Tells iPoštár the same decision once more. */
+  askPostman?: () => void;
   /** Missing when the program can not create anything here. */
   createMissing?: () => void;
   busy: boolean;
@@ -32,7 +34,7 @@ type Props = {
 };
 
 /** What is left and what the person decides. It stays in sight below a long list. */
-export function DecisionCard({ item, open, total, marked, acts, again, choose, createMissing, busy, showOpen, said, problem, next }: Props) {
+export function DecisionCard({ item, open, total, marked, acts, again, choose, askPostman, createMissing, busy, showOpen, said, problem, next }: Props) {
   const words = wordsOf(item);
   const approved = isApproved(item), rejected = isRejected(item), decided = approved || rejected;
   const decision = item.checklist?.decision;
@@ -65,6 +67,10 @@ export function DecisionCard({ item, open, total, marked, acts, again, choose, c
           {left && <p className="text-muted-foreground">{left}</p>}
           {said && <p aria-live="polite" className="text-muted-foreground">{said}</p>}
           {decision?.postman_waiting && !said && <p className="text-muted-foreground">{tr("received-postman-waiting")}</p>}
+          {decision?.postman_refused && <div className="grid justify-items-start gap-1">
+            <Line icon={<TriangleAlert aria-hidden className="text-warning-text" />}>{translateSystemMessage(decision.postman_refused)}</Line>
+            {askPostman && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={askPostman}>{tr("received-postman-ask")}</Button>}
+          </div>}
         </> : finished ? <>
           <Line strong icon={<Check aria-hidden className="text-success-text" />}>{tr(marked ? "checklist-finished-marked" : "checklist-finished")}</Line>
           <p className="text-muted-foreground">{tr("received-only-you")}</p>

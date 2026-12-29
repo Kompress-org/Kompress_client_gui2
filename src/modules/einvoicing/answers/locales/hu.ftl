@@ -134,7 +134,10 @@ answer-end-not-peppol = { $side ->
     [customer] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a vevőt más módon.
    *[supplier] Ez a bizonylat nem a Peppolon keresztül érkezett. Értesítse a szállítót más módon.
     }
-answer-end-not-sent = Az üzenet nem ment el.
+answer-end-not-sent = { $side ->
+    [customer] A vevő nem tud róla, az üzenet nem ment el.
+   *[supplier] A szállító nem tud róla, az üzenet nem ment el.
+    }
 answer-end-unknown = Nem ismert, hogy az üzenet elment-e. Ellenőrizze az iPoštár webhelyén.
 
 answer-finished = Az Ön üzenete

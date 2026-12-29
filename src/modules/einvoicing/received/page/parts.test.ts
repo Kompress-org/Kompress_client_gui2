@@ -105,6 +105,10 @@ test("a decision says who made it, what changed since and leads on", () => {
   assert.deepEqual(rejected.buttons, ["Change to approved", "Next one that is not finished!"]);
   const waiting = checklist(4, 4, 2);
   assert.ok(card({ checklist: { ...waiting, decision: { ...waiting.decision!, postman_waiting: true } } }).html.includes(tr("received-postman-waiting")));
+  // One that iPoštár never takes counts all the same, with the reason and a way to ask it again.
+  const refused = card({ checklist: { ...waiting, decision: { ...waiting.decision!, postman_refused: "The postman does not take it. It counts here all the same." } } }, { acts: [], askPostman() {} });
+  for (const text of ["Approved.", "The postman does not take it. It counts here all the same."]) assert.ok(refused.html.includes(text), text);
+  assert.deepEqual(refused.buttons, [tr("received-postman-ask")]);
 });
 
 test("a document without items says why and can be brought here again by whoever may", () => {

@@ -9,9 +9,9 @@ import type { ReceivedDocument } from "../api";
 import { ProviderApproval } from "../postman/model";
 import { ProblemNotice } from "../postman/ProblemNotice";
 import { Work } from "./exchange";
-import { decisionOf, isRejected } from "../received/state";
+import { decisionOf, isApproved, isRejected } from "../received/state";
 import {
-  answerText, decisionText, Delivery, Finding, HistoryRead, isDecidedHere, isGone, isMessage, notices, openEntry, reasons, resultText, sideOf, summaryText, View, wentOut, wordsOf,
+  answerText, decisionText, Delivery, Finding, HistoryRead, isDecidedHere, isGone, isMessage, notices, openEntry, reasons, resultText, sideOf, Status, summaryText, View, wentOut, wordsOf,
   type Answers, type Decision,
 } from "./model";
 import { Undelivered } from "./Undelivered";
@@ -121,7 +121,9 @@ export function AnswersSection({ item, answers, facts, mayAnswer, record }: {
   const decisions = view?.history.filter(entry => !isMessage(entry) && entry.saved_decision) ?? [];
   if (!latest && !answerBy && decisions.length < 2) return null;
   const unknown = latest?.delivery === Delivery.Unknown && !latest.from_postman;
-  const undelivered = latest && !unknown && !latest.from_postman && !latest.resolution && !wentOut(latest) ? latest : undefined;
+  // Nobody has to hear about a decision that does not count any more.
+  const outdated = isRejected(item) ? latest?.answer.status === Status.Accepted : isApproved(item) && latest?.answer.status === Status.Rejected;
+  const undelivered = latest && !unknown && !outdated && !latest.from_postman && !latest.resolution && !wentOut(latest) ? latest : undefined;
   const side = sideOf(item);
   return <details key={String(unknown || !!undelivered)} open={unknown || !!undelivered} className="group min-w-0 rounded-lg border text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer px-4 py-2.5">

@@ -136,7 +136,10 @@ answer-end-not-peppol = { $side ->
     [customer] Tento doklad nepřišel přes Peppol. Kontaktujte odběratele jinak.
    *[supplier] Tento doklad nepřišel přes Peppol. Kontaktujte dodavatele jinak.
     }
-answer-end-not-sent = Zpráva se neodeslala.
+answer-end-not-sent = { $side ->
+    [customer] Odběratel o tom neví, zpráva se neodeslala.
+   *[supplier] Dodavatel o tom neví, zpráva se neodeslala.
+    }
 answer-end-unknown = Není známo, zda se zpráva odeslala. Ověřte to na webu služby iPoštár.
 
 answer-finished = Vaše zpráva

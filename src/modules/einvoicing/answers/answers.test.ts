@@ -175,9 +175,13 @@ test("a supplier who does not know the decision is told of on the page, with the
   const doubtful = shown(rejection(Delivery.NotSupported), receipt({ warnings: [{ kind: { ProviderWarning: { code: 1, severity: 1, unknown_code: "", message: "" } } }] }));
   assert.ok(!doubtful.includes("+421 900 000 133") && doubtful.includes(tr("answer-contact-known")));
   const failed = shown(rejection(Delivery.Failed));
-  assert.ok(failed.startsWith("<details open") && failed.includes("The message was not sent.") && !failed.includes("We reject"));
+  assert.ok(failed.startsWith("<details open") && failed.includes("The supplier was not told, the message did not go out.") && !failed.includes("We reject"));
   for (const calm of [rejection(Delivery.Sent), rejection(Delivery.Queued), rejection(Delivery.NotSent, { resolution: { finding: 2, recorded_by: "Anna", recorded_at: "2026-12-02T10:00:00Z" } })]) assert.doesNotMatch(shown(calm), /^<details open/);
   assert.match(shown(rejection(Delivery.Unknown)), /^<details open/);
+  // Another decision counts by now, so nobody has to do anything about it.
+  const never = rejection(Delivery.NotSent);
+  assert.ok(shown(never).startsWith("<details open") && shown(never, receipt({ checklist: checklist(4, 4, 3) })).startsWith("<details open"));
+  assert.match(shown(never, receipt({ checklist: checklist(4, 4, 2) })), /^<details class/);
 });
 
 test("a supplier who heard that we accept is not told of a rejection any more", () => {

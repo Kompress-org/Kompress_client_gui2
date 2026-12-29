@@ -50,10 +50,10 @@ test("every end of a message says whether the supplier knows and whether they ha
     [Delivery.Queued, "The message is waiting at iPoštár and will be sent by itself.", false],
     [Delivery.NotSupported, "This supplier cannot receive answers through Peppol, so they do not know yet. Contact them another way.", true],
     [Delivery.NotPeppol, "This document did not arrive through Peppol. Contact the supplier another way.", true],
-    [Delivery.Failed, "The message was not sent.", false],
+    [Delivery.Failed, "The supplier was not told, the message did not go out.", false],
     [Delivery.Invalid, "Not sent. The answer did not pass Peppol validation.", false],
     [Delivery.Unknown, "It is not known whether the message went out. Check it on iPoštár’s website.", false],
-    [Delivery.Forbidden, `The message was not sent. ${tr("postman-answer-forbidden")}`, false],
+    [Delivery.Forbidden, `The supplier was not told, the message did not go out. ${tr("postman-answer-forbidden")}`, false],
   ];
   for (const [delivery, text, contact] of texts) {
     const outcome = messageOutcome(entry(Status.Rejected, delivery));
@@ -63,7 +63,7 @@ test("every end of a message says whether the supplier knows and whether they ha
 });
 
 test("what a person found on the postman’s website closes the open message", async () => {
-  for (const [finding, delivery, text] of [[Finding.Sent, Delivery.Sent, "The supplier has been told."], [Finding.NotSent, Delivery.NotSent, "The message was not sent."]] as const) {
+  for (const [finding, delivery, text] of [[Finding.Sent, Delivery.Sent, "The supplier has been told."], [Finding.NotSent, Delivery.NotSent, "The supplier was not told, the message did not go out."]] as const) {
     const { exchange, asked, updates } = postman([before], [resolved(finding, delivery)]);
     await exchange.read();
     assert.equal(outcomeText((await exchange.record(finding))!, words), text);
