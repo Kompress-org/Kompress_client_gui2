@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
+import { setupPause, type StreamStatus } from "@/setup_pause/store";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { syncDataMenu, type RemoteMenu } from "./lib/dataMenuSync";
@@ -12,7 +13,7 @@ import { dataMenuKey } from "./lib/recordViewPreference";
 import { invalidateRecordNavigation } from "./lib/recordPrefetch";
 import { addRecordChange, type PendingRows, type RecordInvalidation, type RowChanges } from "./lib/recordRefresh";
 
-type Change = { kind: "resync" } | RecordInvalidation | { kind: "dataMenu"; table: string };
+type Change = StreamStatus | RecordInvalidation | { kind: "dataMenu"; table: string };
 type Subscriber = (profile: string, rows: RowChanges) => boolean;
 const subscribers = new Set<Subscriber>();
 export const useRecordFeed = create<{ disconnected: boolean }>(() => ({ disconnected: false }));
@@ -28,8 +29,11 @@ export function useRecordSync() {
   const permissions = useAuth(s => s.permissions);
   const profile = useWorkspace(s => s.selectedProfile);
 
+  // Profile and permission changes replace the stream within the same session.
+  useEffect(() => () => setupPause.receive(null), [session, ready]);
+
   useEffect(() => {
-    if (!session || !profile || !ready) return;
+    if (!session || !ready) return;
     const { serverId, userId } = useAuth.getState();
     let closed = false;
     const current = () => !closed && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
@@ -63,17 +67,17 @@ export function useRecordSync() {
         if (connected) void menu.refresh();
       }
     }
-    openTables();
-    const unsubscribeBuffers = useWorkspace.subscribe((next, prev) => {
+    if (profile) openTables();
+    const unsubscribeBuffers = profile ? useWorkspace.subscribe((next, prev) => {
       if (next.recordBuffers !== prev.recordBuffers) openTables();
-    });
-    const unsubscribeLayout = useRecordLayout.subscribe((next, prev) => {
+    }) : undefined;
+    const unsubscribeLayout = profile ? useRecordLayout.subscribe((next, prev) => {
       if (!current() || applying || next.dataMenus === prev.dataMenus) return;
       for (const [table, menu] of menus) {
         const key = keyOf(table);
         if (next.dataMenus[key] !== prev.dataMenus[key]) void menu.changed();
       }
-    });
+    }) : undefined;
 
     // Batch related stock, ledger and source-row commits into one cache invalidation.
     let rows: PendingRows = new Map();
@@ -100,6 +104,7 @@ export function useRecordSync() {
     function reconnect() {
       if (!current()) return;
       connected = false;
+      setupPause.receive(null);
       useRecordFeed.setState({ disconnected: true });
       timer = setTimeout(connect, delay);
       delay = Math.min(delay * 2, 30000);
@@ -110,14 +115,19 @@ export function useRecordSync() {
       events.onmessage = event => {
         if (!current()) return;
         if (!event) return reconnect();
+        if (event.kind === "paused" || event.kind === "resync") {
+          connected = true;
+          delay = 1000;
+          useRecordFeed.setState({ disconnected: false });
+          setupPause.receive(event);
+        }
+        // The profile tree itself can be waiting for setup to finish.
+        if (!profile || event.kind === "paused") return;
         if (event.kind === "dataMenu") {
           void menus.get(event.table)?.refresh();
           return;
         }
         if (event.kind === "resync") {
-          connected = true;
-          delay = 1000;
-          useRecordFeed.setState({ disconnected: false });
           for (const menu of menus.values()) void menu.refresh();
           resync = true;
         } else if (!resync) {
@@ -136,8 +146,8 @@ export function useRecordSync() {
       clearTimeout(timer);
       clearTimeout(flushTimer);
       if (id !== undefined) void stop(id);
-      unsubscribeBuffers();
-      unsubscribeLayout();
+      unsubscribeBuffers?.();
+      unsubscribeLayout?.();
       for (const menu of menus.values()) menu.close();
     };
   }, [session, ready, permissions, profile]);
