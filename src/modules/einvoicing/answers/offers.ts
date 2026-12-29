@@ -50,12 +50,13 @@ function failedToTell(item: Document, view: Answers | undefined, status: Status)
 
 /**
  * The buttons of a document in their order. A decision can always be made and changed, whatever iPoštár says. The first button of a decided
- * one only tells the supplier, when the sender has to be answered or the earlier message failed.
+ * one only tells the supplier, when the sender has to be answered or the earlier message failed. What changed since the approval can be
+ * approved again.
  */
 export function offers(item: Document, view?: Answers, asksResponse = false): Act[] {
   const tells = (status: Status) => cameThroughPeppol(item, view) && maySend(item, view, status) && (asksResponse || failedToTell(item, view, status));
   switch (decisionOf(item)) {
-    case ProviderApproval.Approved: return tells(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
+    case ProviderApproval.Approved: return item.checklist?.changed_since_decision || tells(Accepted) ? [Act.Approve, Act.Reject] : [Act.Reject];
     case ProviderApproval.Rejected: return tells(Rejected) ? [Act.Reject, Act.Approve] : [Act.Approve];
     default: return [Act.Approve, Act.Reject];
   }

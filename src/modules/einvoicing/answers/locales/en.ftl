@@ -44,6 +44,7 @@ answer-approve-tell = { $pays ->
    *[yes] Tell the supplier that we will pay it when due
     }
 answer-approve-anyway = Approve anyway
+answer-approve-again = Approve again
 answer-approve-open = { $count ->
     [one] { $count } thing is not linked. Approve anyway?
    *[other] { $count } things are not linked. Approve anyway?

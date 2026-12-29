@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Check, Minus, TriangleAlert, X } from "lucide-react";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateSystemMessage } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/utils/utils";
@@ -66,7 +66,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, link, crea
           <TableButton label={tr("checklist-create")} year={year} {...create} />
           {setNeeded && <Button type="button" size="sm" variant="outline" onClick={() => setNeeded(false)}>{tr("checklist-mark-not-needed")}</Button>}
         </div>
-        {item.not_certain && <p className="basis-full text-xs text-muted-foreground">{translateError(item.not_certain)}</p>}
+        {item.not_certain && <p className="basis-full text-xs text-muted-foreground">{translateSystemMessage(item.not_certain)}</p>}
       </div>}
       {problem}
     </div>

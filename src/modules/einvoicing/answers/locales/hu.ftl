@@ -44,6 +44,7 @@ answer-approve-tell = { $pays ->
    *[yes] Közlöm a szállítóval, hogy határidőre kifizetjük
     }
 answer-approve-anyway = Jóváhagyás így is
+answer-approve-again = Jóváhagyás újra
 answer-approve-open = { $count ->
    *[other] { $count } dolog nincs csatolva. Így is jóváhagyja?
     }

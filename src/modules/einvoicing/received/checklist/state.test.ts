@@ -4,9 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../../../shared/test/loadSource.ts";
 import type { Item } from "./model";
-import { item, linkOf } from "../testDocument.ts";
+import { checklist, item, linkOf } from "../testDocument.ts";
 
-const { certainItems, createdText, differenceText, itemState, itemWords, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText } =
+const { createdText, differenceText, itemState, itemWords, mayCreateMore, openItems, placeOf, plainCount, State, sumOf, targetNames, togetherText, wentThrough, withReasons } =
   loadSource("modules/einvoicing/received/checklist/state") as typeof import("./state");
 const { ItemRow } = loadSource("modules/einvoicing/received/checklist/ItemRow") as typeof import("./ItemRow");
 const mark = { marked_at: "2026-12-27T09:12:00Z", marked_by: "Peter Lipták" };
@@ -19,10 +19,31 @@ test("a link in any table counts, also one in another year or in a table the per
   assert.equal(itemState(item()), State.Open);
 });
 
-test("only what is neither linked nor marked is open, and only the certain part of it is created by the program", () => {
+test("only what is neither linked nor marked is open", () => {
   const items = [item({ row: "1" }), item({ row: "2", not_certain: "Several cards fit." }), item({ row: "3", not_needed: mark }), item({ row: "4", links: [linkOf("Prijem", "1")] })];
   assert.deepEqual(openItems(items).map(({ row }) => row), ["1", "2"]);
-  assert.deepEqual(certainItems(items).map(({ row }) => row), ["1"]);
+});
+
+test("a sentence beside an item keeps nobody from creating it, only what the program just left does", () => {
+  const told = item({ row: "1", not_certain: "A new company is created." }), refused = item({ row: "2", not_certain: "The value Karta is missing." });
+  assert.ok(mayCreateMore([told], []));
+  assert.ok(!mayCreateMore([refused], [refused]) && !mayCreateMore([item({ links: [linkOf("Prijem", "1")] })], []));
+  // The same row number belongs to other things of the document too.
+  assert.ok(mayCreateMore([refused, told], [refused]) && mayCreateMore([{ ...refused, kind: 1 }], [refused]));
+});
+
+test("why a table refused a row stays beside it although the next read does not know it", () => {
+  const refused = item({ row: "2", not_certain: "The value Karta is missing." }), read = (change = {}) => withReasons([item({ row: "2", ...change })], [refused])[0].not_certain;
+  assert.equal(read(), "The value Karta is missing.");
+  assert.equal(read({ not_certain: "Several cards fit." }), "Several cards fit.");
+  assert.deepEqual([read({ links: [linkOf("Prijem", "1")] }), read({ not_needed: mark })], ["", ""]);
+  assert.equal(withReasons([item({ row: "3" })], [refused])[0].not_certain, "");
+});
+
+test("a decision whose answer got lost is found again, also one that was only approved again", () => {
+  const before = checklist(4, 4, 2, { changed_since_decision: true }), again = checklist(4, 4, 2);
+  assert.ok(wentThrough(2, undefined, again) && wentThrough(2, before, again));
+  assert.ok(!wentThrough(2, before, before) && !wentThrough(2, again, again) && !wentThrough(3, before, again) && !wentThrough(2, before, null));
 });
 
 test("counts are added exactly and without their sign, and an unknown one makes the sum unknown", () => {

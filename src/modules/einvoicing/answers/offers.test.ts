@@ -30,6 +30,11 @@ test("a document offers the buttons of our own decision in their order", () => {
   }
 });
 
+test("what changed since the approval can be approved again", () => {
+  const changed = (decision: 2 | 3) => document(decision, null, { checklist: checklist(4, 4, decision, { changed_since_decision: true }) });
+  assert.deepEqual([offers(changed(2)), offers(changed(3))], [[Approve, Reject], [Approve]]);
+});
+
 test("nothing at the postman can take the decision away", () => {
   const states: Partial<Answers>[] = [{ state: View.Offline, allowed: [], can_decide: false }, { state: View.NotFound, allowed: [] }, { state: View.Unauthorized, allowed: [], can_decide: false },
     { allowed: [], can_decide: false, can_resolve: true, history: [entry(Status.Accepted, Delivery.Unknown)] }];

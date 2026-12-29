@@ -1,4 +1,4 @@
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateSystemMessage } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import type { ReceivedDocument } from "../../api";
@@ -16,7 +16,7 @@ export function NotReceived({ item, reason, mayWork, busy, failed, again }: {
 }) {
   const problem = hasProblem(item);
   if (!problem && !reason) return null;
-  const why = item.import_error ? translateError(item.import_error) : reason && translateError(reason);
+  const why = translateSystemMessage(item.import_error || reason);
   const text = item.not_fetched ? "received-page-not-fetched" : !item.settled ? "received-page-unfinished" : "received-page-refused";
   return <FeedbackAlert tone="warning" descriptionClassName="grid justify-items-start gap-2">
     {problem ? <p className="font-medium">{tr(text)}</p> : <p className="font-medium">{why}</p>}

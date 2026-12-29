@@ -36,7 +36,7 @@ export function DecisionCard({ item, open, total, marked, acts, choose, createMi
   const decision = item.checklist?.decision;
   const labels: Record<Act, string> = {
     // Once it is decided so, only the message is left.
-    [Act.Approve]: approved ? tr("answer-tell", words) : rejected ? tr("answer-change-approved", words) : tr("received-approve"),
+    [Act.Approve]: approved ? item.checklist?.changed_since_decision ? tr("answer-approve-again") : tr("answer-tell", words) : rejected ? tr("answer-change-approved", words) : tr("received-approve"),
     [Act.Reject]: rejected ? tr("answer-tell", words) : approved ? tr("answer-change-rejected", words) : tr("postman-reject"),
   };
   const finished = !decided && !open && total > 0;

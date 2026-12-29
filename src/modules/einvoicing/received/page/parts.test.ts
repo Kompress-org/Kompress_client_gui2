@@ -95,9 +95,10 @@ test("with open things approving and rejecting stay possible and creating comes 
 
 test("a decision says who made it, what changed since and leads on", () => {
   const next = { label: "Next one that is not finished", go() {} };
-  const approved = card({ checklist: checklist(3, 4, 2, { changed_since_decision: true }) }, { open: 1, acts: ["reject"], createMissing() {}, next, said: "The supplier was not told." });
+  const approved = card({ checklist: checklist(3, 4, 2, { changed_since_decision: true }) }, { open: 1, acts: ["approve", "reject"], createMissing() {}, next, said: "The supplier was not told." });
   for (const text of ["Jana Hronská", tr("received-changed-help"), "1 thing is not in your tables yet.", "The supplier was not told."]) assert.ok(approved.html.includes(text), text);
-  assert.deepEqual(approved.buttons, ["Change to rejected", "Create everything missing", "Next one that is not finished!"]);
+  assert.deepEqual(approved.buttons, ["Approve again", "Change to rejected", "Create everything missing", "Next one that is not finished!"]);
+  assert.deepEqual(card({ checklist: checklist(4, 4, 2) }, { acts: ["approve", "reject"] }).buttons, ["Tell the supplier", "Change to rejected"]);
   // Nobody expects a rejected invoice in the tables.
   const rejected = card({ checklist: checklist(0, 4, 3) }, { open: 4, acts: ["approve"], createMissing() {}, next });
   assert.ok(!rejected.html.includes("not in your tables"));

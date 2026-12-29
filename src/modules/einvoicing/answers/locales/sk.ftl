@@ -44,6 +44,7 @@ answer-approve-tell = { $pays ->
    *[yes] Oznámiť dodávateľovi, že ju uhradíme v lehote splatnosti
     }
 answer-approve-anyway = Schváliť aj tak
+answer-approve-again = Schváliť znova
 answer-approve-open = { $count ->
     [one] { $count } vec nie je pripojená. Schváliť aj tak?
     [few] { $count } veci nie sú pripojené. Schváliť aj tak?

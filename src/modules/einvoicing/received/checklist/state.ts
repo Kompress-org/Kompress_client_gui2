@@ -1,9 +1,10 @@
 import { translate as tr } from "@/i18n";
 import { amountOf, type Money } from "@/shared/utils/money";
 import { ReceivedKind, type ReceivedDocument } from "../../api";
+import type { ProviderApproval } from "../../postman/model";
 import { unitText } from "../readable/units";
 import { kindLabels } from "../state";
-import { Field, ItemKind, type Difference, type Item, type Link, type LinkTarget } from "./model";
+import { Field, ItemKind, type ChecklistSummary, type Difference, type Item, type Link, type LinkTarget } from "./model";
 
 /** A link anywhere counts, whoever made it. The mark is only read when there is none. */
 export const State = { Linked: "linked", NotNeeded: "notNeeded", Open: "open" } as const;
@@ -12,8 +13,17 @@ export function itemState({ links, linked_elsewhere, not_needed }: Pick<Item, "l
   return links.length || linked_elsewhere ? State.Linked : not_needed ? State.NotNeeded : State.Open;
 }
 export const openItems = (items: Item[]) => items.filter(item => itemState(item) === State.Open);
-/** What the program creates by itself when it is asked. The rest is left for the person. */
-export const certainItems = (items: Item[]) => openItems(items).filter(({ not_certain }) => !not_certain);
+
+const sameItem = (one: Item, other: Item) => one.kind === other.kind && one.row === other.row;
+/** Why a table refused a row is told only once, with what was created. It stays beside the item as long as that is open. `left` was open then. */
+export const withReasons = (items: Item[], left: Item[]) => items.map(item => itemState(item) !== State.Open || item.not_certain ? item
+  : { ...item, not_certain: left.find(other => sameItem(other, item))?.not_certain ?? "" });
+/** Whether the program may be asked for what is missing. A sentence beside an item does not tell, but what was just left would be left again. */
+export const mayCreateMore = (items: Item[], left: Item[]) => openItems(items).some(item => !left.some(other => sameItem(other, item)));
+
+/** Whether a decision was saved although its answer got lost. Approving again keeps the first time, it only settles what changed since. */
+export const wentThrough = (approval: ProviderApproval, before?: ChecklistSummary | null, now?: ChecklistSummary | null) => now?.decision?.approval === approval
+  && (now.decision.decided_at !== before?.decision?.decided_at || !!before?.changed_since_decision && !now.changed_since_decision);
 
 const plainNumber = /^[+-]?(\d+)(?:\.(\d+))?$/;
 /** Adds counts without rounding and without their sign, because a credit note turns it round. Undefined when one of them is not known. */

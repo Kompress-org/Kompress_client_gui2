@@ -29,8 +29,8 @@ import { showReceived, useInvoiceScope } from "../../EinvoicingPage";
 import { ProviderApproval } from "../../postman/model";
 import { checklistApi } from "../checklist/api";
 import { ChecklistPanel } from "../checklist/ChecklistPanel";
-import type { Checklist } from "../checklist/model";
-import { certainItems, createdText, itemState, openItems, State } from "../checklist/state";
+import type { Checklist, Item } from "../checklist/model";
+import { createdText, itemState, mayCreateMore, openItems, State, wentThrough, withReasons } from "../checklist/state";
 import { useChecklist, type ChecklistOf } from "../checklist/useChecklist";
 import { nextUnfinished } from "../inbox";
 import { decisionOf, invoiceRoute } from "../state";
@@ -133,7 +133,11 @@ const messageKey = ({ answer_summary }: ReceivedDocument) => JSON.stringify(answ
 function Received({ profile, year, list, checklist, back }: { profile: string; year: string; list: ChecklistOf; checklist: Checklist; back: () => void }) {
   const navigate = useNavigate();
   const mayWork = useAuth(state => permitsTable(state.permissions, profile, "e_inbox", "import"));
-  const { document: item, items } = checklist;
+  const { document: item } = checklist;
+  // What the program left open the last time it was asked, and in which year.
+  const [tried, setTried] = useState<{ year: string; left: Item[] }>();
+  const left = tried?.year === year ? tried.left : [];
+  const items = withReasons(checklist.items, left);
   const arrived = !item.not_fetched;
   const original = useOriginal(profile, item, arrived);
   const facts = useInvoiceFacts(profile, year, item, original);
@@ -161,13 +165,12 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
     void work().catch(cause => fail(translateRefusal(cause)));
   }
   async function decide(request: Deciding) {
-    const before = item.checklist?.decision;
+    const before = item.checklist;
     try {
       await list.change(target => checklistApi.decide(target, { ...request, withOpenItems: open > 0 }), checklist => checklist);
     } catch (cause) {
       // The answer of the server can be lost although the decision was saved.
-      const now = list.current()?.document.checklist?.decision;
-      if (now?.approval !== request.approval || now.decided_at === before?.decided_at) throw cause;
+      if (!wentThrough(request.approval, before, list.current()?.document.checklist)) throw cause;
     }
   }
   const createMissing = () => start(async () => {
@@ -177,8 +180,9 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
       throw cause;
     });
     if (!result) return;
-    const left = openItems(result.checklist.items).length;
-    say(result.created.length ? tr("checklist-created", { tables: createdText(result.created, year) }) : tr(left < open ? "checklist-linked-only" : "checklist-created-none"));
+    const left = openItems(result.checklist.items);
+    setTried({ year, left });
+    say(result.created.length ? tr("checklist-created", { tables: createdText(result.created, year) }) : tr(left.length < open ? "checklist-linked-only" : "checklist-created-none"));
   }, setProblem);
   async function find(finding: Finding) {
     say("");
@@ -200,11 +204,11 @@ function Received({ profile, year, list, checklist, back }: { profile: string; y
         <NotReceived item={item} reason={checklist.unavailable} mayWork={mayWork} busy={list.busy} failed={failed}
           again={() => start(() => list.change(() => einvoicingApi.importAgain({ profile_name: profile, channel: item.channel, id: item.id }), () => undefined), setFailed)} />
         {!year ? <FeedbackAlert descriptionClassName="grid justify-items-start gap-2"><p>{tr("received-page-no-year")}</p><ProfileSelector /></FeedbackAlert>
-          : items.length ? <ChecklistPanel list={list} checklist={checklist} year={year} mayWork={mayWork} />
+          : items.length ? <ChecklistPanel list={list} checklist={{ ...checklist, items }} year={year} mayWork={mayWork} />
           : !checklist.unavailable && item.record_id && <FeedbackAlert>{tr("received-page-no-links", { year })}</FeedbackAlert>}
         <DecisionCard item={item} open={open} total={items.length} marked={items.some(item => itemState(item) === State.NotNeeded)} busy={list.busy} showOpen={showOpen} said={saidAbout === undefined || saidAbout === lastMessage ? said : ""} problem={problem}
           acts={mayWork ? offers(item, answers.view, !!facts.details?.asksResponse) : []} choose={act => { say(""); setProblem(""); setAct(act); }}
-          createMissing={mayWork && checklist.can_create_missing && certainItems(items).length ? createMissing : undefined}
+          createMissing={mayWork && checklist.can_create_missing && mayCreateMore(items, left) ? createMissing : undefined}
           next={next === undefined ? undefined : next ? { label: tr("received-page-next"), go: () => navigate(invoiceRoute(next), { replace: true }) } : { label: tr("received-page-back"), go: back }} />
         <AnswersSection item={item} answers={answers} facts={facts} mayAnswer={mayWork} record={find} />
         <SupportDetails profile={profile} item={item} />
