@@ -612,7 +612,6 @@ export default function ImportPage() {
             </div>
             <div className="space-y-2">
               <Label>{tr("import-target-tables")}</Label>
-              <TableKindFilter />
               <Select
                 value={table}
                 onValueChange={changeTable}
@@ -627,6 +626,7 @@ export default function ImportPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <TableKindFilter />
             </div>
             <div className="space-y-2 col-span-full">
               <Label>{tr("import-csv-file")}</Label>

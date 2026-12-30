@@ -130,7 +130,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
         </ToolbarField>
-        <ToolbarGroup className="max-sm:w-full max-sm:shrink">
+        <ToolbarGroup className="min-w-0 max-w-full shrink flex-wrap max-sm:w-full">
           <TableKindFilter />
           <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0 || loading === "refresh"}>
             <SelectTrigger className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>

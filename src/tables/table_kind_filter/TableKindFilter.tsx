@@ -2,7 +2,7 @@ import { useTranslation } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { cn } from "@/shared/utils/utils";
-import { TABLE_KINDS, useTableKindFilter } from "./hiddenTableKinds";
+import { TABLE_KINDS, tableKindShortcut, useTableKindFilter } from "./hiddenTableKinds";
 
 const LABELS = {
   [ManagedTableKind.Dynamic]: { labelKey: "table-kind-filter-user", titleKey: "table-kind-user" },
@@ -10,8 +10,13 @@ const LABELS = {
   [ManagedTableKind.SystemLocked]: { labelKey: "table-kind-filter-locked", titleKey: "table-kind-system-locked" },
 };
 
-/** The User / System / Locked toggles, shared by every list of tables. `kinds` limits them to what a list can offer. */
-export function TableKindFilter({ kinds = TABLE_KINDS, className }: { kinds?: readonly ManagedTableKind[]; className?: string }) {
+/**
+ * The User / System / Locked toggles, shared by every list of tables. `kinds` limits them to what a list can offer.
+ * `shortcuts` shows the keys of a picker whose input handles `toggleTableKindByKey`.
+ */
+export function TableKindFilter({ kinds = TABLE_KINDS, shortcuts = false, className }: {
+  kinds?: readonly ManagedTableKind[]; shortcuts?: boolean; className?: string;
+}) {
   const { t } = useTranslation();
   const hidden = useTableKindFilter((state) => state.hidden);
   const toggle = useTableKindFilter((state) => state.toggle);
@@ -36,10 +41,12 @@ export function TableKindFilter({ kinds = TABLE_KINDS, className }: { kinds?: re
             variant={visible ? "secondary" : "outline"}
             className={`h-7 px-2 text-xs [@media(pointer:coarse)]:min-h-11 ${visible ? "" : "text-muted-foreground line-through"}`}
             aria-pressed={visible}
+            aria-keyshortcuts={shortcuts ? tableKindShortcut(kind) : undefined}
             title={t(LABELS[kind].titleKey)}
             onClick={() => toggle(kind)}
           >
             {t(LABELS[kind].labelKey)}
+            {shortcuts && <kbd aria-hidden="true" className="text-[10px] font-normal text-muted-foreground [@media(pointer:coarse)]:hidden">{tableKindShortcut(kind)}</kbd>}
           </Button>
         );
       })}

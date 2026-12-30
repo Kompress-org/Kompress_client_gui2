@@ -9,6 +9,7 @@ import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { documentTables } from "@/documents/lib/documentTables";
 import { documentProfiles, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
 import { invoiceReviewRoute, reviewReturnRoute } from "@/modules/einvoicing/prepared/review";
@@ -26,10 +27,10 @@ import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { workspaceSharedProfile, workspaceTableName } from "@/workspace/workspaceCache";
+import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { templateDrafts } from "@/documents/lib/templateDraft";
 
 function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
@@ -171,11 +172,8 @@ export default function DocumentsPage() {
   const lookup = params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
   const hiddenKinds = useTableKindFilter(state => state.hidden);
-  const profileTables = tree?.profiles?.find(item => item.name === profile)?.tables ?? [];
-  const sources = [...new Set([table, scopedTable, ...profileTables.filter(item => !item.global || profile === shared)
-    .filter(item => isTableKindVisible(tableKindOf(item), hiddenKinds))
-    .map(workspaceTableName).filter(name => name !== "doc_runs"), ...list.docs.flatMap(doc => doc.source_records
-    .filter(source => source.profile_name === profile || source.profile_name === shared).map(source => source.table_name))].filter(Boolean))].sort();
+  const hasTables = !!tree?.profiles?.find(item => item.name === profile)?.tables?.length;
+  const sources = documentTables({ tree, profile, shared, documents: list.docs, inUse: [table, scopedTable], hidden: hiddenKinds });
 
   function select(id = "", version?: DocumentView, targetProfile = profile) {
     const next = new URLSearchParams();
@@ -211,7 +209,7 @@ export default function DocumentsPage() {
           <PageHeaderRow>
             <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
-              {profileTables.length > 0 && <TableKindFilter />}
+              {hasTables && <TableKindFilter />}
               {sources.length > 0 && (
                 <Select value={scopedTable ? `table:${scopedTable}` : "profile"} disabled={locked} onValueChange={(value) => {
                   setSourceFilter({ profile, table: value === "profile" ? "" : value.slice(6) });

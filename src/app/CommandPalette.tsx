@@ -10,7 +10,7 @@ import { recordTabLayout } from "@/records/panes/recordTabs";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { moduleNavItems } from "@/app/moduleNav";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { useFinderTables } from "@/tables/finder/useTableFinder";
@@ -313,8 +313,9 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection, filter: filterCommands }}>
-        <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput} />
-        {!!catalogTables?.length && <TableKindFilter className="border-b px-3 py-1.5" />}
+        <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput}
+          onKeyDown={(event) => { if (catalogTables?.length) toggleTableKindByKey(event); }} />
+        {!!catalogTables?.length && <TableKindFilter shortcuts className="border-b px-3 py-1.5" />}
         {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
           {commandLine.action ? (

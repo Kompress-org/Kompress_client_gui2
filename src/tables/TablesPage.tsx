@@ -25,7 +25,7 @@ import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { listTables, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import type { FinderEntry, TableRow as FinderRow } from "@/tables/finder/tableGroups";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
@@ -81,9 +81,12 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   const catalogRequest = useRef(0);
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
   const showAllKinds = useTableKindFilter((state) => state.showAll);
-  const visible = useMemo(() => (tables ?? []).filter((table) => isTableKindVisible(tableKindOf(table), hiddenKinds,
-    workspaceTableName(table) === ws.selectedTable && tableProfile(table, profile).profile === ws.selectedProfileForTable)),
-  [tables, hiddenKinds, profile, ws.selectedTable, ws.selectedProfileForTable]);
+  const allEntries = useMemo(() => (tables ?? []).map((table, i): FinderEntry => (
+    { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [tables, profile]);
+  const { listed: entries, pinned: pinnedEntries } = useMemo(() => listTables(allEntries, hiddenKinds,
+    { name: ws.selectedTable, profile: ws.selectedProfileForTable }, pinned),
+  [allEntries, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable, pinned]);
+  const visible = useMemo(() => [...new Set([...entries, ...pinnedEntries])].map((entry) => entry.table), [entries, pinnedEntries]);
   const [countRefresh, setCountRefresh] = useState(0);
   const countRequests = useMemo(() => new Map<string, Promise<number>>(), [catalog, countRefresh]);
   const [countFailures, setCountFailures] = useState<{ requests: typeof countRequests; errors: Record<string, string> }>();
@@ -206,9 +209,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   }
 
   const hiddenCount = (tables?.length ?? 0) - visible.length;
-  const entries = useMemo(() => visible.map((table, i): FinderEntry => (
-    { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [visible, profile]);
-  const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinned);
+  const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinnedEntries);
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;

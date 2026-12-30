@@ -50,7 +50,7 @@ import {
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useTranslation } from "@/i18n";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { listTables, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
@@ -328,9 +328,9 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   }, [catalogTables, profile]);
   const entries = useMemo(() => {
     const seen = new Set<string>();
-    return catalogEntries.filter(({ name, profile, table }) => {
-      const inUse = name === ws.selectedTable && profile === ws.selectedProfileForTable;
-      if (seen.has(name) || !isTableKindVisible(tableKindOf(table), hiddenKinds, inUse)) return false;
+    const inUse = { name: ws.selectedTable, profile: ws.selectedProfileForTable };
+    return listTables(catalogEntries, hiddenKinds, inUse).listed.filter(({ name }) => {
+      if (seen.has(name)) return false;
       seen.add(name);
       return true;
     });

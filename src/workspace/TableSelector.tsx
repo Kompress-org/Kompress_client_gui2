@@ -13,7 +13,7 @@ import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -119,8 +119,9 @@ export function TableSelector() {
         const table = options.find((option) => option.value === value);
         if (table) prefetch(table);
       }}>
-        <CommandInput listMode="picker" placeholder={t("nav-sidebar-filter-tables")} enterKeyHint="search" value={query} onValueChange={setQuery} />
-        <TableKindFilter className="border-b p-1.5" />
+        <CommandInput listMode="picker" placeholder={t("nav-sidebar-filter-tables")} enterKeyHint="search" value={query} onValueChange={setQuery}
+          onKeyDown={(event) => { toggleTableKindByKey(event); }} />
+        <TableKindFilter shortcuts className="border-b p-1.5" />
         <CommandList className="max-h-[min(26rem,60vh)] p-1">
           <CommandEmpty>{t("gui-no-tables-match")}</CommandEmpty>
           {!searching && <CommandItem value={NO_TABLE} onSelect={() => void choose()}>{t("gui-no-table-selected")}</CommandItem>}

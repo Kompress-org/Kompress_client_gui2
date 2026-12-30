@@ -3,7 +3,7 @@ import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { SelectionRow } from "@/shared/layout/SelectionRow";
 import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { chooseTable, isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -192,7 +192,7 @@ export default function AdminPage() {
     ? requestedTable
     : selectedProfile === rememberedProfile ? ws.selectedTable : "";
   const tables = tablesByProfile[selectedProfile] ?? EMPTY_TABLES;
-  const selectedTable = (tables.find((table) => table.name === preferredTable) ?? tables[0])?.name;
+  const selectedTable = chooseTable(tables, [preferredTable], hiddenKinds)?.name;
   const catalogError = catalogFailure && catalogFailure.session === session ? catalogFailure.error : "";
   const loading = !!session && !tree && !catalogError;
   const waitingForGlobal = !!selectedProfile && selectedProfile === sharedScope && catalog === undefined;

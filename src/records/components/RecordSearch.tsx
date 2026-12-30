@@ -22,7 +22,7 @@ import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExac
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { formatFieldValue } from "@/shared/temporal/temporal";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -513,6 +513,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!picking && toggleTableKindByKey(event)) return;
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || handleBesideKey(event)) return;
     // Like Helix's picker, Tab and S-Tab move through the results like C-n and C-p.
@@ -547,6 +548,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }
 
   function handleTableKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (toggleTableKindByKey(event)) return;
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading || handleBesideKey(event)) return;
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
@@ -636,7 +638,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
             />
           </div>
-          <TableKindFilter />
+          <TableKindFilter shortcuts />
           {tableMessage && (
             <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">
               {tableMessage}
@@ -841,7 +843,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 ))}
               </SelectContent>
             </Select>
-            {!picking && <TableKindFilter className="shrink-0" />}
             {!picking && results.length > 0 && submittedSearch && (submittedSearch.query || submittedSearch.fields.length > 0) && submittedSearch.table === narrowTable ? (
               <Button type="button" size="sm" variant="ghost" className="[@media(pointer:coarse)]:min-h-11" disabled={waiting} onClick={() => onNarrow({ query: submittedSearch.query, fields: submittedSearch.fields })}>
                 {tr("record-search-show-only")}
@@ -852,6 +853,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </span>
             )}
           </div>
+          {!picking && <TableKindFilter shortcuts />}
           {scopedFilter && (
             <div className="flex flex-wrap gap-1">
               {scopedFilter.query && <Badge variant="secondary">{scopedFilter.query}</Badge>}

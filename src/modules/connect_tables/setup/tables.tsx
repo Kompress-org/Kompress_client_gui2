@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { tablesApi } from "@/tables/api";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
@@ -133,6 +133,7 @@ export function TablePicker({ label, table, own, sources, onPick }: {
   const [query, setQuery] = useState("");
   const hiddenKinds = useTableKindFilter(state => state.hidden);
   const writable = !!sources || !!own;
+  const kinds = writable ? WRITABLE_KINDS : undefined;
   const options = useMemo(() => entries.filter(entry => {
     if (own && entry.ref.global) return false;
     if (sources?.some(source => sameTable(source, entry.ref))) return false;
@@ -150,8 +151,9 @@ export function TablePicker({ label, table, own, sources, onPick }: {
     </PopoverTrigger>
     <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-0">
       <Command shouldFilter={false}>
-        <CommandInput listMode="picker" placeholder={tr("nav-sidebar-filter-tables")} value={query} onValueChange={setQuery} />
-        <TableKindFilter kinds={writable ? WRITABLE_KINDS : undefined} className="border-b p-1.5" />
+        <CommandInput listMode="picker" placeholder={tr("nav-sidebar-filter-tables")} value={query} onValueChange={setQuery}
+          onKeyDown={event => { toggleTableKindByKey(event, kinds); }} />
+        <TableKindFilter shortcuts kinds={kinds} className="border-b p-1.5" />
         <CommandList className="max-h-[min(26rem,60vh)] p-1">
           <CommandEmpty>{tr("gui-no-tables-match")}</CommandEmpty>
           {rows.map(row => {
