@@ -251,6 +251,7 @@ pub fn run() {
             commands::documents::register_invoice_template,
             commands::documents::save_profile_document_template,
             commands::documents::delete_profile_document_template,
+            commands::documents::review_document_template_deletion,
             commands::documents::delete_document_template,
             commands::documents::get_record_document,
             commands::documents::get_document,

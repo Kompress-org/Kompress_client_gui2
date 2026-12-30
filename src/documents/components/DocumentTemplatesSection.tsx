@@ -32,6 +32,8 @@ import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TemplateLibrary, versionLabel } from "./TemplateLibrary";
 import { TemplateReview } from "./TemplateReview";
+import { approveTemplateDeletion, templateDeletionReview } from "../lib/templateDeletion";
+import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { pickTextSource, tableProblem, TextTemplateWorkspace } from "./TextTemplateWorkspace";
 import { ExistingTextTemplateTables } from "./TextTemplateTables";
 import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemplateMappingEditor";
@@ -502,32 +504,27 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     const tables = profileLocal ? [] : sharedDeletionTables(template, active, profile);
     if (!tables) return;
     const title = tr(tables.length ? "template-workspace-delete-tables" : "template-workspace-delete");
-    void guardDelete({
-      title, description: profileLocal ? tr("profile-templates-delete-confirm", { name, profile })
-        : tr(tables.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
-      children: tables.length > 0 && <div className="max-h-[40dvh] overflow-auto rounded-md border">
-        <table className="w-full table-fixed text-left text-sm">
-          <thead className="sticky top-0 bg-muted"><tr>
-            <th className="p-2">{tr("documents-profile")}</th>
-            <th className="p-2">{tr("label-table-name")}</th>
-          </tr></thead>
-          <tbody>{tables.map(table => <tr key={table.table_definition_id} className="border-t wrap-anywhere">
-            <td className="p-2">{table.profile_name}</td>
-            <td className="p-2">{table.table_name}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>,
-      confirmLabel: title, destructive: true,
-    }, async isCurrent => {
+    void guardDelete(null, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
       setBusy(true); setError(""); setOk("");
       try {
-        if (profileLocal) await documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId);
-        else await documentsApi.deleteDocumentTemplate(template.templateVersionId, tables);
+        const approved = await approveTemplateDeletion(current, async () => {
+          const review = await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, profileLocal ? profile : undefined);
+          return templateDeletionReview(review, tables, template, active, profile);
+        }, plan => requestConfirm({
+          title, description: profileLocal ? tr("profile-templates-delete-confirm", { name, profile })
+            : tr(tables.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
+          children: <TemplateDeletionDetails plan={plan} />,
+          cancelLabel: tr("template-workspace-keep"), confirmLabel: title, destructive: true,
+        }));
+        if (!approved || !current()) return;
+        if (profileLocal) await documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, approved.retained);
+        else await documentsApi.deleteDocumentTemplate(template.templateVersionId, approved.deleting, approved.retained);
+        const changedTables = tables.length > 0 || approved.retained.length > 0;
         const refreshPage = current();
         if (session.isCurrent()) {
-          if (tables.length) {
+          if (changedTables) {
             session.invalidateAll();
             const workspace = useWorkspace.getState();
             workspace.bumpSchemaRevision();
@@ -537,7 +534,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
           } else session.invalidateCounts();
         }
         if (!refreshPage) return;
-        if (tables.length) setTableRevision(value => value + 1);
+        if (changedTables) setTableRevision(value => value + 1);
         if (active) setInstalled(items => items.filter(item => item !== active));
         if (!profileLocal) setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
         setOk(profileLocal ? tr("profile-templates-deleted", { name, profile }) : tr("template-workspace-deleted", { name }));

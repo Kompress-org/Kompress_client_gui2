@@ -189,7 +189,7 @@ test("an active profile revision blocks deletion even if the library still repor
 
 const generatedRoot = {
   table_definition_id: "9007199254740993", schema_id: "9007199254740995", profile_name: "Year", table_name: "Sales",
-  table_revision: "9007199254740997", applied_template_version_id: "41",
+  table_revision: "9007199254740997", applied_template_version_id: "41", removed_navigations: [],
 };
 const generatedList = { ...generatedRoot, table_name: "Lines", table_definition_id: "9007199254740999" };
 
