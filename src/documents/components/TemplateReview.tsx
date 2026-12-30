@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 
-export function TemplateReview({ name, profile, table, layout, attachment, fields, version, publish, busy, error, children, advanced, activeVersion, libraryVersion, onCancel }: {
+export function TemplateReview({ name, profile, table, layout, attachment, fields, version, publish, profileLocal, busy, error, children, advanced, activeVersion, libraryVersion, onCancel }: {
   name: string;
   profile: string;
   table: string;
@@ -14,6 +14,7 @@ export function TemplateReview({ name, profile, table, layout, attachment, field
   fields: string[];
   version: string;
   publish: boolean;
+  profileLocal?: boolean;
   busy: boolean;
   advanced?: boolean;
   activeVersion?: string;
@@ -44,7 +45,10 @@ export function TemplateReview({ name, profile, table, layout, attachment, field
           <dd>{tr("text-template-pdf-top")} {layout.margin_top_mm} · {tr("text-template-pdf-right")} {layout.margin_right_mm} · {tr("text-template-pdf-bottom")} {layout.margin_bottom_mm} · {tr("text-template-pdf-left")} {layout.margin_left_mm}</dd>
         </>}
       </dl>
-      <FeedbackAlert tone="info">{publish && <>{tr("template-workspace-shared")}{" "}</>}{tr("template-workspace-impact")}</FeedbackAlert>
+      <FeedbackAlert tone="info">
+        {profileLocal && <>{tr("profile-templates-scope", { profile })}{" "}</>}
+        {publish && <>{tr("template-workspace-shared")}{" "}</>}{tr("template-workspace-impact")}
+      </FeedbackAlert>
       {error && <FeedbackAlert tone="error">{error}</FeedbackAlert>}
       {advanced && <div className="min-w-0 overflow-auto">{children}</div>}
       <DialogFooter>

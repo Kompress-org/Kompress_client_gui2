@@ -59,6 +59,14 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                         if let Some(label) = label {
                             *item = serde_json::Value::String(label.into());
                         }
+                    } else if name == "preview_snapshot_ids" {
+                        if let Some(ids) = item.as_array_mut() {
+                            for id in ids {
+                                if let Some(number) = id.as_i64() {
+                                    *id = serde_json::Value::String(number.to_string());
+                                }
+                            }
+                        }
                     } else if matches!(
                         name.as_str(),
                         "id" | "template_id"
@@ -261,6 +269,59 @@ pub async fn review_document_template_deletion(
     let review = client.review_document_template_deletion(positive_id(&expected_template_version_id)?, profile_name)
         .await.map_err(crate::commands::command_error)?;
     document_json(review)
+}
+
+#[tauri::command]
+pub async fn save_profile_document_template(
+    state: State<'_, AppState>,
+    profile_name: String,
+    template_name: String,
+    template_source: String,
+    renderer_version: String,
+    format: InvoiceTemplateFormat,
+    existing_tables: common::proto::kompress::document_data::TextTemplateAttachment,
+    pdf_layout: Option<common::text_pdf::TextPdfLayout>,
+    expected_template_version_id: Option<String>,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let request = common::proto::kompress::document_data::SaveProfileDocumentTemplateRequest {
+        profile_name,
+        template_name,
+        template_source,
+        renderer_version: match format {
+            InvoiceTemplateFormat::Text => common::text_template::VERSION.into(),
+            InvoiceTemplateFormat::Typst => renderer_version,
+        },
+        existing_tables: Some(existing_tables),
+        pdf_layout: pdf_layout.map(Into::into),
+        expected_template_version_id: expected_template_version_id.as_deref().map(positive_id).transpose()?,
+    };
+    client.save_profile_document_template(request).await.map_err(crate::commands::command_error)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_profile_document_template(
+    state: State<'_, AppState>,
+    profile_name: String,
+    expected_template_version_id: String,
+    expected_retained_tables: Vec<ReviewedRetainedTable>,
+    expected_preview_snapshot_ids: Vec<String>,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let retained = expected_retained_tables.into_iter()
+        .map(DocumentTemplateRetainedTable::try_from).collect::<Result<Vec<_>, _>>()?;
+    let previews = expected_preview_snapshot_ids.iter().map(|id| positive_id(id)).collect::<Result<Vec<_>, _>>()?;
+    client.delete_profile_document_template(profile_name, positive_id(&expected_template_version_id)?, retained, previews)
+        .await.map_err(crate::commands::command_error)?;
+    state.table_structures.clear();
+    Ok(())
 }
 
 #[tauri::command]
@@ -579,6 +640,17 @@ mod tests {
         assert_eq!(DocumentTemplateDeletionTable::try_from(reviewed).unwrap(), table);
         wire["table_revision"] = serde_json::json!(0);
         assert!(serde_json::from_value::<ReviewedTemplateTable>(wire).is_err());
+    }
+
+    #[test]
+    fn profile_deletion_review_preserves_exact_preview_snapshot_ids() {
+        let review = common::proto::kompress::document_data::ReviewDocumentTemplateDeletionResponse {
+            preview_snapshot_ids: vec![9_007_199_254_740_993, i64::MAX],
+            ..Default::default()
+        };
+        let wire = document_json(&review).unwrap();
+        let ids: Vec<String> = serde_json::from_value(wire["preview_snapshot_ids"].clone()).unwrap();
+        assert_eq!(ids.iter().map(|id| positive_id(id).unwrap()).collect::<Vec<_>>(), review.preview_snapshot_ids);
     }
 
     #[test]
