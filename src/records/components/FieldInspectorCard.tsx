@@ -269,7 +269,7 @@ export function FieldInspectorCard({
   const ledgerTargets = details.ledgerTargets ?? [];
   const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
-  const savedVersion = resolvedLink?.saved?.version;
+  const acceptedRevision = resolvedLink?.baseline?.revision;
   const rules = validationRuleLines(field);
   const carryText = carryRuleSummary(field, carry);
   const shownFacts = facts ?? [];
@@ -381,8 +381,8 @@ export function FieldInspectorCard({
     origin.push(
       <div key="link" className="space-y-1.5">
         <p>{mode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>
-        {mode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
-          <p className="text-muted-foreground">{tr("field-inspector-saved-version", { version: String(savedVersion) })}</p>
+        {acceptedRevision && acceptedRevision !== "0" && (
+          <p className="text-muted-foreground">{tr("version-baseline")} · {tr("record-inspector-revision")} {acceptedRevision}</p>
         )}
         {details.linkDisplayScript && <SourceFormulaDisclosure source={details.linkDisplayScript} resetKey={field.dataKey} showColumnName />}
         {coupled.length > 0 && (
@@ -422,7 +422,7 @@ export function FieldInspectorCard({
   if (newerLink) {
     origin.push(
       <div key="newer" className="space-y-1">
-        <p className="text-warning-text">{tr("field-inspector-newer-version", { version: newerLink.version })}</p>
+        <p className="text-warning-text">{tr("field-inspector-newer-version")}</p>
         {newerLink.values.length > 0 && (
           // Phones list the saved and latest values under each other; three narrow columns would cut them off.
           <dl className="space-y-1.5 md:hidden">

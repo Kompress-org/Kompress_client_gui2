@@ -15,6 +15,7 @@ import { Badge } from "@/shared/ui/badge";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { RecordVersions } from "./versions/RecordVersions";
 import { RowTimeline } from "./RowTimeline";
 
 type HistoryEntryRow = {
@@ -143,6 +144,7 @@ function RecordHistory({
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
           {rows?.length ?? 0}
         </Badge>
+        <RecordVersions profile={profile} table={table} id={recordId} disabled={busy} epoch={recordDataRevision} />
         <RefreshButton className="ml-auto" loading={loading} disabled={loading} onRefresh={loadHistory} />
       </div>
 

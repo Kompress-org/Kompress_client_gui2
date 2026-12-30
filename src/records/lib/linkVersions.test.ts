@@ -158,7 +158,7 @@ test("acceptance sends one FK selection and preserves 64-bit identities as strin
 });
 
 
-test("LOOKUP links hydrate current values without superseded or refresh notices", () => {
+test("LOOKUP links without an accepted baseline never offer refresh", () => {
   const state = form();
   state.fields[0].linkMode = 0;
   const link = state.resolvedLinks!["primary.link"];
@@ -172,6 +172,59 @@ test("LOOKUP links hydrate current values without superseded or refresh notices"
   link.status = 1;
   link.newer = link.saved;
   assert.deepEqual(newerLinkedValues(state), []);
+});
+
+test("LOOKUP displays live values and compares the accepted baseline until refreshed", () => {
+  const state = form();
+  state.fields[0].linkMode = 0;
+  const link = state.resolvedLinks!["primary.link"];
+  link.baseline = link.saved;
+  link.saved = link.newer;
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "New name2");
+  assert.equal(state.values[2], "New address2");
+  assert.deepEqual(newerLinkedValues(state)[0].values, [
+    { column: "name", saved: "Old name", latest: "New name2" },
+    { column: "address.v2", saved: "Old address", latest: "New address2" },
+  ]);
+  state.lookupsSuspended = true;
+  assert.deepEqual(newerLinkedValues(state), []);
+  state.lookupsSuspended = false;
+  link.baseline = link.saved;
+  link.newer = null;
+  link.status = 0;
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
+test("ordinary invoice saves omit both link selections while explicit acceptance advances both prices", () => {
+  const { recordSaveInputs } = loadSource("records/lib/computedScripts") as typeof import("./computedScripts.ts");
+  const state = form();
+  state.id = "5";
+  state.fields[1].linkMode = 0;
+  state.fields[0].linkDisplayColumns = state.fields[1].linkDisplayColumns = ["price"];
+  state.fields[2].linkedValue!.sourceColumn = state.fields[3].linkedValue!.sourceColumn = "price";
+  state.fields.push({ dataKey: "note" } as FieldDefinition);
+  state.values = ["42", "42", "10.00", "10.00", "edited"];
+  state.baselineValues = ["42", "42", "10.00", "10.00", ""];
+  const price = (amount: string, version: string) => ({
+    data: { price: amount }, version, row_display_values: [amount],
+  });
+  const first = price("10.00", "1"), latest = price("15.00", "2");
+  const copied = state.resolvedLinks!["primary.link"] = { id: "42", saved: first, baseline: first, newer: latest, status: 1 };
+  const lookup = state.resolvedLinks!["secondary.link"] = { ...copied, saved: latest };
+  hydrateSavedLinks(state);
+  assert.deepEqual(state.values.slice(2, 4), ["10.00", "15.00"]);
+  assert.deepEqual(recordSaveInputs(state, state.baselineValues, (i) => i === 2 || i === 3), { note: "edited" });
+  assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["10.00", "10.00"]);
+  for (const link of newerLinkedValues(state)) {
+    assert.deepEqual(acceptLinkVersionData(link.linkColumn, link.id, link.version),
+      { [link.linkColumn]: { id: "42", version: "2" } });
+  }
+  copied.baseline = lookup.baseline = copied.saved = latest;
+  copied.newer = lookup.newer = lookup.saved = price("20.00", "3");
+  hydrateSavedLinks(state);
+  assert.deepEqual(state.values.slice(2, 4), ["15.00", "20.00"]);
+  assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["15.00", "15.00"]);
 });
 
 test("COPIED refresh follows the server status", () => {

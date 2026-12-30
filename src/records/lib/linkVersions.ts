@@ -7,6 +7,7 @@ import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
   version: string | number;
+  revision?: string;
   data: Record<string, string>;
   row_display_values: string[];
   /** Columns the server reports as changed against the saved version (set on `newer`). */
@@ -17,6 +18,7 @@ export type ResolvedLink = {
   id: string | number;
   status: string | number;
   saved?: LinkVersion | null;
+  baseline?: LinkVersion | null;
   newer?: LinkVersion | null;
 };
 
@@ -165,26 +167,32 @@ export function mergeHydratedLinks(
 }
 
 export function newerLinkedValues(state: FormStateShape) {
-  return state.fields.filter((field) => field.isLink && field.linkMode === LinkMode.Copied && !field.linkedValue
+  return state.fields.filter((field) => field.isLink && !field.linkedValue
     && !field.isComputed && (!acceptsScriptOverride(field) || hasManualValue(state.valueOverrides?.[field.dataKey]))
     && !isCompanyTable(field.linkTargetTable)).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
+    if (isSuspendedLookupLink(state, index)) return [];
+    // The form hydrates from the visible row. Review always starts at the accepted value.
+    const baseline = field.linkMode === LinkMode.Copied ? link.saved : link.baseline;
+    if (!baseline) return [];
     if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
     const values = new Map<string, { column: string; saved: string; latest: string }>();
     const compare = (source: string, label = source, copy?: string) => {
       if (!Object.hasOwn(link.newer!.data, source)) return;
       values.set(label, {
         column: label,
-        saved: copy ?? link.saved!.data[source] ?? "",
+        saved: copy ?? baseline.data[source] ?? "",
         latest: link.newer!.data[source] ?? "",
       });
     };
     for (const column of field.linkDisplayColumns ?? []) compare(column);
+    const projected = new Set<string>();
     state.fields.forEach((candidate, i) => {
       const projection = candidate.linkedValue;
       if (projection?.linkColumn !== field.dataKey) return;
+      projected.add(projection.sourceColumn);
       // Two independent fields can copy the same source column at different versions.
       if (projection.mode === LinkMode.Copied || projection.overridable) {
         const saved = state.valueOverrides?.[candidate.dataKey]?.savedExpected ?? state.baselineValues?.[i];
@@ -193,6 +201,9 @@ export function newerLinkedValues(state: FormStateShape) {
         compare(projection.sourceColumn);
       }
     });
+    for (const column of link.newer.changed_fields ?? []) {
+      if (!projected.has(column)) compare(column);
+    }
     return [{
       linkColumn: field.dataKey,
       id: String(link.id),

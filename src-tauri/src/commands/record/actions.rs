@@ -149,6 +149,23 @@ impl TryFrom<CopiedOrigin> for wire::CopiedFieldOrigin {
     }
 }
 
+pub(super) fn ledger_movements(items: Vec<wire::LedgerMovement>) -> Result<Vec<Value>, String> {
+    items.into_iter().map(|movement| {
+        let created = movement.created_at.map(wire::record_instant).transpose()?;
+        if movement.entry_id.is_some() != created.is_some() {
+            return Err("Invalid ledger movement timestamp".to_owned());
+        }
+        Ok(json!({
+            "column": movement.column, "entryId": movement.entry_id.map(|id| id.to_string()),
+            "balance": super::cell_json(movement.balance.as_ref()), "unit": movement.unit,
+            "added": super::cell_json(movement.added.as_ref()),
+            "subtracted": super::cell_json(movement.subtracted.as_ref()),
+            "createdAt": created.map(|at| at.to_string()),
+            "corrects": movement.corrects.map(|id| id.to_string()),
+        }))
+    }).collect()
+}
+
 #[tauri::command]
 pub async fn get_ledger_position(
     state: State<'_, AppState>, profile: String, table: String, id: String,
@@ -168,20 +185,7 @@ pub async fn get_ledger_position(
     let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)
         .await.map_err(command_error)?.into_inner();
     if position.row_id == 0 { return Ok(Value::Null) }
-    let movements = position.movements.into_iter().map(|movement| {
-        let created = movement.created_at.map(wire::record_instant).transpose()?;
-        if movement.entry_id.is_some() != created.is_some() {
-            return Err("Invalid ledger movement timestamp".to_owned());
-        }
-        Ok(json!({
-            "column": movement.column, "entryId": movement.entry_id.map(|id| id.to_string()),
-            "balance": super::cell_json(movement.balance.as_ref()), "unit": movement.unit,
-            "added": super::cell_json(movement.added.as_ref()),
-            "subtracted": super::cell_json(movement.subtracted.as_ref()),
-            "createdAt": created.map(|at| at.to_string()),
-            "corrects": movement.corrects.map(|id| id.to_string()),
-        }))
-    }).collect::<Result<Vec<_>, String>>()?;
+    let movements = ledger_movements(position.movements)?;
     let pinned = position.pinned_values.iter().map(|(key, field)| {
         let kind = super::field_kind(field.field_type)?;
         let value = field.value.as_ref().filter(|cell| cell.kind.is_some())

@@ -6,6 +6,7 @@ import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { VersionHookEditor } from "@/records/history/versions/VersionHookEditor";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { Button } from "@/shared/ui/button";
@@ -195,7 +196,8 @@ export default function InteractionsPage() {
     [columns],
   );
   const selectedRule = selectedIndex >= 0 && selectedIndex < rules.length ? rules[selectedIndex] : null;
-  const tableShortName = tableParts(selectedTable)?.table ?? "";
+  const target = tableParts(selectedTable);
+  const tableShortName = target?.table ?? "";
 
   function handleSelectTable(value: string) {
     const parts = tableParts(value);
@@ -330,6 +332,8 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
+          {target && <VersionHookEditor key={selectedTable} profile={target.profile} table={target.table}
+            columns={steelColumns} disabled={saving || busy || baseline.table !== selectedTable} />}
           <RefreshButton loading={busy} disabled={saving}
             onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />
           <Button type="button" onClick={() => void saveRules()} disabled={!selectedTable || baseline.table !== selectedTable || busy || saving}>

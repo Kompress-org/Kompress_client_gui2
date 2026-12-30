@@ -47,6 +47,134 @@ pub async fn get_row_history(
     history_payload(response)
 }
 
+fn version_info(item: wire::RecordVersionInfo) -> Result<Value, String> {
+    let created = wire::record_instant(item.created_at.ok_or("Missing version timestamp")?)?;
+    Ok(json!({
+        "number": item.number.to_string(), "name": item.name, "actor": item.actor,
+        "createdAt": created.to_string(),
+    }))
+}
+
+#[tauri::command]
+pub async fn list_record_versions(
+    state: State<'_, AppState>, profile: String, table: String, id: String,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::GetTableDataRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let list = TablesDataClient::new(client.channel.clone()).list_record_versions(request)
+        .await.map_err(command_error)?.into_inner();
+    let versions = list.versions.into_iter().map(version_info).collect::<Result<Vec<_>, _>>()?;
+    Ok(json!({ "versions": versions, "buttons": list.buttons }))
+}
+
+#[tauri::command]
+pub async fn create_record_version(
+    state: State<'_, AppState>, profile: String, table: String, id: String,
+    revision: String, name: String, operation_id: String,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::CreateRecordVersionRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+        expected_revision: parse_record_id(&revision)?, name, operation_id,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let saved = TablesDataClient::new(client.channel.clone()).create_record_version(request)
+        .await.map_err(command_error)?.into_inner();
+    version_info(saved)
+}
+
+fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, String> {
+    if member.relations.iter().any(|link| link.member_index as usize >= count)
+        || member.calculations.iter().flat_map(|calc| &calc.contributor_indices)
+            .any(|index| *index as usize >= count)
+    {
+        return Err("Invalid version reference".into());
+    }
+    let metadata = member.field_metadata.into_iter().map(|field| {
+        let rounding = wire::VersionRounding::try_from(field.rounding).map_err(command_error)?;
+        Ok((field.key.to_string(), json!({ "currency": field.currency, "rounding": rounding as i32 })))
+    }).collect::<Result<serde_json::Map<_, _>, String>>()?;
+    let fields = member.fields.iter().map(history_field).collect::<Result<Vec<_>, _>>()?;
+    let captured = member.captured_at.map(wire::record_instant).transpose()?;
+    let movements = super::actions::ledger_movements(member.movements)?;
+    let overrides = member.overrides.into_iter().map(|item| {
+        let source = wire::OverrideSource::try_from(item.source).map_err(command_error)?;
+        if source == wire::OverrideSource::Unspecified {
+            return Err("Missing manual value source".to_owned());
+        }
+        Ok(json!({
+            "column": item.column, "source": source as i32,
+            "expected": item.expected_value, "actual": item.actual_value,
+            "at": item.overridden_at, "by": item.overridden_by,
+        }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(json!({
+        "tableId": member.table_id.to_string(), "table": member.table_name,
+        "id": member.row_id.to_string(), "version": member.generation.to_string(),
+        "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
+        "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
+        "fields": fields, "movements": movements, "overrides": overrides,
+        "relations": member.relations.iter().map(|link| json!({
+            "column": link.column, "index": link.member_index, "incoming": link.incoming,
+            "baseline": link.baseline,
+        })).collect::<Vec<_>>(),
+        "calculations": member.calculations.iter().map(|calc| json!({
+            "column": calc.column, "formula": calc.formula, "inputs": calc.contributor_indices,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+#[tauri::command]
+pub async fn read_named_version(
+    state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
+) -> Result<Vec<Value>, String> {
+    let client = connection(&state)?;
+    let args = wire::GetTableDataVersionRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+        version: parse_record_id(&version)?,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let graph = TablesDataClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024).get_record_version(request)
+        .await.map_err(command_error)?.into_inner();
+    let count = graph.members.len();
+    if count == 0 { return Err("Missing version root".into()); }
+    graph.members.into_iter().map(|member| version_member(member, count)).collect()
+}
+
+fn hook_payload(hook: wire::VersionHook) -> Value {
+    json!({ "revision": hook.revision.to_string(), "script": hook.script })
+}
+
+#[tauri::command]
+pub async fn get_version_hook(
+    state: State<'_, AppState>, profile: String, table: String,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::GetTableDataRequest { profile_name: profile, table_name: table, id: 0 };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let hook = TablesDataClient::new(client.channel.clone()).get_version_hook(request)
+        .await.map_err(command_error)?.into_inner();
+    Ok(hook_payload(hook))
+}
+
+#[tauri::command]
+pub async fn set_version_hook(
+    state: State<'_, AppState>, profile: String, table: String, revision: String, script: String,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::VersionHook {
+        profile_name: profile, table_name: table, revision: parse_record_id(&revision)?, script,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let hook = TablesDataClient::new(client.channel.clone()).set_version_hook(request)
+        .await.map_err(command_error)?.into_inner();
+    Ok(hook_payload(hook))
+}
+
 fn copy_details(copy: &wire::RestoreCopy) -> Value {
     json!({
         "id": copy.id.to_string(),
@@ -233,6 +361,34 @@ mod tests {
         assert_eq!(copy["id"], i64::MAX.to_string());
         assert_eq!(copy["entry"], (i64::MAX - 1).to_string());
         assert_eq!(copy["underlying"]["Money"], json!({ "amount": "150.00", "currency": "EUR" }));
+    }
+
+    #[test]
+    fn named_version_preserves_baselines_and_validates_references() {
+        let mut member = wire::VersionMember {
+            table_id: i64::MAX, row_id: i64::MAX - 1, row_revision: i64::MAX - 2,
+            baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
+            relations: vec![wire::VersionRelation { member_index: 1, baseline: true, ..Default::default() }],
+            calculations: vec![wire::VersionCalculation {
+                contributor_indices: vec![0, 1], ..Default::default()
+            }],
+            field_metadata: vec![wire::VersionFieldMetadata {
+                key: i64::MAX, currency: Some("EUR".into()), ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let row = version_member(member.clone(), 2).unwrap();
+        assert_eq!(row["tableId"], i64::MAX.to_string());
+        assert_eq!(row["id"], (i64::MAX - 1).to_string());
+        assert_eq!(row["revision"], (i64::MAX - 2).to_string());
+        assert_eq!(row["baseline"], true);
+        assert_eq!(row["capturedAt"], "1970-01-01T00:00:00Z");
+        assert_eq!(row["relations"][0]["baseline"], true);
+        assert_eq!(row["calculations"][0]["inputs"], json!([0, 1]));
+        assert_eq!(row["metadata"][i64::MAX.to_string()]["currency"], "EUR");
+        assert!(version_member(member.clone(), 1).is_err());
+        member.relations.clear();
+        assert!(version_member(member, 1).is_err());
     }
 
     #[test]

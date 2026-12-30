@@ -33,7 +33,7 @@ export function LedgerMovements({ position }: { position: LedgerPosition | null 
       {position.movements.map((m) => m.entryId === null ? (
         <p key={m.column} className="text-xs text-muted-foreground">{m.column} · {tr("row-ledger-empty")}</p>
       ) : (
-        <details key={m.column} className="rounded-md border p-2 text-sm [overflow-wrap:anywhere]">
+        <details key={JSON.stringify([m.column, m.entryId])} className="rounded-md border p-2 text-sm [overflow-wrap:anywhere]">
           <summary className="cursor-pointer font-medium">{m.column} · #{m.entryId} · {displayRecordCell(m.balance)} {m.unit}</summary>
           <div className="mt-2 grid gap-1 text-xs tabular-nums">
             <time dateTime={m.createdAt}>{formatLocalDateTime(m.createdAt, "minute")}</time>

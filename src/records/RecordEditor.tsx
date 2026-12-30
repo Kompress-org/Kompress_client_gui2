@@ -12,6 +12,7 @@ import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
 import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
+import { RecordVersions } from "@/records/history/versions/RecordVersions";
 import { RowTimeline } from "@/records/history/RowTimeline";
 import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
@@ -2151,7 +2152,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
       if (link?.newer && String(link.newer.version) === version) {
-        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
+        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, baseline: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
         hydrateSavedLinks(next);
@@ -3422,7 +3423,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const newerLinks = newerLinkedValues(form);
+  const newerLinks = viewingSavedVersion ? [] : newerLinkedValues(form);
   const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
@@ -3704,6 +3705,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}
+          {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
+              <RecordVersions key={JSON.stringify([profile, table, actionId])}
+                profile={profile} table={table} id={actionId} epoch={recordDataRevision}
+                revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
+                disabled={busy || dirty || gridDirty || editing || editedElsewhere || !!conflictState
+                  || !!buffer.request || schemaRevision !== lastSeenSchemaRevisionRef.current} />
+            </div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
             <RecordButtons profile={profile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
               disabled={busy || dirty || editing || !!mutationGuard || !!conflictState || !lifecycle?.row || !!buffer.request
