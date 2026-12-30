@@ -40,3 +40,4 @@ protection-added = Új sor került a védett rekordba
 protection-removed = Egy sort töröltek a védett rekordból
 protection-before = Előtte
 protection-after = Utána
+protection-hidden-invoice = A kiállított számla védett. Szerkeszthető másolat készítéséhez nyissa meg az eredeti számlát.

@@ -1,6 +1,7 @@
 import { useProtection } from "../../protection/useProtection";
 import { lineOwner, type Subject } from "../../protection/model";
 import { useRecordStatus } from "../RecordLifecycle";
+import { deletionBlockers, DeletionReview } from "../DeletionReview";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
@@ -21,7 +22,7 @@ import {
   type RowClickedEvent,
   type SuppressKeyboardEventParams,
 } from "ag-grid-community";
-import { AlertCircle, ExternalLink, LayoutList, Plus, Search, SlidersHorizontal, SquareSplitHorizontal, Table2, X } from "lucide-react";
+import { AlertCircle, ExternalLink, LayoutList, LockKeyhole, Plus, Search, SlidersHorizontal, SquareSplitHorizontal, Table2, X } from "lucide-react";
 
 import { linkDisplayValue } from "@/records/lib/linkSuggestions";
 import { recordResolvedLinks } from "@/records/lib/linkVersions";
@@ -146,6 +147,7 @@ type Props = {
   canInsert: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+  closedPeriod: boolean;
   ownerColumn?: string;
   lockedValues?: Record<string, string>;
   checkingAccess?: boolean;
@@ -310,7 +312,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, canDelete, ownerColumn, lockedValues, checkingAccess = false, bufferKey, isActive, isVisible, initialMetadata, isPhone = false, onNewRecord }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, canDelete, closedPeriod, ownerColumn, lockedValues, checkingAccess = false, bufferKey, isActive, isVisible, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -378,6 +380,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [selectedKey, setSelectedKey] = useState("");
   const [declaredOwner, setDeclaredOwner] = useState<string>();
+  const [blockers, setBlockers] = useState<{ id: string; data: Awaited<ReturnType<typeof deletionBlockers>> }>();
   const lineColumn = declaredOwner ?? ownerColumn;
   const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -399,8 +402,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     return owner && { kind: "insert", record: owner };
   }
   function guardCell(row: GridRow, key: string, resume: () => void, bulk = false) {
+    const available = () => {
+      if (!closedPeriod) return true;
+      setError(tr("accounting-closed-for-posting"));
+      return false;
+    };
     return protection.intercept(subjectOf(row), [key], row.__id && selectedKey === row.__key ? inspected?.row : undefined,
-      () => { if (isFocused() && !ownedElsewhere(row.__id) && !savingRef.current) resume(); }, bulk);
+      () => { if (isFocused() && !ownedElsewhere(row.__id) && !savingRef.current && available()) resume(); }, bulk || closedPeriod)
+      || !available();
   }
   const [totalCount, setTotalCount] = useState(0);
   const columnsStorageKey = useMemo(
@@ -617,7 +626,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         row.__valueOverrides = JSON.stringify(snapshot.valueOverrides);
         return row;
       });
-      const nextRows = [...serverRows];
+      const nextRows: GridRow[] = [...serverRows];
       const nextBaselines = new Map(serverRows.map((row) => [row.__key, { ...row }]));
       metadataRef.current = metadata.complete ? metadata : null;
       updateRecordBuffer(bufferKey, { ownerProfile: metadata.ownerProfile });
@@ -639,7 +648,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setCellErrors(new Map());
       setRowErrors(new Map());
       // A silent reload keeps the selected row.
-      setSelectedKey((key) => silent && nextRows.some((row) => row.__key === key) ? key : "");
+      if (!silent || !nextRows.some(row => row.__key === focusedKey.current)) focusRow("");
       loadedQueryRef.current = textQuery;
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
       if (metadataFetched && metadata.complete) lastSeenSchemaRevisionRef.current = Math.max(lastSeenSchemaRevisionRef.current, schemaRevisionAtStart);
@@ -1068,6 +1077,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (savingRef.current) return false;
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return true;
+    if (closedPeriod) { setError(tr("accounting-closed-for-posting")); return false; }
     if (pending.some(row => ownedElsewhere(row.__id))) return false;
     // Saving from here on, so a second save cannot start while the rows are checked or the dialog is open.
     savingRef.current = true;
@@ -1253,25 +1263,28 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = selected;
+  const selectedSubject = selected && subjectOf(selected);
   async function deleteLine(row: GridRow) {
     if (!canDelete || !row.__id || !isFocused() || savingRef.current || ownedElsewhere(row.__id) || dirtyKeysRef.current.size) return;
     const record = { profile: workspaceProfile, table, id: row.__id };
     if (protection.intercept({ kind: "delete", record }, [], inspected?.row, () => void deleteLine(row))) return;
-    if (!await requestConfirm({ title: tr("td-tab-delete"), description: table + " #" + row.__id + " · " + tr("gui-this-cannot-be-undone"),
-      destructive: true, confirmLabel: tr("td-tab-delete") }) || !isFocused() || focusedKey.current !== row.__key || ownedElsewhere(row.__id)) {
-      protection.drop();
-      return;
-    }
+    if (closedPeriod) { protection.drop(); setError(tr("accounting-closed-for-posting")); return; }
     savingRef.current = true;
     setSaving(true);
     onSaveStateChange(true, "");
     try {
+      const current = () => isFocused() && focusedKey.current === row.__key && !ownedElsewhere(row.__id);
+      const data = await deletionBlockers(workspaceProfile, table, row.__id);
+      if (!current()) return;
+      if (data.restricted || data.groups.length) { setBlockers({ id: row.__id, data }); return; }
+      if (!await requestConfirm({ title: tr("td-tab-delete"), description: table + " #" + row.__id + " · " + tr("gui-this-cannot-be-undone"),
+        destructive: true, confirmLabel: tr("td-tab-delete") }) || !current()) return;
       if (!await protection.write({ kind: "delete", id: row.__id, revision: row.__rowRevision }, fields)) return;
       session?.invalidateCounts();
       bumpRecordDataRevision();
       await loadRows();
     } catch (cause) { setError(translateError(cause)); }
-    finally { savingRef.current = false; setSaving(false); onSaveStateChange(false, ""); }
+    finally { protection.drop(); savingRef.current = false; setSaving(false); onSaveStateChange(false, ""); }
   }
   const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
@@ -1504,9 +1517,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (!/[\r\n]/.test(text)) return;
         event.preventDefault();
         event.stopPropagation();
+        if (selectedRow && focusedField && guardCell(selectedRow, focusedField.dataKey, () => setError(tr("protection-bulk")), true)) return;
         setError(tr("protection-bulk"));
       }}
     >
+      {isActive && blockers && <DeletionReview profile={workspaceProfile} table={table} id={blockers.id} initial={blockers.data}
+        onClose={() => setBlockers(undefined)} onOpen={(child, id) => { useWorkspace.getState().openExactRecord(workspaceProfile, child, id); }} />}
       <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
       <MessageDialog
         open={isActive && noticesOpen}
@@ -1837,6 +1853,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
+            {selectedSubject && protection.locked(selectedSubject, [focusedField.dataKey], inspected?.row) &&
+              <LockKeyhole className="size-4 shrink-0 text-muted-foreground" aria-label={tr("protection-title")} />}
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
             {selectedRow && !selectedOwner && acceptsOverride(focusedField)

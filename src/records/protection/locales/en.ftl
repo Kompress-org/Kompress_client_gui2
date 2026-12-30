@@ -40,3 +40,4 @@ protection-added = Added a line to a protected record
 protection-removed = Removed a line from a protected record
 protection-before = Before
 protection-after = After
+protection-hidden-invoice = The issued invoice is protected. Open the original invoice to create an editable copy.

@@ -21,7 +21,7 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
   const running = useRef(false);
   useEffect(() => {
     setChoice(undefined);
-    if (!copy || !shown || !shared) return;
+    if (!copy || !shown || shown.hiddenInvoice || !shared) return;
     let active = true;
     void invoiceChoice(shown.record, shared, () => active).then(result => {
       if (active) setChoice(result);
@@ -30,7 +30,7 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
   }, [shown, shared, copy]);
 
   async function create(kind: "copy" | "credit") {
-    if (!copy || !shown || running.current || !session?.isCurrent()) return;
+    if (!copy || !shown || shown.hiddenInvoice || running.current || !session?.isCurrent()) return;
     const { record, revision, review } = shown;
     running.current = true;
     setBusy(true);

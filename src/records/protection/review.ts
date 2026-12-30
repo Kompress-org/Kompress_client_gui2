@@ -22,11 +22,11 @@ export async function reviewProtection(prompt: Prompt) {
         columns = [];
         continue;
       }
-      if (review.outcome === Outcome.CreateCopy && !invoice && (status.inherited || issue?.columns.length)) {
-        throw { i18n_key: "msg-cannot-open-the-selected-record" };
-      }
+      // A column on a posting can point to an undisclosed invoice in another table.
+      const hiddenInvoice = review.outcome === Outcome.CreateCopy && !invoice && status.state !== "sealed"
+        && (status.inherited || !!issue?.columns.length);
       const rootDelete = prompt.kind === "delete" && !status.ownerLinkColumn && !reasons.some(reason => reason.owner);
-      return { record, revision: status.revision, review, reasons, stale, rootDelete };
+      return { record, revision: status.revision, review, reasons, stale, rootDelete, hiddenInvoice };
     } catch (error) {
       if (stale || parseRecordCommandError(error)?.kind !== "protection-stale") throw error;
       stale = true;

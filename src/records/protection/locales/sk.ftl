@@ -40,3 +40,4 @@ protection-added = Pridaný riadok do chráneného záznamu
 protection-removed = Odstránený riadok z chráneného záznamu
 protection-before = Pred zmenou
 protection-after = Po zmene
+protection-hidden-invoice = Vystavená faktúra je chránená. Ak chcete vytvoriť upraviteľnú kópiu, otvorte pôvodnú faktúru.

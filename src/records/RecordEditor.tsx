@@ -535,7 +535,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
-  const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
+  const rowValues = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {};
+  const pricingRow = { ...rowValues, ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form && form.rowRevision !== "0" ? form.rowRevision : null,
     row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !editedElsewhere, enabled: !!form && viewMode !== "grid",
@@ -555,7 +556,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const ownerColumn = useOwnerColumn(metadataProfile, table, lifecycle?.row?.ownerLinkColumn ??
     metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column);
   const newOwner = !recordId && form && !form.duplicateSource
-    ? lineOwner(metadataProfile, ownerColumn, form.fields, pricingRow) : null;
+    ? lineOwner(metadataProfile, ownerColumn, form.fields, rowValues) : null;
   const subject: Subject | null = recordId ? { kind: "update", record: { profile: metadataProfile, table, id: recordId } }
     : newOwner ? { kind: "insert", record: newOwner } : null;
   const protection = useProtection(metadataProfile, table,
@@ -1581,7 +1582,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   // Leaving edit mode never loses changes: they stay on the row until saved or discarded.
   function leaveEditMode() {
-    protection.drop();
+    if (!dirty) protection.drop();
     openedByTapRef.current = null;
     setEditing(false);
     finishFieldEdit();
@@ -2862,7 +2863,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       if (!focused() || generation !== loadGenerationRef.current || recordId !== formRef.current?.id || ownedElsewhere(recordId)) return;
       if (data.restricted || data.groups.length) { protection.drop(); setBlockers({ id: recordId, data }); }
       else setConfirmDelete(true);
-    } catch (cause) { setError(translateError(cause)); }
+    } catch (cause) { protection.drop(); setError(translateError(cause)); }
     finally { setBusy(false); }
   }
 
@@ -3356,7 +3357,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             lockedValues={form?.activeFilter?.lockedValues}
             canDelete={recordAccess.canDelete && !busy}
             canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
-            canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+            canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || !!accountingPeriod)}
+            closedPeriod={accountingTable?.kind === "posting" && !!accountingPeriod && accountingPeriod.status !== PERIOD_OPEN}
             checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
             isActive={isActive}

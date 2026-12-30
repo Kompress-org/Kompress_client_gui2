@@ -13,19 +13,23 @@ import { EditSession } from "./write";
 export function useProtection(profile: string, table: string, scope: string, setError: (message: string) => void) {
   const [, refresh] = useReducer((value: number) => value + 1, 0);
   const session = useMemo(() => new EditSession(refresh), [profile, table, scope]);
-  const pending = useRef(false);
+  const pending = useRef<AbortSignal | null>(null);
   const alive = useRef<EditSession | null>(null);
   const checked = useRef<{ record: ProtectedRecord; status: RecordStatus } | null>(null);
   useLayoutEffect(() => {
     alive.current = session;
-    pending.current = false;
+    pending.current = null;
     checked.current = null;
     return () => { alive.current = null; session.drop(); };
   }, [session]);
 
   function locked(subject: Subject, columns: string[], status?: RecordStatus) {
-    if (!status || outcomeFor(status.protections, columns) === Outcome.Open) return false;
-    return outcomeFor(status.protections, columns) !== Outcome.EditOnce || !covers(session.pass, subject, columns);
+    const cached = checked.current;
+    const row = status ?? (cached && sameRecord(cached.record, subject.record) ? cached.status : undefined);
+    if (!row) return false;
+    const requested = subject.kind === "update" ? columns : [];
+    const outcome = outcomeFor(row.protections, requested);
+    return outcome !== Outcome.Open && (outcome !== Outcome.EditOnce || !covers(session.pass, subject, requested));
   }
 
   // Return synchronously for ordinary fields so a tap can still focus the native keyboard.
@@ -37,21 +41,23 @@ export function useProtection(profile: string, table: string, scope: string, set
     const cached = checked.current;
     const known = status ?? (cached && sameRecord(cached.record, record) ? cached.status : undefined);
     if (known && (explainOnly ? outcomeFor(known.protections, requested) === Outcome.Open : !locked(subject, requested, known))) return false;
-    if (pending.current) return true;
-    pending.current = true;
+    const signal = session.signal;
+    if (pending.current === signal) return true;
+    pending.current = signal;
     void (async () => {
       try {
         const row = known ?? await protectionApi.status(record);
-        if (alive.current !== session) return;
+        if (alive.current !== session || signal.aborted) return;
         checked.current = { record, status: row };
+        if (!known && row.protections.length) refresh();
         if (explainOnly ? outcomeFor(row.protections, requested) !== Outcome.Open : locked(subject, requested, row)) {
           if (!await session.allow({ record, kind, columns: requested, explainOnly }, askProtection)) return;
         }
-        if (alive.current === session) resume();
+        if (alive.current === session && !signal.aborted) resume();
       } catch (error) {
-        if (alive.current === session) setError(translateError(error));
+        if (alive.current === session && !signal.aborted) setError(translateError(error));
       } finally {
-        if (alive.current === session) pending.current = false;
+        if (pending.current === signal) pending.current = null;
       }
     })();
     return true;
@@ -59,6 +65,7 @@ export function useProtection(profile: string, table: string, scope: string, set
 
   async function write(edit: Edit, fields: readonly FieldDefinition[], owner: ProtectedRecord | null = null,
     pricing: PricingChoice[] | null = null, bulk = false): Promise<Written | null> {
+    if (alive.current !== session) return null;
     const record = edit.kind === "insert" ? owner : { profile, table, id: edit.id };
     const subject = record && { kind: edit.kind, record };
     const ask = async (prompt: Parameters<typeof askProtection>[0]) => {

@@ -35,7 +35,7 @@ fn target(row: wire::ProtectedRecord) -> Value {
     json!({"profile": row.profile_name, "table": row.table_name, "id": row.id.to_string()})
 }
 
-pub(crate) fn refusal(status: &tonic::Status) -> Option<Value> {
+pub(crate) fn refusal(status: &tonic::Status) -> Option<(&str, Value)> {
     use common::grpc_error::{
         ERROR_REASON_METADATA_KEY, PROTECTION_STALE_REASON, RECORD_PROTECTED_REASON,
         protected_record,
@@ -46,10 +46,9 @@ pub(crate) fn refusal(status: &tonic::Status) -> Option<Value> {
         .to_str()
         .ok()?;
     match reason {
-        RECORD_PROTECTED_REASON | PROTECTION_STALE_REASON => Some(json!({
-            "kind": reason, "code": status.code() as i32, "message": status.message(),
-            "record": protected_record(status).map(target),
-        })),
+        RECORD_PROTECTED_REASON | PROTECTION_STALE_REASON => {
+            Some((reason, protected_record(status).map(target).unwrap_or(Value::Null)))
+        }
         _ => None,
     }
 }

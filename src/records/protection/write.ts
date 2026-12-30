@@ -2,18 +2,26 @@ import { parseRecordCommandError } from "../lib/recordCommandError.ts";
 import { saveWithReview, type OwnerMovePreview } from "../lib/ownerMoves.ts";
 import { covers, sameRecord, type Confirmation, type Edit, type Pass, type Subject } from "./model.ts";
 
-export type Prompt = Subject & { columns: string[]; explainOnly?: boolean; stale?: boolean };
+export type Prompt = Subject & { columns: string[]; explainOnly?: boolean; stale?: boolean; signal?: AbortSignal };
 export type Ask = (prompt: Prompt) => Promise<Pass | null>;
 
 // Owned by one live editor. Never attach a pass to a row or a kept draft.
 export class EditSession {
   pass: Pass | null = null;
-  private generation = 0;
+  private controller = new AbortController();
+  private changed: () => void;
 
-  constructor(private changed: () => void) {}
+  constructor(changed: () => void) {
+    this.changed = changed;
+  }
+
+  get signal() {
+    return this.controller.signal;
+  }
 
   drop() {
-    this.generation++;
+    this.controller.abort();
+    this.controller = new AbortController();
     if (this.pass) {
       this.pass = null;
       this.changed();
@@ -21,9 +29,9 @@ export class EditSession {
   }
 
   async allow(prompt: Prompt, ask: Ask) {
-    const generation = this.generation;
-    const pass = await ask(prompt);
-    if (!pass || generation !== this.generation) return false;
+    const signal = this.signal;
+    const pass = await ask({ ...prompt, signal });
+    if (!pass || signal.aborted || prompt.explainOnly || !covers(pass, prompt, prompt.columns)) return false;
     this.pass = pass;
     this.changed();
     return true;
@@ -44,7 +52,7 @@ export class EditSession {
     let pass = !bulk && subject && covers(this.pass, subject, columns) ? this.pass : null;
     // The local variable alone may cross the owner review. No second save can take it.
     this.drop();
-    const generation = this.generation;
+    const signal = this.signal;
     for (;;) {
       const confirmation = pass?.confirmation;
       try {
@@ -56,18 +64,18 @@ export class EditSession {
         return await saveWithReview({
           save: token => options.apply(edit, confirmation, token),
           preview: () => options.preview(edit, confirmation),
-          confirm: async preview => await options.confirm(preview) && generation === this.generation,
+          confirm: async preview => !signal.aborted && await options.confirm(preview) && !signal.aborted,
         });
       } catch (error) {
         const failure = parseRecordCommandError(error);
         const stale = failure?.kind === "protection-stale" && !!pass;
         const record = stale ? pass?.record : failure?.kind === "record-protected" ? failure.record : null;
-        if (!record || generation !== this.generation) throw error;
+        if (!record || signal.aborted) throw error;
         // A posting reached another record. Its confirmation cannot authorize this write.
         const other = !subject || !sameRecord(subject.record, record);
         const explainOnly = bulk || other || (!!pass && !stale);
-        pass = await ask({ record, kind: edit.kind, columns: other ? [] : columns, stale, explainOnly });
-        if (!pass || explainOnly || generation !== this.generation) return null;
+        pass = await ask({ record, kind: edit.kind, columns: other ? [] : columns, stale, explainOnly, signal });
+        if (!pass || explainOnly || signal.aborted || !subject || !covers(pass, subject, columns)) return null;
       }
     }
   }

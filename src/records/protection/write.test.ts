@@ -16,8 +16,13 @@ const session = () => new EditSession(() => {});
 
 test("cancel, navigation and one completed save drop the confirmation even across an open question", async () => {
   const gate = session();
-  const question = gate.allow({ ...subject, columns: ["note"] }, async () => pass);
+  const signal = gate.signal;
+  const question = gate.allow({ ...subject, columns: ["note"] }, async request => {
+    assert.equal(request.signal, signal);
+    return pass;
+  });
   gate.drop();
+  assert.ok(signal.aborted);
   assert.equal(await question, false);
   assert.equal(gate.pass, null);
   gate.pass = pass;
@@ -60,6 +65,16 @@ test("review required previews and applies with the same confirmation and the re
     return preview;
   }, confirm: async shown => shown === preview });
   assert.deepEqual(calls, [null, "token"]);
+  gate.pass = pass;
+  const cancelled = await gate.write({ ...actions, apply: async (_edit, _confirmation, token) => {
+    assert.equal(token, null);
+    throw { kind: "review-required" };
+  }, preview: async () => preview, confirm: async () => {
+    gate.drop();
+    return true;
+  } });
+  assert.equal(cancelled, null);
+  assert.equal(gate.pass, null);
 });
 
 test("a line insert uses the owner's confirmation and a delete uses the line's own confirmation", async () => {
@@ -78,6 +93,7 @@ test("a line insert uses the owner's confirmation and a delete uses the line's o
 test("a late lock uses refusal metadata and bulk or unrelated writes never get a pass", async () => {
   for (const bulk of [true, false]) for (const other of [true, false]) {
     const gate = session();
+    if (bulk) gate.pass = pass;
     const target = other ? { ...record, id: "12" } : record;
     const ask = async (prompt: Prompt) => {
       assert.deepEqual(prompt.record, target);

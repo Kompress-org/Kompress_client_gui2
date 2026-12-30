@@ -23,7 +23,7 @@ export function ProtectionDialog() {
   const pending = useRef<Question | undefined>(undefined);
   useEffect(() => {
     const stop = listenForProtection(next => {
-      if (pending.current) { next.finish(null); return; }
+      if (pending.current || next.signal?.aborted) { next.finish(null); return; }
       pending.current = next;
       setQuestion(next);
     });
@@ -57,13 +57,19 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
     }, cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
   }, [question, attempt]);
+  useEffect(() => {
+    const cancel = () => close(null);
+    if (question.signal?.aborted) cancel();
+    question.signal?.addEventListener("abort", cancel);
+    return () => question.signal?.removeEventListener("abort", cancel);
+  }, [question, close]);
   useEffect(() => { code.current?.focus(); }, [shown, restoring]);
   const { record = question.record, reasons = [], review, rootDelete } = shown ?? {};
   const deciding = reasons[0];
   const edit = review?.outcome === Outcome.EditOnce && !rootDelete && !question.explainOnly;
   const resolve = review?.outcome === Outcome.ResolveFirst;
   const invoice = useInvoiceActions(shown, open, () => setAttempt(value => value + 1), setBusy, setError);
-  const confirmation = edit || (invoice.copy && !question.explainOnly) ? review?.confirmation ?? null : null;
+  const confirmation = edit || (invoice.copy && !shown?.hiddenInvoice && !question.explainOnly) ? review?.confirmation ?? null : null;
   const matches = matchesCode(input, confirmation);
   function open(target: ProtectedRecord) {
     if (!useWorkspace.getState().openExactRecord(target.profile, target.table, target.id)) {
@@ -121,7 +127,7 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
     else if (edit && shown) close({ record, revision: shown.revision, kind: question.kind, reasons: review.reasons, confirmation });
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(null); }}>
-    <DialogContent showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><LockKeyhole className="size-4" aria-hidden />
           {tr("protection-title")}
@@ -143,7 +149,7 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
             reason.protectedBy].filter(Boolean).join(" · ")}</p>
           {reason.note && <p className="whitespace-pre-wrap"><bdi>{reason.note}</bdi></p>}
         </div>)}
-        {invoice.copy && <p>{tr("protection-copy-help")}</p>}
+        {invoice.copy && <p>{tr(shown?.hiddenInvoice ? "protection-hidden-invoice" : "protection-copy-help")}</p>}
         {edit && <p>{tr("protection-once")}</p>}
         {edit && reasons.some(reason => reason.sourceReplaces) && <p>{tr("protection-replaced")}</p>}
         {review?.outcome === Outcome.EditOnce && rootDelete && <p>{tr("protection-delete-root")}</p>}
@@ -171,7 +177,7 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
         {next}
         {invoice.copy && !question.explainOnly && invoice.choice?.credit &&
           <Button variant="outline" disabled={busy} onClick={() => void invoice.create("credit")}>{tr("protection-credit")}</Button>}
-        {question.explainOnly && (review?.outcome === Outcome.EditOnce || invoice.copy) &&
+        {question.explainOnly && !shown?.hiddenInvoice && (review?.outcome === Outcome.EditOnce || invoice.copy) &&
           <Button onClick={() => open(record)}>{tr("protection-go")}</Button>}
         {confirmation && <Button disabled={!matches || busy} onClick={confirm}>{tr(invoice.copy ? "protection-copy" : "protection-allow")}</Button>}
       </DialogFooter>
