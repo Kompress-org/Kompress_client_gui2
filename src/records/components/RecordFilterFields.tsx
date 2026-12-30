@@ -1,7 +1,6 @@
 import type { CSSProperties, RefObject } from "react";
 import { flushSync } from "react-dom";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
-import { isCompanyTable } from "@/records/lib/companies";
 import { linkSelectedValue } from "@/records/lib/linkSuggestions";
 import type { FilterSlot } from "@/records/lib/recordEditorHelpers";
 import type { FieldDefinition } from "@/records/lib/state";
@@ -61,7 +60,7 @@ export function RecordFilterFields({
               <span className="record-field-name min-w-0 truncate" title={field.originalDisplayName}>{field.originalDisplayName}</span>
             </div>
             <div className="record-field-value">
-              {filterEditing && index === filterActive && !field.childReference && field.isLink && field.linkTargetTable && !isCompanyTable(field.linkTargetTable) ? (
+              {filterEditing && index === filterActive && !field.childReference && field.isLink && field.linkTargetTable ? (
                 <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                   <RecordLinkInput
                     wrapText

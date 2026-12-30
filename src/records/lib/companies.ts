@@ -7,6 +7,13 @@ export function isCompanyTable(table: string | undefined): boolean {
 }
 export const CompanySource = { SlovakRpo: 1, Manual: 2, CzechAres: 3, Gleif: 4 } as const;
 export type CompanySource = typeof CompanySource[keyof typeof CompanySource];
+/** The register a company comes from, as a row of the directory names it in its `source` column. */
+export const COMPANY_SOURCE_DIRECTORY: Record<CompanySource, CompanyDirectory> = {
+  [CompanySource.SlovakRpo]: CompanyDirectory.Sk,
+  [CompanySource.Manual]: CompanyDirectory.Manual,
+  [CompanySource.CzechAres]: CompanyDirectory.Cz,
+  [CompanySource.Gleif]: CompanyDirectory.International,
+};
 export const CompanyStatus = { Unspecified: 0, Active: 1, Inactive: 2, Terminated: 3 } as const;
 export type CompanyStatus = typeof CompanyStatus[keyof typeof CompanyStatus];
 export type CompanyDetails = {
