@@ -3441,6 +3441,10 @@ builder-inherit-profile-currency = Použiť menu profilu
 builder-inherit-table-currency = Použiť predvolenú menu tabuľky
 
 profile-create = Vytvoriť profil
+profile-switch-title = Prepnúť na { $profile }?
+profile-switch-help = Pracujete v profile { $current }. Ak budete pokračovať, celý program sa prepne na { $profile }.
+profile-switch-confirm = Prepnúť profil
+profile-missing = Profil { $profile } už nie je dostupný. Vyberte iný profil.
 
 
 blueprint-review-import = Skontrolovať plán importu

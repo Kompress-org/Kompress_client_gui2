@@ -3442,6 +3442,10 @@ builder-inherit-profile-currency = Použít měnu profilu
 builder-inherit-table-currency = Použít výchozí měnu tabulky
 
 profile-create = Vytvořit profil
+profile-switch-title = Přepnout na { $profile }?
+profile-switch-help = Pracujete v profilu { $current }. Pokud budete pokračovat, celý program se přepne na { $profile }.
+profile-switch-confirm = Přepnout profil
+profile-missing = Profil { $profile } už není dostupný. Vyberte jiný profil.
 
 
 blueprint-review-import = Zkontrolovat plán importu

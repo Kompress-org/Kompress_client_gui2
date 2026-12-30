@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { workspaceApi } from "@/workspace/api";
 import { tablesApi } from "@/tables/api";
 import { recordsApi } from "@/records/api";
-import { translateError } from "@/i18n";
+import { toast } from "sonner";
+import { translate as tr, translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/auth/authz";
 import { clearRecordPrefetch } from "@/records/lib/recordPrefetch";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/modules/shared/modules";
@@ -34,13 +35,16 @@ function syncWorkspaceSession() {
   clearRecordPrefetch();
   workspaceCache.resetWorkspaceCacheIfScopeChanged(scope);
   const session = workspaceCache.getSession();
+  let firstTree = true;
   unsubscribeProfileTree = session?.profileTree.subscribe(() => {
     const tree = session.profileTree.get();
     if (!tree) return;
     const workspace = useWorkspace.getState();
     const profiles = workspaceProfileNames(tree);
     workspace.setProfiles(profiles);
-    if (!workspace.selectedProfile) workspace.setSelectedProfile(profiles[0] ?? workspaceSharedProfile(tree));
+    // A default only for someone who starts without a profile, not after theirs was deleted.
+    if (firstTree && !workspace.selectedProfile) workspace.setSelectedProfile(profiles[0] ?? workspaceSharedProfile(tree));
+    firstTree = false;
   });
 }
 
@@ -59,12 +63,13 @@ export function useWorkspaceResource<T>(resource: WorkspaceResource<T> | undefin
   return useSyncExternalStore(resource?.subscribe ?? subscribeToNothing, resource?.get ?? getNothing);
 }
 
-export function reconcileWorkspaceProfile(tree: ProfileTree): Set<string> {
+/** Says when the selected profile is gone. It stays selected until the person chooses another. */
+export function checkWorkspaceProfile(tree: ProfileTree): Set<string> {
   const profiles = workspaceProfileNames(tree);
   const shared = workspaceSharedProfile(tree);
   const available = new Set([shared, ...profiles].filter(Boolean));
-  const workspace = useWorkspace.getState();
-  if (!available.has(workspace.selectedProfile)) workspace.setSelectedProfile(profiles[0] ?? shared);
+  const profile = useWorkspace.getState().selectedProfile;
+  if (profile && !available.has(profile)) toast.warning(tr("profile-missing", { profile }), { id: "profile-missing" });
   return available;
 }
 

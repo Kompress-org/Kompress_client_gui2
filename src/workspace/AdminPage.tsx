@@ -200,13 +200,14 @@ export default function AdminPage() {
 
   const requestedProfile = searchParams.get("profile") ?? "";
   const requestedTable = searchParams.get("table") ?? "";
-  const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
+  // Links can show another profile here. Only choosing one in the list selects it for the whole program.
+  const rememberedProfile = ws.selectedProfile || ws.selectedProfileForTable;
   const selectedProfile = profiles.some((profile) => profile.scope === requestedProfile)
     ? requestedProfile
     : profiles.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profiles[0]?.scope ?? "";
   const preferredTable = selectedProfile === requestedProfile && requestedTable
     ? requestedTable
-    : selectedProfile === rememberedProfile ? ws.selectedTable : "";
+    : selectedProfile === ws.selectedProfileForTable ? ws.selectedTable : "";
   const tables = tablesByProfile[selectedProfile] ?? EMPTY_TABLES;
   const selectedTable = (tables.find((table) => table.name === preferredTable) ?? tables[0])?.name;
   const catalogError = catalogFailure && catalogFailure.session === session ? catalogFailure.error : "";
@@ -319,7 +320,6 @@ export default function AdminPage() {
         setProfileName("");
         setProfileCurrency("");
         ws.setProfiles([...new Set([...useWorkspace.getState().profiles, name])]);
-        ws.setSelectedProfile(name);
         nav(`/admin?profile=${encodeURIComponent(name)}`);
         await load(true);
       } catch (cause) {
@@ -350,7 +350,6 @@ export default function AdminPage() {
   useEffect(() => {
     if (!selectedProfile || waitingForGlobal) return;
     const workspace = useWorkspace.getState();
-    if (workspace.selectedProfile !== selectedProfile) workspace.setSelectedProfile(selectedProfile);
     const table = selectedTable ?? "";
     if (workspace.selectedProfileForTable !== selectedProfile || workspace.selectedTable !== table) {
       workspace.setSelectedTable(table, selectedProfile);
@@ -529,7 +528,10 @@ export default function AdminPage() {
                       data-admin-profile={p.scope}
                       onMouseEnter={() => prefetchProfileMetadata(session, p.scope)}
                       onFocus={() => prefetchProfileMetadata(session, p.scope)}
-                      onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
+                      onClick={() => {
+                        ws.setSelectedProfile(p.scope);
+                        nav(`/admin?profile=${encodeURIComponent(p.scope)}`);
+                      }}
                       className="min-w-0 items-center gap-2"
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary-text shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}

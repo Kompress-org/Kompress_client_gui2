@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/shared/ui/breadcrumb";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "@/i18n";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { recordSteps, type Step } from "@/workspace/way/way";
 import { useCurrentPage } from "@/workspace/way/usePageWay";
@@ -63,10 +64,12 @@ export function AdminBreadcrumbs() {
   }, [currentTool, location.pathname]);
 
   async function go(path: Step["to"]) {
-    if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
-    if (typeof path === "string") return navigate(path);
+    if (typeof path === "string") {
+      if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
+      return navigate(path);
+    }
     const { profile, table, id } = path;
-    if (profile !== "global" && profile !== ws.selectedProfile) ws.setSelectedProfile(profile);
+    if (!await switchRecordProfile(profile, confirmDiscardUnsavedChanges)) return;
     if (id) ws.openExactRecord(profile, table, id);
     else ws.openRecordBuffer(profile, table);
     await recordBuffersSettled();

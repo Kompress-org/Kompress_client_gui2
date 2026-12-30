@@ -3425,6 +3425,10 @@ builder-inherit-profile-currency = Use profile currency
 builder-inherit-table-currency = Use table default currency
 
 profile-create = Create profile
+profile-switch-title = Switch to { $profile }?
+profile-switch-help = You are working in { $current }. If you continue, the whole program switches to { $profile }.
+profile-switch-confirm = Switch profile
+profile-missing = Profile { $profile } is no longer available. Choose another profile.
 
 
 blueprint-review-import = Review import plan

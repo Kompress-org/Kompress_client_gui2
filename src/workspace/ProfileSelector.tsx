@@ -44,6 +44,8 @@ export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } =
         const workspace = useWorkspace.getState();
         workspace.setSelectedProfile(profile);
         workspace.setSelectedTable("", "");
+        // These pages can show another profile through their address.
+        if (location.pathname === "/admin") navigate("/admin");
         if (location.pathname === "/accounting") navigate("/accounting");
         if (location.pathname === "/analytics") navigate("/analytics");
       }}

@@ -7,7 +7,7 @@ import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
-import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { checkWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -53,7 +53,7 @@ export default function HomePage() {
     try {
       const tree = await session.profileTree.fetch({ force });
       if (!isCurrent() || session.profileTree.get() !== tree) return;
-      const availableProfiles = reconcileWorkspaceProfile(tree);
+      const availableProfiles = checkWorkspaceProfile(tree);
       const recentProfiles = Array.from(new Set(
         useWorkspace.getState().recentRecords
           .map((target) => target.profile)

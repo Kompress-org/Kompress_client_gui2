@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module notices, conversion previews, conversion evidence, and rate
   selection.
 
+### Changed
+
+- **Profile selection** — the selected profile changes only when the user
+  chooses or confirms it. Actions that need another profile ask first, and
+  Admin can show another profile's tables without selecting it.
+
 ### Known limitations
 
 - Packaged Linux and macOS PDF smoke tests, accessibility checks, and the

@@ -25,6 +25,7 @@ import { tablesApi } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { CarryEditor } from "@/tables/components/CarryEditor";
 import { QrInputConfigEditor } from "@/tables/components/QrInputConfigEditor";
@@ -772,10 +773,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [session]);
 
   useEffect(() => {
-    if (!profile && availableProfiles[0]) ws.setSelectedProfile(availableProfiles[0]);
-  }, [availableProfiles, profile, ws]);
-
-  useEffect(() => {
     setCopySelectedTables(profileSettings ? copyAvailableTables : table && copyAvailableTables.includes(table) ? expandCopyTableSelection([table], copyAvailableTables, copyDependencies) : []);
   }, [copyAvailableTables, copyDependencies, profile, profileSettings, table]);
 
@@ -1353,7 +1350,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function openBalanceBlocker(id: string) {
     const request = loadRequest.current;
-    if (!await confirmDiscardUnsavedChanges() || request !== loadRequest.current) return;
+    if (!await switchRecordProfile(profile, async () => await confirmDiscardUnsavedChanges() && request === loadRequest.current)) return;
     if (ws.openExactRecord(profile, table, id)) navigate("/record?view=form");
     else setError(tr("msg-cannot-open-the-selected-record"));
   }
@@ -1817,22 +1814,17 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const deletedProfile = profile;
         loadRequest.current += 1;
         const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
-        const nextProfile = remainingProfiles[0] ?? "";
-        ws.setSelectedProfile(nextProfile);
-        ws.setSelectedTable("", "");
+        // The person chooses where to go on. Another profile is never picked for them.
+        if (useWorkspace.getState().selectedProfile === deletedProfile) {
+          ws.setSelectedProfile("");
+          ws.setSelectedTable("", "");
+        }
         ws.setProfiles(remainingProfiles);
         setDeleteProfileConfirmation("");
         setError("");
         setOk("");
         setDeletedProfileSuccess(deletedProfile);
-        void refreshProfiles().then((profiles) => {
-          if (!profiles || !session?.isCurrent()) return;
-          const selectedProfile = useWorkspace.getState().selectedProfile;
-          if (!selectedProfile || !profiles.includes(selectedProfile)) {
-            ws.setSelectedProfile(profiles[0] ?? "");
-            ws.setSelectedTable("", "");
-          }
-        }).catch(() => undefined);
+        void refreshProfiles().catch(() => undefined);
       } else {
         setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
       }

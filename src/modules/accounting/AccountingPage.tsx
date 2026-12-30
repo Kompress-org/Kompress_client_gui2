@@ -32,6 +32,7 @@ import { HiddenChip } from "@/shared/layout/HiddenChip";
 import type { AccountingSectionId } from "@/modules/accounting/api";
 import type { Availability } from "@/shared/api/transport";
 import { useAuth } from "@/auth/store";
+import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -118,7 +119,6 @@ function AccountingEngineWorkspace({ profile, readableProfiles }: { profile: str
 function AccountingWorkspace({ profile, readableProfiles }: { profile: string; readableProfiles: string[] }) {
   const { t, language } = useTranslation();
   const auth = useAuth();
-  const ws = useWorkspace();
   const session = useWorkspaceSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -422,7 +422,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           <FinancialReports key={JSON.stringify([profile, selectedPeriodId, selectedPeriod.status, modules.revision])} revision={revision} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
             onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
             initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
-            onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
+            onSettings={async () => { if (await switchProfile(profile)) navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} onOpenPostings={posting ? () => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "journal" }) : undefined} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">

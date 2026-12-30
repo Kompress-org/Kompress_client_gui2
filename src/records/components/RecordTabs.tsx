@@ -172,6 +172,8 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
     const workspace = useWorkspace.getState();
     if (workspace.recordBuffers.length === 0 && workspace.selectedTable) {
       const profile = workspace.selectedProfileForTable || workspace.selectedProfile;
+      // Admin can leave a table of another profile selected, and its records are not shown in this one.
+      if (profile !== "global" && profile !== workspace.selectedProfile) return;
       const remembered = workspace.pendingExactRecord ?? workspace.lastRecord;
       if (remembered?.profile === profile && remembered.table === workspace.selectedTable) {
         workspace.openExactRecord(remembered.profile, remembered.table, remembered.id);

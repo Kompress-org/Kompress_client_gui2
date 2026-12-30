@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 
 function sourceName(source: CompanySource) {
@@ -114,9 +115,8 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const guardReview = useGuardedAction(group, index, selected, opened, failed);
 
   async function openRecord(rowId: string) {
-    if (busy || !await confirmDiscardUnsavedChanges() || !updates.current()) return;
+    if (busy || !await switchRecordProfile(profile, async () => await confirmDiscardUnsavedChanges() && updates.current())) return;
     const workspace = useWorkspace.getState();
-    if (profile !== "global" && profile !== workspace.selectedProfile) workspace.setSelectedProfile(profile);
     if (!workspace.openExactRecord(profile, table, rowId)) {
       setError(tr("msg-cannot-open-the-selected-record"));
       return;

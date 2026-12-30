@@ -33,6 +33,7 @@ import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type Auth
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useUi } from "@/app/uiStore";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { useNavigationHistory } from "@/workspace/useNavigationHistory";
 import type { NavigationHistoryEntry } from "@/workspace/navigationHistory";
@@ -228,15 +229,13 @@ function HistoryNavButtons() {
 
   async function stepHistory(direction: "back" | "forward") {
     if (direction === "back" ? !history.canBack : !history.canForward) return;
-    if (!await confirmDiscardUnsavedChanges()) return;
+    // Ask before moving, so declining also leaves the arrows where they were.
+    const next = direction === "back" ? history.previousEntry : history.nextEntry;
+    if (!next || !await ("route" in next ? confirmDiscardUnsavedChanges() : switchRecordProfile(next.profile, confirmDiscardUnsavedChanges))) return;
     const target = direction === "back" ? history.back() : history.forward();
     if (!target) return;
     if ("route" in target) return nav(target.route, { state: { way: target.way } });
     const workspace = useWorkspace.getState();
-    const fromPage = "route" in history.entries[history.index];
-    if ((fromPage || target.way) && target.profile !== "global" && target.profile !== workspace.selectedProfile) {
-      workspace.setSelectedProfile(target.profile);
-    }
     history.withoutRecording(() => {
       if (target.recordId) {
         workspace.openExactRecord(target.profile, target.table, target.recordId, undefined, target.way);
