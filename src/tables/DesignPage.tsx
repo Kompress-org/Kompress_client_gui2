@@ -11,6 +11,7 @@ import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { LinkMode, linkModeFromSelect, linkModeLabelKey, linkedValueModeLabelKey } from "@/tables/lib/linkMode";
 import type { ChildReferenceDefinition, LedgerPostingDefinition, TableDeletionPlan, TablePolicy } from "@/tables/api";
+import { RemovedNavigations } from "./components/RemovedNavigations";
 import { LedgerPushTargets, LedgerPushToggle, LedgerRoleField, ledgerPushOptions, POSTABLE_TYPES, pushWithoutLedger, type BooleanLedger } from "@/tables/components/LedgerPostingFields";
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -1770,7 +1771,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     if (!currentDeletionPlan || currentDeletionPlan.blockers.length) return;
     const request = deletionPlanRequest.current;
-    const reviewedRevision = currentDeletionPlan.tableRevision;
     setBusy(true);
     async function reloadDeletionPlan() {
       if (deletionPlanRequest.current !== request) return;
@@ -1784,7 +1784,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
     }
     try {
-      const res = await tablesApi.deleteTable(profile, table, reviewedRevision);
+      const res = await tablesApi.deleteTable(profile, table, currentDeletionPlan);
       if (res.success) {
         schemaChanged();
         setOk(tr("dynamic-table-table-deleted", { table: table }));
@@ -3464,6 +3464,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </ul>
                   </div>
                 )}
+                {currentDeletionPlan && !currentDeletionPlan.blockers.length && <RemovedNavigations sources={[
+                  { profile_name: profile, table_name: table, removed_navigations: currentDeletionPlan.removedNavigations },
+                ]} />}
                 {currentDeletionPlan && !currentDeletionPlan.blockers.length && <div className="space-y-1.5">
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}

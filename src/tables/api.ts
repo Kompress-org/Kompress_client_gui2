@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import { readRemovedNavigations, type TableDeletionNavigation } from "./lib/tableDeletion";
 import type { LinkMode } from "@/tables/lib/linkMode";
 import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 
@@ -138,7 +139,8 @@ export type ColumnInfo = {
 export type TableDeletionRemovalKind = "script" | "validationRule";
 export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
 export interface TableDeletionPlan {
-  tableRevision: number;
+  tableRevision: string;
+  removedNavigations: TableDeletionNavigation[];
   removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
   blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
 }
@@ -209,9 +211,16 @@ export const tablesApi = {
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
-  getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
-  deleteTable: (profileName: string, tableName: string, expectedTableRevision: number) =>
-    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, expectedTableRevision }),
+  getTableDeletionPlan: async (profileName: string, tableName: string) => {
+    const plan = await invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName });
+    const removedNavigations = readRemovedNavigations(plan.removedNavigations);
+    if (!removedNavigations) throw { i18n_key: "td-delete-plan-invalid" };
+    return { ...plan, removedNavigations };
+  },
+  deleteTable: (profileName: string, tableName: string, plan: TableDeletionPlan) =>
+    invoke<{ success: boolean; message: string }>("delete_table", {
+      profileName, tableName, expectedTableRevision: plan.tableRevision, expectedRemovedNavigations: plan.removedNavigations,
+    }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),

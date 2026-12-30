@@ -5706,6 +5706,8 @@ td-delete-blocker-scriptReads = tabulka { $table }: skript pro „{ $column }“
 td-delete-blocker-ledgerPosting = tabulka { $table }: účetní zápis pro „{ $column }“ do ní zapisuje
 td-delete-blocker-carriedTable = tabulka { $table } je z ní přenesena
 td-delete-blocker-module = zapnutý modul používá tabulku: { $message }
+td-delete-back-links = Spolu s odchozími odkazy se odstraní i tyto automaticky vytvořené zpětné odkazy. Cílové tabulky, jejich ostatní sloupce a všechna jejich data zůstanou zachovány.
+td-delete-back-link = „{ $column }“ v { $profile } / { $table } vznikl z odkazu „{ $link }“ v { $sourceProfile } / { $sourceTable }.
 td-delete-plan-invalid = Server vrátil neplatný plán smazání. Načtěte stránku znovu a zkuste to znovu.
 
 column-required-by = potřebné pro { $columns }

@@ -5386,6 +5386,8 @@ td-delete-blocker-scriptReads = { $table } tábla: a(z) „{ $column }” szkrip
 td-delete-blocker-ledgerPosting = { $table } tábla: a(z) „{ $column }” könyvelési tétele beleír
 td-delete-blocker-carriedTable = a(z) { $table } tábla ebből lett átvive
 td-delete-blocker-module = egy engedélyezett modul használja a táblát: { $message }
+td-delete-back-links = A kimenő hivatkozásokkal együtt ezek az automatikusan létrehozott visszahivatkozások is törlődnek. A hivatkozott táblák, többi oszlopuk és minden adatuk megmarad.
+td-delete-back-link = A(z) { $profile } / { $table } „{ $column }” oszlopa a(z) { $sourceProfile } / { $sourceTable } „{ $link }” hivatkozásából jött létre.
 td-delete-plan-invalid = A kiszolgáló érvénytelen törlési tervet adott vissza. Töltse újra az oldalt, és próbálja újra.
 
 column-required-by = szükséges ehhez: { $columns }
