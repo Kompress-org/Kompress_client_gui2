@@ -1,10 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Cause, Outcome, lineOwner, matchesCode, outcomeFor, type Reason } from "./model.ts";
+import { Cause, Outcome, lineOwner, locked, matchesCode, outcomeFor, statusFor, type Reason } from "./model.ts";
 
 const reason = (outcome: Reason["outcome"], ...columns: string[]): Reason => ({
   cause: Cause.ManualLock, outcome, columns, source: null, owner: null, sourceLabel: "",
   protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
+});
+
+const record = { profile: "shop", table: "Orders", id: "4" };
+
+test("keystrokes pass immediately before status arrives or when a parent cannot be read", () => {
+  for (const kind of ["update", "insert"] as const) {
+    let value = "";
+    for (const key of "abc") {
+      if (!locked({ kind, record }, ["note"], undefined, null)) value += key;
+    }
+    assert.equal(value, "abc");
+    assert.equal(locked({ kind, record }, ["note"], { record }, null), false);
+  }
+});
+
+test("a refresh keeps the last status only for the same record or parent", () => {
+  const last = { record, row: { protections: [reason(Outcome.EditOnce)] } };
+  for (const kind of ["update", "insert"] as const) {
+    assert.equal(locked({ kind, record }, ["note"], statusFor({ ...record }, last), null), true);
+    assert.equal(locked({ kind, record }, ["note"], { record, row: { protections: [] } }, null), false);
+    assert.equal(statusFor({ ...record, id: "5" }, last), undefined);
+    assert.equal(statusFor({ ...record, profile: "other" }, last), undefined);
+  }
 });
 
 test("only reasons covering the requested fields compete and an issued invoice wins", () => {

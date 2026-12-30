@@ -13,27 +13,30 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
 import { availableActions, deliveryInfo, RecordDelivery, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
+import { statusFor, type ProtectedRecord } from "../protection/model";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
 
-export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number) {
-  const key = JSON.stringify([profile, table, id, revision, epoch]);
-  const [result, setResult] = useState<{ key: string; row?: RecordStatus; error?: string }>();
+export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number, delay = 0) {
+  const [result, setResult] = useState<{ record: ProtectedRecord; row?: RecordStatus; error?: string }>();
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
-    void invoke<RecordStatus>("record_status", { profile, table, id }).then(row => {
+    const record = { profile, table, id };
+    const load = () => void invoke<RecordStatus>("record_status", record).then(row => {
       if (!active) return;
       const stale = row.supported && revision !== "0" && row.revision !== revision;
       // Settlement can advance the revision before the form reloads. Show the
       // delivery lock without changing the revision used to save a draft.
       const deliveryLock = restricted(row) && row.deliveryState !== RecordDelivery.None;
-      setResult(stale && !deliveryLock && !row.protections.length ? { key, error: tr("row-status-stale") } : { key, row });
-    }).catch(error => { if (active) setResult({ key, error: translateError(error) }); });
-    return () => { active = false; };
-  }, [profile, table, id, revision, key]);
-  return result?.key === key ? result : undefined;
+      setResult(stale && !deliveryLock && !row.protections.length ? { record, error: tr("row-status-stale") } : { record, row });
+    }).catch(error => { if (active) setResult({ record, error: translateError(error) }); });
+    const timer = delay ? window.setTimeout(load, delay) : undefined;
+    if (!delay) load();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [profile, table, id, revision, epoch, delay]);
+  return statusFor({ profile, table, id }, result);
 }
 
 function actionName(action: RecordAction) {

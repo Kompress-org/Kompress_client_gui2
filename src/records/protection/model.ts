@@ -56,6 +56,19 @@ export function matchesCode(input: string, confirmation: Confirmation | null) {
 
 export type Subject = { record: ProtectedRecord; kind: Edit["kind"] };
 export type Pass = Subject & { revision: string; confirmation: Confirmation; reasons: Reason[] };
+export type Status = { record: ProtectedRecord; row?: { protections: Reason[] } };
+
+export function statusFor<T extends Status>(record: ProtectedRecord, last: T | undefined) {
+  return last && sameRecord(last.record, record) ? last : undefined;
+}
+
+export function locked(subject: Subject, columns: string[], status: Status | undefined, pass: Pass | null) {
+  const row = statusFor(subject.record, status)?.row;
+  if (!row) return false;
+  const requested = subject.kind === "update" ? columns : [];
+  const outcome = outcomeFor(row.protections, requested);
+  return outcome !== Outcome.Open && (outcome !== Outcome.EditOnce || !covers(pass, subject, requested));
+}
 
 export function covers(pass: Pass | null, subject: Subject, columns: readonly string[]) {
   if (!pass || pass.kind !== subject.kind || !sameRecord(pass.record, subject.record)) return false;

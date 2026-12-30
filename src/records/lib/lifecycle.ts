@@ -62,5 +62,5 @@ export function availableActions(row: RecordStatus): RecordAction[] {
 }
 
 export function restricted(row?: RecordStatus) {
-  return !!row?.supported && (row.state !== "open" || row.inherited || !!row.retired || row.protections.length > 0);
+  return !!row?.supported && (row.state !== "open" || row.inherited || !!row.retired);
 }

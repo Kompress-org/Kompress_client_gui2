@@ -557,20 +557,18 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column);
   const newOwner = !recordId && form && !form.duplicateSource
     ? lineOwner(metadataProfile, ownerColumn, form.fields, rowValues) : null;
+  const parentStatus = useRecordStatus(metadataProfile, newOwner?.table ?? "", viewMode !== "grid" ? newOwner?.id ?? "" : "", "0", recordDataRevision);
+  const editStatus = newOwner ? parentStatus : lifecycle;
   const subject: Subject | null = recordId ? { kind: "update", record: { profile: metadataProfile, table, id: recordId } }
     : newOwner ? { kind: "insert", record: newOwner } : null;
   const protection = useProtection(metadataProfile, table,
     JSON.stringify([auth.serverId, auth.userId, buffer.key, isActive, viewMode, canvasRowId, newOwner]), setError);
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : null;
   function guardFields(columns: string[], resume: () => void) {
-    return protection.intercept(subject, columns, lifecycle?.row, () => {
+    return protection.intercept(subject, columns, editStatus, () => {
       if (focused() && !ownedElsewhere(recordId)) resume();
     });
   }
-  useEffect(() => {
-    if (!isActive || viewMode === "grid" || !newOwner || !ownerColumn || !form?.activeFilter?.lockedValues[ownerColumn]) return;
-    if (pendingFieldEditorRef.current === null) guardFields([], () => {});
-  }, [isActive, viewMode, newOwner?.table, newOwner?.id]);
   const permissions = tableCapabilities(auth.permissions, profile, table);
   const recordAccess = editedElsewhere ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
   const copiedKey = actionId && lifecycle?.row?.dynamic
@@ -2130,7 +2128,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     recordBusy, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || ownedElsewhere(form.id)) return;
-    if (protection.intercept(subject, [field.def.dataKey], lifecycle?.row, () => requestPostOption(field, option), true)) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
       let generation = loadGenerationRef.current;
@@ -2855,7 +2852,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function reviewDelete() {
     if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
-    if (subject && protection.intercept({ ...subject, kind: "delete" }, [], lifecycle?.row, () => void reviewDelete())) return;
+    if (subject && protection.intercept({ ...subject, kind: "delete" }, [], lifecycle, () => void reviewDelete())) return;
     const generation = loadGenerationRef.current;
     setBusy(true);
     try {
@@ -2960,7 +2957,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     if (lifecycle.row.protections.some(reason => reason.outcome === Outcome.CreateCopy)) {
-      protection.intercept(subject, [], lifecycle.row, () => {});
+      protection.intercept(subject, [], lifecycle, () => {});
       return;
     }
     if (buffer.kept.some((kept) => kept.row.kind === "new")) {
@@ -3711,7 +3708,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                   || !!buffer.request || schemaRevision !== lastSeenSchemaRevisionRef.current} />
             </div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
-            <RecordButtons beforeRun={resume => protection.intercept(subject, [], lifecycle?.row, resume, true)} profile={metadataProfile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
+            <RecordButtons profile={metadataProfile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
               disabled={busy || dirty || editing || !!mutationGuard || !!conflictState || !lifecycle?.row || !!buffer.request
                 || schemaRevision !== lastSeenSchemaRevisionRef.current}
               onBusy={setActionBusy} onDone={async current => {
@@ -3775,7 +3772,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                 onSetActive={setActive}
                 onSetStatusHint={setStatusHint}
                 onOpenFieldInfo={openFieldInfo}
-                protectedField={column => !!subject && protection.locked(subject, [column], lifecycle?.row)}
+                protectedField={column => !!subject && protection.locked(subject, [column], editStatus)}
                 onBeginFieldEdit={beginFieldEdit}
                 onFinishFieldEdit={finishFieldEdit}
                 onEditFieldByTouch={editFieldByTouch}

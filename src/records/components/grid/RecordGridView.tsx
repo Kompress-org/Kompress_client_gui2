@@ -389,7 +389,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const { error, setError, setSaveError, noticesOpen, setNoticesOpen } = useRecordNotices();
   const protection = useProtection(workspaceProfile, table, JSON.stringify([auth.serverId, auth.userId, bufferKey, isActive]), setError);
   const selected = rows.find(row => row.__key === selectedKey);
-  const inspected = useRecordStatus(workspaceProfile, table, selected?.__id ?? "", selected?.__rowRevision ?? "0", recordDataRevision);
+  const selectedSubject = selected && subjectOf(selected);
+  const inspected = useRecordStatus(workspaceProfile, selectedSubject?.record.table ?? "", selectedSubject?.record.id ?? "",
+    selected?.__rowRevision ?? "0", recordDataRevision, 180);
   const focusedKey = useRef("");
   function focusRow(key: string) {
     if (focusedKey.current !== key) protection.drop();
@@ -407,7 +409,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setError(tr("accounting-closed-for-posting"));
       return false;
     };
-    return protection.intercept(subjectOf(row), [key], row.__id && selectedKey === row.__key ? inspected?.row : undefined,
+    return protection.intercept(subjectOf(row), [key], inspected,
       () => { if (isFocused() && !ownedElsewhere(row.__id) && !savingRef.current && available()) resume(); }, bulk || closedPeriod)
       || !available();
   }
@@ -1263,11 +1265,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = selected;
-  const selectedSubject = selected && subjectOf(selected);
   async function deleteLine(row: GridRow) {
     if (!canDelete || !row.__id || !isFocused() || savingRef.current || ownedElsewhere(row.__id) || dirtyKeysRef.current.size) return;
     const record = { profile: workspaceProfile, table, id: row.__id };
-    if (protection.intercept({ kind: "delete", record }, [], inspected?.row, () => void deleteLine(row))) return;
+    if (protection.intercept({ kind: "delete", record }, [], inspected, () => void deleteLine(row))) return;
     if (closedPeriod) { protection.drop(); setError(tr("accounting-closed-for-posting")); return; }
     savingRef.current = true;
     setSaving(true);
@@ -1512,7 +1513,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         : "record-grid-view flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm max-md:rounded-none max-md:border-x-0 max-md:shadow-none"}
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
       onPasteCapture={event => {
-        if (!(event.target instanceof Element) || !event.target.closest(".ag-root")) return;
+        if (!(event.target instanceof Element) || !event.target.closest(".ag-root") ||
+          event.target.closest("input, textarea, [contenteditable=true]")) return;
         const text = event.clipboardData.getData("text/plain").trimEnd();
         if (!/[\r\n]/.test(text)) return;
         event.preventDefault();
@@ -1806,11 +1808,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               return;
             }
             focusRow(data.__key);
-            if (guardCell(data, column.getColId(), () => {
+            if (!fieldByKey.get(column.getColId())?.enumPosting && guardCell(data, column.getColId(), () => {
               if (api.isDestroyed() || node.rowIndex === null || focusedKey.current !== data.__key) return;
               api.setFocusedCell(node.rowIndex, column);
               api.startEditingCell({ rowIndex: node.rowIndex, colKey: column });
-            }, !!fieldByKey.get(column.getColId())?.enumPosting)) {
+            })) {
               api.stopEditing(true);
               return;
             }
@@ -1853,7 +1855,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
-            {selectedSubject && protection.locked(selectedSubject, [focusedField.dataKey], inspected?.row) &&
+            {selectedSubject && !focusedField.enumPosting && protection.locked(selectedSubject, [focusedField.dataKey], inspected) &&
               <LockKeyhole className="size-4 shrink-0 text-muted-foreground" aria-label={tr("protection-title")} />}
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}

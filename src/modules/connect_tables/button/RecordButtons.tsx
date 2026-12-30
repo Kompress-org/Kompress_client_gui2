@@ -17,7 +17,6 @@ type SavedRecord = {
   source: string; revision: RowRevision;
   /** Changes with every saved row, such as goods that came in after a refusal. */
   epoch: number;
-  beforeRun: (resume: () => void) => boolean;
   disabled: boolean; onBusy: (busy: boolean) => void; onDone: (current: boolean) => Promise<void>;
 };
 
@@ -30,7 +29,7 @@ export function RecordButtons({ profile, table, id, revision, ...record }: Omit<
     <RunButton key={`${connection.name}/${id}`} connection={connection} source={id} revision={revision} {...record} />);
 }
 
-function RunButton({ connection, source, revision, epoch, disabled, beforeRun, onBusy, onDone }: SavedRecord & { connection: Connection }) {
+function RunButton({ connection, source, revision, epoch, disabled, onBusy, onDone }: SavedRecord & { connection: Connection }) {
   const { profile, name } = connection;
   const key = `${revision}/${epoch}`;
   const [shown, setShown] = useState<{ key: string; state: ButtonState }>();
@@ -53,7 +52,7 @@ function RunButton({ connection, source, revision, epoch, disabled, beforeRun, o
   // Starting the write disables the form. Only the approval depends on its eligibility.
   const guardApproval = useActionGuard(connection, source, key, ready, disabled);
   function press() {
-    if (!ready || disabled || pending || beforeRun(press)) return;
+    if (!ready || disabled || pending) return;
     void guardApproval(async eligible => {
       if (connection.button?.stock) {
         const approved = await requestConfirm({
