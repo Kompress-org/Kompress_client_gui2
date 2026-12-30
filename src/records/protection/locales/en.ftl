@@ -32,7 +32,6 @@ protection-hidden-original = Someone with access to the original record must cha
 protection-go = Open record
 protection-separate = A code only allows a change made directly in this record. Open it separately to make the change.
 protection-delete-root = The protected record itself cannot be deleted.
-protection-pricing = A price choice cannot be saved with a protected change. Keep the saved price or cancel this edit.
 protection-bulk = The grid edits one record at a time. Paste each row separately so you can review any protection.
 protection-copy = Create editable copy
 protection-copy-help = The original invoice stays valid. If you issue the copy, there will be two invoices for the same goods. To cancel the original, issue a credit note.

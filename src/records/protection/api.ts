@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { PricingChoice } from "@/modules/pricing/lib/pricing";
 import type { RecordStatus } from "../lib/lifecycle";
 import type { OwnerMovePreview } from "../lib/ownerMoves";
 import type { ValueOverride } from "../api";
@@ -15,8 +16,10 @@ export const protectionApi = {
   copy: (record: ProtectedRecord, revision: string, confirmation: Confirmation) =>
     invoke<{ id: string; revision: string; omitted: { table: string; count: number }[] }>(
       "copy_issued_invoice", { record, revision, confirmation }, "editor"),
-  change: (profile: string, table: string, edit: Edit, confirmation: Confirmation, reviewToken: string | null) =>
-    invoke<Written>("protected_change", { profile, table, edit, confirmation, reviewToken }, "editor"),
-  preview: (profile: string, table: string, edit: Edit, confirmation: Confirmation) =>
-    invoke<OwnerMovePreview>("protected_change", { profile, table, edit, confirmation, reviewToken: "" }, "editor"),
+  changes: (profile: string, table: string, pricingChoices: PricingChoice[] | null) => ({
+    apply: (edit: Edit, confirmation: Confirmation, reviewToken: string | null) =>
+      invoke<Written>("protected_change", { profile, table, edit, confirmation, pricingChoices, reviewToken }, "editor"),
+    preview: (edit: Edit, confirmation: Confirmation) =>
+      invoke<OwnerMovePreview>("protected_change", { profile, table, edit, confirmation, pricingChoices, reviewToken: "" }, "editor"),
+  }),
 };

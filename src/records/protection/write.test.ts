@@ -4,6 +4,7 @@ import { Cause, Outcome, covers, type Edit, type Pass } from "./model.ts";
 import { EditSession, type Prompt } from "./write.ts";
 import { reviewProtection } from "./review.ts";
 import { RecordDelivery, type RecordStatus } from "../lib/lifecycle.ts";
+import { loadSource } from "../../shared/test/loadSource.ts";
 
 const record = { profile: "shop", table: "Lines", id: "8" };
 const subject = { kind: "update", record } as const;
@@ -166,6 +167,39 @@ test("a line insert uses the owner's confirmation and a delete uses the line's o
     assert.equal(await gate.write({ ...actions, subject: target, edit: change,
       apply: async (value, code) => value === change && code === pass.confirmation }), true);
   }
+});
+
+test("protected updates, owner previews and new lines send the same price choices", async t => {
+  const { protectionApi } = loadSource("records/protection/api") as typeof import("./api");
+  const transport = loadSource("shared/api/transport") as typeof import("../../shared/api/transport");
+  const { PricingChoiceKind } = loadSource("modules/pricing/lib/pricing") as typeof import("../../modules/pricing/lib/pricing");
+  const choices = [{ binding_id: "9223372036854775807", kind: PricingChoiceKind.Manual,
+    fingerprint: "a".repeat(64), reason: "Agreed price", conversion_options: null }];
+  const calls: (string | null)[] = [];
+  t.mock.method(transport, "invoke", async (command: string, args: {
+    edit: Edit; pricingChoices: typeof choices; confirmation: Pass["confirmation"]; reviewToken: string | null;
+  }, mode: string) => {
+    assert.equal(command, "protected_change");
+    assert.equal(mode, "editor");
+    assert.equal(args.pricingChoices, choices);
+    assert.equal(args.confirmation, pass.confirmation);
+    calls.push(args.reviewToken);
+    if (args.edit.kind === "update" && args.reviewToken === null) throw { kind: "review-required" };
+    if (args.reviewToken === "") return { preview_token: "reviewed" };
+    return { success: true };
+  });
+  for (const change of [
+    { kind: "update", id: record.id, revision: "3", data: { price: "12.50" } },
+    { kind: "insert", data: { order: "4", price: "12.50" }, operation: { id: "op", created_at: "2026-03-01T10:00:00Z" } },
+  ] satisfies Edit[]) {
+    const gate = session();
+    const target = { kind: change.kind, record: change.kind === "insert" ? { ...record, table: "Orders", id: "4" } : record };
+    gate.pass = { ...pass, ...target };
+    const result = await gate.write({ ...actions, ...protectionApi.changes(record.profile, record.table, choices),
+      subject: target, edit: change, confirm: async () => true });
+    assert.ok(result?.success);
+  }
+  assert.deepEqual(calls, [null, "", "reviewed", null]);
 });
 
 test("a late lock uses refusal metadata and bulk or unrelated writes never get a pass", async () => {

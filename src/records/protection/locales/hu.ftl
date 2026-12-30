@@ -32,7 +32,6 @@ protection-hidden-original = Az értéket az eredeti rekordban kell módosítani
 protection-go = Rekord megnyitása
 protection-separate = Kóddal csak közvetlenül ez a rekord módosítható. Nyissa meg külön a szerkesztéshez.
 protection-delete-root = A védett rekord nem törölhető.
-protection-pricing = A védett módosítással együtt nem menthető árválasztás. Tartsa meg a mentett árat, vagy szakítsa meg a szerkesztést.
 protection-bulk = A táblázatban egyszerre egy rekordot szerkeszthet. Illessze be külön a sorokat, hogy ellenőrizhesse a védelmüket.
 protection-copy = Szerkeszthető másolat létrehozása
 protection-copy-help = Az eredeti számla érvényes marad. Ha a másolatot is kiállítja, ugyanarról az áruról két számla lesz. Az eredeti számlát jóváíró számlával érvénytelenítheti.

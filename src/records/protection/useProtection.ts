@@ -62,11 +62,7 @@ export function useProtection(profile: string, table: string, scope: string,
           case "delete": return recordsApi.deleteRecord(profile, table, edit.id, edit.revision, "editor");
         }
       },
-      apply: (change, confirmation, token) => {
-        if (pricing?.length) throw { i18n_key: "protection-pricing" };
-        return protectionApi.change(profile, table, change, confirmation, token);
-      },
-      preview: (change, confirmation) => protectionApi.preview(profile, table, change, confirmation),
+      ...protectionApi.changes(profile, table, pricing),
       confirm: preview => confirmMovePreviews(table, [{ ...preview, id: record?.id ?? "" }]),
     });
   }

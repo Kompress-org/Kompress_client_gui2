@@ -32,7 +32,6 @@ protection-hidden-original = Hodnotu musí zmeniť v pôvodnom zázname niekto, 
 protection-go = Otvoriť záznam
 protection-separate = Kód povoľuje iba priamu úpravu tohto záznamu. Otvorte ho samostatne a upravte ho.
 protection-delete-root = Samotný chránený záznam nemožno odstrániť.
-protection-pricing = Pri chránenej zmene nemožno uložiť výber ceny. Ponechajte uloženú cenu alebo zrušte úpravu.
 protection-bulk = V mriežke môžete naraz upraviť jeden záznam. Vkladajte riadky jednotlivo, aby ste mohli skontrolovať ich ochranu.
 protection-copy = Vytvoriť upraviteľnú kópiu
 protection-copy-help = Pôvodná faktúra zostane platná. Ak vystavíte aj kópiu, za rovnaký tovar budú dve faktúry. Pôvodnú faktúru zrušíte vystavením dobropisu.
