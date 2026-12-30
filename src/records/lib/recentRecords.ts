@@ -1,11 +1,11 @@
-import { exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "./openExactRecord.ts";
+import { exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "./openExactRecord.ts";
 
 export const RECENT_RECORD_LIMIT = 8;
 export const RECENT_RECORD_TOTAL_LIMIT = 64;
 export const RECENT_RECORD_STORAGE_LIMIT = 64 * 1024;
 
 function identity(target: ExactRecordTarget): string {
-  return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
+  return `${target.profile}\0${target.table}\0${target.id}`;
 }
 
 export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
@@ -16,11 +16,11 @@ export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const candidate = item as Record<string, unknown>;
+    if (Object.hasOwn(candidate, "version")) continue;
     const target = exactRecordTarget(
       typeof candidate.profile === "string" ? candidate.profile : "",
       typeof candidate.table === "string" ? candidate.table : "",
       candidate.id,
-      Object.prototype.hasOwnProperty.call(candidate, "version") ? candidate.version : undefined,
       typeof candidate.label === "string" ? candidate.label : undefined,
     );
     if (!target) continue;
@@ -116,6 +116,5 @@ export function exactResponseMatchesTarget(response: unknown, target: ExactRecor
     : outer.data && typeof outer.data === "object"
       ? outer.data as Record<string, unknown>
       : row;
-  return normalizeRecordId(data.id ?? row.id) === target.id
-    && (target.version === undefined || normalizeRecordVersion(row.row_version ?? outer.row_version) === target.version);
+  return normalizeRecordId(data.id ?? row.id) === target.id;
 }

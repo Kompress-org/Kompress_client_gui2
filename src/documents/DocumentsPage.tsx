@@ -8,7 +8,7 @@ import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
-import { documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
+import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { documentProfiles, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
 import { invoiceReviewRoute, reviewReturnRoute } from "@/modules/einvoicing/prepared/review";
@@ -99,15 +99,13 @@ function useDocumentList(profile: string, table: string, refresh: number) {
       setBusy(false);
       const sources = new Map(documents.flatMap((doc) => {
         const source = doc.source_records[0];
-        return source ? [[documentSourceKey(source), source] as const] : [];
+        return doc.state === DocumentState.Draft && source ? [[documentSourceKey(source), source] as const] : [];
       }));
       setRows((current) => new Map([...current].filter(([key]) => sources.has(key))));
       const entries = [...sources];
       for (let index = 0; index < entries.length && !cancelled; index += 8) {
         const batch = await Promise.all(entries.slice(index, index + 8).map(async ([key, source]) => {
-          const row = await (source.row_version
-            ? recordsApi.getRecordVersion(source.profile_name || profile, source.table_name, source.record_id, source.row_version)
-            : recordsApi.getRecord(source.profile_name || profile, source.table_name, source.record_id)).catch(() => null);
+          const row = await recordsApi.getRecord(source.profile_name || profile, source.table_name, source.record_id).catch(() => null);
           return [key, row?.row ?? row] as const;
         }));
         if (cancelled) return;
@@ -135,7 +133,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
   function name(doc: DocumentSnapshot) {
     const source = doc.source_records[0];
     if (!source) return `#${doc.document_id}`;
-    const row = loaded && rows.get(documentSourceKey(source));
+    const row = loaded && doc.state === DocumentState.Draft && rows.get(documentSourceKey(source));
     const label = row && formatting.labelParts(row, source.table_name).filter(Boolean).join(" · ");
     return label ? (table ? label : `${source.table_name} · ${label}`) : `${source.table_name} · #${source.record_id}`;
   }

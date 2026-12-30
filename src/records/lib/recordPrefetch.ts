@@ -8,7 +8,8 @@ import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
-import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
+import { hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "./linkVersions";
+import { recordIdFromResponse } from "./openExactRecord";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "./moneyLayout";
 import { moneyCurrenciesOf, type MoneyCurrency } from "./interactionColumns";
 import { buildRecordFieldDefinitions } from "./recordFields";
@@ -38,7 +39,7 @@ export type RecordMetadata = {
 
 type NavigationMode = "id" | "position";
 type Session = WorkspaceSession | null | undefined;
-type Exact = { id: string; version?: string };
+type Exact = { id: string };
 type FetchOptions = { force?: boolean };
 
 export type PrefetchedTableOpen = {
@@ -73,7 +74,7 @@ function metadataKey(profile: string, metadataProfile: string, table: string): s
 }
 
 function openKey(profile: string, metadataProfile: string, table: string, exact?: Exact): string {
-  return JSON.stringify([profile, metadataProfile, table, exact?.id ?? "", exact?.version ?? 0]);
+  return JSON.stringify([profile, metadataProfile, table, exact?.id ?? ""]);
 }
 
 function recordNavigation(tablePath: string, session: Session): NavigationMode | Promise<NavigationMode> {
@@ -167,7 +168,6 @@ export function peekTableMetadata(session: Session, schemaRevision: number, prof
 
 async function loadSelectedRecord(session: Session, profile: string, table: string, mode: NavigationMode, exact?: Exact) {
   requireCurrent(session);
-  if (exact?.version) return recordsApi.getRecordVersion(profile, table, exact.id, exact.version);
   if (exact?.id) return recordsApi.getRecordForNavigation(profile, table, exact.id, mode);
   return recordsApi.getLastRecord(profile, table, mode);
 }
@@ -175,7 +175,7 @@ async function loadSelectedRecord(session: Session, profile: string, table: stri
 async function loadTableOpen(session: Session, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options?: FetchOptions): Promise<PrefetchedTableOpen> {
   requireCurrent(session);
   const mode = recordNavigation(`${profile}/${table}`, session);
-  const record = (navigationMode: NavigationMode) => loadSelectedRecord(session, profile, table, navigationMode, exact);
+  const record = (navigationMode: NavigationMode) => loadSelectedRecord(session, metadataProfile, table, navigationMode, exact);
   const [navigationMode, loaded, metadata] = await Promise.all([
     mode,
     typeof mode === "string" ? record(mode) : mode.then(record),
@@ -194,11 +194,14 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
     if (!field.childReference) form.values[index] = data[field.dataKey] != null
       ? String(data[field.dataKey]) : "";
   });
+  form.id = recordIdFromResponse(loaded) ?? "";
+  form.baselineValues = [...form.values];
+  form.lookupsSuspended = recordLookupsSuspended(loaded);
   form.resolvedLinks = recordResolvedLinks(loaded);
   hydrateSavedLinks(form);
   const links = new Map(pendingLinkHydrations(form).map((link) => [`${link.tableName}\0${link.id}`, link]));
   await Promise.all([...links].map(async ([key, { tableName, id }]) => {
-    try { linkRecords[key] = await recordsApi.getRecord(profile, tableName, id); } catch {}
+    try { linkRecords[key] = await recordsApi.getRecord(metadataProfile, tableName, id); } catch {}
   }));
   requireCurrent(session);
   const result = { navigationMode, metadata, loaded, linkRecords };

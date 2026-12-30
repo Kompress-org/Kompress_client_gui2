@@ -65,7 +65,7 @@ function VersionHistory({ document, onClose, onSelect }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader><DialogTitle>{tr("documents-history")}</DialogTitle></DialogHeader>
-        {documentHistory(document.history).map(({ version, revision, draft, drafts, recordVersion, templateVersion }) => (
+        {documentHistory(document.history).map(({ version, revision, draft, drafts, templateVersion }) => (
           <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.version_number)}>
             <div className="grid grid-cols-[2rem_1fr]">
               {drafts.length > 0 && (
@@ -79,7 +79,6 @@ function VersionHistory({ document, onClose, onSelect }: {
                 {row(revision, draft === null
                   ? [
                       `v${version}`,
-                      recordVersion && tr("documents-record-version", { version: recordVersion }),
                       templateVersion && tr("documents-template-version", { version: String(templateVersion) }),
                     ].filter(Boolean).join(" · ")
                   : tr("documents-state-draft"))}

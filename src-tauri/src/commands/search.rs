@@ -40,10 +40,8 @@ pub(crate) fn search_response_json(
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
-            for key in ["id", "version_number"] {
-                if let Some(number) = hit.get(key).and_then(serde_json::Value::as_i64) {
-                    hit[key] = number.to_string().into();
-                }
+            if let Some(number) = hit.get("id").and_then(serde_json::Value::as_i64) {
+                hit["id"] = number.to_string().into();
             }
         }
     }
@@ -188,36 +186,6 @@ pub async fn search_table_by_column(
         }
     }
     Ok(value)
-}
-
-#[tauri::command]
-pub async fn search_versions(
-    state: State<'_, AppState>,
-    profile_name: String,
-    table_name: Option<String>,
-    free_query: String,
-    limit: Option<u32>,
-    offset: Option<u32>,
-    version_scope: i32,
-) -> Result<serde_json::Value, String> {
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let scope = match version_scope {
-        1 => common::proto::kompress::search::SearchVersionScope::SavedVersions,
-        2 => common::proto::kompress::search::SearchVersionScope::All,
-        _ => common::proto::kompress::search::SearchVersionScope::Current,
-    };
-    let resp = client
-        .search_versions(profile_name, table_name, free_query, limit, offset, scope)
-        .await
-        .map_err(crate::commands::command_error)?;
-    search_response_json(resp)
 }
 
 #[tauri::command]
@@ -563,7 +531,6 @@ pub async fn preview_company_update(
     state: State<'_, AppState>,
     target: common::proto::kompress::companies::CompanyLinkTarget,
     proposal: String,
-    expected_affected_profiles: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     use common::proto::kompress::companies::PreviewCompanyUpdateRequest;
     use crate::commands::command_error;
@@ -571,7 +538,6 @@ pub async fn preview_company_update(
     let request = kompress_app::transport::authenticated_request(token.as_deref(), PreviewCompanyUpdateRequest {
         target: Some(target),
         proposal: Some(serde_json::from_str(&proposal).map_err(command_error)?),
-        expected_affected_profiles,
     }).map_err(command_error)?;
     let preview = client.preview_company_update(request).await.map_err(command_error)?.into_inner();
     super::record::move_preview_json(preview)
@@ -580,7 +546,6 @@ pub async fn preview_company_update(
 #[derive(serde::Deserialize)]
 pub struct RegistryApproval {
     proposal: String,
-    expected_affected_profiles: Vec<String>,
     keep_current: bool,
     preview_token: String,
 }
@@ -597,7 +562,6 @@ pub async fn apply_company_updates(
     let approvals = approvals.into_iter().map(|approval| {
         Ok(CompanyUpdateApproval {
             proposal: Some(serde_json::from_str(&approval.proposal).map_err(command_error)?),
-            expected_affected_profiles: approval.expected_affected_profiles,
             keep_current: approval.keep_current,
             preview_token: approval.preview_token,
         })
@@ -614,19 +578,6 @@ pub async fn apply_company_updates(
 #[cfg(test)]
 mod filter_tests {
     use super::*;
-
-    #[test]
-    fn saved_search_hits_keep_distinct_int64_versions() {
-        use common::proto::kompress::search::{SearchResponse, search_response::Hit};
-        let response = search_response_json(SearchResponse {
-            hits: [i64::MAX - 1, i64::MAX].into_iter().map(|version_number| Hit {
-                id: i64::MAX, version_number, is_saved_version: true, ..Default::default()
-            }).collect(),
-        }).unwrap();
-        assert_eq!(response["hits"][0]["id"], i64::MAX.to_string());
-        assert_eq!(response["hits"][0]["version_number"], (i64::MAX - 1).to_string());
-        assert_eq!(response["hits"][1]["version_number"], i64::MAX.to_string());
-    }
 
     #[test]
     fn tagged_fields_convert_to_separate_constraints() {

@@ -88,7 +88,7 @@ export function useRecordSync() {
       invalidateRecordNavigation();
       session?.invalidateCounts();
       const ws = useWorkspace.getState();
-      let affected = ws.recordBuffers.some(b => !b.version && (b.profile === profile || b.profile === "global") && (!batch || batch.has(b.table)));
+      let affected = ws.recordBuffers.some(b => (b.profile === profile || b.profile === "global") && (!batch || batch.has(b.table)));
       for (const notify of subscribers) if (notify(profile, batch)) affected = true;
       if (affected) ws.bumpRecordDataRevision();
     }

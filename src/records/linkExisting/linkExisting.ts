@@ -28,10 +28,11 @@ export function linkedNow(form: Pick<FormStateShape, "fields" | "values" | "link
 export async function linkExisting(session: WorkspaceSession | null | undefined, { profile, table, record, column, value }: ExistingLink,
   replace: (linked: string) => Promise<boolean>): Promise<boolean> {
   const { selectedProfile, schemaRevision } = useWorkspace.getState();
+  const workspaceProfile = recordSearchProfile(profile, selectedProfile);
   const [metadata, loaded] = await Promise.all([
-    fetchTableMetadata(session, schemaRevision, profile, recordSearchProfile(profile, selectedProfile), table), recordsApi.getRecord(profile, table, record),
+    fetchTableMetadata(session, schemaRevision, profile, workspaceProfile, table), recordsApi.getRecord(profile, table, record),
   ]);
-  const { form } = hydrateLoadedRecord(profile, table, metadata, loaded, "id", record, undefined, {});
+  const { form } = hydrateLoadedRecord(profile, table, metadata, loaded, "id", record, {});
   const now = linkedNow(form, column, value);
   if (!now) throw new Error(tr("record-link-column-gone", { table, column }));
   if (now.same) return true;
@@ -47,7 +48,7 @@ export async function linkExisting(session: WorkspaceSession | null | undefined,
   }
   const data = recordSaveInputs(form, form.baselineValues, index => form.quantityLedgerFields.has(index) || form.serverOwnedFields.has(index)
     || form.referenceDisplayFields.has(index));
-  if (!await saveRecordWithReview(profile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision)) return false;
+  if (!await saveRecordWithReview(workspaceProfile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision)) return false;
   // A page that shows the record reads it again.
   session?.invalidateCounts();
   useWorkspace.getState().bumpRecordDataRevision();

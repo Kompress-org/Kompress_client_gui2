@@ -20,11 +20,10 @@ test("uses the configured Row display columns as headers and aligns hit values b
   });
 });
 
-test("keeps rows the search matched in columns they do not show, and skips saved versions", () => {
+test("keeps rows the search matched in columns they do not show", () => {
   const response = { hits: [
     { id: "1", row_display_columns: ["name", "city"], row_display_values: ["Acme s.r.o.", "Bratislava"] },
     { id: "2", row_display_columns: ["name", "city"], row_display_values: ["Beta Trade", "Žilina"] },
-    { id: "3", is_saved_version: true, row_display_columns: ["name", "city"], row_display_values: ["Acme s.r.o.", "Bratislava"] },
   ] };
 
   assert.deepEqual(

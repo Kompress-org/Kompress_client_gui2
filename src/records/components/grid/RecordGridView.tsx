@@ -74,6 +74,7 @@ import { reviewEnumPosting } from "@/records/enumPosting/confirm";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/store";
 import { useWorkspace } from "@/workspace/store";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { sameRow, type RowKey } from "@/records/lib/rowKey";
 import { recordEditOwner } from "@/records/panes/editing";
 import { EditingElsewhere } from "@/records/panes/EditingElsewhere";
@@ -334,6 +335,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [postingId, setPostingId] = useState<string>();
   const postingReviewOpen = !!postingId;
   const [editingId, setEditingId] = useState<string>();
+  const workspaceProfile = useWorkspace(state => recordSearchProfile(profile, state.selectedProfile));
   const updateRecordBuffer = useWorkspace(state => state.updateRecordBuffer);
   const openRecordBeside = useWorkspace(state => state.openRecordBeside);
   const ownedElsewhere = useCallback((id: string) =>
@@ -704,7 +706,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     onSaveStateChange(true, "");
     let message = "";
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, row.__id, row.__rowRevision,
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, workspaceProfile, table, row.__id, row.__rowRevision,
         { column: key, state: row[key] ?? "", beforeWrite }, field.enumPosting, option, auth.timezone);
       if (!saved) return;
       session?.invalidateCounts();
@@ -729,7 +731,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setSaving(false);
       onSaveStateChange(false, message);
     }
-  }, [profile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange, ownedElsewhere, setSaveError]);
+  }, [profile, workspaceProfile, table, fields, auth.timezone, session, bumpRecordDataRevision, onSaveStateChange, ownedElsewhere, setSaveError]);
 
   const guardGridAction = useActionGuard(session, auth.timezone, auth.permissions, bufferKey, isActive, profile, table, fields);
   const postOption = useCallback((row: GridRow, field: FieldDefinition, option: string | null) => {
@@ -1155,8 +1157,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const data = overrideWriteData(payload, scriptForm(row));
         const response = createOperation
-          ? await recordsApi.createRecord(profile, table, data, null, createOperation)
-          : await saveRecordWithReview(profile, table, fields, row.__id, data, row.__rowRevision);
+          ? await recordsApi.createRecord(workspaceProfile, table, data, null, createOperation)
+          : await saveRecordWithReview(workspaceProfile, table, fields, row.__id, data, row.__rowRevision);
         if (!response) break;
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };

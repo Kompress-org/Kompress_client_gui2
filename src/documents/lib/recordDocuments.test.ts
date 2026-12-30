@@ -68,7 +68,6 @@ test("saved document links resolve the issued snapshot even after further saves 
     { document_version: 3, first_revision: 9, last_revision: 10, finalized: false },
   ];
   assert.equal(recordDocumentRoute("books", "doc_runs", "42"), "/documents?profile=books&document=42");
-  assert.equal(recordDocumentRoute("books", "doc_runs", "42", "1"), "/documents?profile=books&document=42&issue=1");
   assert.equal(documentRevision(history, { issue: 1 }), 3);
   assert.equal(documentRevision(history, { issue: 2 }), 8);
   assert.equal(documentRevision(history, { issue: 3 }), undefined);
@@ -182,8 +181,8 @@ test("document revisions keep issued numbers independent of saved and discarded 
     { document_version: 2, first_revision: 5, last_revision: 6, finalized: false },
   ];
   assert.deepEqual(documentHistory(history), [
-    { version: 2, revision: 6, draft: 2, recordVersion: null, templateVersion: null, drafts: [{ revision: 5, draft: 1 }] },
-    { version: 1, revision: 2, draft: null, recordVersion: null, templateVersion: null, drafts: [{ revision: 1, draft: 1 }] },
+    { version: 2, revision: 6, draft: 2, templateVersion: null, drafts: [{ revision: 5, draft: 1 }] },
+    { version: 1, revision: 2, draft: null, templateVersion: null, drafts: [{ revision: 1, draft: 1 }] },
   ]);
   assert.equal(documentActions(history, 1, false).output, false);
   assert.deepEqual(documentActions(history, 2, false), {
@@ -211,20 +210,20 @@ test("document history groups earlier drafts newest first and omits empty expand
     { document_version: 2, first_revision: 4, last_revision: 6, finalized: true },
   ]);
   assert.deepEqual(versions, [
-    { version: 2, revision: 6, draft: null, recordVersion: null, templateVersion: null, drafts: [{ revision: 5, draft: 2 }, { revision: 4, draft: 1 }] },
-    { version: 1, revision: 1, draft: null, recordVersion: null, templateVersion: null, drafts: [] },
+    { version: 2, revision: 6, draft: null, templateVersion: null, drafts: [{ revision: 5, draft: 2 }, { revision: 4, draft: 1 }] },
+    { version: 1, revision: 1, draft: null, templateVersion: null, drafts: [] },
   ]);
 });
 
-test("history shows the record and layout each issue used, even when only one changed", () => {
+test("history shows the layout each issue used", () => {
   const versions = documentHistory([
-    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true, row_version: "1", template_version: 1 },
-    { document_version: 2, first_revision: 3, last_revision: 3, finalized: true, row_version: "2", template_version: 1 },
-    { document_version: 3, first_revision: 5, last_revision: 5, finalized: true, row_version: "2", template_version: 2 },
-    { document_version: 4, first_revision: 6, last_revision: 9, finalized: true, row_version: "3", template_version: 3 },
+    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true, template_version: 1 },
+    { document_version: 2, first_revision: 3, last_revision: 3, finalized: true, template_version: 1 },
+    { document_version: 3, first_revision: 5, last_revision: 5, finalized: true, template_version: 2 },
+    { document_version: 4, first_revision: 6, last_revision: 9, finalized: true, template_version: 3 },
   ]);
-  assert.deepEqual(versions.map((issue) => [issue.version, issue.recordVersion, issue.templateVersion]), [
-    [4, "3", 3], [3, "2", 2], [2, "2", 1], [1, "1", 1],
+  assert.deepEqual(versions.map((issue) => [issue.version, issue.templateVersion]), [
+    [4, 3], [3, 2], [2, 1], [1, 1],
   ]);
 });
 

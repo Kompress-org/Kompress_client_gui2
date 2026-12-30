@@ -83,7 +83,7 @@ export async function saveEnumPosting(
   // A followed posting belongs to the saved record. Never create a competing manual row.
   if (!hit && posting.overridable) throw { i18n_key: "record-save-before-state" };
   const result = hit
-    ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(previous.row_revision), null, null, displayed.beforeWrite)
+    ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(previous.row_revision), null, displayed.beforeWrite)
     : await api.createRecord(profile, posting.table, { ...data, [posting.link]: id });
   if (!result) return;
   if (!result.success) throw new Error(result.message);

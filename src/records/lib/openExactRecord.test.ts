@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adjacentRecordNavigation, directRecordNumber, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordVersion, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
+import { adjacentRecordNavigation, directRecordNumber, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
 
 test("recognizes a strict direct record number", () => {
   assert.equal(directRecordNumber(":6"), "6");
@@ -24,18 +24,6 @@ test("creates only valid stable row targets", () => {
   assert.deepEqual(exactRecordTarget("acme", "invoices", "9223372036854775807"), { profile: "acme", table: "invoices", id: "9223372036854775807" });
   assert.equal(exactRecordTarget("acme", "invoices", "9223372036854775808"), null);
   assert.equal(exactRecordTarget("", "invoices", 42), null);
-});
-
-test("versioned targets preserve positive int64 versions without coercing to JavaScript numbers", () => {
-  assert.deepEqual(exactRecordTarget("acme", "invoices", 42, "7"), { profile: "acme", table: "invoices", id: "42", version: "7" });
-  assert.equal(exactRecordTarget("acme", "invoices", 42, 0), null);
-  assert.equal(exactRecordTarget("acme", "invoices", 42, null), null);
-  assert.equal(exactRecordTarget("acme", "invoices", 42, "bad"), null);
-  assert.equal(normalizeRecordVersion(Number.MAX_SAFE_INTEGER + 1), null);
-  assert.equal(normalizeRecordVersion("9223372036854775807"), "9223372036854775807");
-  assert.equal(normalizeRecordVersion("9223372036854775808"), null);
-  assert.equal(normalizeRecordVersion("1e3"), null);
-  assert.deepEqual(exactRecordTarget("acme", "invoices", 42), { profile: "acme", table: "invoices", id: "42" });
 });
 
 test("a matching target is handed off once", () => {

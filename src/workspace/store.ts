@@ -13,7 +13,7 @@ import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
 import type { RecordOrigin } from "@/records/recordOrigin/origin";
-import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId, type RecordVersion } from "@/records/lib/openExactRecord";
+import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
 import { wayOf, type RecordWay, type Way } from "./way/way";
@@ -52,7 +52,7 @@ export type WorkspaceState = {
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
-  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
+  openExactRecord: (profile: string, table: string, id: unknown, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
   openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
   activateRecordBuffer: (key: string) => void;
   splitRecordPane: (direction: RecordPaneDirection) => void;
@@ -71,7 +71,7 @@ export type WorkspaceState = {
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
-  rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown, label?: string) => void;
+  rememberRecord: (profile: string, table: string, id: RecordId, label?: string) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
   clearRememberedRecord: (profile: string, table: string) => void;
 };
@@ -98,7 +98,6 @@ export type RecordBuffer = {
   ownerProfile?: string;
   table: string;
   id?: RecordId;
-  version?: RecordVersion;
   label?: string;
   dirty: boolean;
   editingId?: RecordId;
@@ -240,7 +239,7 @@ function wsStoredRecord(): ExactRecordTarget | null {
     const raw = localStorage.getItem(scopedWorkspaceKey(WS_RECORD_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ExactRecordTarget>;
-    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.version, parsed.label);
+    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.label);
   } catch {
     return null;
   }
@@ -305,14 +304,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     wsPersistRecord(null);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
   },
-  openExactRecord: (selectedProfileForTable, selectedTable, id, version, accountingContext, way) => {
-    const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
+  openExactRecord: (selectedProfileForTable, selectedTable, id, accountingContext, way) => {
+    const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id);
     if (!pendingExactRecord) return false;
     navigationHistoryStore.getState().push({
       profile: selectedProfileForTable,
       table: selectedTable,
       recordId: pendingExactRecord.id,
-      version: pendingExactRecord.version,
       way,
     });
     wsPersist(WS_TABLE_KEY, selectedTable);
@@ -328,7 +326,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       const protectedKeys = recordPanes ? protectedRecordBuffers(recordBuffers, false) : [];
       return buffersApi.openTable(selectedProfileForTable, selectedTable, protectedKeys);
     }, (buffer, created) => {
-      if (created) return { id: pendingExactRecord.id, version: pendingExactRecord.version, ...context };
+      if (created) return { id: pendingExactRecord.id, ...context };
       if (showsRecord(buffer, pendingExactRecord)) return context;
       return { request: { sequence: nextRecordBufferRequest++, kind: "record", target: pendingExactRecord }, ...context };
     });
@@ -382,7 +380,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       profile: buffer.profile,
       table: buffer.table,
       recordId: buffer.id,
-      version: buffer.version,
       label: buffer.label,
       way: wayOf(buffer),
     });
@@ -416,7 +413,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
         ? recordBuffers.find((buffer) => Number(buffer.key) === destination.key) : undefined;
       const table = destination.kind === "table" ? destination : entry;
       if (table && !keepSource) navigationHistoryStore.getState().push({
-        profile: table.profile, table: table.table, recordId: exact?.id ?? entry?.id, version: exact?.version ?? entry?.version,
+        profile: table.profile, table: table.table, recordId: exact?.id ?? entry?.id,
         way: entry && wayOf(entry),
       });
       set({ pendingExactRecord: null });
@@ -527,12 +524,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     });
     return id;
   },
-  rememberRecord: (profile, table, id, version, label) => {
-    const target = exactRecordTarget(profile, table, id, version, label);
+  rememberRecord: (profile, table, id, label) => {
+    const target = exactRecordTarget(profile, table, id, label);
     if (target) {
       if (target.label) {
         navigationHistoryStore.getState().updateCurrentLabel(
-          { profile: target.profile, table: target.table, recordId: target.id, version: target.version },
+          { profile: target.profile, table: target.table, recordId: target.id },
           target.label,
         );
       }

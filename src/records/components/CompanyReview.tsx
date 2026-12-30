@@ -58,7 +58,7 @@ function comparison(group: CompanyGroup, row: CompanyChange) {
   const { saved, newer } = row.link;
   if (!saved || !newer || !canApprove(row)) return tr("registry-unsupported");
   return <>
-    <div className="text-xs text-muted-foreground">v{saved.version} → v{newer.version}</div>
+    <div className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {saved.revision} → {newer.revision}</div>
     {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
     {newer.changed_fields?.length ? <RecordValueComparison values={newer.changed_fields.map(field => ({
       column: label(group, field), saved: display(saved.data, field), latest: display(newer.data, field),
@@ -133,9 +133,8 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     try {
       const approvals = await prepareCompanyApprovals(approved, keepCurrent, {
         current,
-        profiles: rowId => recordsApi.getRecordUpdateImpact(profile, table, rowId),
-        preview: (proposal, profiles) => recordsApi.previewCompanyUpdate(target, proposal, profiles),
-        confirm: async (profiles, previews, { blocked, overlap }) => {
+        preview: proposal => recordsApi.previewCompanyUpdate(target, proposal),
+        confirm: async (previews, { blocked, overlap }) => {
           const action = tr(keepCurrent ? "registry-keep" : "registry-accept");
           const choice = await requestInteractionDialog({
             title: `${action} · ${profile} / ${table} · ${link}`,
@@ -143,7 +142,6 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
             tone: "warning",
             children: <div className="space-y-2 break-words text-sm">
               <p className="max-h-32 overflow-y-auto">{approved.map(row => `${row.link.saved?.data.name ?? ""} #${row.rowId}`).join(", ")}</p>
-              {!!profiles.length && <p>{tr("impact-report-registry-profiles", { profiles: profiles.join(", ") })}</p>}
               {!!previews.length && <>
                 <p>{tr(overlap ? "owner-move-overlap" : blocked ? "impact-report-registry-blocked"
                   : previews.some(move => move.owner) ? "owner-move-help" : "link-change-help")}</p>

@@ -47,6 +47,12 @@ export function normalizeLinkStatus(raw: string | number | undefined): LinkedRow
   return "unavailable";
 }
 
+export function acceptedLinkValues(link: ResolvedLink | null | undefined, selectedId?: string) {
+  if (!link?.baseline || normalizeRecordId(selectedId) !== String(link.id)) return null;
+  const status = normalizeLinkStatus(link.status);
+  return status === "restricted" || status === "unavailable" ? null : link.baseline;
+}
+
 function orderedColumnNames(keys: Iterable<string>, preferredOrder?: readonly string[]): string[] {
   const available = new Set(keys);
   const ordered: string[] = [];

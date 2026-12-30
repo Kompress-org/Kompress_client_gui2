@@ -70,16 +70,12 @@ export const recordsApi = {
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
     invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
-  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null, pricingChoices: PricingChoice[] | null) =>
-    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, reviewToken: "" }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null) =>
-    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), expectedAffectedProfiles, pricingChoices, reviewToken }),
-  getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
-    invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
+  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null) =>
+    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken: "" }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null) =>
+    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
     invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) }),
-  getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: string) =>
-    invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, fields: SearchField[], limit?: number, offset?: number) =>
     invoke<SearchResponse>("search", { profileName, tableName, freeQuery, fields, limit, offset }),
@@ -87,8 +83,6 @@ export const recordsApi = {
     invoke<SearchTableResponse>("search_table", { profileName, tableName, textQuery, limit }),
   searchTableByColumn: (profileName: string, tableName: string, columnName: string, value: string, limit?: number) =>
     invoke<SearchTableResponse>("search_table_by_column", { profileName, tableName, columnName, value, limit }),
-  searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
-    invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
   reindexTableChunk: (profileName: string, tableName: string, rowIds: string[]) =>
     invoke<ReindexResponse>("reindex_table_chunk", { profileName, tableName, rowIds }),
   reindexTable: (profileName: string, tableName: string) =>
@@ -100,8 +94,8 @@ export const recordsApi = {
     invoke<CompanySearch>("search_companies", { profileName, directory: directory ?? null, query }),
   listCompanyUpdates: (target: CompanyTarget, afterRowId: string) =>
     invoke<CompanyUpdatePage>("list_company_updates", { target, afterRowId }),
-  previewCompanyUpdate: (target: CompanyTarget, proposal: string, expectedAffectedProfiles: string[]) =>
-    invoke<OwnerMovePreview>("preview_company_update", { target, proposal, expectedAffectedProfiles }),
+  previewCompanyUpdate: (target: CompanyTarget, proposal: string) =>
+    invoke<OwnerMovePreview>("preview_company_update", { target, proposal }),
   applyCompanyUpdates: (target: CompanyTarget, approvals: CompanyApproval[]) =>
     invoke<CompanyResult[]>("apply_company_updates", { target, approvals }),
   selectCompany: (profileName: string, company: CompanySuggestion) =>
