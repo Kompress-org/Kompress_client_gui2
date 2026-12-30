@@ -383,7 +383,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     actions: guideActions,
   });
 
-  if (profileLoaded && requestedPeriod && periodState.kind !== "conflict" && requestedPeriod !== selectedPeriodId) {
+  if (profileLoaded && !profilePending && !error && requestedPeriod && periodState.kind !== "conflict" && requestedPeriod !== selectedPeriodId) {
     return <PageLayout><ErrorAlert>{t("reports-period-unavailable")}</ErrorAlert></PageLayout>;
   }
   return <PageLayout>

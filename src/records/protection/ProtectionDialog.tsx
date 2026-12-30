@@ -108,11 +108,15 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
           close(null);
           nav(accountingLocation(deciding.owner?.profile ?? record.profile, periodId, "periods"));
         }}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
-      case Cause.BankMatch:
+      case Cause.BankMatch: {
+        const held = deciding.owner ?? record;
+        const protectedRecord = held.profile === "global" ? { ...held, profile: record.profile } : held;
         return <Button onClick={() => {
           close(null);
-          nav("/bank-reconciliation", { state: { protectedRecord: deciding.owner ?? record } });
+          if (protectedRecord.profile !== "global") useWorkspace.getState().setSelectedProfile(protectedRecord.profile);
+          nav("/bank-reconciliation", { state: { protectedRecord } });
         }}>{tr("bank-undo")}</Button>;
+      }
       case Cause.FilledFromRecord:
         return source && <Button onClick={() => open(source)}>{tr("protection-original")}</Button>;
       case Cause.Retired:

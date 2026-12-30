@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Cause, Outcome, lineOwner, locked, matchesCode, outcomeFor, statusFor, type Reason } from "./model.ts";
+import { Cause, Outcome, choosesOwner, lineOwner, locked, matchesCode, outcomeFor, statusFor, type Reason } from "./model.ts";
 
 const reason = (outcome: Reason["outcome"], ...columns: string[]): Reason => ({
   cause: Cause.ManualLock, outcome, columns, source: null, owner: null, sourceLabel: "",
@@ -39,6 +39,13 @@ test("a new line ignores parent column locks except Sales", () => {
   assert.equal(outcomeFor([column, sales], [], true), Outcome.EditOnce);
   assert.equal(outcomeFor([column, reason(Outcome.ResolveFirst)], [], true), Outcome.ResolveFirst);
   assert.equal(outcomeFor([column], []), Outcome.Final);
+});
+
+test("a new line can leave a protected owner but a saved line cannot", () => {
+  assert.ok(choosesOwner({ kind: "insert", record }, ["order"], "order"));
+  assert.ok(!choosesOwner({ kind: "insert", record }, ["order", "note"], "order"));
+  assert.ok(!choosesOwner({ kind: "insert", record }, ["note"], undefined));
+  assert.ok(!choosesOwner({ kind: "update", record }, ["order"], "order"));
 });
 
 test("only reasons covering the requested fields compete and an issued invoice wins", () => {

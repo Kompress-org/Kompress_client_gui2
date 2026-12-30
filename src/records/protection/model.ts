@@ -66,6 +66,11 @@ export function statusFor<T extends Status>(record: ProtectedRecord, last: T | u
   return last && sameRecord(last.record, record) ? last : undefined;
 }
 
+// A new line may still move to another owner.
+export function choosesOwner(subject: Subject | null, columns: readonly string[], ownerColumn: string | null | undefined) {
+  return subject?.kind === "insert" && !!columns.length && columns.every(column => column === ownerColumn);
+}
+
 export function locked(subject: Subject, columns: string[], status: Status | undefined, pass: Pass | null) {
   const row = statusFor(subject.record, status)?.row;
   if (!row) return false;

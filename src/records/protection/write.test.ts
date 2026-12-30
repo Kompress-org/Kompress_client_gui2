@@ -23,8 +23,9 @@ const status = async (): Promise<RecordStatus> => ({
   deliveryState: RecordDelivery.None, deliveryReason: "", revision: "3",
 });
 
-test("OPEN after a refusal reviews the whole record and applies the code for the calculated field", async () => {
-  const reasons = [{ ...pass.reasons[0], columns: ["total"] }];
+test("OPEN after a refusal asks about the calculated field despite a stricter unrelated one", async () => {
+  const reasons = [{ ...pass.reasons[0], columns: ["total"] },
+    { ...pass.reasons[0], cause: Cause.FilledFromRecord, outcome: Outcome.ResolveFirst, columns: ["customer"] }];
   const calls: string[][] = [];
   const result = await session().write({ ...actions,
     normal: async () => { throw { kind: "record-protected", record }; },
@@ -34,17 +35,37 @@ test("OPEN after a refusal reviews the whole record and applies the code for the
         assert.equal(revision, pass.revision);
         assert.equal(newLine, false);
         calls.push(columns);
-        return columns.length ? { outcome: Outcome.Open, reasons, confirmation: null }
-          : { outcome: Outcome.EditOnce, reasons, confirmation: pass.confirmation };
+        return columns.includes("total") ? { outcome: Outcome.EditOnce, reasons, confirmation: pass.confirmation }
+          : { outcome: Outcome.Open, reasons, confirmation: null };
       } });
-      assert.deepEqual(shown.reasons, reasons);
+      assert.deepEqual(shown.reasons, [reasons[0]]);
       assert.equal(shown.review.confirmation, pass.confirmation);
       return { ...pass, reasons: shown.review.reasons };
     },
     apply: async (change, code) => change === edit && code === pass.confirmation,
   });
   assert.equal(result, true);
-  assert.deepEqual(calls, [["note"], []]);
+  assert.deepEqual(calls, [["note"], ["note", "total"]]);
+});
+
+test("OPEN after a refusal explains the whole record when no code can help", async () => {
+  const reasons = [{ ...pass.reasons[0], cause: Cause.BankMatch, outcome: Outcome.ResolveFirst, columns: ["total"] }];
+  const shown = await reviewProtection({ ...subject, columns: ["note"], refused: true }, { status,
+    review: async (_, _revision, columns) => ({ outcome: columns.length ? Outcome.Open : Outcome.ResolveFirst, reasons, confirmation: null }) });
+  assert.equal(shown.review.outcome, Outcome.ResolveFirst);
+  assert.deepEqual(shown.reasons, reasons);
+});
+
+test("a confirmation from an earlier revision is left out and the refusal asks for a new code", async () => {
+  const gate = session();
+  gate.pass = { ...pass, revision: "2" };
+  const calls: string[] = [];
+  const result = await gate.write({ ...actions,
+    normal: async () => { calls.push("normal"); throw { kind: "record-protected", record }; },
+    ask: async () => pass,
+    apply: async (_, code) => { calls.push(code.code); return true; } });
+  assert.equal(result, true);
+  assert.deepEqual(calls, ["normal", pass.confirmation.code]);
 });
 
 test("a stricter calculation after confirmation explains the whole record without retrying", async () => {

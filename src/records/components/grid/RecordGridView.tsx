@@ -1,5 +1,5 @@
 import { useProtection } from "../../protection/useProtection";
-import { lineOwner, type Subject } from "../../protection/model";
+import { choosesOwner, lineOwner, type Subject } from "../../protection/model";
 import { useRecordStatus } from "../RecordLifecycle";
 import { deletionBlockers, DeletionReview } from "../DeletionReview";
 import { requestConfirm } from "@/shared/utils/confirmService";
@@ -410,7 +410,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setError(tr("accounting-closed-for-posting"));
       return false;
     };
-    return protection.intercept(subjectOf(row), [key],
+    const subject = subjectOf(row);
+    return !choosesOwner(subject, [key], lineColumn) && protection.intercept(subject, [key],
       () => { if (isFocused() && !ownedElsewhere(row.__id) && !savingRef.current && available()) resume(); }, bulk || closedPeriod)
       || !available();
   }

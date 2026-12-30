@@ -55,7 +55,9 @@ export class EditSession {
   }): Promise<T | null> {
     const { edit, subject, ask, bulk } = options;
     const columns = edit.kind === "update" ? Object.keys(edit.data) : [];
-    let pass = !bulk && subject && covers(this.pass, subject, columns) ? this.pass : null;
+    // Another save can have moved the record on. A new code then costs less than a conflict.
+    const current = edit.kind === "insert" || this.pass?.revision === edit.revision;
+    let pass = !bulk && current && subject && covers(this.pass, subject, columns) ? this.pass : null;
     // The local variable alone may cross the owner review. No second save can take it.
     this.drop();
     const signal = this.signal;

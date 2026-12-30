@@ -14,7 +14,7 @@ import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@
 import { restricted } from "@/records/lib/lifecycle";
 import { useProtection } from "./protection/useProtection";
 import { useOwnerColumn } from "./protection/useOwnerColumn";
-import { lineOwner, Outcome, type Subject } from "./protection/model";
+import { choosesOwner, lineOwner, Outcome, type Subject } from "./protection/model";
 import { RecordVersions } from "@/records/history/versions/RecordVersions";
 import { documentProfiles, recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
@@ -565,7 +565,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     JSON.stringify([auth.serverId, auth.userId, buffer.key, isActive, viewMode, canvasRowId, newOwner]), editStatus, setError);
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : null;
   function guardFields(columns: string[], resume: () => void) {
-    return protection.intercept(subject, columns, () => {
+    return !choosesOwner(subject, columns, ownerColumn) && protection.intercept(subject, columns, () => {
       if (focused() && !ownedElsewhere(recordId)) resume();
     });
   }
@@ -3772,7 +3772,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                 onSetActive={setActive}
                 onSetStatusHint={setStatusHint}
                 onOpenFieldInfo={openFieldInfo}
-                protectedField={column => !!subject && protection.locked(subject, [column])}
+                protectedField={column => !!subject && !choosesOwner(subject, [column], ownerColumn) && protection.locked(subject, [column])}
                 onBeginFieldEdit={beginFieldEdit}
                 onFinishFieldEdit={finishFieldEdit}
                 onEditFieldByTouch={editFieldByTouch}

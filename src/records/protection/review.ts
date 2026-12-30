@@ -14,7 +14,8 @@ export async function reviewProtection(prompt: Prompt, api: Pick<typeof protecti
       let review = await api.review(record, status.revision, columns, newLine);
       // The write may have reached a protected calculation outside the submitted fields.
       if (prompt.refused && columns.length && review.outcome === Outcome.Open) {
-        columns = [];
+        const confirmable = review.reasons.filter(reason => reason.outcome === Outcome.EditOnce).flatMap(reason => reason.columns);
+        columns = confirmable.length ? [...new Set([...columns, ...confirmable])] : [];
         review = await api.review(record, status.revision, columns, newLine);
       }
       const reasons = relevant(review.reasons, columns, newLine);
