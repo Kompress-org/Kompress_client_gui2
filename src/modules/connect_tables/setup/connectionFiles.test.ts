@@ -14,10 +14,10 @@ const file: Extract<ConnectionFile, { kind: "import" }> = {
   plan: {
     digest: "reviewed",
     items: [
-      { name: "Delivery", action: Action.Create, detail: "" },
-      { name: "Invoice", action: Action.Replace, detail: "Previous reviews will be cleared." },
-      { name: "Receipt", action: Action.Unchanged, detail: "" },
-      { name: "Order", action: Action.Create, detail: "" },
+      { name: "Delivery", action: Action.Create, duplicate_of: "", detail: "" },
+      { name: "Invoice", action: Action.Replace, duplicate_of: "", detail: "Previous reviews will be cleared." },
+      { name: "Receipt", action: Action.Unchanged, duplicate_of: "", detail: "" },
+      { name: "Order", action: Action.Create, duplicate_of: "", detail: "" },
     ],
   },
 };
@@ -39,6 +39,16 @@ test("export selects every saved connection while bulk import selects only new n
   assert.deepEqual(bulkChoices(file), ["Delivery", "Order"]);
 });
 
+test("a renamed copy needs individual selection even after a new review", () => {
+  const items = file.plan.items.map(item => item.name === "Order" ? { ...item, duplicate_of: "Sales order" } : item);
+  const reviewed = { ...file, plan: { items, digest: "updated" } };
+  assert.deepEqual(bulkChoices(reviewed), ["Delivery"]);
+  assert.deepEqual([...initialChoices(reviewed)], ["Delivery"]);
+  assert.deepEqual(importRequest(reviewed, "year", new Set(["Order"])), {
+    source: file.source, digest: "updated", create: ["Order"], replace: [],
+  });
+});
+
 test("recovery can repeat connection file reads but never applies an import twice", () => {
   assert.ok(isReadCommand("connect_export"));
   assert.ok(isReadCommand("connect_plan_import"));
@@ -58,7 +68,7 @@ test("import sends the reviewed file verbatim and separates explicit replacement
 });
 
 test("an invalid connection requires an explicit partial selection and cannot be submitted", () => {
-  const plan = { ...file.plan, items: [...file.plan.items, { name: "Stock", action: Action.Invalid, detail: "Missing table" }] };
+  const plan = { ...file.plan, items: [...file.plan.items, { name: "Stock", action: Action.Invalid, duplicate_of: "", detail: "Missing table" }] };
   const partial = { ...file, plan };
   assert.equal(initialChoices(partial).size, 0);
   assert.equal(importRequest(partial, "year", new Set(["Order", "Stock"])), undefined);
@@ -67,7 +77,7 @@ test("an invalid connection requires an explicit partial selection and cannot be
 
 test("the connection review displays replacement warnings and disables unchanged and invalid rules", () => {
   const { ConnectionFilePanel } = loadSource("modules/connect_tables/setup/ConnectionFilePanel") as typeof import("./ConnectionFilePanel");
-  const plan = { ...file.plan, items: [...file.plan.items, { name: "Stock", action: Action.Invalid, detail: "Missing table" }] };
+  const plan = { ...file.plan, items: [...file.plan.items, { name: "Stock", action: Action.Invalid, duplicate_of: "", detail: "Missing table" }] };
   const html = renderToStaticMarkup(createElement(ConnectionFilePanel, {
     profile: "year", file: { ...file, plan }, busy: false, async run() {}, cancel() {}, async finish() {},
   }));

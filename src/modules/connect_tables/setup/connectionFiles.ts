@@ -13,7 +13,7 @@ export type ConnectionImportAction = typeof ConnectionImportAction[keyof typeof 
 export type ConnectionsImportRequest = { profile: string; json: string };
 export type ConnectionsImportPlan = {
   digest: string;
-  items: { name: string; action: ConnectionImportAction; detail: string }[];
+  items: { name: string; action: ConnectionImportAction; detail: string; duplicate_of: string }[];
 };
 export type ApplyConnectionsImportRequest = {
   source: ConnectionsImportRequest;
@@ -28,7 +28,7 @@ export type ConnectionFile =
 
 export function bulkChoices(file: ConnectionFile): string[] {
   if (file.kind === "export") return file.names;
-  return file.plan.items.filter(item => item.action === ConnectionImportAction.Create).map(item => item.name);
+  return file.plan.items.filter(item => item.action === ConnectionImportAction.Create && !item.duplicate_of).map(item => item.name);
 }
 
 export function initialChoices(file: ConnectionFile): Set<string> {

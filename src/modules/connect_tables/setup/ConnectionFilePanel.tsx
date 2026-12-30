@@ -51,17 +51,19 @@ function actionLabel(action: ConnectionImportAction) {
   }
 }
 
-export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }: {
+export function ConnectionFilePanel({ profile, file: initialFile, busy, run, cancel, finish }: {
   profile: string; file: ConnectionFile; busy: boolean;
   run: (action: (current: () => boolean) => Promise<void>) => Promise<void>;
   cancel: () => void;
   finish: (current: () => boolean) => Promise<void>;
 }) {
+  const [file, setFile] = useState(initialFile);
   const [selected, setSelected] = useState(() => initialChoices(file));
+  const [needsReview, setNeedsReview] = useState(false);
   const importing = file.kind === "import";
   const choices = bulkChoices(file);
   const request = importing ? importRequest(file, profile, selected) : undefined;
-  const canSubmit = importing ? !!request : selected.size > 0;
+  const canSubmit = importing ? !!request && !needsReview : selected.size > 0;
   function choose(names: string[], checked: boolean) {
     setSelected(previous => {
       const next = new Set(previous);
@@ -71,6 +73,16 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
       }
       return next;
     });
+  }
+
+  async function reviewAgain(current: () => boolean) {
+    if (file.kind !== "import" || profile !== file.source.profile || !allowed(current)) return;
+    const plan = await connectApi.planImport(file.source);
+    if (!allowed(current)) return;
+    const reviewed = { ...file, plan };
+    setFile(reviewed);
+    setSelected(initialChoices(reviewed));
+    setNeedsReview(false);
   }
 
   async function submit(current: () => boolean) {
@@ -91,7 +103,12 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
         destructive: true,
       })) return;
       if (!allowed(current)) return;
-      await connectApi.importConnections(request);
+      try {
+        await connectApi.importConnections(request);
+      } catch (cause) {
+        if (current()) setNeedsReview(true);
+        throw cause;
+      }
     }
     if (current()) await finish(current);
   }
@@ -103,7 +120,7 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
     </div>
     {importing && file.plan.items.some(item => item.action === ConnectionImportAction.Invalid) &&
       <FeedbackAlert tone="warning">{tr("connect-file-invalid-help")}</FeedbackAlert>}
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
+    <fieldset disabled={busy || needsReview} className="min-w-0 space-y-2">
       {choices.length > 0 && <label className="flex items-center gap-2 p-2 font-medium">
         <Checkbox checked={choices.every(name => selected.has(name))} onCheckedChange={value => choose(choices, value === true)} />
         {tr(importing ? "connect-file-all-new" : "connect-file-all")}
@@ -113,7 +130,7 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
           <Checkbox checked={selected.has(name)} onCheckedChange={value => choose([name], value === true)} />
           {name}
         </label>
-      ) : file.plan.items.map(({ name, action, detail }) => {
+      ) : file.plan.items.map(({ name, action, detail, duplicate_of }) => {
         const selectable = action === ConnectionImportAction.Create || action === ConnectionImportAction.Replace;
         return <label key={name} className="flex items-start gap-2 rounded-md border p-2">
           <Checkbox className="mt-0.5" checked={selected.has(name)} disabled={!selectable}
@@ -123,6 +140,7 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
               <span className="font-medium">{name}</span>
               <span className={action === ConnectionImportAction.Invalid ? "text-destructive-text" : "text-muted-foreground"}>{actionLabel(action)}</span>
             </span>
+            {duplicate_of && <span className="block text-muted-foreground">{tr("connect-file-duplicate", { name: duplicate_of })}</span>}
             {detail && <span className="block text-muted-foreground">{translateSystemMessage(detail)}</span>}
           </span>
         </label>;
@@ -131,6 +149,7 @@ export function ConnectionFilePanel({ profile, file, busy, run, cancel, finish }
     <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-background py-2">
       <span className="mr-auto">{tr("connect-file-selected", { count: selected.size })}</span>
       <Button variant="outline" disabled={busy} onClick={cancel}>{tr("common-cancel")}</Button>
+      {importing && <Button variant="outline" disabled={busy} onClick={() => run(reviewAgain)}>{tr("connect-file-review-again")}</Button>}
       <Button disabled={busy || !canSubmit} onClick={() => run(submit)}>
         {tr(busy ? "msg-working" : importing ? "connect-file-apply" : "connect-file-save")}
       </Button>
