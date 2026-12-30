@@ -9,7 +9,7 @@ import type { Review } from "./files";
 const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const { outgoingApi, ManualInvoiceState } = loadSource("modules/einvoicing/outgoing/api") as typeof import("./api");
-const { issueRequest, renderReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
+const { issueRequest, renderReview, reuseReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
   loadSource("modules/einvoicing/outgoing/files") as typeof import("./files");
 const { FileActions } = loadSource("modules/einvoicing/outgoing/FileActions") as typeof import("./FileActions");
 const { IssuedDetails } = loadSource("modules/einvoicing/outgoing/IssuedDetails") as typeof import("./IssuedDetails");
@@ -100,6 +100,29 @@ test("data alone and each single-file issue require missing-file consent separat
     review.preview.review_sha256 = "";
     assert.equal(request(true, true), undefined);
   }
+});
+
+test("an oversized draft warns before issue and keeps its exact PDF for download without rendering again", async t => {
+  const oversized = new Uint8Array(32 * 1024 * 1024 + 1);
+  oversized.set(new TextEncoder().encode("%PDF-"));
+  oversized.set(new TextEncoder().encode("%%EOF"), oversized.length - 5);
+  let renders = 0;
+  t.mock.method(transport, "invoke", async (command: string) => {
+    assert.equal(command, "render_text_pdf");
+    renders++;
+    return { pdf: oversized, pages: 1 };
+  });
+  const files = await renderReview(preview);
+  const html = renderToStaticMarkup(createElement(FileActions, { files, busy: false, onFile() {} }));
+  assert.ok(html.includes(translate("outgoing-too-large")));
+  assert.ok(!html.includes(translate("outgoing-no-pdf")));
+  assert.equal((await reuseReview(files, "pdf")).pdf, oversized);
+  assert.equal(await reuseReview(files), files);
+  assert.equal(renders, 1);
+  assert.equal(issueRequest("global", record, files, approvals), undefined);
+  const request = issueRequest("global", record, files, { ...approvals, missingFile: true })!;
+  assert.deepEqual(request.pdf, []);
+  assert.ok(request.pdfRenderFailed);
 });
 
 test("a failed PDF render leaves XML downloadable and requires explicit issue without PDF", async t => {

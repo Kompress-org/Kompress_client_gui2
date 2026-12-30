@@ -25,7 +25,7 @@ import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
 import { useInvoiceAction } from "../useInvoiceAction";
 import type { IssueRequest } from "./api";
 import { download, FileActions, FilePreview } from "./FileActions";
-import { issueRequest, missingFile, renderReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
+import { issueRequest, missingFile, reuseReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
 
 function Findings({ review }: { review: Review }) {
   return <>
@@ -75,7 +75,8 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit 
       <Findings review={review} />
       <p className="text-sm">{tr("outgoing-issue-help")}</p>
       {warning && <FeedbackAlert tone="warning">
-        {(!review.pdf.length || review.pdfRenderFailed) && <p>{tr("outgoing-no-pdf")} <bdi>{review.pdfUnavailable}</bdi></p>}
+        {!review.pdf.length ? <p>{tr("outgoing-no-pdf")} <bdi>{review.pdfUnavailable}</bdi></p>
+          : review.pdfRenderFailed && <p>{review.pdfUnavailable}</p>}
         {!review.xml && <p>{tr("outgoing-no-xml")} <bdi>{review.xmlUnavailable}</bdi></p>}
         <p>{tr("outgoing-later")}</p>
         <label className="flex items-start gap-2"><Checkbox disabled={busy} checked={missing}
@@ -123,9 +124,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
 
   function prepare(file?: FileKind, save = false) {
     void guard(null, current => run(async () => {
-      const next = !review ? await reviewInvoice(profile, recordId, template, file)
-        : file !== "xml" && (review.pdfPending || (file === "pdf" && review.pdfRenderFailed))
-          ? await renderReview(review.preview) : review;
+      const next = review ? await reuseReview(review, file) : await reviewInvoice(profile, recordId, template, file);
       if (!current()) return;
       setReview(next);
       setStale(false);
