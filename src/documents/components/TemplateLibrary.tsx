@@ -32,6 +32,7 @@ export function TemplateLibrary(props: {
   loading: boolean;
   canRefresh: boolean;
   busy: boolean;
+  deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onImport: () => void;
@@ -42,7 +43,7 @@ export function TemplateLibrary(props: {
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profile);
+  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query);
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
@@ -82,7 +83,7 @@ export function TemplateLibrary(props: {
           <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onDiscard(draft)}>{tr("common-discard")}</Button>
         </div>
       </div>)}
-      {rows.map(({ current, active, published, canDelete }) => <div key={current.templateName} className="space-y-2 p-3">
+      {rows.map(({ current, active, published }) => <div key={current.templateName} className="space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-48 break-words">
             <h3 className="font-medium">{current.templateName}</h3>
@@ -101,9 +102,9 @@ export function TemplateLibrary(props: {
             <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
             </Button>
-            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.busy} onClick={() => props.onDelete(published)}>
-              <Trash2 />{tr(published.deletionTables?.length ? "template-workspace-delete-tables" : "template-workspace-delete")}
-            </Button>}
+            <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
+              <Trash2 />{tr("template-workspace-delete")}
+            </Button>
           </div>
         </div>
         {active?.lostFields && <FeedbackAlert tone="warning">

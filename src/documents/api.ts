@@ -24,6 +24,11 @@ export type TemplateRetainedTable = TemplateDeletionTable & {
   parent_link_column_id: string | null;
 };
 
+export type TemplateDeletionResponse = {
+  deletion_tables: TemplateDeletionTable[];
+  retained_tables: TemplateRetainedTable[];
+};
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -79,7 +84,7 @@ export const documentsApi = {
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
   reviewDocumentTemplateDeletion: (expectedTemplateVersionId: string, profileName?: string) =>
-    invoke<{ retained_tables: TemplateRetainedTable[] }>("review_document_template_deletion", {
+    invoke<TemplateDeletionResponse>("review_document_template_deletion", {
       expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), profileName,
     }),
   deleteDocumentTemplate: (expectedTemplateVersionId: string, expectedDeletionTables: TemplateDeletionTable[], expectedRetainedTables: TemplateRetainedTable[]) =>
