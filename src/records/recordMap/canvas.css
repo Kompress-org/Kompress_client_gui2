@@ -1,0 +1,111 @@
+.record-map-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  contain: layout paint;
+}
+
+.record-map-stage:active { cursor: grabbing; }
+.record-map-stage button { cursor: pointer; }
+.record-map-stage button:disabled { cursor: default; opacity: .42; }
+.record-map-stage:focus-visible,
+.record-map-stage button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.record-map-stage button:enabled:hover { background-color: var(--muted); }
+.record-map-stage svg:not(.map-curves) { width: 16px; height: 16px; flex: none; }
+
+.record-map-stage .map-curves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.record-map-stage .map-live { color: var(--primary-text); }
+.record-map-stage .map-faint { opacity: .28; }
+
+.record-map-stage .map-table {
+  position: absolute;
+  transform-origin: 0 0;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: 5px;
+  overflow: clip;
+}
+.record-map-stage [data-dim] { opacity: .44; }
+.record-map-stage [data-dim]:is(:focus-within, :hover) { opacity: .9; }
+.record-map-stage .map-overview {
+  height: 30px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-map-stage :is(.map-heading, .map-pair, .map-page, .map-page button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.record-map-stage :is(.map-heading, .map-field, .map-page) {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  width: auto;
+}
+
+.record-map-stage .map-heading {
+  z-index: 1;
+  background-color: var(--card);
+  padding: 0 11px;
+  border-block: 1px solid var(--border);
+  font-size: 15px;
+}
+
+.record-map-stage :is(.map-heading > *, .map-pair > *, .map-field small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.record-map-stage .map-heading span { font-size: 13px; color: var(--muted-foreground); max-width: 45%; }
+.record-map-stage .map-field { display: flex; }
+.record-map-stage .map-field-main { flex: 1; text-align: left; min-width: 0; padding: 0 10px; }
+.record-map-stage .map-field-main b { font-weight: 500; max-width: 55%; }
+.record-map-stage .map-field small { font-size: 13px; line-height: 18px; }
+.record-map-stage .map-status { color: var(--muted-foreground); }
+.record-map-stage .map-field[data-source] .map-pair b { color: var(--primary-text); font-weight: 600; }
+.record-map-stage .map-field:has([aria-pressed=true]) {
+  color: var(--primary-text);
+  background: color-mix(in srgb, var(--primary-text) 8%, var(--card));
+  box-shadow: inset 3px 0 var(--primary-text);
+}
+.record-map-stage [aria-pressed=true] .map-pair { font-weight: 600; }
+.record-map-stage .map-page { border-top: 1px solid var(--border); gap: 0; }
+.record-map-stage .map-page button { justify-content: center; gap: 3px; height: 100%; font-size: 12px; }
+.record-map-stage :is(.map-action, .map-center) { display: grid; place-items: center; width: 32px; }
+.record-map-stage .map-action { flex: none; }
+.record-map-stage .map-center {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  background-color: var(--card);
+}
