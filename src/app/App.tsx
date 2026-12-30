@@ -1,4 +1,3 @@
-import { ProtectionDialog } from "@/records/protection/ProtectionDialog";
 import { KeybindingShell } from "@/app/KeybindingShell";
 import { translate as uiMessage } from "@/i18n";
 import ConnectionsPage from "@/connection_management/ConnectionsPage";
@@ -621,7 +620,6 @@ export default function App() {
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
       />
       <ImportCompletionDialog />
-      <ProtectionDialog />
       <AiHelperDrawer />
       <ConnectionLockOverlay lock={connectionLock} signInActive={connectionOutage.signInRequired} onSession={resumeAfterSignIn} onSignOut={signOutFromLock} />
       <SidebarProvider

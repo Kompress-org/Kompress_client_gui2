@@ -154,7 +154,6 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const carryManual = !moduleUnavailable(modules, "carry_manual");
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(profileLoaded ? periods : []);
-  const requestedPeriod = activeTab === "periods" ? params.get("period") : null;
   const selectedPeriod = periodState.kind === "configured" ? periodState.period : undefined;
   const selectedPeriodId = selectedPeriod?.id ?? "";
   const currentPeriodData = periodData && periodData.session === session && periodData.profile === profile && periodData.periodId === selectedPeriodId ? periodData.data : undefined;
@@ -383,9 +382,6 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     actions: guideActions,
   });
 
-  if (profileLoaded && !profilePending && !error && requestedPeriod && periodState.kind !== "conflict" && requestedPeriod !== selectedPeriodId) {
-    return <PageLayout><ErrorAlert>{t("reports-period-unavailable")}</ErrorAlert></PageLayout>;
-  }
   return <PageLayout>
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">{t("accounting-title")}<Hint id="accounting-workspace-help" /></h1>

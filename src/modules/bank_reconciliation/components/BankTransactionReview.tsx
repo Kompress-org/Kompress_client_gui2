@@ -10,8 +10,8 @@ import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
-export function BankTransactionReview({ profile, item, showMatches, binding, tables, issues, busy, canConfirm, canUndo, canCreate, onResolve, onUndo, onCreate }: {
-  profile: string; item: ReviewItem; showMatches?: boolean; binding: BankBinding; tables: BankTable[]; issues: BankIssue[]; busy: boolean; canConfirm: boolean; canUndo: boolean;
+export function BankTransactionReview({ profile, item, binding, tables, issues, busy, canConfirm, canUndo, canCreate, onResolve, onUndo, onCreate }: {
+  profile: string; item: ReviewItem; binding: BankBinding; tables: BankTable[]; issues: BankIssue[]; busy: boolean; canConfirm: boolean; canUndo: boolean;
   canCreate: (table: string) => boolean; onResolve: (groups: ResolutionGroup[], reason: string) => void;
   onUndo: (id: string, reason: string) => void; onCreate: (source: SourceBinding, amount: string) => void;
 }) {
@@ -111,7 +111,7 @@ export function BankTransactionReview({ profile, item, showMatches, binding, tab
       </div>)}
       <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input value={reason} maxLength={2000} onChange={(event) => { setReason(event.target.value); setDirty(true); }} /></label>
       {unresolved.length > 0 && !conflict && <Button disabled={!canConfirm} className="justify-self-start" onClick={confirm}>{tr("bank-confirm-resolution")}</Button>}
-      <details open={showMatches}><summary className="cursor-pointer text-sm">{tr("bank-details")}</summary>
+      <details><summary className="cursor-pointer text-sm">{tr("bank-details")}</summary>
         <p className="my-2 text-xs text-muted-foreground">{item.entry.bank_reference}</p>
         {item.matches.map((match) => <div key={match.id} className="my-2 flex flex-wrap items-center gap-2 text-sm">
           <span>{tr(`bank-kind-${match.kind}`)} · {tr(match.state === MatchState.Confirmed ? "bank-confirmed" : "bank-reversed")} · {formatTemporal(match.created_at)} · {match.reason}</span>

@@ -1,7 +1,4 @@
 import type { ExactRecordTarget } from "../lib/openExactRecord.ts";
-import type { RowRevision } from "../lib/rowRevision.ts";
-import type { SaveOperation } from "../lib/saveOperation.ts";
-
 // Values from kompress.tables_data, validated on the Rust side.
 export const Outcome = { Open: 1, EditOnce: 2, CreateCopy: 3, ResolveFirst: 4, Final: 5 } as const;
 export type Outcome = typeof Outcome[keyof typeof Outcome];
@@ -28,11 +25,6 @@ export type Reason = {
 };
 export type Confirmation = { challenge: string; code: string };
 export type Review = { outcome: Outcome; reasons: Reason[]; confirmation: Confirmation | null };
-export type Edit =
-  | { kind: "insert"; data: Record<string, unknown>; operation: SaveOperation }
-  | { kind: "update"; id: string; revision: RowRevision; data: Record<string, unknown> }
-  | { kind: "delete"; id: string; revision: RowRevision };
-
 export function sameRecord(a: ProtectedRecord, b: ProtectedRecord) {
   return a.profile === b.profile && a.table === b.table && a.id === b.id;
 }
@@ -54,36 +46,6 @@ export function outcomeFor(reasons: readonly Reason[], columns: readonly string[
 export function matchesCode(input: string, confirmation: Confirmation | null) {
   return !!confirmation && /^[a-zA-Z0-9]{4}$/.test(input)
     && input.toUpperCase() === confirmation.code.toUpperCase();
-}
-
-export type Subject = { record: ProtectedRecord; kind: Edit["kind"] };
-export const allowLabel = { update: "protection-allow", insert: "protection-allow-insert", delete: "protection-allow-delete" } as const;
-export const activeLabel = { update: "protection-active", insert: "protection-active-insert", delete: "protection-active-delete" } as const;
-export type Pass = Subject & { revision: string; confirmation: Confirmation; reasons: Reason[] };
-export type Status = { record: ProtectedRecord; row?: { protections: Reason[] } };
-
-export function statusFor<T extends Status>(record: ProtectedRecord, last: T | undefined) {
-  return last && sameRecord(last.record, record) ? last : undefined;
-}
-
-// A new line may still move to another owner.
-export function choosesOwner(subject: Subject | null, columns: readonly string[], ownerColumn: string | null | undefined) {
-  return subject?.kind === "insert" && !!columns.length && columns.every(column => column === ownerColumn);
-}
-
-export function locked(subject: Subject, columns: string[], status: Status | undefined, pass: Pass | null) {
-  const row = statusFor(subject.record, status)?.row;
-  if (!row) return false;
-  const requested = subject.kind === "update" ? columns : [];
-  const outcome = outcomeFor(row.protections, requested, subject.kind === "insert");
-  return outcome !== Outcome.Open && (outcome !== Outcome.EditOnce || !covers(pass, subject, requested));
-}
-
-export function covers(pass: Pass | null, subject: Subject, columns: readonly string[], refused = false) {
-  if (!pass || pass.kind !== subject.kind || !sameRecord(pass.record, subject.record)) return false;
-  if (subject.kind === "update" && !columns.length && !refused) return false;
-  const outcome = outcomeFor(pass.reasons, columns, subject.kind === "insert");
-  return outcome === Outcome.EditOnce || (refused && outcome === Outcome.Open);
 }
 
 export function lineOwner(profile: string, column: string | null | undefined,

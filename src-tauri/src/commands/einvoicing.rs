@@ -255,10 +255,9 @@ pub async fn einvoicing_list_deliveries(
     profile_name: String,
     channel: String,
     before_id: String,
-    record_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let payload = api::ListDeliveriesRequest {
-        profile_name, channel, record_id: record_id.as_deref().map(positive_id).transpose()?.unwrap_or(0),
+        profile_name, channel, record_id: 0,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
     };
     let (mut service, token) = service(&state)?;

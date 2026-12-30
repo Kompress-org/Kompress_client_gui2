@@ -7,12 +7,10 @@ import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
-import { ProtectionHistory } from "../../protection/ProtectionHistory";
 import { SnapshotGraph } from "./SnapshotGraph";
 import { versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
 type Props = VersionTarget & {
-  ownerProfile: string;
   disabled: boolean; epoch: number; revision?: string; versionReviewToken?: string;
   onBusy: (busy: boolean) => void; onSaved: (id: string) => Promise<void>;
 };
@@ -72,7 +70,7 @@ function VersionView({ target, selected, versions, back }: {
   );
 }
 
-export function RecordVersions({ profile, ownerProfile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
+export function RecordVersions({ profile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string>();
@@ -146,7 +144,7 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
   return (
     <>
       <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => show(false)}>
-        <History />{tr("nav-history")}
+        <History />{tr("version-history")}
       </Button>
       {canCreate && <>
         {actions.manual && <Button type="button" variant="outline" size="sm" disabled={disabled || saving} onClick={() => show(true)}>
@@ -166,7 +164,7 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
       }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl" showCloseButton={!saving}>
           <DialogHeader>
-            <DialogTitle>{tr(creating || selected ? "version-history" : "nav-history")} · {table} #{id}</DialogTitle>
+            <DialogTitle>{tr("version-history")} · {table} #{id}</DialogTitle>
             <DialogDescription>{tr("version-readonly")}</DialogDescription>
           </DialogHeader>
           {selected ? <VersionView target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
@@ -186,10 +184,6 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
             </form>}
             {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
             {saved && <FeedbackAlert tone="success">{tr("version-created", { number: saved.number })}</FeedbackAlert>}
-            {!creating && <>
-              <ProtectionHistory profile={profile} ownerProfile={ownerProfile} table={table} id={id} epoch={epoch} close={() => setOpen(false)} />
-              <h3 className="text-sm font-semibold">{tr("version-history")}</h3>
-            </>}
             {loadError ? <ErrorAlert>{loadError}</ErrorAlert> : !list ? <p>{tr("common-loading")}</p>
               : !list.versions.length ? <p className="text-sm text-muted-foreground">{tr("record-history-empty")}</p>
               : <div className="grid min-w-0 divide-y rounded-md border">
