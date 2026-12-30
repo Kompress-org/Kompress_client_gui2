@@ -18,6 +18,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/shared/ui/sheet"
+import {
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  clampSidebarWidth,
+  loadSidebarWidth,
+  maxSidebarWidth,
+  saveSidebarWidth,
+  sidebarWidthCss,
+  sidebarWidthForKey,
+  type SidebarWidth,
+} from "@/shared/ui/sidebar_resize/sidebarWidth"
 import { Skeleton } from "@/shared/ui/skeleton"
 import {
   Tooltip,
@@ -28,8 +39,6 @@ import {
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_EXPANDED_WIDTH = "clamp(200px, 12.5rem, 320px)"
-const SIDEBAR_WIDTH = `min(${SIDEBAR_EXPANDED_WIDTH}, 50vw)`
 const SIDEBAR_WIDTH_MOBILE = "min(85vw, 18rem)"
 const SIDEBAR_WIDTH_ICON = "3rem"
 
@@ -44,6 +53,15 @@ type SidebarContextProps = {
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
+
+type SidebarResizeContextProps = {
+  width: SidebarWidth
+  setWidth: (width: SidebarWidth) => void
+  setResizing: (resizing: boolean) => void
+}
+
+// Separate from SidebarContext so that dragging does not re-render every sidebar consumer.
+const SidebarResizeContext = React.createContext<SidebarResizeContextProps | null>(null)
 
 function useSidebar() {
   const context = React.useContext(SidebarContext)
@@ -69,6 +87,12 @@ function SidebarProvider({
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const [width, setWidth] = React.useState(loadSidebarWidth)
+  const [resizing, setResizing] = React.useState(false)
+  const resizeContextValue = React.useMemo<SidebarResizeContextProps>(
+    () => ({ width, setWidth, setResizing }),
+    [width]
+  )
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -113,25 +137,28 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <TooltipProvider delayDuration={0}>
-        <div
-          data-slot="sidebar-wrapper"
-          style={
-            {
-              "--sidebar-width": SIDEBAR_WIDTH,
-              "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
-              ...style,
-            } as React.CSSProperties
-          }
-          className={cn(
-            "group/sidebar-wrapper flex min-h-svh w-full",
-            className
-          )}
-          {...props}
-        >
-          {children}
-        </div>
-      </TooltipProvider>
+      <SidebarResizeContext.Provider value={resizeContextValue}>
+        <TooltipProvider delayDuration={0}>
+          <div
+            data-slot="sidebar-wrapper"
+            data-resizing={resizing || undefined}
+            style={
+              {
+                "--sidebar-width": sidebarWidthCss(width),
+                "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+                ...style,
+              } as React.CSSProperties
+            }
+            className={cn(
+              "group/sidebar-wrapper flex min-h-svh w-full",
+              className
+            )}
+            {...props}
+          >
+            {children}
+          </div>
+        </TooltipProvider>
+      </SidebarResizeContext.Provider>
     </SidebarContext.Provider>
   )
 }
@@ -203,7 +230,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[resizing]/sidebar-wrapper:transition-none",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -214,7 +241,7 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         className={cn(
-          "fixed inset-y-0 z-10 flex h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
+          "fixed inset-y-0 z-10 flex h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear group-data-[resizing]/sidebar-wrapper:transition-none",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -265,9 +292,96 @@ function SidebarTrigger({
   )
 }
 
-function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
+function SidebarResizeHandle({ className }: { className?: string }) {
+  const context = React.useContext(SidebarResizeContext)
+  if (!context) {
+    throw new Error("SidebarRail must be used within a SidebarProvider.")
+  }
+  const { width, setWidth, setResizing } = context
+  const drag = React.useRef<{
+    startX: number
+    startWidth: number
+    next?: number
+  } | null>(null)
+  const label = tr("nav-resize-sidebar")
+
+  // The shortcut can collapse the sidebar, and so unmount this handle, in the middle of a drag.
+  React.useEffect(() => () => setResizing(false), [setResizing])
+
+  function measure(handle: HTMLElement) {
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const maximum = maxSidebarWidth(window.innerWidth, rootFontSize)
+    const container = handle.closest<HTMLElement>('[data-slot="sidebar-container"]')!
+    const side: "left" | "right" =
+      handle.closest<HTMLElement>("[data-side]")?.dataset.side === "right" ? "right" : "left"
+    const current = clampSidebarWidth(width ?? container.offsetWidth / rootFontSize, maximum)
+    return { rootFontSize, maximum, side, current }
+  }
+
+  function commit(next: SidebarWidth) {
+    setWidth(next)
+    saveSidebarWidth(next)
+  }
+
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      data-sidebar="rail"
+      data-slot="sidebar-rail"
+      aria-label={label}
+      title={label}
+      aria-orientation="vertical"
+      aria-valuemin={SIDEBAR_MIN_WIDTH}
+      aria-valuemax={SIDEBAR_MAX_WIDTH}
+      aria-valuenow={Math.round(width ?? 12.5)}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { startX: event.clientX, startWidth: measure(event.currentTarget).current }
+        setResizing(true)
+      }}
+      onPointerMove={(event) => {
+        const active = drag.current
+        if (!active || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+        const moved = event.clientX - active.startX
+        // A plain click must leave the width alone.
+        if (moved === 0 && active.next === undefined) return
+        const { rootFontSize, maximum, side } = measure(event.currentTarget)
+        const grown = (side === "left" ? moved : -moved) / rootFontSize
+        active.next = clampSidebarWidth(active.startWidth + grown, maximum)
+        setWidth(active.next)
+      }}
+      onLostPointerCapture={() => {
+        const next = drag.current?.next
+        drag.current = null
+        setResizing(false)
+        if (next !== undefined) saveSidebarWidth(next)
+      }}
+      onDoubleClick={() => commit(null)}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return
+        const { current, maximum, side } = measure(event.currentTarget)
+        const next = sidebarWidthForKey(event.key, current, maximum, side)
+        if (next === undefined) return
+        event.preventDefault()
+        event.stopPropagation()
+        commit(next)
+      }}
+      className={cn(
+        "absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 cursor-col-resize touch-none outline-none select-none group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:block",
+        "after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border focus-visible:after:bg-sidebar-ring active:after:bg-sidebar-ring",
+        className
+      )}
+    />
+  )
+}
+
+/** The sidebar's border: resizes an open desktop sidebar and expands a collapsed one. */
+function SidebarRail({ className }: { className?: string }) {
   const { toggleSidebar, isMobile, openMobile, open } = useSidebar()
-  const label = tr(isMobile ? (openMobile ? "nav-close" : "nav-open") : (open ? "nav-collapse-sidebar" : "nav-expand-sidebar"))
+  if (!isMobile && open) return <SidebarResizeHandle className={className} />
+  const label = tr(isMobile ? (openMobile ? "nav-close" : "nav-open") : "nav-expand-sidebar")
 
   return (
     <button
@@ -286,7 +400,6 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         "[[data-side=right][data-collapsible=offcanvas]_&]:-left-2",
         className
       )}
-      {...props}
     />
   )
 }

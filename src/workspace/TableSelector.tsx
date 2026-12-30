@@ -12,12 +12,15 @@ import { translateError, useTranslation } from "@/i18n";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceTableName } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
+import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
 
-type TableOption = FinderEntry & { value: string };
+type TableOption = FinderEntry & { value: string; kind: ManagedTableKind };
 
 const NO_TABLE = "none";
 const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches;
@@ -51,7 +54,7 @@ export function TableSelector() {
         const name = workspaceTableName(table);
         const resolution = tableProfile(table, profile);
         if (resolution.conflict || resolution.malformed) throw new Error(profileMetadataError(name, resolution));
-        return { name, profile: resolution.profile, table, value: JSON.stringify([resolution.profile, name]) };
+        return { name, profile: resolution.profile, table, value: JSON.stringify([resolution.profile, name]), kind: tableKindOf(table) };
       }).filter((table) => table.name);
       return { options, error: undefined };
     } catch (cause) {
@@ -69,7 +72,10 @@ export function TableSelector() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
-  const { rows, searching, toggle } = useTableFinder("selector", options, query);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const listed = useMemo(() => options.filter((table) => isTableKindVisible(table.kind, hiddenKinds,
+    table.name === selectedTable && table.profile === selectedProfile)), [options, hiddenKinds, selectedTable, selectedProfile]);
+  const { rows, searching, toggle } = useTableFinder("selector", listed, query);
   const selected = options.find((table) => table.name === selectedTable && table.profile === selectedProfile);
 
   function prefetch(table: TableOption) {
@@ -113,7 +119,9 @@ export function TableSelector() {
         const table = options.find((option) => option.value === value);
         if (table) prefetch(table);
       }}>
-        <CommandInput listMode="picker" placeholder={t("nav-sidebar-filter-tables")} enterKeyHint="search" value={query} onValueChange={setQuery} />
+        <CommandInput listMode="picker" placeholder={t("nav-sidebar-filter-tables")} enterKeyHint="search" value={query} onValueChange={setQuery}
+          onKeyDown={(event) => { toggleTableKindByKey(event); }} />
+        <TableKindFilter shortcuts className="border-b p-1.5" />
         <CommandList className="max-h-[min(26rem,60vh)] p-1">
           <CommandEmpty>{t("gui-no-tables-match")}</CommandEmpty>
           {!searching && <CommandItem value={NO_TABLE} onSelect={() => void choose()}>{t("gui-no-table-selected")}</CommandItem>}

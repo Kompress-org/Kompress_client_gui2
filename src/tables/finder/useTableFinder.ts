@@ -34,9 +34,11 @@ export function useFinderTables<E extends FinderEntry>(entries: E[], searching: 
   )), [entries, columns, t, language]);
 }
 
+const NO_TABLES: never[] = [];
+
 /** The grouped table list of one place in the app, which remembers the groups opened there. */
 export function useTableFinder<E extends FinderEntry>(
-  place: "sidebar" | "selector" | "page", entries: E[], query: string, pinned?: readonly string[],
+  place: "sidebar" | "selector" | "page", entries: E[], query: string, pinned: E[] = NO_TABLES,
 ) {
   const { t } = useTranslation();
   const selectedTable = useWorkspace((state) => state.selectedTable);
@@ -45,19 +47,19 @@ export function useTableFinder<E extends FinderEntry>(
   const [openGroups, setOpenGroups] = useState(() => readOpenGroups(storageKey));
   const searching = !!query.trim();
   const tables = useFinderTables(entries, searching);
+  const pinnedTables = useFinderTables(pinned, searching);
 
   const { rows, found } = useMemo(() => {
     const pinnedGroup: TableGroup = { kind: "pinned", key: "pinned", label: t("nav-pinned-tables") };
     // A pinned table is listed twice, and a search has to find it once.
-    const pinnedTables = searching ? [] : (pinned ?? []).flatMap((name) => tables.filter((table) => table.entry.name === name))
-      .map((table) => ({ ...table, group: pinnedGroup }));
+    const pinnedRows = searching ? [] : pinnedTables.map((table) => ({ ...table, group: pinnedGroup }));
     return {
-      rows: tableRows([...pinnedTables, ...tables], query, (group, entries) => openGroups[group.key]
+      rows: tableRows([...pinnedRows, ...tables], query, (group, entries) => openGroups[group.key]
         ?? (group.kind === "pinned" || group.kind === "other"
           || entries.some((entry) => entry.name === selectedTable && entry.profile === selectedProfile))),
       found: tables.filter((table) => matchTable(table, query)).length,
     };
-  }, [tables, query, searching, pinned, openGroups, selectedTable, selectedProfile, t]);
+  }, [tables, query, searching, pinnedTables, openGroups, selectedTable, selectedProfile, t]);
 
   function toggle(row: Extract<TableRow<E>, { kind: "group" }>) {
     const next = { ...openGroups, [row.key]: !row.open };

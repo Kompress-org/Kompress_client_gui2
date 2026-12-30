@@ -45,7 +45,7 @@ export function cameThroughPeppol(item: Document, view?: Answers) {
  * only with us can be told once iPoštár shows the document again.
  */
 function failedToTell(item: Document, view: Answers | undefined, status: Status) {
-  const last = (view?.history ?? [item.answer_summary?.latest]).findLast(entry => entry && !entry.from_postman && !entry.decision_only);
+  const last = [...(view?.history ?? [item.answer_summary?.latest])].reverse().find(entry => entry && !entry.from_postman && !entry.decision_only);
   return last?.answer.status === status && !wentOut(last) && (!isKeptHere(last) || isCurrent(view)) && last.delivery !== Delivery.NotSupported;
 }
 

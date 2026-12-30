@@ -5,6 +5,8 @@ import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
 import { listKey, type KeymapMode } from "@/shared/keybindings/keybindings"
+import { revealCommandOption } from "@/shared/ui/option_reveal/optionReveal"
+import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal"
 import { cn } from "@/shared/utils/utils"
 import { translate as tr } from "@/i18n"
 import {
@@ -17,10 +19,22 @@ import {
 
 function Command({
   className,
+  ref,
+  onPointerMoveCapture,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => rootRef.current!, [])
+  // With a controlled value cmdk scrolls to the row selected before, or not at all when the value was set from outside.
+  const pointAtOption = useOptionReveal(props.value, (value) => revealCommandOption(rootRef.current, value))
   return (
     <CommandPrimitive
+      ref={rootRef}
+      onPointerMoveCapture={(event) => {
+        onPointerMoveCapture?.(event)
+        const item = event.target instanceof Element ? event.target.closest("[cmdk-item]") : null
+        pointAtOption(item?.getAttribute("data-value"))
+      }}
       data-slot="command"
       vimBindings={false}
       className={cn(

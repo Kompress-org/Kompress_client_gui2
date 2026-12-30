@@ -9,7 +9,8 @@ import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { recordTabLayout } from "@/records/panes/recordTabs";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { moduleNavItems } from "@/app/moduleNav";
-import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { useFinderTables } from "@/tables/finder/useTableFinder";
@@ -176,21 +177,23 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     [ws.recentRecords, selectedProfile],
   );
 
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
   const profileTables = useMemo(() => {
     if (!catalogTables || !selectedProfile) return [];
     const seen = new Set<string>();
     const list: FinderEntry[] = [];
     for (const table of catalogTables) {
-      if (parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked) continue;
       const name = workspaceTableName(table);
       if (!name || seen.has(name)) continue;
       const resolution = tableProfile(table, selectedProfile);
       if (resolution.conflict || resolution.malformed) continue;
+      const inUse = name === ws.selectedTable && resolution.profile === ws.selectedProfileForTable;
+      if (!isTableKindVisible(tableKindOf(table), hiddenKinds, inUse)) continue;
       seen.add(name);
       list.push({ name, profile: resolution.profile, table });
     }
     return list.sort((a, b) => a.name.localeCompare(b.name));
-  }, [catalogTables, selectedProfile]);
+  }, [catalogTables, selectedProfile, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable]);
   const finderTables = useFinderTables(profileTables, open);
   const tableByValue = useMemo(() => new Map(finderTables.map((table) => [tableValue(table.entry), table])), [finderTables]);
 
@@ -310,7 +313,9 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}
         commandProps={{ value: commandLine.selection, onValueChange: commandLine.setSelection, filter: filterCommands }}>
-        <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput} />
+        <CommandInput placeholder={tr("omnibar-placeholder")} value={commandLine.input} onValueChange={commandLine.changeInput}
+          onKeyDown={(event) => { if (catalogTables?.length) toggleTableKindByKey(event); }} />
+        {!!catalogTables?.length && <TableKindFilter shortcuts className="border-b px-3 py-1.5" />}
         {commandLine.message && <div className="px-3 py-2 text-sm text-muted-foreground" role="status">{commandLine.message}</div>}
         <CommandList>
           {commandLine.action ? (

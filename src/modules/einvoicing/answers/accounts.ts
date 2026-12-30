@@ -99,6 +99,6 @@ export function compareAccount(item: ReceivedDocument, rows: ReceivedDocument[])
   // An account somebody settled comes first, then one the postman had no doubts about.
   const others = earlier.filter(differs);
   const before = others.find(row => ibansOf(row).every(iban => known.has(iban))) ?? others.find(row => !warnedOfIban(row)) ?? others[0];
-  const since = earlier.slice(0, before && earlier.indexOf(before)).findLast(names);
+  const since = earlier.slice(0, before && earlier.indexOf(before)).reverse().find(names);
   return { account: { ibans: item.ibans, ...before && { before: { ...sourceOf(before), ibans: before.ibans } }, ...since && { since: sourceOf(since) } } };
 }
