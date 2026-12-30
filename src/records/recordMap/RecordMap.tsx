@@ -128,14 +128,14 @@ export default function RecordMap({
   const [values, setValues] = useState(memory.values ?? !!id);
   const [formulas, setFormulas] = useState(memory.formulas ?? !!focus);
   const [rootSelection, setRootSelection] = useState(focus ? fieldId(ROOT, focus) : memory.selected ?? null);
-  const [initialFocus] = useState(() => focus ?? (rootSelection?.startsWith(ROOT + ":")
-    ? decodeURIComponent(rootSelection.slice(ROOT.length + 1)) : undefined));
+  const rootField = rootSelection?.startsWith(ROOT + ":") ? decodeURIComponent(rootSelection.slice(ROOT.length + 1)) : undefined;
   const canShowValues = !!form || (!!id && !gridDirty);
   const visible = values && canShowValues;
   const context = JSON.stringify([visible, visible && id, visible && version, visible && form?.rowRevision, revision, schemaRevision]);
-  const [selection, setSelection] = useState({ context, row: rootSelection });
+  const [selection, setSelection] = useState({ context, row: rootSelection, initialFocus: rootField });
   const selected = selection.context === context ? selection.row : rootSelection;
-  if (selection.context !== context) setSelection({ context, row: rootSelection });
+  if (selection.context !== context) setSelection({ context, row: rootSelection, initialFocus: rootField });
+  const initialFocus = selection.initialFocus;
   const session = useMemo(() => new MapSession(mapData), [schemaRevision]);
   const record = visible ? form : null;
   const scope = useMemo<Scope>(() => ({
@@ -146,7 +146,7 @@ export default function RecordMap({
   }), [profile, table, metadataProfile, id, version, visible, record, initialFocus, revision, schemaRevision]);
   const savedFocus = useRef(returnTo);
   function select(row: string | null) {
-    setSelection({ context, row });
+    setSelection({ context, row, initialFocus });
     if (row === null || row.startsWith(ROOT + ":")) {
       setRootSelection(row);
       memory.selected = row;

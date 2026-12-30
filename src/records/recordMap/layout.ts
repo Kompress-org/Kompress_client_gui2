@@ -256,6 +256,7 @@ export function mapWires(layout: Layout, trace: Trace, overview: boolean): Wire[
   const paths: Wire[] = [];
   const activeInput = ({ from, to }: Connection) => trace.rows.has(from.field.row.id) && trace.rows.has(to.field.row.id);
   for (const destinations of groups.values()) {
+    let rail = 0;
     for (const group of destinations.values()) {
       const active = group.some(activeInput);
       const links = active && !overview ? group.filter(activeInput) : group;
@@ -268,7 +269,9 @@ export function mapWires(layout: Layout, trace: Trace, overview: boolean): Wire[
       const endY = overview ? b.y + b.height / 2 : rowY(to);
       let low = overview ? a.y + a.height / 2 : rowY(from), high = low, x = edgeX, path = "";
       if (!overview && links.length > 1) {
-        x += 13 * direction;
+        // Distinct projected columns of the same child page must not share a
+        // rail, e.g. net, tax and gross each have their own subtotal.
+        x += (12 + 6 * (rail++ % 6)) * direction;
         for (const link of links) {
           const y = rowY(link.from);
           low = Math.min(low, y);

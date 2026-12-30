@@ -301,7 +301,11 @@ export async function readGraph(
         controls.push(control);
         node.rows.push(control);
         if (!via.length) via.push({ local: control.id, remote: relation.link });
-        else for (const b of via) wire(control.id, b.local);
+        else for (const b of via) {
+          if (b.output) wire(b.local, control.id);
+          else wire(control.id, b.local);
+          b.local = control.id;
+        }
       }
       const next = await nextVisit(visit, relation, via, suspended && relation.kind === "link" ? undefined : data);
       const auto = path === ROOT && autoCount < 3 && (!scope.values || !relation.copiedColumn)

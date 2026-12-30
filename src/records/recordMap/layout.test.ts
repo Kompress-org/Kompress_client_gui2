@@ -106,3 +106,18 @@ test("expanding an offscreen input reveals both tables without moving a visible 
   assert.ok(intersects(layout.root!, viewport(moved, size)));
   assert.equal(revealSource(layout, "total", moved, size), moved);
 });
+
+test("different projections of one contributor page have separate rails and traces", () => {
+  const layout = layoutGraph({
+    rootId: "order",
+    nodes: [node("order", "net", "tax"), node("items", "net1", "tax1", "net2", "tax2")],
+    edges: [{ from: "net1", to: "net" }, { from: "net2", to: "net" },
+      { from: "tax1", to: "tax" }, { from: "tax2", to: "tax" }],
+  });
+  const trace = traceInputs(layout, "tax");
+  assert.deepEqual(trace.rows, new Set(["tax", "tax1", "tax2"]));
+  const wires = mapWires(layout, trace, false);
+  assert.equal(wires.length, 2);
+  assert.notEqual(wires[0].path.match(/H[^M]+/)?.[0], wires[1].path.match(/H[^M]+/)?.[0]);
+  assert.equal(wires.filter(wire => wire.active).length, 1);
+});
