@@ -179,6 +179,19 @@ pub async fn register_invoice_template(
 }
 
 #[tauri::command]
+pub async fn delete_document_template(
+    state: State<'_, AppState>,
+    expected_template_version_id: String,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    client.delete_document_template(positive_id(&expected_template_version_id)?)
+        .await.map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn get_record_document(
     state: State<'_, AppState>,
     profile_name: String,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, FilePlus, FileText, FileUp, Pencil, Search } from "lucide-react";
+import { Copy, FilePlus, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
 import type { PrivateTemplateDraft } from "@/documents/lib/templateDraft";
@@ -36,6 +36,7 @@ export function TemplateLibrary(props: {
   onNew: () => void;
   onImport: () => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
+  onDelete: (template: InvoiceTemplateSummary) => void;
   onResume: (draft: PrivateTemplateDraft) => void;
   onDiscard: (draft: PrivateTemplateDraft) => void;
 }) {
@@ -81,7 +82,7 @@ export function TemplateLibrary(props: {
           <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onDiscard(draft)}>{tr("common-discard")}</Button>
         </div>
       </div>)}
-      {rows.map(({ current, active, published }) => <div key={current.templateName} className="space-y-2 p-3">
+      {rows.map(({ current, active, published, canDelete }) => <div key={current.templateName} className="space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-48 break-words">
             <h3 className="font-medium">{current.templateName}</h3>
@@ -100,6 +101,9 @@ export function TemplateLibrary(props: {
             <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
             </Button>
+            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.busy} onClick={() => props.onDelete(published)}>
+              <Trash2 />{tr("template-workspace-delete")}
+            </Button>}
           </div>
         </div>
         {active?.lostFields && <FeedbackAlert tone="warning">

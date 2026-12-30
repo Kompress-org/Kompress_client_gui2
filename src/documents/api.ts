@@ -60,6 +60,8 @@ export const documentsApi = {
     invoke<any>("list_document_templates", { search, format }),
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
+  deleteDocumentTemplate: (expectedTemplateVersionId: string) =>
+    invoke<void>("delete_document_template", { expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId) }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),

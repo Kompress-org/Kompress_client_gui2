@@ -114,6 +114,31 @@ test("library search edits the active layout while preserving the separately pub
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
 });
 
+test("only unused library templates with an exact revision allow deletion", () => {
+  for (const format of ["text", "typst"]) {
+    const item = { id: "9007199254740993", format, template_name: "Invoice", input_table_name: "Sales" };
+    const row = (fields: object) => libraryTemplates(
+      invoiceTemplatesFromResponse({ templates: [{ ...item, ...fields }] }), [], "inactive", "",
+    )[0];
+    const removable = row({ can_delete: true });
+    assert.equal(removable.canDelete, true);
+    assert.equal(removable.published.templateVersionId, item.id);
+    for (const fields of [{}, { can_delete: false }, { can_delete: "true" },
+      { can_delete: true, id: "0" }, { can_delete: true, id: Number(item.id) }]) {
+      assert.equal(row(fields).canDelete, false);
+    }
+  }
+});
+
+test("an active profile revision blocks deletion even if the library still reports the template unused", () => {
+  const [published] = invoiceTemplatesFromResponse({ templates: [
+    { id: "42", format: "text", template_name: "Invoice", input_table_name: "Sales", can_delete: true },
+  ] });
+  const active = { ...published, templateVersionId: "41" };
+  assert.equal(libraryTemplates([published], [active], "all", "")[0].canDelete, false);
+  assert.equal(libraryTemplates([], [active], "all", "")[0].canDelete, false);
+});
+
 test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [{
     id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },

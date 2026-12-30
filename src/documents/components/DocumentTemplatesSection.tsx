@@ -152,6 +152,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff }: {
   const discardDescription = dirty ? tr("template-draft-discard", { name: draftName, profile }) : undefined;
   const guard = useActionGuard(session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, templateName, templateTable,
     templateSource, templatePath, templateSampleJson, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled);
+  const guardDelete = useGuardedAction(session, profile, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
   const guardActivation = useGuardedAction(
     session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
     templateCatalogueLoading, templateSource, templateName, templateTable, templateSampleJson, reviewedTemplateSignature,
@@ -441,6 +442,33 @@ export function DocumentTemplatesSection({ beforeLeave, handoff }: {
     await loadInvoiceCatalogue();
   }
 
+  function deleteTemplate(template: InvoiceTemplateSummary) {
+    if (activationBusy || !session || !template.canDelete || enabledTemplate(template.templateName)) return;
+    const name = template.templateName;
+    const title = tr("template-workspace-delete");
+    void guardDelete({
+      title, description: tr("template-workspace-delete-confirm", { name }),
+      confirmLabel: title, destructive: true,
+    }, async isCurrent => {
+      const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
+      if (!current()) return;
+      setBusy(true); setError(""); setOk("");
+      try {
+        await documentsApi.deleteDocumentTemplate(template.templateVersionId);
+        if (session.isCurrent()) session.invalidateCounts();
+        if (!current()) return;
+        setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
+        setOk(tr("template-workspace-deleted", { name }));
+      } catch (cause) {
+        if (!current()) return;
+        setError(translateError(cause));
+      } finally {
+        if (page.active) setBusy(false);
+      }
+      await loadInvoiceCatalogue();
+    });
+  }
+
   async function detachTemplate(template: InvoiceTemplateSummary, isCurrent: () => boolean) {
     const title = tr("text-template-detach");
     const description = tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
@@ -565,6 +593,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff }: {
         drafts={session && documentFormat === "text" ? templateDrafts(session, profile).list() : []}
         busy={activationBusy || !session || !documentFormat} loading={templateCatalogueLoading || modules.loading}
         text={documentFormat === "text"} canRefresh={!busy && !!session && !!documentFormat} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
+        onDelete={deleteTemplate}
         onNew={() => setText({ draft: textDraft(DEFAULT_TEXT_PDF_LAYOUT) })}
         onImport={() => void guard(importTemplate)}
         onResume={draft => setText({ draft })}

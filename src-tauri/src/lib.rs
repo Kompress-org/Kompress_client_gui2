@@ -249,6 +249,7 @@ pub fn run() {
             commands::documents::list_enabled_document_templates,
             commands::documents::list_document_templates,
             commands::documents::register_invoice_template,
+            commands::documents::delete_document_template,
             commands::documents::get_record_document,
             commands::documents::get_document,
             commands::documents::get_document_version,
