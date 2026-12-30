@@ -1880,6 +1880,8 @@ nav-expand-sidebar = Rozbalit postranní panel
 
 nav-collapse-sidebar = Sbalit postranní panel
 
+nav-resize-sidebar = Šířku postranního panelu změníte přetažením nebo šipkami. Dvojitým kliknutím nebo klávesou Enter obnovíte výchozí šířku.
+
 nav-open = Otevřít navigaci
 
 nav-close = Zavřít navigaci

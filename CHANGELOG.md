@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Module configuration** — modules can be configured from the client, with
   module notices, conversion previews, conversion evidence, and rate
   selection.
+- **Resizable sidebar** — dragging the border of the open sidebar changes its
+  width, which is remembered; clicking the border no longer collapses it.
 
 ### Known limitations
 

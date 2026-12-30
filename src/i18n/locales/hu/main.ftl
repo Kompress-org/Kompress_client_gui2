@@ -1688,6 +1688,7 @@ nav-signed-in-as = Bejelentkezve: { $username }
 nav-account-menu = A(z) { $username } fiókmenüje
 nav-expand-sidebar = Oldalsáv kibontása
 nav-collapse-sidebar = Oldalsáv összecsukása
+nav-resize-sidebar = Az oldalsáv szélességét húzással vagy a nyílbillentyűkkel módosíthatja. Dupla kattintással vagy az Enter billentyűvel állíthatja vissza az alapértelmezett szélességet.
 nav-open = Navigáció megnyitása
 nav-close = Navigáció bezárása
 nav-hide-top-bar = Felső sáv elrejtése
