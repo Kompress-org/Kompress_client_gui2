@@ -28,7 +28,7 @@ function compareFields(left: VersionField[], right: VersionField[]) {
 export type VersionInfo = { number: string; name: string; actor: string; createdAt: string };
 export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
 export type VersionTarget = { profile: string; table: string; id: string };
-export type VersionRelation = { column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
+export type VersionRelation = { key: string | null; column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
 
 export type VersionMember = {
   table: string;
@@ -44,7 +44,7 @@ export type VersionMember = {
   postings: DuplicateMovement[];
   metadata: Record<string, { currency: string | null; rounding: MoneyRounding }>;
   relations: VersionRelation[];
-  calculations: { column: string; formula: string; inputs: number[] }[];
+  calculations: { key: string | null; column: string; formula: string; inputs: number[] }[];
   overrides: {
     column: string; source: typeof OverrideSource[keyof typeof OverrideSource];
     expected: string; actual: string; at: string; by: string | null;
@@ -67,11 +67,13 @@ function sameRecord(a: VersionMember, b: VersionMember) {
 export function matchMember(
   selected: VersionMember, other: VersionMember[], parent?: VersionMember, via?: VersionRelation,
 ): number | undefined {
-  if (parent && via) {
+  if (via) {
+    if (!parent) return;
     const matches = parent.relations.filter((edge) =>
-      edge.column === via.column && edge.incoming === via.incoming && edge.baseline === via.baseline
+      edge.key === via.key && (via.key !== null || edge.column === via.column)
+        && edge.incoming === via.incoming && edge.baseline === via.baseline
         && sameRecord(selected, other[edge.index]));
-    if (matches.length === 1) return matches[0].index;
+    return matches.length === 1 ? matches[0].index : undefined;
   }
   const matches = other.flatMap((item, index) => sameRecord(item, selected) ? [index] : []);
   if (matches.length === 1) return matches[0];
@@ -83,6 +85,13 @@ export function matchMember(
 export function compareMembers(left?: VersionMember, right?: VersionMember) {
   return compareFields(left?.fields ?? [], right?.fields ?? []).map((pair) => {
     const a = left?.metadata[pair.key], b = right?.metadata[pair.key];
-    return { ...pair, changed: pair.changed || a?.currency !== b?.currency || a?.rounding !== b?.rounding };
+    const first = left?.overrides.find((item) => item.column === pair.first?.name);
+    const second = right?.overrides.find((item) => item.column === pair.second?.name);
+    const before = left?.calculations.find((item) => item.key === pair.key);
+    const after = right?.calculations.find((item) => item.key === pair.key);
+    const changed = pair.changed || a?.currency !== b?.currency || a?.rounding !== b?.rounding
+      || first?.source !== second?.source || first?.expected !== second?.expected || first?.actual !== second?.actual
+      || before?.formula !== after?.formula;
+    return { ...pair, changed };
   });
 }

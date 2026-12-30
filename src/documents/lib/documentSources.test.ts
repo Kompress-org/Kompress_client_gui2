@@ -63,7 +63,7 @@ test("two lines using the same product version retain their own origin and stabl
   const line = { ...root, table_name: "Lines", record_id: "17" };
   const second = { ...line, record_id: "18" };
   const product = (origin_index: number): DocumentSource => ({
-    ...root, table_name: "Products", record_id: "57", member_index: 1,
+    ...root, table_name: "Products", record_id: "57", member_index: origin_index === 1 ? 0 : 1,
     via: {
       origin_index, source_revision: "2",
       links: [{ column_id: "9007199254740997", column_name: "Article" }, { column_id: "8", column_name: "Stock" }],
@@ -73,4 +73,8 @@ test("two lines using the same product version retain their own origin and stabl
   const groups = issueSources({ ...issue, source_records: rows })!.groups;
   assert.deepEqual(groups.find((group) => group.table === "Products")?.rows, [product(1), product(3)]);
   assert.equal(sourcePathLabel(product(3), rows), "Lines #18 › Article › Stock");
+  const snapshots = ["10.00", "15.00"].map(price => ({ tableId: root.table_def_id!, id: "57", price }));
+  assert.equal(snapshots[sourceMember(product(1), snapshots)!].price, "10.00");
+  assert.equal(snapshots[sourceMember(product(3), snapshots)!].price, "15.00");
+  assert.equal(sourceMember({ ...product(3), member_index: null }, snapshots), undefined);
 });

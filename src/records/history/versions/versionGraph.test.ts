@@ -27,14 +27,38 @@ test("separately refreshed references follow their own links and ambiguous match
   const parent = row({
     tableId: "1",
     relations: [
-      { column: "Primary", index: 2, incoming: false, baseline: true, capturedAt: null },
-      { column: "Other", index: 1, incoming: false, baseline: true, capturedAt: null },
+      { key: "9", column: "Primary", index: 2, incoming: false, baseline: true, capturedAt: null },
+      { key: "10", column: "Other", index: 1, incoming: false, baseline: true, capturedAt: null },
     ],
   });
   const members = [parent, first, second];
   assert.equal(matchMember(copy, members), undefined);
   assert.equal(matchMember(first, members), 1);
   assert.equal(matchMember(copy, members, parent, { ...parent.relations[0], index: 10 }), 2);
+});
+
+test("a renamed reference keeps its counterpart but a reused column name does not", () => {
+  const edge = { key: "9007199254740993", column: "Card", index: 1, incoming: false, baseline: true, capturedAt: null };
+  const parent = row({ tableId: "1", relations: [edge] });
+  const child = row({ baseline: true });
+  const members = [parent, child];
+  assert.equal(matchMember(child, members, parent, { ...edge, column: "Stock card" }), 1);
+  assert.equal(matchMember(child, members, parent, { ...edge, key: "9007199254740992" }), undefined);
+  assert.equal(matchMember(child, members, parent, { ...edge, baseline: false }), undefined);
+  assert.equal(matchMember(child, members, undefined, edge), undefined);
+});
+
+test("comparison exposes a different formula or manual override even when the displayed value is unchanged", () => {
+  const before = row({
+    fields: [{ key: "7", name: "Total", fieldType: "decimal", value: { Decimal: "3.00" } }],
+    calculations: [{ key: "7", column: "Total", formula: "(+ 1 2)", inputs: [] }],
+  });
+  const after = row({ ...before, calculations: [{ ...before.calculations[0], formula: "(+ 2 1)" }] });
+  assert.equal(compareMembers(before, after)[0].changed, true);
+  after.calculations = before.calculations;
+  assert.equal(compareMembers(before, after)[0].changed, false);
+  after.overrides = [{ column: "Total", source: 1, expected: "4.00", actual: "3.00", at: "", by: null }];
+  assert.equal(compareMembers(before, after)[0].changed, true);
 });
 
 test("version comparison keeps currencies, rounding and removed field identities separate", () => {

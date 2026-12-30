@@ -29,7 +29,7 @@ export function acceptedSources(table: string, link: ResolvedLink, selectedId?: 
     }
     for (const [column, child] of Object.entries(source.links ?? {})) {
       const index = append(column, child.data.id ?? source.data[column], child);
-      if (index !== undefined) row.relations.push({ column, index, incoming: false, baseline: true, capturedAt: null });
+      if (index !== undefined) row.relations.push({ key: null, column, index, incoming: false, baseline: true, capturedAt: null });
     }
     return ownIndex;
   }

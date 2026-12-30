@@ -65,6 +65,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     let relations = member.relations.into_iter().map(|link| {
         let captured = link.captured_at.map(wire::record_instant).transpose()?;
         Ok(json!({
+            "key": link.key.map(|key| key.to_string()),
             "column": link.column, "index": link.member_index, "incoming": link.incoming,
             "baseline": link.baseline, "capturedAt": captured.map(|at| at.to_string()),
         }))
@@ -91,6 +92,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
         "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
         "relations": relations,
         "calculations": member.calculations.iter().map(|calc| json!({
+            "key": calc.key.map(|key| key.to_string()),
             "column": calc.column, "formula": calc.formula, "inputs": calc.contributor_indices,
         })).collect::<Vec<_>>(),
     }))
@@ -193,12 +195,12 @@ mod tests {
             table_id: i64::MAX, row_id: i64::MAX - 1, row_revision: i64::MAX - 2,
             baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
             relations: vec![wire::VersionRelation {
-                member_index: 1, baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
+                key: Some(i64::MAX - 4), member_index: 1, baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
                 ..Default::default()
             }],
             include_movements: true,
             calculations: vec![wire::VersionCalculation {
-                contributor_indices: vec![0, 1], ..Default::default()
+                key: Some(i64::MAX - 5), contributor_indices: vec![0, 1], ..Default::default()
             }],
             postings: vec![wire::DuplicateMovement {
                 target_id: Some(i64::MAX - 3),
@@ -220,6 +222,8 @@ mod tests {
         assert_eq!(row["postings"][0]["target_id"], (i64::MAX - 3).to_string());
         assert_eq!(row["postings"][0]["value"]["Boolean"], false);
         assert_eq!(row["capturedAt"], "1970-01-01T00:00:00Z");
+        assert_eq!(row["relations"][0]["key"], (i64::MAX - 4).to_string());
+        assert_eq!(row["calculations"][0]["key"], (i64::MAX - 5).to_string());
         assert_eq!(row["relations"][0]["baseline"], true);
         assert_eq!(row["relations"][0]["capturedAt"], "1970-01-01T00:00:00Z");
         assert_eq!(row["includeMovements"], true);
