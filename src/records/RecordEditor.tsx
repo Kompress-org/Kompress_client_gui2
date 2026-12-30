@@ -121,7 +121,7 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type RecordMetadata } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { isTextEntry, registerAndroidBackHandler } from "@/shared/utils/mobileViewport";
-import type { RecordGridMetadata, RecordGridSelection } from "@/records/components/grid/RecordGridView";
+import type { RecordGridMetadata } from "@/records/components/grid/RecordGridView";
 import {
   keyedValues,
   rowCurrencySources,
@@ -155,6 +155,7 @@ import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
 import { OpenRecordMap, RecordMapNavbarButton, type MapMemory } from "@/records/recordMap/entry";
+import { refreshGridMap, type GridCursor, type GridSelection, type MapRequest } from "@/records/recordMap/gridSelection";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -304,12 +305,18 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [inSplit, nav, setSharedView]);
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
-  const [gridSelection, setGridSelection] = useState<RecordGridSelection>({ id: "" });
+  const [gridSelection, setGridSelection] = useState<GridSelection>({ id: "" });
   const gridSelectedId = gridSelection.id;
-  const [mapRequest, setMapRequest] = useState<{ field?: string; gridId?: string; returnTo: HTMLElement | null } | null>(null);
+  const gridCursor = useRef<GridCursor | null>(null);
+  const [mapRequest, setMapRequest] = useState<MapRequest | null>(null);
+  const updateMapCursor = useCallback((cursor: GridCursor | null) => {
+    setMapRequest(request => refreshGridMap(request, cursor));
+  }, []);
   const mapMemory = useRef<MapMemory>({});
   const mapAvailable = isActive && !searchOpen && !!metadataProfile && (profile === "global" || profile === ws.selectedProfile);
-  const mapOpen = !!mapRequest && mapAvailable && mapRequest.gridId === (viewMode === "grid" ? gridSelectedId : undefined);
+  const mapOpen = !!mapRequest && mapAvailable && mapRequest.grid?.id === (viewMode === "grid" ? gridSelectedId : undefined);
+  const readGridDraft = mapOpen && !gridSelection.editing ? mapRequest?.grid?.readDraft : undefined;
+  const gridDraft = useMemo(() => readGridDraft?.() ?? null, [readGridDraft]);
   useLayoutEffect(() => {
     if (!mapOpen) { setMapRequest(null); return; }
     return registerKeymapBlocker(() => true);
@@ -3325,18 +3332,20 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   );
 
   const mapGrid = viewMode === "grid";
-  const mapForm = mapGrid ? gridSelection.draft ?? null : form;
+  const mapForm = mapGrid ? gridDraft : form;
   // Dialog focus ends a cell edit. Until then, even an existing draft lacks the latest keystrokes.
   const editingCell = mapGrid && !!gridSelection.editing;
-  const mapDisabled = busy || !!buffer.saving || (mapGrid ? !!gridSelection.loading || (!gridSelectedId && !mapForm) : !mapForm);
+  const mapDisabled = busy || !!buffer.saving || (mapGrid ? !!gridSelection.loading || (!gridSelectedId && !gridSelection.hasDraft) : !mapForm);
   const openMap = (field?: string, returnTo?: HTMLElement) => {
     if (!focused() || !mapAvailable || mapDisabled || filterEntry) return;
+    const grid = mapGrid ? gridCursor.current ?? undefined : undefined;
+    if (mapGrid && (!grid || grid.id !== gridSelectedId)) return;
     const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const editor = editing && activeElement && recordFieldsRef.current?.contains(activeElement) ? activeElement : null;
     mapMemory.current = { values: true, formulas: field ? true : mapMemory.current.formulas ?? false };
     setMapRequest({
-      field: field ?? (mapGrid ? gridSelection.field : splitField),
-      gridId: mapGrid ? gridSelectedId : undefined,
+      field: field ?? (grid ? grid.field : splitField),
+      grid,
       returnTo: editor ?? returnTo ?? activeElement,
     });
   };
@@ -3412,6 +3421,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             isActive={isActive && !mapOpen}
             isVisible={isVisible}
             onSelectedRecordChange={setGridSelection}
+            mapCursor={gridCursor}
+            onMapCursorChange={mapOpen ? updateMapCursor : undefined}
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}

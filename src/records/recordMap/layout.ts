@@ -232,7 +232,7 @@ export function visibleFields(table: TableBox, view: Box) {
 }
 
 export type Trace = ReturnType<typeof traceInputs>;
-export type Wire = { bounds: Box; path: string; active: boolean };
+export type Wire = { bounds: Box; path: string; arrow: string; active: boolean };
 
 function rowY({ field, table }: End) {
   return table.y + field.top + field.height / 2;
@@ -284,11 +284,18 @@ export function mapWires(layout: Layout, trace: Trace, overview: boolean): Wire[
       const bend = loop ? 46 : (endX - x) / 2;
       const c1 = x + bend, c2 = loop ? endX + bend : endX - bend;
       path += `M${x},${y}C${c1},${y} ${c2},${endY} ${endX},${endY}`;
-      const left = Math.min(edgeX, endX, c1, c2), top = Math.min(low, endY);
+      // Only the curved stem has a tip. Rail branches are not additional destinations.
+      // The final control point also handles same-table loops, which arrive from the right.
+      const back = Math.sign(c2 - endX) || -direction;
+      const arrow = `M${endX},${endY}l${back * 7},${back * -4}v${back * 8}Z`;
+      // Include the tip and the non-scaling stroke at minimum zoom in the culling bounds.
+      const left = Math.min(edgeX, endX, c1, c2, endX + back * 7) - 3;
+      const top = Math.min(low, endY - 4) - 3;
       const bounds = {
-        x: left, y: top, width: Math.max(edgeX, endX, c1, c2) - left, height: Math.max(high, endY) - top,
+        x: left, y: top, width: Math.max(edgeX, endX, c1, c2, endX + back * 7) + 3 - left,
+        height: Math.max(high, endY + 4) + 3 - top,
       };
-      paths.push({ bounds, path, active });
+      paths.push({ bounds, path, arrow, active });
     }
   }
   return paths;

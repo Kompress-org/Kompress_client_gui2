@@ -1,5 +1,5 @@
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
-import type { MapForm } from "@/records/recordMap/entry";
+import { gridMapField, type GridCursor, type GridSelection } from "@/records/recordMap/gridSelection";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { canEditPosting, postingMenu, postingProtection, saveEnumPosting } from "@/records/enumPosting/save";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
@@ -127,14 +127,6 @@ export type RecordGridMetadata = {
   moneyCurrencies: Record<string, MoneyCurrency>;
 };
 
-export type RecordGridSelection = {
-  id: string;
-  field?: string;
-  draft?: MapForm;
-  editing?: boolean;
-  loading?: boolean;
-};
-
 type Props = {
   profile: string;
   table: string;
@@ -142,7 +134,9 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   onSaveStateChange: (saving: boolean, error: string) => void;
   onOpenForm: (recordId: string) => void;
-  onSelectedRecordChange: (selection: RecordGridSelection) => void;
+  onSelectedRecordChange: (selection: GridSelection) => void;
+  mapCursor: { current: GridCursor | null };
+  onMapCursorChange?: (cursor: GridCursor | null) => void;
   /** The row being edited, which the form takes over. */
   onHeldRowChange: (row: RowKey | null) => void;
   /** Rows whose edits wait in their own tab; the grid leaves them alone. */
@@ -311,7 +305,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, isVisible, initialMetadata, isPhone = false, onNewRecord }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, onSelectedRecordChange, mapCursor, onMapCursorChange, onHeldRowChange, kept, canInsert, canUpdate, checkingAccess = false, bufferKey, isActive, isVisible, initialMetadata, isPhone = false, onNewRecord }: Props) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
@@ -376,7 +370,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [cellErrors, setCellErrors] = useState<Map<string, string>>(new Map());
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [selectedKey, setSelectedKey] = useState("");
-  const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
+  const [focusedFieldKey, setFocusedFieldKey] = useState<string | null | undefined>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1215,7 +1209,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
-  const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
+  const focusedFieldIndex = focusedFieldKey == null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
@@ -1245,13 +1239,21 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
   // Only the selected row can supply the map's draft. Grid rows have no verified link versions.
   const selectedDraft = selectedRow && (dirtyKeys.has(selectedRow.__key) || selectedRow.__new === "true") ? selectedRow : undefined;
-  const draft = useMemo(() => selectedDraft && { ...scriptForm(selectedDraft), hasUnsavedChanges: true }, [selectedDraft, scriptForm]);
+  const readDraft = useMemo(() => selectedDraft && (() => ({ ...scriptForm(selectedDraft), hasUnsavedChanges: true })), [selectedDraft, scriptForm]);
+  const selectedId = selectedRow?.__id ?? "";
+  const rowKey = selectedRow?.__key;
+  const editing = editingId !== undefined && editingId === selectedRow?.__id;
+  const hasDraft = !!selectedDraft;
   useLayoutEffect(() => {
-    onSelectedRecordChange({
-      id: selectedRow?.__id ?? "", field: focusedField?.dataKey, loading, draft,
-      editing: editingId !== undefined && editingId === selectedRow?.__id,
-    });
-  }, [onSelectedRecordChange, selectedRow?.__id, focusedField?.dataKey, draft, loading, editingId]);
+    const field = rowKey && gridMapField(mapCursor.current, rowKey, focusedFieldKey);
+    const cursor = rowKey ? { key: rowKey, id: selectedId, field: field && fieldIndexByKey.has(field) ? field : undefined, readDraft } : null;
+    mapCursor.current = cursor;
+    onMapCursorChange?.(cursor);
+  }, [mapCursor, onMapCursorChange, rowKey, selectedId, focusedFieldKey, fieldIndexByKey, readDraft]);
+  useLayoutEffect(() => () => { mapCursor.current = null; }, [mapCursor]);
+  useLayoutEffect(() => {
+    onSelectedRecordChange({ id: selectedId, loading, editing, hasDraft });
+  }, [onSelectedRecordChange, selectedId, loading, editing, hasDraft]);
   const insertAtEndRef = useRef<boolean | null>(null);
   // Save and discard keys do what the footer's buttons do.
   const keySaveRef = useRef(() => {});
@@ -1737,7 +1739,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
             if (key) setSelectedKey(key);
             const colId = typeof event.column === "string" ? event.column : event.column?.getColId() ?? null;
-            setFocusedFieldKey(colId === "__rowNumber" || colId === "__id" ? null : colId);
+            setFocusedFieldKey(event.rowIndex === null ? undefined : colId === "__rowNumber" || colId === "__id" ? null : colId);
           }}
           getRowClass={(params) => {
             if (!params.data) return undefined;

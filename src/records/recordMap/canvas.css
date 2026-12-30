@@ -16,11 +16,21 @@
 
 .record-map-stage:active { cursor: grabbing; }
 .record-map-stage button { cursor: pointer; }
-.record-map-stage button:disabled { cursor: default; opacity: .42; }
+.record-map-stage button:disabled {
+  cursor: default;
+  color: color-mix(in srgb, var(--muted-foreground) 62%, var(--card));
+}
 .record-map-stage:focus-visible,
 .record-map-stage button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.record-map-stage button:enabled:hover { background-color: var(--muted); }
+.record-map-stage:not([data-moving=true]) button:enabled:hover { background-color: var(--muted); }
 .record-map-stage svg:not(.map-curves) { width: 16px; height: 16px; flex: none; }
+
+.record-map-stage .map-layer {
+  position: absolute;
+  transform-origin: 50% 50%;
+  contain: layout paint;
+}
+.record-map-stage[data-moving=true] .map-layer { will-change: transform; }
 
 .record-map-stage .map-curves {
   position: absolute;
@@ -31,19 +41,24 @@
   color: var(--muted-foreground);
 }
 .record-map-stage .map-live { color: var(--primary-text); }
-.record-map-stage .map-faint { opacity: .28; }
+.record-map-stage .map-faint { color: color-mix(in srgb, var(--muted-foreground) 32%, var(--background)); }
 
 .record-map-stage .map-table {
   position: absolute;
-  transform-origin: 0 0;
-  background: var(--card);
+  background: var(--map-surface, var(--card));
   color: var(--card-foreground);
   box-shadow: inset 0 0 0 1px var(--border);
   border-radius: 5px;
   overflow: clip;
 }
-.record-map-stage [data-dim] { opacity: .44; }
-.record-map-stage [data-dim]:is(:focus-within, :hover) { opacity: .9; }
+.record-map-stage .map-table[data-dim] {
+  --map-surface: color-mix(in srgb, var(--muted) 50%, var(--card));
+}
+.record-map-stage [data-dim] {
+  color: color-mix(in srgb, var(--muted-foreground) 85%, var(--card-foreground));
+}
+.record-map-stage [data-dim]:focus-within,
+.record-map-stage:not([data-moving=true]) [data-dim]:hover { color: var(--card-foreground); }
 .record-map-stage .map-overview {
   height: 30px;
   padding: 0 6px;
@@ -70,7 +85,7 @@
 
 .record-map-stage .map-heading {
   z-index: 1;
-  background-color: var(--card);
+  background-color: var(--map-surface, var(--card));
   padding: 0 11px;
   border-block: 1px solid var(--border);
   font-size: 15px;
@@ -88,6 +103,7 @@
 .record-map-stage .map-field-main b { font-weight: 500; max-width: 55%; }
 .record-map-stage .map-field small { font-size: 13px; line-height: 18px; }
 .record-map-stage .map-status { color: var(--muted-foreground); }
+.record-map-stage [data-dim] :is(.map-heading span, .map-status) { color: inherit; }
 .record-map-stage .map-field[data-source] .map-pair b { color: var(--primary-text); font-weight: 600; }
 .record-map-stage .map-field:has([aria-pressed=true]) {
   color: var(--primary-text);
