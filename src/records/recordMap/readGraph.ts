@@ -30,7 +30,7 @@ export type Snapshot = {
   types: Map<string, string>;
   labels: Map<string, DisplayPart[]>;
   expected: Map<string, string>;
-  cursors: Map<string, { first: string; last: string }>;
+  cursors: Map<string, { first: string; last: string; linkColumn: string }>;
   actions: Map<string, { path: string; expanded: boolean }>;
   pageSizes: Map<string, number>;
   limited: boolean;
@@ -82,6 +82,7 @@ function indexCatalog(catalog: MapTable[]) {
 /** Materialize just the paths in this plan. No recursion through records or eager child scans. */
 export async function readGraph(
   scope: Scope, plan: BranchPlan, reader: Reader, signal: AbortSignal,
+  onRoot?: (snapshot: Snapshot) => void,
 ): Promise<Snapshot> {
   const graph: MapGraph = { rootId: ROOT, nodes: [], edges: [] };
   const state: Snapshot = { graph, types: new Map(), actions: new Map(), pageSizes: new Map(), labels: new Map(),
@@ -148,6 +149,7 @@ export async function readGraph(
     const page = await reader.children(visit.profile, request.parentTable, request.parentId, visit.table, [...names],
       current?.offset ?? 0, request.link, current?.cursor);
     signal.throwIfAborted();
+    if (current?.cursor && current.cursor.linkColumn !== page.linkColumn) throw new Error("Map relationship changed");
     state.indexed = true;
     state.pageSizes.set(node.id, scope.pageSize);
     node.offset = page.offset;
@@ -155,7 +157,9 @@ export async function readGraph(
     const end = page.offset + page.rows.length;
     const amount = page.total === null ? String(end) + "+" : page.total;
     node.subtitle = [projections.length === 1 && projections[0], tr("record-map-count", { count: amount })].filter(Boolean).join(" · ");
-    if (page.rows.length) state.cursors.set(node.id, { first: page.rows[0].id, last: page.rows[page.rows.length - 1].id });
+    if (page.rows.length) state.cursors.set(node.id, {
+      first: page.rows[0].id, last: page.rows[page.rows.length - 1].id, linkColumn: page.linkColumn,
+    });
     for (const item of page.rows) {
       const path = branchId(node.id, item.id);
       const controls: MapRow[] = [];
@@ -224,6 +228,7 @@ export async function readGraph(
     let data: RecordData | undefined;
     let suspended = false;
     if (scope.values && path === ROOT && scope.root) {
+      if (scope.root.id !== scope.id) throw new Error("Stale map root");
       data = scope.root;
       suspended = !!scope.suspended;
     } else if (id) {
@@ -331,6 +336,13 @@ export async function readGraph(
       node.rows = [{ id, label: mapReadFailure(error) }];
       attach(visit.via, () => id);
     }
+    if (visit.path === ROOT && visits.length > 1 && onRoot) {
+      // Only the bounded root page and its optional incoming list exist here.
+      // Neighbours will append ports, edges and actions to the working snapshot.
+      signal.throwIfAborted();
+      onRoot(structuredClone(state));
+    }
   }
+  signal.throwIfAborted();
   return state;
 }

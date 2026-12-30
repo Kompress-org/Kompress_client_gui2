@@ -31,7 +31,7 @@ export type MapRow = {
 };
 
 export type MapCopy = { table: string; id: string; version: string; manual: boolean; expected?: string };
-export type MapCursor = { direction: "next" | "previous"; id: string };
+export type MapCursor = { direction: "next" | "previous"; id: string; linkColumn: string };
 
 export type MapPage = {
   rows: MapRow[];

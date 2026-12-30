@@ -163,7 +163,7 @@ fn map_children_use_exact_keyset_pages_and_preserve_order() {
     assert_eq!(first["rows"].as_array().unwrap().len(), 20);
     assert_eq!(first["rows"][19]["id"], "20");
     assert_eq!(first["rows"][19]["data"], json!({"Net":"12.50"}));
-    let cursor = Cursor::Next { id: "20".into() };
+    let cursor = Cursor::Next { id: "20".into(), link_column: "Order".into() };
     let query = request(&cursor);
     assert_eq!(query.limit, Some(21));
     assert_eq!(query.column_filters[0].filter_type, FilterType::Equals as i32);
@@ -171,7 +171,7 @@ fn map_children_use_exact_keyset_pages_and_preserve_order() {
     assert_eq!(query.column_filters[1].filter_type, FilterType::GreaterThan as i32);
     assert_eq!(query.column_filters[1].value, "20");
     assert_eq!(page(Some(&cursor), 20, hits(21..=41, 22)).unwrap()["rows"][0]["id"], "21");
-    let reverse = Cursor::Previous { id: "41".into() };
+    let reverse = Cursor::Previous { id: "41".into(), link_column: "Order".into() };
     assert_eq!(request(&reverse).column_filters[1].filter_type, FilterType::LessThan as i32);
     assert_eq!(request(&reverse).order_desc, Some(true));
     let previous = page(Some(&reverse), 20, hits((20..=40).rev(), 40)).unwrap();
@@ -187,7 +187,33 @@ fn map_children_refuse_changed_membership_and_invalid_pages() {
     assert!(page(None, 0, moved).is_err());
     assert!(page(None, 0, hits(1..=2, 3)).is_err());
     assert!(page(None, 0, hits([1, 1].into_iter(), 2)).is_err());
-    assert!(page(Some(&Cursor::Next { id: "41".into() }), 40, hits(41..=42, 2)).is_err());
+    let stale = Cursor::Next { id: "41".into(), link_column: "Order".into() };
+    assert!(page(Some(&stale), 40, hits(41..=42, 2)).is_err());
+}
+
+#[test]
+fn map_cursor_hint_never_replaces_current_visibility_or_link_identity() {
+    let cursor: Cursor = serde_json::from_value(json!({
+        "direction": "next", "id": "20", "linkColumn": "Order",
+    })).unwrap();
+    let resolve = |tables| {
+        let visible = metadata::project_catalog(GetTableCatalogResponse { tables });
+        metadata::child_link(&visible, "Sale", "Line", None)
+    };
+    let parent = table("Sale", &[]);
+    let child = table("Line", &[("Order", "Sale")]);
+    let search = || Ok(hits(21..=22, 2));
+    let same = resolve(vec![parent.clone(), child.clone()]);
+    assert!(rows::verified_search(&cursor, same, search()).is_ok());
+    let hidden = resolve(vec![parent.clone()]);
+    assert!(rows::verified_search(&cursor, hidden, search()).is_err());
+    let mut other_profile = child;
+    other_profile.profile_name = "other".into();
+    let moved = resolve(vec![parent.clone(), other_profile]);
+    assert!(rows::verified_search(&cursor, moved, search()).is_err());
+    let changed = resolve(vec![parent, table("Line", &[("NewOwner", "Sale")])]);
+    let result = rows::verified_search(&cursor, changed, Err(anyhow::anyhow!("sensitive search error")));
+    assert_eq!(result.unwrap_err().to_string(), "Map relationship changed");
 }
 
 #[test]

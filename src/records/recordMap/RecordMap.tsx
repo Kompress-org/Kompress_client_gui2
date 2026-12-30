@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useAuth } from "@/auth/store";
 import { translate as tr, useTranslation } from "@/i18n";
+import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { hasManualValue } from "../lib/computedScripts";
@@ -67,46 +69,64 @@ function currentRow(form: MapForm): RecordData {
 type View = { selected: string | null; onSelect: (id: string | null) => void; formulas: boolean };
 type CameraMemory = { camera: MapCamera | null };
 
+function useMapSession(profile: string, metadataProfile: string, schemaRevision?: number) {
+  const workspace = useWorkspaceSession();
+  const role = useAuth(state => state.role);
+  const permissions = useAuth(state => state.permissions);
+  return useMemo(() => new MapSession(mapData), [workspace, role, permissions, profile, metadataProfile, schemaRevision]);
+}
+
 function MapContent({ scope, selected, onSelect, memory, formulas, session }: View & {
   scope: Scope; memory: CameraMemory; session: MapSession;
 }) {
   const { language } = useTranslation();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [plan, setPlan] = useState(initialPlan);
-  const [view, setView] = useState<{ scope: Scope; data?: Snapshot; error?: string }>();
+  const [view, setView] = useState<{
+    scope: Scope; session: MapSession; data?: Snapshot; partial?: boolean; error?: string;
+  }>();
   const [loading, setLoading] = useState(true);
   const rememberCamera = useCallback((camera: MapCamera) => { memory.camera = camera; }, [memory]);
   useEffect(() => {
     const request = new AbortController();
     setLoading(true);
-    session.load(scope, plan, request.signal).then(data => {
-      if (!request.signal.aborted) { setView({ scope, data }); setLoading(false); }
+    session.load(scope, plan, request.signal, data => {
+      if (!request.signal.aborted) setView({ scope, session, data, partial: true });
+    }).then(data => {
+      if (!request.signal.aborted) { setView({ scope, session, data }); setLoading(false); }
     }, error => {
-      if (!request.signal.aborted) { setView({ scope, error: mapReadFailure(error) }); setLoading(false); }
+      if (!request.signal.aborted) { setView({ scope, session, error: mapReadFailure(error) }); setLoading(false); }
     });
     return () => request.abort();
   }, [scope, session, plan, language]);
-  const snapshot = view?.scope === scope ? view.data : undefined;
+  const current = view?.scope === scope && view.session === session ? view : undefined;
+  const snapshot = current?.data;
   const graph = useMemo(() => snapshot && displayGraph(snapshot.graph, snapshot.types, formulas, snapshot.labels, snapshot.expected),
     [snapshot, formulas, dateOrder]);
   function expand(id: string) {
-    if (loading) return;
+    if (loading && !current?.partial) return;
     const action = snapshot?.actions.get(id);
     if (action) setPlan(current => updatePlan(current, action.path, { expanded: !action.expanded }));
   }
   function page(id: string, direction: -1 | 1) {
-    if (loading) return;
+    if (loading && !current?.partial) return;
     const step = snapshot?.pageSizes.get(id);
     const node = graph?.nodes.find(n => n.id === id);
     if (!node || !step || (direction > 0 ? !node.hasNext : !node.offset)) return;
     const cursor = snapshot?.cursors.get(id);
     if (selected && (selected.startsWith(id + "/") || selected.startsWith(id + ":"))) onSelect(null);
-    setPlan(current => updatePlan(current, id, { offset: (node.offset ?? 0) + direction * step,
-      cursor: cursor && (direction > 0 ? { direction: "next", id: cursor.last } : { direction: "previous", id: cursor.first }) }));
+    setPlan(current => updatePlan(current, id, {
+      offset: (node.offset ?? 0) + direction * step,
+      cursor: cursor && {
+        direction: direction > 0 ? "next" : "previous",
+        id: direction > 0 ? cursor.last : cursor.first,
+        linkColumn: cursor.linkColumn,
+      },
+    }));
   }
-  if (view?.scope === scope && view.error) {
+  if (current?.error) {
     return <div role="alert" className="flex items-center justify-center gap-2">
-      {view.error}
+      {current.error}
       <Button variant="outline" onClick={() => setPlan(initialPlan())}>{tr("record-map-retry")}</Button>
     </div>;
   }
@@ -115,7 +135,7 @@ function MapContent({ scope, selected, onSelect, memory, formulas, session }: Vi
       {snapshot?.limited && <div role="status" className="px-3 text-xs text-warning-text">{tr("record-map-limit")}</div>}
       {snapshot?.indexed && <div className="px-3 text-xs text-muted-foreground">{tr("record-map-indexed")}</div>}
       {loading && <span role="status" className="absolute left-3 bottom-3 z-10 rounded bg-background px-2 text-sm">{tr("app-loading")}</span>}
-      {graph && <RecordMapCanvas graph={graph} camera={memory.camera} selected={selected}
+      {graph && <RecordMapCanvas graph={graph} camera={memory.camera} selected={selected} partial={current?.partial}
         onCameraChange={rememberCamera} onSelect={onSelect} onOpen={expand} onPage={page} />}
     </div>
   );
@@ -124,7 +144,7 @@ function MapContent({ scope, selected, onSelect, memory, formulas, session }: Vi
 /** A table search provides only schema identity. It never needs a record buffer or a draft. */
 export function DefinitionGraph({ profile, metadataProfile, table, ...view }: View & Pick<Props, "profile" | "metadataProfile" | "table">) {
   const memory = useRef<CameraMemory>({ camera: null });
-  const session = useMemo(() => new MapSession(mapData), []);
+  const session = useMapSession(profile, metadataProfile);
   const scope = useMemo<Scope>(() => ({
     profile, metadataProfile, table, id: "", values: false, pageSize: MAP_PAGE_SIZE, columnLimit: MAP_MAX_FIELDS,
   }), [profile, metadataProfile, table]);
@@ -146,7 +166,7 @@ export default function RecordMap({
   const selected = selection.context === context ? selection.row : rootSelection;
   if (selection.context !== context) setSelection({ context, row: rootSelection, initialFocus: rootField });
   const initialFocus = selection.initialFocus;
-  const session = useMemo(() => new MapSession(mapData), [schemaRevision]);
+  const session = useMapSession(profile, metadataProfile, schemaRevision);
   // Keep the viewport through switch changes, but start each new record on its own field.
   const viewport = useMemo<CameraMemory>(() => ({ camera: null }), [profile, table, id, version]);
   const record = visible ? form : null;

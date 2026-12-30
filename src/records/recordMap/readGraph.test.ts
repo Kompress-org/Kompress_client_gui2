@@ -208,12 +208,12 @@ test("copied values follow their own pinned version, overrides suppress automati
 });
 
 test("changing a contributor page drops former descendants and preserves the authoritative total", async () => {
-  const seen: Array<string | undefined> = [];
+  const seen: Array<[string, string] | undefined> = [];
   const io: Reader = {
     ...emptyReader(),
     columns: async (_, name) => name === "Zakazka" ? [sum("Total", "Lines", "Price")] : [column("Price")],
     children: async (_, _parent, _id, _table, _names, offset, _link, cursor) => {
-      seen.push(cursor?.id);
+      seen.push(cursor && [cursor.id, cursor.linkColumn]);
       return { ...page([row(offset ? "21" : "20", { Price: "4" })]), offset: offset ?? 0, hasMore: !offset };
     },
   };
@@ -222,12 +222,116 @@ test("changing a contributor page drops former descendants and preserves the aut
   const node = first.graph.nodes[1];
   const child = first.actions.get(node.rows[0].id)!.path;
   const open = updatePlan(initialPlan(), child, { expanded: true });
-  const next = updatePlan(open, node.id, { offset: 20, cursor: { direction: "next", id: first.cursors.get(node.id)!.last } });
+  const cursor = first.cursors.get(node.id)!;
+  const next = updatePlan(open, node.id, {
+    offset: 20, cursor: { direction: "next", id: cursor.last, linkColumn: cursor.linkColumn },
+  });
   assert.equal(next.expanded.has(child), false);
   const result = await readGraph(request, next, io, signal());
-  assert.deepEqual(seen, [undefined, "20"]);
+  assert.deepEqual(seen, [undefined, ["20", "Parent"]]);
   assert.equal(result.graph.nodes[1].rows[0].label, "#21");
   assert.equal(result.graph.nodes[0].rows[0].value, "800");
+});
+
+test("the first root snapshot precedes neighbour reads and stays isolated through completion", async () => {
+  const events: string[] = [];
+  const previews: Snapshot[] = [];
+  const session = new MapSession({
+    ...emptyReader(),
+    columns: async (_, name) => {
+      events.push(name);
+      return name === "Zakazka" ? [sum("Total", "Lines", "Price")] : [column("Price")];
+    },
+    children: async () => page([row("21", { Price: "4" })]),
+  });
+  const request = { ...scope, focus: "Total", root: row(scope.id, { Total: "800" }) };
+  const publish = (snapshot: Snapshot) => { events.push("root"); previews.push(snapshot); };
+  const full = await session.load(request, initialPlan(), signal(), publish);
+  assert.deepEqual(events, ["Zakazka", "root", "Lines"]);
+  const first = previews[0];
+  assert.equal(first.graph.nodes.length, 1);
+  assert.equal(first.graph.edges.length, 0);
+  assert.equal(first.types.size, 1);
+  assert.equal(first.cursors.size, 0);
+  assert.equal(first.indexed, false);
+  assert.equal(visible(first, true).nodes[0].rows[0].formula, "sum(Price)");
+  assert.equal(visible(first, false).nodes[0].rows[0].value, "800");
+  assert.deepEqual(first.graph.nodes[0], full.graph.nodes[0]);
+  assert.notEqual(first.graph.nodes[0].rows, full.graph.nodes[0].rows);
+  assert.equal(full.graph.edges.length, 1);
+  assert.equal(full.cursors.size, 1);
+  const folded = updatePlan(initialPlan(), full.graph.nodes[1].id, { expanded: false });
+  await session.load(request, folded, signal(), publish);
+  await session.load(request, initialPlan(), signal(), publish);
+  assert.equal(previews.length, 1);
+});
+
+test("a click during the first neighbour read supersedes it and reuses the visible root", async () => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  let start!: () => void;
+  const started = new Promise<void>(resolve => { start = resolve; });
+  let graph!: Snapshot;
+  let rootReads = 0;
+  const session = new MapSession({
+    ...emptyReader(),
+    columns: async (_, name) => name === "Zakazka" ? [sum("Total", "Lines", "Price")] : [column("Price")],
+    row: async (_, _table, id) => { rootReads++; return row(id, { Total: "51" }); },
+    children: async () => { start(); await wait; return page([row("2", { Price: "51" })]); },
+  });
+  const first = session.load(scope, initialPlan(), signal(), preview => { graph = preview; });
+  await started;
+  const path = graph.actions.get(fieldId(ROOT, "Total"))!.path;
+  const folded = updatePlan(initialPlan(), path, { expanded: false });
+  const latest = session.load(scope, folded, signal(), () => assert.fail("Repeated preview"));
+  release();
+  await assert.rejects(first, { name: "AbortError" });
+  const next = await latest;
+  assert.equal(rootReads, 1);
+  assert.equal(next.graph.nodes.length, 1);
+  assert.equal(next.graph.nodes[0].rows[0].open, "expand");
+  assert.equal(graph.graph.nodes[0].rows[0].open, "collapse");
+});
+
+test("aborting at the first paint prevents old neighbours from reaching a different profile and saved version", async () => {
+  const reads: string[] = [];
+  const session = new MapSession({
+    ...emptyReader(),
+    columns: async (profile, name) => {
+      reads.push(profile + "." + name);
+      return name === "Zakazka" ? [sum("Total", "Lines", "Price")] : [column("Price")];
+    },
+    row: async (profile, _table, id, _fields, version) => {
+      reads.push([profile, id, version ?? "live"].join("."));
+      return row(id, { Total: version ? "5" : "9" }, { version: version ?? "2" });
+    },
+    children: async () => { reads.push("children"); return page([]); },
+  });
+  const request = new AbortController();
+  await assert.rejects(session.load(scope, initialPlan(), request.signal, () => request.abort()), { name: "AbortError" });
+  const history = { ...scope, profile: "other", metadataProfile: "other", id: "77", version: "6" };
+  const previews: Snapshot[] = [];
+  const next = await session.load(history, initialPlan(), signal(), snapshot => previews.push(snapshot));
+  assert.deepEqual(reads, ["sales.Zakazka", "sales." + scope.id + ".live", "other.Zakazka", "other.77.6", "other.Lines"]);
+  assert.equal(previews[0].graph.nodes[0].subtitle, "#77 · v6");
+  assert.equal(next.graph.nodes[0].rows[0].value, "5");
+  assert.equal(next.graph.nodes[1].subtitle, tr("record-map-definition-only"));
+});
+
+test("denied, stale or single-table roots do not emit an intermediate graph", async () => {
+  const previews: Snapshot[] = [];
+  const publish = (snapshot: Snapshot) => previews.push(snapshot);
+  const denied: Reader = {
+    ...emptyReader(), columns: async () => [sum("Total", "Lines", "Price")],
+    row: async () => { throw { kind: "grpc", code: 7 }; },
+  };
+  await assert.rejects(readGraph(scope, initialPlan(), denied, signal(), publish));
+  const stale = { ...scope, root: row("42", { Total: "90" }) };
+  await assert.rejects(readGraph(stale, initialPlan(), denied, signal(), publish), /Stale map root/);
+  const io = { ...emptyReader(), columns: async () => [column("Name")] };
+  const definition = await readGraph({ ...scope, values: false }, initialPlan(), io, signal(), publish);
+  assert.equal(definition.graph.nodes.length, 1);
+  assert.equal(previews.length, 0);
 });
 
 test("denied and stale reads do not replace the current map", async () => {

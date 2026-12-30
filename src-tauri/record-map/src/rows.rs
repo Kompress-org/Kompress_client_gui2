@@ -48,16 +48,22 @@ pub struct Page {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "direction", rename_all = "snake_case")]
+#[serde(tag = "direction", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Cursor {
-    Next { id: String },
-    Previous { id: String },
+    Next { id: String, link_column: String },
+    Previous { id: String, link_column: String },
 }
 
 impl Cursor {
     fn boundary(&self) -> Result<i64> {
         match self {
-            Self::Next { id } | Self::Previous { id } => positive(id),
+            Self::Next { id, .. } | Self::Previous { id, .. } => positive(id),
+        }
+    }
+
+    fn link(&self) -> &str {
+        match self {
+            Self::Next { link_column, .. } | Self::Previous { link_column, .. } => link_column,
         }
     }
 }
@@ -236,19 +242,38 @@ pub(super) fn project_page(
     Ok(Page { rows, offset, total, has_more, link_column })
 }
 
+pub(super) fn verified_search(
+    cursor: &Cursor, link: Result<String>, page: Result<Search2Response>,
+) -> Result<(String, Search2Response)> {
+    let column = link?;
+    ensure!(column == cursor.link(), "Map relationship changed");
+    Ok((column, page?))
+}
+
 pub async fn children(
     mut client: GrpcClient, profile: String, parent_table: String, parent_id: String,
     child_table: String, fields: Vec<String>, offset: u32, link_column: Option<String>, cursor: Option<Cursor>,
 ) -> Result<Page> {
     positive(&parent_id)?;
+    name(&profile)?;
     name(&parent_table)?;
     name(&child_table)?;
     ensure!(offset == 0 || cursor.is_some(), "Missing map page cursor");
     ensure!(offset.checked_add(PAGE_SIZE as u32).is_some(), "Invalid map page");
-    let tables = metadata::visible_tables(client.clone(), profile.clone()).await?;
-    let column = metadata::child_link(&tables, &parent_table, &child_table, link_column.as_deref())?;
-    drop(tables);
-    let request = page_request(profile, child_table, &column, &parent_id, cursor.as_ref())?;
-    let page = client.search_table(request).await?;
+    let resolve = metadata::current_child_link(
+        client.clone(), profile.clone(), &parent_table, &child_table, link_column.as_deref(),
+    );
+    let (column, page) = if let Some(position) = &cursor {
+        // The last page supplies only a hint. Search2 independently authorizes
+        // the child. Never expose its rows or error unless the catalog agrees.
+        name(position.link())?;
+        let query = page_request(profile, child_table.clone(), position.link(), &parent_id, Some(position))?;
+        let (column, page) = tokio::join!(resolve, client.search_table(query));
+        verified_search(position, column, page)?
+    } else {
+        let column = resolve.await?;
+        let query = page_request(profile, child_table, &column, &parent_id, None)?;
+        (column, client.search_table(query).await?)
+    };
     project_page(&parent_id, column, fields, offset, cursor.as_ref(), page)
 }

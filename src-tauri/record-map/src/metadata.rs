@@ -64,12 +64,6 @@ pub(super) fn project_catalog(response: GetTableCatalogResponse) -> Vec<Table> {
     }).collect()
 }
 
-pub(super) async fn visible_tables(mut client: GrpcClient, profile: String) -> Result<Vec<Table>> {
-    name(&profile)?;
-    let profile = (profile != "global").then_some(profile);
-    Ok(project_catalog(client.get_table_catalog(profile).await?))
-}
-
 // The profile service alone knows which fields are projections and which
 // post to another table. Reduce it once, alongside the map's catalog, without
 // forwarding whole table definitions, scripts, settings or row data.
@@ -128,11 +122,29 @@ pub(super) fn attach_sources(tables: &mut [Table], details: Vec<TableDetail>) ->
 }
 
 pub async fn catalog(mut client: GrpcClient, profile: String) -> Result<Vec<Table>> {
-    let mut tables = visible_tables(client.clone(), profile.clone()).await?;
+    name(&profile)?;
+    let mut catalog_client = client.clone();
+    let scope = (profile != "global").then(|| profile.clone());
+    let (tables, details) = tokio::join!(
+        catalog_client.get_table_catalog(scope),
+        client.get_profile_details(profile),
+    );
+    let mut tables = project_catalog(tables?);
     if !tables.is_empty() {
-        attach_sources(&mut tables, client.get_profile_details(profile).await?.tables)?;
+        attach_sources(&mut tables, details?.tables)?;
     }
     Ok(tables)
+}
+
+// A table structure does not identify the storage owner. Revalidate visibility,
+// ownership and both link directions with one current, role-filtered catalog.
+pub(super) async fn current_child_link(
+    mut client: GrpcClient, profile: String, parent: &str, child: &str, explicit: Option<&str>,
+) -> Result<String> {
+    let scope = (profile != "global").then_some(profile);
+    let mut response = client.get_table_catalog(scope).await?;
+    response.tables.retain(|t| t.name == parent || t.name == child);
+    child_link(&project_catalog(response), parent, child, explicit)
 }
 
 /// A direct reverse hop must be unique. Two links, even in opposite directions,
