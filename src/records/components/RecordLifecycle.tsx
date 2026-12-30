@@ -46,10 +46,12 @@ function actionName(action: RecordAction) {
 }
 
 export function DeliveryNotice({ status }: { status: RecordStatus }) {
-  const info = deliveryInfo(status.deliveryState, status.state === "locked" && availableActions(status).includes("unlock"));
-  if (!info || (!info.notice && !status.deliveryReason)) return null;
+  const info = deliveryInfo(status.deliveryState);
+  const uncertain = status.deliveryState === RecordDelivery.SendAgain || status.deliveryState === RecordDelivery.Unknown;
+  const reason = !uncertain && status.deliveryReason;
+  if (!info || (!info.notice && !reason)) return null;
   return <FeedbackAlert tone={info.tone} className="max-h-[30dvh] shrink-0 overflow-auto">
-    {status.deliveryReason && <bdi>{translateError(status.deliveryReason)}</bdi>}
+    {reason && <bdi>{translateError(reason)}</bdi>}
     {info.notice && <p>{tr(info.notice)}</p>}
   </FeedbackAlert>;
 }
@@ -129,7 +131,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
 
   if (status && !status.supported) return null;
   const actions = status && canUpdate ? availableActions(status) : [];
-  const delivery = status && deliveryInfo(status.deliveryState, status.state === "locked" && actions.includes("unlock"));
+  const delivery = status && deliveryInfo(status.deliveryState);
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

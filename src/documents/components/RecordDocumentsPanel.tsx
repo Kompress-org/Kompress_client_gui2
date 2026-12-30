@@ -3,7 +3,7 @@ import { ExternalLink, FileText, FolderOpen, ReceiptText } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
-import { documentListStatus, filterDocumentsForRecord, recordDocumentRoute, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
+import { documentListStatus, documentProfiles, filterDocumentsForRecord, recordDocumentRoute, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
 import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
@@ -11,6 +11,8 @@ import { Badge } from "@/shared/ui/badge";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { useWorkspace } from "@/workspace/store";
+import { useModuleTree } from "@/workspace/useModuleConfiguration";
 
 export type RecordDocumentsPanelProps = {
   profile: string;
@@ -31,10 +33,13 @@ export function RecordDocumentsPanel({
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [docsError, setDocsError] = useState("");
   const docsRequest = useRef(0);
+  const active = useWorkspace(ws => ws.selectedProfile);
+  const { profile: owner } = documentProfiles(useModuleTree(profile), profile, active);
   const { route: review, browse } = useInvoiceSource(profile, table, recordId, true);
   const loadDocuments = useCallback(async () => {
-    if (!profile || !table || !recordId) {
+    if (!owner || !profile || !table || !recordId) {
       setDocs([]);
+      setLoadingDocs(false);
       setDocsError("");
       return;
     }
@@ -42,7 +47,7 @@ export function RecordDocumentsPanel({
     setLoadingDocs(true);
     setDocsError("");
     try {
-      const res = await documentsApi.listDocuments(profile, table, recordId);
+      const res = await documentsApi.listDocuments(owner, table, recordId, profile);
       if (req !== docsRequest.current) return;
       const list = Array.isArray(res?.documents) ? res.documents : Array.isArray(res) ? res : [];
       setDocs(filterDocumentsForRecord(list, profile, table, recordId));
@@ -51,7 +56,7 @@ export function RecordDocumentsPanel({
     } finally {
       if (req === docsRequest.current) setLoadingDocs(false);
     }
-  }, [profile, recordId, table]);
+  }, [owner, profile, recordId, table]);
 
 
   useEffect(() => {
@@ -105,7 +110,7 @@ export function RecordDocumentsPanel({
         <div className="divide-y rounded-md border">
           {docs.map((doc) => {
             const { pendingDraft } = documentListStatus(doc.state, doc.raw.history);
-            const route = `/documents?${new URLSearchParams({ profile, document: doc.id })}`;
+            const route = `/documents?${new URLSearchParams({ profile: owner, document: doc.id })}`;
             return (
               <div key={doc.id} className="space-y-1.5 px-3 py-2">
                 <div className="flex items-center gap-1.5">

@@ -15,7 +15,6 @@ import { PostmanName } from "../ChannelPicker";
 import { einvoicingApi, type Format, type XmlMappingSummary } from "../api";
 import type { SetupPreset, TablePreview } from "../presets";
 import { ChannelEditor, ProviderHint, rejectionMessage } from "./ChannelEditor";
-import { SandboxInbox } from "./SandboxInbox";
 import { CreditThreshold } from "./CreditThreshold";
 import { knownProvider, Protocol, ProviderCapability, ProviderEnvironment, type Account, type Channel, type ChannelTest, type Provider } from "./model";
 import { activeChannels, canTestChannel, Change, currentChannel } from "./setup";
@@ -102,20 +101,16 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
     });
   }
 
-  function probe(target: Channel, show: boolean) {
+  function probe(target: Channel) {
     return run("postman-testing", async valid => {
       setError("");
       setShowReport(false);
       const result = await einvoicingApi.einvoicingTestChannel(profile, target.name);
       if (!valid()) return;
       verified(target.name, result);
-      setShowReport(show);
+      setShowReport(true);
     }, target);
   }
-
-  useEffect(() => {
-    if (admin && channel?.protocol === Protocol.Ipostar && !activated && !test) void probe(channel, false);
-  }, [admin, channel]);
 
   function edit(next?: Change, from?: Channel) {
     setError("");
@@ -168,11 +163,10 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
         {channel.participant_id && <bdi>{tr("einvoicing-participant")} {channel.participant_id}</bdi>}
         {admin && !mode && channel.account?.may_read_account && channel.capabilities?.includes(ProviderCapability.Credit) &&
           <CreditThreshold key={channel.account.id} channel={channel} />}
-        {!mode && <SandboxInbox key={channel.account?.id} channel={channel} manager={admin} />}
         {admin && !mode && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.Rename)}>{tr("postman-rename")}</Button>
           <Button size="sm" variant="outline" disabled={!!status} onClick={() => edit(Change.ChangeKey)}>{tr("postman-change-key")}</Button>
-          <Button size="sm" variant="outline" disabled={!!status} onClick={() => probe(channel, true)}>{tr("einvoicing-test")}</Button>
+          <Button size="sm" variant="outline" disabled={!!status} onClick={() => probe(channel)}>{tr("einvoicing-test")}</Button>
           <Button size="sm" disabled={!!status} onClick={() => edit(Change.Connect)}>{tr("postman-switch")}</Button>
         </div>}
       </>}

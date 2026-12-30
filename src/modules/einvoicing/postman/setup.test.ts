@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canAddTestInvoice, ProviderCapability, emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
+import { emptyChannel, ipostarEndpoint, Protocol, ProviderEnvironment, type Channel } from "./model.ts";
 import { canTestChannel, Change, currentChannel, saveChannel, storedCredential, Waiting } from "./setup.ts";
 
 const sapi: Channel = {
@@ -31,7 +31,7 @@ test("postman setup requires entered or genuinely stored credentials for both co
 
 const current = {
   ...native, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890",
-  account: { id: "1", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null, may_lookup_participant: false, may_read_account: false, activated: false },
+  account: { id: "1", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null, may_read_account: false, activated: false },
 };
 const previous = { ...current, disabled: true, name: "Former", account: { ...current.account, id: "2" } };
 
@@ -91,14 +91,4 @@ test("Use again needs no new key and stops when the session changes", async () =
   });
   assert.equal(calls, 1);
   assert.equal(result, undefined);
-});
-
-test("test invoice controls need an active capable sandbox", () => {
-  const channel = { ...current, capabilities: [ProviderCapability.SandboxInbox] };
-  assert.ok(canAddTestInvoice(channel));
-  assert.ok(!canAddTestInvoice(current));
-  assert.ok(!canAddTestInvoice({ ...channel, disabled: true }));
-  for (const environment of [ProviderEnvironment.Production, ProviderEnvironment.Unspecified]) {
-    assert.ok(!canAddTestInvoice({ ...channel, account: { ...current.account, environment } }));
-  }
 });

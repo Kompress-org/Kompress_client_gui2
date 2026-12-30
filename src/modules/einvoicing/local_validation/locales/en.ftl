@@ -1,6 +1,6 @@
 validator-title = Invoice validation
 validator-local = Local Peppol checks
-validator-scope = Local checks are optional for Peppol Billing and apply to all profiles in this database. Errors keep a draft editable. Warnings allow it to lock. The provider validates both Billing and Self-Billing before sending.
+validator-scope = Local checks are optional for Peppol Billing and apply to all profiles in this database. Errors require explicit confirmation before issue. The digital postman receives nothing.
 validator-enable = Enable local checks
 validator-rules = Peppol BIS rules { $version }
 validator-defaults = Server defaults are active. New validators added on the server can receive invoice XML automatically. Save the current selection to limit access to the validators you choose.

@@ -1,4 +1,4 @@
-//! Electronic invoices: formats, channels, checks, deliveries and received
+//! Electronic invoices: formats, channels, manual issuance, deliveries and received
 //! documents.
 pub mod answers;
 pub mod checklist;
@@ -117,8 +117,7 @@ pub async fn einvoicing_list_prepared(
     before_id: String,
 ) -> Result<serde_json::Value, String> {
     let payload = api::ListPreparedInvoicesRequest {
-        // Without a name the list needs no account and keeps the invoices tried in the sandbox.
-        profile_name, channel: String::new(),
+        profile_name,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
     };
     let (mut service, token) = service(&state)?;
@@ -127,36 +126,130 @@ pub async fn einvoicing_list_prepared(
     json_with_string_ids(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
 }
 
+// A single reply can carry the full XML alongside the PDF or its source text.
+const INVOICE_FILES_LIMIT: usize = 160 * 1024 * 1024;
+
 #[tauri::command]
-pub async fn einvoicing_check(
+pub async fn einvoicing_preview_outgoing(
     state: State<'_, AppState>,
-    payload: api::CheckDocumentRequest,
-) -> Result<api::CheckDocumentResponse, String> {
-    let (mut service, token) = service(&state)?;
+    profile_name: String,
+    record_id: String,
+    template: Option<printed::TemplateChoice>,
+) -> Result<serde_json::Value, String> {
+    let payload = api::PreviewOutgoingInvoiceRequest {
+        profile_name,
+        record_id: positive_id(&record_id)?,
+        template: template.map(printed::TemplateChoice::proto).transpose()?,
+    };
+    let (service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
-        .check_document(request)
+    json_with_string_ids(service
+        .max_decoding_message_size(INVOICE_FILES_LIMIT)
+        .preview_outgoing_invoice(request)
         .await
         .map_err(command_error)?
         .into_inner())
 }
 
 #[tauri::command]
-pub async fn einvoicing_send(
+#[allow(clippy::too_many_arguments)]
+pub async fn einvoicing_issue_outgoing(
     state: State<'_, AppState>,
-    mut payload: api::SendDocumentRequest,
+    profile_name: String,
+    record_id: String,
     template: Option<printed::TemplateChoice>,
+    review_sha256: String,
+    pdf: Vec<u8>,
+    confirm_missing_file: bool,
+    accept_validation_errors: bool,
+    pdf_render_failed: bool,
 ) -> Result<serde_json::Value, String> {
-    payload.template = template.map(printed::TemplateChoice::proto).transpose()?;
+    let payload = api::IssueOutgoingInvoiceRequest {
+        profile_name,
+        record_id: positive_id(&record_id)?,
+        template: template.map(printed::TemplateChoice::proto).transpose()?,
+        review_sha256,
+        pdf,
+        confirm_missing_file,
+        accept_validation_errors,
+        pdf_render_failed,
+    };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
-        .send_document(request)
+    json_with_string_ids(service.issue_outgoing_invoice(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_issued(
+    state: State<'_, AppState>,
+    profile_name: String,
+    before_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = api::ListIssuedInvoicesRequest {
+        profile_name,
+        before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
+    };
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.list_issued_invoices(request).await.map_err(command_error)?.into_inner())
+}
+
+fn issued_invoice_request(
+    profile_name: String,
+    issue_id: &str,
+    template: Option<printed::TemplateChoice>,
+) -> Result<api::IssuedInvoiceRequest, String> {
+    Ok(api::IssuedInvoiceRequest {
+        profile_name,
+        issue_id: positive_id(issue_id)?,
+        template: template.map(printed::TemplateChoice::proto).transpose()?,
+    })
+}
+
+// Keep large archived PDFs out of serde_json::Value. Compact JSON escapes
+// newlines in the metadata, so its first LF separates it from the original bytes.
+fn issued_files_response(mut files: api::IssuedInvoiceFiles) -> Result<Vec<u8>, String> {
+    let pdf = std::mem::take(&mut files.pdf);
+    let mut buffer = serde_json::to_vec(&json_with_string_ids(files)?).map_err(command_error)?;
+    buffer.push(b'\n');
+    buffer.extend_from_slice(&pdf);
+    Ok(buffer)
+}
+
+#[tauri::command]
+pub async fn einvoicing_get_issued(
+    state: State<'_, AppState>,
+    profile_name: String,
+    issue_id: String,
+    template: Option<printed::TemplateChoice>,
+) -> Result<tauri::ipc::Response, String> {
+    let payload = issued_invoice_request(profile_name, &issue_id, template)?;
+    let (service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    let files = service
+        .max_decoding_message_size(INVOICE_FILES_LIMIT)
+        .get_issued_invoice(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner();
+    Ok(tauri::ipc::Response::new(issued_files_response(files)?))
+}
+
+#[tauri::command]
+pub async fn einvoicing_mark_sent(
+    state: State<'_, AppState>,
+    profile_name: String,
+    issue_id: String,
+) -> Result<serde_json::Value, String> {
+    let payload = issued_invoice_request(profile_name, &issue_id, None)?;
+    let (mut service, token) = service(&state)?;
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    json_with_string_ids(service.mark_invoice_sent(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -417,6 +510,53 @@ pub async fn einvoicing_list_providers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issued_invoice_request_checks_issue_and_template_ids() {
+        let template = |id: &str| serde_json::from_value::<printed::TemplateChoice>(serde_json::json!({
+            "profile_name": "year", "template_name": "Invoice", "template_version_id": id, "may_use": true,
+        })).unwrap();
+        let request = issued_invoice_request(
+            "global".into(), &i64::MAX.to_string(), Some(template("9007199254740993")),
+        ).unwrap();
+        assert_eq!(request.issue_id, i64::MAX);
+        assert_eq!(request.template.unwrap().template_version_id, 9_007_199_254_740_993);
+        assert!(issued_invoice_request("global".into(), "1", None).unwrap().template.is_none());
+        for invalid in ["0", "-1", "9223372036854775808"] {
+            assert!(issued_invoice_request("global".into(), invalid, None).is_err());
+            assert!(issued_invoice_request("global".into(), "1", Some(template(invalid))).is_err());
+        }
+    }
+
+    #[test]
+    fn issued_files_keep_pdf_bytes_xml_and_nested_string_ids() {
+        let buffer = issued_files_response(api::IssuedInvoiceFiles {
+            issue: Some(api::IssuedInvoice {
+                id: i64::MAX,
+                archive_id: i64::MAX - 1,
+                invoice: Some(api::PreparedInvoice {
+                    record_id: i64::MAX - 2,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            templates: vec![api::InvoiceTemplate {
+                template_version_id: i64::MAX - 3,
+                ..Default::default()
+            }],
+            pdf: vec![37, 80, 68, 70, 45, 0, 128, 255],
+            xml: "<Invoice>Žilina</Invoice>\r\n".into(),
+            ..Default::default()
+        }).unwrap();
+        let separator = buffer.iter().position(|byte| *byte == b'\n').unwrap();
+        let files: serde_json::Value = serde_json::from_slice(&buffer[..separator]).unwrap();
+        assert_eq!(files["issue"]["id"], i64::MAX.to_string());
+        assert_eq!(files["issue"]["archive_id"], (i64::MAX - 1).to_string());
+        assert_eq!(files["issue"]["invoice"]["record_id"], (i64::MAX - 2).to_string());
+        assert_eq!(files["templates"][0]["template_version_id"], (i64::MAX - 3).to_string());
+        assert_eq!(&buffer[separator + 1..], &[37, 80, 68, 70, 45, 0, 128, 255]);
+        assert_eq!(files["xml"], "<Invoice>Žilina</Invoice>\r\n");
+    }
 
     #[test]
     fn inbox_record_ids_survive_the_webview_round_trip() {

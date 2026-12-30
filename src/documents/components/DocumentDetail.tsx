@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer, ReceiptText } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
-import { permitsTable, type Permission } from "@/auth/authz";
+import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
@@ -14,9 +14,8 @@ import { DocumentState, documentStatus, documentTitle, readDocument, type Docume
 import { invoiceTemplatesFromResponse, templateUpdateVersion } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
-import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
+import { activeDraft, documentActions, documentHistory, mayEditDocument, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useTextPdf } from "@/documents/useTextPdf";
-import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -33,11 +32,6 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
-
-function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
-  const root = document.source_records[0];
-  return !!root && permitsTable(permissions, root.profile_name || profile, root.table_name, "update");
-}
 
 function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
@@ -130,10 +124,9 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const showText = preview?.kind === "text" && (rawText || !!textPdf?.error);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
-  const invoice = useInvoiceSource(source?.profile_name || profile, source?.table_name ?? "", source?.record_id ?? "");
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
   const pinned = revision !== undefined && revision !== "draft";
-  const canWork = doc && !invoice.pending && !invoice.route && source?.profile_name === profile && mayEditDocument(doc, auth.permissions, profile);
+  const canWork = doc && mayEditDocument(doc, auth.permissions);
   const canEdit = canWork && !pinned;
   const canApplyTemplate = canEdit && actions.applyTemplate;
   const updateVersionId = canApplyTemplate && layoutUpdate?.document === doc && layoutUpdate?.profile === profile
@@ -175,7 +168,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
           : await documentsApi.getDocumentVersion(profile, id, version);
         return result.document;
       },
-      (document) => !cancelled && document.source_records[0]?.profile_name === profile && mayEditDocument(document, auth.permissions, profile),
+      (document) => !cancelled && mayEditDocument(document, auth.permissions),
       async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
       (cause) => { if (!cancelled) setError(translateError(cause)); },
     ).then((document) => {
@@ -293,12 +286,6 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
           </>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-            {actions.issue && invoice.route && <Button size="sm" disabled={changing} onClick={() => nav(invoice.route!)}>
-              <ReceiptText />{tr("documents-workspace-review-invoice")}
-            </Button>}
-            {actions.issue && invoice.browse && <Button size="sm" variant="outline" disabled={changing} onClick={() => nav(invoice.browse!)}>
-              <ReceiptText />{tr("documents-workspace-invoices")}
-            </Button>}
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}

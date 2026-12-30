@@ -72,19 +72,6 @@ impl AccountTarget {
 }
 
 #[tauri::command]
-pub async fn einvoicing_lookup(
-    state: State<'_, AppState>,
-    account: AccountTarget,
-    participant_id: String,
-) -> Result<api::Participant, String> {
-    let payload = api::LookupParticipantRequest { account: Some(account.account()?), participant_id };
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service.lookup_participant(request).await.map_err(command_error)?.into_inner())
-}
-
-#[tauri::command]
 pub async fn einvoicing_set_threshold(
     state: State<'_, AppState>,
     account: AccountTarget,
@@ -96,19 +83,6 @@ pub async fn einvoicing_set_threshold(
         .map_err(command_error)?;
     service.set_notify_threshold(request).await.map_err(command_error)?;
     Ok(())
-}
-
-#[tauri::command]
-pub async fn einvoicing_sandbox_invoice(
-    state: State<'_, AppState>,
-    account: AccountTarget,
-    source: api::add_sandbox_invoice_request::Source,
-) -> Result<api::SandboxReceipt, String> {
-    let payload = api::AddSandboxInvoiceRequest { account: Some(account.account()?), source: Some(source) };
-    let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service.add_sandbox_invoice(request).await.map_err(command_error)?.into_inner())
 }
 
 /// The formats an invoice may carry. The extension comes from here and never

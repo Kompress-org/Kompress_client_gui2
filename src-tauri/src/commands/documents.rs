@@ -376,6 +376,7 @@ pub async fn list_documents(
     profile_name: String,
     table_name: Option<String>,
     record_id: Option<String>,
+    source_profile_name: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -389,7 +390,7 @@ pub async fn list_documents(
         schema_id: None,
         limit: 500,
         template_name: None,
-        source_profile_name: Some(profile_name.clone()),
+        source_profile_name,
         source_table_name: table_name,
         source_record_id: record_id.as_deref().map(positive_id).transpose()?,
         profile_name,
