@@ -18,6 +18,7 @@ import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { Toggle } from "@/shared/ui/toggle";
 import {
   inspectablePermissionObjects,
@@ -107,6 +108,14 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
   onStage: (row: GrantRow, patch: Partial<RowDraft>) => void;
   onCell?: (object: string, action: string) => void;
 }) {
+  if (row.object.startsWith("templates:")) {
+    const [cell] = row.cells;
+    return <label className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
+      <Checkbox checked={cell.direct || cell.inherited} disabled={busy || !onCell || !cell.allowed || cell.inherited}
+        onCheckedChange={() => onCell?.(row.object, cell.action)} />
+      {tr("permission-action-create_delete")}
+    </label>;
+  }
   const presentation = grantRowPresentation(row);
   const state = draft ?? rowBase(row);
   const defaultRank = LEVELS.indexOf(row.default_level);
@@ -256,7 +265,7 @@ export default function PermissionsPage() {
     () => resolvePermissionSubjectRole(parsedPermissionSubject, users),
     [parsedPermissionSubject, users],
   );
-  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload), [permissionPayload]);
+  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload).filter(item => item.kind !== "templates"), [permissionPayload]);
   const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
   const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
   const draftCount = Object.keys(draft).length;

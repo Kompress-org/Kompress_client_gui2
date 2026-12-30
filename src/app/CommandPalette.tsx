@@ -58,6 +58,7 @@ import {
 import {
   canManage,
   canOpenPermissions,
+  canOpenTemplates,
   canOpenAccounting,
   canReadExchangeRates,
   canListInternalErrors,
@@ -232,7 +233,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     ...sharedPages("management"),
     { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: (p) => role === "superadmin" || canOpenPermissions(p) },
-    { label: tr("nav-document-templates"), to: "/documents?section=templates", icon: FileText, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: tr("nav-document-templates"), to: "/documents?section=templates", icon: FileText, needPerm: (p) => canOpenTemplates(p, selectedProfile) },
     { label: tr("msg-design"), to: "/table-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
     { label: tr("nav-profile-settings"), to: "/profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
     { label: tr("msg-create-table"), to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },

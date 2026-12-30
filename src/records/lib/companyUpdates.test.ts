@@ -5,10 +5,10 @@ import { CompanySource } from "./companies.ts";
 import type { OwnerMovePreview } from "./ownerMoves.ts";
 
 const saved = {
-  version: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
+  revision: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
 };
 const newer = {
-  version: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
+  revision: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
   changed_fields: ["name", "tax_id"],
 };
 const change: CompanyChange = {
@@ -37,13 +37,13 @@ test("a session change prevents the next registry page from loading", async () =
   assert.equal(pages, 1);
 });
 
-test("whole company review requires both visible link versions and an exact decision", () => {
+test("whole company review requires both visible link revisions and an exact decision", () => {
   const withLink = (fields: Partial<CompanyChange["link"]>) => canApprove({ ...change, link: { ...change.link, ...fields } });
   assert.equal(canApprove(change), true);
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.Terminated }), true);
-  assert.equal(withLink({ newer: { ...newer, version: saved.version } }), false);
-  assert.equal(withLink({ newer: { ...newer, version: "1" } }), false);
-  assert.equal(withLink({ newer: { ...newer, version: Number(newer.version) } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: saved.revision } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: "1" } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: Number(newer.revision) as unknown as string } }), false);
   assert.equal(withLink({ saved: null }), false);
   assert.equal(withLink({ newer: null }), false);
   assert.equal(withLink({ status: 3 }), false);
@@ -53,8 +53,8 @@ test("whole company review requires both visible link versions and an exact deci
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.NotFound }), false);
 });
 
-test("whole company review permits a later version that returned to the saved values", () => {
-  const returned = { ...saved, version: "9007199254740994", changed_fields: [] };
+test("whole company review permits a later revision that returned to the saved values", () => {
+  const returned = { ...saved, revision: "9007199254740994", changed_fields: [] };
   assert.equal(canApprove({ ...change, link: { ...change.link, newer: returned } }), true);
 });
 

@@ -380,7 +380,7 @@ export function FieldInspectorCard({
   }
   if (details.link) {
     const { table, mode } = details.link;
-    const members = resolvedLink ? acceptedSources(table, resolvedLink, mode === LinkMode.Copied) : [];
+    const members = resolvedLink ? acceptedSources(table, resolvedLink, valuesByKey?.[field.dataKey]) : [];
     origin.push(
       <div key="link" className="space-y-1.5">
         <p>{mode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>

@@ -58,7 +58,7 @@ function comparison(group: CompanyGroup, row: CompanyChange) {
   const { saved, newer } = row.link;
   if (!saved || !newer || !canApprove(row)) return tr("registry-unsupported");
   return <>
-    <div className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {saved.revision ?? saved.version} → {newer.revision ?? newer.version}</div>
+    <div className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {saved.revision} → {newer.revision}</div>
     {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
     {newer.changed_fields?.length ? <RecordValueComparison values={newer.changed_fields.map(field => ({
       column: label(group, field), saved: display(saved.data, field), latest: display(newer.data, field),

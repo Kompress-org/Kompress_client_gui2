@@ -4,7 +4,7 @@ import { loadDocumentOutput } from "@/documents/lib/documentOutput";
 import { DocumentState, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr, translateError } from "@/i18n";
 
-export type Template = { id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
+export type Template = { id: string; template_id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
   | { kind: "text"; text: string; bytes?: Uint8Array }
   | { kind: "draft"; pages: string[] }

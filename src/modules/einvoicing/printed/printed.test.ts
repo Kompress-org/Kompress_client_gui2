@@ -137,9 +137,9 @@ test("nothing can be issued before a check and an error keeps it closed", () => 
   assert.ok(!button(html, "einvoicing-check").disabled && button(html, "printed-issue-only").disabled);
   const findings = (can_issue: boolean) => renderToStaticMarkup(createElement(PrintedFindings, { number: "27101", check: {
     can_issue, revision: { profile_name: "rok_2027", document_id: "5", expected_version_number: 3 },
-    issues: [{ severity: can_issue ? 2 : 1, path: "cbc:IssueDate", message: "The issue date is missing" }],
+    issues: can_issue ? [] : [{ severity: 1, path: "Peppol invoice", message: "The original invoice has not been issued" }],
   } }));
-  assert.ok(findings(false).includes("The issue date is missing") && findings(false).includes(translate("printed-not-ready")));
+  assert.ok(findings(false).includes("The original invoice has not been issued") && findings(false).includes(translate("printed-not-ready")));
   assert.ok(findings(true).includes(translate("printed-ready")) && findings(true).includes(translate("postman-opening-pdf")));
 });
 
@@ -172,7 +172,7 @@ test("changed data issue nothing and lead back to the check", async () => {
   // The person sees why nothing was issued, also when the new check fails.
   await assert.rejects(attempt(changed, async () => { throw new Error("offline"); }), cause => cause === changed);
   steps.length = 0;
-  const errors = JSON.stringify({ kind: "grpc", code: 9, i18n_key: "server-printed-errors" });
+  const errors = JSON.stringify({ kind: "grpc", code: 9, i18n_key: "server-invoice-original-required" });
   await assert.rejects(attempt(errors), cause => cause === errors);
   assert.deepEqual(steps, ["refused"]);
   assert.equal(await issueReviewed(async () => "document", () => assert.fail(), async () => assert.fail()), "document");

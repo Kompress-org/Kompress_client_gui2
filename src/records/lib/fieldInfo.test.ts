@@ -147,10 +147,10 @@ test("summaries describe links, linked values, overrides, formulas, and validati
     kind: "link-lookup", kindText: tr("field-summary-lookup", { table }),
     note: tr("field-summary-lookup-note"), noteTone: "muted",
   });
-  const resolvedLink = { id: 1, status: "resolved", saved: { version: 3, revision: "3", data: {}, row_display_values: [] } };
+  const resolvedLink = { id: 1, status: 0, baseline: { revision: "3", data: {}, row_display_values: [] } };
   const versioned = {
     kind: "link-copied", kindText: tr("field-summary-copied-revision", { table, revision: "3" }),
-    note: tr("field-summary-copied-note"), noteTone: "muted",
+    note: tr("record-accepted-values"), noteTone: "muted",
   };
   assert.deepEqual(fieldSummaryInfo(copied, { resolvedLink }), versioned);
   assert.deepEqual(fieldSummaryInfo(copied, { resolvedLink, hasNewerLink: true }), {

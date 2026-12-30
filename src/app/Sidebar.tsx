@@ -40,6 +40,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   canManage,
   canOpenPermissions,
+  canOpenTemplates,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -79,7 +80,6 @@ const diagnostics: NavItem[] = [
 const admin: NavItem[] = [
   { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
-  { to: "/documents?section=templates", labelKey: "nav-document-templates", icon: FileText, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/table-settings", labelKey: "nav-design", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
   { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
@@ -551,6 +551,8 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
     return [
       ...modules("data"),
       ...accountantTools.map((item) => entry("data", item, null)),
+      entry("management", { to: "/documents?section=templates", labelKey: "nav-document-templates", icon: FileText,
+        needPerm: p => canOpenTemplates(p, ws.selectedProfile) }, null),
       ...admin.filter((item) => !item.superadmin || auth.role === "superadmin").map((item) => entry("management", item, null)),
       ...modules("management"),
     ].filter((candidate) => candidate.item.to !== "/eshop" || customEshopAvailable);

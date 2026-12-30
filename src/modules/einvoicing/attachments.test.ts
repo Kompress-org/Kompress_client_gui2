@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachDocument, attachmentTarget, documentLimitMB, sharedAttachmentTarget, XmlDirection, type XmlMapping } from "./attachments.ts";
+import { attachDocument, attachmentTarget, sharedAttachmentTarget, XmlDirection, type XmlMapping } from "./attachments.ts";
 
 const group = "cac:AdditionalDocumentReference";
 const file = group + "/cac:Attachment/cbc:EmbeddedDocumentBinaryObject";
@@ -59,17 +59,31 @@ test("only the six invoice formats can be attached and the description is option
   }
 });
 
-test("attachment size and name limits apply before the file is read", async () => {
+test("attachments can exceed the former provider limit after encoding", async () => {
+  const data = new ArrayBuffer(3_750_001);
+  const file = { name: "scan.pdf", type: "application/pdf", size: data.byteLength, arrayBuffer: async () => data };
+  let encoded = 0;
+  const result = await attachDocument(attachmentTarget(mapping)!, 42, file, "", () => true,
+    async (_, row) => { encoded = row.Content.length; });
+  assert.equal(result, "postman-attachment-added");
+  assert.equal(encoded, 5_000_004);
+});
+
+test("empty attachments and invalid file names are rejected before reading", async () => {
   const fail = async () => assert.fail("unexpected read or write");
   const check = (name: string, size: number) => attachDocument(attachmentTarget(mapping)!, 1,
     { name, type: "text/csv", size, arrayBuffer: fail }, "", () => true, fail);
-  // An encoded file grows by a third inside the XML.
-  for (const size of [0, documentLimitMB * 750_000 + 1]) {
-    assert.equal(await check("test.csv", size), "postman-attachment-size");
-  }
+  assert.equal(await check("test.csv", 0), "postman-attachment-size");
   for (const name of ["", ".", "..", " test.csv", "test.csv ", "../c.csv", "foo\\bar.png", "a\nb.jpg"]) {
     assert.equal(await check(name, 100), "postman-attachment-name");
   }
+});
+
+test("a partial attachment read does not write a record", async () => {
+  const result = await attachDocument(attachmentTarget(mapping)!, 42, {
+    name: "one.csv", type: "text/csv", size: 2, arrayBuffer: async () => new ArrayBuffer(1),
+  }, "", () => true, async () => assert.fail("incomplete attachment write"));
+  assert.equal(result, "postman-attachment-size");
 });
 
 test("changing the workspace or source while reading discards the attachment", async () => {

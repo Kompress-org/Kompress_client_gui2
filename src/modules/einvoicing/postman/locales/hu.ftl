@@ -101,7 +101,7 @@ postman-attach = Fájl csatolása
 postman-attachment-name = Válasszon érvényes nevű fájlt.
 postman-attachment-type = Válasszon PDF, PNG, JPEG, CSV, XLSX vagy ODS fájlt.
 postman-attachment-description = Leírás (nem kötelező)
-postman-attachment-size = Válasszon nem üres fájlt. A kész számla az összes fájllal együtt legfeljebb { $limit } MB lehet.
+postman-attachment-size = Válasszon egy teljesen olvasható, nem üres fájlt.
 postman-attachment-added = A(z) { $name } fájl csatolva. Küldés előtt ellenőrizze újra a dokumentumot.
 
 postman-money = { $amount } { $currency }
@@ -132,7 +132,7 @@ postman-test-encoding = Válasszon érvényes elektronikus számlafájlt.
 postman-add-test = Tesztelési számla hozzáadása
 postman-test-copy = A másolat csak a tesztfiók beérkezett számlái közé kerül. A vevő nem kap semmit.
 postman-test-recipient = A próbaszámla fogadásához adja meg címzettként a saját Peppol azonosítóját.
-postman-test-xml = Számlát vagy jóváíró számlát tartalmazó fájl (legfeljebb { $limit } MB)
+postman-test-xml = Számlát vagy jóváíró számlát tartalmazó fájl
 postman-test-record = Vagy adja meg a kiállított bizonylat rekordszámát
 postman-adding = Hozzáadás…
 postman-add-to-inbox = Hozzáadás a tesztfiók beérkezett számláihoz

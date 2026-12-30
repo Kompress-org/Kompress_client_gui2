@@ -8,7 +8,8 @@ import { recordsApi } from "@/records/api";
 import { accountingTables, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { useWorkspace } from "@/workspace/store";
-import { hydrateSavedLinks, recordResolvedLinks } from "./linkVersions";
+import { hydrateSavedLinks, recordLookupsSuspended, recordResolvedLinks } from "./linkVersions";
+import { recordIdFromResponse } from "./openExactRecord";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "./moneyLayout";
 import { moneyCurrenciesOf, type MoneyCurrency } from "./interactionColumns";
 import { buildRecordFieldDefinitions } from "./recordFields";
@@ -193,6 +194,9 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
     if (!field.childReference) form.values[index] = data[field.dataKey] != null
       ? String(data[field.dataKey]) : "";
   });
+  form.id = recordIdFromResponse(loaded) ?? "";
+  form.baselineValues = [...form.values];
+  form.lookupsSuspended = recordLookupsSuspended(loaded);
   form.resolvedLinks = recordResolvedLinks(loaded);
   hydrateSavedLinks(form);
   const links = new Map(pendingLinkHydrations(form).map((link) => [`${link.tableName}\0${link.id}`, link]));

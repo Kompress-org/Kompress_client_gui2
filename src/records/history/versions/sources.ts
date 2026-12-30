@@ -1,6 +1,6 @@
 import type { CopiedField } from "../../lib/copiedFields.ts";
 import type { LinkVersion, ResolvedLink } from "../../lib/linkVersions.ts";
-import { normalizeLinkStatus } from "../../lib/linkedRowInfo.ts";
+import { acceptedLinkValues } from "../../lib/linkedRowInfo.ts";
 import { normalizeRecordId } from "../../lib/openExactRecord.ts";
 import type { VersionMember } from "./versionGraph.ts";
 
@@ -14,9 +14,8 @@ function accepted(table: string, id: string, revision: string): VersionMember {
 
 // A resolved reference carries display strings and nested links keyed by alias.
 // Never fill gaps from a current row or from another copy of the same record.
-export function acceptedSources(table: string, link: ResolvedLink, copied: boolean): VersionMember[] {
+export function acceptedSources(table: string, link: ResolvedLink, selectedId?: string): VersionMember[] {
   const members: VersionMember[] = [];
-  if (normalizeLinkStatus(link.status) === "restricted") return members;
   function append(name: string, rawId: unknown, source?: LinkVersion | null): number | undefined {
     const id = normalizeRecordId(rawId);
     const revision = normalizeRecordId(source?.revision);
@@ -25,7 +24,7 @@ export function acceptedSources(table: string, link: ResolvedLink, copied: boole
     const ownIndex = members.push(row) - 1;
     row.label = source.row_display_values;
     for (const [key, text] of Object.entries(source.data)) {
-      if (["id", "row_revision", "row_version", "deleted"].includes(key)) continue;
+      if (["id", "row_revision", "deleted"].includes(key)) continue;
       row.fields.push({ key, name: key, fieldType: "text", value: { Text: text } });
     }
     for (const [column, child] of Object.entries(source.links ?? {})) {
@@ -34,7 +33,7 @@ export function acceptedSources(table: string, link: ResolvedLink, copied: boole
     }
     return ownIndex;
   }
-  append(table, link.id, link.baseline ?? (copied ? link.saved : null));
+  append(table, link.id, acceptedLinkValues(link, selectedId));
   return members;
 }
 

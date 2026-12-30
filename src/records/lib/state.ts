@@ -428,10 +428,20 @@ export function applyKnownValues(state: FormStateShape, values: Record<string, s
 
 // ── link hydration — mirrors pending_link_hydrations ──────────────────────
 
+export function canHydrateLiveLink(state: FormStateShape, index: number) {
+  const field = state.fields[index];
+  if (!field?.isLink || index in state.linkDisplayMap || isSuspendedLookupLink(state, index)) return false;
+  const id = state.values[index];
+  if (String(state.resolvedLinks?.[field.dataKey]?.id) === id) return false;
+  // A missing stored copy must never fall back to today's row. New selections still need their display.
+  if (!state.id || id !== state.baselineValues[index]) return true;
+  return field.linkMode !== LinkMode.Copied && field.linkedValue?.mode !== LinkMode.Copied && !field.linkedValue?.overridable;
+}
+
 export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydration[] {
   return state.fields
     .map((f, idx) => ({ f, idx }))
-    .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap) && !isSuspendedLookupLink(state, idx))
+    .filter(({ idx }) => canHydrateLiveLink(state, idx))
     .map(({ f, idx }) => {
       const raw = (state.values[idx] ?? "").trim();
       const id = normalizeRecordId(raw);

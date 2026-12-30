@@ -11,6 +11,7 @@ const {
 } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 function form(): FormStateShape {
+  const accepted = { revision: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] };
   return {
     fields: [
       { dataKey: "primary.link", isLink: true, linkMode: 1, linkDisplayColumns: ["name"] },
@@ -23,8 +24,8 @@ function form(): FormStateShape {
     resolvedLinks: {
       "primary.link": {
         id: "42", status: "SUPERSEDED",
-        saved: { version: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] },
-        newer: { version: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
+        saved: accepted, baseline: accepted,
+        newer: { revision: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
       },
     },
   } as unknown as FormStateShape;
@@ -90,7 +91,7 @@ test("restricted and unavailable links never fall back to latest-row hydration",
   assert.deepEqual(newerLinkedValues(state), []);
   state.resolvedLinks!["primary.link"] = {
     id: "42", status: "RESTRICTED",
-    saved: { version: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
+    saved: { revision: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
   };
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Visible name");
@@ -128,15 +129,17 @@ test("suspension protects the saved label, projections and empty values while CO
   state.baselineValues = [...state.values];
   const live = { data: { city: "Prague", street: "Main" }, row_display_values: ["Changed name"] };
   assert.equal(applyHydratedLinkResponse(state, 0, "42", live), false);
-  assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);
+  assert.deepEqual(pendingLinkHydrations(state), []);
+  assert.equal(applyHydratedLinkResponse(state, 3, "7", { data: { price: "200" } }), false);
   state.resolvedLinks = { Customer: {
-    id: "42", status: 0, saved: { version: "2", data: live.data, row_display_values: ["Saved name"] },
+    id: "42", status: 0, saved: { revision: "2", data: live.data, row_display_values: ["Saved name"] },
   } };
   hydrateSavedLinks(state);
   setFieldValue(state, 0, "43", true);
   setFieldValue(state, 6, "suppliers", true);
   setFieldValue(state, 3, "8", true);
   setFieldValue(state, 5, "Edited", true);
+  assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);
   assert.equal(applyHydratedLinkResponse(state, 3, "8", { data: { price: "200" } }), true);
   assert.equal(state.linkDisplayMap[0], "Saved name");
   assert.deepEqual(state.values, ["42", "Bratislava", "", "8", "200", "Edited", "customers", "Vienna"]);
@@ -157,12 +160,12 @@ test("acceptance sends one FK selection and preserves 64-bit identities as strin
   });
 });
 
-
 test("LOOKUP links without an accepted baseline never offer refresh", () => {
   const state = form();
   state.fields[0].linkMode = 0;
   const link = state.resolvedLinks!["primary.link"];
-  link.saved = { version: "3", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
+  link.baseline = null;
+  link.saved = { revision: "8", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
   link.status = 0;
   link.newer = null;
   hydrateSavedLinks(state);
@@ -206,8 +209,8 @@ test("ordinary invoice saves omit both link selections while explicit acceptance
   state.fields.push({ dataKey: "note" } as FieldDefinition);
   state.values = ["42", "42", "10.00", "10.00", "edited"];
   state.baselineValues = ["42", "42", "10.00", "10.00", ""];
-  const price = (amount: string, version: string) => ({
-    data: { price: amount }, version, row_display_values: [amount],
+  const price = (amount: string, revision: string) => ({
+    data: { price: amount }, revision, row_display_values: [amount],
   });
   const first = price("10.00", "1"), latest = price("15.00", "2");
   const copied = state.resolvedLinks!["primary.link"] = { id: "42", saved: first, baseline: first, newer: latest, status: 1 };
@@ -246,7 +249,7 @@ test("a linked value that is itself a link shows the row display value its sourc
     resolvedLinks: {},
   } as unknown as FormStateShape;
   const order = { data: { number: "Z-1", customer: "1" }, resolved_links: {
-    customer: { id: "1", status: 0, saved: { version: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
+    customer: { id: "1", status: 0, saved: { revision: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
   } };
   applyLinkedSourceValues(state, "order", order.data);
   applyLinkedSourceLinks(state, "order", recordResolvedLinks(order));
@@ -269,7 +272,7 @@ test("chained linked values populate downstream fields and clear transitively on
       "C.Tovaru": {
         id: "5",
         status: 0,
-        saved: { version: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+        saved: { revision: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
       },
     },
   };
@@ -333,7 +336,7 @@ test("hydrated link rows are kept for the Data Menu, chained links included, and
     data: { "C.Karty": "K-12", "C.Tovaru": "5", Pocet_MJ: 4, Poznamka: null },
     row_display_values: ["K-12"],
     resolved_links: {
-      "C.Tovaru": { id: "5", status: 0, saved: { version: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
+      "C.Tovaru": { id: "5", status: 0, saved: { revision: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
     },
   }), true);
   assert.equal(applyHydratedLinkResponse(state, 2, "3", { data: { Nazov: "Hlavny" } }), true);

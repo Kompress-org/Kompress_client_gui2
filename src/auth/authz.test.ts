@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canListInternalErrors, canManageAccounting, canOpenAccounting, canReadJournal, canReadSingleEntry, singleEntryBooks, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
+import { canListInternalErrors, canManageAccounting, canOpenAccounting, canOpenTemplates, canReadJournal, canReadSingleEntry, singleEntryBooks, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
 
 const permissions = [
   { object: "data:books/invoices", action: "read" },
@@ -10,6 +10,16 @@ const permissions = [
   { object: "data:books/invoices", action: "import" },
   { object: "data:books/lines", action: "read" },
 ];
+
+test("template creation and deletion require one explicit non-global profile grant", () => {
+  const grant = { object: "templates:books", action: "create_delete" };
+  assert.equal(canOpenTemplates(permissions, "books"), false);
+  assert.equal(canOpenTemplates([grant], "books"), true);
+  assert.equal(canOpenTemplates([grant], "other"), false);
+  assert.equal(canOpenTemplates([{ ...grant, action: "read" }], "books"), false);
+  assert.equal(canOpenTemplates([{ ...grant, object: "templates:global" }], "global"), false);
+  assert.equal(canOpenTemplates([{ object: "struct:table", action: "manage" }], "books"), true);
+});
 
 test("record capabilities mirror the server table actions", () => {
   assert.deepEqual(tableCapabilities(permissions, "books", "invoices"), {

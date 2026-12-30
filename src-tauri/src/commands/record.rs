@@ -95,10 +95,8 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     } else {
         &mut value
     };
-    for key in ["row_revision", "row_version"] {
-        if let Some(number) = row.get(key).and_then(serde_json::Value::as_i64) {
-            row[key] = number.to_string().into();
-        }
+    if let Some(number) = row.get("row_revision").and_then(serde_json::Value::as_i64) {
+        row["row_revision"] = number.to_string().into();
     }
     if let Some(records) = row
         .get_mut("module_records")
@@ -122,10 +120,8 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
 }
 
 fn stringify_position(position: &mut serde_json::Value) {
-    for field in ["version", "revision"] {
-        if let Some(number) = position.get(field).and_then(serde_json::Value::as_i64) {
-            position[field] = number.to_string().into();
-        }
+    if let Some(number) = position.get("revision").and_then(serde_json::Value::as_i64) {
+        position["revision"] = number.to_string().into();
     }
     if let Some(links) = position.get_mut("links").and_then(serde_json::Value::as_object_mut) {
         for nested in links.values_mut() {
@@ -938,18 +934,16 @@ mod tests {
     }
 
     #[test]
-    fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
+    fn linked_ids_and_revisions_cross_the_browser_boundary_as_strings() {
         let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
-          "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3, "revision": i64::MAX},
-                   "baseline": {"version": i64::MAX, "revision": 2, "links": {"nested": {"revision": i64::MAX}}}}
+          "link": {"id": i64::MAX, "saved": {"revision": 1}, "newer": {"revision": i64::MAX},
+                   "baseline": {"revision": 2, "links": {"nested": {"revision": i64::MAX}}}}
         }}}))
         .unwrap();
         let link = &response["row"]["resolved_links"]["link"];
         assert_eq!(link["id"], i64::MAX.to_string());
-        assert_eq!(link["saved"]["version"], "1");
-        assert_eq!(link["newer"]["version"], "3");
+        assert_eq!(link["saved"]["revision"], "1");
         assert_eq!(link["newer"]["revision"], i64::MAX.to_string());
-        assert_eq!(link["baseline"]["version"], i64::MAX.to_string());
         assert_eq!(link["baseline"]["revision"], "2");
         assert_eq!(link["baseline"]["links"]["nested"]["revision"], i64::MAX.to_string());
     }

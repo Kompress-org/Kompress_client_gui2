@@ -21,9 +21,9 @@ export type CompanyGroup = { target: CompanyTarget; labels: Record<string, strin
 export function canApprove(row: CompanyChange) {
   const { status, saved, newer } = row.link;
   return Boolean(row.proposal && (status === 1 || status === "SUPERSEDED") && saved && newer
-    && typeof saved.version === "string" && typeof newer.version === "string"
-    && /^[1-9]\d*$/.test(saved.version) && /^[1-9]\d*$/.test(newer.version)
-    && BigInt(newer.version) > BigInt(saved.version)
+    && typeof saved.revision === "string" && typeof newer.revision === "string"
+    && /^[1-9]\d*$/.test(saved.revision) && /^[1-9]\d*$/.test(newer.revision)
+    && BigInt(newer.revision) > BigInt(saved.revision)
     && Array.isArray(newer.changed_fields) && newer.changed_fields.every(column =>
       Object.hasOwn(saved.data, column) && Object.hasOwn(newer.data, column))
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));

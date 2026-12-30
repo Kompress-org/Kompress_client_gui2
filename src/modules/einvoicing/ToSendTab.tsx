@@ -14,7 +14,7 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { translate as tr, translateError } from "@/i18n";
-import { formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
+import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -24,7 +24,7 @@ import { CheckFindings } from "./CheckFindings";
 import { OfficialReport } from "./local_validation/OfficialReport";
 import { checkActions, hasFindings } from "./validation";
 import { recordsApi } from "@/records/api";
-import { attachDocument, documentLimitMB, sharedAttachmentTarget } from "./attachments";
+import { attachDocument, sharedAttachmentTarget } from "./attachments";
 import { onRecordChanges } from "@/records/useRecordSync";
 import { affectsRecord } from "@/records/lib/recordRefresh";
 import { archivePending } from "./delivery";
@@ -269,7 +269,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
       setMessage(tr(result, { name: file.name }));
       return true;
     } else if (result) {
-      setError(tr(result, { limit: documentLimitMB }));
+      setError(tr(result));
     }
   }
   const reviewCheck = useInvoiceCheck(profile, selected, sourceTable, chosen);
@@ -453,7 +453,6 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
             : canSend && (editableDraft || !again) && <FeedbackAlert tone="success">{tr(editableDraft ? "einvoicing-check-ready" : "einvoicing-checked-locked")}</FeedbackAlert>}
           {editableDraft && !canSend && <FeedbackAlert tone="warning">{tr("einvoicing-check-editable")}</FeedbackAlert>}
           {showProviderCheck && <p className="text-sm text-muted-foreground">{tr("einvoicing-provider-check")}</p>}
-          {check.due_date && <p className="text-sm">{tr("einvoicing-due", { date: formatTemporal(check.due_date) })}</p>}
           {check.already_sent && <FeedbackAlert tone="warning">{tr("einvoicing-already-sent")}</FeedbackAlert>}
           <CheckFindings check={check} />
           {check.xml && <Collapsible className="min-w-0">

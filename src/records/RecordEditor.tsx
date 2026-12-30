@@ -2126,7 +2126,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
-      if (link?.newer && String(link.newer.version) === version) {
+      if (link?.newer && link.newer.revision === version) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, baseline: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
