@@ -122,12 +122,12 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
     ? matchTextTemplateTables(fields, profile, tables, outline.tags.filter(tag => tag.kind === "open").map(tag => tag.path))
     : null, [creating, mapped, reuse, outline, fields, profile, tables]);
   const matched = match?.kind === "existing" ? match : null;
-  const explicit = !profileAccess && !mapped && !creating && !reuse && (manualMapping || !!match && (!matched
+  const explicit = !profileAccess && !mapped && !creating && !reuse && (manualMapping || !!active?.customFields || !!match && (!matched
     || !!draft.root && draft.root !== matched.root || !!savedTables && !matchesSavedTables(matched, savedTables)));
   const mappedPreview = useMemo(() => {
     if (!active || !savedTables || !reuse || profileAccess) return false;
     const saved = matchTextTemplateTables(active.fieldPaths, profile, tables);
-    return saved.kind !== "existing" || !matchesSavedTables(saved, savedTables);
+    return !!active.customFields || saved.kind !== "existing" || !matchesSavedTables(saved, savedTables);
   }, [active, savedTables, reuse, profileAccess, profile, tables]);
   const attachment = useMemo(() => matched && !explicit ? textTemplateAttachment(matched, attachmentChoices(matched, parentLinks), savedTables) : undefined,
     [matched, parentLinks, savedTables, explicit]);
@@ -415,7 +415,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
         linkChoices={{ choices: draft.linkModes, onChange: (id, value) => setDraft(current => ({ ...current, linkModes: { ...current.linkModes, [id]: value } })) }}
       /> : explicit ? <ExistingTemplateMapping
         fields={review.fields} tables={tables} profile={profile} suggestedRoot={table}
-        saved={savedTables ?? { root_table: table, lists: [] }} busy={busy || !ready} onSubmit={publish}
+        saved={savedTables ?? { root_table: table, lists: [] }} savedFields={active?.customFields} busy={busy || !ready} onSubmit={publish}
         submitLabel={tr(draft.registered ? "invoice-enable-for-profile" : "invoice-publish-template")}
       /> : <Button disabled={busy || !ready} onClick={() => void publish({ tables: [], fieldBindings: [], existingTables: attachment })}>
         {tr(profileAccess ? "text-template-save" : draft.registered ? "invoice-enable-for-profile" : "invoice-publish-template")}

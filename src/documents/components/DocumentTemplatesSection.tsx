@@ -953,7 +953,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
           match={catalogueMatch} busy={activationBusy} onSubmit={applyReviewedTemplateMapping} />
         : setup !== "create" ? <ExistingTemplateMapping key={templateMappingKey(templateMapping)}
           fields={templateMapping.fieldPaths} tables={linkedTables} profile={profile} suggestedRoot={templateMapping.inputTableName}
-          saved={(updating || selectedEnabled)?.existingTables} onDirtyChange={setMappingDirty} busy={activationBusy || closingDirty}
+          saved={(updating || selectedEnabled)?.existingTables} savedFields={(updating || selectedEnabled)?.customFields}
+          onDirtyChange={setMappingDirty} busy={activationBusy || closingDirty}
           submitLabel={tr("template-workspace-review")} onSubmit={applyReviewedTemplateMapping} />
         : <InvoiceTemplateMappingEditor
           key={templateMappingKey(templateMapping)}

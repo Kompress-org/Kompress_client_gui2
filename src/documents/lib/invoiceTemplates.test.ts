@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, templateSetup, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
-import { matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -51,6 +51,21 @@ test("one catalogue keeps same-name text and Typst revisions separate", () => {
   assert.equal(libraryTemplates(catalogue, active, "inactive", "")[0].current.format, "typst");
   assert.equal(libraryTemplates(catalogue, active, "active", "Zakazky")[0].published.templateVersionId, "22");
   assert.deepEqual(templateHeads("Order", catalogue, active, "text"), { active: "20", published: "22" });
+});
+
+test("adding a field keeps the saved mapping even when a column matches the template name", () => {
+  const tables = [{ name: "Orders", profileName: "shop", columns: ["Number", "Reference", "Date"].map(name => ({ name, fieldType: "text" })) }];
+  for (const format of ["text", "typst"]) {
+    const [active] = invoiceTemplatesFromResponse({ templates: [{
+      format, id: "24", template_name: "Invoice", input_table_name: "Orders",
+      existing_tables: { root_table: "Orders", lists: [] },
+      field_bindings: [{ field_path: "Orders.Number", column_name: "Reference", source_table_name: "", source_column_name: "" }],
+    }] });
+    const selection = attachmentMapping(["Orders.Number", "Orders.Date"], tables, "shop", {}, "Orders", active.existingTables, active.customFields);
+    assert.deepEqual(selection.mapping?.fieldBindings.map(binding => binding.column_name), ["Reference", "Date"]);
+    const removed = [{ ...tables[0], columns: tables[0].columns.filter(item => item.name !== "Reference") }];
+    assert.equal(attachmentMapping(["Orders.Number"], removed, "shop", {}, "Orders", active.existingTables, active.customFields).mapping, undefined);
+  }
 });
 
 test("an unknown renderer never falls back to Typst", () => {

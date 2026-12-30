@@ -251,10 +251,24 @@ export function hasInvoiceRenderFunction(source: string): boolean {
   return /#let\s+kompress_render\s*\(/m.test(source);
 }
 
+export type SavedField = {
+  field_path: string;
+  column_name: string;
+  source_table_name: string;
+  source_column_name: string;
+};
+
+// A valid path by name may still point at a different column in this profile.
+export function customField(binding: SavedField) {
+  const scope = fieldScope(binding.field_path);
+  const [, column, source = ""] = pathSegments(scope ? binding.field_path.slice(scope.length + 1) : binding.field_path);
+  return column !== binding.column_name || source !== binding.source_column_name;
+}
+
 // A template path belongs to the design. Its column and collection names can
 // differ for every installation, including on tables another design created.
 export function attachmentMapping(fields: string[], tables: TextSourceTable[], profile: string,
-  choices: Record<string, string>, suggestedRoot: string, saved?: TextTemplateAttachment) {
+  choices: Record<string, string>, suggestedRoot: string, saved?: TextTemplateAttachment, savedFields?: SavedField[]) {
   const sources = tables.filter(table => startTable(tables, table.name, profile) === table);
   const selected = new Map<string, TextSourceTable>();
   const lists: TextTemplateAttachment["lists"] = [];
@@ -301,8 +315,11 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
     for (const path of fields.filter(field => fieldScope(field) === scope)) {
       const parts = pathSegments(scope ? path.slice(scope.length + 1) : path);
       const local = (name: string) => columns.find(item => !item.source_table_name && item.column_name === name);
-      const matched = local(parts.join(".")) ?? columns.find(item =>
-        item.column_name === parts.at(-2) && item.source_column_name === parts.at(-1)) ?? local(parts.at(-1)!);
+      const previous = savedFields?.find(field => field.field_path === path);
+      const matched = previous ? columns.find(item => item.column_name === previous.column_name
+        && item.source_table_name === previous.source_table_name && item.source_column_name === previous.source_column_name)
+        : local(parts.join(".")) ?? columns.find(item =>
+          item.column_name === parts.at(-2) && item.source_column_name === parts.at(-1)) ?? local(parts.at(-1)!);
       const value = choose(JSON.stringify(["field", path, tableName]), path, columns, matched?.value);
       const column = columns.find(item => item.value === value);
       if (column) bindings.push({

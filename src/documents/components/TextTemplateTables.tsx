@@ -3,7 +3,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import type { TextTemplateAttachment } from "@/documents/api";
-import { attachmentMapping, textTemplateAttachment, type ExistingTextTables } from "@/documents/lib/invoiceHydration";
+import { attachmentMapping, textTemplateAttachment, type ExistingTextTables, type SavedField } from "@/documents/lib/invoiceHydration";
 import { attachmentChoices, attachmentLinkKey } from "@/documents/lib/templateDraft";
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
@@ -56,12 +56,13 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
   );
 }
 
-export function ExistingTemplateMapping({ fields, profile, tables, suggestedRoot, saved, busy, onDirtyChange, submitLabel, onSubmit }: {
+export function ExistingTemplateMapping({ fields, profile, tables, suggestedRoot, saved, savedFields, busy, onDirtyChange, submitLabel, onSubmit }: {
   fields: string[];
   profile: string;
   tables: InvoiceSourceTable[];
   suggestedRoot: string;
   saved?: TextTemplateAttachment;
+  savedFields?: SavedField[];
   busy: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   submitLabel: string;
@@ -69,8 +70,8 @@ export function ExistingTemplateMapping({ fields, profile, tables, suggestedRoot
 }) {
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const { controls, mapping } = useMemo(() => attachmentMapping(fields, tables, profile, choices, suggestedRoot, saved),
-    [fields, tables, profile, choices, suggestedRoot, saved]);
+  const { controls, mapping } = useMemo(() => attachmentMapping(fields, tables, profile, choices, suggestedRoot, saved, savedFields),
+    [fields, tables, profile, choices, suggestedRoot, saved, savedFields]);
   return <fieldset className="grid min-w-0 gap-3 text-sm" disabled={busy}>
     <legend className="mb-2 font-semibold">{tr("documents-map-fields")}</legend>
     {controls.map(({ key, label, options, value, fixed }) => <label key={key} className="grid min-w-0 items-center gap-1 sm:grid-cols-2">

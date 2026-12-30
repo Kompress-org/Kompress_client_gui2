@@ -2,7 +2,7 @@ import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAt
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
+import { customField, matchTextTemplateTables, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -24,6 +24,7 @@ export type InvoiceTemplateSummary = {
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
   existingTables?: TextTemplateAttachment;
+  customFields?: SavedField[];
   // Fields and lists whose column was removed.
   lostFields?: string[];
 };
@@ -51,6 +52,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const templateName = String(item.template_name ?? item.templateName ?? "").trim();
     const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();
     if (!templateName || !inputTableName || (item.format !== "text" && item.format !== "typst")) return [];
+    const customFields = item.existing_tables ? ((item.field_bindings ?? []) as SavedField[]).filter(customField) : [];
     const version = Number(item.version ?? 0);
     const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
     return [{
@@ -73,6 +75,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
+      ...(customFields.length ? { customFields } : {}),
       ...((item.lost_fields as string[] | undefined)?.length ? { lostFields: item.lost_fields as string[] } : {}),
       boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
