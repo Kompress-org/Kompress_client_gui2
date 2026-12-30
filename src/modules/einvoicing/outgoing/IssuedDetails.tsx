@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PdfRetry } from "@/documents/components/PdfRetry";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -23,7 +24,7 @@ export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates,
   const [templates, setTemplates] = useState<InvoiceTemplate[]>();
   const [picked, setPicked] = useState<InvoiceTemplate>();
   const template = templates && templateToUse(templates, picked);
-  const { busy, run, error } = useInvoiceAction();
+  const { busy, run, error, setError, retryPreview } = useInvoiceAction();
   const guard = useGuardedAction(profile, issue, mayMark, picked);
 
   function open(file: FileKind, save: boolean) {
@@ -34,7 +35,7 @@ export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates,
       setTemplates(next.templates);
       if (!save) setKind(file);
       else if (next[file].length) await download(invoice, next, file);
-    }));
+    }, () => open(file, save)));
   }
 
   function mark() {
@@ -60,9 +61,10 @@ export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates,
     </p>
     {(!issue.pdf_sha256 || !issue.xml_sha256) && <p className="text-muted-foreground">{tr("outgoing-later")}</p>}
     {!issue.pdf_sha256 && templates && <TemplateChoice templates={templates} year={invoice.source_profile} chosen={template}
-      disabled={busy} openTemplates={openTemplates} onChoose={next => { setPicked(next); setFiles(undefined); setKind(undefined); }} />}
+      disabled={busy} openTemplates={openTemplates} onChoose={next => { setPicked(next); setFiles(undefined); setKind(undefined); setError(""); }} />}
     <FileActions busy={busy} files={files} onFile={open} />
     {busy && <LoadingStatus label={tr("common-loading")} />}
+    {retryPreview && <PdfRetry onRetry={retryPreview} />}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {files && <FilePreview files={files} kind={kind} onDownload={() => open("pdf", true)} />}
     <div className="flex flex-wrap gap-2">

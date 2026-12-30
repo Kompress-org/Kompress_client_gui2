@@ -9,6 +9,8 @@ import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
+import { PdfRetry } from "@/documents/components/PdfRetry";
+import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
 import { invoiceTemplatesFromResponse, templateUpdateVersion } from "@/documents/lib/invoiceTemplates";
@@ -20,6 +22,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { PdfViewer, type PdfPrint } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -108,13 +111,13 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(profile));
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | { retry: "finalize" | "download" }>("");
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const [pdfPrinter, setPdfPrinter] = useState<PdfPrint | null>(null);
   const active = useRef(true);
-  const { preview, pdf, pdfError, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
+  const { preview, pdf, pdfError, rendering, error: previewError, retryPreview, template, templatePending } = useDocumentPreview(profile, doc);
   const [layoutUpdate, setLayoutUpdate] = useState<{ profile: string; document: DocumentSnapshot; versionId: string }>();
   const [rawText, setRawText] = useState(false);
   const showText = preview?.kind === "text" && (rawText || !!pdfError);
@@ -205,6 +208,8 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       if (action === "finalize" && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
         toast.warning(tr("documents-review-again"));
         onChanged("draft");
+      } else if (action === "finalize" && isRendererBusy(cause)) {
+        setError({ retry: "finalize" });
       } else {
         setError(translateError(cause));
       }
@@ -251,7 +256,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         setLayout(null);
       } else await writeFile(path, output === "pdf" && pdf ? pdf.bytes : preview.bytes);
     } catch (cause) {
-      setError(translateError(cause));
+      setError(isRendererBusy(cause) ? { retry: "download" } : translateError(cause));
     } finally {
       setChanging(false);
     }
@@ -332,9 +337,10 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       </div>
       {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
-      {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
-      {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
-      {pdfError && <ErrorAlert>{pdfError}</ErrorAlert>}
+      {changing && !layout && <LoadingStatus label={tr("common-loading")} />}
+      {error && !layout && (typeof error === "string" ? <ErrorAlert>{error}</ErrorAlert>
+        : error.retry === "finalize" && canEdit && actions.issue && <PdfRetry onRetry={() => void changeDocument("finalize")} />)}
+      {retryPreview ? <PdfRetry onRetry={retryPreview} /> : (previewError || pdfError) && <ErrorAlert>{previewError || pdfError}</ErrorAlert>}
       {preview?.kind === "text" && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
       {preview?.kind === "text" && pdf && pdf.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pdf.pages) })}</FeedbackAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
@@ -350,10 +356,11 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             )}
           </div>
       </div>
-      {doc && layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
+      {doc && layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) { setLayout(null); setError(""); } }}>
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{tr("documents-generate-pdf")}</DialogTitle></DialogHeader>
-          {error && <ErrorAlert>{error}</ErrorAlert>}
+          {changing && <LoadingStatus label={tr("common-loading")} />}
+          {error && (typeof error === "string" ? <ErrorAlert>{error}</ErrorAlert> : <PdfRetry onRetry={() => void download(layout)} />)}
           {!template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
           <TextPdfLayoutEditor profile={profile} document={doc} text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
           <Button disabled={changing} onClick={() => void download(layout)}><FileDown />{tr("print-invoice-save-pdf")}</Button>

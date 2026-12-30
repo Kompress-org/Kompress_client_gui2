@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentSnapshot } from "../lib/documentSnapshot";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/documents/api";
+import { isRendererBusy } from "../lib/documentOutput";
+import { PdfRetry } from "./PdfRetry";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -87,8 +89,9 @@ export function TextPdfPreview({ profile, document, text, layout, allowOutput, o
   onFallback?: () => void;
   record?: object;
 }) {
-  const request = useMemo(() => ({ profile, document, text, layout, record }), [profile, document, text, layout, record]);
-  const [result, setResult] = useState<{ request: typeof request; url?: string; pages?: number; error?: string }>();
+  const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ profile, document, text, layout, record, attempt }), [profile, document, text, layout, record, attempt]);
+  const [result, setResult] = useState<{ request: typeof request; url?: string; pages?: number; error?: string; retryable?: boolean }>();
   const pending = useRef(Promise.resolve());
   const url = result?.url;
   const valid = validLayout(layout);
@@ -111,7 +114,7 @@ export function TextPdfPreview({ profile, document, text, layout, allowOutput, o
           const file = new Blob([rendered.pdf], { type: "application/pdf" });
           setResult({ request, pages: rendered.pages, url: URL.createObjectURL(file) });
         } catch (cause) {
-          if (!cancelled) setResult({ request, error: translateError(cause) });
+          if (!cancelled) setResult({ request, error: translateError(cause), retryable: isRendererBusy(cause) });
         }
       });
     }, 350);
@@ -121,7 +124,7 @@ export function TextPdfPreview({ profile, document, text, layout, allowOutput, o
   if (!valid) return <ErrorAlert>{tr("text-workspace-layout-invalid")}</ErrorAlert>;
   if (current?.error) return (
     <div className="space-y-2 p-2">
-      <ErrorAlert>{current.error}</ErrorAlert>
+      {current.retryable ? <PdfRetry onRetry={() => setAttempt(value => value + 1)} /> : <ErrorAlert>{current.error}</ErrorAlert>}
       {onFallback && <Button type="button" size="sm" variant="outline" onClick={onFallback}>{tr("text-workspace-text")}</Button>}
     </div>
   );

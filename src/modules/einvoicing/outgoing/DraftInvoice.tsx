@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { FilePenLine } from "lucide-react";
 import { toast } from "sonner";
+import { PdfRetry } from "@/documents/components/PdfRetry";
 import { translate as tr } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -25,7 +26,7 @@ import { TemplateChoice, templateLabel, type OpenTemplates } from "../printed/Te
 import { useInvoiceAction } from "../useInvoiceAction";
 import type { IssueRequest } from "./api";
 import { download, FileActions, FilePreview } from "./FileActions";
-import { issueRequest, missingFile, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
+import { issueRequest, missingFile, reusableReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
 
 function Findings({ review }: { review: Review }) {
   return <>
@@ -46,8 +47,9 @@ export function ReviewedDate({ review, busy, onEdit }: { review: Review; busy: b
   </div>;
 }
 
-function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit }: {
+function IssueDialog({ profile, invoice, review, busy, error, retryPreview, onClose, onIssue, onEdit }: {
   profile: string; invoice: PreparedInvoice; review: Review; busy: boolean;
+  error: string; retryPreview?: () => void;
   onClose: () => void; onIssue: (request: IssueRequest) => void; onEdit?: () => void;
 }) {
   const [missing, setMissing] = useState(false);
@@ -72,6 +74,9 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit 
       </div>
       <FilePreview files={review} kind={kind} onDownload={() => void download(invoice, review, "pdf").catch(() => setFailure(tr("outgoing-download-failed")))} />
       {failure && <ErrorAlert>{failure}</ErrorAlert>}
+      {busy && <LoadingStatus label={tr("common-loading")} />}
+      {retryPreview && <PdfRetry onRetry={retryPreview} />}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <Findings review={review} />
       <p className="text-sm">{tr("outgoing-issue-help")}</p>
       {warning && <FeedbackAlert tone="warning">
@@ -87,7 +92,7 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit 
       </label>}
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onClose}>{tr("common-cancel")}</Button>
-        <Button disabled={busy || !request} onClick={() => request && onIssue(request)}>{tr("outgoing-issue")}</Button>
+        <Button disabled={busy || !!retryPreview || !!error || !request} onClick={() => request && onIssue(request)}>{tr("outgoing-issue")}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;
@@ -105,7 +110,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
   const template = templateToUse(invoice.templates, picked);
   const editable = useEnabledModules(template?.profile_name ?? "").includes("documents") && openTemplates;
   const navigate = useNavigate();
-  const { busy, run, error, setError } = useInvoiceAction();
+  const { busy, run, error, setError, retryPreview } = useInvoiceAction();
   const guard = useGuardedAction(profile, invoice, template, mayIssue);
   const recordId = invoice.record_id;
 
@@ -121,16 +126,17 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
     navigate("/record?view=form");
   }
 
-  function prepare(file?: FileKind, save = false) {
+  function prepare(file?: FileKind, save = false, refresh = false) {
     void guard(null, current => run(async () => {
-      const next = review ?? await reviewInvoice(profile, recordId, template);
+      const cached = refresh ? undefined : reusableReview(review, file);
+      const next = cached ?? await reviewInvoice(profile, recordId, template);
       if (!current()) return;
       setReview(next);
       setStale(false);
       if (!file) setConfirming(true);
       else if (!save) setKind(file);
       else if (next[file].length) await download(invoice, next, file);
-    }));
+    }, () => prepare(file, save, true)));
   }
 
   function issue(request: IssueRequest) {
@@ -145,7 +151,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
         }
       });
       if (current()) onIssued();
-    }));
+    }, () => prepare(undefined, false, true)));
   }
 
   return <>
@@ -178,8 +184,9 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
       }} />
     </div>}
     <FileActions busy={busy} files={review} onFile={prepare} />
-    {busy && <LoadingStatus label={tr("common-loading")} />}
-    {error && <ErrorAlert>{error}</ErrorAlert>}
+    {!confirming && busy && <LoadingStatus label={tr("common-loading")} />}
+    {!confirming && retryPreview && <PdfRetry onRetry={retryPreview} />}
+    {!confirming && error && <ErrorAlert>{error}</ErrorAlert>}
     {stale && <FeedbackAlert tone="warning">{tr("outgoing-review-again")}</FeedbackAlert>}
     {review && !confirming && <>
       <Findings review={review} />
@@ -188,7 +195,8 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
     {mayIssue
       ? <Button className="justify-self-start" disabled={busy} onClick={() => prepare()}>{tr("outgoing-issue")}</Button>
       : <p className="text-muted-foreground">{tr("printed-no-right-issue")}</p>}
-    {confirming && review && <IssueDialog profile={profile} invoice={invoice} review={review} busy={busy}
-      onClose={() => setConfirming(false)} onIssue={issue} onEdit={table ? openInvoice : undefined} />}
+    {confirming && review && <IssueDialog key={review.preview.review_sha256} profile={profile} invoice={invoice} review={review}
+      busy={busy} error={error} retryPreview={retryPreview}
+      onClose={() => { setConfirming(false); setError(""); }} onIssue={issue} onEdit={table ? openInvoice : undefined} />}
   </>;
 }

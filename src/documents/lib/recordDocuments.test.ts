@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadDocumentOutput, readDocumentFile } from "./documentOutput.ts";
+import { isRendererBusy, loadDocumentOutput, readDocumentFile } from "./documentOutput.ts";
 import { DocumentState, documentStatus, openedListEntry, type DocumentSnapshot } from "./documentSnapshot.ts";
 import {
   activeDraft,
@@ -19,6 +19,18 @@ import {
   recordDocumentForTemplate,
   recordDocumentRoute,
 } from "./recordDocuments.ts";
+
+test("only the renderer busy signal offers a PDF retry", () => {
+  const busy = { kind: "document-renderer-busy", code: 8 };
+  assert.ok(isRendererBusy(busy));
+  assert.ok(isRendererBusy(JSON.stringify(busy)));
+  for (const cause of [
+    { kind: "grpc", code: 8, message: "PDF too large" },
+    { kind: "grpc", code: 14, i18n_key: "server-document-renderer-busy" },
+    "PDF generation is temporarily unavailable. Please try again.",
+    new Error("Missing font"), null,
+  ]) assert.equal(isRendererBusy(cause), false);
+});
 
 test("shared invoice documents use a template profile and keep the original invoice as their source", () => {
   const tree = {
