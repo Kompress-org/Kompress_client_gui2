@@ -2,7 +2,7 @@ export type MapCamera = {
   x: number;
   y: number;
   zoom: number;
-  /** Only stable root column coordinates survive a record change. */
+  /** Keep a root field in view when toggling values on the same record. */
   anchor?: { id: string; x: number; y: number };
 };
 

@@ -1,5 +1,8 @@
 record-map-view = Map
 record-map-title = Record map
+record-map-table-action = Open map for { $table }
+record-map-table-title = Table map
+record-map-no-record = Open a record to see its values.
 record-map-trace = Trace field
 record-map-values = Values
 record-map-formulas = Formulas
@@ -22,7 +25,7 @@ record-map-no-rows = No related rows found
 record-map-indexed = Related rows are current, not a historical snapshot. Totals come from the record.
 record-map-draft = Draft values. Related rows use the saved record.
 record-map-history = Saved version. Only sources with a known version can show values.
-record-map-grid-draft = Finish the grid edit to see saved values.
+record-map-grid-draft = Finish editing the cell to see the map.
 record-map-limit = Map limit reached. Collapse a branch to open another.
 record-map-retry = Try again
 record-map-related = Related tables

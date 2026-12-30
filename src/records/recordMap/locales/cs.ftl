@@ -1,5 +1,8 @@
 record-map-view = Mapa
 record-map-title = Mapa záznamu
+record-map-table-action = Otevřít mapu tabulky { $table }
+record-map-table-title = Mapa tabulky
+record-map-no-record = Chcete-li zobrazit hodnoty, otevřete záznam.
 record-map-trace = Sledovat původ pole
 record-map-values = Hodnoty
 record-map-formulas = Vzorce
@@ -22,7 +25,7 @@ record-map-no-rows = Nebyly nalezeny žádné související řádky
 record-map-indexed = Související řádky zobrazují aktuální stav bez ohledu na verzi záznamu. Součty pocházejí ze záznamu.
 record-map-draft = Hodnoty z rozpracovaného záznamu. Související řádky vycházejí z uloženého záznamu.
 record-map-history = Uložená verze. Hodnoty lze zobrazit jen u zdrojů se známou verzí.
-record-map-grid-draft = Chcete-li zobrazit uložené hodnoty, dokončete úpravu v mřížce.
+record-map-grid-draft = Chcete-li zobrazit mapu, dokončete úpravu buňky.
 record-map-limit = Mapa dosáhla limitu. Chcete-li otevřít další větev, sbalte některou z otevřených větví.
 record-map-retry = Zkusit znovu
 record-map-related = Související tabulky

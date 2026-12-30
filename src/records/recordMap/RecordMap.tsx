@@ -3,14 +3,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { translate as tr, useTranslation } from "@/i18n";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
-import { Switch } from "@/shared/ui/switch";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { hasManualValue } from "../lib/computedScripts";
 import { normalizeRecordId } from "../lib/openExactRecord";
 import { normalizeLinkStatus } from "../lib/linkedRowInfo";
-import type { FormStateShape } from "../lib/state";
-import type { MapMemory } from "./entry";
+import type { MapForm, MapMemory } from "./entry";
 import type { MapCamera } from "./canvasTypes";
+import { MapDialog } from "./MapDialog";
 import { RecordMapCanvas } from "./RecordMapCanvas";
 import { displayGraph, fieldId, ROOT, type RecordData } from "./model";
 import { initialPlan, mapReadFailure, updatePlan, type Scope, type Snapshot } from "./readGraph";
@@ -24,7 +22,7 @@ type Props = {
   memory: MapMemory;
   id: string;
   version?: string;
-  form: FormStateShape | null;
+  form: MapForm | null;
   gridDirty: boolean;
   focus?: string;
   revision: number;
@@ -36,7 +34,7 @@ type Props = {
 };
 
 /** Reuse the open form, including unsaved edits. A changed link cannot inherit the old row's pin. */
-function currentRow(form: FormStateShape): RecordData {
+function currentRow(form: MapForm): RecordData {
   const row: RecordData = {
     id: form.id, revision: form.rowRevision, data: Object.create(null), links: Object.create(null), overrides: [],
     expected: Object.create(null),
@@ -66,9 +64,11 @@ function currentRow(form: FormStateShape): RecordData {
   return row;
 }
 
-function MapContent({ scope, selected, onSelect, memory, formulas, session }: {
-  scope: Scope; selected: string | null; onSelect: (id: string | null) => void; memory: MapMemory;
-  formulas: boolean; session: MapSession;
+type View = { selected: string | null; onSelect: (id: string | null) => void; formulas: boolean };
+type CameraMemory = { camera: MapCamera | null };
+
+function MapContent({ scope, selected, onSelect, memory, formulas, session }: View & {
+  scope: Scope; memory: CameraMemory; session: MapSession;
 }) {
   const { language } = useTranslation();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -114,29 +114,41 @@ function MapContent({ scope, selected, onSelect, memory, formulas, session }: {
     <div className="flex min-h-0 flex-1 flex-col" aria-busy={loading}>
       {snapshot?.limited && <div role="status" className="px-3 text-xs text-warning-text">{tr("record-map-limit")}</div>}
       {snapshot?.indexed && <div className="px-3 text-xs text-muted-foreground">{tr("record-map-indexed")}</div>}
-      {loading && <span role="status" className="absolute left-3 top-14 z-10 rounded bg-background px-2 text-sm">{tr("app-loading")}</span>}
+      {loading && <span role="status" className="absolute left-3 bottom-3 z-10 rounded bg-background px-2 text-sm">{tr("app-loading")}</span>}
       {graph && <RecordMapCanvas graph={graph} camera={memory.camera} selected={selected}
         onCameraChange={rememberCamera} onSelect={onSelect} onOpen={expand} onPage={page} />}
     </div>
   );
 }
 
+/** A table search provides only schema identity. It never needs a record buffer or a draft. */
+export function DefinitionGraph({ profile, metadataProfile, table, ...view }: View & Pick<Props, "profile" | "metadataProfile" | "table">) {
+  const memory = useRef<CameraMemory>({ camera: null });
+  const session = useMemo(() => new MapSession(mapData), []);
+  const scope = useMemo<Scope>(() => ({
+    profile, metadataProfile, table, id: "", values: false, pageSize: MAP_PAGE_SIZE, columnLimit: MAP_MAX_FIELDS,
+  }), [profile, metadataProfile, table]);
+  return <MapContent scope={scope} session={session} memory={memory.current} {...view} />;
+}
+
 export default function RecordMap({
   profile, metadataProfile, table, memory, id, version, form, gridDirty, focus, revision, schemaRevision,
   onPrevious, onNext, onClose, returnTo,
 }: Props) {
-  const [values, setValues] = useState(memory.values ?? !!id);
+  const [values, setValues] = useState(memory.values ?? true);
   const [formulas, setFormulas] = useState(memory.formulas ?? !!focus);
-  const [rootSelection, setRootSelection] = useState(focus ? fieldId(ROOT, focus) : memory.selected ?? null);
+  const [rootSelection, setRootSelection] = useState(focus ? fieldId(ROOT, focus) : null);
   const rootField = rootSelection?.startsWith(ROOT + ":") ? decodeURIComponent(rootSelection.slice(ROOT.length + 1)) : undefined;
-  const canShowValues = !!form || (!!id && !gridDirty);
+  const canShowValues = !gridDirty && (!!form || !!id);
   const visible = values && canShowValues;
-  const context = JSON.stringify([visible, visible && id, visible && version, visible && form?.rowRevision, revision, schemaRevision]);
+  const context = JSON.stringify([visible, id, version, visible && form?.rowRevision, revision, schemaRevision]);
   const [selection, setSelection] = useState({ context, row: rootSelection, initialFocus: rootField });
   const selected = selection.context === context ? selection.row : rootSelection;
   if (selection.context !== context) setSelection({ context, row: rootSelection, initialFocus: rootField });
   const initialFocus = selection.initialFocus;
   const session = useMemo(() => new MapSession(mapData), [schemaRevision]);
+  // Keep the viewport through switch changes, but start each new record on its own field.
+  const viewport = useMemo<CameraMemory>(() => ({ camera: null }), [profile, table, id, version]);
   const record = visible ? form : null;
   const scope = useMemo<Scope>(() => ({
     profile, table, metadataProfile, id: visible ? id : "", version: visible ? version : undefined,
@@ -144,46 +156,37 @@ export default function RecordMap({
     suspended: record?.lookupsSuspended, draft: !!record?.hasUnsavedChanges || (!!record && !record.id),
     pageSize: MAP_PAGE_SIZE, columnLimit: MAP_MAX_FIELDS,
   }), [profile, table, metadataProfile, id, version, visible, record, initialFocus, revision, schemaRevision]);
-  const savedFocus = useRef(returnTo);
   function select(row: string | null) {
     setSelection({ context, row, initialFocus });
-    if (row === null || row.startsWith(ROOT + ":")) {
-      setRootSelection(row);
-      memory.selected = row;
-    }
+    if (row === null || row.startsWith(ROOT + ":")) setRootSelection(row);
   }
+  function showValues(next: boolean) {
+    memory.values = next;
+    setValues(next);
+  }
+  function showFormulas(next: boolean) {
+    memory.formulas = next;
+    setFormulas(next);
+  }
+  const canNavigate = !!(onPrevious || onNext);
+  const navigation = (canNavigate || (visible && !!id)) && (
+    <div className="flex items-center gap-1 text-xs tabular-nums">
+      {canNavigate && <Button size="icon-sm" variant="ghost" disabled={!onPrevious} onClick={onPrevious}
+        aria-label={tr("record-command-previous")}><ChevronLeft /></Button>}
+      {visible && id && <span>#{id}</span>}
+      {canNavigate && <Button size="icon-sm" variant="ghost" disabled={!onNext} onClick={onNext}
+        aria-label={tr("record-command-next")}><ChevronRight /></Button>}
+    </div>
+  );
+  const hint = gridDirty ? tr("record-map-grid-draft") : !canShowValues ? tr("record-map-no-record")
+    : visible && version ? tr("record-map-history") : visible && scope.draft ? tr("record-map-draft") : undefined;
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent aria-describedby={undefined}
-        onEscapeKeyDown={event => {
-          if (selected) { event.preventDefault(); select(null); }
-        }}
-        onCloseAutoFocus={event => {
-          if (savedFocus.current?.isConnected) { event.preventDefault(); savedFocus.current.focus({ preventScroll: true }); }
-        }}
-        className="flex h-[var(--visual-viewport-height,100dvh)] max-h-none max-w-none flex-col gap-1 overflow-hidden rounded-none bg-background p-0 sm:max-w-none">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-2 pl-3 pr-12">
-          <DialogTitle className="min-w-0 truncate text-sm">{tr("record-map-title")} · {table}</DialogTitle>
-          {(onPrevious || onNext || id) && <div className="flex items-center gap-1 text-xs tabular-nums">
-            {form && !version && <Button size="icon-sm" variant="ghost" disabled={!onPrevious} onClick={onPrevious}
-              aria-label={tr("record-command-previous")}><ChevronLeft /></Button>}
-            {visible && id && <span>#{id}</span>}
-            {form && !version && <Button size="icon-sm" variant="ghost" disabled={!onNext} onClick={onNext}
-              aria-label={tr("record-command-next")}><ChevronRight /></Button>}
-          </div>}
-          <label className="flex items-center gap-2 py-1 text-sm">{tr("record-map-values")}
-            <Switch checked={visible} disabled={!canShowValues} onCheckedChange={next => { memory.values = next; setValues(next); }} />
-          </label>
-          <label className="flex items-center gap-2 py-1 text-sm">{tr("record-map-formulas")}
-            <Switch checked={formulas} onCheckedChange={next => { memory.formulas = next; setFormulas(next); }} />
-          </label>
-        </div>
-        {(gridDirty || (visible && (version || scope.draft))) && (
-          <p className="px-3 text-xs text-muted-foreground">{gridDirty ? tr("record-map-grid-draft")
-            : version ? tr("record-map-history") : tr("record-map-draft")}</p>
-        )}
-        <MapContent key={context} session={session} scope={scope} memory={memory} selected={selected} onSelect={select} formulas={formulas} />
-      </DialogContent>
-    </Dialog>
+    <MapDialog table={table} navigation={navigation} hint={hint} returnTo={returnTo} onClose={onClose}
+      onClear={selected && !gridDirty ? () => select(null) : undefined}
+      values={visible} onValues={canShowValues ? showValues : undefined}
+      formulas={formulas} onFormulas={gridDirty ? undefined : showFormulas}>
+      {!gridDirty && <MapContent key={context} session={session} scope={scope} memory={viewport}
+        selected={selected} onSelect={select} formulas={formulas} />}
+    </MapDialog>
   );
 }

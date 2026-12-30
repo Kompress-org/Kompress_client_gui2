@@ -1,5 +1,8 @@
 record-map-view = Térkép
 record-map-title = Rekordtérkép
+record-map-table-action = A(z) { $table } tábla térképének megnyitása
+record-map-table-title = Táblatérkép
+record-map-no-record = Az értékek megtekintéséhez nyisson meg egy rekordot.
 record-map-trace = Mező eredetének követése
 record-map-values = Értékek
 record-map-formulas = Képletek
@@ -22,7 +25,7 @@ record-map-no-rows = Nincsenek kapcsolódó sorok
 record-map-indexed = A kapcsolódó sorok a rekord verziójától függetlenül a jelenlegi állapotot mutatják. Az összegek a rekordból származnak.
 record-map-draft = A piszkozat értékei láthatók. A kapcsolódó sorok a mentett rekordon alapulnak.
 record-map-history = Mentett verzió. Csak az ismert verziójú források értékei jeleníthetők meg.
-record-map-grid-draft = A mentett értékek megtekintéséhez fejezze be a táblázat szerkesztését.
+record-map-grid-draft = A térkép megtekintéséhez fejezze be a cella szerkesztését.
 record-map-limit = A térkép elérte a méretkorlátot. Újabb ág megnyitásához csukjon össze egy nyitott ágat.
 record-map-retry = Újrapróbálkozás
 record-map-related = Kapcsolódó táblák

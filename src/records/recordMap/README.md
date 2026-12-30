@@ -2,7 +2,9 @@
 
 ## What the user can do
 
-Open Map from a record and keep the current table, selected field and record in view. Drag empty space to pan. Zoom with the wheel toward the pointer or pinch. Zoom out for tables, in for field names and further for details. Keep tables spaced apart and size them to their own fields. Curves attach to the fields they connect. Selecting a result keeps its inputs visible and dims the rest. Selecting an input follows that part of the calculation. Clear the selection to see the whole neighborhood.
+Use the map icon beside AI on the record page to start at the open record and its focused field. The selected grid row works too. Values starts on when a record is available. The map icon in table search opens the table definition directly. You can trace links and toggle Formulas there. Values stays off until you open a record. Escape or Android Back clears a selection first, then returns to the editor or search.
+
+Drag empty space to pan. Zoom with the wheel toward the pointer or pinch. Zoom out for tables, in for field names and further for details. Keep tables spaced apart and size them to their own fields. Curves attach to the fields they connect. Selecting a result keeps its inputs visible and dims the rest. Selecting an input follows that part of the calculation. Clear the selection to see the whole neighborhood.
 
 Values and Formulas are independent. With both off, explore definitions without fetching record values. Formulas adds the readable expression where available and the original script otherwise. Values shows actual record values. With both on, read the expression beside the inputs and result. Keep the map read-only. Opening, exploring and leaving it must preserve the editor's record, unsaved work and keyboard focus.
 

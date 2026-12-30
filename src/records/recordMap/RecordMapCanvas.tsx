@@ -127,6 +127,7 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
   const paths = useMemo(() => mapWires(layout, trace, overview), [layout, trace, overview]);
   const paging = useRef<{ id: string; offset: number } | null>(null);
   const opening = useRef<string | null>(null);
+  const firstView = useRef(true);
 
   useLayoutEffect(() => {
     if (!size.width || !size.height || !layout.root) return;
@@ -154,6 +155,15 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
     if (adjusted !== camera) move(adjusted, true);
     else if (changed) remember(adjusted);
   }, [layout, selected, size, camera, move, remember]);
+
+  useLayoutEffect(() => {
+    if (!firstView.current || !camera || !stage.current) return;
+    firstView.current = false;
+    // Keep focus on a switch or navigation button if the user moved there during the read.
+    if (document.activeElement !== stage.current.closest('[role="dialog"]')) return;
+    const field = stage.current.querySelector<HTMLButtonElement>('.map-field-main[aria-pressed="true"]');
+    (field ?? stage.current).focus({ preventScroll: true });
+  }, [camera, stage]);
 
   const select = useCallback((id: string | null) => {
     if (id === null || selected === null || result === null || !traceInputs(layout, result).rows.has(id)) setResult(id);

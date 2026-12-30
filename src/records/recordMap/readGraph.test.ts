@@ -123,6 +123,62 @@ test("definitions show incoming links and formulas without fetching rows or foll
   assert.ok(snapshot.graph.nodes.every(n => n.rows.every(r => r.value === undefined)));
 });
 
+test("the active record opens on the focused column page and a grid draft replaces saved values", async () => {
+  const reads: { id: string; fields: string[] }[] = [];
+  const io: Reader = {
+    ...emptyReader(),
+    columns: async () => ["Code", "Description", "Quantity", "Price"].map(name => column(name)),
+    row: async (_, _table, id, fields) => {
+      reads.push({ id, fields });
+      return row(id, { Quantity: "2", Price: "35" });
+    },
+  };
+  const active = { ...scope, focus: "Price", columnLimit: 2 };
+  const saved = await readGraph(active, initialPlan(), io, signal());
+  assert.equal(saved.graph.nodes[0].subtitle, "#" + active.id);
+  assert.equal(saved.graph.nodes[0].offset, 2);
+  assert.equal(saved.graph.nodes[0].rows[1].value, "35");
+  const root = row(active.id, { Quantity: "2", Price: "37" });
+  const draft = await readGraph({ ...active, root, draft: true }, initialPlan(), io, signal());
+  assert.equal(draft.graph.nodes[0].rows[1].value, "37");
+  assert.deepEqual(reads, [{ id: active.id, fields: ["Quantity", "Price"] }]);
+});
+
+test("a table map uses the workspace catalog and each table owner without reading records on expansion", async () => {
+  const reads: string[] = [];
+  const io: Reader = {
+    catalog: async profile => {
+      reads.push("catalog " + profile);
+      return [{ ...catalog("Products"), profile: "global" }, catalog("Lines"), catalog("Customers")];
+    },
+    columns: async (owner, name, workspace) => {
+      reads.push([owner, name, workspace].join(" "));
+      if (name === "Products") return [sum("Total", "Lines", "Price")];
+      if (name === "Lines") return [column("Price"), column("Name", {
+        linked_value: { link_column: "Buyer", source_table: "Customers", source_column: "Name", mode: "copied", source_script: null },
+      })];
+      return [column("Name")];
+    },
+    row: async () => { reads.push("row"); return row("1", {}); },
+    children: async () => { reads.push("children"); return page([]); },
+    copies: async () => { reads.push("copies"); return {}; },
+  };
+  const session = new MapSession(io);
+  const definition: Scope = {
+    profile: "global", metadataProfile: "sales", table: "Products", id: "", values: false, columnLimit: 128, pageSize: 20,
+  };
+  const plan = initialPlan();
+  const first = await session.load(definition, plan, signal());
+  const name = fieldId(first.graph.nodes[1].id, "Name");
+  const path = first.actions.get(name)!.path;
+  const opened = await session.load(definition, updatePlan(plan, path, { expanded: true }), signal());
+  assert.deepEqual(reads, ["catalog sales", "global Products sales", "sales Lines sales", "sales Customers sales"]);
+  assert.equal(visible(opened, true).nodes[0].rows[0].formula, "sum(Price)");
+  assert.equal(visible(opened, false).nodes[0].rows[0].formula, undefined);
+  assert.ok(opened.graph.edges.some(edge => edge.from === fieldId(path, "Name") && edge.to === name));
+  assert.ok(opened.graph.nodes.every(node => !node.subtitle && node.rows.every(field => field.value === undefined)));
+});
+
 test("copied values follow their own pinned version, overrides suppress automatic inputs, history never requests today's contributors", async () => {
   const requests: string[] = [];
   const io: Reader = {
