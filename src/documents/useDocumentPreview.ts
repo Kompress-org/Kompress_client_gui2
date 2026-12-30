@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { documentsApi, type InvoiceTemplateFormat, type TextPdfLayout } from "@/documents/api";
+import { useTextPdf, type TextPdfFile } from "./useTextPdf";
 import { loadDocumentOutput } from "@/documents/lib/documentOutput";
 import { DocumentState, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr, translateError } from "@/i18n";
 
 export type Template = { id: string; template_id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
-  | { kind: "text"; text: string; bytes?: Uint8Array }
-  | { kind: "draft"; pages: string[] }
-  | { kind: "pdf"; url: string; bytes: Uint8Array };
+  | { kind: "text"; text: string; bytes?: Uint8Array; printable?: TextPdfFile }
+  | { kind: "draft"; url: string }
+  | ({ kind: "pdf" } & TextPdfFile);
 
 export function useDocumentPreview(profile: string, document: DocumentSnapshot | null) {
   const [template, setTemplate] = useState<Template>();
@@ -24,8 +25,8 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
     setPreview(undefined);
     if (!document) return;
     const urls: string[] = [];
-    function objectUrl(bytes: Uint8Array<ArrayBuffer>, type: string) {
-      const url = URL.createObjectURL(new Blob([bytes], { type }));
+    function objectUrl(bytes: Uint8Array<ArrayBuffer>) {
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       urls.push(url);
       return url;
     }
@@ -46,11 +47,12 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
         if (cancelled) return;
         if (!output) throw new Error(tr("documents-template-version-missing"));
         if (output.kind === "text") {
-          setPreview(output);
+          const file = output.printable;
+          setPreview({ ...output, printable: file && { ...file, url: objectUrl(file.bytes) } });
         } else if (output.kind === "draft") {
-          setPreview({ kind: "draft", pages: output.pages.map((page) => objectUrl(Uint8Array.from(page), "image/png")) });
+          setPreview({ kind: "draft", url: objectUrl(output.pdf) });
         } else {
-          setPreview({ ...output, url: objectUrl(output.bytes, "application/pdf") });
+          setPreview({ ...output, url: objectUrl(output.bytes) });
         }
       })
       .catch((cause) => { if (!cancelled) setError(translateError(cause)); });
@@ -60,6 +62,10 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
     };
   }, [profile, document]);
 
+  // Drafts and text-only issues need a printable view. A stored PDF always wins.
+  const text = preview?.kind === "text" && !preview.printable && !templatePending ? preview.text : undefined;
+  const rendered = useTextPdf(text, template?.pdf_layout ?? null);
+  const pdf = preview?.kind === "pdf" ? preview : preview?.kind === "text" ? preview.printable ?? rendered?.file : undefined;
   const rendering = !!document && !error && !preview;
-  return { preview, rendering, error, template, templatePending };
+  return { preview, pdf, pdfError: rendered?.error, rendering, error, template, templatePending };
 }

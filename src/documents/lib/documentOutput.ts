@@ -1,24 +1,37 @@
 import type { documentsApi, InvoiceTemplateFormat } from "../api.ts";
 import { DocumentState, type DocumentSnapshot } from "./documentSnapshot.ts";
 
+// The native command prefixes the binary PDF with one line of JSON.
+export function readDocumentFile(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  const end = bytes.indexOf(10);
+  if (end < 0) throw new Error("Missing document metadata");
+  const metadata: { text: string | null; pages: number; compiler_version: string } =
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)));
+  const pdf = bytes.slice(end + 1);
+  if (metadata.text === null && !pdf.length) throw new Error("Missing document PDF");
+  return { ...metadata, pdf };
+}
+
 export async function loadDocumentOutput(
-  api: Pick<typeof documentsApi, "getDocumentOutput" | "renderTextInvoice" | "previewInvoiceDraft">,
+  api: Pick<typeof documentsApi, "getDocumentOutput" | "renderTextInvoice" | "renderInvoicePdf">,
   profile: string,
   document: Pick<DocumentSnapshot, "state" | "document_id" | "version_number" | "data_json">,
   template?: { format: InvoiceTemplateFormat; source_code: string },
 ) {
   if (document.state === DocumentState.Finalized) {
-    const output = await api.getDocumentOutput(profile, document.document_id, document.version_number);
-    if (typeof output === "string") {
-      return { kind: "text", text: output, bytes: new TextEncoder().encode(output) } as const;
+    const { text, pdf, pages } = await api.getDocumentOutput(profile, document.document_id, document.version_number);
+    if (text !== null) {
+      const printable = pdf.length ? { bytes: pdf, pages } : undefined;
+      return { kind: "text", text, bytes: new TextEncoder().encode(text), printable } as const;
     }
-    return { kind: "pdf", bytes: new Uint8Array(output) } as const;
+    return { kind: "pdf", bytes: pdf, pages } as const;
   }
   if (!template?.source_code) return;
   if (template.format === "text") {
     const text = await api.renderTextInvoice(template.source_code, document.data_json);
-    return { kind: "text", text } as const;
+    return { kind: "text", text, printable: undefined } as const;
   }
-  const pages = await api.previewInvoiceDraft(template.source_code, document.data_json);
-  return { kind: "draft", pages } as const;
+  const { pdf } = await api.renderInvoicePdf(template.source_code, document.data_json);
+  return { kind: "draft", pdf } as const;
 }

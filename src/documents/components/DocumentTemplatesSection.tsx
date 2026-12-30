@@ -178,7 +178,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     setText(undefined); setMode("library"); setEditing(undefined); setSelectedCatalogueTemplateId("");
     setTemplateName(""); setTemplateTable(""); setTemplatePath(""); setTemplateSource("");
     setTemplateSampleJson(defaultSample); setImportedTemplateFields([]); setReview(undefined);
-    setTemplateCompilerVersion(typstStatus?.version.replace(/^typst\s+/i, "") ?? "");
+    setTemplateCompilerVersion(typstStatus?.version ?? "");
     setError(""); setOk(""); clearTemplatePreview();
   }
 
@@ -339,10 +339,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       throw new Error(tr("invoice-template-sample-json-invalid"));
     }
     const rendered = await documentsApi.renderInvoicePdf(templateSource, JSON.stringify(sample));
-    const bytes = Uint8Array.from(rendered.pdf);
+    const bytes = rendered.pdf;
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
-    const compilerVersion = String(rendered.compiler_version ?? "").replace(/^typst\s+/i, "").trim();
+    const compilerVersion = rendered.compiler_version.trim();
     if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
     setTemplatePreviewCompiler(compilerVersion);
     setTemplateCompilerVersion(compilerVersion);
@@ -659,7 +659,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     if (documentFormat !== "typst") return;
     documentsApi.getTypstStatus().then((status) => {
       setTypstStatus(status);
-      if (status.available) setTemplateCompilerVersion((current) => current || status.version.replace(/^typst\s+/i, ""));
+      if (status.available) setTemplateCompilerVersion((current) => current || status.version);
     }).catch(() => setTypstStatus(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, documentFormat]);

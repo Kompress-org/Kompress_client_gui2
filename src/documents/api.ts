@@ -1,3 +1,4 @@
+import { readDocumentFile } from "./lib/documentOutput";
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
@@ -116,7 +117,7 @@ export const documentsApi = {
   getDocumentVersion: (profileName: string, id: RecordId, version: number) =>
     invoke<DocumentResponse>("get_document_version", { profileName, id: wireRecordId(id), version }),
   getDocumentOutput: (profileName: string, documentId: RecordId, versionNumber: number) =>
-    invoke<string | ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }),
+    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), versionNumber }).then(readDocumentFile),
   getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId, versionNumber: number) =>
     invoke<any>("get_document_template", { profileName, versionNumber, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedVersionNumber: number, applyTemplateVersionId?: string, expectedClosure?: IssueClosure) =>
@@ -131,11 +132,9 @@ export const documentsApi = {
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderTextPdf: (text: string, layout: TextPdfLayout | null) =>
-    invoke<{ pdf: number[]; pages: number }>("render_text_pdf", { text, layout }),
-  previewInvoiceDraft: (templateSource: string, dataJson: string) =>
-    invoke<number[][]>("preview_invoice_draft", { templateSource, dataJson }),
+    invoke<ArrayBuffer>("render_text_pdf", { text, layout }).then(readDocumentFile),
   renderInvoicePdf: (templateSource: string, dataJson: string) =>
-    invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
+    invoke<ArrayBuffer>("render_invoice_pdf", { templateSource, dataJson }).then(readDocumentFile),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>
     invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
   textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) =>

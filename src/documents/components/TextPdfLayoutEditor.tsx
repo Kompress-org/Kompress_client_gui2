@@ -97,13 +97,13 @@ export function TextPdfPreview({ text, layout, allowOutput, onFallback, record }
     if (!valid || text === undefined) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      // Only start the newest request when the current Typst process returns.
+      // Only start the newest request when the current preview request returns.
       pending.current = pending.current.then(async () => {
         if (cancelled) return;
         try {
           const rendered = await documentsApi.renderTextPdf(text, layout);
           if (cancelled) return;
-          const file = new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" });
+          const file = new Blob([rendered.pdf], { type: "application/pdf" });
           setResult({ request, pages: rendered.pages, url: URL.createObjectURL(file) });
         } catch (cause) {
           if (!cancelled) setResult({ request, error: translateError(cause) });
