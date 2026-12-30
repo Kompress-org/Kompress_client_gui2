@@ -9,7 +9,7 @@ type EnabledTemplate = {
 };
 
 type RenameSources = {
-  getTableDeletionPlan: (profile: string, table: string) => Promise<Pick<TableDeletionPlan, "removals" | "blockers">>;
+  getTableDeletionPlan: (profile: string, table: string) => Promise<TableDeletionPlan>;
   listEnabledDocumentTemplates: (profile: string) => Promise<{ templates: EnabledTemplate[] }>;
   listReportAssets: (profile: string, archived: boolean) => Promise<{ assets: AssetSummary[]; can_manage: boolean }>;
   getReportAsset: (ref: AssetRef, mode: ReadMode) => Promise<Asset>;

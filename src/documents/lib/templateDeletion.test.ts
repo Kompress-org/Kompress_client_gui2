@@ -13,10 +13,7 @@ const lines = { ...root, table_definition_id: "72", table_name: "Lines", collect
   parent_link_column_id: "9007199254741003", has_rows: true };
 const generated = {
   table_definition_id: "7", schema_id: "8", profile_name: "New", table_name: "Orders",
-  table_revision: "9", applied_template_version_id: "40", removed_navigations: [{
-    table_definition_id: "10", profile_name: "global", table_name: "Customers", table_revision: "11",
-    column_id: "12", column_name: "Orders", link_table_definition_id: "7", link_column_id: "13", link_column_name: "Customer",
-  }],
+  table_revision: "9", applied_template_version_id: "40",
 };
 const item = { template_name: "Invoice", input_table_name: "Orders", id: "42", can_delete: true };
 const [template] = invoiceTemplatesFromResponse({ templates: [{ ...item, deletion_tables: [] }] });
@@ -24,7 +21,7 @@ const [active] = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "41",
   root_table: "Orders", lists: [{ collection_path: "items", table_name: "Lines", parent_link: "Order" }],
 } }] });
 
-test("shared deletion reviews reused tables, generated tables and outgoing back-links separately", () => {
+test("shared deletion reviews reused tables and generated tables separately", () => {
   for (const format of ["text", "typst"]) {
     const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, format, deletion_tables: [generated] }] });
     const [row] = libraryTemplates(catalogue, [active], "active", "", "Year");
@@ -53,9 +50,6 @@ test("invalid or stale attachment reviews cannot authorize deletion", () => {
     [root, { ...lines, table_definition_id: "7" }], [root, { ...lines, attachment_schema_id: "99" }]]) {
     assert.equal(templateDeletionReview({ retained_tables }, [generated], template, active, "Year"), undefined);
   }
-  const malformed = { ...generated, removed_navigations: [{ ...generated.removed_navigations[0], link_table_definition_id: "99" }] };
-  const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, deletion_tables: [malformed] }] });
-  assert.equal(libraryTemplates(catalogue, [active], "active", "", "Year")[0].canDelete, false);
 });
 
 test("keeping the template or switching context discards a pending deletion review", async () => {

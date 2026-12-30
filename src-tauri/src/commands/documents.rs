@@ -1,11 +1,9 @@
-use crate::commands::design::ReviewedTableNavigation;
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
     DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState, DocumentTemplateDeletionTable,
     DocumentTemplateRetainedTable, FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
     GetDocumentVersionRequest, RefreshDocumentDraftRequest,
 };
-use common::proto::kompress::table_definition::TableDeletionNavigation;
 use tauri::State;
 
 /// The document provider a template is written for, as the UI names it.
@@ -73,8 +71,6 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                             | "attachment_id"
                             | "attachment_schema_id"
                             | "parent_link_column_id"
-                            | "link_table_definition_id"
-                            | "link_column_id"
                             | "table_definition_id"
                             | "table_revision"
                             | "table_def_id"
@@ -197,7 +193,6 @@ pub struct ReviewedTemplateTable {
     table_name: String,
     table_revision: String,
     applied_template_version_id: String,
-    removed_navigations: Vec<ReviewedTableNavigation>,
 }
 
 impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
@@ -211,8 +206,6 @@ impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
             table_name: table.table_name,
             table_revision: positive_id(&table.table_revision)?,
             applied_template_version_id: positive_id(&table.applied_template_version_id)?,
-            removed_navigations: table.removed_navigations.into_iter()
-                .map(TableDeletionNavigation::try_from).collect::<Result<Vec<_>, _>>()?,
         })
     }
 }
@@ -631,17 +624,6 @@ mod tests {
             table_name: "Lines".into(),
             table_revision: 9_007_199_254_740_995,
             applied_template_version_id: 9_007_199_254_740_997,
-            removed_navigations: vec![TableDeletionNavigation {
-                table_definition_id: 44,
-                profile_name: "global".into(),
-                table_name: "Products".into(),
-                table_revision: 23,
-                column_id: 7,
-                column_name: "Sales lines".into(),
-                link_table_definition_id: i64::MAX,
-                link_column_id: 9_007_199_254_740_999,
-                link_column_name: "Product".into(),
-            }],
         };
         let mut wire = document_json(&table).unwrap();
         let reviewed: ReviewedTemplateTable = serde_json::from_value(wire.clone()).unwrap();

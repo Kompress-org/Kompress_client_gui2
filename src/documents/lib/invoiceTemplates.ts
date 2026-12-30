@@ -2,7 +2,6 @@ import type { IssueClosure, InvoiceTemplateFormat, TemplateDeletionTable, TextPd
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { readRemovedNavigations } from "../../tables/lib/tableDeletion.ts";
 import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
@@ -60,17 +59,14 @@ function readDeletionTables(value: unknown, root: string): TemplateDeletionTable
     if (typeof profile_name !== "string" || !profile_name.trim() || typeof table_name !== "string" || !table_name.trim()
       || [table_definition_id, schema_id, table_revision, applied_template_version_id].some(id =>
         typeof id !== "string" || normalizeRecordId(id) !== id) || ids.has(table_definition_id)) return;
-    const removed_navigations = readRemovedNavigations(row.removed_navigations, table_definition_id);
-    if (!removed_navigations) return;
     ids.add(table_definition_id);
     const profile = profiles.get(profile_name) ?? { schema: schema_id, version: applied_template_version_id, names: new Set<string>() };
     if (profile.schema !== schema_id || profile.version !== applied_template_version_id || profile.names.has(table_name)) return;
     profile.names.add(table_name);
     profiles.set(profile_name, profile);
-    tables.push({ table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id, removed_navigations });
+    tables.push({ table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id });
   }
   for (const profile of profiles.values()) if (!profile.names.has(root)) return;
-  if (tables.some(table => table.removed_navigations.some(item => ids.has(item.table_definition_id)))) return;
   return tables;
 }
 
