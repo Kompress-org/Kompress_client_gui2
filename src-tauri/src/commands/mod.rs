@@ -78,7 +78,10 @@ fn is_calculated_check(status: &tonic::Status) -> bool {
 fn grpc_error(status: &tonic::Status) -> serde_json::Value {
     use common::grpc_error::{DOCUMENT_RENDERER_BUSY_REASON, ERROR_REASON_METADATA_KEY};
     // The formula already explains the refusal. Only generic gRPC errors need a summary.
-    let kind = if is_calculated_check(status) {
+    let refusal = record::protection::refusal(status);
+    let kind = if let Some((reason, _)) = &refusal {
+        *reason
+    } else if is_calculated_check(status) {
         CALCULATED_CHECK
     } else if status.code() == tonic::Code::ResourceExhausted
         && status.metadata().get(ERROR_REASON_METADATA_KEY).is_some_and(|reason| reason == DOCUMENT_RENDERER_BUSY_REASON)
@@ -87,7 +90,7 @@ fn grpc_error(status: &tonic::Status) -> serde_json::Value {
     } else {
         "grpc"
     };
-    serde_json::json!({
+    let mut error = serde_json::json!({
       "kind": kind,
       "code": status.code() as i32,
       "message": status.message(),
@@ -95,7 +98,11 @@ fn grpc_error(status: &tonic::Status) -> serde_json::Value {
       "args": status.metadata().get_bin("kompress-message-args-bin")
         .and_then(|value| value.to_bytes().ok())
         .and_then(|value| serde_json::from_slice::<serde_json::Value>(&value).ok()),
-    })
+    });
+    if let Some((_, record)) = refusal {
+        error["record"] = record;
+    }
+    error
 }
 
 #[test]

@@ -10,7 +10,7 @@ import type { RecordCell } from "../lib/recordCell";
 import type { ProtectedRecord, Reason } from "./model";
 import { causeText } from "./review";
 
-const EventKind = { ProtectedChange: 11, IssuedCopied: 12 } as const;
+const EventKind = { Unlocked: 11, Relocked: 12, Change: 13, IssuedCopied: 14 } as const;
 
 type Entry = {
   id: string;
@@ -28,6 +28,8 @@ function cell(value: RecordCell) {
 }
 
 function title(entry: Entry) {
+  if (entry.kind === EventKind.Unlocked) return tr("protection-unlocked");
+  if (entry.kind === EventKind.Relocked) return tr("protection-relocked");
   if (entry.kind === EventKind.IssuedCopied) return tr("protection-copied");
   if (entry.changes.length && entry.changes.every(change => !change.before)) return tr("protection-added");
   if (entry.changes.length && entry.changes.every(change => !change.after)) return tr("protection-removed");
@@ -75,7 +77,7 @@ export function ProtectionHistory({ profile, ownerProfile, table, id, epoch, clo
         {tr(causeText[reason.cause])} {reason.source && link(reason.source)}
       </p>)}
       {entry.copy && <p className="mt-2">{link({ profile: ownerProfile, table, id: entry.copy })}</p>}
-      {!entry.copy && !entry.changes.length && <p className="mt-2">{tr("row-history-unavailable")}</p>}
+      {entry.kind === EventKind.Change && !entry.changes.length && <p className="mt-2">{tr("row-history-unavailable")}</p>}
       {entry.changes.length > 0 && <dl className="mt-2 divide-y">
         {entry.changes.map(change => <div key={change.column} className="grid gap-1 py-2 sm:grid-cols-[1fr_2fr]">
           <dt className="font-medium">{change.column}</dt>

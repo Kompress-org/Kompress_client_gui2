@@ -38,6 +38,10 @@ pub async fn record_status(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let row = TablesDataClient::new(client.channel.clone()).get_record_status(request)
         .await.map_err(command_error)?.into_inner();
+    status_json(row)
+}
+
+pub(super) fn status_json(row: wire::RecordStatus) -> Result<Value, String> {
     let state = match wire::RowFreezeState::try_from(row.freeze_state).map_err(command_error)? {
         wire::RowFreezeState::Open => RecordState::Open,
         wire::RowFreezeState::Frozen => RecordState::Locked,
@@ -52,7 +56,9 @@ pub async fn record_status(
         "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
         "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
-        "ownerRetired": row.owner_retired,
+        "ownerRetired": row.owner_retired, "ownerLinkColumn": row.owner_link_column,
+        "protections": super::protection::reasons(row.protections)?,
+        "unlock": row.unlock.map(super::protection::unlock_json).transpose()?,
         "revision": row.row_revision.to_string(),
     }))
 }

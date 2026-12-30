@@ -1,40 +1,32 @@
 import { parseRecordCommandError } from "../lib/recordCommandError.ts";
 import type { protectionApi } from "./api";
-import { Cause, Outcome, relevant, sameRecord, type ProtectedRecord } from "./model.ts";
-import type { Prompt } from "./write";
+import { Cause, Outcome, applies, sameRecord, type ProtectedRecord } from "./model.ts";
+import type { Prompt } from "./questions.ts";
 
-export async function reviewProtection(prompt: Prompt, api: Pick<typeof protectionApi, "status" | "review">) {
-  let { record, columns } = prompt;
-  let newLine = prompt.kind === "insert";
-  let stale = prompt.stale;
+export async function reviewProtection(prompt: Prompt, api: Pick<typeof protectionApi, "status" | "review">, stale = false) {
+  let { record, intent } = prompt;
   const seen = new Set<string>();
   for (;;) {
     const status = await api.status(record);
     try {
-      let review = await api.review(record, status.revision, columns, newLine);
-      // The write may have reached a protected calculation outside the submitted fields.
-      if (prompt.refused && columns.length && review.outcome === Outcome.Open) {
-        const confirmable = review.reasons.filter(reason => reason.outcome === Outcome.EditOnce).flatMap(reason => reason.columns);
-        columns = confirmable.length ? [...new Set([...columns, ...confirmable])] : [];
-        review = await api.review(record, status.revision, columns, newLine);
-      }
-      const reasons = relevant(review.reasons, columns, newLine);
+      const other = status.unlock && !status.unlock.byYou ? status.unlock : null;
+      const review = other ? { reasons: status.protections, confirmation: null } : await api.review(record, status.revision);
+      const relevant = review.reasons.filter(reason => applies(reason, intent));
+      const reasons = !relevant.length && prompt.refused ? review.reasons : relevant;
+      const outcome = other ? undefined : reasons[0]?.outcome;
       const issue = reasons.find(reason => reason.cause === Cause.InvoiceIssued);
       const invoice = issue?.source ?? issue?.owner;
-      if (review.outcome === Outcome.CreateCopy && invoice && !sameRecord(record, invoice)) {
+      if (outcome === Outcome.CreateCopy && invoice && !sameRecord(record, invoice)) {
         const key = JSON.stringify(invoice);
         if (seen.has(key)) throw { i18n_key: "msg-cannot-open-the-selected-record" };
         seen.add(key);
         record = invoice;
-        columns = [];
-        newLine = false;
+        intent = { kind: "update", columns: [] };
         continue;
       }
-      // A column on a posting can point to an undisclosed invoice in another table.
-      const hiddenInvoice = review.outcome === Outcome.CreateCopy && !invoice && status.state !== "sealed"
+      const hiddenInvoice = outcome === Outcome.CreateCopy && !invoice && status.state !== "sealed"
         && (status.inherited || !!issue?.columns.length);
-      const rootDelete = prompt.kind === "delete" && !status.ownerLinkColumn && !reasons.some(reason => reason.owner);
-      return { record, revision: status.revision, review, reasons, stale, rootDelete, hiddenInvoice };
+      return { record, status, revision: status.revision, review, outcome, reasons, stale, hiddenInvoice, other };
     } catch (error) {
       if (stale || parseRecordCommandError(error)?.kind !== "protection-stale") throw error;
       stale = true;

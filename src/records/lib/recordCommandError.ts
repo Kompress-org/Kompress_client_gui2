@@ -1,6 +1,9 @@
+import type { ProtectedRecord } from "../protection/model.ts";
+
 export type RecordCommandError = {
+  record?: ProtectedRecord | null;
   kind?: string;
-  code?: string;
+  code?: string | number;
   message?: string;
 };
 

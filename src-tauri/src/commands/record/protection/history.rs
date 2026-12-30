@@ -34,9 +34,9 @@ struct Change {
 }
 
 fn event_json(row: wire::RowAuditEvent) -> Result<Option<Value>, String> {
-    use wire::RowAuditEventKind::{self, IssuedCopied, ProtectedChange};
+    use wire::RowAuditEventKind::{self, IssuedCopied, RecordUnlocked, RecordRelocked, UnlockedChange};
     let kind = RowAuditEventKind::try_from(row.event_kind).map_err(command_error)?;
-    if !matches!(kind, ProtectedChange | IssuedCopied) {
+    if !matches!(kind, RecordUnlocked | RecordRelocked | UnlockedChange | IssuedCopied) {
         return Ok(None);
     }
     let at = row
@@ -103,7 +103,7 @@ pub async fn protection_history(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wire::RowAuditEventKind::{IssuedCopied, ProtectedChange};
+    use wire::RowAuditEventKind::{IssuedCopied, UnlockedChange};
 
     fn event(kind: wire::RowAuditEventKind, details: Value) -> Value {
         event_json(wire::RowAuditEvent {
@@ -120,7 +120,7 @@ mod tests {
     fn protection_history_shows_only_actor_names() {
         for name in ["Marta", ""] {
             let row = event_json(wire::RowAuditEvent {
-                event_kind: ProtectedChange.into(),
+                event_kind: UnlockedChange.into(),
                 actor_name: name.into(),
                 actor_id: Some("dc417323-5562-4c7b-9ba9-9976743e07d4".into()),
                 occurred_at: "2026-03-01T10:00:00Z".into(),
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn protection_history_preserves_cells_and_exact_ids() {
         let row = event(
-            ProtectedChange,
+            UnlockedChange,
             json!({
                 "reasons": [{"cause": "PROTECTION_CAUSE_TAKEN_BY_RECORD", "source": {
                     "profile_name": "shop", "table_name": "Invoices", "id": i64::MAX

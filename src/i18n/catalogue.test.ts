@@ -18,6 +18,7 @@ function hintsSource(language: typeof languages[number]) {
 
 function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "records/protection/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/local_validation/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/postman/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/printed/locales", `${language}.ftl`), "utf8")

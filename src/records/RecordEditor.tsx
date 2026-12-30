@@ -3660,7 +3660,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
               {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"
                 onClick={() => setNoticesOpen(true)}>{tr("record-review-links")}</Button>}
               <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])}
-                profile={metadataProfile} table={table} id={actionId} epoch={recordDataRevision}
+                profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
                 versionReviewToken={form.versionReviewToken} onSaved={reloadAfterAction}
                 disabled={busy || dirty || gridDirty || editing || editedElsewhere || !!conflictState

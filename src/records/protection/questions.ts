@@ -1,8 +1,15 @@
-import { parseRecordCommandError } from "../lib/recordCommandError.ts";
-import type { Pass } from "./model.ts";
-import type { Ask, Prompt } from "./write.ts";
+import type { RecordStatus } from "../lib/lifecycle.ts";
+import type { Intent, ProtectedRecord } from "./model.ts";
 
-export type Question = Prompt & { finish: (pass: Pass | null) => void };
+export type Prompt = {
+  record: ProtectedRecord;
+  intent: Intent;
+  signal?: AbortSignal;
+  refused?: boolean;
+  explainOnly?: boolean;
+};
+export type Answer = { record: ProtectedRecord; before: string; status: RecordStatus };
+export type Question = Prompt & { finish: (answer: Answer | null) => void };
 let show: ((question: Question) => void) | undefined;
 
 export function listenForProtection(handler: (question: Question) => void) {
@@ -10,15 +17,9 @@ export function listenForProtection(handler: (question: Question) => void) {
   return () => { show = undefined; };
 }
 
-export const askProtection: Ask = prompt => new Promise(resolve => {
-  if (!show) resolve(null);
-  else show({ ...prompt, finish: resolve });
-});
-
-// Module operations and imports must never retry with an editor's confirmation.
-export function explainRefusal(error: unknown) {
-  const refusal = parseRecordCommandError(error);
-  if (refusal?.kind === "record-protected" && refusal.record) {
-    void askProtection({ record: refusal.record, kind: "update", columns: [], explainOnly: true });
-  }
+export function askProtection(prompt: Prompt): Promise<Answer | null> {
+  return new Promise(resolve => {
+    if (!show) resolve(null);
+    else show({ ...prompt, finish: resolve });
+  });
 }

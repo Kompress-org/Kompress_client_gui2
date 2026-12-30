@@ -39,7 +39,7 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
 function actionName(action: RecordAction) {
   switch (action) {
     case "lock": return tr("row-lock");
-    case "unlock": return tr("row-unlock");
+    case "unlock": return tr("protection-remove-manual");
     case "retire": return tr("row-retire");
     case "restore": return tr("row-restore");
   }

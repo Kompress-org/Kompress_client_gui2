@@ -60,6 +60,7 @@ pub(super) fn reasons(rows: Vec<wire::ProtectionReason>) -> Result<Vec<Value>, S
         let at = row.protected_at.map(wire::record_instant).transpose()?;
         Ok(json!({
             "cause": cause as i32, "outcome": outcome(row.outcome)?, "columns": row.columns,
+            "coversLines": row.covers_lines,
             "source": row.source.map(target), "sourceLabel": row.source_label,
             "periodId": row.period_id.map(|id| id.to_string()),
             "owner": row.owner.map(target), "protectedAt": at.map(|time| time.to_string()),
@@ -73,15 +74,11 @@ pub async fn review_record_protection(
     state: State<'_, AppState>,
     record: Record,
     revision: String,
-    columns: Vec<String>,
-    new_line: bool,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::RecordProtectionRequest {
         record: Some(record.wire()?),
         expected_revision: parse_record_id(&revision)?,
-        columns,
-        new_line,
     };
     let request =
         authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
@@ -91,7 +88,7 @@ pub async fn review_record_protection(
         .map_err(|status| super::record_command_error(status.into()))?
         .into_inner();
     Ok(json!({
-        "outcome": outcome(result.outcome)?, "reasons": reasons(result.reasons)?,
+        "reasons": reasons(result.reasons)?,
         "confirmation": result.confirmation.map(|c| json!({"challenge": c.challenge, "code": c.code})),
     }))
 }
@@ -108,5 +105,65 @@ impl From<Confirmation> for wire::ProtectionConfirmation {
             challenge: value.challenge,
             code: value.code,
         }
+    }
+}
+
+pub(super) fn unlock_json(unlock: wire::RecordUnlock) -> Result<Value, String> {
+    let at = wire::record_instant(unlock.locks_at.ok_or("Missing lock time")?)?;
+    Ok(json!({
+        "record": target(unlock.record.ok_or("Missing unlocked record")?),
+        "unlockedBy": unlock.unlocked_by, "byYou": unlock.by_you, "locksAt": at.to_string(),
+    }))
+}
+
+#[tauri::command]
+pub async fn unlock_record(
+    state: State<'_, AppState>,
+    record: Record,
+    revision: String,
+    confirmation: Confirmation,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::UnlockRecordRequest {
+        record: Some(record.wire()?),
+        expected_revision: parse_record_id(&revision)?,
+        confirmation: Some(confirmation.into()),
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let row = TablesDataClient::new(client.channel)
+        .unlock_record(request)
+        .await
+        .map_err(|status| super::record_command_error(status.into()))?
+        .into_inner();
+    super::actions::status_json(row)
+}
+
+#[tauri::command]
+pub async fn relock_record(state: State<'_, AppState>, record: Record) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let request = authenticated_request(client.auth_token.as_deref(), record.wire()?).map_err(command_error)?;
+    let row = TablesDataClient::new(client.channel)
+        .relock_record(request)
+        .await
+        .map_err(command_error)?
+        .into_inner();
+    super::actions::status_json(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protected_refusal_keeps_the_shared_record_and_exact_id() {
+        let error = common::grpc_error::with_protected_record(
+            tonic::Status::failed_precondition("locked"),
+            &wire::ProtectedRecord {
+                profile_name: "global".into(), table_name: "Orders".into(), id: i64::MAX,
+            },
+        );
+        let value: Value = serde_json::from_str(&command_error(error)).unwrap();
+        assert_eq!(value["kind"], "record-protected");
+        assert_eq!(value["record"], json!({"profile":"global","table":"Orders","id":i64::MAX.to_string()}));
     }
 }

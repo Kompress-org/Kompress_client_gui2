@@ -1,3 +1,5 @@
+import { useLocation } from "react-router-dom";
+import type { ProtectedRecord } from "@/records/protection/model";
 import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -15,7 +17,7 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/tempo
 import { confirmDiscardUnsavedChanges, preparePageChange, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { chooseAnalysisMode, workspaceForPreview } from "./analysisChoice";
-import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
+import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, MatchState, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { BankBindingEditor, BankSelect, saveBankBinding } from "@/modules/bank_reconciliation/components/BankBindingEditor";
@@ -32,6 +34,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export default function BankReconciliationPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
+  const record: ProtectedRecord | undefined = useLocation().state?.protectedRecord;
+  const target = record?.profile === profile ? record : undefined;
   const auth = useAuth();
   const connection = useConnection();
   useTranslation();
@@ -42,17 +46,18 @@ export default function BankReconciliationPage() {
     <PageHeaderRow><PageHeader title={tr("bank-title")} hint="bank-simple-description" /></PageHeaderRow>
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {profile && <ModuleNotice state={modules} module={BANK_RECONCILIATION_MODULE} />}
-    {profile && !blocked && <BankWorkspaceView key={context} profile={profile} />}
+    {profile && !blocked && <BankWorkspaceView key={context} profile={profile} target={target} />}
   </PageLayout>;
 }
 
-function BankWorkspaceView({ profile }: { profile: string }) {
+function BankWorkspaceView({ profile, target }: { profile: string; target?: ProtectedRecord }) {
   const auth = useAuth();
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [workspace, setWorkspace] = useState<BankWorkspace | null>(null);
   const [bindingId, setBindingId] = useState("");
   const [review, setReview] = useState<AccountReview | null>(null);
   const [selectedEntry, setSelectedEntry] = useState("");
+  const [matchedEntry, setMatchedEntry] = useState("");
   const [preview, setPreview] = useState<BankPreview | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateDecision[]>([]);
   const [editor, setEditor] = useState<BankBinding | null>(null);
@@ -113,6 +118,22 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       const value = await bankReconciliationApi.bankWorkspace(profile);
       if (!alive.current) return;
       setWorkspace(value);
+      const table = value.tables.find(item => item.name === target?.table);
+      if (target && table && canAnalyse) {
+        for (const binding of value.bindings.filter(item => item.sources.some(source => source.table_id === table.id))) {
+          if (!value.statements.some(statement => statement.binding_id === binding.id)) continue;
+          const account = await bankReconciliationApi.bankReviewAccount(profile, binding.id, 1);
+          if (!alive.current) return;
+          const found = account.items.find(item => item.matches.some(match => match.state === MatchState.Confirmed &&
+            match.allocations.some(({ record }) => record.table_id === table.id && record.row_id === target.id)));
+          if (found) {
+            setBindingId(binding.id);
+            setMatchedEntry(found.entry.id);
+            acceptReview(account, found.entry.id);
+            return;
+          }
+        }
+      }
       const id = value.bindings[0]?.id ?? "";
       setBindingId(id); setSetup(!id);
       if (id && canAnalyse && value.statements.some((statement) => statement.binding_id === id)) await analyse(id);
@@ -291,7 +312,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}<span className="ml-2 text-xs text-muted-foreground">{formatTemporal(item.entry.booking_date)}</span></span><span>{item.entry.amount.amount} {item.entry.amount.currency}</span>
         </Button>)}
       </section>}
-      {selected && binding && <BankTransactionReview key={`${selected.entry.id}:${generation}`} profile={profile} item={selected} binding={binding} tables={workspace?.tables ?? []}
+      {selected && binding && <BankTransactionReview key={`${selected.entry.id}:${generation}`} profile={profile} item={selected} showMatches={matchedEntry === selected.entry.id} binding={binding} tables={workspace?.tables ?? []}
         issues={review.issues.filter((issue) => issue.entry_id === selected.entry.id)} busy={busy || !!draft} canConfirm={canConfirm} canUndo={permission("bank_matches", "update")}
         canCreate={(table) => permission(table, "insert")}
         onResolve={(groups, reason) => void resolve(selected.entry.id, groups, reason)} onUndo={(id, reason) => void undo(id, reason)}

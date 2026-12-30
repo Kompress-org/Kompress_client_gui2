@@ -17,7 +17,7 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
   const [choice, setChoice] = useState<InvoiceChoice>();
   const session = useWorkspaceSession();
   const shared = workspaceSharedProfile(useWorkspaceResource(session?.profileTree));
-  const copy = shown?.review.outcome === Outcome.CreateCopy;
+  const copy = shown?.outcome === Outcome.CreateCopy;
   const operation = useRef<string | null>(null);
   const running = useRef(false);
   useEffect(() => {

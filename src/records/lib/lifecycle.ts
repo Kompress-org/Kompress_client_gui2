@@ -1,3 +1,5 @@
+import type { Reason, RecordUnlock } from "../protection/model.ts";
+
 /** As declared in tables_data.proto. */
 export const RecordDelivery = {
   None: 0, Waiting: 1, Delivered: 2, ReceiverRefused: 3, Refused: 4, Tested: 5, Unknown: 6, Undelivered: 7, Accepted: 8,
@@ -40,6 +42,9 @@ export type RecordStatus = {
   ownerTable: string | null;
   ownerId: string | null;
   ownerRetired: boolean;
+  ownerLinkColumn: string | null;
+  protections: Reason[];
+  unlock: RecordUnlock | null;
   revision: string;
 };
 

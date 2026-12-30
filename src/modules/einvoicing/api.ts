@@ -135,9 +135,9 @@ export const einvoicingApi = {
   /** The invoices issued only as PDF. */
   printedInvoices: (profileName: string, beforeId: string) =>
     invoke<InvoicePage<ClosedInvoice>>("einvoicing_list_printed", { profileName, beforeId }),
-  einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
+  einvoicingDeliveries: (profileName: string, channel: string, beforeId: string, recordId?: string) =>
     invoke<{ deliveries: Delivery[]; next_before_id: string; problem: PostmanProblem | null }>("einvoicing_list_deliveries", {
-      profileName, channel, beforeId,
+      profileName, channel, beforeId, recordId,
     }),
   deliveryEvidence: (profileName: string, deliveryId: string) =>
     invoke<DeliveryEvidence>("einvoicing_get_delivery_evidence", { profileName, deliveryId }),
