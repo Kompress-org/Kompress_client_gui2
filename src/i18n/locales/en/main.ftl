@@ -70,6 +70,7 @@ record-save-before-state = This record must be saved once first. Change a value 
 record-field-details = Type: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [auto]" }
 record-link-newer = Newer values available through { $link }
+record-review-links = Review references
 record-link-accept = Refresh entire link
 record-link-saved = Saved value
 record-link-latest = Latest value

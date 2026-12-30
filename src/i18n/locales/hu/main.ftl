@@ -68,6 +68,7 @@ record-save-before-state = A rekordot előbb egyszer menteni kell. Módosítson 
 record-field-details = Típus: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [automatikus]" }
 record-link-newer = Újabb értékek érhetők el a(z) { $link } kapcsolaton keresztül
+record-review-links = Hivatkozások áttekintése
 record-link-accept = Teljes hivatkozás frissítése
 record-link-saved = Mentett érték
 record-link-latest = Legfrissebb érték

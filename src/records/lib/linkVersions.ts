@@ -1,7 +1,7 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { isCompanyTable } from "./companies.ts";
 import { acceptsScriptOverride, applyCopiedValue, hasManualValue } from "./computedScripts.ts";
-import { acceptedLinkValues } from "./linkedRowInfo.ts";
+import { acceptedLinkValues, canPinLinkedColumn, normalizeLinkStatus } from "./linkedRowInfo.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { applyLinkHydration, canHydrateLiveLink, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
@@ -166,14 +166,16 @@ export function mergeHydratedLinks(
   return merged;
 }
 
-export function newerLinkedValues(state: FormStateShape) {
+export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "review" = "notice") {
   return state.fields.filter((field) => field.isLink && !field.linkedValue
     && !field.isComputed && (!acceptsScriptOverride(field) || hasManualValue(state.valueOverrides?.[field.dataKey]))
     && !isCompanyTable(field.linkTargetTable)).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || isSuspendedLookupLink(state, index)) return [];
-    if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
+    const status = normalizeLinkStatus(link.status);
+    const notify = status === "superseded";
+    if (!notify && (purpose !== "review" || status !== "current")) return [];
     // The form hydrates from the visible row. Review always starts at the accepted value.
     const baseline = acceptedLinkValues(link, state.values[index]);
     const revision = normalizeRecordId(link.newer.revision);
@@ -201,10 +203,19 @@ export function newerLinkedValues(state: FormStateShape) {
         compare(projection.sourceColumn);
       }
     });
-    for (const column of link.newer.changed_fields ?? []) {
+    const changed = link.newer.changed_fields ?? [];
+    for (const column of changed) {
       if (!projected.has(column)) compare(column);
     }
+    // Balance changes are intentionally omitted from notifications. Show them
+    // when the user explicitly reviews everything the refresh would accept.
+    if (purpose === "review") {
+      for (const [column, latest] of Object.entries(link.newer.data)) {
+        if (!projected.has(column) && canPinLinkedColumn("", column, {}) && baseline.data[column] !== latest) compare(column);
+      }
+    }
     return [{
+      notify,
       linkColumn: field.dataKey,
       id: String(link.id),
       version: revision,

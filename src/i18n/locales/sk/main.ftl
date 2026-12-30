@@ -70,6 +70,7 @@ record-save-before-state = Záznam treba najprv raz uložiť. Zmeňte v ňom nie
 record-field-details = Typ: { $type }{ $link }{ $auto }{ $validated }
 record-field-auto-suffix = { " [automatické]" }
 record-link-newer = Novšie hodnoty cez { $link }
+record-review-links = Skontrolovať odkazy
 record-link-accept = Aktualizovať celý odkaz
 record-link-saved = Uložená hodnota
 record-link-latest = Najnovšia hodnota

@@ -2119,7 +2119,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!focused() || !form?.id || busy || editing || form.hasUnsavedChanges || mutationGuard || !recordAccess.canUpdate || ownedElsewhere(form.id)) return;
-    if (!newerLinkedValues(form).some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
+    if (!newerLinkedValues(form, "review").some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
     const manualLink = field && acceptsScriptOverride(field);
@@ -3368,7 +3368,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const newerLinks = newerLinkedValues(form);
+  const linkReview = newerLinkedValues(form, "review");
+  const newerLinks = linkReview.filter(link => link.notify);
   const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
@@ -3647,6 +3648,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           </div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
+              {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"
+                onClick={() => setNoticesOpen(true)}>{tr("record-review-links")}</Button>}
               <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])}
                 profile={metadataProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
@@ -3856,6 +3859,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
       <RecordModals
+        linkReview={linkReview}
         onCopiedFields={openCopies}
         isActive={isActive}
         isPhone={isPhone}

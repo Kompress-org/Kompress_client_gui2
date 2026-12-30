@@ -5,7 +5,7 @@ import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { modeLabel } from "@/records/components/LedgerChanges";
 import { hasManualValue } from "@/records/lib/computedScripts";
 import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
-import { newerLinkedValues } from "@/records/lib/linkVersions";
+import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import type { ConflictState } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
 import { linkScope } from "@/records/linkScope/linkScope";
@@ -65,6 +65,7 @@ export type RecordModalsProps = {
   form: FormStateShape;
   currencyNotice: { source: string; currency: string; selected: string } | null;
   onCloseCurrencyNotice: () => void;
+  linkReview: NewerLinkedValues[];
   noticesOpen: boolean;
   onNoticesOpenChange: (open: boolean) => void;
   barError: string;
@@ -98,6 +99,7 @@ export function RecordModals({
   form,
   currencyNotice,
   onCloseCurrencyNotice,
+  linkReview,
   noticesOpen,
   onNoticesOpenChange,
   barError,
@@ -126,7 +128,7 @@ export function RecordModals({
       <Dialog open={isActive && noticesOpen} onOpenChange={onNoticesOpenChange}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{tr("record-notices-title")}</DialogTitle>
+            <DialogTitle>{tr(linkReview.length && !linkReview.some(link => link.notify) ? "record-review-links" : "record-notices-title")}</DialogTitle>
             <DialogDescription className="sr-only">{tr("record-notices-title")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -138,13 +140,14 @@ export function RecordModals({
               </ErrorAlert>
             )}
             {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}
-            {newerLinkedValues(form).map((link) => (
+            {linkReview.map((link) => (
               <section
                 key={link.linkColumn}
-                className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
+                className={link.notify ? "rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
+                  : "rounded-lg border p-3 space-y-2"}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
+                  <h2 className="text-sm font-medium">{link.notify ? tr("record-link-newer", { link: link.linkColumn }) : link.linkColumn}</h2>
                   {onCopiedFields && <Button type="button" size="sm" variant="outline"
                     disabled={busy || editing || dirty}
                     onClick={() => { onNoticesOpenChange(false); onCopiedFields(); }}>

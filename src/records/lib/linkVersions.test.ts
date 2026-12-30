@@ -64,7 +64,7 @@ test("saved links hydrate from their accepted source and expose the latest separ
   assert.equal(state.linkDisplayMap[0], "Old name");
   assert.equal(state.values[2], "Old address");
   assert.deepEqual(newerLinkedValues(state), [{
-    linkColumn: "primary.link", id: "42", version: "3",
+    notify: true, linkColumn: "primary.link", id: "42", version: "3",
     values: [
       { column: "name", saved: "Old name", latest: "New name2" },
       { column: "address.v2", saved: "Old address", latest: "New address2" },
@@ -228,6 +228,27 @@ test("ordinary invoice saves omit both link selections while explicit acceptance
   hydrateSavedLinks(state);
   assert.deepEqual(state.values.slice(2, 4), ["15.00", "20.00"]);
   assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["15.00", "15.00"]);
+});
+
+test("ledger movements and derived totals can be reviewed without a stale link notice", () => {
+  const state = form();
+  const link = state.resolvedLinks!["primary.link"];
+  link.status = "CURRENT";
+  link.baseline!.data = { name: "Card", stock: "10", total: "20.00", row_revision: "1" };
+  link.newer = {
+    revision: "9007199254740995", data: { name: "Card", stock: "9", total: "18.00", row_revision: "9007199254740995" },
+    row_display_values: ["Card"], changed_fields: [],
+  };
+  assert.deepEqual(newerLinkedValues(state), []);
+  const [review] = newerLinkedValues(state, "review");
+  assert.equal(review.notify, false);
+  assert.equal(review.version, link.newer.revision);
+  assert.deepEqual(review.values.slice(1), [
+    { column: "stock", saved: "10", latest: "9" },
+    { column: "total", saved: "20.00", latest: "18.00" },
+  ]);
+  link.status = "RESTRICTED";
+  assert.deepEqual(newerLinkedValues(state, "review"), []);
 });
 
 test("COPIED refresh follows the server status", () => {
