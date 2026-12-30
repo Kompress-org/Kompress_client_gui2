@@ -1,17 +1,10 @@
 import { recordsApi } from "@/records/api";
-import { COMPANY_DIRECTORY_TABLE, CompanyDirectory, CompanySource, isCompanyTable, type CompanyStatus, type CompanySuggestion } from "@/records/lib/companies";
+import { COMPANY_DIRECTORY_TABLE, COMPANY_SOURCE_DIRECTORY, CompanySource, isCompanyTable, type CompanyDirectory, type CompanyStatus, type CompanySuggestion } from "@/records/lib/companies";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { RECENT_RECORD_LIMIT } from "@/records/lib/recentRecords";
 
 /** Enough of the newest companies to fill the list also when only one register is wanted. */
 const NEWEST_LIMIT = 60;
-
-const DIRECTORY_OF: Record<CompanySource, CompanyDirectory> = {
-  [CompanySource.SlovakRpo]: CompanyDirectory.Sk,
-  [CompanySource.Manual]: CompanyDirectory.Manual,
-  [CompanySource.CzechAres]: CompanyDirectory.Cz,
-  [CompanySource.Gleif]: CompanyDirectory.International,
-};
 
 /** The companies opened or created on this computer, the last one first. A shared company is remembered under the year it was opened from. */
 export function visitedCompanyIds(records: readonly ExactRecordTarget[], owner: string, workspace: string): string[] {
@@ -62,6 +55,6 @@ export async function recentCompanies(profile: string, directory: CompanyDirecto
   return [...new Set([...visited, ...rows.keys()])].flatMap((id) => {
     const data = rows.get(id);
     const company = data && savedCompany(id, data);
-    return company && (directory === undefined || DIRECTORY_OF[company.key.source] === directory) ? [company] : [];
+    return company && (directory === undefined || COMPANY_SOURCE_DIRECTORY[company.key.source] === directory) ? [company] : [];
   }).slice(0, RECENT_RECORD_LIMIT);
 }

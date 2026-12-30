@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table kind filter** — the User / System / Locked toggles choose which tables
   are offered wherever tables are listed or selected, and the choice is shared
   and remembered. Locked tables are hidden by default.
+- **Pick a company from the full list** — company link fields have the same Pick
+  button as every other link, and filters by a company suggest its rows.
 
 ### Fixed
 
