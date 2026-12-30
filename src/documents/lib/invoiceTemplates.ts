@@ -1,5 +1,6 @@
 import type { IssueClosure, InvoiceTemplateFormat, TemplateDeletionTable, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
+import { readRemovedNavigations } from "../../tables/lib/tableDeletion.ts";
 import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
@@ -54,14 +55,17 @@ function readDeletionTables(value: unknown, root: string): TemplateDeletionTable
     if (typeof profile_name !== "string" || !profile_name.trim() || typeof table_name !== "string" || !table_name.trim()
       || [table_definition_id, schema_id, table_revision, applied_template_version_id].some(id =>
         typeof id !== "string" || normalizeRecordId(id) !== id) || ids.has(table_definition_id)) return;
+    const removed_navigations = readRemovedNavigations(row.removed_navigations, table_definition_id);
+    if (!removed_navigations) return;
     ids.add(table_definition_id);
     const profile = profiles.get(profile_name) ?? { schema: schema_id, version: applied_template_version_id, names: new Set<string>() };
     if (profile.schema !== schema_id || profile.version !== applied_template_version_id || profile.names.has(table_name)) return;
     profile.names.add(table_name);
     profiles.set(profile_name, profile);
-    tables.push({ table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id });
+    tables.push({ table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id, removed_navigations });
   }
   for (const profile of profiles.values()) if (!profile.names.has(root)) return;
+  if (tables.some(table => table.removed_navigations.some(item => ids.has(item.table_definition_id)))) return;
   return tables;
 }
 
@@ -148,12 +152,13 @@ export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
 
 export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
 
-// The library and profile lists are separate reads. An attached layout or a
-// changed installation in this profile must never reuse a stale confirmation.
+// Verify generated installations here. Attachments are reviewed separately on demand.
 export function sharedDeletionTables(template: InvoiceTemplateSummary, active: InvoiceTemplateSummary | undefined, profile: string) {
   const tables = template.deletionTables;
-  if (!template.canDelete || !tables || template.existingTables || active?.existingTables) return;
-  if (active) {
+  if (!template.canDelete || !tables) return;
+  if (active?.existingTables) {
+    if (tables.some(table => table.profile_name === profile)) return;
+  } else if (active) {
     if (!tables.some(table => table.profile_name === profile && table.table_name === active.inputTableName
       && table.applied_template_version_id === active.templateVersionId)) return;
   }
