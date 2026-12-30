@@ -114,28 +114,23 @@ test("library search edits the active layout while preserving the separately pub
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
 });
 
-test("profile deletion is offered to administrators and owners with the delete grant", () => {
-  const access = { admin: false, create: true, editOwn: true, deleteOwn: true };
+test("profile creators can delete their own templates and only administrators can edit", () => {
   for (const format of ["text", "typst"]) {
     const base = { format, template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] } };
     const enabled = invoiceTemplatesFromResponse({ templates: [
-      { ...base, id: "9007199254740993", profile_local: true, owned_by_me: true, can_edit: true },
+      { ...base, id: "9007199254740993", profile_local: true, owned_by_me: true },
       { ...base, id: "9", template_name: "Shared", profile_local: false },
     ] });
     const [mine, shared] = enabled;
     assert.equal(mine.templateVersionId, "9007199254740993");
-    const [row] = libraryTemplates([], enabled, "active", "", access);
-    assert.ok(row.canEdit && row.canDelete);
+    const [row] = libraryTemplates([], enabled, "active", "", "creator");
+    assert.ok(!row.canEdit && row.canDelete);
     assert.deepEqual(libraryTemplates([], enabled, "all", "").map(item => item.current), [shared]);
     const other = { ...mine, ownedByMe: false };
-    const [locked] = libraryTemplates([], [other], "all", "", access);
+    const [locked] = libraryTemplates([], [other], "all", "", "creator");
     assert.ok(!locked.canEdit && !locked.canDelete);
-    const [admin] = libraryTemplates([], [other], "all", "", { ...access, admin: true, deleteOwn: false });
+    const [admin] = libraryTemplates([], [other], "all", "", "admin");
     assert.ok(admin.canEdit && admin.canDelete);
-    const [remove] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, create: false });
-    assert.ok(!remove.canEdit && remove.canDelete);
-    const [createOnly] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, deleteOwn: false });
-    assert.ok(!createOnly.canEdit && !createOnly.canDelete);
   }
 });
 

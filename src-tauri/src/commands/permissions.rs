@@ -122,7 +122,7 @@ fn build_groups(
             }
         };
         let actions: &[&str] = if obj.kind == "templates" {
-            &["create", "edit_own", "delete_own"]
+            &["create_delete"]
         } else {
             &ACTIONS
         };
@@ -405,27 +405,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn profile_template_grants_are_independent_of_table_access_levels() {
+    fn profile_template_checkbox_defaults_off_and_reflects_the_single_grant() {
         use common::proto::kompress::auth::{GrantableObject, Permission};
-        let object = "templates:books";
-        let grant = |action: &str| Permission { object: object.into(), action: action.into() };
-        let groups = build_groups(
-            &[GrantableObject {
-                kind: "templates".into(), profile: "books".into(), object: object.into(),
-                allowed_actions: vec!["create".into(), "edit_own".into(), "delete_own".into()],
-                ..Default::default()
-            }],
-            &[grant("create")],
-            &[grant("create"), grant("edit_own")],
-        );
-        assert_eq!(groups[0]["title"], "books");
-        let row = &groups[0]["rows"][0];
-        assert_eq!(row["max_level"], "none");
-        assert_eq!(row["cells"], serde_json::json!([
-            {"action": "create", "allowed": true, "direct": true, "inherited": false},
-            {"action": "edit_own", "allowed": true, "direct": false, "inherited": true},
-            {"action": "delete_own", "allowed": true, "direct": false, "inherited": false}
-        ]));
+        let objects = [GrantableObject {
+            kind: "templates".into(), profile: "books".into(), object: "templates:books".into(),
+            allowed_actions: vec!["create_delete".into()],
+            ..Default::default()
+        }];
+        let grant = [Permission { object: "templates:books".into(), action: "create_delete".into() }];
+        for (direct, effective, held, inherited) in [
+            (&[][..], &[][..], false, false),
+            (&grant[..], &grant[..], true, false),
+            (&[][..], &grant[..], false, true),
+        ] {
+            let groups = build_groups(&objects, direct, effective);
+            assert_eq!(groups[0]["title"], "books");
+            assert_eq!(groups[0]["rows"][0]["cells"], serde_json::json!([
+                {"action": "create_delete", "allowed": true, "direct": held, "inherited": inherited}
+            ]));
+        }
     }
 
     #[test]

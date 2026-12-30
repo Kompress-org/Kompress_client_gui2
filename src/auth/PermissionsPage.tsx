@@ -1,6 +1,5 @@
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/store";
-import { TEMPLATE_ACTIONS } from "@/auth/authz";
 import SignInRequirementsSection from "@/auth/two_factor/SignInRequirementsSection";
 import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
@@ -19,11 +18,10 @@ import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Checkbox } from "@/shared/ui/checkbox";
 import { Toggle } from "@/shared/ui/toggle";
 import {
   inspectablePermissionObjects,
-  PERMISSION_ACTIONS,
-  TABLE_ACTIONS,
   permissionObjectLabel,
   resolvePermissionExplanation,
   resolvePermissionSubjectRole,
@@ -38,7 +36,8 @@ import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { confirmRoleChange, permissionDraftSummary, refreshAssignments, type RoleAction } from "./permissionChanges";
 
-const GRANT_ACTIONS = [...PERMISSION_ACTIONS, "deny_read"] as const;
+const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
+const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
 const NO_PARENT = "__no_parent__";
 
 const LEVELS = ["none", "view", "edit", "full"] as const;
@@ -109,16 +108,14 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
   onStage: (row: GrantRow, patch: Partial<RowDraft>) => void;
   onCell?: (object: string, action: string) => void;
 }) {
-  if (row.object.startsWith("templates:")) return (
-    <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <div className="min-w-0 flex-1 basis-48">
-        <div className="text-sm font-medium">{tr("profile-templates-title")}</div>
-        <p className="text-xs text-muted-foreground">{tr("profile-templates-grants")}</p>
-      </div>
-      {row.cells.map(cell => <Cell key={cell.action} cell={cell} disabled={busy || !onCell}
-        onToggle={() => onCell?.(row.object, cell.action)} />)}
-    </div>
-  );
+  if (row.object.startsWith("templates:")) {
+    const [cell] = row.cells;
+    return <label className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
+      <Checkbox checked={cell.direct || cell.inherited} disabled={busy || !onCell || !cell.allowed || cell.inherited}
+        onCheckedChange={() => onCell?.(row.object, cell.action)} />
+      {tr("permission-action-create_delete")}
+    </label>;
+  }
   const presentation = grantRowPresentation(row);
   const state = draft ?? rowBase(row);
   const defaultRank = LEVELS.indexOf(row.default_level);
@@ -268,9 +265,7 @@ export default function PermissionsPage() {
     () => resolvePermissionSubjectRole(parsedPermissionSubject, users),
     [parsedPermissionSubject, users],
   );
-  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload), [permissionPayload]);
-  const actions: readonly PermissionAction[] = permissionObject.startsWith("templates:") ? TEMPLATE_ACTIONS : TABLE_ACTIONS;
-  const inspectedAction = actions.includes(permissionAction) ? permissionAction : actions[0];
+  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload).filter(item => item.kind !== "templates"), [permissionPayload]);
   const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
   const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
   const draftCount = Object.keys(draft).length;
@@ -296,8 +291,8 @@ export default function PermissionsPage() {
     if (permissionLoadState === "error") {
       return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: tr("ui-the-server-did-not-expose-permission-details-for-this-s") };
     }
-    return resolvePermissionExplanation(permissionPayload, permissionRole, permissionObject, inspectedAction);
-  }, [inspectedAction, permissionLoadState, permissionObject, permissionPayload, permissionRole]);
+    return resolvePermissionExplanation(permissionPayload, permissionRole, permissionObject, permissionAction);
+  }, [permissionAction, permissionLoadState, permissionObject, permissionPayload, permissionRole]);
 
   useEffect(() => {
     const subject = permissionSubjectFromValue(permissionSubject);
@@ -775,7 +770,7 @@ export default function PermissionsPage() {
                     {tr("gui-action")}
                   </label>
                   <Select
-                    value={inspectedAction}
+                    value={permissionAction}
                     onValueChange={(value) => setPermissionAction(value as PermissionAction)}
                   >
                     <SelectTrigger
@@ -786,7 +781,7 @@ export default function PermissionsPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {actions.map((action) => (
+                      {ACTIONS.map((action) => (
                         <SelectItem key={action} value={action}>{permissionActionLabel(action)}</SelectItem>
                       ))}
                     </SelectContent>

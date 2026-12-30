@@ -8,7 +8,6 @@ export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;
   profileLocal?: boolean;
-  canEdit?: boolean;
   ownedByMe?: boolean;
   issueClosure?: IssueClosure;
   templateName: string;
@@ -61,7 +60,6 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       ...(item.profile_local === true ? {
         profileLocal: true,
         ownedByMe: item.owned_by_me === true,
-        canEdit: item.can_edit === true && !!normalizeRecordId(versionId),
       } : {}),
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
@@ -149,10 +147,9 @@ export function profileTemplateSources(profile: string, permissions: Permission[
 }
 
 export function profileTemplateActions(access: ProfileTemplateAccess, template: InvoiceTemplateSummary) {
-  const allowed = template.profileLocal === true && (access.admin || template.ownedByMe === true);
   return {
-    canEdit: allowed && access.editOwn && template.canEdit === true && !!template.existingTables,
-    canDelete: allowed && (access.admin || access.deleteOwn),
+    canEdit: access === "admin" && !!template.profileLocal && !!template.existingTables,
+    canDelete: !!template.profileLocal && (access === "admin" || !!template.ownedByMe),
   };
 }
 

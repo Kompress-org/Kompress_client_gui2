@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canListInternalErrors, canManageAccounting, canOpenAccounting, canOpenTemplates, canReadJournal, canReadSingleEntry, profileTemplateAccess, singleEntryBooks, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
+import { canListInternalErrors, canManageAccounting, canOpenAccounting, canOpenTemplates, canReadJournal, canReadSingleEntry, singleEntryBooks, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
 
 const permissions = [
   { object: "data:books/invoices", action: "read" },
@@ -11,22 +11,14 @@ const permissions = [
   { object: "data:books/lines", action: "read" },
 ];
 
-test("template navigation and authoring are scoped to each profile and action", () => {
-  const object = "templates:books";
+test("template creation and deletion require one explicit non-global profile grant", () => {
+  const grant = { object: "templates:books", action: "create_delete" };
   assert.equal(canOpenTemplates(permissions, "books"), false);
-  for (const action of ["create", "edit_own", "delete_own"]) {
-    const grants = [{ object, action }];
-    assert.equal(canOpenTemplates(grants, "books"), true);
-    assert.equal(canOpenTemplates(grants, "other"), false);
-    assert.equal(canOpenTemplates([{ object: "templates:global", action }], "global"), false);
-    assert.deepEqual(profileTemplateAccess(grants, "books"), {
-      admin: false, create: action === "create", editOwn: action === "edit_own", deleteOwn: action === "delete_own",
-    });
-  }
-  assert.equal(canOpenTemplates([{ object, action: "read" }], "books"), false);
-  assert.deepEqual(profileTemplateAccess([{ object: "struct:table", action: "manage" }], "books"), {
-    admin: true, create: true, editOwn: true, deleteOwn: true,
-  });
+  assert.equal(canOpenTemplates([grant], "books"), true);
+  assert.equal(canOpenTemplates([grant], "other"), false);
+  assert.equal(canOpenTemplates([{ ...grant, action: "read" }], "books"), false);
+  assert.equal(canOpenTemplates([{ ...grant, object: "templates:global" }], "global"), false);
+  assert.equal(canOpenTemplates([{ object: "struct:table", action: "manage" }], "books"), true);
 });
 
 test("record capabilities mirror the server table actions", () => {

@@ -1,7 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { TEMPLATE_ACTIONS } from "./authz.ts";
-export const TABLE_ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
-export const PERMISSION_ACTIONS = [...TABLE_ACTIONS, ...TEMPLATE_ACTIONS] as const;
+export const PERMISSION_ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 
 export type PermissionAction = typeof PERMISSION_ACTIONS[number];
 export type PermissionExplanationState = "direct" | "inherited" | "denied" | "unavailable";
@@ -70,7 +68,6 @@ export function inspectablePermissionObjects(payload: unknown): InspectablePermi
 }
 
 export function permissionObjectLabel(item: InspectablePermissionObject): string {
-  if (item.kind === "templates" && item.profile) return `${item.profile} · ${tr("profile-templates-title")}`;
   if (item.kind === "global_data" || item.object === "data:*") return tr("ui-all-data-tables");
   if (item.kind === "global_journal" || item.object === "journal:*") return tr("grants-label-all-journals");
   if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return tr("grants-label-all-rates");

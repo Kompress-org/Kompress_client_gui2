@@ -47,7 +47,6 @@ export function TemplateLibrary(props: {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profileAccess);
-  const canCreate = !props.profileAccess || props.profileAccess.create;
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
@@ -57,8 +56,8 @@ export function TemplateLibrary(props: {
         {props.onSwitchScope && <Button variant="outline" disabled={props.busy} onClick={props.onSwitchScope}>
           {tr(props.profileAccess ? "profile-templates-library" : "profile-templates-title")}
         </Button>}
-        {canCreate && <Button variant="outline" disabled={props.busy} onClick={props.onImport}><FileUp />{tr("nav-import-document-template")}</Button>}
-        {canCreate && props.text && <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>}
+        <Button variant="outline" disabled={props.busy} onClick={props.onImport}><FileUp />{tr("nav-import-document-template")}</Button>
+        {props.text && <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>}
       </div>
     </PageHeaderRow>
     {props.profileAccess && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}
@@ -106,7 +105,7 @@ export function TemplateLibrary(props: {
             {canEdit && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
               <Pencil />{tr(current.format === "text" ? "gui-edit" : "invoice-update-layout")}
             </Button>}
-            {canCreate && current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
+            {current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
               <Copy />{tr("template-workspace-copy")}
             </Button>}
             {!props.profileAccess && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>

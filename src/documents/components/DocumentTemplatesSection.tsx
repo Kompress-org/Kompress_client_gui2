@@ -194,7 +194,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
 
   function openTemplate(template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage", recordId?: string) {
     if (profileAccess) {
-      if (action === "manage" || (action === "copy" && !profileAccess.create)) return;
+      if (action === "manage" || (action === "copy" && template.format !== "text")) return;
       if (action === "edit" && !profileTemplateActions(profileAccess, template).canEdit) return;
     }
     setError(""); setOk("");
@@ -386,7 +386,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   async function saveProfileTypst(isCurrent: () => boolean) {
     if (!profileAccess || !session || activationBusy || !review?.existingTables || !templateMapping?.candidate
       || !reviewedTemplateSignature || !templatePreviewCompiler || documentFormat !== "typst") return;
-    if (editing ? !profileTemplateActions(profileAccess, editing).canEdit : !profileAccess.create) return;
+    if (editing && !profileTemplateActions(profileAccess, editing).canEdit) return;
     const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
     if (!current()) return;
     setBusy(true); setError(""); setOk("");
@@ -394,7 +394,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       await documentsApi.saveProfileDocumentTemplate({
         profileName: profile, templateName: templateMapping.templateName, templateSource, format: "typst",
         rendererVersion: templatePreviewCompiler, existingTables: review.existingTables,
-        expectedTemplateVersionId: editing?.templateVersionId,
+        expectedTemplateVersionId: profileAccess === "admin" ? editing?.templateVersionId : undefined,
       });
       if (session.isCurrent()) session.invalidateCounts();
       if (current()) await published(templateMapping.templateName, templateMapping.inputTableName, false);
@@ -687,7 +687,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       {!tablesReady && !busy && retryTables}
       {mode === "library" ? <TemplateLibrary profile={profile} catalogue={templateCatalogue} enabled={enabledTemplates}
         profileAccess={profileAccess} onSwitchScope={onSwitchScope}
-        drafts={session && documentFormat === "text" ? templateDrafts(session, profile, profileLocal).list() : []}
+        drafts={session && documentFormat === "text" ? templateDrafts(session, profile, profileAccess).list() : []}
         busy={activationBusy || !session || !documentFormat} loading={templateCatalogueLoading || modules.loading}
         text={documentFormat === "text"} canRefresh={!busy && !!session && !!documentFormat} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
@@ -697,7 +697,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         onDiscard={draft => void guard(async current => {
           if (!await requestConfirm({ title: tr("template-workspace-discard"), description: draft.name || tr("nav-new-document-template"),
             confirmLabel: tr("common-discard"), destructive: true }) || !current() || !session?.isCurrent()) return;
-          templateDrafts(session, profile, profileLocal).discard(draft.id);
+          templateDrafts(session, profile, profileAccess).discard(draft.id);
           refreshDrafts(value => value + 1);
         })} /> : <Card>
         <CardHeader>

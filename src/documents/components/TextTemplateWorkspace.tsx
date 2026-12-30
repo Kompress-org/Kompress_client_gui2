@@ -83,7 +83,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
   onClose: () => void;
   onPublished: (name: string, root: string, created: boolean) => Promise<void>;
 }) {
-  const store = templateDrafts(session, profile, !!profileAccess);
+  const store = templateDrafts(session, profile, profileAccess);
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial.id ? initial : undefined);
   const [editorKey, setEditorKey] = useState(0);
@@ -106,10 +106,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
   const active = draft.base?.active ? namedTemplate(enabled, name) : undefined;
   const published = namedTemplate(catalogue, name);
   const editing = draft.base && (active ?? published);
-  const canCreate = !profileAccess || profileAccess.create;
-  const canSave = !profileAccess || (draft.base
-    ? !!active && profileTemplateActions(profileAccess, active).canEdit
-    : profileAccess.create);
+  const canSave = !profileAccess || !draft.base || (!!active && profileTemplateActions(profileAccess, active).canEdit);
   const mapped = !!active && !active.existingTables;
   const savedTables = active?.existingTables;
   // A page-only update retains the existing bindings, including columns renamed since attachment.
@@ -237,7 +234,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
           if (!existingTables || creating || mapped || registered) throw new Error(tr("template-workspace-review-again"));
           await documentsApi.saveProfileDocumentTemplate({
             profileName: profile, templateName: name, templateSource: source, format: "text", pdfLayout: layout,
-            existingTables, expectedTemplateVersionId: active?.templateVersionId,
+            existingTables, expectedTemplateVersionId: profileAccess === "admin" ? active?.templateVersionId : undefined,
           });
           if (sessionCurrent()) {
             store.discard(draft.id);
@@ -336,7 +333,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
     {error && !stale && <ErrorAlert>{error}</ErrorAlert>}
     {blocked && <FeedbackAlert tone="warning">
       {tr("template-workspace-stale")}{" "}
-      {canCreate && <Button size="sm" variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>}
+      <Button size="sm" variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>
     </FeedbackAlert>}
     {draft.registered && !blocked && <FeedbackAlert tone="warning">{tr("template-workspace-retry")}</FeedbackAlert>}
     {active?.lostFields && <FeedbackAlert tone="warning">
@@ -372,7 +369,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
       <DisclosureTrigger>{tr("text-template-advanced")}</DisclosureTrigger>
       <DisclosureContent className="space-y-3 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          {editing && canCreate && <Button variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>}
+          {editing && <Button variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>}
           {!profileAccess && !creating && !active && <Button variant="outline" disabled={busy} onClick={() => setDraft({ ...draft, createTable: draft.base ? draft.root : "" })}>
             {tr("text-template-create-tables")}
           </Button>}
