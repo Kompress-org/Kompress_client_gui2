@@ -1,4 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
+import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { DocumentFormat, type InvoiceTemplate } from "../printed/model";
 import { ManualInvoiceState, outgoingApi, type IssuedInvoice, type IssueRequest, type OutgoingInvoicePreview } from "./api";
 
@@ -10,6 +11,11 @@ export type Files = {
 export type Review = Files & { preview: OutgoingInvoicePreview };
 export type Archived = Files & { templates: InvoiceTemplate[]; derivedPdf: boolean; derivedXml: boolean };
 export type Confirmation = { missingFile: boolean; validationErrors: boolean };
+
+export function reusableReview(review: Review | undefined, file?: FileKind) {
+  if (file === "pdf" && review?.preview.template && !review.pdf.length) return undefined;
+  return review;
+}
 
 // A single server review supplies both files and covers them with review_sha256.
 export async function reviewInvoice(profile: string, record: string, template?: InvoiceTemplate): Promise<Review> {
@@ -55,11 +61,11 @@ export function issueRequest(profileName: string, recordId: string, review: Revi
   };
 }
 
-/** Any refusal consumes this review. A new review must be requested explicitly. */
+/** A busy renderer stops before issuance. Keep the review and never replay the write. */
 export async function submitReview(request: IssueRequest, invalidate: () => void) {
   try { return await outgoingApi.issue(request); }
   catch (cause) {
-    invalidate();
+    if (!isRendererBusy(cause)) invalidate();
     throw cause;
   }
 }

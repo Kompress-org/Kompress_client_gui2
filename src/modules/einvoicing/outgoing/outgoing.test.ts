@@ -6,10 +6,10 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { IssuedInvoice, OutgoingInvoicePreview } from "./api";
 
 const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
-const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
+const { isReadCommand, retryReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const { outgoingApi, ManualInvoiceState } = loadSource("modules/einvoicing/outgoing/api") as typeof import("./api");
 const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("../printed/model");
-const { issueRequest, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
+const { issueRequest, reusableReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
   loadSource("modules/einvoicing/outgoing/files") as typeof import("./files");
 const { FileActions } = loadSource("modules/einvoicing/outgoing/FileActions") as typeof import("./FileActions");
 const { IssuedDetails } = loadSource("modules/einvoicing/outgoing/IssuedDetails") as typeof import("./IssuedDetails");
@@ -118,11 +118,45 @@ test("a failed server render keeps XML available and requires explicit issue wit
   const review = await reviewInvoice("global", record, template);
   assert.equal(review.xml, xml);
   assert.equal(review.pdf.length, 0);
+  assert.equal(reusableReview(review, "pdf"), undefined);
+  assert.equal(reusableReview(review, "xml"), review);
+  assert.equal(reusableReview(review), review);
   assert.equal(missingFile(review), "outgoing-without-pdf");
   assert.equal(issueRequest("global", record, review, approvals), undefined);
   const request = issueRequest("global", record, review, { ...approvals, missingFile: true })!;
   assert.equal(request.confirmMissingFile, true);
   assert.ok(!("pdf" in request));
+});
+
+test("busy PDF generation offers a manual retry without reconnecting or accepting a missing PDF", async t => {
+  const busy = JSON.stringify({ kind: "document-renderer-busy", code: 8 });
+  let calls = 0;
+  t.mock.method(transport, "invoke", async () => { calls++; throw busy; });
+  await assert.rejects(retryReadCommand("einvoicing_preview_outgoing", () => reviewInvoice("global", record, template), {
+    checkCurrent() {},
+    wait: async () => assert.fail("busy renderer triggered a connection retry"),
+  }), cause => cause === busy);
+  assert.equal(calls, 1);
+  const { PdfRetry } = loadSource("documents/components/PdfRetry") as typeof import("../../../documents/components/PdfRetry");
+  const alert = renderToStaticMarkup(createElement(PdfRetry, { onRetry() {} }));
+  assert.ok(alert.includes(translate("server-document-renderer-busy")));
+  assert.ok(alert.includes(translate("common-retry")));
+  assert.ok(!alert.includes(translate("outgoing-without-pdf")));
+});
+
+test("busy issuance retains the review and never repeats the issue request", async t => {
+  const busy = JSON.stringify({ kind: "document-renderer-busy", code: 8 });
+  const calls: string[] = [];
+  t.mock.method(transport, "invoke", async (command: string) => {
+    calls.push(command);
+    if (command === "einvoicing_preview_outgoing") return binaryResponse(preview);
+    throw busy;
+  });
+  const review = await reviewInvoice("global", record, template);
+  assert.equal(reusableReview(review, "pdf"), review);
+  const request = issueRequest("global", record, review, approvals)!;
+  await assert.rejects(submitReview(request, () => calls.push("invalidate")), cause => cause === busy);
+  assert.deepEqual(calls, ["einvoicing_preview_outgoing", "einvoicing_issue_outgoing"]);
 });
 
 function response(issue: IssuedInvoice, bytes: Uint8Array, derived: boolean) {

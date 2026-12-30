@@ -76,8 +76,17 @@ fn is_calculated_check(status: &tonic::Status) -> bool {
 }
 
 fn grpc_error(status: &tonic::Status) -> serde_json::Value {
+    use common::grpc_error::{DOCUMENT_RENDERER_BUSY_REASON, ERROR_REASON_METADATA_KEY};
     // The formula already explains the refusal. Only generic gRPC errors need a summary.
-    let kind = if is_calculated_check(status) { CALCULATED_CHECK } else { "grpc" };
+    let kind = if is_calculated_check(status) {
+        CALCULATED_CHECK
+    } else if status.code() == tonic::Code::ResourceExhausted
+        && status.metadata().get(ERROR_REASON_METADATA_KEY).is_some_and(|reason| reason == DOCUMENT_RENDERER_BUSY_REASON)
+    {
+        DOCUMENT_RENDERER_BUSY_REASON
+    } else {
+        "grpc"
+    };
     serde_json::json!({
       "kind": kind,
       "code": status.code() as i32,
@@ -87,6 +96,19 @@ fn grpc_error(status: &tonic::Status) -> serde_json::Value {
         .and_then(|value| value.to_bytes().ok())
         .and_then(|value| serde_json::from_slice::<serde_json::Value>(&value).ok()),
     })
+}
+
+#[test]
+fn renderer_contention_is_distinct_from_file_limits_and_connection_errors() {
+    use common::grpc_error::{DOCUMENT_RENDERER_BUSY_REASON, ERROR_REASON_METADATA_KEY};
+    let mut busy = tonic::Status::resource_exhausted("busy");
+    assert_eq!(grpc_error(&busy)["kind"], "grpc");
+    busy.metadata_mut().insert(ERROR_REASON_METADATA_KEY, DOCUMENT_RENDERER_BUSY_REASON.parse().unwrap());
+    let error = serde_json::from_str::<serde_json::Value>(&command_error(busy)).unwrap();
+    assert_eq!(error["kind"], DOCUMENT_RENDERER_BUSY_REASON);
+    let mut disconnected = tonic::Status::unavailable("busy");
+    disconnected.metadata_mut().insert(ERROR_REASON_METADATA_KEY, DOCUMENT_RENDERER_BUSY_REASON.parse().unwrap());
+    assert_eq!(grpc_error(&disconnected)["kind"], "grpc");
 }
 
 pub mod bank_reconciliation;

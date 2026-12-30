@@ -5,6 +5,8 @@ import type { ProfileTemplateAccess } from "@/auth/authz";
 import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
 import { allowMappingPreview, copyTextDraft, documentTemplateEdited, importedName, templateDrafts, templateMappingKey, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat } from "@/documents/api";
+import { isRendererBusy } from "@/documents/lib/documentOutput";
+import { PdfRetry } from "./PdfRetry";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { tablesApi } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
@@ -102,6 +104,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const [templateSampleJson, setTemplateSampleJson] = useState('{\n  "number": "INV-2026-001",\n  "issued_at": "2026-08-30",\n  "customer_name": "Example customer",\n  "items": []\n}');
   const [defaultSample] = useState(templateSampleJson);
   const [templatePreviewUrl, setTemplatePreviewUrl] = useState("");
+  const [previewUnavailable, setPreviewUnavailable] = useState(false);
   const [templatePreviewCompiler, setTemplatePreviewCompiler] = useState("");
   const [reviewedTemplateSignature, setReviewedTemplateSignature] = useState("");
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
@@ -243,6 +246,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   }
 
   function clearTemplatePreview(keepEdits = false) {
+    setPreviewUnavailable(false);
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setTemplatePreviewCompiler("");
     setReviewedTemplateSignature("");
@@ -356,6 +360,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   }
 
   async function previewInvoiceTemplate(isCurrent: () => boolean) {
+    setPreviewUnavailable(false);
     setBusy(true); setError(""); setOk("");
     try {
       const installed = enabledTemplate(templateName);
@@ -372,6 +377,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       setTemplateMapping(next);
       if (documentFormat === "typst" && !profileLocal) setOk(tr("invoice-template-preflight-ready"));
     } catch (cause: any) {
+      if (isRendererBusy(cause)) {
+        setPreviewUnavailable(true);
+        return;
+      }
       clearTemplatePreview(true);
       setError(translateError(cause));
     } finally {
@@ -430,6 +439,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       throw new Error(tr("text-template-name-used", { name: target.templateName, table: updating.inputTableName }));
     }
     const base = templateHeads(target.templateName, templateCatalogue, enabledTemplates, documentFormat);
+    setPreviewUnavailable(false);
     setBusy(true); setError(""); setOk("");
     try {
       let publish: (() => Promise<string>) | undefined;
@@ -470,6 +480,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       const rootTable = root?.table_name ?? root?.tableName ?? mapping.existingTables?.root_table ?? target.inputTableName;
       await published(target.templateName, rootTable, mapping.tables.length > 0);
     } catch (cause: any) {
+      if (current() && isRendererBusy(cause)) {
+        setPreviewUnavailable(true);
+        return;
+      }
       if (current()) throw new Error(translateError(cause));
     } finally {
       if (page.active) setBusy(false);
@@ -873,6 +887,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
                 <span className={uiText.hint}>{templatePreviewCompiler}</span>
               )}
             </div>
+            {previewUnavailable && <PdfRetry onRetry={() => void guard(previewInvoiceTemplate)} />}
             {(!templateSource || !templateName.trim() || !templateTable.trim()) && (
               <p className="text-xs text-warning-text">
                 {tr("invoice-preview-disabled-hint")}

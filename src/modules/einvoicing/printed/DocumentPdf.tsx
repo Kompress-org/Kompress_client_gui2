@@ -3,6 +3,7 @@ import { FileDown, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { documentsApi } from "@/documents/api";
+import { PdfRetry } from "@/documents/components/PdfRetry";
 import { DocumentState, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import type { TextPdfFile } from "@/documents/useTextPdf";
@@ -22,7 +23,7 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
-  const { preview, pdf: file, error: previewError, template, templatePending, pdfError } = useDocumentPreview(profile, saved);
+  const { preview, pdf: file, error: previewError, template, templatePending, pdfError, retryPreview } = useDocumentPreview(profile, saved);
   const url = preview?.kind === "draft" ? preview.url : file?.url;
   const failed = error || previewError || pdfError;
 
@@ -56,7 +57,7 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
       <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
       <Button size="sm" variant="outline" disabled={!printer} onClick={print}><Printer />{tr("nav-print")}</Button>
     </div>}
-    {failed && <ErrorAlert>{failed}</ErrorAlert>}
+    {retryPreview ? <PdfRetry onRetry={retryPreview} /> : failed && <ErrorAlert>{failed}</ErrorAlert>}
     {!url && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
     {file && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
     {preview?.kind === "text" && file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
