@@ -454,6 +454,7 @@ export function RecordFormFields({
                           directory={companyFieldDirectory(form, f.def.dataKey)}
                           problem={problem}
                           profile={form.ownerProfile}
+                          value={f.value}
                           query={form.companyQueries?.[f.def.dataKey]}
                           selectedDisplay={f.linkDisplay ?? f.value}
                           onQuery={(query) => onUpdateCompanyQuery(f.def.dataKey, query)}
@@ -479,13 +480,16 @@ export function RecordFormFields({
                           onOpenPicker={(query) => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, query)}
                         />
                       )}
-                      {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
+                      {f.def.linkTargetTable && (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           className="h-6 shrink-0 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-                          onClick={() => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, f.value ? "" : typedLinkQueries.current[f.def.dataKey]?.trim() ?? "")}
+                          onClick={() => {
+                            const typed = isCompanyTable(f.def.linkTargetTable) ? form.companyQueries?.[f.def.dataKey] : typedLinkQueries.current[f.def.dataKey];
+                            onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, f.value ? "" : typed?.trim() ?? "");
+                          }}
                         >
                           {tr("gui-pick")}
                         </Button>

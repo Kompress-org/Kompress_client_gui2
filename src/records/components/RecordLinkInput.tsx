@@ -238,7 +238,8 @@ export function RecordLinkInput({
           </div>
         )}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
-          <CommandList className="max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain">
+          {/* The scroll padding keeps the highlighted row clear of the sticky column names. */}
+          <CommandList className={`max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain ${stacked ? "" : "scroll-pt-9"}`}>
           {!stacked && columns.length > 0 && suggestions.length > 0 && (
             <div
               className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"

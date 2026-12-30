@@ -831,7 +831,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       linkDisplayMap: { ...base.linkDisplayMap },
     };
     void hydrateLinks(scratch).then((fetched) => {
-      if (!fetched.length && !base.lookupsSuspended) return;
+      // Also without a fetch: choosing the saved row again brings back its stored label and values.
       setForm((previous) => mergeHydratedLinks(previous, base, fetched));
     });
   }

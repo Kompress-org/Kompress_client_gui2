@@ -1,8 +1,8 @@
 import { prefetchTableMetadata, prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
-import { Toolbar, ToolbarField, ToolbarGroup } from "@/shared/layout/Toolbar";
-import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { Toolbar, ToolbarField } from "@/shared/layout/Toolbar";
+import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -17,7 +17,6 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { Switch } from "@/shared/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Table2, Database, SearchX, Eye, ExternalLink, Settings2, Star, Plus, MoreHorizontal, QrCode, ChevronRight } from "lucide-react";
 import { permitsTable } from "@/auth/authz";
@@ -25,6 +24,8 @@ import { isTableQrEnabled } from "@/qr_scan/lib/qrTableConfig";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { listTables, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import type { FinderEntry, TableRow as FinderRow } from "@/tables/finder/tableGroups";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
@@ -32,21 +33,6 @@ import { uiText } from "@/shared/utils/uiText";
 import { uiTable } from "@/shared/utils/uiTable";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
-
-const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
-
-function initialShowSystem(): boolean {
-  try {
-    return localStorage.getItem(SHOW_SYSTEM_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-// Editable system tables stay in the list; only locked ones hide behind the toggle.
-function isLockedTable(table: WorkspaceTable): boolean {
-  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
-}
 
 function RowCount({ session, profile, name, error }: { session: WorkspaceSession | null; profile: string; name: string; error?: string }) {
   const resource = useMemo(() => session?.recordCount(profile, name), [session, profile, name]);
@@ -93,8 +79,14 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   const [catalogFailure, setCatalogFailure] = useState<{ catalog: typeof catalog; error: string }>();
   const [q, setQ] = useState("");
   const catalogRequest = useRef(0);
-  const [showSystem, setShowSystem] = useState(initialShowSystem);
-  const visible = useMemo(() => (tables ?? []).filter((table) => showSystem || !isLockedTable(table)), [tables, showSystem]);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const showAllKinds = useTableKindFilter((state) => state.showAll);
+  const allEntries = useMemo(() => (tables ?? []).map((table, i): FinderEntry => (
+    { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [tables, profile]);
+  const { listed: entries, pinned: pinnedEntries } = useMemo(() => listTables(allEntries, hiddenKinds,
+    { name: ws.selectedTable, profile: ws.selectedProfileForTable }, pinned),
+  [allEntries, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable, pinned]);
+  const visible = useMemo(() => [...new Set([...entries, ...pinnedEntries])].map((entry) => entry.table), [entries, pinnedEntries]);
   const [countRefresh, setCountRefresh] = useState(0);
   const countRequests = useMemo(() => new Map<string, Promise<number>>(), [catalog, countRefresh]);
   const [countFailures, setCountFailures] = useState<{ requests: typeof countRequests; errors: Record<string, string> }>();
@@ -103,13 +95,6 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
     if (!tables || !profile) return;
     reconcilePinned(new Set(tables.map(workspaceTableName).filter(Boolean)));
   }, [profile, reconcilePinned, tables]);
-
-  function updateShowSystem(next: boolean) {
-    setShowSystem(next);
-    try {
-      localStorage.setItem(SHOW_SYSTEM_KEY, String(next));
-    } catch {}
-  }
 
   useEffect(() => {
     if (!session) return;
@@ -221,18 +206,16 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
     nav("/record", { replace: onRecordPage });
   }
 
-  const hiddenSystemCount = (tables?.length ?? 0) - visible.length;
-  const entries = useMemo(() => visible.map((table, i): FinderEntry => (
-    { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [visible, profile]);
-  const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinned);
+  const hiddenCount = (tables?.length ?? 0) - visible.length;
+  const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinnedEntries);
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
   const catalogDescription = [
     firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: found }),
     q ? tr("dynamic-filtered-by-q", { q }) : "",
-    !firstLoad && !showSystem && hiddenSystemCount > 0
-      ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount }) : "",
+    !firstLoad && hiddenCount > 0
+      ? tr("table-kind-filter-hidden-count", { count: hiddenCount }) : "",
   ].join("");
   const showCatalogSkeleton = useDeferredLoading(firstLoad);
   const emptyProfiles = !ws.selectedProfile;
@@ -296,15 +279,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
               </CardDescription>
             </div>
             <Toolbar className="basis-full items-center">
-              <ToolbarGroup className="max-sm:min-h-9 max-sm:shrink">
-                <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
-                <span
-                  className="cursor-pointer select-text whitespace-nowrap text-sm text-muted-foreground max-sm:whitespace-normal"
-                  onClick={() => updateShowSystem(!showSystem)}
-                >
-                  {tr("gui-show-system-tables")}
-                </span>
-              </ToolbarGroup>
+              <TableKindFilter />
               <ToolbarField grow className="relative">
                 <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
                 <Input
@@ -336,11 +311,11 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
                     </p>
                     <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button>
                   </>
-                ) : hiddenSystemCount > 0 ? (
+                ) : hiddenCount > 0 ? (
                   <>
-                    <p className="text-sm font-medium">{tr("gui-only-system-tables")}</p>
-                    <Button variant="outline" size="sm" onClick={() => updateShowSystem(true)}>
-                      {tr("gui-show-system-tables")}
+                    <p className="text-sm font-medium">{tr("table-kind-filter-all-hidden")}</p>
+                    <Button variant="outline" size="sm" onClick={showAllKinds}>
+                      {tr("table-kind-filter-show-all")}
                     </Button>
                   </>
                 ) : (
@@ -374,7 +349,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
                     const targetProfile = resolution.profile;
                     const warmOpen = () => prefetch(tableName, resolution, true);
                     const warmMetadata = () => prefetch(tableName, resolution, false);
-                    const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
+                    const tableKind = tableKindOf(t);
                     const isLocked = tableKind === ManagedTableKind.SystemLocked;
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === targetProfile;
@@ -494,7 +469,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
                         const targetProfile = resolution.profile;
                         const warmOpen = () => prefetch(tableName, resolution, true);
                         const warmMetadata = () => prefetch(tableName, resolution, false);
-                        const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
+                        const tableKind = tableKindOf(t);
                         const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
                         const qrAllowed = isTableQrEnabled(t) && permitsTable(auth.permissions, targetProfile, name, "insert");

@@ -13,6 +13,9 @@ import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { permitsTable } from "@/auth/authz";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { allowedFieldValues } from "@/records/lib/fieldChoices";
 import type { FieldValidation } from "@/records/lib/validation";
 import { navigationBoundsFromResponse } from "@/records/lib/openExactRecord";
@@ -39,7 +42,7 @@ import { uiText } from "@/shared/utils/uiText";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { Hint } from "@/shared/ui/hint";
 
-type Scope = { name: string; label: string; tables: string[] };
+type Scope = { name: string; label: string; tables: string[]; kinds: Partial<Record<string, ManagedTableKind>> };
 type MappingState = Record<string, number | null>;
 type LinkMatchState = Record<string, ImportLinkMatch>;
 type ImportColumnBehavior = { company_source_options?: { value: string }[]; option_value_aliases?: { value: string }[] };
@@ -134,7 +137,9 @@ export default function ImportPage() {
   const catalogueRequest = useRef(0);
   const inspectionRequest = useRef(0);
   const previewRequest = useRef(0);
-  const tables = scopes.find((scope) => scope.name === profile)?.tables ?? [];
+  const scope = scopes.find((scope) => scope.name === profile);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const tables = (scope?.tables ?? []).filter((name) => isTableKindVisible(scope?.kinds[name], hiddenKinds, name === table));
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
   const suggested = useMemo(() => mapSourcesByNameThenPosition(destinations, sources, false), [inspection]);
@@ -172,16 +177,17 @@ export default function ImportPage() {
       if (!isCurrent()) return;
       const shared = workspaceSharedProfile(tree);
       const byScope = new Map<string, Scope>();
-      const add = (scopeName: string, label: string, candidate: string) => {
+      const add = (scopeName: string, label: string, candidate: string, kind?: ManagedTableKind) => {
         if (!scopeName || !candidate || !permitsTable(auth.permissions, scopeName, candidate, "import")) return;
-        const scope = byScope.get(scopeName) ?? { name: scopeName, label, tables: [] };
+        const scope = byScope.get(scopeName) ?? { name: scopeName, label, tables: [], kinds: {} };
         if (!scope.tables.includes(candidate)) scope.tables.push(candidate);
+        if (kind !== undefined) scope.kinds[candidate] = kind;
         byScope.set(scopeName, scope);
       };
-      for (const candidate of globalCatalog) if (candidate?.global) add(shared, tr("admin-global-label"), workspaceTableName(candidate));
+      for (const candidate of globalCatalog) if (candidate?.global) add(shared, tr("admin-global-label"), workspaceTableName(candidate), tableKindOf(candidate));
       for (const candidateProfile of tree?.profiles ?? []) {
         const name = String(candidateProfile?.name ?? "");
-        for (const candidate of candidateProfile?.tables ?? []) if (!candidate?.global) add(name, name, workspaceTableName(candidate));
+        for (const candidate of candidateProfile?.tables ?? []) if (!candidate?.global) add(name, name, workspaceTableName(candidate), tableKindOf(candidate));
       }
       for (const permission of auth.permissions) {
         if (permission.action !== "import" || !permission.object.startsWith("data:")) continue;
@@ -622,6 +628,7 @@ export default function ImportPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <TableKindFilter />
             </div>
             <div className="space-y-2 col-span-full">
               <Label>{tr("import-csv-file")}</Label>

@@ -6,6 +6,8 @@ import { WrappingInput } from "@/shared/ui/wrapping-input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { Button } from "@/shared/ui/button";
 import { Hint } from "@/shared/ui/hint";
+import { revealOption } from "@/shared/ui/option_reveal/optionReveal";
+import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
@@ -25,11 +27,13 @@ export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   </span>)}</>;
 }
 
-export function CompanyInput({ profile, active, directory, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, problem, value, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
   directory: CompanyDirectory | undefined;
   problem?: ReactNode;
+  /** The id of the linked company. A change made elsewhere, as in the choose panel, drops a choice still being verified. */
+  value: string;
   query: string | undefined;
   selectedDisplay: string;
   onQuery: (query: string) => void;
@@ -60,6 +64,8 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
   const listId = useId();
+  const activeOptionId = open && suggestions[current] ? `${listId}-${current}` : undefined;
+  const pointAtOption = useOptionReveal(activeOptionId, (id) => revealOption(document.getElementById(id)));
 
   useEffect(() => {
     if (blocked || searching) return;
@@ -104,7 +110,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     const timer = window.setTimeout(search, 300);
     searchNow.current = search;
     return () => { window.clearTimeout(timer); searchNow.current = undefined; sequence.current += 1; };
-  }, [profile, directory, query, blocked]);
+  }, [profile, directory, query, value, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
@@ -156,7 +162,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       aria-autocomplete="list"
       aria-expanded={open && suggestions.length > 0}
       aria-controls={listId}
-      aria-activedescendant={open && suggestions[current] ? `${listId}-${current}` : undefined}
+      aria-activedescendant={activeOptionId}
       onFocus={() => setOpen(true)}
       onClick={() => setOpen(true)}
       onValueChange={(text) => {
@@ -212,7 +218,10 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         title={companyLabel(company.details)}
         className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 [@media(pointer:coarse)]:min-h-11 ${busy ? "opacity-60" : current === index ? "bg-accent" : ""}`}
         onPointerDown={keepInputFocusOnTouch}
-        onMouseMove={() => setHighlighted(index)}
+        onMouseMove={(event) => {
+          if (!busy) pointAtOption(event.currentTarget.id);
+          setHighlighted(index);
+        }}
         onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void choose(company); }}
       >
         <span className="flex min-w-0 items-baseline justify-between gap-3">

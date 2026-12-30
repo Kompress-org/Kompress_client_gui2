@@ -20,8 +20,10 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
 import { Textarea } from "@/shared/ui/textarea";
-import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature, type ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { tablesApi } from "@/tables/api";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { editableTableColumns, tableParts } from "@/tables/lib/tableColumns";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
@@ -105,7 +107,9 @@ export default function InteractionsPage() {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-  const [availableTables, setAvailableTables] = useState<string[]>([]);
+  const [availableTables, setAvailableTables] = useState<{ name: string; kind: ManagedTableKind }[]>([]);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const listedTables = availableTables.filter((item) => isTableKindVisible(item.kind, hiddenKinds, item.name === selectedTable));
   const [columns, setColumns] = useState<InteractionColumn[]>([]);
   const [rules, setRules] = useState<TableInteractionRule[]>([]);
   const [baseline, setBaseline] = useState({ table: "", rules: [] as TableInteractionRule[] });
@@ -133,13 +137,14 @@ export default function InteractionsPage() {
       if (!session.isCurrent()) return;
       const lists = await Promise.all((tree.profiles ?? []).map(async (profile) => {
         const details = await session.profileDetails(profile.name).fetch();
-        const tables: { name: string; profile_name?: string; catalog_features?: number[] }[] = details.tables ?? [];
+        const tables: { name: string; profile_name?: string; table_kind?: number; catalog_features?: number[] }[] = details.tables ?? [];
         return tables
           .filter((table) => supportsCatalogFeature(table, CatalogFeature.WriteRows))
-          .map((table) => `${table.profile_name || profile.name}.${table.name}`);
+          .map((table) => ({ name: `${table.profile_name || profile.name}.${table.name}`, kind: tableKindOf(table) }));
       }));
       if (session.isCurrent()) {
-        setAvailableTables(Array.from(new Set(lists.flat())).sort());
+        const byName = new Map(lists.flat().map((table) => [table.name, table]));
+        setAvailableTables([...byName.keys()].sort().map((name) => byName.get(name)!));
       }
     } catch (err) {
       if (session.isCurrent()) setError(translateError(err));
@@ -324,13 +329,14 @@ export default function InteractionsPage() {
       <PageHeaderRow>
         <PageHeader title={tr("nav-interactions")} description={tr("interactions-subtitle")} />
         <div className="flex flex-wrap items-center gap-2">
+          <TableKindFilter />
           <Select value={selectedTable} disabled={saving || busy} onValueChange={handleSelectTable}>
             <SelectTrigger className="w-[260px]">
               <SelectValue placeholder={tr("logic-choose-table")} />
             </SelectTrigger>
             <SelectContent>
-              {availableTables.map((item) => (
-                <SelectItem key={item} value={item}>{item}</SelectItem>
+              {listedTables.map(({ name }) => (
+                <SelectItem key={name} value={name}>{name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
