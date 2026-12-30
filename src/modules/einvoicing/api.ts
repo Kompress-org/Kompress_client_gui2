@@ -2,11 +2,9 @@ import { invoke } from "@/shared/api/transport";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
-import type { OfficialValidation } from "./local_validation/report";
-import { RowFreezeState, type Severity } from "./validation";
-import type { RecordDelivery } from "@/records/lib/lifecycle";
+import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { ClosedInvoice, InvoiceSuggestion, InvoiceTarget, InvoiceTemplate, PrintedCheck, PrintedInvoice, ReviewedDraft } from "./printed/model";
+import type { ClosedInvoice, InvoiceSuggestion, InvoiceTarget, InvoiceTemplate, PrintedInvoice } from "./printed/model";
 import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, PostmanProblem, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -28,14 +26,8 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 /** One page of kept documents; `next_before_id` 0 means there are no older ones. */
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
-export { RowFreezeState, Severity } from "./validation";
+export { Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
-export type Check = {
-  freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
-  xml: string; xml_sha256: string; issues: Issue[]; can_send: boolean; already_sent: boolean;
-  official_validation: OfficialValidation | null;
-  requires_provider_validation: boolean; provider_findings_omitted: number;
-};
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 /** An unsent invoice. Drafts may still miss any of these. */
@@ -50,7 +42,7 @@ export type PreparedInvoice = {
   source_profile: string;
 };
 /** One page, newest first. A `next_before_id` of 0 means there are no older ones. */
-export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_send?: boolean; may_issue?: boolean };
+export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_mark_sent?: boolean; may_issue?: boolean };
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
   billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;
@@ -63,8 +55,6 @@ export type Delivery = {
   /** The company's own PDF of an accepted invoice, or while there is none the templates it can be issued with. */
   printed: PrintedInvoice | null; templates: InvoiceTemplate[];
 };
-/** With a `problem` nothing was handed over and the checked invoice can be sent again. */
-export type Sent = { check: Check | null; delivery: Delivery | null; archive_id: string | null; problem: PostmanProblem | null };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;
 export type XmlLinkMiss = typeof XmlLinkMiss[keyof typeof XmlLinkMiss];
@@ -146,13 +136,6 @@ export const einvoicingApi = {
   /** The invoices issued only as PDF. */
   printedInvoices: (profileName: string, beforeId: string) =>
     invoke<InvoicePage<ClosedInvoice>>("einvoicing_list_printed", { profileName, beforeId }),
-  checkPrinted: (profileName: string, target: InvoiceTarget, template: InvoiceTemplate) =>
-    invoke<PrintedCheck>("einvoicing_check_printed", { profileName, target, template }),
-  issuePrinted: (profileName: string, target: InvoiceTarget, revision: ReviewedDraft) =>
-    invoke<PrintedInvoice>("einvoicing_issue_printed", { profileName, target, revision }),
-  einvoicingCheck: (profile_name: string, channel: string, record_id: number) => invoke<Check>("einvoicing_check", { payload: { profile_name, channel, record_id } }),
-  einvoicingSend: (profile_name: string, channel: string, record_id: number, xml_sha256: string, template: InvoiceTemplate | null) =>
-    invoke<Sent>("einvoicing_send", { payload: { profile_name, channel, record_id, xml_sha256 }, template }),
   einvoicingDeliveries: (profileName: string, channel: string, beforeId: string) =>
     invoke<{ deliveries: Delivery[]; next_before_id: string; problem: PostmanProblem | null }>("einvoicing_list_deliveries", {
       profileName, channel, beforeId,

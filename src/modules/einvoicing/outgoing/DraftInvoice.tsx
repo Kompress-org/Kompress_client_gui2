@@ -1,0 +1,174 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { FilePenLine } from "lucide-react";
+import { toast } from "sonner";
+import { translate as tr } from "@/i18n";
+import { recordsApi } from "@/records/api";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
+import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { useWorkspace } from "@/workspace/store";
+import { useEnabledModules } from "@/workspace/useModuleConfiguration";
+import { AttachFile } from "../AttachFile";
+import { attachDocument, type sharedAttachmentTarget } from "../attachments";
+import type { PreparedInvoice } from "../api";
+import { CheckFindings } from "../CheckFindings";
+import { OfficialReport } from "../local_validation/OfficialReport";
+import { invoiceSummary } from "../prepared/PreparedInvoices";
+import { invoiceTemplateRoute } from "../prepared/review";
+import { templateToUse, type InvoiceTemplate } from "../printed/model";
+import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
+import { useInvoiceAction } from "../useInvoiceAction";
+import type { IssueRequest } from "./api";
+import { download, FileActions, FilePreview } from "./FileActions";
+import { issueRequest, missingFile, renderReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
+
+function Findings({ review }: { review: Review }) {
+  return <>
+    <CheckFindings check={review.preview} />
+    <OfficialReport report={review.preview.official_validation} context="current" />
+    {!review.preview.can_issue && <FeedbackAlert tone="warning">{tr("outgoing-blocked")}</FeedbackAlert>}
+  </>;
+}
+
+function IssueDialog({ profile, invoice, review, busy, onClose, onIssue }: {
+  profile: string; invoice: PreparedInvoice; review: Review; busy: boolean;
+  onClose: () => void; onIssue: (request: IssueRequest) => void;
+}) {
+  const [missing, setMissing] = useState(false);
+  const [override, setOverride] = useState(false);
+  const [kind, setKind] = useState<FileKind>(review.pdf.length ? "pdf" : "xml");
+  const [failure, setFailure] = useState("");
+  const request = issueRequest(profile, invoice.record_id, review, { missingFile: missing, validationErrors: override });
+  const warning = missingFile(review);
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="max-h-[94dvh] min-w-0 grid-cols-1 overflow-auto sm:max-w-4xl">
+      <DialogHeader>
+        <DialogTitle>{tr("outgoing-issue")} · <bdi>{invoice.number || "#" + invoice.record_id}</bdi></DialogTitle>
+        <DialogDescription>{invoiceSummary(invoice)}</DialogDescription>
+      </DialogHeader>
+      {review.preview.template && <bdi className="text-sm">{review.preview.template.profile_name} · {review.preview.template.template_name}</bdi>}
+      <div className="flex flex-wrap gap-2">
+        {review.pdf.length > 0 && <Button size="sm" variant={kind === "pdf" ? "default" : "outline"}
+          onClick={() => setKind("pdf")}>{tr("outgoing-preview-pdf")}</Button>}
+        {review.xml && <Button size="sm" variant={kind === "xml" ? "default" : "outline"}
+          onClick={() => setKind("xml")}>{tr("outgoing-preview-xml")}</Button>}
+      </div>
+      <FilePreview files={review} kind={kind} onDownload={() => void download(invoice, review, "pdf").catch(() => setFailure(tr("outgoing-download-failed")))} />
+      {failure && <ErrorAlert>{failure}</ErrorAlert>}
+      <Findings review={review} />
+      <p className="text-sm">{tr("outgoing-issue-help")}</p>
+      {warning && <FeedbackAlert tone="warning">
+        {(!review.pdf.length || review.pdfRenderFailed) && <p>{tr("outgoing-no-pdf")} <bdi>{review.pdfUnavailable}</bdi></p>}
+        {!review.xml && <p>{tr("outgoing-no-xml")} <bdi>{review.xmlUnavailable}</bdi></p>}
+        <p>{tr("outgoing-later")}</p>
+        <label className="flex items-start gap-2"><Checkbox disabled={busy} checked={missing}
+          onCheckedChange={value => setMissing(value === true)} />{tr(warning)}</label>
+      </FeedbackAlert>}
+      {review.preview.requires_validation_override && <label className="flex items-start gap-2 text-sm text-warning-text">
+        <Checkbox disabled={busy} checked={override} onCheckedChange={value => setOverride(value === true)} />
+        {tr("outgoing-accept-errors")}
+      </label>}
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={onClose}>{tr("common-cancel")}</Button>
+        <Button disabled={busy || !request} onClick={() => request && onIssue(request)}>{tr("outgoing-issue")}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function DraftInvoice({ profile, table, invoice, initialTemplate, attachment, mayIssue, openTemplates, onIssued }: {
+  profile: string; table?: string; invoice: PreparedInvoice; initialTemplate?: InvoiceTemplate;
+  attachment: ReturnType<typeof sharedAttachmentTarget>; mayIssue: boolean; openTemplates: OpenTemplates; onIssued: () => void;
+}) {
+  const [picked, setPicked] = useState(initialTemplate);
+  const [review, setReview] = useState<Review>();
+  const [kind, setKind] = useState<FileKind>();
+  const [confirming, setConfirming] = useState(false);
+  const [stale, setStale] = useState(false);
+  const template = templateToUse(invoice.templates, picked);
+  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents_text") && openTemplates;
+  const navigate = useNavigate();
+  const { busy, run, error, setError } = useInvoiceAction();
+  const guard = useGuardedAction(profile, invoice, template, mayIssue);
+  const recordId = invoice.record_id;
+
+  function prepare(file?: FileKind, save = false) {
+    void guard(null, current => run(async () => {
+      const next = !review ? await reviewInvoice(profile, recordId, template, file)
+        : file !== "xml" && (review.pdfPending || (file === "pdf" && review.pdfRenderFailed))
+          ? await renderReview(review.preview) : review;
+      if (!current()) return;
+      setReview(next);
+      setStale(false);
+      if (!file) setConfirming(true);
+      else if (!save) setKind(file);
+      else if (next[file].length) await download(invoice, next, file);
+    }));
+  }
+
+  function issue(request: IssueRequest) {
+    if (!mayIssue || busy || !confirming || !review) return;
+    void guard(null, current => run(async () => {
+      await submitReview(request, () => {
+        if (current()) {
+          setConfirming(false);
+          setReview(undefined);
+          setKind(undefined);
+          setStale(true);
+        }
+      });
+      if (current()) onIssued();
+    }));
+  }
+
+  return <>
+    <div className="flex flex-wrap items-end gap-3">
+      {table && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+        if (useWorkspace.getState().openExactRecord(profile, table, recordId)) navigate("/record?view=form");
+        else setError(tr("msg-cannot-open-the-selected-record"));
+      }}>{tr("gui-open-record")}</Button>}
+      <TemplateChoice templates={invoice.templates} year={invoice.source_profile} chosen={template} disabled={busy}
+        onChoose={next => { setPicked(next); setReview(undefined); setKind(undefined); setError(""); }}
+        openTemplates={openTemplates} />
+      {editable && template && table && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+        useWorkspace.getState().setSelectedProfile(template.profile_name);
+        navigate(invoiceTemplateRoute({ profile, table, record: recordId }, template));
+      }}><FilePenLine />{tr("documents-workspace-edit")}</Button>}
+    </div>
+    {attachment && <div className="flex flex-wrap gap-2">
+      <AttachFile described={!!attachment.description} disabled={busy} onAttach={async (file, description) => {
+        let added = false;
+        await guard(null, current => run(async () => {
+          const result = await attachDocument(attachment, recordId, file, description, current, (target, data) => {
+            setReview(undefined);
+            setKind(undefined);
+            return recordsApi.createRecord(profile, target, data);
+          });
+          if (result === "postman-attachment-added") {
+            added = true;
+            useWorkspace.getState().bumpRecordDataRevision();
+            toast.success(tr(result, { name: file.name }));
+          } else if (result) setError(tr(result));
+        }));
+        return added;
+      }} />
+    </div>}
+    <FileActions busy={busy} files={review} onFile={prepare} />
+    {busy && <LoadingStatus label={tr("common-loading")} />}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    {stale && <FeedbackAlert tone="warning">{tr("outgoing-review-again")}</FeedbackAlert>}
+    {review && !confirming && <>
+      <Findings review={review} />
+      <FilePreview files={review} kind={kind} onDownload={() => prepare("pdf", true)} />
+    </>}
+    {mayIssue
+      ? <Button className="justify-self-start" disabled={busy} onClick={() => prepare()}>{tr("outgoing-issue")}</Button>
+      : <p className="text-muted-foreground">{tr("printed-no-right-issue")}</p>}
+    {confirming && review && <IssueDialog profile={profile} invoice={invoice} review={review} busy={busy}
+      onClose={() => setConfirming(false)} onIssue={issue} />}
+  </>;
+}

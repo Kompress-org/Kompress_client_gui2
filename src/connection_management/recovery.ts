@@ -29,7 +29,7 @@ const readCommands = new Set([
   "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries", "einvoicing_list_prepared", "einvoicing_list_printed",
   "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received", "einvoicing_get_answers", "einvoicing_get_checklist",
   "einvoicing_get_local_validator_settings",
-  "einvoicing_get_delivery_evidence", "einvoicing_lookup",
+  "einvoicing_get_delivery_evidence", "einvoicing_preview_outgoing", "einvoicing_list_issued", "einvoicing_get_issued",
   "legal_archive_get", "legal_archive_list", "eshop_get_workspace",
   // Native recovery keeps live credentials only while a renewal has not been sent.
   "recover_session", "restore_session",

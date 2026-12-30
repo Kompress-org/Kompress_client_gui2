@@ -172,10 +172,10 @@ test("postman locales cover every feature label and preserve Fluent arguments", 
   assert.deepEqual(Object.keys(capabilityLabels).map(Number), Object.values(ProviderCapability));
   const keys = new Set<string>();
   for (const path of ["model.ts", "saveOriginal.ts", "CreditThreshold.tsx", "InvoicePdf.tsx", "../AttachFile.tsx", "../prepared/PreparedInvoices.tsx",
-    "SandboxInbox.tsx", "../answers/AnswerFrame.tsx", "../answers/AnswerHistory.tsx", "../answers/RejectInvoice.tsx", "../answers/model.ts", "../answers/outcome.ts", "../received/BulkActions.tsx", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx", "../received/page/SupportDetails.tsx", "../received/page/NotReceived.tsx", "../received/page/InvoicePage.tsx", "../received/page/DecisionCard.tsx", "../received/useReceivedList.ts",
+    "../answers/AnswerFrame.tsx", "../answers/AnswerHistory.tsx", "../answers/RejectInvoice.tsx", "../answers/model.ts", "../answers/outcome.ts", "../received/BulkActions.tsx", "../received/ReceivedLine.tsx", "../received/ReceivedFiles.tsx", "../received/page/SupportDetails.tsx", "../received/page/NotReceived.tsx", "../received/page/InvoicePage.tsx", "../received/page/DecisionCard.tsx", "../received/useReceivedList.ts",
     "../../../shared/record-warnings/RecordWarnings.tsx", "ChannelEditor.tsx", "ChannelSettings.tsx", "ProblemNotice.tsx", "DeliveryTracking.tsx", "../DeliveryRecovery.tsx",
-    "../Advanced.tsx", "../ChannelPicker.tsx", "../ToSendTab.tsx", "../DigitalPostmanTab.tsx", "../InvoiceTablesTab.tsx", "../useInvoiceSetup.ts",
-    "../attachments.ts", "../confirmations.ts", "../prepared/customer.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
+    "../Advanced.tsx", "../ChannelPicker.tsx", "../outgoing/OutgoingInvoices.tsx", "../outgoing/FileActions.tsx", "../outgoing/DraftInvoice.tsx", "../outgoing/History.tsx", "../DigitalPostmanTab.tsx", "../InvoiceTablesTab.tsx", "../useInvoiceSetup.ts",
+    "../attachments.ts", "../confirmations.ts", "../ReceivedInbox.tsx", "../EinvoicingPage.tsx", "../../../../src-tauri/src/commands/einvoicing.rs", "../../../../src-tauri/src/commands/einvoicing/postman/mod.rs"]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     for (const match of source.matchAll(/"((?:server-)?postman-[a-z0-9-]+)"/g)) keys.add(match[1]);
   }

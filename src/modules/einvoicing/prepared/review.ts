@@ -1,6 +1,6 @@
 import type { Connection } from "../../connect_tables/api";
 import type { PreparedInvoice } from "../api";
-import { Way, type InvoiceTemplate } from "../printed/model.ts";
+import type { InvoiceTemplate } from "../printed/model.ts";
 import { normalizeRecordId } from "../../../records/lib/openExactRecord.ts";
 
 export type InvoiceSource = { profile: string; table: string; record: string };
@@ -29,13 +29,12 @@ export function reviewSource(params: URLSearchParams) {
   if (profile && table && record && normalizeRecordId(record) === record) return { profile, table, record };
 }
 
-export function invoiceTemplateRoute(source: InvoiceSource, template: InvoiceTemplate, way?: Way) {
+export function invoiceTemplateRoute(source: InvoiceSource, template: InvoiceTemplate) {
   const params = new URLSearchParams({
     section: "templates", profile: template.profile_name, editTemplate: template.template_name,
     reviewTemplate: template.template_name, reviewInvoice: source.record, invoiceTable: source.table,
     invoiceProfile: source.profile,
   });
-  if (way) params.set("reviewWay", String(way));
   return `/documents?${params}`;
 }
 
@@ -45,8 +44,6 @@ export function reviewReturnRoute(params: URLSearchParams, profile: string, shar
   if (!template || !source || source.profile !== shared || params.get("profile") !== profile) return;
   const destination = new URLSearchParams({ review: "1", invoiceProfile: shared, invoiceTable: source.table,
     reviewInvoice: source.record, reviewTemplate: template, templateProfile: profile });
-  const way = params.get("reviewWay");
-  if (way === String(Way.Electronic) || way === String(Way.OnlyPdf)) destination.set("reviewWay", way);
   return `/einvoicing?${destination}`;
 }
 

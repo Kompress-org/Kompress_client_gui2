@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection } from "../../connect_tables/api";
 import type { PreparedInvoice } from "../api";
-import { Way } from "../printed/model.ts";
 import { followsToInvoices, invoiceReviewRoute, invoiceTemplateRoute, matchingInvoices, reviewReturnRoute, reviewTarget, reviewTemplate } from "./review.ts";
 
 const source = { profile: "global", table: "outgoing", record: "9007199254740993" };
@@ -43,13 +42,14 @@ test("only the exact shared invoice table can open a review and IDs keep their p
 });
 
 test("returning from template editing reselects an available version in the same year without carrying a check", () => {
-  const editor = parse(invoiceTemplateRoute(source, template, Way.OnlyPdf));
+  const editor = parse(invoiceTemplateRoute(source, template));
   const params = editor.searchParams;
   assert.equal(editor.pathname, "/documents");
   assert.equal(params.get("editTemplate"), template.template_name);
   params.delete("editTemplate");
   params.set("return", "https://example.invalid");
   params.set("issue", "1");
+  params.set("reviewWay", "2");
   params.set("xml_sha256", "stale");
   assert.equal(reviewReturnRoute(params, "other", source.profile), undefined);
   assert.equal(reviewReturnRoute(params, "year", "other"), undefined);
@@ -57,7 +57,7 @@ test("returning from template editing reselects an available version in the same
   assert.equal(destination.pathname, "/einvoicing");
   assert.deepEqual(Object.fromEntries(destination.searchParams), {
     review: "1", invoiceProfile: source.profile, invoiceTable: source.table, reviewInvoice: source.record,
-    reviewTemplate: template.template_name, templateProfile: "year", reviewWay: String(Way.OnlyPdf),
+    reviewTemplate: template.template_name, templateProfile: "year",
   });
   const updated = { ...template, template_version_id: "73" };
   const select = (...templates: typeof template[]) => reviewTemplate(destination.searchParams, { ...invoice, templates });

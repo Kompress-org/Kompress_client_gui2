@@ -111,11 +111,6 @@ export function credentialFields(protocol: Protocol, provider?: Provider) {
   return allowed.filter(name => provider.credential_names.includes(name));
 }
 
-export function canAddTestInvoice(channel: Channel) {
-  return !channel.disabled && channel.account?.environment === ProviderEnvironment.Sandbox
-    && !!channel.capabilities?.includes(ProviderCapability.SandboxInbox);
-}
-
 export function accountTarget(channel: Channel) {
   return { profile_name: channel.profile_name, channel: channel.name, channel_id: channel.account?.id };
 }

@@ -58,7 +58,7 @@ test("inbox reads can resume after an outage without repeating a receive", () =>
 });
 
 test("writes and unknown commands are never replayed after an interrupted response", async () => {
-  for (const command of ["create_record", "update_record", "delete_record", "apply_posting_template", "restore_report_draft", "einvoicing_send", "new_command"]) {
+  for (const command of ["create_record", "update_record", "delete_record", "apply_posting_template", "restore_report_draft", "einvoicing_issue_outgoing", "einvoicing_mark_sent", "new_command"]) {
     let calls = 0;
     assert.equal(isReadCommand(command), false);
     await assert.rejects(retryReadCommand(command, async () => { calls++; throw unavailable; }, options), error => error === unavailable);
