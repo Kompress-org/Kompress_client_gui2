@@ -121,7 +121,12 @@ fn build_groups(
                 titles.len() - 1
             }
         };
-        let cells: Vec<serde_json::Value> = ACTIONS.iter().map(|action| {
+        let actions: &[&str] = if obj.kind == "templates" {
+            &["create", "edit_own", "delete_own"]
+        } else {
+            &ACTIONS
+        };
+        let cells: Vec<serde_json::Value> = actions.iter().map(|action| {
       let held = direct.iter().any(|p| p.object == obj.object && p.action == *action);
       let inherited = !held && effective.iter().any(|p| p.action == *action && covers(&p.object, &obj.object));
       serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
@@ -398,6 +403,30 @@ pub async fn apply_grant_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_template_grants_are_independent_of_table_access_levels() {
+        use common::proto::kompress::auth::{GrantableObject, Permission};
+        let object = "templates:books";
+        let grant = |action: &str| Permission { object: object.into(), action: action.into() };
+        let groups = build_groups(
+            &[GrantableObject {
+                kind: "templates".into(), profile: "books".into(), object: object.into(),
+                allowed_actions: vec!["create".into(), "edit_own".into(), "delete_own".into()],
+                ..Default::default()
+            }],
+            &[grant("create")],
+            &[grant("create"), grant("edit_own")],
+        );
+        assert_eq!(groups[0]["title"], "books");
+        let row = &groups[0]["rows"][0];
+        assert_eq!(row["max_level"], "none");
+        assert_eq!(row["cells"], serde_json::json!([
+            {"action": "create", "allowed": true, "direct": true, "inherited": false},
+            {"action": "edit_own", "allowed": true, "direct": false, "inherited": true},
+            {"action": "delete_own", "allowed": true, "direct": false, "inherited": false}
+        ]));
+    }
 
     #[test]
     fn diagnostic_restrictions_are_exposed_in_the_grant_matrix() {

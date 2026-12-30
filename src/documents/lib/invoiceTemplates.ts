@@ -1,4 +1,6 @@
 import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
+import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
+import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
 import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
@@ -6,6 +8,9 @@ export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateVersionId: string;
   canDelete?: boolean;
+  profileLocal?: boolean;
+  canEdit?: boolean;
+  ownedByMe?: boolean;
   issueClosure?: IssueClosure;
   templateName: string;
   inputTableName: string;
@@ -55,6 +60,11 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       format: item.format === "text" ? "text" : "typst",
       templateVersionId: String(versionId ?? "").trim(),
       ...(item.can_delete === true && normalizeRecordId(versionId) ? { canDelete: true } : {}),
+      ...(item.profile_local === true ? {
+        profileLocal: true,
+        ownedByMe: item.owned_by_me === true,
+        canEdit: item.can_edit === true && !!normalizeRecordId(versionId),
+      } : {}),
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
       inputTableName,
@@ -123,19 +133,48 @@ export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
 
 export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
 
-export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string) {
+// The catalogue can include tables available only for transfer. Grants on a
+// template family are keyed by its root, including when reading a child table.
+export function profileTemplateSources(profile: string, permissions: Permission[], tables: TextSourceTable[], catalog: WorkspaceTable[]) {
+  const roots = new Map<string, string>();
+  for (const entry of catalog) {
+    if (!entry.group || !("TemplateRootTable" in entry.group)) continue;
+    const owner = entry.profile_name || entry.profileName || (entry.global ? "global" : profile);
+    roots.set(`${owner}/${workspaceTableName(entry)}`, entry.group.TemplateRootTable);
+  }
+  return tables.flatMap(table => {
+    const owner = table.profileName || profile;
+    const root = roots.get(`${owner}/${table.name}`) ?? table.name;
+    if (!permitsTable(permissions, owner, root, "read") || permitsTable(permissions, owner, root, "deny_read")) return [];
+    return [{ ...table, linkOnly: table.linkOnly || owner !== profile }];
+  });
+}
+
+export function profileTemplateActions(access: ProfileTemplateAccess, template: InvoiceTemplateSummary) {
+  const allowed = template.profileLocal === true && (access.admin || template.ownedByMe === true);
+  return {
+    canEdit: allowed && access.editOwn && template.canEdit === true && !!template.existingTables,
+    canDelete: allowed && access.deleteOwn && template.canDelete === true,
+  };
+}
+
+export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
+  profileAccess?: ProfileTemplateAccess) {
   const byName = new Map<string, InvoiceTemplateSummary>();
-  for (const template of [...catalogue, ...enabled]) {
+  const installed = enabled.filter(template => !!template.profileLocal === !!profileAccess);
+  for (const template of [...(profileAccess ? [] : catalogue), ...installed]) {
     const key = template.templateName.toLocaleLowerCase();
     if (!byName.has(key)) byName.set(key, template);
   }
   const query = search.trim().toLocaleLowerCase();
   return [...byName.values()].flatMap((published) => {
-    const active = namedTemplate(enabled, published.templateName);
+    const active = namedTemplate(installed, published.templateName);
     if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
-    return [{ current, active, published, canDelete: !active && published.canDelete === true }];
+    const actions = profileAccess ? profileTemplateActions(profileAccess, current)
+      : { canDelete: !active && published.canDelete === true, canEdit: !!active || current.format === "text" };
+    return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }
 

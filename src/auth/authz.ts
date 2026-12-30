@@ -30,6 +30,21 @@ export function canManage(perms: Permission[], area: string): boolean {
   return permissionsPermit(perms, area, "manage");
 }
 
+export const TEMPLATE_ACTIONS = ["create", "edit_own", "delete_own"] as const;
+export type ProfileTemplateAccess = { admin: boolean; create: boolean; editOwn: boolean; deleteOwn: boolean };
+
+export function profileTemplateAccess(perms: Permission[], profile: string): ProfileTemplateAccess {
+  const admin = canManage(perms, STRUCT_TABLE);
+  const allowed = (action: typeof TEMPLATE_ACTIONS[number]) => !!profile && profile !== "global"
+    && (admin || perms.some(grant => grant.object === `templates:${profile}` && grant.action === action));
+  return { admin, create: allowed("create"), editOwn: allowed("edit_own"), deleteOwn: allowed("delete_own") };
+}
+
+export function canOpenTemplates(perms: Permission[], profile: string): boolean {
+  const access = profileTemplateAccess(perms, profile);
+  return access.admin || access.create || access.editOwn || access.deleteOwn;
+}
+
 export function canOpenPermissions(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ROLE) || canManage(perms, STRUCT_USER);
 }

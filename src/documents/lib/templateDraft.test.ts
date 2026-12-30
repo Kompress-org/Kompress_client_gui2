@@ -16,6 +16,16 @@ const blank = {
   listRows: {}, positions: {}, values: {}, sampleEdited: false,
 };
 
+test("profile and shared template drafts cannot be resumed in the other editor", () => {
+  const session = { isCurrent: () => true };
+  const local = templateDrafts(session, "books", true);
+  const library = templateDrafts(session, "books");
+  const own = local.save({ ...textDraft(layout), name: "Receipt" });
+  assert.deepEqual(library.list(), []);
+  library.save({ ...textDraft(layout), name: "Invoice" });
+  assert.deepEqual(templateDrafts(session, "books", true).list(), [own]);
+});
+
 test("document drafts protect file, details, source, layout and manual sample changes", () => {
   assert.equal(documentTemplateEdited(blank, undefined, layout), false);
   for (const edit of [

@@ -179,6 +179,52 @@ pub async fn register_invoice_template(
 }
 
 #[tauri::command]
+pub async fn save_profile_document_template(
+    state: State<'_, AppState>,
+    profile_name: String,
+    template_name: String,
+    template_source: String,
+    renderer_version: String,
+    format: InvoiceTemplateFormat,
+    existing_tables: common::proto::kompress::document_data::TextTemplateAttachment,
+    pdf_layout: Option<common::text_pdf::TextPdfLayout>,
+    expected_template_version_id: Option<String>,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let request = common::proto::kompress::document_data::SaveProfileDocumentTemplateRequest {
+        profile_name,
+        template_name,
+        template_source,
+        renderer_version: match format {
+            InvoiceTemplateFormat::Text => common::text_template::VERSION.into(),
+            InvoiceTemplateFormat::Typst => renderer_version,
+        },
+        existing_tables: Some(existing_tables),
+        pdf_layout: pdf_layout.map(Into::into),
+        expected_template_version_id: expected_template_version_id.as_deref().map(positive_id).transpose()?,
+    };
+    client.save_profile_document_template(request).await.map_err(crate::commands::command_error)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_profile_document_template(
+    state: State<'_, AppState>,
+    profile_name: String,
+    expected_template_version_id: String,
+) -> Result<(), String> {
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    client.delete_profile_document_template(profile_name, positive_id(&expected_template_version_id)?)
+        .await.map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn delete_document_template(
     state: State<'_, AppState>,
     expected_template_version_id: String,

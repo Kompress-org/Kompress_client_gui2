@@ -18,6 +18,18 @@ function payload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+test("profile template grants explain direct, inherited and missing actions", () => {
+  const object = "templates:books";
+  const data = payload({
+    objects: [{ object, profile: "books", kind: "templates", allowed_actions: ["create", "edit_own", "delete_own"] }],
+    permissions: [{ object, action: "create" }],
+    effective: [{ object, action: "edit_own" }],
+  });
+  assert.equal(resolvePermissionExplanation(data, "accountant", object, "create").state, "direct");
+  assert.equal(resolvePermissionExplanation(data, "accountant", object, "edit_own").state, "inherited");
+  assert.equal(resolvePermissionExplanation(data, "accountant", object, "delete_own").state, "denied");
+});
+
 test("explains a direct grant before the same effective access", () => {
   const result = resolvePermissionExplanation(payload({
     permissions: [{ object: "data:books/invoices", action: "read" }],

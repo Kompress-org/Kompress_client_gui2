@@ -48,6 +48,14 @@ export type IssueClosure = {
 
 export type InvoiceTemplateFormat = "typst" | "text";
 
+type ProfileTemplateSave = {
+  profileName: string;
+  templateName: string;
+  templateSource: string;
+  existingTables: TextTemplateAttachment;
+  expectedTemplateVersionId?: string;
+} & ({ format: "text"; pdfLayout: TextPdfLayout } | { format: "typst"; rendererVersion: string });
+
 type DocumentResponse = { document: DocumentSnapshot | null };
 export type DocumentAction = "refresh_draft" | "discard_draft" | "finalize";
 
@@ -62,6 +70,11 @@ export const documentsApi = {
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
   deleteDocumentTemplate: (expectedTemplateVersionId: string) =>
     invoke<void>("delete_document_template", { expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId) }),
+  saveProfileDocumentTemplate: (request: ProfileTemplateSave) => invoke<void>("save_profile_document_template", {
+    ...request, rendererVersion: request.format === "text" ? "" : request.rendererVersion,
+  }),
+  deleteProfileDocumentTemplate: (profileName: string, expectedTemplateVersionId: string) =>
+    invoke<void>("delete_profile_document_template", { profileName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId) }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),

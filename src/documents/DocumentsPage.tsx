@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Files, FileText, FolderOpen, ReceiptText } from "lucide-react";
-import { canManage, STRUCT_TABLE } from "@/auth/authz";
+import { canOpenTemplates, profileTemplateAccess } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
@@ -33,6 +33,10 @@ import { templateDrafts } from "@/documents/lib/templateDraft";
 function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
+  const permissions = useAuth(auth => auth.permissions);
+  const access = useMemo(() => profileTemplateAccess(permissions, profile), [permissions, profile]);
+  const [local, setLocal] = useState(false);
+  const profileLocal = !access.admin || local;
   const [params, setParams] = useSearchParams();
   const [handoff] = useState(() => ({ session, profile, params: new URLSearchParams(params) }));
   const [reset, setReset] = useState(0);
@@ -44,7 +48,9 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
     setParams(next, { replace: true });
   }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
-  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset])}
+  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, profileLocal])}
+    profileAccess={profileLocal ? access : undefined}
+    onSwitchScope={access.admin && profile !== "global" ? () => { setLocal(!profileLocal); setReset(value => value + 1); } : undefined}
     beforeLeave={beforeLeave} handoff={!reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }
 
@@ -140,7 +146,7 @@ function useDocumentList(profile: string, table: string, refresh: number) {
 export default function DocumentsPage() {
   const ws = useWorkspace();
   const navigate = useNavigate();
-  const canManageTemplates = useAuth((auth) => canManage(auth.permissions, STRUCT_TABLE));
+  const canManageTemplates = useAuth((auth) => canOpenTemplates(auth.permissions, ws.selectedProfile));
   const [params, setParams] = useSearchParams();
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
   const beforeLeave = useRef<TemplateLeaveRef["current"]>(null);

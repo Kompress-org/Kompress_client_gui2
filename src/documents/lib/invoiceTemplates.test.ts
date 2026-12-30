@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
-import { textTemplateAttachment } from "./invoiceHydration.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -112,6 +112,54 @@ test("library search edits the active layout while preserving the separately pub
   assert.deepEqual(heads, { active: "9", published: "11" });
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", catalogue, [])));
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
+});
+
+test("profile templates require ownership, a matching grant and server approval", () => {
+  const access = { admin: false, create: true, editOwn: true, deleteOwn: true };
+  for (const format of ["text", "typst"]) {
+    const base = { format, template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] } };
+    const enabled = invoiceTemplatesFromResponse({ templates: [
+      { ...base, id: "9007199254740993", profile_local: true, owned_by_me: true, can_edit: true, can_delete: true },
+      { ...base, id: "9", template_name: "Shared", profile_local: false },
+    ] });
+    const [mine, shared] = enabled;
+    assert.equal(mine.templateVersionId, "9007199254740993");
+    const [row] = libraryTemplates([], enabled, "active", "", access);
+    assert.ok(row.canEdit && row.canDelete);
+    assert.deepEqual(libraryTemplates([], enabled, "all", "").map(item => item.current), [shared]);
+    const other = { ...mine, ownedByMe: false };
+    const [locked] = libraryTemplates([], [other], "all", "", access);
+    assert.ok(!locked.canEdit && !locked.canDelete);
+    const [admin] = libraryTemplates([], [other], "all", "", { ...access, admin: true });
+    assert.ok(admin.canEdit && admin.canDelete);
+    const [inUse] = libraryTemplates([], [{ ...mine, canDelete: false }], "all", "", access);
+    assert.ok(inUse.canEdit && !inUse.canDelete);
+    const [remove] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, create: false });
+    assert.ok(!remove.canEdit && remove.canDelete);
+    const [createOnly] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, deleteOwn: false });
+    assert.ok(!createOnly.canEdit && !createOnly.canDelete);
+  }
+});
+
+test("profile templates use readable local tables and follow readable links only", () => {
+  const permissions = [
+    { object: "data:books/Orders", action: "read" }, { object: "data:books/Tax", action: "export" },
+    { object: "data:global/*", action: "read" }, { object: "data:global/Private", action: "deny_read" },
+  ];
+  const sources = profileTemplateSources("books", permissions, [
+    { name: "Orders", columns: [{ name: "Buyer", linkTarget: "Contacts" }] },
+    { name: "Lines", columns: [{ name: "Order", linkTarget: "Orders" }, { name: "Price" }] },
+    { name: "Tax", columns: [] },
+    { profileName: "global", name: "Contacts", columns: [{ name: "Name" }] },
+    { profileName: "global", name: "Private", columns: [] },
+  ].map(item => ({ profileName: "books", ...item })), [{ name: "Lines", group: { TemplateRootTable: "Orders" } }]);
+  assert.deepEqual(sources.map(t => t.name), ["Orders", "Lines", "Contacts"]);
+  assert.equal(matchTextTemplateTables(["Contacts.Name"], "books", sources).kind, "unknown");
+  const match = matchTextTemplateTables(["Orders.Buyer.Name", "items[].Lines.Price"], "books", sources);
+  assert.equal(match.kind, "existing");
+  if (match.kind === "existing") assert.deepEqual(textTemplateAttachment(match, {}), {
+    root_table: "Orders", lists: [{ collection_path: "items[]", table_name: "Lines", parent_link: "Order" }],
+  });
 });
 
 test("only unused library templates with an exact revision allow deletion", () => {
