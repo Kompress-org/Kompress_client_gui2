@@ -63,8 +63,8 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
   }, [profile, document]);
 
   // Drafts and text-only issues need a printable view. A stored PDF always wins.
-  const text = preview?.kind === "text" && !preview.printable && !templatePending ? preview.text : undefined;
-  const rendered = useTextPdf(text, template?.pdf_layout ?? null);
+  const text = preview?.kind === "text" && !preview.printable && !templatePending ? document : null;
+  const rendered = useTextPdf(profile, text, template?.pdf_layout ?? null);
   const pdf = preview?.kind === "pdf" ? preview : preview?.kind === "text" ? preview.printable ?? rendered?.file : undefined;
   const rendering = !!document && !error && !preview;
   return { preview, pdf, pdfError: rendered?.error, rendering, error, template, templatePending };

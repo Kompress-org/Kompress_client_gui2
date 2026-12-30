@@ -318,7 +318,7 @@ test("issued PDF and text use the original bytes without a template or rendering
       throw new Error("missing issued output");
     },
     async renderTextInvoice(): Promise<never> { throw new Error("text re-rendered"); },
-    async renderInvoicePdf(): Promise<never> { throw new Error("PDF re-rendered"); },
+    async previewDocumentPdf(): Promise<never> { throw new Error("PDF re-rendered"); },
   };
   assert.deepEqual(await loadDocumentOutput(api, "books", issue),
     { kind: "pdf", bytes: pdf, pages: 0 });
@@ -336,8 +336,8 @@ test("draft previews only render the reviewed data and never fetch an issued doc
   const api = {
     async getDocumentOutput(): Promise<never> { throw new Error("requested a draft output"); },
     async renderTextInvoice(source: string, data: string) { return source + data; },
-    async renderInvoicePdf(source: string, data: string) {
-      assert.deepEqual([source, data], ["layout", draft.data_json]);
+    async previewDocumentPdf(profile: string, revision: { document_id: string; version_number: number }) {
+      assert.deepEqual([profile, revision.document_id, revision.version_number], ["books", "9", 8]);
       return { pdf, compiler_version: "0.14", pages: 1, text: null };
     },
   };

@@ -413,7 +413,7 @@ export function TextTemplateEditor(props: Props) {
             {!outline?.problem && <Button type="button" size="sm" variant="outline" onClick={() => setRevision(value => value + 1)}>{tr("common-retry")}</Button>}
           </div> : <>
             <div hidden={showText}>
-              <TextPdfPreview text={preview?.text} record={record} layout={props.layout} allowOutput={false} onFallback={() => setShowText(true)} />
+              <TextPdfPreview profile={props.profile} text={preview?.text} record={record} layout={props.layout} allowOutput={false} onFallback={() => setShowText(true)} />
             </div>
             {showText && <pre className="h-[clamp(24rem,58vh,48rem)] min-w-0 overflow-auto p-3 font-mono text-sm">
               {!preview ? tr("common-loading") : preview.segments.map((segment, index) => {

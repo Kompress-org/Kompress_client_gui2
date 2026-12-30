@@ -253,7 +253,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       const path = await save({ defaultPath: file, filters: [{ name: text ? "Text" : "PDF", extensions: [extension] }] });
       if (!path) return;
       if (preview.kind === "text" && typeof output === "object") {
-        const { pdf, pages } = await documentsApi.renderTextPdf(preview.text, output);
+        const { pdf, pages } = await documentsApi.previewDocumentPdf(profile, doc, output);
         if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
         await writeFile(path, pdf);
         setLayout(null);
@@ -364,12 +364,12 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             )}
           </div>
       </div>
-      {layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
+      {doc && layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{tr("documents-generate-pdf")}</DialogTitle></DialogHeader>
           {error && <ErrorAlert>{error}</ErrorAlert>}
           {!template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
-          <TextPdfLayoutEditor text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
+          <TextPdfLayoutEditor profile={profile} document={doc} text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
           <Button disabled={changing} onClick={() => void download(layout)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
         </DialogContent>
       </Dialog>}

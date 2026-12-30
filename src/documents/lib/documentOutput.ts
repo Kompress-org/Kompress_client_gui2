@@ -14,7 +14,7 @@ export function readDocumentFile(buffer: ArrayBuffer) {
 }
 
 export async function loadDocumentOutput(
-  api: Pick<typeof documentsApi, "getDocumentOutput" | "renderTextInvoice" | "renderInvoicePdf">,
+  api: Pick<typeof documentsApi, "getDocumentOutput" | "renderTextInvoice" | "previewDocumentPdf">,
   profile: string,
   document: Pick<DocumentSnapshot, "state" | "document_id" | "version_number" | "data_json">,
   template?: { format: InvoiceTemplateFormat; source_code: string },
@@ -32,6 +32,6 @@ export async function loadDocumentOutput(
     const text = await api.renderTextInvoice(template.source_code, document.data_json);
     return { kind: "text", text, printable: undefined } as const;
   }
-  const { pdf } = await api.renderInvoicePdf(template.source_code, document.data_json);
+  const { pdf } = await api.previewDocumentPdf(profile, document);
   return { kind: "draft", pdf } as const;
 }

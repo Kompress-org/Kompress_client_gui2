@@ -131,10 +131,14 @@ export const documentsApi = {
     invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
-  renderTextPdf: (text: string, layout: TextPdfLayout | null) =>
-    invoke<ArrayBuffer>("render_text_pdf", { text, layout }).then(readDocumentFile),
-  renderInvoicePdf: (templateSource: string, dataJson: string) =>
-    invoke<ArrayBuffer>("render_invoice_pdf", { templateSource, dataJson }).then(readDocumentFile),
+  previewDocumentPdf: (profileName: string, document: Pick<DocumentSnapshot, "document_id" | "version_number">, layout: TextPdfLayout | null = null) =>
+    invoke<ArrayBuffer>("preview_document_pdf", {
+      profileName, documentId: wireRecordId(document.document_id), versionNumber: document.version_number, layout,
+    }).then(readDocumentFile),
+  renderTextPdf: (profileName: string, text: string, layout: TextPdfLayout | null) =>
+    invoke<ArrayBuffer>("render_text_pdf", { profileName, text, layout }).then(readDocumentFile),
+  renderInvoicePdf: (profileName: string, templateSource: string, dataJson: string) =>
+    invoke<ArrayBuffer>("render_invoice_pdf", { profileName, templateSource, dataJson }).then(readDocumentFile),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>
     invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
   textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) =>

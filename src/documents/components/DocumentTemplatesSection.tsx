@@ -338,7 +338,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     } catch {
       throw new Error(tr("invoice-template-sample-json-invalid"));
     }
-    const rendered = await documentsApi.renderInvoicePdf(templateSource, JSON.stringify(sample));
+    const rendered = await documentsApi.renderInvoicePdf(profile, templateSource, JSON.stringify(sample));
     const bytes = rendered.pdf;
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });

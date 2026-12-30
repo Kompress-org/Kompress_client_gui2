@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
-    DocumentPdf, RenderDocumentPreviewRequest, render_document_preview_request::Source,
+    DocumentPdf, DocumentRevisionRequest, RenderDocumentPreviewRequest, render_document_preview_request::Source,
 };
 use tauri::State;
 
@@ -65,12 +65,33 @@ async fn preview(state: &AppState, request: RenderDocumentPreviewRequest) -> Res
 }
 
 #[tauri::command]
+pub async fn preview_document_pdf(
+    state: State<'_, AppState>,
+    profile_name: String,
+    document_id: String,
+    version_number: i32,
+    layout: Option<common::text_pdf::TextPdfLayout>,
+) -> Result<tauri::ipc::Response, String> {
+    preview(&state, RenderDocumentPreviewRequest {
+        source: Some(Source::Revision(DocumentRevisionRequest {
+            profile_name,
+            document_id: super::documents::positive_id(&document_id)?,
+            expected_version_number: version_number,
+        })),
+        pdf_layout: layout.map(Into::into),
+        ..Default::default()
+    }).await
+}
+
+#[tauri::command]
 pub async fn render_invoice_pdf(
     state: State<'_, AppState>,
+    profile_name: String,
     template_source: String,
     data_json: String,
 ) -> Result<tauri::ipc::Response, String> {
     preview(&state, RenderDocumentPreviewRequest {
+        profile_name,
         source: Some(Source::TemplateSource(template_source)),
         data_json,
         pdf_layout: None,
@@ -80,10 +101,12 @@ pub async fn render_invoice_pdf(
 #[tauri::command]
 pub async fn render_text_pdf(
     state: State<'_, AppState>,
+    profile_name: String,
     text: String,
     layout: Option<common::text_pdf::TextPdfLayout>,
 ) -> Result<tauri::ipc::Response, String> {
     preview(&state, RenderDocumentPreviewRequest {
+        profile_name,
         source: Some(Source::Text(text)),
         data_json: String::new(),
         pdf_layout: layout.map(Into::into),
