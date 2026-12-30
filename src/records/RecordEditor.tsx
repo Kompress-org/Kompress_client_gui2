@@ -3256,6 +3256,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
   />;
+  const tableVersions = isActive && !filterEntry &&
+    <RecordVersions key={JSON.stringify([metadataProfile, table])} profile={metadataProfile} table={table}
+      epoch={recordDataRevision} disabled onBusy={setActionBusy} onSaved={reloadAfterAction} />;
   const hasDocuments = profile === documentOwners.shared ? documentOwners.owners.length > 0 : documentOwners.owners.includes(profile);
   const documentsButton = hasDocuments && (
     <Button
@@ -3285,6 +3288,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {isPhone ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {lifecycleMenu}
+              {tableVersions}
               {documentsButton}
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
@@ -3297,6 +3301,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           ) : (
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {lifecycleMenu}
+              {tableVersions}
               {documentsButton}
               <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => runCommand("find")}>
                 <Search className="size-3.5" />
@@ -3343,6 +3348,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         {isPhone && tabSwitcher && <div className="record-topline">{recordTitle(table)}</div>}
         <div className="record-grid-pane space-y-4 p-4">
           {lifecycleMenu}
+          {tableVersions}
           {accountingTools}
           {carrySettings}
           {showLoadingPlaceholder && (
@@ -3655,6 +3661,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}
+          {!actionId && tableVersions && <div className="flex shrink-0 border-b px-4 py-2">{tableVersions}</div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
               {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"

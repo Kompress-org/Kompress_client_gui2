@@ -100,6 +100,8 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string>();
   const [selected, setSelected] = useState<VersionInfo>();
+  const [wholeTable, setWholeTable] = useState(false);
+  const historyId = wholeTable ? undefined : id;
   const [list, setList] = useState<VersionList>();
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -108,7 +110,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
   const [saving, setSaving] = useState(false);
   const pending = useRef(new Map<string, string>());
   const writing = useRef(false);
-  const canCreate = !!revision && revision !== "0" && !!versionReviewToken;
+  const canCreate = !!id && id !== "0" && !!revision && revision !== "0" && !!versionReviewToken;
   const actions = versionActions(list, revision, versionReviewToken);
   const review = JSON.stringify([revision, versionReviewToken]);
   const stale = creating !== undefined && creating !== review;
@@ -117,12 +119,12 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
     if ((!canCreate && !open) || saving) return;
     let cancelled = false;
     setLoadError("");
-    void invoke<VersionList>("list_record_versions", { profile, table, id }).then(
+    void invoke<VersionList>("list_record_versions", { profile, table, id: historyId }).then(
       (data) => { if (!cancelled) setList(data); },
       (reason) => { if (!cancelled) { setList(undefined); setLoadError(translateError(reason)); } },
     );
     return () => { cancelled = true; };
-  }, [profile, table, id, epoch, canCreate, revision, open, saving]);
+  }, [profile, table, historyId, epoch, canCreate, revision, open, saving]);
 
   function show(createNew: boolean) {
     setCreating(createNew ? review : undefined);
@@ -134,7 +136,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
 
   async function create(label: string) {
     const title = label.trim();
-    if (writing.current || disabled || stale || !title || (!actions.manual && !actions.buttons.includes(title))) return;
+    if (!id || !canCreate || wholeTable || writing.current || disabled || stale || !title || (!actions.manual && !actions.buttons.includes(title))) return;
     writing.current = true;
     setSaving(true);
     onBusy(true);
@@ -169,7 +171,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
   return (
     <>
       <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => show(false)}>
-        <History />{tr("version-history")}
+        <History /><span className={id ? undefined : "max-sm:sr-only"}>{tr("version-history")}</span>
       </Button>
       {canCreate && <>
         {actions.manual && <Button type="button" variant="outline" size="sm" disabled={disabled || saving} onClick={() => show(true)}>
@@ -185,15 +187,23 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
       <Dialog open={open} onOpenChange={(next) => {
         if (saving) return;
         setOpen(next);
+        if (!next && wholeTable) { setWholeTable(false); setList(undefined); }
         if (!next) { setCreating(undefined); setSelected(undefined); setSaveError(""); setSaved(undefined); }
       }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl" showCloseButton={!saving}>
           <DialogHeader>
-            <DialogTitle>{tr("version-history")} · {table} #{id}</DialogTitle>
+            <DialogTitle>{tr("version-history")} · {table}{historyId && " #" + historyId}</DialogTitle>
             <DialogDescription>{tr("version-readonly")}</DialogDescription>
           </DialogHeader>
-          {selected ? <VersionView key={JSON.stringify([profile, table, id, selected.snapshotId])} target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
+          {selected ? <VersionView key={JSON.stringify([profile, table, historyId, selected.snapshotId])} target={{ profile, table, id: historyId }} selected={selected} versions={list?.versions ?? []}
             back={() => setSelected(undefined)} /> : <>
+            {id && creating === undefined && <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={wholeTable} onChange={event => {
+                setList(undefined);
+                setWholeTable(event.target.checked);
+              }} />
+              {tr("version-whole-table")}
+            </label>}
             {stale && <ErrorAlert>{tr("row-status-stale")}</ErrorAlert>}
             {!stale && actions.manual && creating && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
               event.preventDefault();
@@ -210,7 +220,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
             {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
             {saved && <FeedbackAlert tone="success">{tr("version-created", { number: saved.number })}</FeedbackAlert>}
             {loadError ? <ErrorAlert>{loadError}</ErrorAlert> : !list ? <p>{tr("common-loading")}</p>
-              : !list.versions.length ? <p className="text-sm text-muted-foreground">{tr("record-history-empty")}</p>
+              : !list.versions.length ? <p className="text-sm text-muted-foreground">{tr(historyId ? "record-history-empty" : "version-table-empty")}</p>
               : <div className="grid min-w-0 divide-y rounded-md border">
                 {list.versions.map((info) => <button key={info.snapshotId} type="button" disabled={saving}
                   className="flex flex-wrap items-baseline justify-between gap-2 p-3 text-left text-sm hover:bg-muted [overflow-wrap:anywhere]"

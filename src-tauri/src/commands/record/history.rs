@@ -23,11 +23,11 @@ fn version_info(item: wire::RecordVersionInfo) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn list_record_versions(
-    state: State<'_, AppState>, profile: String, table: String, id: String,
+    state: State<'_, AppState>, profile: String, table: String, id: Option<String>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::GetTableDataRequest {
-        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
+        profile_name: profile, table_name: table, id: history_id(id.as_deref())?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let list = TablesDataClient::new(client.channel.clone()).list_record_versions(request)
@@ -101,21 +101,31 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     }))
 }
 
-fn version_request(profile: String, table: String, id: &str, snapshot_id: &str) -> Result<wire::GetRecordVersionRequest, String> {
+fn history_id(id: Option<&str>) -> Result<i64, String> {
+    match id {
+        None => Ok(0),
+        Some(id) => match parse_record_id(id)? {
+            value @ 1.. => Ok(value),
+            _ => Err("Invalid record ID".into()),
+        },
+    }
+}
+
+fn version_request(profile: String, table: String, id: Option<&str>, snapshot_id: &str) -> Result<wire::GetRecordVersionRequest, String> {
     Ok(wire::GetRecordVersionRequest {
-        profile_name: profile, table_name: table, id: parse_record_id(id)?,
+        profile_name: profile, table_name: table, id: history_id(id)?,
         snapshot_id: parse_record_id(snapshot_id)?,
     })
 }
 
 #[tauri::command]
 pub async fn read_version_rows(
-    state: State<'_, AppState>, profile: String, table: String, id: String, snapshot_id: String,
+    state: State<'_, AppState>, profile: String, table: String, id: Option<String>, snapshot_id: String,
     table_version_id: String, start_row_id: Option<String>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::GetVersionRowsRequest {
-        version: Some(version_request(profile, table, &id, &snapshot_id)?),
+        version: Some(version_request(profile, table, id.as_deref(), &snapshot_id)?),
         table_version_id: parse_record_id(&table_version_id)?,
         start_row_id: start_row_id.as_deref().map(parse_record_id).transpose()?,
         limit: 25,
@@ -144,11 +154,11 @@ pub struct VersionRow {
 
 #[tauri::command]
 pub async fn read_named_version(
-    state: State<'_, AppState>, profile: String, table: String, id: String, snapshot_id: String,
+    state: State<'_, AppState>, profile: String, table: String, id: Option<String>, snapshot_id: String,
     row: Option<VersionRow>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
-    let version = version_request(profile, table, &id, &snapshot_id)?;
+    let version = version_request(profile, table, id.as_deref(), &snapshot_id)?;
     let mut api = TablesDataClient::new(client.channel.clone()).max_decoding_message_size(32 * 1024 * 1024);
     let auth = client.auth_token.as_deref();
     let graph = if let Some(row) = row {
@@ -274,6 +284,16 @@ mod tests {
         assert_eq!(row["snapshotId"], i64::MAX.to_string());
         assert_eq!(row["rootTable"], "Orders");
         assert_eq!(row["rootId"], (i64::MAX - 1).to_string());
+    }
+
+    #[test]
+    fn table_history_needs_no_live_row_but_keeps_the_snapshot_id() {
+        let request = version_request("Demo".into(), "Customers".into(), None, &i64::MAX.to_string()).unwrap();
+        assert_eq!(request.id, 0);
+        assert_eq!(request.snapshot_id, i64::MAX);
+        assert_eq!(history_id(Some("3")).unwrap(), 3);
+        assert!(history_id(Some("")).is_err());
+        assert!(history_id(Some("0")).is_err());
     }
 
     #[test]

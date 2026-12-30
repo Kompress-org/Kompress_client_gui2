@@ -35,7 +35,7 @@ export function versionTitle(info: VersionInfo) {
   return `${info.rootTable} #${info.rootId} · #${info.number} · ${info.name}`;
 }
 export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
-export type VersionTarget = { profile: string; table: string; id: string };
+export type VersionTarget = { profile: string; table: string; id?: string };
 export type VersionTable = {
   tableId: string; table: string; tableVersionId: string; number: string; rowCount: string;
 };
