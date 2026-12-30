@@ -574,13 +574,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     visitFields(formRef.current?.fields.length ?? 0);
   }
 
-  /** Other buffers reload what this one saved; this one already shows it. */
-  function announceRecordWrite() {
+  /** A partial update can also require this buffer to reload once its edits are safe. */
+  function announceRecordWrite({ reloadWhenIdle = false } = {}) {
     adjacentPrefetchRef.current.clear();
     linkHydrationCacheRef.current.clear();
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
-    lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
+    if (!reloadWhenIdle) lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
   }
 
   function forgetVisitedFields() {
@@ -2071,7 +2071,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, metadataProfile, table, form.id, form.rowRevision,
         { column: def.dataKey, state: value, beforeWrite }, def.enumPosting, option, auth.timezone);
       if (!saved) return;
-      announceRecordWrite();
+      // Only the posting changed on screen. Get a fresh token with the full
+      // form before offering another version, without replacing an open draft.
+      announceRecordWrite({ reloadWhenIdle: !!form.versionReviewToken });
       if (formRef.current?.fields !== form.fields || formRef.current.id !== form.id) return;
       const { record, revision } = saved;
       setForm(current => {
