@@ -1,7 +1,7 @@
 import { unlockWithReview } from "@/records/components/OwnerMoveReview";
 import { amountOf } from "@/shared/utils/money";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { accountingApi } from "@/modules/accounting/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useTranslation, translateError } from "@/i18n";
@@ -50,8 +50,10 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [loaded, setLoaded] = useState<{ session: typeof session; profile: string; periodId: string; workspace: book.Workspace; tables: { id: string; name: string }[] }>();
-  const [periodId, setPeriodId] = useState("");
-  const [section, setSection] = useState<Section>("journal");
+  const [params] = useSearchParams();
+  const openingPeriods = params.get("view") === "periods";
+  const [periodId, setPeriodId] = useState(openingPeriods ? params.get("period") ?? "" : "");
+  const [section, setSection] = useState<Section>(openingPeriods ? "statements" : "journal");
   const [editor, setEditor] = useState<BookEditor | null>(null);
   const [comparatives, setComparatives] = useState(false);
   const [previewData, setPreviewData] = useState<Awaited<ReturnType<typeof loadPreview>>>();
@@ -95,7 +97,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
       if (!isCurrent()) return;
       setLoaded({ session, profile, periodId, workspace, tables: catalog.flatMap(table => table.id != null && table.name ? [{ id: String(table.id), name: table.name }] : []) });
       const nextPeriod = workspacePeriod(workspace, periodId);
-      if (current && previewData && nextPeriod && previewData.periodId === nextPeriod.id) {
+      if (nextPeriod && ((current && previewData?.periodId === nextPeriod.id) || (!current && openingPeriods))) {
         const nextPreview = await loadPreview(profile, nextPeriod.id);
         if (isCurrent()) setPreviewData(nextPreview);
       } else {

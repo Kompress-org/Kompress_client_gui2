@@ -1,3 +1,4 @@
+import { explainRefusal } from "@/records/protection/questions";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { useAuth } from "@/auth/store";
 import { advanceGeneration, beginRequest, currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
@@ -95,7 +96,7 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
   return recovery;
 }
 
-export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function invoke<T>(command: string, args?: Record<string, unknown>, protection: "explain" | "editor" = "explain"): Promise<T> {
   // Signing back in to resume keeps the waiting reads alive; a different user reloads the app.
   const resuming = connectionOutage.signInRequired() && command !== "logout";
   if (["login", "ssh_login", "logout", "register"].includes(command) && !resuming) advanceGeneration();
@@ -106,6 +107,7 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
     try {
       return await execute();
     } catch (error) {
+      if (protection === "explain") explainRefusal(error);
       if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
         const recovery = recoverAfterUnauthenticated().catch(() => null);
         if (isReadCommand(command)) {

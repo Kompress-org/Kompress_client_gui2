@@ -55,11 +55,12 @@ export function matchesCode(input: string, confirmation: Confirmation | null) {
 }
 
 export type Subject = { record: ProtectedRecord; kind: Edit["kind"] };
-export type Pass = Subject & { confirmation: Confirmation; reasons: Reason[] };
+export type Pass = Subject & { revision: string; confirmation: Confirmation; reasons: Reason[] };
 
 export function covers(pass: Pass | null, subject: Subject, columns: readonly string[]) {
-  return !!pass && pass.kind === subject.kind && sameRecord(pass.record, subject.record)
-    && outcomeFor(pass.reasons, columns) === Outcome.EditOnce;
+  if (!pass || pass.kind !== subject.kind || !sameRecord(pass.record, subject.record)) return false;
+  const outcome = outcomeFor(pass.reasons, columns);
+  return outcome === Outcome.EditOnce || outcome === Outcome.Open;
 }
 
 export function lineOwner(profile: string, column: string | null | undefined,

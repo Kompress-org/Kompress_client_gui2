@@ -29,7 +29,7 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
       // Settlement can advance the revision before the form reloads. Show the
       // delivery lock without changing the revision used to save a draft.
       const deliveryLock = restricted(row) && row.deliveryState !== RecordDelivery.None;
-      setResult(stale && !deliveryLock ? { key, error: tr("row-status-stale") } : { key, row });
+      setResult(stale && !deliveryLock && !row.protections.length ? { key, error: tr("row-status-stale") } : { key, row });
     }).catch(error => { if (active) setResult({ key, error: translateError(error) }); });
     return () => { active = false; };
   }, [profile, table, id, revision, key]);
@@ -62,7 +62,7 @@ export function statusLabel(row: RecordStatus) {
   });
   if (row.state === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
-  if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
+  if (row.state === "locked" || row.protections.length) return tr(row.manual ? "row-locked" : "row-workflow-lock");
   return tr("row-editable");
 }
 

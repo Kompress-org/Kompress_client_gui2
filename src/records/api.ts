@@ -68,14 +68,14 @@ export const recordsApi = {
   confirmDuplicate: (profileName: string, tableName: string, source: DuplicateRequestSource, data: Record<string, unknown>, options: DuplicateOptions, approval: {
     preview_token: string; operation: SaveOperation;
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
-    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
-  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null) =>
-    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken: "" }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null) =>
-    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken }),
-  deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
-    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null, protection?: "editor") =>
+    invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }, protection),
+  previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null, protection?: "editor") =>
+    invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken: "" }, protection),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null, protection?: "editor") =>
+    invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken }, protection),
+  deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision, protection?: "editor") =>
+    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) }, protection),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, fields: SearchField[], limit?: number, offset?: number) =>
     invoke<SearchResponse>("search", { profileName, tableName, freeQuery, fields, limit, offset }),

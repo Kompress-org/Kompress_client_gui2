@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
+import { LockKeyhole } from "lucide-react";
+import { translate as tr, translateError } from "@/i18n";
+import { useWorkspace } from "@/workspace/store";
+import { invoke } from "@/shared/api/transport";
+import { getDateOrder, subscribeDateOrder, formatLocalDateTime } from "@/shared/temporal/temporal";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
+import { unlockWithReview } from "../components/OwnerMoveReview";
+import { protectionApi } from "./api";
+import { Cause, Outcome, matchesCode, type Pass, type ProtectedRecord } from "./model";
+import { listenForProtection, type Question } from "./questions";
+import { causeText, reviewProtection, type Reviewed } from "./review";
+
+export function ProtectionDialog() {
+  const [question, setQuestion] = useState<Question>();
+  const pending = useRef<Question | undefined>(undefined);
+  useEffect(() => {
+    const stop = listenForProtection(next => {
+      if (pending.current) { next.finish(null); return; }
+      pending.current = next;
+      setQuestion(next);
+    });
+    return () => { stop(); pending.current?.finish(null); pending.current = undefined; };
+  }, []);
+  return question && <ProtectionReview question={question} close={pass => {
+    if (pending.current !== question) return;
+    pending.current = undefined;
+    setQuestion(undefined);
+    question.finish(pass);
+  }} />;
+}
+
+function ProtectionReview({ question, close }: { question: Question; close: (pass: Pass | null) => void }) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  const nav = useNavigate();
+  const [shown, setShown] = useState<Reviewed>();
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [restoring, setRestoring] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const code = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let active = true;
+    setInput("");
+    setShown(undefined);
+    setError("");
+    void reviewProtection({ ...question, stale: question.stale || attempt > 0 }).then(result => {
+      if (active) setShown(result);
+    }, cause => { if (active) setError(translateError(cause)); });
+    return () => { active = false; };
+  }, [question, attempt]);
+  useEffect(() => { code.current?.focus(); }, [shown, restoring]);
+  const { record = question.record, reasons = [], review, rootDelete } = shown ?? {};
+  const deciding = reasons[0];
+  const edit = review?.outcome === Outcome.EditOnce && !rootDelete && !question.explainOnly;
+  const resolve = review?.outcome === Outcome.ResolveFirst;
+  const confirmation = edit ? review?.confirmation ?? null : null;
+  const matches = matchesCode(input, confirmation);
+  function open(target: ProtectedRecord) {
+    if (!useWorkspace.getState().openExactRecord(target.profile, target.table, target.id)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    close(null);
+    nav("/record");
+  }
+
+  async function restore() {
+    if (busy) return;
+    const target = deciding.owner ?? record;
+    setBusy(true);
+    try {
+      const { revision } = await protectionApi.status(target);
+      const args = { ...target, revision, reason: input, action: "restore" };
+      close(null);
+      if (await unlockWithReview(target.table, target.id,
+        reviewToken => invoke("change_record_status", { ...args, reviewToken }),
+        () => invoke("change_record_status", { ...args, reviewToken: "" }))) {
+        useWorkspace.getState().bumpRecordDataRevision();
+      }
+    } catch (cause) { toast.error(translateError(cause)); }
+    finally { setBusy(false); }
+  }
+
+  function resolution() {
+    if (!resolve || !deciding) return null;
+    const { cause, source } = deciding;
+    switch (cause) {
+      case Cause.PeriodClosed:
+      case Cause.SingleEntryPeriodClosed:
+        return <Button onClick={() => {
+          close(null);
+          nav(accountingLocation(record.profile, source?.id ?? "", "periods"));
+        }}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
+      case Cause.BankMatch:
+        return <Button onClick={() => {
+          close(null);
+          nav("/bank-reconciliation", { state: { protectedRecord: deciding.owner ?? record } });
+        }}>{tr("bank-undo")}</Button>;
+      case Cause.FilledFromRecord:
+        return source && <Button onClick={() => open(source)}>{tr("protection-original")}</Button>;
+      case Cause.Retired:
+        return <Button disabled={busy} onClick={() => restoring ? void restore() : setRestoring(true)}>{tr("row-restore")}</Button>;
+      default: return null;
+    }
+  }
+
+  const next = resolution();
+  function confirm() {
+    if (busy || !matches || !review || !confirmation) return;
+    if (edit && shown) close({ record, revision: shown.revision, kind: question.kind, reasons: review.reasons, confirmation });
+  }
+  return <Dialog open onOpenChange={open => { if (!open && !busy) close(null); }}>
+    <DialogContent showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2"><LockKeyhole className="size-4" aria-hidden />
+          {tr("protection-title")}
+        </DialogTitle>
+        <DialogDescription>{record.table} #{record.id}</DialogDescription>
+      </DialogHeader>
+      <div role="status" aria-live="polite" className="grid gap-3 text-sm [overflow-wrap:anywhere]">
+        {!shown && !error && tr("gui-working")}
+        {shown?.stale && <p className="text-warning-text">{tr("protection-stale")}</p>}
+        {reasons.map((reason, index) => <div key={index} className="space-y-1">
+          <p>{tr(causeText[reason.cause])} {reason.source
+            ? <button type="button" className="font-medium underline" disabled={busy} onClick={() => open(reason.source!)}>
+                <bdi>{reason.sourceLabel || reason.source.table + " #" + reason.source.id}</bdi>
+              </button> : <bdi>{reason.sourceLabel}</bdi>}</p>
+          {reason.owner && <button type="button" className="underline" disabled={busy} onClick={() => open(reason.owner!)}>
+            {reason.owner.table} #{reason.owner.id}
+          </button>}
+          <p className="text-xs text-muted-foreground">{[reason.protectedAt && formatLocalDateTime(reason.protectedAt, "minute"),
+            reason.protectedBy].filter(Boolean).join(" · ")}</p>
+          {reason.note && <p className="whitespace-pre-wrap"><bdi>{reason.note}</bdi></p>}
+        </div>)}
+        {edit && <p>{tr("protection-once")}</p>}
+        {edit && reasons.some(reason => reason.sourceReplaces) && <p>{tr("protection-replaced")}</p>}
+        {review?.outcome === Outcome.EditOnce && rootDelete && <p>{tr("protection-delete-root")}</p>}
+        {review?.outcome === Outcome.EditOnce && !rootDelete && question.explainOnly && <p>{tr("protection-separate")}</p>}
+        {review?.outcome === Outcome.Final && <p>{tr("protection-final")}</p>}
+        {review?.outcome === Outcome.Open && <p>{tr("protection-open")}</p>}
+      </div>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {confirmation && <label className="grid gap-2 text-sm">
+        <span>{tr("protection-enter")} <strong className="select-all font-mono text-lg tracking-widest">{confirmation.code}</strong></span>
+        <Input ref={code} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          className="w-32 font-mono text-lg uppercase tracking-widest" maxLength={4} value={input} disabled={busy}
+          onChange={event => setInput(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); confirm(); }
+          }} />
+      </label>}
+      {restoring && <label className="grid gap-1 text-sm">{tr("row-reason")}
+        <Input ref={code} value={input} disabled={busy} onChange={event => setInput(event.target.value)} />
+      </label>}
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={() => close(null)}>
+          {tr(confirmation || next ? "common-cancel" : "import-progress-done-close")}
+        </Button>
+        {next}
+        {question.explainOnly && review?.outcome === Outcome.EditOnce &&
+          <Button onClick={() => open(record)}>{tr("protection-go")}</Button>}
+        {confirmation && <Button disabled={!matches || busy} onClick={confirm}>{tr("protection-allow")}</Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}

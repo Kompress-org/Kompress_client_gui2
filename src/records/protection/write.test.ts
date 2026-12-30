@@ -6,7 +6,7 @@ import { EditSession, type Prompt } from "./write.ts";
 const record = { profile: "shop", table: "Lines", id: "8" };
 const subject = { kind: "update", record } as const;
 const edit: Edit = { kind: "update", id: record.id, revision: "3", data: { note: "corrected" } };
-const pass: Pass = { ...subject, confirmation: { challenge: "fresh", code: "5FAG" }, reasons: [{
+const pass: Pass = { ...subject, revision: "3", confirmation: { challenge: "fresh", code: "5FAG" }, reasons: [{
   cause: Cause.ManualLock, outcome: Outcome.EditOnce, columns: [], owner: null, source: null, sourceLabel: "",
   protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
 }] };

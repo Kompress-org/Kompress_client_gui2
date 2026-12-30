@@ -3,7 +3,7 @@ import { useAuth } from "@/auth/store";
 import { canEditPosting, postingProtection, type EnumPosting } from "@/records/enumPosting/save";
 import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
+import { CircleAlert, ExternalLink, LockKeyhole, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { filledBy } from "@/modules/connect_tables/automatic_fields/filledBy";
@@ -103,6 +103,7 @@ export type RecordFormFieldsProps = {
   onSetActive: (index: number) => void;
   onSetStatusHint: (hint: string) => void;
   onOpenFieldInfo: (index: number) => void;
+  protectedField: (column: string) => boolean;
   onBeginFieldEdit: (field: FieldView | undefined) => void;
   onFinishFieldEdit: () => void;
   onEditFieldByTouch: (field: FieldView) => boolean;
@@ -156,6 +157,7 @@ export function RecordFormFields({
   onSetActive,
   onSetStatusHint,
   onOpenFieldInfo,
+  protectedField,
   onBeginFieldEdit,
   onFinishFieldEdit,
   onEditFieldByTouch,
@@ -199,7 +201,8 @@ export function RecordFormFields({
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
             const fieldReadOnly = editedElsewhere || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
-            const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
+            const locked = !fieldReadOnly && protectedField(f.def.dataKey);
+            const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly && !locked;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
               ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
@@ -293,6 +296,7 @@ export function RecordFormFields({
                   role={isPhone && isFieldActive ? "button" : undefined}
                   aria-label={isPhone && isFieldActive ? tr("field-inspector-details-title", { column: f.def.originalDisplayName }) : undefined}
                 >
+                  {locked && <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("protection-title")} />}
                   <span className="record-field-name min-w-0 truncate" title={f.def.originalDisplayName}>
                     {f.def.originalDisplayName}
                   </span>

@@ -13,7 +13,7 @@ export const protectionApi = {
   review: (record: ProtectedRecord, revision: string, columns: string[]) =>
     invoke<Review>("review_record_protection", { record, revision, columns }),
   change: (profile: string, table: string, edit: Edit, confirmation: Confirmation, reviewToken: string | null) =>
-    invoke<Written>("protected_change", { profile, table, edit, confirmation, reviewToken }),
+    invoke<Written>("protected_change", { profile, table, edit, confirmation, reviewToken }, "editor"),
   preview: (profile: string, table: string, edit: Edit, confirmation: Confirmation) =>
-    invoke<OwnerMovePreview>("protected_change", { profile, table, edit, confirmation, reviewToken: "" }),
+    invoke<OwnerMovePreview>("protected_change", { profile, table, edit, confirmation, reviewToken: "" }, "editor"),
 };

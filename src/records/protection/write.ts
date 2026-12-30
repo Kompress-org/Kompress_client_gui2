@@ -49,6 +49,9 @@ export class EditSession {
       const confirmation = pass?.confirmation;
       try {
         if (!confirmation) return await options.normal();
+        if (edit.kind !== "insert" && pass?.revision !== edit.revision) {
+          throw { kind: "row-stale", i18n_key: "record-changed-after-load" };
+        }
         if (edit.kind !== "update") return await options.apply(edit, confirmation, null);
         return await saveWithReview({
           save: token => options.apply(edit, confirmation, token),

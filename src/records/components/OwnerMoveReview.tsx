@@ -63,15 +63,16 @@ export function saveRecordWithReview(
   data: Record<string, unknown>, revision: RowRevision,
   pricingChoices: PricingChoice[] | null = null,
   beforeWrite?: () => void,
+  protection?: "editor",
 ) {
   const row = [profile, table, id, data, revision] as const;
   return saveWithReview({
     save: token => {
       // An owner review can suspend a save before its next attempt.
       beforeWrite?.();
-      return recordsApi.updateRecord(...row, pricingChoices, token);
+      return recordsApi.updateRecord(...row, pricingChoices, token, protection);
     },
-    preview: () => recordsApi.previewOwnerMove(...row, pricingChoices),
+    preview: () => recordsApi.previewOwnerMove(...row, pricingChoices, protection),
     confirm: async preview => {
       const move: PreviewedMove = { ...preview, id };
       if (preview.owner) {

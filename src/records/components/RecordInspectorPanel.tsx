@@ -62,6 +62,9 @@ export type RecordInspectorPanelProps = {
   onSetPanelOpen: (updater: (open: boolean) => boolean) => void;
   onSetLedgerFullscreen: (updater: (open: boolean) => boolean) => void;
   onSetLedgerSearch: (value: string) => void;
+  guardSales: (column: string, resume: () => void) => boolean;
+  saveSale: (data: Record<string, string>) => Promise<boolean>;
+  cancelSale: () => void;
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
@@ -104,6 +107,7 @@ export function RecordInspectorPanel({
   onSetPanelOpen,
   onSetLedgerFullscreen,
   onSetLedgerSearch,
+  guardSales, saveSale, cancelSale,
   onSalesBusyChange,
   onSalesReload,
   onPostingApplied,
@@ -145,6 +149,7 @@ export function RecordInspectorPanel({
       <SalesRecordTools
         form={form}
         disabled={busy || editing || dirty || gridDirty}
+        guard={guardSales} save={saveSale} cancel={cancelSale}
         onBusyChange={onSalesBusyChange}
         onReload={onSalesReload}
       />
