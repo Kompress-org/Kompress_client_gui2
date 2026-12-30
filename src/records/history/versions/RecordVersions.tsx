@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/shared/ui/input";
 import { VersionTableBrowser } from "./VersionTableBrowser";
 import { SnapshotGraph } from "./SnapshotGraph";
-import { tableTitle, type VersionTable, type VersionRow, versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
+import { deferredRow, tableTitle, type VersionTable, type VersionRow, versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
 type Props = VersionTarget & {
   disabled: boolean; epoch: number; revision?: string; versionReviewToken?: string;
@@ -23,17 +23,17 @@ function stamp(info: VersionInfo) {
 type Snapshot = { index: number; moreIncoming: boolean; overviewTooLarge: boolean; members: VersionMember[]; tables: VersionTable[] };
 
 function useVersion({ profile, table, id }: VersionTarget, snapshotId: string, row?: VersionRow) {
-  const [data, setData] = useState<{ snapshotId: string; graph?: Snapshot; error?: string }>();
+  const [data, setData] = useState<{ snapshotId: string; row?: VersionRow; graph?: Snapshot; error?: string }>();
   useEffect(() => {
     if (!snapshotId) return;
     let cancelled = false;
     void invoke<Snapshot>("read_named_version", { profile, table, id, snapshotId, row }).then(
-      (graph) => { if (!cancelled) setData({ snapshotId, graph }); },
-      (reason) => { if (!cancelled) setData({ snapshotId, error: translateError(reason) }); },
+      (graph) => { if (!cancelled) setData({ snapshotId, row, graph }); },
+      (reason) => { if (!cancelled) setData({ snapshotId, row, error: translateError(reason) }); },
     );
     return () => { cancelled = true; };
   }, [profile, table, id, snapshotId, row]);
-  return data?.snapshotId === snapshotId ? data : undefined;
+  return data?.snapshotId === snapshotId && data.row === row ? data : undefined;
 }
 
 function VersionView({ target, selected, versions, back }: {
@@ -81,8 +81,8 @@ function VersionView({ target, selected, versions, back }: {
             frozen={frozen} renderRow={row => <FrozenRow key={row.rowId} target={target} selected={selected} row={row} />} />
         : !first.graph.members.length || (other && !second?.graph?.members.length)
           ? <p>{tr("version-oversized")}</p>
-        : <SnapshotGraph key={compare} first={{ ...first.graph, title: versionTitle(selected) }}
-            second={second?.graph && other ? { ...second.graph, title: versionTitle(other) } : undefined} />}
+        : <NamedGraph key={compare} target={target} first={{ ...first.graph, info: selected }}
+            second={second?.graph && other ? { ...second.graph, info: other } : undefined} />}
     </>
   );
 }
@@ -92,7 +92,35 @@ function FrozenRow({ target, selected, row }: { target: VersionTarget; selected:
   if (data?.error) return <ErrorAlert>{data.error}</ErrorAlert>;
   if (!data?.graph) return <p>{tr("common-loading")}</p>;
   if (!data.graph.members.length) return <p>{tr("version-oversized")}</p>;
-  return <SnapshotGraph first={{ ...data.graph, title: versionTitle(selected) }} />;
+  return <NamedGraph target={target} origin={row} first={{ ...data.graph, info: selected }} />;
+}
+
+type NamedPage = Snapshot & { info: VersionInfo };
+
+function NamedGraph({ target, first, second, origin }: {
+  target: VersionTarget; first: NamedPage; second?: NamedPage; origin?: VersionRow;
+}) {
+  const [trail, setTrail] = useState<{ info: VersionInfo; row: VersionRow }[]>([]);
+  const current = trail.at(-1);
+  const loaded = useVersion(target, current?.info.snapshotId ?? "", current?.row);
+  function follow(side: number, member: VersionMember) {
+    const page = current ? loaded?.graph : side ? second : first;
+    const info = current?.info ?? (side ? second?.info : first.info);
+    if (!page || !info) return;
+    const row = deferredRow(member, page.members[page.index], current?.row ?? origin);
+    if (row) setTrail([...trail, { info, row }]);
+  }
+  if (!current) return <SnapshotGraph onDeferred={follow} first={{ ...first, title: versionTitle(first.info) }}
+    second={second && { ...second, title: versionTitle(second.info) }} />;
+  return <>
+    <Button type="button" className="justify-self-start" variant="outline" size="sm" onClick={() => setTrail(trail.slice(0, -1))}>
+      <ArrowLeft />{tr("common-back")}
+    </Button>
+    {loaded?.error ? <ErrorAlert>{loaded.error}</ErrorAlert>
+      : !loaded?.graph ? <p>{tr("common-loading")}</p>
+      : !loaded.graph.members.length ? <p>{tr("version-oversized")}</p>
+      : <SnapshotGraph key={trail.length} onDeferred={follow} first={{ ...loaded.graph, title: versionTitle(current.info) }} />}
+  </>;
 }
 
 export function RecordVersions({ profile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {

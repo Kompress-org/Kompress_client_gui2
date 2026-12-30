@@ -39,7 +39,7 @@ export type VersionTarget = { profile: string; table: string; id?: string };
 export type VersionTable = {
   tableId: string; table: string; tableVersionId: string; number: string; rowCount: string;
 };
-export type VersionRow = { tableVersionId: string; rowId: string };
+export type VersionRow = { tableVersionId: string; rowId: string; relationPath: number[] };
 export type VersionRelation = { tableVersionId?: string; rowId?: string; key: string | null; column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
 
 export type VersionMember = {
@@ -48,6 +48,8 @@ export type VersionMember = {
   movements: Movement[];
   tableId: string;
   tableVersionId?: string;
+  deferred?: boolean;
+  relationPath?: number[];
   revision: string;
   label: string[];
   baseline: boolean;
@@ -73,6 +75,15 @@ export function memberTitle(row: VersionMember, tables?: VersionTable[]) {
   return `${table ? tableTitle(table) : row.table} #${row.id}`;
 }
 
+// A held copy can have the same table and row as another copy. Its path
+// always starts at the active row that opened the first limited overview.
+export function deferredRow(target: VersionMember, selected: VersionMember, origin?: VersionRow): VersionRow | undefined {
+  if (!target.deferred || !target.relationPath?.length) return;
+  if (origin) return { ...origin, relationPath: target.relationPath };
+  if (!selected.tableVersionId || selected.baseline) return;
+  return { tableVersionId: selected.tableVersionId, rowId: selected.id, relationPath: target.relationPath };
+}
+
 export function versionActions(list: VersionList | undefined, revision: string | undefined, token: string | undefined) {
   if (!revision || revision === "0" || !token || !list) return { manual: false, buttons: [] };
   return { manual: list.manual, buttons: list.buttons };
@@ -96,7 +107,7 @@ export function participantSelection(first: Participant, second?: Participant): 
 }
 
 function sameRecord(a: VersionMember, b: VersionMember) {
-  return a.tableId === b.tableId && a.id === b.id && a.baseline === b.baseline;
+  return !a.deferred && !b.deferred && a.tableId === b.tableId && a.id === b.id && a.baseline === b.baseline;
 }
 
 // One SKU can appear as today's row and as several separately accepted copies.

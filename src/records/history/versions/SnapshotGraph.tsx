@@ -43,7 +43,7 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
   return (
     <section className="grid min-w-0 content-start gap-3 text-sm [overflow-wrap:anywhere]">
       <h3 className="font-semibold">{page.title} · {memberLabel(page, row)}</h3>
-      <p className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {row.revision}</p>
+      {!page.tables && <p className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {row.revision}</p>}
       {row.relations.length > 0 && <div className="grid gap-1">
         <h4 className="font-medium">{tr("version-related")}</h4>
         {row.relations.map((edge, i) => <button key={i} type="button" className="text-left text-primary hover:underline"
@@ -94,9 +94,11 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
   );
 }
 
-// Each side is a closed graph. Even links and calculation inputs are resolved by
-// local indices so opening a version never makes a live record request.
-export function SnapshotGraph({ first, second }: { first: Page; second?: Page }) {
+// Each side resolves links within its own snapshot. Deferred links reopen
+// the saved path when the entire graph cannot fit in one response.
+export function SnapshotGraph({ first, second, onDeferred }: {
+  first: Page; second?: Page; onDeferred?: (side: number, row: VersionMember) => void;
+}) {
   const [stack, setStack] = useState<Selection[]>(() => [participantSelection(first, second)]);
   const selection = stack[stack.length - 1];
   const pages = [first, second];
@@ -107,6 +109,7 @@ export function SnapshotGraph({ first, second }: { first: Page; second?: Page })
   const visit = (side: number): Visit => (index, via) => {
     const other = pages[1 - side];
     const row = pages[side]!.members[index];
+    if (row.deferred) return onDeferred?.(side, row);
     const match = other && matchMember(row, other.members, rows[1 - side], via);
     const next: Selection = side ? [match, index] : [index, match];
     if (selection[0] !== next[0] || selection[1] !== next[1]) setStack([...stack, next]);
@@ -128,7 +131,7 @@ export function SnapshotGraph({ first, second }: { first: Page; second?: Page })
           </label>
         ))}
       </div>
-      {pages.some(page => page?.overviewTooLarge) && <p className="text-sm text-muted-foreground">{tr("version-oversized")}</p>}
+      {pages.some(page => page?.overviewTooLarge) && <p className="text-sm text-muted-foreground">{tr("version-limited")}</p>}
       {pages.some(page => page?.moreIncoming) && <p className="text-sm text-muted-foreground">{tr("version-more-incoming")}</p>}
       <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
         <thead>

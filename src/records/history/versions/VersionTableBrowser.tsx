@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { displayRecordCell } from "../../lib/displayRecordCell";
 import { tableTitle, type VersionMember, type VersionRow, type VersionTable, type VersionTarget } from "./versionGraph";
 
-type Page = { rows: Pick<VersionMember, "id" | "label" | "fields">[]; nextRowId: string | null };
+type Page = { rows: Pick<VersionMember, "id" | "label" | "fields" | "deferred">[]; nextRowId: string | null };
 
 export function VersionTableBrowser({ target, frozen, snapshotId, renderRow }: {
   target: VersionTarget; frozen: VersionTable; snapshotId: string; renderRow: (row: VersionRow) => ReactNode;
@@ -50,10 +50,10 @@ export function VersionTableBrowser({ target, frozen, snapshotId, renderRow }: {
         : <div className="grid min-w-0 divide-y rounded-md border">
           {current.page.rows.map(item => (
             <button type="button" key={item.id} className="grid min-w-0 gap-1 p-3 text-left hover:bg-muted"
-              onClick={() => setRow({ tableVersionId, rowId: item.id })}>
+              onClick={() => setRow({ tableVersionId, rowId: item.id, relationPath: [] })}>
               <span className="truncate font-medium">{["#" + item.id, ...item.label].join(" · ")}</span>
               <span className="truncate text-xs text-muted-foreground">
-                {item.fields.slice(0, 3).map(field =>
+                {item.deferred ? tr("version-large-row") : item.fields.slice(0, 3).map(field =>
                   field.name + ": " + (field.label ?? displayRecordCell(field.value, field.fieldType))).join(" · ")}
               </span>
             </button>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareMembers, matchMember, memberTitle, tableTitle, participantSelection, versionActions, versionTitle, type VersionMember } from "./versionGraph.ts";
+import { compareMembers, deferredRow, matchMember, memberTitle, tableTitle, participantSelection, versionActions, versionTitle, type VersionMember } from "./versionGraph.ts";
 
 function row(values: Partial<VersionMember>): VersionMember {
   return {
@@ -20,6 +20,18 @@ test("saved row titles identify their own table version and keep accepted copies
   assert.equal(memberTitle({ ...peter, tableVersionId: newer.tableVersionId }, [newer]), "Customers · V2 #2");
   assert.equal(memberTitle({ ...peter, baseline: true }, [customers]), "Customers #2");
   assert.equal(memberTitle(peter, [newer]), "Customers #2");
+});
+
+test("deferred links reopen distinct held copies from the original frozen address", () => {
+  const root = row({ tableVersionId: "9007199254740993", id: "101" });
+  const held = row({ baseline: true, deferred: true, relationPath: [1], tableVersionId: "9007199254740994", id: "2" });
+  const first = deferredRow(held, root);
+  assert.deepEqual(first, { tableVersionId: root.tableVersionId, rowId: "101", relationPath: [1] });
+  const nested = { ...held, relationPath: [1, 0] };
+  assert.deepEqual(deferredRow(nested, held, first), { ...first, relationPath: [1, 0] });
+  assert.equal(deferredRow(nested, held), undefined);
+  assert.equal(deferredRow({ ...held, relationPath: [] }, root), undefined);
+  assert.equal(matchMember({ ...held, deferred: false }, [held]), undefined);
 });
 
 test("a captured LOOKUP is never compared with the accepted copy of the same product", () => {

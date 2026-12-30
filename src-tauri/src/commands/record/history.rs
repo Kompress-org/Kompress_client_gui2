@@ -53,7 +53,8 @@ pub async fn create_record_version(
 }
 
 fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, String> {
-    if member.relations.iter().any(|link| link.member_index as usize >= count)
+    if (member.deferred && member.relation_path.is_empty())
+        || member.relations.iter().any(|link| link.member_index as usize >= count)
         || member.calculations.iter().flat_map(|calc| &calc.contributor_indices)
             .any(|index| *index as usize >= count)
     {
@@ -90,6 +91,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     Ok(json!({
         "tableId": member.table_id.to_string(), "table": member.table_name,
         "id": member.row_id.to_string(), "tableVersionId": member.table_version_id.to_string(),
+        "deferred": member.deferred, "relationPath": member.relation_path,
         "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
         "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
         "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
@@ -140,7 +142,7 @@ pub async fn read_version_rows(
 fn version_page(page: wire::VersionRows) -> Result<Value, String> {
     let rows = page.rows.into_iter().map(|row| {
         let fields = row.fields.iter().map(version_field).collect::<Result<Vec<_>, _>>()?;
-        Ok(json!({ "id": row.row_id.to_string(), "label": row.label, "fields": fields }))
+        Ok(json!({ "id": row.row_id.to_string(), "label": row.label, "fields": fields, "deferred": row.deferred }))
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(json!({ "rows": rows, "nextRowId": page.next_row_id.map(|id| id.to_string()) }))
 }
@@ -150,6 +152,7 @@ fn version_page(page: wire::VersionRows) -> Result<Value, String> {
 pub struct VersionRow {
     table_version_id: String,
     row_id: String,
+    relation_path: Vec<u32>,
 }
 
 #[tauri::command]
@@ -164,7 +167,7 @@ pub async fn read_named_version(
     let graph = if let Some(row) = row {
         let args = wire::GetVersionRowRequest {
             version: Some(version), table_version_id: parse_record_id(&row.table_version_id)?,
-            row_id: parse_record_id(&row.row_id)?,
+            row_id: parse_record_id(&row.row_id)?, relation_path: row.relation_path,
         };
         api.get_version_row(authenticated_request(auth, args).map_err(command_error)?).await
     } else {
@@ -317,6 +320,12 @@ mod tests {
         assert_eq!(page["rows"][0]["id"], (i64::MAX - 1).to_string());
         assert_eq!(page["rows"][0]["label"][0], "Anna");
         assert_eq!(page["rows"][0]["fields"][0]["value"]["Money"], json!({ "amount": "10.50", "currency": "EUR" }));
+        let large = version_page(wire::VersionRows {
+            rows: vec![wire::VersionMember { row_id: 3, deferred: true, ..Default::default() }],
+            next_row_id: Some(4),
+        }).unwrap();
+        assert_eq!(large["rows"][0]["deferred"], true);
+        assert_eq!(large["nextRowId"], "4");
         let empty = version_page(Default::default()).unwrap();
         assert_eq!(empty, json!({ "rows": [], "nextRowId": null }));
     }
@@ -336,6 +345,17 @@ mod tests {
         assert_eq!(view["tables"][0]["rowCount"], "0");
         assert_eq!(view["overviewTooLarge"], true);
         assert_eq!(view["members"], json!([]));
+    }
+
+    #[test]
+    fn deferred_held_links_require_a_saved_path() {
+        let mut held = wire::VersionMember { deferred: true, baseline: true, ..Default::default() };
+        assert!(version_member(held.clone(), 1).is_err());
+        held.relation_path = vec![2, 0];
+        let member = version_member(held, 1).unwrap();
+        assert_eq!(member["deferred"], true);
+        assert_eq!(member["relationPath"], json!([2, 0]));
+        assert_eq!(member["baseline"], true);
     }
 
     #[test]
