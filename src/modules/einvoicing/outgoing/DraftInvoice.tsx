@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { FilePenLine } from "lucide-react";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { translate as tr } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -34,9 +35,20 @@ function Findings({ review }: { review: Review }) {
   </>;
 }
 
-function IssueDialog({ profile, invoice, review, busy, onClose, onIssue }: {
+export function ReviewedDate({ review, busy, onEdit }: { review: Review; busy: boolean; onEdit?: () => void }) {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
+  const date = review.preview.issue_date;
+  return <div className="flex flex-wrap items-center gap-2 text-sm">
+    <strong>{tr("outgoing-issue-date")}</strong>
+    {date ? <time className="tabular-nums" dateTime={date}>{formatTemporal(date)}</time>
+      : <span className="text-warning-text">{tr("outgoing-date-missing")}</span>}
+    {onEdit && <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>{tr("outgoing-edit-date")}</Button>}
+  </div>;
+}
+
+function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit }: {
   profile: string; invoice: PreparedInvoice; review: Review; busy: boolean;
-  onClose: () => void; onIssue: (request: IssueRequest) => void;
+  onClose: () => void; onIssue: (request: IssueRequest) => void; onEdit?: () => void;
 }) {
   const [missing, setMissing] = useState(false);
   const [override, setOverride] = useState(false);
@@ -50,6 +62,7 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue }: {
         <DialogTitle>{tr("outgoing-issue")} · <bdi>{invoice.number || "#" + invoice.record_id}</bdi></DialogTitle>
         <DialogDescription>{invoiceSummary(invoice)}</DialogDescription>
       </DialogHeader>
+      <ReviewedDate review={review} busy={busy} onEdit={onEdit} />
       {review.preview.template && <bdi className="text-sm">{review.preview.template.profile_name} · {review.preview.template.template_name}</bdi>}
       <div className="flex flex-wrap gap-2">
         {review.pdf.length > 0 && <Button size="sm" variant={kind === "pdf" ? "default" : "outline"}
@@ -96,6 +109,18 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
   const guard = useGuardedAction(profile, invoice, template, mayIssue);
   const recordId = invoice.record_id;
 
+  function openInvoice() {
+    if (!table || busy) return;
+    setConfirming(false);
+    if (!useWorkspace.getState().openExactRecord(profile, table, recordId)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    setReview(undefined);
+    setKind(undefined);
+    navigate("/record?view=form");
+  }
+
   function prepare(file?: FileKind, save = false) {
     void guard(null, current => run(async () => {
       const next = !review ? await reviewInvoice(profile, recordId, template, file)
@@ -127,10 +152,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
 
   return <>
     <div className="flex flex-wrap items-end gap-3">
-      {table && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-        if (useWorkspace.getState().openExactRecord(profile, table, recordId)) navigate("/record?view=form");
-        else setError(tr("msg-cannot-open-the-selected-record"));
-      }}>{tr("gui-open-record")}</Button>}
+      {table && <Button size="sm" variant="outline" disabled={busy} onClick={openInvoice}>{tr("gui-open-record")}</Button>}
       <TemplateChoice templates={invoice.templates} year={invoice.source_profile} chosen={template} disabled={busy}
         onChoose={next => { setPicked(next); setReview(undefined); setKind(undefined); setError(""); }}
         openTemplates={openTemplates} />
@@ -169,6 +191,6 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
       ? <Button className="justify-self-start" disabled={busy} onClick={() => prepare()}>{tr("outgoing-issue")}</Button>
       : <p className="text-muted-foreground">{tr("printed-no-right-issue")}</p>}
     {confirming && review && <IssueDialog profile={profile} invoice={invoice} review={review} busy={busy}
-      onClose={() => setConfirming(false)} onIssue={issue} />}
+      onClose={() => setConfirming(false)} onIssue={issue} onEdit={table ? openInvoice : undefined} />}
   </>;
 }

@@ -22,7 +22,7 @@ const layout = { paper: 2, orientation: 2, font_size_pt: 9, margin_top_mm: 12, m
 const pdf = Array.from(new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n"));
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";
 const preview: OutgoingInvoicePreview = {
-  text: "Frozen invoice text", pdf_layout: layout, xml, review_sha256: "version", template,
+  text: "Frozen invoice text", pdf_layout: layout, xml, review_sha256: "version", issue_date: "2027-01-19", template,
   can_issue: true, requires_validation_override: false, official_validation: null, issues: [], pdf_unavailable: "", xml_unavailable: "",
 };
 const issued: IssuedInvoice = {
@@ -33,6 +33,25 @@ const issued: IssuedInvoice = {
   state: ManualInvoiceState.Issued, draft_kinds: [1, 2],
 };
 const approvals = { missingFile: false, validationErrors: false };
+
+test("issue confirmation shows the reviewed date without XML and offers invoice editing without setting a default", async () => {
+  const { ReviewedDate } = loadSource("modules/einvoicing/outgoing/DraftInvoice") as typeof import("./DraftInvoice");
+  const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
+  const previous = getDateOrder();
+  const review = await renderReview({ ...preview, xml: "", text: "" });
+  const render = () => renderToStaticMarkup(createElement(ReviewedDate, { review, busy: false, onEdit() {} }));
+  try {
+    configureDateOrder("day-month-year");
+    assert.ok(render().includes("19-01-2027"));
+    assert.ok(render().includes(translate("outgoing-edit-date")));
+    configureDateOrder("year-month-day");
+    assert.ok(render().includes(">2027-01-19</time>"));
+    review.preview.issue_date = "";
+    assert.ok(render().includes(translate("outgoing-date-missing")));
+    assert.ok(!render().includes("<time"));
+    assert.ok(issueRequest("global", record, review, { ...approvals, missingFile: true }));
+  } finally { configureDateOrder(previous); }
+});
 
 test("preview renders the chosen layout once and issue submits exactly those bytes and review version", async t => {
   const calls: [string, unknown][] = [];
