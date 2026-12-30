@@ -35,6 +35,7 @@ export function TemplateLibrary(props: {
   loading: boolean;
   canRefresh: boolean;
   busy: boolean;
+  deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onImport: () => void;
@@ -45,7 +46,7 @@ export function TemplateLibrary(props: {
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profile, props.profileAccess);
+  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profileAccess);
   const canCreate = !props.profileAccess || props.profileAccess.create;
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
@@ -111,8 +112,8 @@ export function TemplateLibrary(props: {
             {!props.profileAccess && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
             </Button>}
-            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.busy} onClick={() => props.onDelete(published)}>
-              <Trash2 />{tr(published.deletionTables?.length ? "template-workspace-delete-tables" : "template-workspace-delete")}
+            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
+              <Trash2 />{tr("template-workspace-delete")}
             </Button>}
           </div>
         </div>

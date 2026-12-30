@@ -8,7 +8,7 @@ import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type InvoiceTemplateFormat } fro
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { tablesApi } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { useEnabledModules, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
@@ -26,13 +26,13 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, profileTypstSample, startTable } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, profileTemplateActions, profileTemplateSources, publishedTextTables, sameTemplateHeads, sharedDeletionTables, templateHandoff, templateHeads, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, profileTemplateActions, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TemplateLibrary, versionLabel } from "./TemplateLibrary";
 import { TemplateReview } from "./TemplateReview";
-import { approveTemplateDeletion, templateDeletionReview } from "../lib/templateDeletion";
+import { deleteAfterReview, templateDeletionReview } from "../lib/templateDeletion";
 import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { pickTextSource, tableProblem, TextTemplateWorkspace } from "./TextTemplateWorkspace";
 import { ExistingTextTemplateTables } from "./TextTemplateTables";
@@ -40,7 +40,7 @@ import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemp
 import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
 import { invoiceTableRole, invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
-import { requestConfirm } from "@/shared/utils/confirmService";
+import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirmService";
 import { uiText } from "@/shared/utils/uiText";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
 import { PdfViewer } from "@/shared/pdf/PdfViewer";
@@ -131,6 +131,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     return () => { page.active = false; };
   }, [page]);
   const activationBusy = busy || templateCatalogueLoading || !catalogueReady || !tablesReady;
+  const deleteBusy = busy || templateCatalogueLoading || !catalogueReady || !session || !documentFormat;
   const enabledTemplate = (name: string) => enabledTemplates.find((item) => item.templateName.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const selectedEnabled = selectedCatalogueTemplate && enabledTemplate(selectedCatalogueTemplate.templateName);
   const catalogueMatch = useMemo(() => mode === "published" && !selectedEnabled
@@ -496,39 +497,44 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   }
 
   function deleteTemplate(template: InvoiceTemplateSummary) {
-    if (activationBusy || !session || !template.canDelete) return;
+    if (deleteBusy || !session) return;
     const name = template.templateName;
     const active = enabledTemplate(name);
     if (profileAccess ? active !== template || !profileTemplateActions(profileAccess, template).canDelete
-      : !templateCatalogue.includes(template)) return;
-    const tables = profileLocal ? [] : sharedDeletionTables(template, active, profile);
-    if (!tables) return;
-    const title = tr(tables.length ? "template-workspace-delete-tables" : "template-workspace-delete");
+      : !templateCatalogue.includes(template) && active !== template) return;
+    const reviewProfile = profileLocal ? profile : undefined;
     void guardDelete(null, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
       setBusy(true); setError(""); setOk("");
       try {
-        const approved = await approveTemplateDeletion(current, async () => {
-          const review = await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, profileLocal ? profile : undefined);
-          return templateDeletionReview(review, tables, template, active, profile);
-        }, plan => requestConfirm({
-          title, description: profileLocal ? tr("profile-templates-delete-confirm", { name, profile })
-            : tr(tables.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
-          children: <TemplateDeletionDetails plan={plan} />,
-          cancelLabel: tr("template-workspace-keep"), confirmLabel: title, destructive: true,
-        }));
-        if (!approved || !current()) return;
-        if (profileLocal) await documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, approved.retained);
-        else await documentsApi.deleteDocumentTemplate(template.templateVersionId, approved.deleting, approved.retained);
-        const changedTables = tables.length > 0 || approved.retained.length > 0;
+        const approved = await deleteAfterReview(current,
+          async () => templateDeletionReview(await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, reviewProfile), reviewProfile),
+          (plan, changed) => {
+            const label = tr(plan.deleting.length ? "template-workspace-delete-tables" : "template-workspace-delete");
+            return requestConfirm({
+              title: label + " · " + versionLabel(template),
+              description: profileLocal ? tr("profile-templates-delete-confirm", { name, profile })
+                : tr(plan.deleting.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
+              children: <>
+                {changed && <FeedbackAlert tone="warning">{tr("template-workspace-delete-changed")}</FeedbackAlert>}
+                <TemplateDeletionDetails plan={plan} />
+              </>,
+              cancelLabel: tr("template-workspace-keep"), confirmLabel: label, destructive: true,
+            });
+          },
+          plan => profileLocal ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained)
+            : documentsApi.deleteDocumentTemplate(template.templateVersionId, plan.deleting, plan.retained),
+        );
+        if (!approved) return;
+        const changedTables = approved.deleting.length > 0 || approved.retained.length > 0;
         const refreshPage = current();
         if (session.isCurrent()) {
           if (changedTables) {
             session.invalidateAll();
             const workspace = useWorkspace.getState();
             workspace.bumpSchemaRevision();
-            if (tables.some(table => table.profile_name === workspace.selectedProfileForTable && table.table_name === workspace.selectedTable)) {
+            if (approved.deleting.some(table => table.profile_name === workspace.selectedProfileForTable && table.table_name === workspace.selectedTable)) {
               workspace.setSelectedTable("", "");
             }
           } else session.invalidateCounts();
@@ -540,7 +546,11 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         setOk(profileLocal ? tr("profile-templates-deleted", { name, profile }) : tr("template-workspace-deleted", { name }));
       } catch (cause) {
         if (!current()) return;
-        setError(translateError(cause));
+        await requestInteractionDialog({
+          title: tr("template-workspace-delete-blocked", { name }), body: translateRefusal(cause), tone: "warning",
+          buttons: [{ id: "close", label: tr("import-progress-done-close") }],
+        });
+        if (!current()) return;
       } finally {
         if (page.active) setBusy(false);
       }
@@ -680,7 +690,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         drafts={session && documentFormat === "text" ? templateDrafts(session, profile, profileLocal).list() : []}
         busy={activationBusy || !session || !documentFormat} loading={templateCatalogueLoading || modules.loading}
         text={documentFormat === "text"} canRefresh={!busy && !!session && !!documentFormat} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
-        onDelete={deleteTemplate}
+        onDelete={deleteTemplate} deleteBusy={deleteBusy}
         onNew={() => setText({ draft: textDraft(DEFAULT_TEXT_PDF_LAYOUT) })}
         onImport={() => void guard(importTemplate)}
         onResume={draft => setText({ draft })}
