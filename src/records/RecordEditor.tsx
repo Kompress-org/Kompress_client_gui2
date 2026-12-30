@@ -121,7 +121,7 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type RecordMetadata } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { isTextEntry, registerAndroidBackHandler } from "@/shared/utils/mobileViewport";
-import type { RecordGridMetadata } from "@/records/components/grid/RecordGridView";
+import type { RecordGridMetadata, RecordGridSelection } from "@/records/components/grid/RecordGridView";
 import {
   keyedValues,
   rowCurrencySources,
@@ -154,7 +154,7 @@ import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/comp
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
-import { OpenRecordMap, RecordMapButton, type MapMemory } from "@/records/recordMap/entry";
+import { OpenRecordMap, RecordMapNavbarButton, type MapMemory } from "@/records/recordMap/entry";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -304,10 +304,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [inSplit, nav, setSharedView]);
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
-  const [gridSelectedId, setGridSelectedId] = useState("");
+  const [gridSelection, setGridSelection] = useState<RecordGridSelection>({ id: "" });
+  const gridSelectedId = gridSelection.id;
   const [mapRequest, setMapRequest] = useState<{ field?: string; returnTo: HTMLElement | null } | null>(null);
-  const mapMemory = useRef<MapMemory>({ camera: null });
-  const mapOpen = !!mapRequest && isActive && !searchOpen;
+  const mapMemory = useRef<MapMemory>({});
+  const mapAvailable = isActive && !searchOpen && !!metadataProfile && (profile === "global" || profile === ws.selectedProfile);
+  const mapOpen = !!mapRequest && mapAvailable;
   useLayoutEffect(() => {
     if (!mapOpen) { setMapRequest(null); return; }
     return registerKeymapBlocker(() => true);
@@ -3322,12 +3324,20 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     </Button>
   );
 
-  const openMap = (field?: string) => {
-    if (!focused() || busy || buffer.saving || filterEntry || searchOpen) return;
-    if (field) mapMemory.current = { ...mapMemory.current, selected: undefined, camera: null, formulas: true };
-    setMapRequest({ field, returnTo: document.activeElement instanceof HTMLElement ? document.activeElement : null });
-  };
   const mapGrid = viewMode === "grid";
+  const mapForm = mapGrid ? gridSelection.draft ?? null : form;
+  const mapDisabled = busy || !!buffer.saving || (mapGrid ? !!gridSelection.loading || (!gridSelectedId && !mapForm) : !mapForm);
+  const openMap = (field?: string, returnTo?: HTMLElement) => {
+    if (!focused() || !mapAvailable || mapDisabled || filterEntry) return;
+    const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const editor = editing && activeElement && recordFieldsRef.current?.contains(activeElement) ? activeElement : null;
+    mapMemory.current = { values: true, formulas: field ? true : mapMemory.current.formulas ?? false };
+    setMapRequest({
+      field: field ?? (mapGrid ? gridSelection.field : splitField),
+      returnTo: editor ?? returnTo ?? activeElement,
+    });
+  };
+  const mapNavbarButton = mapAvailable && !filterEntry && <RecordMapNavbarButton disabled={mapDisabled} />;
   const canNavigateMap = !mapGrid && !editing && !dirty && !!form?.id && !viewingSavedVersion && !busy;
   const recordMap = mapOpen && mapRequest && (
     <Suspense fallback={<LoadingStatus className="p-6" label={tr("app-loading")} />}>
@@ -3335,7 +3345,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         key={JSON.stringify([auth.serverId, auth.userId, metadataProfile, table, ownerProfile])}
         profile={ownerProfile} metadataProfile={metadataProfile} table={table} memory={mapMemory.current}
         id={mapGrid ? gridSelectedId : recordId} version={mapGrid ? undefined : savedVersion ?? undefined}
-        form={mapGrid ? null : form} gridDirty={mapGrid && gridDirty}
+        form={mapForm} gridDirty={mapGrid && !!gridSelection.editing && !mapForm}
         focus={mapRequest.field} revision={recordDataRevision} schemaRevision={schemaRevision}
         onPrevious={canNavigateMap && !previousRecordDisabled ? () => moveKeepingDraft(-1) : undefined}
         onNext={canNavigateMap && !nextRecordDisabled && form && form.currentPosition < form.totalCount ? () => moveKeepingDraft(1) : undefined}
@@ -3353,6 +3363,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
       <OpenRecordMap.Provider value={openMap}>
+      {mapNavbarButton}
       {recordMap}
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"} data-grid="">
         <div className="record-topline border-b bg-card">
@@ -3362,7 +3373,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {lifecycleMenu}
               {documentsButton}
-              <RecordMapButton compact />
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
                 {tr("record-view-form")}
@@ -3398,7 +3408,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             bufferKey={buffer.key}
             isActive={isActive && !mapOpen}
             isVisible={isVisible}
-            onSelectedRecordChange={setGridSelectedId}
+            onSelectedRecordChange={setGridSelection}
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
@@ -3687,6 +3697,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const wide = (filterEntry ? filterEntry.length : fieldViews.length) > 24;
   return (
     <OpenRecordMap.Provider value={openMap}>
+    {mapNavbarButton}
     {recordMap}
     <div
       className="record-shell"

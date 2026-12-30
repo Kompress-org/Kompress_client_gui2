@@ -38,6 +38,7 @@ import { useNavigationHistory } from "@/workspace/useNavigationHistory";
 import type { NavigationHistoryEntry } from "@/workspace/navigationHistory";
 import { GuideReporter } from "@/app/GuideReporter";
 import { AiHelperDrawer, AiHelperTrigger } from "@/ai_helper/AiHelperDrawer";
+import { RecordMapNavbarSlot } from "@/records/recordMap/entry";
 import { loadTheme } from "@/shared/theme/theme";
 import { applyTypography, typographyFromSettings } from "@/shared/theme/typography";
 import { applyRecordSize } from "@/records/recordSize/recordSize";
@@ -321,6 +322,7 @@ export default function App() {
     try { localStorage.setItem(TOP_BAR_HIDDEN_KEY, String(hidden)); } catch {}
   };
   const onRecordPage = loc.pathname === "/record";
+  const [recordMapSlot, setRecordMapSlot] = useState<HTMLDivElement | null>(null);
   const fillsViewport = onRecordPage;
   // Open record buffers keep their page mounted behind other pages once visited, avoiding eager loads on sign-in.
   const hasRecordBuffers = useWorkspace((state) => state.recordBuffers.length > 0);
@@ -578,6 +580,7 @@ export default function App() {
   const recordPageMounted = auth.authenticated && !auth.requiresSecuritySetup && auth.enrollmentCodes.length === 0
     && (onRecordPage || (recordPageVisited && hasRecordBuffers));
   const recordPageShown = recordPageMounted && onRecordPage;
+  const mapSlot = recordPageShown && <div ref={setRecordMapSlot} className="contents" />;
   const breadcrumbBar = topBarHidden && (
     <div data-app-breadcrumbs="" className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${fillsViewport ? "py-3 pl-4 max-sm:pl-3" : "mb-4"}`}>
       <SidebarTrigger className="-ml-1 shrink-0" />
@@ -586,6 +589,7 @@ export default function App() {
       <div className="min-w-0 flex-1 overflow-hidden">
         <AdminBreadcrumbs />
       </div>
+      {mapSlot}
     </div>
   );
 
@@ -653,6 +657,7 @@ export default function App() {
                     {!onRecordPage && <TableSelector />}
                   </div>
                   <SidebarSearch />
+                  {!topBarHidden && mapSlot}
                   <AiHelperTrigger />
                 </div>
               </div>
@@ -680,7 +685,9 @@ export default function App() {
               <PageViewport flush>
                 {recordPageShown && breadcrumbBar}
                 <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
-                  <RecordPage routeActive={recordPageShown} companyUpdates={companyUpdates} />
+                  <RecordMapNavbarSlot.Provider value={recordMapSlot}>
+                    <RecordPage routeActive={recordPageShown} companyUpdates={companyUpdates} />
+                  </RecordMapNavbarSlot.Provider>
                 </Suspense>
               </PageViewport>
             </div>

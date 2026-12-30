@@ -25,7 +25,7 @@ import { isCompanyTable } from "@/records/lib/companies";
 import { translate as tr } from "@/i18n";
 import { accountingLocation, type AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { RecordActions } from "@/records/components/RecordActions";
-import { OpenRecordMap, RecordMapButton } from "@/records/recordMap/entry";
+import { OpenRecordMap } from "@/records/recordMap/entry";
 import type { RecordCommand } from "@/records/components/RecordCommandBar";
 import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
@@ -96,7 +96,6 @@ export function RecordViewSwitcher({
           </button>
         );
       })}
-      <RecordMapButton />
     </div>
   );
 }
@@ -287,7 +286,6 @@ export function RecordTopBar({
               <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={tr("record-grid-mode-cards")} title={tr("record-view-grid")} onClick={() => onRunCommand("view")}>
                 <LayoutList className="size-4" />
               </Button>
-              <RecordMapButton compact />
               <RecordColumnsMenu
                 fields={form.fields}
                 isPhone
