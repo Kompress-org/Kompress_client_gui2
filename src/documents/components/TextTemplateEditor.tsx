@@ -33,6 +33,7 @@ type Props = {
   rootTable?: string;
   initialRecordId?: string;
   sampleOnly?: boolean;
+  allowMapping?: boolean;
   onPreviewRecordChange?(selected: boolean): void;
   layout: TextPdfLayout;
   onLayoutChange(update: (layout: TextPdfLayout) => TextPdfLayout): void;
@@ -237,6 +238,7 @@ export function TextTemplateEditor(props: Props) {
           const route = textSourceRoute(tables, tag.relative, profile);
           if (!route) continue;
           if (route.kind === "invalid") {
+            if (latest.current.allowMapping) continue;
             outline.problem ??= { from: tag.from, to: tag.to, message: tr("text-template-invalid-link", { path: tag.relative }) };
             break;
           }

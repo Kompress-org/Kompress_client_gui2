@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachableField, changedList, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, profileTypstSample, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachmentMapping, attachableField, changedList, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, profileTypstSample, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("profile Typst preview uses nested table fields and one example per list", () => {
   const fields = ['Orders."Order.No"', "Orders.Buyer.Name", "items[].Lines.Price", "items[].Lines.Quantity", "items[].tax[].Rates.VAT"];
@@ -219,4 +219,45 @@ test("column completion quotes literal dots and keeps simple names readable", ()
     assert.deepEqual(pathSegments(path), ["items[]", "Tovar", column]);
     assert.equal(linkedParentPath({ path, relative: textColumnPath("Tovar", column), link: { table: "Tovar" } }), "items[].Tovar");
   }
+});
+
+test("mapped templates share existing tables, nested lists and linked fields without creating columns", () => {
+  const tables = [
+    orders,
+    { ...goods, columns: [...goods.columns, column("Order", orders.name)] },
+    { profileName: "shop", name: "Tax", columns: [column("Line", goods.name), column("rate")] },
+    { profileName: "global", linkOnly: true, name: "Adresar", columns: [column("Firma")] },
+  ];
+  const paths = ["invoice.number", "customer", "items[].quantity", "items[].tax[].rate"];
+  const first = attachmentMapping(paths, tables, "shop", {}, "Zakazka");
+  assert.equal(first.mapping, undefined);
+  const choices: Record<string, string> = {};
+  for (const [label, target] of [
+    ["invoice.number", "C.Faktury"], ["customer", "Odberatel → Adresar.Firma"], ["items[].quantity", "PocetMJ"],
+  ]) {
+    const control = first.controls.find(item => item.label === label)!;
+    choices[control.key] = control.options.find(item => item.label === target)!.value;
+  }
+  const plan = attachmentMapping(paths, tables, "shop", choices, "Zakazka").mapping!;
+  assert.deepEqual(plan.tables, []);
+  assert.deepEqual(plan.existingTables, { root_table: "Zakazka", lists: [
+    { collection_path: "items[]", table_name: "Tovar", parent_link: "Order" },
+    { collection_path: "items[].tax[]", table_name: "Tax", parent_link: "Line" },
+  ] });
+  assert.deepEqual(plan.fieldBindings.map(item => item.column_name), ["C.Faktury", "Odberatel", "PocetMJ", "rate"]);
+  assert.equal(plan.fieldBindings[1].source_table_name, "Adresar");
+  assert.equal(plan.fieldBindings[1].source_column_name, "Firma");
+  assert.equal(attachmentMapping(paths, tables, "shop", choices, "Tovar").mapping, undefined);
+});
+
+test("manual attachment requires a parent link choice and never offers unrelated global tables", () => {
+  const lines = { ...goods, columns: [...goods.columns, column("first", orders.name), column("second", orders.name)] };
+  const tables = [orders, lines, { ...orders, name: "Other", profileName: "global" }];
+  const first = attachmentMapping(fields, tables, "shop", {}, orders.name);
+  assert.equal(first.mapping, undefined);
+  assert.deepEqual(first.controls[0].options.map(option => option.value), ["Zakazka", "Tovar"]);
+  const link = first.controls.find(item => item.label === "Tovar → Zakazka")!;
+  const selected = attachmentMapping(fields, tables, "shop", { [link.key]: "second" }, orders.name);
+  assert.equal(selected.mapping?.existingTables.lists[0].parent_link, "second");
+  assert.equal(attachmentMapping(fields, tables, "shop", { [link.key]: "missing" }, orders.name).mapping, undefined);
 });

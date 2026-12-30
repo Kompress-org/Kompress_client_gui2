@@ -3298,7 +3298,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     canRestore={!viewingSavedVersion && !!lifecycle?.row?.dynamic && recordAccess.canUpdate}
     onRestored={id => { announceRecordWrite(); void loadRecord(id, true, { afterWrite: true }); }}
   />;
-  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
+  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.includes("documents") && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
       className={isPhone ? "size-10 shrink-0" : "h-7"}

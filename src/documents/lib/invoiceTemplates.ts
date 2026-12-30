@@ -28,13 +28,10 @@ export type InvoiceTemplateSummary = {
   lostFields?: string[];
 };
 
-export function publishedTextTables(template: InvoiceTemplateSummary | undefined, profile: string, tables: TextSourceTable[]) {
-  if (template?.format !== "text") return null;
-  const match = matchTextTemplateTables(template.fieldPaths, profile, tables);
-  // A table that is already here cannot be created again. Say what does not fit.
-  const usable = match.kind === "existing" ? match.root === template.inputTableName
-    : !!startTable(tables, template.inputTableName, profile);
-  return usable ? { match, target: { ...template, candidate: false } } : null;
+export function templateSetup(fields: string[], root: string, profile: string, tables: TextSourceTable[]) {
+  const match = matchTextTemplateTables(fields, profile, tables);
+  if (match.kind === "existing") return { kind: "attach", match } as const;
+  return { kind: startTable(tables, root, profile) ? "map" : "create", match } as const;
 }
 
 export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {
@@ -53,11 +50,11 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
     const templateName = String(item.template_name ?? item.templateName ?? "").trim();
     const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();
-    if (!templateName || !inputTableName) return [];
+    if (!templateName || !inputTableName || (item.format !== "text" && item.format !== "typst")) return [];
     const version = Number(item.version ?? 0);
     const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
     return [{
-      format: item.format === "text" ? "text" : "typst",
+      format: item.format,
       templateId: normalizeRecordId(item.template_id) ?? "",
       templateVersionId: normalizeRecordId(versionId) ?? "",
       ...(item.profile_local === true ? {
@@ -119,16 +116,16 @@ export function closingPostings(tables: { name: string; global?: boolean; column
     })));
 }
 
-export function namedTemplate(templates: InvoiceTemplateSummary[], name: string) {
+export function namedTemplate(templates: InvoiceTemplateSummary[], name: string, format?: InvoiceTemplateFormat) {
   const key = name.trim().toLocaleLowerCase();
-  return templates.find((item) => item.templateName.toLocaleLowerCase() === key);
+  return templates.find((item) => (!format || item.format === format) && item.templateName.toLocaleLowerCase() === key);
 }
 
 export type TemplateHeads = { published: string | null; active: string | null };
 
-export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[]): TemplateHeads {
+export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], format?: InvoiceTemplateFormat): TemplateHeads {
   return {
-    published: namedTemplate(catalogue, name)?.templateVersionId ?? null,
+    published: namedTemplate(catalogue, name, format)?.templateVersionId ?? null,
     active: namedTemplate(enabled, name)?.templateVersionId ?? null,
   };
 }
@@ -167,15 +164,16 @@ export function profileTemplateActions(access: ProfileTemplateAccess, template: 
 
 export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
   profileAccess?: ProfileTemplateAccess) {
-  const byName = new Map<string, InvoiceTemplateSummary>();
+  const byId = new Map<string, InvoiceTemplateSummary>();
   const installed = enabled.filter(template => !!template.profileLocal === !!profileAccess);
   for (const template of [...(profileAccess ? [] : catalogue), ...installed]) {
-    const key = template.templateName.toLocaleLowerCase();
-    if (!byName.has(key)) byName.set(key, template);
+    const key = template.templateId || JSON.stringify([template.format, template.templateName.toLocaleLowerCase()]);
+    if (!byId.has(key)) byId.set(key, template);
   }
   const query = search.trim().toLocaleLowerCase();
-  return [...byName.values()].flatMap((published) => {
-    const active = namedTemplate(installed, published.templateName);
+  return [...byId.values()].flatMap((published) => {
+    const active = published.templateId ? installed.find(item => item.templateId === published.templateId)
+      : namedTemplate(installed, published.templateName, published.format);
     if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];

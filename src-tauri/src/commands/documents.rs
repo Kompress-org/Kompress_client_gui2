@@ -291,6 +291,7 @@ pub async fn save_profile_document_template(
         profile_name,
         template_name,
         template_source,
+        format: format.proto().into(),
         renderer_version: match format {
             InvoiceTemplateFormat::Text => common::text_template::VERSION.into(),
             InvoiceTemplateFormat::Typst => renderer_version,

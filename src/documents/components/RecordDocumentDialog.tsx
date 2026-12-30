@@ -180,7 +180,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
         const match = recordDocumentForTemplate(ready.docs, source, table, record, template.templateVersionId);
         const draft = match && (match.state === "draft" || !!activeDraft(match.raw.history));
         return <div key={template.templateVersionId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
-          <span className="min-w-0 break-words">{template.templateName} · {versionLabel(template)}</span>
+          <span className="min-w-0 break-words">{template.templateName} · {template.format === "text" ? tr("text-template-title") : "Typst"} · {versionLabel(template)}</span>
           <Button size="sm" variant="outline" disabled={opening || !template.templateVersionId}
             onClick={() => match ? onOpen(profile, match.id, table, draft ? "draft" : match.version) : prepare(template)}>
             <Files />{tr(match ? draft ? "documents-workspace-continue" : "documents-latest"

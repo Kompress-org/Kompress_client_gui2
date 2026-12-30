@@ -157,7 +157,7 @@ export function ToSendTab({ profile, setup, channels, mappings, filter, onFilter
   const previousWay = returned ? params.get("reviewWay") : null;
   const template = chosen && (returned && !pickedTemplate ? reviewTemplate(params, chosen) : templateToUse(chosen.templates, pickedTemplate));
   const templateMissing = !!chosen && !template && usableTemplates(chosen.templates).length > 0;
-  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents_text") && mayAttach;
+  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents") && mayAttach;
   const paused = prepared.loading || !!prepared.error;
   const matching = matchingInvoices(prepared.invoices, year, query);
   const visible = requested ? (chosen ? [chosen] : []) : matching;

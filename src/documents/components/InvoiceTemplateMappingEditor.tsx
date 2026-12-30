@@ -1,4 +1,4 @@
-import { useInvoiceSourceLinks } from "./InvoiceSourceLinks";
+import { useInvoiceSourceLinks, type TemplateLinkChoices } from "./InvoiceSourceLinks";
 import { translate as uiMessage } from "../../i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { X } from "lucide-react";
@@ -38,7 +38,9 @@ type Props = {
   sourceTables: InvoiceSourceTable[];
   busy: boolean;
   submitLabel: string;
-  onDirtyChange: (dirty: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  linkChoices?: TemplateLinkChoices;
+  allowRootChange?: boolean;
   onSubmit: (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
 };
 
@@ -58,7 +60,7 @@ function nextColumnId(scope: string): string {
 
 export function InvoiceTemplateMappingEditor(props: Props) {
   const [draft, setDraft] = useState<InvoiceTemplateMappingDraft>(() => createSourceMappedInvoiceDraft(props.fieldPaths, props.inputTableName, props.sourceTables));
-  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange);
+  const { mapping, controls } = useInvoiceSourceLinks(draft, props.busy, props.onDirtyChange, props.linkChoices);
   const [sourceTableName, setSourceTableName] = useState("");
   const [selectedSource, setSelectedSource] = useState<{ table: string; column: string } | null>(null);
   const [draggedSource, setDraggedSource] = useState<{ table: string; column: string } | null>(null);
@@ -179,7 +181,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
 
   async function submit() {
     try {
-      await props.onSubmit(buildInvoiceTemplateMapping(mapping, props.profileName, props.inputTableName, props.moduleMapping));
+      const root = props.allowRootChange ? mapping.tables[0].tableName : props.inputTableName;
+      await props.onSubmit(buildInvoiceTemplateMapping(mapping, props.profileName, root, props.moduleMapping));
     } catch (cause) {
       showErrorDialog(cause instanceof Error ? cause.message : String(cause));
     }
@@ -351,7 +354,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     </Label>
                     <Input
                       value={table.tableName}
-                      disabled={!table.scope}
+                      disabled={!table.scope && !props.allowRootChange}
                       onChange={(event) => updateTable(table.scope, (current) => ({ ...current, tableName: event.target.value }))}
                     />
                   </div>
