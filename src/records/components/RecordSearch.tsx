@@ -12,6 +12,8 @@ import { useWorkspace } from "@/workspace/store";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { revealOption } from "@/shared/ui/option_reveal/optionReveal";
+import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ArrowRight, ChevronRight, Columns2, ExternalLink, Search, Table2, X } from "lucide-react";
@@ -340,16 +342,10 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     else setTableError(tr("msg-search-hit-has-no-openable-workspace-target"));
   }
 
-  // Hover updates the preview without pulling a partially visible row under the pointer.
-  const hoveredOption = useRef<string | null>(null);
   const activeIndex = mode === "tables" ? tableCurrent : current;
   const activeOption = open && activeIndex !== null ? `${resultsId}-${mode === "tables" ? "table" : "result"}-${activeIndex}` : null;
-  useEffect(() => {
-    if (activeOption && hoveredOption.current !== activeOption) {
-      document.getElementById(activeOption)?.scrollIntoView({ block: "nearest" });
-    }
-    hoveredOption.current = null;
-  }, [activeOption]);
+  // Hover updates the preview without pulling a partially visible row under the pointer.
+  const pointAtOption = useOptionReveal(activeOption, (id) => revealOption(document.getElementById(id)));
 
   function changeMode(next: SearchMode) {
     if (next === mode) return;
@@ -652,7 +648,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   role="option"
                   aria-selected={tableCurrent === index}
                   onMouseEnter={(event) => {
-                    hoveredOption.current = event.currentTarget.id;
+                    pointAtOption(event.currentTarget.id);
                     setTableHighlight(index);
                   }}
                   onClick={(event) => openTable(table, event.altKey && canOpenBeside ? "beside" : "current")}
@@ -906,7 +902,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
                     onMouseEnter={(event) => {
-                      if (!waiting) hoveredOption.current = event.currentTarget.id;
+                      if (!waiting) pointAtOption(event.currentTarget.id);
                       setHighlightedIndex(index);
                     }}
                     onClick={(event) => { if (!unavailable) void openResult(r, event.altKey && canOpenBeside ? "beside" : "current"); }}
