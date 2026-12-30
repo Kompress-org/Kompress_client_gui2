@@ -70,7 +70,6 @@ export type PendingLinkHydration = {
   fieldIndex: number;
   tableName: string;
   id: string;
-  version: number;
 };
 
 export type FormStateShape = {
@@ -439,7 +438,7 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
       if (!id) return null;
       if (!f.linkTargetTable) return null;
       // Saved links are hydrated from resolved_links; pending selections use the current row.
-      return { fieldIndex: idx, tableName: f.linkTargetTable, id, version: 0 } as PendingLinkHydration;
+      return { fieldIndex: idx, tableName: f.linkTargetTable, id } as PendingLinkHydration;
     })
     .filter((x): x is PendingLinkHydration => x !== null);
 }

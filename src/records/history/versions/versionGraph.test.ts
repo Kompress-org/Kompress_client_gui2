@@ -5,7 +5,7 @@ import { compareMembers, matchMember, versionActions, type VersionMember } from 
 function row(values: Partial<VersionMember>): VersionMember {
   return {
     tableId: "9223372036854775807", table: "Products", id: "9223372036854775806",
-    version: "2", revision: "5", capturedAt: "2026-01-01T10:00:00Z", baseline: false, label: [],
+    includeMovements: true, revision: "5", capturedAt: "2026-01-01T10:00:00Z", baseline: false, label: [],
     fields: [], metadata: {}, relations: [], movements: [], postings: [], overrides: [], calculations: [],
     ...values,
   };
@@ -27,8 +27,8 @@ test("separately refreshed references follow their own links and ambiguous match
   const parent = row({
     tableId: "1",
     relations: [
-      { column: "Primary", index: 2, incoming: false, baseline: true },
-      { column: "Other", index: 1, incoming: false, baseline: true },
+      { column: "Primary", index: 2, incoming: false, baseline: true, capturedAt: null },
+      { column: "Other", index: 1, incoming: false, baseline: true, capturedAt: null },
     ],
   });
   const members = [parent, first, second];

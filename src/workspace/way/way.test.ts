@@ -78,5 +78,5 @@ test("an invoice shows only the record it came from and a phone keeps its exact 
   const page = pageSteps(invoice, fromRecord(record, "New"));
   assert.deepEqual(labels(page), ["rok_2026", "Prijata_faktura", "#901", "E-554"]);
   assert.deepEqual(labels(page, true), ["#901", "E-554"]);
-  assert.deepEqual(page.steps[page.phoneBack].to, { profile: record.profile, table: record.table, id: "901", version: undefined });
+  assert.deepEqual(page.steps[page.phoneBack].to, { profile: record.profile, table: record.table, id: "901" });
 });

@@ -16,8 +16,6 @@ export type RecordFieldKind =
   | "text" | "boolean" | "integer" | "big_integer" | "decimal" | "money" | "link"
   | "date" | "instant" | "raw_datetime" | "time" | "duration" | "period" | "currency" | "enum_ledger";
 
-export type PinnedField = { fieldType: RecordFieldKind; value: RecordCell };
-
 export type RecordValueMode = "manual" | "calculated" | "copied";
 
 export type ValueChange = {

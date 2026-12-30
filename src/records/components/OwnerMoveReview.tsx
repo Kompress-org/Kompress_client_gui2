@@ -52,27 +52,26 @@ export function unlockWithReview<T>(
   table: string, id: string, save: (token: string | null) => Promise<T>, preview: () => Promise<OwnerMovePreview>,
 ) {
   return saveWithReview({
-    save: (_, token) => save(token),
+    save,
     preview,
     confirm: result => confirmMovePreviews(table, [{ ...result, id }]),
-    confirmProfiles: async () => false,
-  }, []);
+  });
 }
 
 export function saveRecordWithReview(
   profile: string, table: string, fields: readonly FieldDefinition[], id: string,
   data: Record<string, unknown>, revision: RowRevision,
-  expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null,
+  pricingChoices: PricingChoice[] | null = null,
   beforeWrite?: () => void,
 ) {
   const row = [profile, table, id, data, revision] as const;
   return saveWithReview({
-    save: (profiles, token) => {
-      // An owner or profile review can suspend a save before its next attempt.
+    save: token => {
+      // An owner review can suspend a save before its next attempt.
       beforeWrite?.();
-      return recordsApi.updateRecord(...row, profiles, pricingChoices, token);
+      return recordsApi.updateRecord(...row, pricingChoices, token);
     },
-    preview: profiles => recordsApi.previewOwnerMove(...row, profiles, pricingChoices),
+    preview: () => recordsApi.previewOwnerMove(...row, pricingChoices),
     confirm: async preview => {
       const move: PreviewedMove = { ...preview, id };
       if (preview.owner) {
@@ -86,14 +85,7 @@ export function saveRecordWithReview(
       }
       return confirmMovePreviews(table, [move]);
     },
-    confirmProfiles: profiles => requestConfirm({
-      title: tr("common-save"),
-      description: tr("record-confirm-profiles", { profiles: profiles.join(", ") }),
-      confirmLabel: tr("record-confirm-save"),
-      cancelLabel: tr("common-cancel"),
-      tone: "warning",
-    }),
-  }, expectedAffectedProfiles);
+  });
 }
 
 export async function confirmMovePreviews(table: string, previews: readonly PreviewedMove[]): Promise<boolean> {

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { recordsApi } from "@/records/api";
 import { bankReconciliationApi } from "@/modules/bank_reconciliation/api";
 import { translate as tr, translateError } from "@/i18n";
-import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
+import { Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { amountOf } from "@/shared/utils/money";
 import { assessSearchHit } from "@/records/lib/searchHit";
@@ -57,8 +57,7 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
 }
 
 export async function saveBankBinding(profile: string, draft: BankBinding, openingBalance: string) {
-  const affected = draft.id ? await recordsApi.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id) : [];
-  return bankReconciliationApi.bankSaveConfiguration(profile, draft, affected, openingBalance);
+  return bankReconciliationApi.bankSaveConfiguration(profile, draft, openingBalance);
 }
 
 export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCancel }: {

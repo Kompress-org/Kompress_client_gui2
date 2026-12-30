@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, FileText, FolderTree, Table2 } from "lucide-react";
 import { DocumentState, documentSourceKey, documentTitle, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
-import { issuedTemplate, issueSources, sourcePathLabel, sourceRecordTarget } from "@/documents/lib/documentSources";
+import { issuedTemplate, issueSources, sourcePathLabel, sourceMember } from "@/documents/lib/documentSources";
 import type { Template } from "@/documents/useDocumentPreview";
-import { translate as tr } from "@/i18n";
-import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
+import { translate as tr, translateError } from "@/i18n";
+import { SnapshotGraph } from "@/records/history/versions/SnapshotGraph";
+import type { VersionMember } from "@/records/history/versions/versionGraph";
+import { invoke } from "@/shared/api/transport";
+import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -20,12 +23,11 @@ function RecordRow({ source, sources, profile, onOpen }: {
   source: DocumentSource;
   sources: readonly DocumentSource[];
   profile: string;
-  onOpen: (target: SourceRecordTarget) => void;
+  onOpen: (target: DocumentSource) => void;
 }) {
-  const target = sourceRecordTarget(source, sources);
   const via = sourcePathLabel(source, sources);
   const label = `${source.profile_name === profile ? "" : `${source.profile_name} / `}${source.table_name} #${source.record_id}`;
-  if (!target) {
+  if (source.member_index == null) {
     return (
       <div className="space-y-1 px-3 py-2 [overflow-wrap:anywhere]">
         <p>{label}</p>
@@ -34,20 +36,34 @@ function RecordRow({ source, sources, profile, onOpen }: {
     );
   }
   return (
-    <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal px-3 py-2.5 text-left" onClick={() => onOpen(target)}>
+    <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal px-3 py-2.5 text-left" onClick={() => onOpen(source)}>
       <Table2 className="text-muted-foreground" />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {label}
         {via && <span className="block text-xs text-muted-foreground">{via}</span>}
       </span>
-      <span className="font-mono text-xs text-muted-foreground">{tr("dynamic-v-version", { version: target.version })}</span>
       <ChevronRight />
     </Button>
   );
 }
 
 function SourceList({ profile, document, template, templatePending }: SourcesProps) {
-  const [target, setTarget] = useState<SourceRecordTarget>();
+  const [target, setTarget] = useState<DocumentSource>();
+  const [members, setMembers] = useState<VersionMember[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!target || members) return;
+    let cancelled = false;
+    setError("");
+    void invoke<VersionMember[]>("read_document_sources", {
+      profile, documentId: document.document_id, revision: document.version_number,
+    }).then(
+      result => { if (!cancelled) setMembers(result); },
+      reason => { if (!cancelled) setError(translateError(reason)); },
+    );
+    return () => { cancelled = true; };
+  }, [target, members, profile, document.document_id, document.version_number]);
+  const index = target && members && sourceMember(target, members);
   const sources = useMemo(() => issueSources(document), [document]);
   if (!sources) return null;
   const { root, groups, templateVersion } = sources;
@@ -114,7 +130,13 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
           <pre className="mt-2 max-h-[45dvh] select-text overflow-auto rounded-md bg-muted/50 p-3 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{document.data_json}</pre>
         </details>
       </div>
-      {target && <SourceRecordPreview key={JSON.stringify(target)} target={target} sources={document.source_records} onBack={() => setTarget(undefined)} />}
+      {target && <div className="min-h-0 space-y-3 overflow-y-auto">
+        <Button type="button" variant="outline" onClick={() => setTarget(undefined)}>{tr("common-back")}</Button>
+        {error ? <ErrorAlert>{error}</ErrorAlert>
+          : !members ? <p>{tr("common-loading")}</p>
+          : index === undefined ? <p>{tr("documents-no-saved-record")}</p>
+          : <SnapshotGraph initialIndex={index} first={{ members, title: documentTitle(document) }} />}
+      </div>}
     </>
   );
 }

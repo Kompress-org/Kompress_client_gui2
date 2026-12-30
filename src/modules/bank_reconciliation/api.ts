@@ -13,8 +13,8 @@ export const bankReconciliationApi = {
     invoke<unknown>("bank_review_account", { payload: { profile_name: profileName, binding_id: bindingId, mode } }).then(parseAccountReview),
   bankResolveTransaction: (profileName: string, entryId: string, groups: ResolutionGroup[], reason: string, operationId: string) =>
     invoke<unknown>("bank_resolve_transaction", { payload: { profile_name: profileName, entry_id: entryId, groups, reason, operation_id: operationId } }).then(parseTransactionResolution),
-  bankSaveConfiguration: (profileName: string, binding: BankBinding, expectedAffectedProfiles: string[], openingBalance: string) =>
-    invoke<unknown>("bank_save_configuration", { payload: { profile_name: profileName, binding, expected_affected_profiles: expectedAffectedProfiles }, openingBalance }).then(parseBankSavedBinding),
+  bankSaveConfiguration: (profileName: string, binding: BankBinding, openingBalance: string) =>
+    invoke<unknown>("bank_save_configuration", { payload: { profile_name: profileName, binding }, openingBalance }).then(parseBankSavedBinding),
   bankWorkspace: (profileName: string) =>
     invoke<unknown>("bank_workspace", { payload: { profile_name: profileName } }).then(parseBankWorkspace),
   bankPreviewImport: (profileName: string, bindingId: string, filename: string, contents: number[]) =>

@@ -1,6 +1,5 @@
 import { readRowRevision } from "@/records/lib/rowRevision";
 import { translate as tr } from "@/i18n";
-import { savedChildCount, savedChildGroups } from "@/records/history/historyPreview";
 import { journalIdFromRecordResponse, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import { initializeValueOverrides, isExchangeRateField } from "@/records/lib/computedScripts";
 import type { StaleSaveReview } from "@/records/lib/conflict";
@@ -37,7 +36,6 @@ export function hydrateLoadedRecord(
   loaded: PrefetchedTableOpen["loaded"],
   navigationMode: NavigationMode,
   exactRecordId: string | undefined,
-  requestedVersion: string | undefined,
   linkRecords: PrefetchedTableOpen["linkRecords"] | null,
 ) {
   const { structure, details, scripts, rawValidations, columnInfo } = metadata;
@@ -76,14 +74,9 @@ export function hydrateLoadedRecord(
   }
   next.carry = metadata.carry;
 
-  const ownedChildren = requestedVersion ? savedChildGroups(loaded) : null;
   for (let i = 0; i < defs.length; i++) {
     const dk = defs[i].dataKey;
-    const reference = defs[i].childReference;
-    if (reference) {
-      if (requestedVersion) next.values[i] = savedChildCount(ownedChildren, reference)?.toString() ?? "";
-      continue;
-    }
+    if (defs[i].childReference) continue;
     // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
     next.values[i] = data[dk] != null ? String(data[dk]) : "";
   }
@@ -92,15 +85,15 @@ export function hydrateLoadedRecord(
   const numericId = Number(normalizedId ?? 0);
   const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
   next.id = normalizedId ?? "";
-  next.lookupsSuspended = Boolean(requestedVersion) || recordLookupsSuspended(loaded);
+  next.lookupsSuspended = recordLookupsSuspended(loaded);
   next.rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision);
   const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
   const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
   const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
   const fallbackBounds = { current: Math.max(fallbackTotal, 1), total: fallbackTotal };
   const bounds = navigationBounds(loaded, fallbackBounds);
-  let exactPositionKnown = !requestedVersion;
-  if (exactRecordId && !requestedVersion) {
+  let exactPositionKnown = true;
+  if (exactRecordId) {
     const exactBounds = exactRecordNavigation(
       next.id || exactRecordId,
       navigationMode,
@@ -110,11 +103,9 @@ export function hydrateLoadedRecord(
     next.totalCount = exactBounds.total;
     next.currentPosition = exactBounds.current;
     exactPositionKnown = exactBounds.positionKnown;
-  } else if (!requestedVersion) {
+  } else {
     next.totalCount = bounds.total;
     next.currentPosition = bounds.current;
-  } else {
-    next.currentPosition = 0;
   }
   if (next.id && linkRecords) {
     next.resolvedLinks = recordResolvedLinks(loaded);
@@ -127,11 +118,11 @@ export function hydrateLoadedRecord(
     }
     recomputeUnsavedChanges(next);
   }
-  if (next.id && !requestedVersion) markChildCounts(next);
-  const committedLedger: RecordLedgerIdentity | null = next.id && !requestedVersion
+  if (next.id) markChildCounts(next);
+  const committedLedger: RecordLedgerIdentity | null = next.id
     ? { profile, table, recordId: next.id, rowRevision: next.rowRevision, journalId } : null;
   return {
-    form: next, fieldValidations: validationSet.perField, exactPositionKnown, ownedChildren,
+    form: next, fieldValidations: validationSet.perField, exactPositionKnown,
     tableHasLedger: metadata.hasLedger || journalId !== null, committedLedger,
     seenCurrencySources: rowCurrencySources(next, metadata.currencySources),
   };

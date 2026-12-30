@@ -131,24 +131,6 @@ pub async fn list_deletion_blockers(
     Ok(json!({ "groups": groups, "restricted": result.restricted }))
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CopiedOrigin {
-    column: String,
-    expected_revision: String,
-}
-
-impl TryFrom<CopiedOrigin> for wire::CopiedFieldOrigin {
-    type Error = String;
-
-    fn try_from(origin: CopiedOrigin) -> Result<Self, Self::Error> {
-        Ok(Self {
-            column: origin.column,
-            expected_revision: parse_record_id(&origin.expected_revision)?,
-        })
-    }
-}
-
 pub(super) fn ledger_movements(items: Vec<wire::LedgerMovement>) -> Result<Vec<Value>, String> {
     items.into_iter().map(|movement| {
         let created = movement.created_at.map(wire::record_instant).transpose()?;
@@ -164,56 +146,4 @@ pub(super) fn ledger_movements(items: Vec<wire::LedgerMovement>) -> Result<Vec<V
             "corrects": movement.corrects.map(|id| id.to_string()),
         }))
     }).collect()
-}
-
-#[tauri::command]
-pub async fn get_ledger_position(
-    state: State<'_, AppState>, profile: String, table: String, id: String,
-    version: String, path: Vec<String>, copied: Option<CopiedOrigin>,
-    source_path_ids: Vec<String>,
-) -> Result<Value, String> {
-    let client = connection(&state)?;
-    let args = wire::LedgerPositionRequest {
-        origin: Some(wire::GetTableDataVersionRequest {
-            profile_name: profile, table_name: table,
-            id: parse_record_id(&id)?, version: parse_record_id(&version)?,
-        }),
-        path, copied: copied.map(wire::CopiedFieldOrigin::try_from).transpose()?,
-        source_path_ids: source_path_ids.iter().map(|id| parse_record_id(id)).collect::<Result<_, _>>()?,
-    };
-    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let position = TablesDataClient::new(client.channel.clone()).get_ledger_position(request)
-        .await.map_err(command_error)?.into_inner();
-    if position.row_id == 0 { return Ok(Value::Null) }
-    let movements = ledger_movements(position.movements)?;
-    let pinned = position.pinned_values.iter().map(|(key, field)| {
-        let kind = super::field_kind(field.field_type)?;
-        let value = field.value.as_ref().filter(|cell| cell.kind.is_some())
-            .ok_or("Missing pinned value")?;
-        Ok((key.to_string(), json!({
-            "fieldType": kind, "value": super::cell_json(Some(value)),
-        })))
-    }).collect::<Result<serde_json::Map<_, _>, String>>()?;
-    Ok(json!({
-        "table": position.table_name, "id": position.row_id.to_string(),
-        "version": position.row_version.to_string(), "pinned": pinned,
-        "movements": movements,
-    }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn copied_position_keeps_the_reviewed_revision_exact() {
-        let origin: CopiedOrigin = serde_json::from_value(json!({
-            "column": "Quantity", "expectedRevision": i64::MAX.to_string(),
-        })).unwrap();
-        let selection = wire::CopiedFieldOrigin::try_from(origin).unwrap();
-        assert_eq!(selection.expected_revision, i64::MAX);
-        assert!(serde_json::from_value::<CopiedOrigin>(json!({
-            "column": "Quantity", "expectedRevision": i64::MAX,
-        })).is_err());
-    }
 }

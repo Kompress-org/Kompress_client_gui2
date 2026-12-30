@@ -155,7 +155,7 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
         setOpen(next);
         if (!next) { setSelected(undefined); setSaveError(""); setSaved(undefined); }
       }}>
-        <DialogContent className="sm:max-w-4xl" showCloseButton={!saving}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl" showCloseButton={!saving}>
           <DialogHeader>
             <DialogTitle>{tr("version-history")} · {table} #{id}</DialogTitle>
             <DialogDescription>{tr("version-readonly")}</DialogDescription>

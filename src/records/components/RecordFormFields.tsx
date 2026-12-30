@@ -78,7 +78,6 @@ export type RecordFormFieldsProps = {
   coarsePointer: () => boolean;
   busy: boolean;
   editing: boolean;
-  viewingSavedVersion: boolean;
   recordAccess: { canInsert: boolean; canUpdate: boolean };
   form: FormStateShape;
   fieldViews: FieldView[];
@@ -132,7 +131,6 @@ export function RecordFormFields({
   coarsePointer,
   busy,
   editing,
-  viewingSavedVersion,
   recordAccess,
   form,
   fieldViews,
@@ -193,13 +191,13 @@ export function RecordFormFields({
           {fieldViews.map((f) => {
             const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
-            const posting = form.id && !viewingSavedVersion && !editedElsewhere && f.def.enumPosting
+            const posting = form.id && !editedElsewhere && f.def.enumPosting
               && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
             const label = (state: string) => posting?.choices?.find(c => c.state === state)?.value ?? (state || "—");
             const protection = postingProtection(posting, f.value);
             const selected = selection !== null && f.index >= firstSelectedField && f.index <= lastSelectedField;
-            const fieldReadOnly = editedElsewhere || viewingSavedVersion || f.def.isComputed || f.filterLocked || !!f.def.childReference
+            const fieldReadOnly = editedElsewhere || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
@@ -279,7 +277,7 @@ export function RecordFormFields({
                   else switchField();
                 }}
                 onDoubleClick={(event) => {
-                  if (isPhone || editing || viewingSavedVersion) return;
+                  if (isPhone || editing) return;
                   if (event.target instanceof Element && event.target.closest("button, a[href]")) return;
                   if (fieldReadOnly) {
                     onSetStatusHint(tr("record-read-only-hint"));
@@ -582,8 +580,6 @@ export function RecordFormFields({
                         {tr("grants-clear")}
                       </Button>
                     </div>
-                  ) : viewingSavedVersion && f.def.childReference && !f.value ? (
-                    <span className="text-sm text-muted-foreground">{tr("ui-unavailable")}</span>
                   ) : !isPhone && (f.def.isLink || (f.def.childReference && form.id)) ? (
                     <div className="flex min-w-0 items-center justify-between gap-1.5">
                       {(f.linkDisplay || f.value || f.def.childReference) ? (

@@ -147,14 +147,14 @@ test("summaries describe links, linked values, overrides, formulas, and validati
     kind: "link-lookup", kindText: tr("field-summary-lookup", { table }),
     note: tr("field-summary-lookup-note"), noteTone: "muted",
   });
-  const resolvedLink = { id: 1, status: "resolved", saved: { version: 3, data: {}, row_display_values: [] } };
+  const resolvedLink = { id: 1, status: "resolved", saved: { version: 3, revision: "3", data: {}, row_display_values: [] } };
   const versioned = {
-    kind: "link-copied", kindText: tr("field-summary-copied-version", { table, version: "3" }),
+    kind: "link-copied", kindText: tr("field-summary-copied-revision", { table, revision: "3" }),
     note: tr("field-summary-copied-note"), noteTone: "muted",
   };
   assert.deepEqual(fieldSummaryInfo(copied, { resolvedLink }), versioned);
   assert.deepEqual(fieldSummaryInfo(copied, { resolvedLink, hasNewerLink: true }), {
-    ...versioned, note: tr("field-summary-newer-version"), noteTone: "warning",
+    ...versioned, note: tr("field-summary-source-changed"), noteTone: "warning",
   });
 
   const linked = described(column({
@@ -163,7 +163,7 @@ test("summaries describe links, linked values, overrides, formulas, and validati
   }));
   assert.deepEqual(fieldSummaryInfo(linked, { hasNewerLink: true }), {
     kind: "linked-value", kindText: tr("field-summary-from-copied", { link: "Customer", source: "Customers.Name" }),
-    typeText: "text", note: tr("field-summary-newer-version"), noteTone: "warning",
+    typeText: "text", note: tr("field-summary-source-changed"), noteTone: "warning",
   });
 
   const script = {

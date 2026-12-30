@@ -62,7 +62,7 @@ export function RecordRowRail({
     const otherKey = state.recordPanes?.keys.find((key) => key !== bufferKey);
     if (!otherKey) return undefined;
     const other = state.recordBuffers.find((b) => b.key === otherKey && b.profile === profile && b.table === table);
-    return other?.gridSelectedId ?? (other?.version ? undefined : other?.id);
+    return other?.gridSelectedId ?? other?.id;
   });
   const filter = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);

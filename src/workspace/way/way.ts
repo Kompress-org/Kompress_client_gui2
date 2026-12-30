@@ -1,6 +1,6 @@
 import type { RecordBuffer, WorkspaceState } from "../store";
 
-type RecordTarget = { profile: string; table: string; id?: string; version?: string };
+type RecordTarget = { profile: string; table: string; id?: string };
 export type Step = { label: string; title?: string; to: string | RecordTarget };
 export type Way = readonly Step[];
 export type RecordWay = { id?: string; steps: Way };
@@ -19,11 +19,11 @@ export function wayAfterUpdate(row: Row & { saving: boolean }, update: Partial<R
 }
 
 /** The record itself, without the page it came from. */
-export function fromRecord({ profile, table, id, version }: RecordTarget, newLabel: string): Way {
+export function fromRecord({ profile, table, id }: RecordTarget, newLabel: string): Way {
   return [
     { label: profile, to: "/tables" },
     { label: table, to: { profile, table } },
-    { label: id ? `#${id}` : newLabel, to: { profile, table, id, version } },
+    { label: id ? `#${id}` : newLabel, to: { profile, table, id } },
   ];
 }
 
@@ -31,8 +31,7 @@ export function recordSteps(workspace: Pick<WorkspaceState, "recordBuffers" | "s
   const visible = workspace.recordBuffers.filter(buffer => buffer.profile === "global" || buffer.profile === workspace.selectedProfile);
   const active = visible.find(buffer => buffer.key === workspace.activeRecordBufferKey) ?? visible[0];
   if (!active) return;
-  const { profile, table, id, version, label } = active;
-  const detail = version ? `v${version}` : label;
+  const { profile, table, id, label: detail } = active;
   const way = wayOf(active);
   const before = way ?? [{ label: profile, to: "/tables" }];
   return {

@@ -1,21 +1,48 @@
 import type { MoneyRounding } from "../../../shared/utils/protocolEnums.ts";
 import type { OverrideSource } from "../../lib/computedScripts.ts";
 import type { DuplicateMovement } from "../../lib/recordDuplicate.ts";
-import type { LedgerPosition } from "../LedgerMovements.tsx";
-import { compareFields, type TimelineField } from "../timelineFields.ts";
+import type { Movement } from "../LedgerMovements.tsx";
+import { sameCell, type RecordCell, type RecordFieldKind } from "../../lib/recordCell.ts";
+
+export type VersionField = {
+  key: string;
+  name: string;
+  currentName: string | null;
+  fieldType: RecordFieldKind;
+  value: RecordCell | null;
+  unavailable: boolean;
+};
+
+// Names can be reused after a drop. Only the server's column identity survives renames.
+function compareFields(left: VersionField[], right: VersionField[]) {
+  const before = new Map(left.map((field) => [field.key, field]));
+  const after = new Map(right.map((field) => [field.key, field]));
+  return [...new Set([...before.keys(), ...after.keys()])].map((key) => {
+    const first = before.get(key);
+    const second = after.get(key);
+    const changed = !first || !second || !sameCell(first.value, second.value) ||
+      first.name !== second.name || first.unavailable !== second.unavailable ||
+      first.fieldType !== second.fieldType;
+    return { key, first, second, changed };
+  });
+}
 
 export type VersionInfo = { number: string; name: string; actor: string; createdAt: string };
 export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
 export type VersionTarget = { profile: string; table: string; id: string };
-export type VersionRelation = { column: string; incoming: boolean; baseline: boolean; index: number };
+export type VersionRelation = { column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
 
-export type VersionMember = Pick<LedgerPosition, "table" | "id" | "version" | "movements"> & {
+export type VersionMember = {
+  table: string;
+  id: string;
+  movements: Movement[];
+  includeMovements: boolean;
   tableId: string;
   revision: string;
   label: string[];
   baseline: boolean;
   capturedAt: string | null;
-  fields: TimelineField[];
+  fields: VersionField[];
   postings: DuplicateMovement[];
   metadata: Record<string, { currency: string | null; rounding: MoneyRounding }>;
   relations: VersionRelation[];
@@ -51,7 +78,7 @@ export function matchMember(
   const matches = other.flatMap((item, index) => sameRecord(item, selected) ? [index] : []);
   if (matches.length === 1) return matches[0];
   const exact = matches.filter((index) => other[index].revision === selected.revision
-    && other[index].version === selected.version && other[index].capturedAt === selected.capturedAt);
+    && other[index].capturedAt === selected.capturedAt);
   return exact.length === 1 ? exact[0] : undefined;
 }
 

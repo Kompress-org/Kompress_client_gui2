@@ -2,7 +2,7 @@ import type { RecordBuffer } from "../../workspace/store";
 import { wayAfterUpdate } from "../../workspace/way/way.ts";
 
 export type RecordBufferUpdate = Partial<Pick<RecordBuffer,
-  "id" | "version" | "label" | "dirty" | "ownerProfile" | "editingId" | "gridEditId" | "gridSelectedId"
+  "id" | "label" | "dirty" | "ownerProfile" | "editingId" | "gridEditId" | "gridSelectedId"
   | "newRecord" | "saving" | "saveError" | "accountingContext" | "request" | "origin"
 >>;
 

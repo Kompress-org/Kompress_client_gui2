@@ -31,7 +31,7 @@ export async function linkExisting(session: WorkspaceSession | null | undefined,
   const [metadata, loaded] = await Promise.all([
     fetchTableMetadata(session, schemaRevision, profile, recordSearchProfile(profile, selectedProfile), table), recordsApi.getRecord(profile, table, record),
   ]);
-  const { form } = hydrateLoadedRecord(profile, table, metadata, loaded, "id", record, undefined, {});
+  const { form } = hydrateLoadedRecord(profile, table, metadata, loaded, "id", record, {});
   const now = linkedNow(form, column, value);
   if (!now) throw new Error(tr("record-link-column-gone", { table, column }));
   if (now.same) return true;

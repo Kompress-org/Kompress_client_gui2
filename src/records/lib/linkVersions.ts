@@ -8,9 +8,10 @@ import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 export type LinkVersion = {
   version: string | number;
   revision?: string;
+  links?: Record<string, LinkVersion>;
   data: Record<string, string>;
   row_display_values: string[];
-  /** Columns the server reports as changed against the saved version (set on `newer`). */
+  /** Columns the server reports as changed against the accepted values (set on `newer`). */
   changed_fields?: string[];
 };
 

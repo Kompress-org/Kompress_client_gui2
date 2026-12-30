@@ -8,10 +8,13 @@ import { OverrideSource } from "../../lib/computedScripts";
 import { movementDelta } from "../../lib/recordDuplicate";
 import { displayRecordCell } from "../../lib/displayRecordCell";
 import { LedgerMovements } from "../LedgerMovements";
-import type { TimelineField } from "../timelineFields";
-import { compareMembers, matchMember, type Selection, type VersionMember, type VersionRelation } from "./versionGraph";
+import { compareMembers, matchMember, type Selection, type VersionField, type VersionMember, type VersionRelation } from "./versionGraph";
 
-type Page = { number: string; members: VersionMember[] };
+type Page = { number?: string; title?: string; members: VersionMember[] };
+
+function pageTitle(page: Page) {
+  return page.number ? "#" + page.number : page.title;
+}
 type Visit = (index: number, via?: VersionRelation) => void;
 
 function memberLabel(row: VersionMember) {
@@ -22,7 +25,7 @@ function memberLabel(row: VersionMember) {
   ].filter(Boolean).join(" · ");
 }
 
-function FieldValue({ row, field }: { row?: VersionMember; field?: TimelineField }) {
+function FieldValue({ row, field }: { row?: VersionMember; field?: VersionField }) {
   if (!row || !field || field.unavailable) return <span className="text-muted-foreground">{tr("row-history-unavailable")}</span>;
   const meta = row.metadata[field.key];
   const manual = row.overrides.find((item) => item.column === field.name);
@@ -40,13 +43,14 @@ function FieldValue({ row, field }: { row?: VersionMember; field?: TimelineField
 function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; visit: Visit }) {
   return (
     <section className="grid min-w-0 content-start gap-3 text-sm [overflow-wrap:anywhere]">
-      <h3 className="font-semibold">#{page.number} · {memberLabel(row)}</h3>
+      <h3 className="font-semibold">{pageTitle(page)} · {memberLabel(row)}</h3>
       <p className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {row.revision}</p>
       {row.relations.length > 0 && <div className="grid gap-1">
         <h4 className="font-medium">{tr("version-related")}</h4>
         {row.relations.map((edge, i) => <button key={i} type="button" className="text-left text-primary hover:underline"
           onClick={() => visit(edge.index, edge)}>
           {edge.column} {edge.incoming ? "←" : "→"} {memberLabel(page.members[edge.index])}
+          {edge.capturedAt && " · " + formatLocalDateTime(edge.capturedAt)}
         </button>)}
       </div>}
       {row.calculations.map((calc, i) => <details key={i} className="min-w-0 rounded-md border p-2">
@@ -85,15 +89,15 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
           </li>)}
         </ul>
       </section>}
-      <LedgerMovements position={{ ...row, pinned: {} }} />
+      {row.includeMovements && <LedgerMovements movements={row.movements} />}
     </section>
   );
 }
 
 // Each side is a closed graph. Even links and calculation inputs are resolved by
 // local indices so opening a version never makes a live record request.
-export function SnapshotGraph({ first, second }: { first: Page; second?: Page }) {
-  const [stack, setStack] = useState<Selection[]>([[0, second ? 0 : undefined]]);
+export function SnapshotGraph({ first, second, initialIndex = 0 }: { first: Page; second?: Page; initialIndex?: number }) {
+  const [stack, setStack] = useState<Selection[]>([[initialIndex, second ? 0 : undefined]]);
   const selection = stack[stack.length - 1];
   const pages = [first, second];
   const rows = pages.map((page, side) => {
@@ -115,7 +119,7 @@ export function SnapshotGraph({ first, second }: { first: Page; second?: Page })
       <div className={columns}>
         {pages.map((page, side) => page && (
           <label key={side} className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-            #{page.number} · {tr("version-members", { count: page.members.length })}
+            {pageTitle(page)} · {tr("version-members", { count: page.members.length })}
             <select className="h-9 min-w-0 truncate rounded-md border bg-background px-2 text-sm text-foreground"
               value={selection[side] ?? ""} onChange={(event) => visit(side)(Number(event.target.value))}>
               <option value="" disabled>{tr("version-no-match")}</option>
@@ -128,7 +132,7 @@ export function SnapshotGraph({ first, second }: { first: Page; second?: Page })
         <thead>
           <tr className="border-b text-xs text-muted-foreground">
             <th className="p-2">{tr("row-history-field")}</th>
-            {pages.map((page, side) => page && <th className="p-2" key={side}>#{page.number}</th>)}
+            {pages.map((page, side) => page && <th className="p-2" key={side}>{pageTitle(page)}</th>)}
           </tr>
         </thead>
         <tbody>

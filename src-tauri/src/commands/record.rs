@@ -9,8 +9,8 @@ use common::proto::kompress::common::{CellValue, CellWrite};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use common::grpc_error::{
-    AFFECTED_PROFILES_METADATA_KEY, ERROR_REASON_METADATA_KEY,
-    REVIEW_REQUIRED_REASON, ROW_STALE_REASON, VERSIONED_UPDATE_CONFIRMATION_REASON,
+    ERROR_REASON_METADATA_KEY,
+    REVIEW_REQUIRED_REASON, ROW_STALE_REASON,
 };
 use tauri::State;
 
@@ -59,22 +59,6 @@ pub(super) fn record_command_error(error: anyhow::Error) -> String {
             .metadata()
             .get(ERROR_REASON_METADATA_KEY)
             .and_then(|value| value.to_str().ok());
-        // Saving a row other profiles use needs their confirmation; the form asks and saves again with them.
-        if reason == Some(VERSIONED_UPDATE_CONFIRMATION_REASON) {
-            let affected_profiles: Vec<&str> = status
-                .metadata()
-                .get(AFFECTED_PROFILES_METADATA_KEY)
-                .and_then(|value| value.to_str().ok())
-                .map(|profiles| profiles.split(',').filter(|profile| !profile.is_empty()).collect())
-                .unwrap_or_default();
-            return serde_json::json!({
-              "kind": VERSIONED_UPDATE_CONFIRMATION_REASON,
-              "code": "FailedPrecondition",
-              "message": status.message(),
-              "affected_profiles": affected_profiles,
-            })
-            .to_string();
-        }
         for kind in [ROW_STALE_REASON, REVIEW_REQUIRED_REASON] {
             if reason == Some(kind) {
                 return serde_json::json!({
@@ -126,23 +110,6 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
             }
         }
     }
-    if let Some(groups) = row
-        .pointer_mut("/owned_children/groups")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for group in groups {
-            let Some(rows) = group.get_mut("rows").and_then(serde_json::Value::as_array_mut) else {
-                continue;
-            };
-            for child in rows {
-                for key in ["id", "version"] {
-                    if let Some(number) = child.get(key).and_then(serde_json::Value::as_i64) {
-                        child[key] = number.to_string().into();
-                    }
-                }
-            }
-        }
-    }
     if let Some(links) = row
         .get_mut("resolved_links")
         .and_then(serde_json::Value::as_object_mut)
@@ -154,23 +121,26 @@ fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::
     Ok(value)
 }
 
+fn stringify_position(position: &mut serde_json::Value) {
+    for field in ["version", "revision"] {
+        if let Some(number) = position.get(field).and_then(serde_json::Value::as_i64) {
+            position[field] = number.to_string().into();
+        }
+    }
+    if let Some(links) = position.get_mut("links").and_then(serde_json::Value::as_object_mut) {
+        for nested in links.values_mut() {
+            stringify_position(nested);
+        }
+    }
+}
+
 pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
     if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
         link["id"] = serde_json::Value::String(id.to_string());
     }
     for key in ["saved", "newer", "baseline"] {
-        // Nested positions are for native formula previews. The form only needs
-        // immediate values and the history viewer receives its own closed graph.
-        if let Some(position) = link.get_mut(key).and_then(serde_json::Value::as_object_mut) {
-            position.remove("links");
-        }
-        for field in ["version", "revision"] {
-            if let Some(number) = link.get(key)
-                .and_then(|item| item.get(field))
-                .and_then(serde_json::Value::as_i64)
-            {
-                link[key][field] = serde_json::Value::String(number.to_string());
-            }
+        if let Some(position) = link.get_mut(key) {
+            stringify_position(position);
         }
     }
 }
@@ -718,7 +688,6 @@ pub async fn update_record(
     id: String,
     data: serde_json::Value,
     expected_revision: String,
-    expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     review_token: Option<String>,
 ) -> Result<serde_json::Value, String> {
@@ -756,8 +725,6 @@ pub async fn update_record(
                 owner_move,
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
-                confirmed: expected_affected_profiles.is_some(),
-                expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
             },
         )
         .map_err(crate::commands::command_error)?;
@@ -776,13 +743,12 @@ pub async fn update_record(
             common::proto::kompress::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if expected_affected_profiles.is_some() || owner_move.is_some() {
+        if owner_move.is_some() {
             let request = kompress_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::kompress::tables_data::PutTableDataConfirmedRequest {
                     update: Some(row),
                     owner_move,
-                    expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
                 },
             )
             .map_err(crate::commands::command_error)?;
@@ -810,30 +776,6 @@ pub async fn update_record(
     let mut result = record_response_json(&response)?;
     result["updated_id"] = response.updated_id.to_string().into();
     Ok(result)
-}
-
-#[tauri::command]
-pub async fn get_record_update_impact(
-    state: State<'_, AppState>,
-    profile_name: String,
-    table_name: String,
-    id: String,
-) -> Result<Vec<String>, String> {
-    let mut client = crate::state::lock_state(&state.grpc, "connection")?
-        .as_ref()
-        .ok_or("not connected")?
-        .clone();
-    let response = client
-        .get_table_update_impact(
-            common::proto::kompress::tables_data::TableUpdateImpactRequest {
-                profile_name,
-                table_name,
-                id: parse_record_id(&id)?,
-            },
-        )
-        .await
-        .map_err(crate::commands::command_error)?;
-    Ok(response.affected_profiles)
 }
 
 #[tauri::command]
@@ -897,35 +839,6 @@ fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFi
         Ok(RecordFieldKind::Unspecified) | Err(_) => Err(format!("Invalid record field kind {raw}")),
         Ok(kind) => Ok(kind),
     }
-}
-
-#[tauri::command]
-pub async fn get_record_version(
-    state: State<'_, AppState>,
-    profile_name: String,
-    table_name: String,
-    id: String,
-    version: String,
-) -> Result<serde_json::Value, String> {
-    let id = parse_record_id(&id)?;
-    let version = version
-        .parse::<i64>()
-        .ok()
-        .filter(|value| *value > 0)
-        .ok_or_else(|| format!("Invalid record version: {version}"))?;
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let resp = client
-        .get_table_data_version(profile_name, table_name, id, version)
-        .await
-        .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
 }
 
 fn json_to_string_map(
@@ -1025,43 +938,10 @@ mod tests {
     }
 
     #[test]
-    fn owned_children_keep_exact_ids_versions_and_empty_groups() {
-        use common::proto::kompress::tables_data::{
-            GetTableDataResponse, OwnedChildGroup, OwnedChildren, OwnedChildVersion,
-        };
-        let version = GetTableDataResponse {
-            row_version: i64::MAX,
-            owned_children: Some(OwnedChildren {
-                groups: vec![
-                    OwnedChildGroup {
-                        table_name: "Items".into(),
-                        link_column: "Order".into(),
-                        rows: vec![OwnedChildVersion { id: i64::MAX, version: i64::MAX - 1 }],
-                    },
-                    OwnedChildGroup {
-                        table_name: "Notes".into(),
-                        link_column: "Order".into(),
-                        rows: vec![],
-                    },
-                ],
-            }),
-            ..Default::default()
-        };
-        let response = super::record_response_json(version).unwrap();
-        assert_eq!(response["row_version"], i64::MAX.to_string());
-        let groups = &response["owned_children"]["groups"];
-        assert_eq!(groups[0]["rows"][0]["id"], i64::MAX.to_string());
-        assert_eq!(groups[0]["rows"][0]["version"], (i64::MAX - 1).to_string());
-        assert_eq!(groups[1]["rows"], serde_json::json!([]));
-        let legacy = super::record_response_json(GetTableDataResponse::default()).unwrap();
-        assert!(legacy["owned_children"].is_null());
-    }
-
-    #[test]
     fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
         let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
           "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3, "revision": i64::MAX},
-                   "baseline": {"version": i64::MAX, "revision": 2, "links": {"nested": {}}}}
+                   "baseline": {"version": i64::MAX, "revision": 2, "links": {"nested": {"revision": i64::MAX}}}}
         }}}))
         .unwrap();
         let link = &response["row"]["resolved_links"]["link"];
@@ -1071,7 +951,7 @@ mod tests {
         assert_eq!(link["newer"]["revision"], i64::MAX.to_string());
         assert_eq!(link["baseline"]["version"], i64::MAX.to_string());
         assert_eq!(link["baseline"]["revision"], "2");
-        assert!(link["baseline"].get("links").is_none());
+        assert_eq!(link["baseline"]["links"]["nested"]["revision"], i64::MAX.to_string());
     }
 
     #[test]

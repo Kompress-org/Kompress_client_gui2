@@ -167,7 +167,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
       const profile = workspace.selectedProfileForTable || workspace.selectedProfile;
       const remembered = workspace.pendingExactRecord ?? workspace.lastRecord;
       if (remembered?.profile === profile && remembered.table === workspace.selectedTable) {
-        workspace.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
+        workspace.openExactRecord(remembered.profile, remembered.table, remembered.id);
       } else {
         workspace.openRecordBuffer(profile, workspace.selectedTable);
       }

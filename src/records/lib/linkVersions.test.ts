@@ -38,7 +38,7 @@ test("company update offers are reserved for company review", () => {
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("only a manual calculated link can accept a newer version explicitly", () => {
+test("only a manual calculated link can explicitly accept changes", () => {
   const state = form();
   state.fields[0].overridableScript = true;
   state.valueOverrides = { "primary.link": { intent: "omitted", baseline: "automatic" } };
@@ -49,7 +49,7 @@ test("only a manual calculated link can accept a newer version explicitly", () =
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("a copied FK cannot accept a version independently of its owning link", () => {
+test("a copied FK cannot accept changes independently of its owning link", () => {
   const state = form();
   state.fields[0].linkedValue = { linkColumn: "owner", sourceColumn: "customer" };
   hydrateSavedLinks(state);
@@ -57,7 +57,7 @@ test("a copied FK cannot accept a version independently of its owning link", () 
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("saved links hydrate from their saved version and expose the latest separately", () => {
+test("saved links hydrate from their accepted source and expose the latest separately", () => {
   const state = form();
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Old name");
@@ -300,7 +300,7 @@ test("async link hydration merges into newer form state after concurrent edits w
   setFieldValue(latest, 0, "10", true);
 
   const merged = mergeHydratedLinks(latest, atPick, [{
-    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5" },
     response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
   }]);
   assert.ok(merged);
@@ -313,7 +313,7 @@ test("async link hydration merges into newer form state after concurrent edits w
   const changedLink: FormStateShape = { ...latest, values: [...latest.values], linkDisplayMap: { ...latest.linkDisplayMap } };
   setFieldValue(changedLink, 1, "9", true);
   const unchanged = mergeHydratedLinks(changedLink, atPick, [{
-    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5" },
     response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
   }]);
   assert.equal(unchanged, changedLink);
@@ -366,7 +366,7 @@ test("async hydration merges hydrated link rows into the newer state and leaves 
   const latest: FormStateShape = { ...atPick, values: [...atPick.values], linkDisplayMap: { ...atPick.linkDisplayMap } };
 
   const fetched = [{
-    link: { fieldIndex: 1, tableName: "Skladova_karta", id: "12", version: 0 },
+    link: { fieldIndex: 1, tableName: "Skladova_karta", id: "12" },
     response: { data: { Nazov: "Karta", Datum: "2026-09-18", Pocet_MJ: "5" }, row_display_values: ["Karta"] },
   }];
   const merged = mergeHydratedLinks(latest, atPick, fetched);

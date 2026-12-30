@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DocumentState, type DocumentSnapshot, type DocumentSource } from "./documentSnapshot.ts";
-import { issuedTemplate, issueSources, sourcePathLabel, sourceRecordTarget } from "./documentSources.ts";
+import { issuedTemplate, issueSources, sourcePathLabel, sourceMember } from "./documentSources.ts";
 
 const root: DocumentSource = {
-  profile_name: "books", table_name: "invoices", record_id: "9007199254740993", row_version: "9007199254740995",
+  profile_name: "books", table_name: "invoices", record_id: "9007199254740993", member_index: 0, table_def_id: "9223372036854775807",
 };
 const issue: DocumentSnapshot = {
   document_id: "9", state: DocumentState.Finalized, document_version: 1, version_number: 4, draft_version: 4,
@@ -20,9 +20,9 @@ const issue: DocumentSnapshot = {
 
 test("sources follow the chosen issue even after archiving, another issue and a pending draft", () => {
   assert.equal(issueSources(issue)?.templateVersion, 2);
-  const second = { ...issue, document_version: 2, version_number: 6, source_records: [{ ...root, row_version: "9007199254740996" }] };
+  const second = { ...issue, document_version: 2, version_number: 6, source_records: [{ ...root, member_index: 1 }] };
   assert.equal(issueSources(second)?.templateVersion, 3);
-  assert.equal(issueSources(second)?.root.row_version, "9007199254740996");
+  assert.equal(issueSources(second)?.root.member_index, 1);
   assert.equal(issueSources({ ...issue, version_number: 7, document_version: 3, state: DocumentState.Draft }), null);
   assert.equal(issueSources({ ...issue, version_number: 3, state: DocumentState.Draft }), null);
 });
@@ -37,9 +37,9 @@ test("the template must match both the captured revision ID and the issue’s re
   assert.equal(issuedTemplate(undefined, issue.template_version_id, version), null);
 });
 
-test("the same source can contribute different saved versions and profiles without duplicate rows", () => {
-  const product = { ...root, table_name: "products", record_id: "23", row_version: "3" };
-  const later = { ...product, row_version: "4" };
+test("the same source can contribute different captured values and profiles without duplicate rows", () => {
+  const product = { ...root, table_name: "products", record_id: "23", member_index: 3 };
+  const later = { ...product, member_index: 4 };
   const shared = { ...product, profile_name: "shared" };
   const result = issueSources({ ...issue, source_records: [root, root, product, later, product, shared] });
   assert.equal(result?.root, root);
@@ -50,24 +50,22 @@ test("the same source can contribute different saved versions and profiles witho
 });
 
 test("source navigation preserves exact 64-bit IDs and never substitutes live records", () => {
-  assert.deepEqual(sourceRecordTarget(root), {
-    profile: "books", table: "invoices", id: "9007199254740993", version: "9007199254740995",
-  });
-  for (const row_version of [undefined, null, "", "0", "-1", "9223372036854775808"]) {
-    assert.equal(sourceRecordTarget({ ...root, row_version }), null);
+  const members = [{ tableId: root.table_def_id!, id: root.record_id }];
+  assert.equal(sourceMember(root, members), 0);
+  for (const member_index of [undefined, null, -1, 0.1, 1]) {
+    assert.equal(sourceMember({ ...root, member_index }, members), undefined);
   }
-  assert.equal(sourceRecordTarget({ ...root, record_id: "0" }), null);
-  assert.equal(sourceRecordTarget({ ...root, profile_name: "" }), null);
-  assert.equal(sourceRecordTarget({ ...root, table_name: "" }), null);
+  assert.equal(sourceMember({ ...root, record_id: "1" }, members), undefined);
+  assert.equal(sourceMember({ ...root, table_def_id: "2" }, members), undefined);
 });
 
 test("two lines using the same product version retain their own origin and stable link path", () => {
   const line = { ...root, table_name: "Lines", record_id: "17" };
   const second = { ...line, record_id: "18" };
   const product = (origin_index: number): DocumentSource => ({
-    ...root, table_name: "Products", record_id: "57", row_version: "1",
+    ...root, table_name: "Products", record_id: "57", member_index: 1,
     via: {
-      origin_index, position_version: "2",
+      origin_index, source_revision: "2",
       links: [{ column_id: "9007199254740997", column_name: "Article" }, { column_id: "8", column_name: "Stock" }],
     },
   });
@@ -75,13 +73,4 @@ test("two lines using the same product version retain their own origin and stabl
   const groups = issueSources({ ...issue, source_records: rows })!.groups;
   assert.deepEqual(groups.find((group) => group.table === "Products")?.rows, [product(1), product(3)]);
   assert.equal(sourcePathLabel(product(3), rows), "Lines #18 › Article › Stock");
-  for (const [index, id] of [[1, "17"], [3, "18"]] as const) {
-    assert.deepEqual(sourceRecordTarget(product(index), rows), {
-      profile: "books", table: "Products", id: "57", version: "1", positionVersion: "2",
-      via: { profile: "books", table: "Lines", id, version: root.row_version, path: [], sourcePathIds: ["9007199254740997", "8"] },
-    });
-  }
-  assert.equal(sourceRecordTarget(product(1)), null);
-  assert.equal(sourceRecordTarget(product(1), [root, { ...line, row_version: null }]), null);
-  assert.equal(sourceRecordTarget(product(2), rows), null);
 });

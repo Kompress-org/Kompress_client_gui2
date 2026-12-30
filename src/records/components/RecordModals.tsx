@@ -60,7 +60,6 @@ export type RecordModalsProps = {
   editing: boolean;
   dirty: boolean;
   busy: boolean;
-  viewingSavedVersion: boolean;
   mutationGuard: string | null;
   canUpdate: boolean;
   form: FormStateShape;
@@ -94,7 +93,6 @@ export function RecordModals({
   editing,
   dirty,
   busy,
-  viewingSavedVersion,
   mutationGuard,
   canUpdate,
   form,
@@ -156,7 +154,7 @@ export function RecordModals({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busy || editing || dirty || viewingSavedVersion || !!mutationGuard || !canUpdate}
+                    disabled={busy || editing || dirty || !!mutationGuard || !canUpdate}
                     onClick={() => { onNoticesOpenChange(false); onAcceptLinkedVersion(link.linkColumn, link.id, link.version); }}
                   >
                     {tr("record-link-accept")}
@@ -171,7 +169,7 @@ export function RecordModals({
       </Dialog>
 
       <RecordPickDialog
-        open={isActive && editing && !viewingSavedVersion && linkPickerOpen}
+        open={isActive && editing && linkPickerOpen}
         onOpenChange={onLinkPickerOpenChange}
         profile={linkPickerProfile}
         fieldName={linkPickerField}

@@ -1,5 +1,5 @@
 import type { Check, PreparedInvoice } from "./api.ts";
-import { normalizeRecordVersion } from "../../records/lib/openExactRecord.ts";
+import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
 import type { RecordStatus } from "../../records/lib/lifecycle.ts";
 
 export const Severity = { Error: 1, Warning: 2 } as const;
@@ -26,7 +26,7 @@ export async function runInvoiceCheck<T extends Result>({ source, invoice, previ
   if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== invoice.record_id) throw { i18n_key: "einvoicing-check-invalid-id" };
   const row = await status();
   if (!current()) return;
-  const revision = normalizeRecordVersion(row?.revision) ?? undefined;
+  const revision = normalizeRecordId(row?.revision) ?? undefined;
   const following = row?.state === "open" && revision && previous?.source === source && previous.revision === revision
     && previous.check.can_send && !previous.check.already_sent && previous.check.freeze_state === RowFreezeState.Open;
   if (!following && row?.state !== "locked" && row?.state !== "sealed" && !row?.retired) {

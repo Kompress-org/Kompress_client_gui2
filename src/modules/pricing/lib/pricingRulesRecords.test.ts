@@ -9,13 +9,13 @@ const relaxed: PricingRules = { manual: "allowed", missing: "allow_manual", requ
 function setup(before: PricingRules) {
   const writes: string[] = [];
   const state = {
-    policy: policySave({ name: "Sales" }, before), revision: "7", version: "23", bindingRevision: "2",
+    policy: policySave({ name: "Sales" }, before), revision: "7", bindingRevision: "2",
     afterPolicy: () => {}, pinnedReads: 0, failBinding: false, connected: true, mounted: true, link: undefined as unknown,
   };
   const api = {
     async getRecord(_profile: string, table: string) {
       return table === "price_links" ? { data: { row_revision: state.bindingRevision, policy_id: { id: "4", version: "21" } } }
-        : { data: { ...state.policy, row_revision: state.revision }, row_version: state.version };
+        : { data: { ...state.policy, row_revision: state.revision } };
     },
     async updateRecord(_profile: string, table: string, _id: string | number, data: Record<string, unknown>, expected: string) {
       writes.push(table);
@@ -23,7 +23,6 @@ function setup(before: PricingRules) {
         assert.equal(expected, state.revision);
         state.policy = data as typeof state.policy;
         state.revision = "8";
-        state.version = "24";
         state.afterPolicy();
       } else {
         assert.equal(expected, state.bindingRevision);
@@ -77,12 +76,12 @@ test("stale pricing targets stop before any policy or binding write", async () =
   assert.deepEqual(options.writes, []);
 });
 
-test("closing the pricing editor after the policy write still pins its exact version", async () => {
+test("closing the pricing editor after the policy write still pins its exact revision", async () => {
   const request = setup(strict);
   request.state.afterPolicy = () => { request.state.mounted = false; };
   assert.ok(await savePricingRules({ ...request, rules: relaxed, confirm: async () => true }));
   assert.deepEqual(request.writes, ["price_rules", "price_links"]);
-  assert.deepEqual(request.state.link, { id: "4", version: "24" });
+  assert.deepEqual(request.state.link, { id: "4", version: "8" });
 });
 
 test("a connection change, stale binding or competing policy write stops the second pricing write", async () => {
@@ -98,14 +97,14 @@ test("a connection change, stale binding or competing policy write stops the sec
   }
 });
 
-test("retrying a partial pricing save accepts the committed version without rewriting the policy", async () => {
+test("retrying a partial pricing save accepts the committed revision without rewriting the policy", async () => {
   const request = { ...setup(strict), rules: relaxed, confirm: async () => true };
   request.state.failBinding = true;
   await assert.rejects(savePricingRules(request), PricingBindingPending);
   request.state.failBinding = false;
   assert.ok(await savePricingRules(request));
   assert.deepEqual(request.writes, ["price_rules", "price_links", "price_links"]);
-  assert.deepEqual(request.state.link, { id: "4", version: "24" });
+  assert.deepEqual(request.state.link, { id: "4", version: "8" });
 });
 
 test("editing a newer policy preserves other fields and reviews all relaxations against the pinned binding", async () => {

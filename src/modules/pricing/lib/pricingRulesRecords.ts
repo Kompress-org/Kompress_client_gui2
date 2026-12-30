@@ -1,5 +1,4 @@
 import { requireRowRevision } from "../../../records/lib/rowRevision.ts";
-import { normalizeRecordVersion } from "../../../records/lib/openExactRecord.ts";
 import type { recordsApi } from "@/records/api";
 import type { PricingBinding } from "./pricing.ts";
 import { bindingSave, linkId, loosenedRules, policyMatches, policySave, type PricingRules } from "./pricingRules.ts";
@@ -14,7 +13,7 @@ async function load(api: Records, profile: string, table: string, id: string) {
   const response = await api.getRecord(profile, table, id);
   const row = response?.row ?? response;
   const data = (row?.data ?? {}) as Record<string, unknown>;
-  return { data, revision: requireRowRevision(data.row_revision), version: normalizeRecordVersion(row?.row_version) };
+  return { data, revision: requireRowRevision(data.row_revision) };
 }
 
 function latestRules(data: Record<string, unknown>): PricingRules {
@@ -47,7 +46,6 @@ export async function savePricingRules({ api, profile, target, before, rules, co
   if (!policyId) throw { i18n_key: "pricing-invalid-response" };
   const policy = await load(api, profile, POLICIES, policyId);
   if (!active()) return false;
-  if (!policy.version) throw { i18n_key: "pricing-invalid-response" };
   const latest = latestRules(policy.data);
   if (!policyMatches(policy.data, before)) {
     const saved = await pinned();
@@ -78,7 +76,7 @@ export async function savePricingRules({ api, profile, target, before, rules, co
       const result = await api.updateRecord(profile, POLICIES, policyId, policySave(policy.data, next), policy.revision);
       if (!result.success) throw result.message || { i18n_key: "pricing-invalid-response" };
       updated = true;
-      // The write is committed. A closed editor must not strand its binding on the old version.
+      // The write is committed. A closed editor must not strand its binding on the old revision.
       if (!connected()) throw { i18n_key: "row-status-stale" };
       selected = await load(api, profile, POLICIES, policyId);
       if (!connected() || selected.revision !== result.row_revision || !policyMatches(selected.data, next)) {
@@ -86,8 +84,8 @@ export async function savePricingRules({ api, profile, target, before, rules, co
       }
       await checkBinding();
     }
-    if (!connected() || !selected.version) throw { i18n_key: "row-status-stale" };
-    const row = bindingSave(binding.data, selected.version);
+    if (!connected()) throw { i18n_key: "row-status-stale" };
+    const row = bindingSave(binding.data, selected.revision);
     const result = await api.updateRecord(profile, BINDINGS, target.id, row, binding.revision);
     if (!result.success) throw result.message || { i18n_key: "pricing-invalid-response" };
     return true;

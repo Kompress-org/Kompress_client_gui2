@@ -51,7 +51,6 @@ export type RecordPhoneNav = {
   canCreate?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
-  viewingSavedVersion?: boolean;
 };
 
 const commandGroups: RecordCommandGroup[] = ["record", "navigate", "view", "tabs", "danger"];
@@ -146,7 +145,6 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
     isPhone && phoneNav && (
       tone === "error"
       || noticeCount > 0
-      || phoneNav.viewingSavedVersion
       || (status && status !== tr("record-edit-hint"))
     )
   );
@@ -170,7 +168,6 @@ export function RecordCommandBar({ busy = false, isPhone = false, compactDesktop
           <div className="record-phone-stack">
             {phoneShowStatus && (
               <div className="record-phone-status" data-tone={tone}>
-                {phoneNav.viewingSavedVersion && <span className="record-bar-badge">{badge}</span>}
                 {tone === "error" ? (
                   <button type="button" className="record-bar-status" data-tone={tone} title={status} onClick={onNotices}>{status}</button>
                 ) : status ? (

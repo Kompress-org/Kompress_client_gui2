@@ -36,7 +36,6 @@ export type RecordRefreshState = {
   busy: boolean;
   saving: boolean;
   conflict: boolean;
-  viewingSavedVersion: boolean;
   filterEntry: boolean;
   linkPickerOpen: boolean;
   confirmOpen: boolean;
@@ -54,7 +53,7 @@ export type RecordRefreshState = {
 export type RecordRefreshDecision = "reload" | "childCounts" | "wait";
 
 export function recordRefreshDecision(state: RecordRefreshState): RecordRefreshDecision {
-  if (!state.shown || state.viewingSavedVersion) return "wait";
+  if (!state.shown) return "wait";
   if (state.unsaved || state.shownKeptRow || state.conflict) return "childCounts";
   if (state.editing || state.fieldEditing || state.busy || state.saving || state.filterEntry || state.linkPickerOpen || state.confirmOpen) return "wait";
   return "reload";
