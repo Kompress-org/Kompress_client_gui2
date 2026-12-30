@@ -102,12 +102,12 @@ test("library search edits the active layout while preserving the separately pub
     { id: "12", format: "text", template_name: "Receipt", input_table_name: "Orders" },
   ] });
   const enabled = [{ ...catalogue[0], templateVersionId: "9", sourceCode: "active" }];
-  assert.equal(libraryTemplates(catalogue, enabled, "all", "").length, 2);
-  const [row] = libraryTemplates(catalogue, enabled, "active", "sale");
+  assert.equal(libraryTemplates(catalogue, enabled, "all", "", "Year").length, 2);
+  const [row] = libraryTemplates(catalogue, enabled, "active", "sale", "Year");
   assert.equal(row.current.sourceCode, "active");
   assert.equal(row.published.templateVersionId, "11");
-  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "RECEIPT")[0].current.templateName, "Receipt");
-  assert.deepEqual(libraryTemplates(catalogue, enabled, "drafts", ""), []);
+  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "RECEIPT", "Year")[0].current.templateName, "Receipt");
+  assert.deepEqual(libraryTemplates(catalogue, enabled, "drafts", "", "Year"), []);
   const heads = templateHeads("  invoice ", catalogue, enabled);
   assert.deepEqual(heads, { active: "9", published: "11" });
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", catalogue, [])));
@@ -124,19 +124,19 @@ test("profile templates require ownership, a matching grant and server approval"
     ] });
     const [mine, shared] = enabled;
     assert.equal(mine.templateVersionId, "9007199254740993");
-    const [row] = libraryTemplates([], enabled, "active", "", access);
+    const [row] = libraryTemplates([], enabled, "active", "", "Year", access);
     assert.ok(row.canEdit && row.canDelete);
-    assert.deepEqual(libraryTemplates([], enabled, "all", "").map(item => item.current), [shared]);
+    assert.deepEqual(libraryTemplates([], enabled, "all", "", "Year").map(item => item.current), [shared]);
     const other = { ...mine, ownedByMe: false };
-    const [locked] = libraryTemplates([], [other], "all", "", access);
+    const [locked] = libraryTemplates([], [other], "all", "", "Year", access);
     assert.ok(!locked.canEdit && !locked.canDelete);
-    const [admin] = libraryTemplates([], [other], "all", "", { ...access, admin: true });
+    const [admin] = libraryTemplates([], [other], "all", "", "Year", { ...access, admin: true });
     assert.ok(admin.canEdit && admin.canDelete);
-    const [inUse] = libraryTemplates([], [{ ...mine, canDelete: false }], "all", "", access);
+    const [inUse] = libraryTemplates([], [{ ...mine, canDelete: false }], "all", "", "Year", access);
     assert.ok(inUse.canEdit && !inUse.canDelete);
-    const [remove] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, create: false });
+    const [remove] = libraryTemplates([], [mine], "all", "", "Year", { ...access, editOwn: false, create: false });
     assert.ok(!remove.canEdit && remove.canDelete);
-    const [createOnly] = libraryTemplates([], [mine], "all", "", { ...access, editOwn: false, deleteOwn: false });
+    const [createOnly] = libraryTemplates([], [mine], "all", "", "Year", { ...access, editOwn: false, deleteOwn: false });
     assert.ok(!createOnly.canEdit && !createOnly.canDelete);
   }
 });
@@ -164,9 +164,9 @@ test("profile templates use readable local tables and follow readable links only
 
 test("only unused library templates with an exact revision allow deletion", () => {
   for (const format of ["text", "typst"]) {
-    const item = { id: "9007199254740993", format, template_name: "Invoice", input_table_name: "Sales" };
+    const item = { id: "9007199254740993", format, template_name: "Invoice", input_table_name: "Sales", deletion_tables: [] };
     const row = (fields: object) => libraryTemplates(
-      invoiceTemplatesFromResponse({ templates: [{ ...item, ...fields }] }), [], "inactive", "",
+      invoiceTemplatesFromResponse({ templates: [{ ...item, ...fields }] }), [], "inactive", "", "Year",
     )[0];
     const removable = row({ can_delete: true });
     assert.equal(removable.canDelete, true);
@@ -180,11 +180,64 @@ test("only unused library templates with an exact revision allow deletion", () =
 
 test("an active profile revision blocks deletion even if the library still reports the template unused", () => {
   const [published] = invoiceTemplatesFromResponse({ templates: [
-    { id: "42", format: "text", template_name: "Invoice", input_table_name: "Sales", can_delete: true },
+    { id: "42", format: "text", template_name: "Invoice", input_table_name: "Sales", can_delete: true, deletion_tables: [] },
   ] });
   const active = { ...published, templateVersionId: "41" };
-  assert.equal(libraryTemplates([published], [active], "all", "")[0].canDelete, false);
-  assert.equal(libraryTemplates([], [active], "all", "")[0].canDelete, false);
+  assert.equal(libraryTemplates([published], [active], "all", "", "Year")[0].canDelete, false);
+  assert.equal(libraryTemplates([], [active], "all", "", "Year")[0].canDelete, false);
+});
+
+const generatedRoot = {
+  table_definition_id: "9007199254740993", schema_id: "9007199254740995", profile_name: "Year", table_name: "Sales",
+  table_revision: "9007199254740997", applied_template_version_id: "41",
+};
+const generatedList = { ...generatedRoot, table_name: "Lines", table_definition_id: "9007199254740999" };
+
+test("profile template removal never inherits the shared template's generated tables", () => {
+  const access = { admin: true, create: true, editOwn: true, deleteOwn: true };
+  const template = { template_name: "Invoice", input_table_name: "Sales", can_delete: true };
+  const shared = invoiceTemplatesFromResponse({ templates: [{ ...template, id: "42", deletion_tables: [generatedRoot] }] });
+  const local = invoiceTemplatesFromResponse({ templates: [{
+    ...template, id: "99", profile_local: true, existing_tables: { root_table: "Sales", lists: [] }, deletion_tables: [],
+  }] });
+  const [row] = libraryTemplates(shared, local, "all", "", "Other", access);
+  assert.equal(row.canDelete, true);
+  assert.equal(row.published.templateVersionId, "99");
+  assert.equal(row.published.deletionTables, undefined);
+  const [global] = libraryTemplates(shared, local, "all", "", "Other");
+  assert.equal(global.published.templateVersionId, "42");
+  assert.deepEqual(global.published.deletionTables, [generatedRoot]);
+});
+
+test("deletion reviews every generated table across profiles and applied versions", () => {
+  for (const format of ["text", "typst"]) {
+    const tables = [generatedRoot, generatedList, { ...generatedRoot, schema_id: "4", profile_name: "Other",
+      table_definition_id: "92", applied_template_version_id: "40" }];
+    const item = { id: "42", format, template_name: "Invoice", input_table_name: "Sales", can_delete: true, deletion_tables: tables };
+    const library = invoiceTemplatesFromResponse({ templates: [item] });
+    const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "41", can_delete: false, deletion_tables: [] }] });
+    const [row] = libraryTemplates(library, enabled, "active", "", "Year");
+    assert.equal(row.canDelete, true);
+    assert.equal(row.published.templateVersionId, "42");
+    assert.deepEqual(row.published.deletionTables, tables);
+    assert.equal(libraryTemplates(library, [], "all", "", "Year")[0].canDelete, true);
+    assert.equal(libraryTemplates(library, enabled, "all", "", "Other")[0].canDelete, false);
+    const attached = [{ ...enabled[0], existingTables: { root_table: "Sales", lists: [] } }];
+    assert.equal(libraryTemplates(library, attached, "all", "", "Year")[0].canDelete, false);
+    assert.equal(libraryTemplates([{ ...library[0], canDelete: false }], enabled, "all", "", "Year")[0].canDelete, false);
+  }
+});
+
+test("invalid or partial generated table scopes disable the whole deletion", () => {
+  for (const deletion_tables of [undefined, {}, [generatedList], [generatedRoot, generatedRoot],
+    [generatedRoot, { ...generatedList, table_revision: "0" }], [generatedRoot, { ...generatedList, schema_id: 1 }],
+    [generatedRoot, { ...generatedList, table_definition_id: Number(generatedList.table_definition_id) }],
+    [generatedRoot, { ...generatedList, applied_template_version_id: "44" }], [generatedRoot, { ...generatedList, table_name: "" }]]) {
+    const library = invoiceTemplatesFromResponse({ templates: [
+      { id: "42", format: "text", template_name: "Invoice", input_table_name: "Sales", can_delete: true, deletion_tables },
+    ] });
+    assert.equal(libraryTemplates(library, [], "all", "", "Year")[0].canDelete, false);
+  }
 });
 
 test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {

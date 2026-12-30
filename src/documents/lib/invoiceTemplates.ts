@@ -1,4 +1,4 @@
-import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
+import type { IssueClosure, InvoiceTemplateFormat, TemplateDeletionTable, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
@@ -11,6 +11,7 @@ export type InvoiceTemplateSummary = {
   profileLocal?: boolean;
   canEdit?: boolean;
   ownedByMe?: boolean;
+  deletionTables?: TemplateDeletionTable[];
   issueClosure?: IssueClosure;
   templateName: string;
   inputTableName: string;
@@ -46,6 +47,29 @@ export function unboundFields(fieldPaths: string[], template: InvoiceTemplateSum
   return fieldPaths.filter((path) => !template.boundFields.includes(path));
 }
 
+// A malformed entry invalidates the entire review. Never silently omit a table.
+function readDeletionTables(value: unknown, root: string): TemplateDeletionTable[] | undefined {
+  if (!Array.isArray(value)) return;
+  const ids = new Set<string>();
+  const profiles = new Map<string, { schema: string; version: string; names: Set<string> }>();
+  const tables: TemplateDeletionTable[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") return;
+    const { table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id } = row;
+    if (typeof profile_name !== "string" || !profile_name.trim() || typeof table_name !== "string" || !table_name.trim()
+      || [table_definition_id, schema_id, table_revision, applied_template_version_id].some(id =>
+        typeof id !== "string" || normalizeRecordId(id) !== id) || ids.has(table_definition_id)) return;
+    ids.add(table_definition_id);
+    const profile = profiles.get(profile_name) ?? { schema: schema_id, version: applied_template_version_id, names: new Set<string>() };
+    if (profile.schema !== schema_id || profile.version !== applied_template_version_id || profile.names.has(table_name)) return;
+    profile.names.add(table_name);
+    profiles.set(profile_name, profile);
+    tables.push({ table_definition_id, schema_id, profile_name, table_name, table_revision, applied_template_version_id });
+  }
+  for (const profile of profiles.values()) if (!profile.names.has(root)) return;
+  return tables;
+}
+
 export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplateSummary[] {
   const root = response && typeof response === "object" ? response as Record<string, unknown> : {};
   const templates = Array.isArray(root.templates) ? root.templates : [];
@@ -59,7 +83,8 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     return [{
       format: item.format === "text" ? "text" : "typst",
       templateVersionId: String(versionId ?? "").trim(),
-      ...(item.can_delete === true && normalizeRecordId(versionId) ? { canDelete: true } : {}),
+      ...(item.can_delete === true && normalizeRecordId(versionId)
+        ? { canDelete: true, deletionTables: item.profile_local === true ? undefined : readDeletionTables(item.deletion_tables, inputTableName) } : {}),
       ...(item.profile_local === true ? {
         profileLocal: true,
         ownedByMe: item.owned_by_me === true,
@@ -158,8 +183,20 @@ export function profileTemplateActions(access: ProfileTemplateAccess, template: 
   };
 }
 
+// The library and profile lists are separate reads. An attached layout or a
+// changed installation in this profile must never reuse a stale confirmation.
+export function sharedDeletionTables(template: InvoiceTemplateSummary, active: InvoiceTemplateSummary | undefined, profile: string) {
+  const tables = template.deletionTables;
+  if (template.profileLocal || !template.canDelete || !tables || template.existingTables || active?.existingTables) return;
+  if (active) {
+    if (!tables.some(table => table.profile_name === profile && table.table_name === active.inputTableName
+      && table.applied_template_version_id === active.templateVersionId)) return;
+  }
+  return tables;
+}
+
 export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
-  profileAccess?: ProfileTemplateAccess) {
+  profile: string, profileAccess?: ProfileTemplateAccess) {
   const byName = new Map<string, InvoiceTemplateSummary>();
   const installed = enabled.filter(template => !!template.profileLocal === !!profileAccess);
   for (const template of [...(profileAccess ? [] : catalogue), ...installed]) {
@@ -173,7 +210,7 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
     const actions = profileAccess ? profileTemplateActions(profileAccess, current)
-      : { canDelete: !active && published.canDelete === true, canEdit: !!active || current.format === "text" };
+      : { canDelete: !!sharedDeletionTables(published, active, profile), canEdit: !!active || current.format === "text" };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }

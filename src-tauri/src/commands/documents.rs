@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
-    DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState,
+    DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState, DocumentTemplateDeletionTable,
     FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
     GetDocumentVersionRequest, RefreshDocumentDraftRequest,
 };
@@ -67,6 +67,9 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                             | "archive_entry_id"
                             | "schema_id"
                             | "template_version_id"
+                            | "applied_template_version_id"
+                            | "table_definition_id"
+                            | "table_revision"
                             | "table_def_id"
                             | "record_id"
                             | "row_version"
@@ -178,6 +181,32 @@ pub async fn register_invoice_template(
     document_json(resp)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewedTemplateTable {
+    table_definition_id: String,
+    schema_id: String,
+    profile_name: String,
+    table_name: String,
+    table_revision: String,
+    applied_template_version_id: String,
+}
+
+impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
+    type Error = String;
+
+    fn try_from(table: ReviewedTemplateTable) -> Result<Self, String> {
+        Ok(Self {
+            table_definition_id: positive_id(&table.table_definition_id)?,
+            schema_id: positive_id(&table.schema_id)?,
+            profile_name: table.profile_name,
+            table_name: table.table_name,
+            table_revision: positive_id(&table.table_revision)?,
+            applied_template_version_id: positive_id(&table.applied_template_version_id)?,
+        })
+    }
+}
+
 #[tauri::command]
 pub async fn save_profile_document_template(
     state: State<'_, AppState>,
@@ -228,12 +257,15 @@ pub async fn delete_profile_document_template(
 pub async fn delete_document_template(
     state: State<'_, AppState>,
     expected_template_version_id: String,
+    expected_deletion_tables: Vec<ReviewedTemplateTable>,
 ) -> Result<(), String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    client.delete_document_template(positive_id(&expected_template_version_id)?)
+    let tables = expected_deletion_tables.into_iter()
+        .map(DocumentTemplateDeletionTable::try_from).collect::<Result<Vec<_>, _>>()?;
+    client.delete_document_template(positive_id(&expected_template_version_id)?, tables)
         .await.map_err(crate::commands::command_error)
 }
 
@@ -516,6 +548,23 @@ pub async fn change_document_state(
 mod tests {
     use super::*;
     use common::proto::kompress::document_data::{Document, SourceLink, SourcePath, SourceRecord};
+
+    #[test]
+    fn template_deletion_preserves_reviewed_table_ids_and_revisions() {
+        let table = DocumentTemplateDeletionTable {
+            table_definition_id: i64::MAX,
+            schema_id: 9_007_199_254_740_993,
+            profile_name: "Year".into(),
+            table_name: "Lines".into(),
+            table_revision: 9_007_199_254_740_995,
+            applied_template_version_id: 9_007_199_254_740_997,
+        };
+        let mut wire = document_json(&table).unwrap();
+        let reviewed: ReviewedTemplateTable = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(DocumentTemplateDeletionTable::try_from(reviewed).unwrap(), table);
+        wire["table_revision"] = serde_json::json!(0);
+        assert!(serde_json::from_value::<ReviewedTemplateTable>(wire).is_err());
+    }
 
     #[test]
     fn document_sources_keep_global_ownership_and_exact_ids() {
