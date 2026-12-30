@@ -21,17 +21,10 @@ Show one compact group of contributors per relationship, with a way to open the 
 3. Use a small Rust feature crate and thin Tauri commands for bounded data reads. Reuse authenticated services and existing permissions. Request contributors using the actual parent link and identifier. Refuse an ambiguous relationship. Preserve exact identifiers and revisions across the IPC boundary.
 4. Render plain tables with an independent pair of switches and thin curves. Keep geometry independent of data loading. Group crowded edges, preserve the camera, and make essential actions available by keyboard.
 5. Keep canonical values until display. Use the existing formatting and translation paths. Never infer a field type from its content.
-6. Review the design for memory cost and usability, integrate the implementation, then document the exact regression cases and any remaining limits.
+6. Review the design, integrate the implementation and document regression cases and any remaining limits.
 
-## Performance and memory
+Subagents should favor solutions that save memory and run well on slower CPUs.
 
-- Keep the closed editor free of map requests and graph caches. Reuse the active form and project only the data the visible branch needs. Release values on mode changes, page replacement and close.
-- Start with one active record and bounded adjacent metadata. Limit parallel requests, branch expansion, page size and payloads. Fetch at most 20 contributors per page plus a lookahead where needed. Never copy a complete child collection into the webview. Reject stale replies after a record, profile, version, selection or page change.
-- Use deterministic layout and iterative traversal. Cull offscreen content. Coalesce wheel and pointer input to a frame. Avoid per-frame DOM measurement, server calls and whole-graph reconstruction. Do not introduce a graph engine or run a physics simulation.
-- Keep formula text and large fields bounded. Signal any truncation. Preserve the difference between unavailable data and a real zero. Keep server money and aggregate semantics intact.
-
-## Acceptance and measurement plan
+## Acceptance cases
 
 Exercise all four switch combinations, a direct link, a copied value with a newer version, an override, same-row and cross-table scripts, cycles, nested groups of six and four, a page boundary, two parents using the same table, denied reads, stale responses, an empty table and a draft. Check that opening and closing does not save or discard anything. Verify pointer-anchored zoom, keyboard navigation, narrow layouts and restoration of the editor.
-
-On a constrained device measure cold open, first visible result, frame times while panning and peak and retained memory in both the webview and Tauri. Compare 10, 1,000 and 100,000 related rows at the same viewport and page size. Count requests and bytes per expansion and after repeatedly switching records. The expected behavior is no reads during camera movement and a bounded live set as total rows increase. These are acceptance targets, not benchmark results.
