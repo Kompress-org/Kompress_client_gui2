@@ -1,17 +1,23 @@
-import { parseRecordCommandError } from "../lib/recordCommandError";
-import { protectionApi } from "./api";
-import { Cause, Outcome, relevant, sameRecord, type ProtectedRecord } from "./model";
+import { parseRecordCommandError } from "../lib/recordCommandError.ts";
+import type { protectionApi } from "./api";
+import { Cause, Outcome, relevant, sameRecord, type ProtectedRecord } from "./model.ts";
 import type { Prompt } from "./write";
 
-export async function reviewProtection(prompt: Prompt) {
+export async function reviewProtection(prompt: Prompt, api: Pick<typeof protectionApi, "status" | "review">) {
   let { record, columns } = prompt;
+  let newLine = prompt.kind === "insert";
   let stale = prompt.stale;
   const seen = new Set<string>();
   for (;;) {
-    const status = await protectionApi.status(record);
+    const status = await api.status(record);
     try {
-      const review = await protectionApi.review(record, status.revision, columns);
-      const reasons = relevant(review.reasons, columns);
+      let review = await api.review(record, status.revision, columns, newLine);
+      // The write may have reached a protected calculation outside the submitted fields.
+      if (prompt.refused && columns.length && review.outcome === Outcome.Open) {
+        columns = [];
+        review = await api.review(record, status.revision, columns, newLine);
+      }
+      const reasons = relevant(review.reasons, columns, newLine);
       const issue = reasons.find(reason => reason.cause === Cause.InvoiceIssued);
       const invoice = issue?.source ?? issue?.owner;
       if (review.outcome === Outcome.CreateCopy && invoice && !sameRecord(record, invoice)) {
@@ -20,6 +26,7 @@ export async function reviewProtection(prompt: Prompt) {
         seen.add(key);
         record = invoice;
         columns = [];
+        newLine = false;
         continue;
       }
       // A column on a posting can point to an undisclosed invoice in another table.

@@ -20,6 +20,7 @@ type Choice = { id: string; revision: string; action: RecordAction };
 
 export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number, delay = 0) {
   const [result, setResult] = useState<{ record: ProtectedRecord; row?: RecordStatus; error?: string }>();
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
@@ -35,8 +36,9 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
     const timer = delay ? window.setTimeout(load, delay) : undefined;
     if (!delay) load();
     return () => { active = false; window.clearTimeout(timer); };
-  }, [profile, table, id, revision, epoch, delay]);
-  return statusFor({ profile, table, id }, result);
+  }, [profile, table, id, revision, epoch, delay, refresh]);
+  const current = statusFor({ profile, table, id }, result);
+  return current && { ...current, invalidate: () => { setResult(undefined); setRefresh(value => value + 1); } };
 }
 
 function actionName(action: RecordAction) {

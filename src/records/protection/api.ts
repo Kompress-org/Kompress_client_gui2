@@ -10,8 +10,8 @@ export type Written = { success: boolean; message?: string; inserted_id?: string
 
 export const protectionApi = {
   status: (record: ProtectedRecord) => invoke<RecordStatus>("record_status", record),
-  review: (record: ProtectedRecord, revision: string, columns: string[]) =>
-    invoke<Review>("review_record_protection", { record, revision, columns }),
+  review: (record: ProtectedRecord, revision: string, columns: string[], newLine: boolean) =>
+    invoke<Review>("review_record_protection", { record, revision, columns, newLine }),
   copy: (record: ProtectedRecord, revision: string, confirmation: Confirmation) =>
     invoke<{ id: string; revision: string; omitted: { table: string; count: number }[] }>(
       "copy_issued_invoice", { record, revision, confirmation }, "editor"),

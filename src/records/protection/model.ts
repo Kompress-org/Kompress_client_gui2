@@ -36,13 +36,14 @@ export function sameRecord(a: ProtectedRecord, b: ProtectedRecord) {
   return a.profile === b.profile && a.table === b.table && a.id === b.id;
 }
 
-export function relevant(reasons: readonly Reason[], columns: readonly string[]) {
+export function relevant(reasons: readonly Reason[], columns: readonly string[], newLine = false) {
+  if (newLine) return reasons.filter(reason => !reason.columns.length || reason.cause === Cause.SalesDocument);
   return reasons.filter(reason => !columns.length || !reason.columns.length ||
     reason.columns.some(column => columns.includes(column)));
 }
 
-export function outcomeFor(reasons: readonly Reason[], columns: readonly string[]): Outcome {
-  const outcomes = new Set(relevant(reasons, columns).map(reason => reason.outcome));
+export function outcomeFor(reasons: readonly Reason[], columns: readonly string[], newLine = false): Outcome {
+  const outcomes = new Set(relevant(reasons, columns, newLine).map(reason => reason.outcome));
   for (const outcome of [Outcome.CreateCopy, Outcome.Final, Outcome.ResolveFirst, Outcome.EditOnce]) {
     if (outcomes.has(outcome)) return outcome;
   }
@@ -66,14 +67,15 @@ export function locked(subject: Subject, columns: string[], status: Status | und
   const row = statusFor(subject.record, status)?.row;
   if (!row) return false;
   const requested = subject.kind === "update" ? columns : [];
-  const outcome = outcomeFor(row.protections, requested);
+  const outcome = outcomeFor(row.protections, requested, subject.kind === "insert");
   return outcome !== Outcome.Open && (outcome !== Outcome.EditOnce || !covers(pass, subject, requested));
 }
 
-export function covers(pass: Pass | null, subject: Subject, columns: readonly string[]) {
+export function covers(pass: Pass | null, subject: Subject, columns: readonly string[], refused = false) {
   if (!pass || pass.kind !== subject.kind || !sameRecord(pass.record, subject.record)) return false;
-  const outcome = outcomeFor(pass.reasons, columns);
-  return outcome === Outcome.EditOnce || outcome === Outcome.Open;
+  if (subject.kind === "update" && !columns.length && !refused) return false;
+  const outcome = outcomeFor(pass.reasons, columns, subject.kind === "insert");
+  return outcome === Outcome.EditOnce || (refused && outcome === Outcome.Open);
 }
 
 export function lineOwner(profile: string, column: string | null | undefined,

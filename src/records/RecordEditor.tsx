@@ -562,10 +562,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const subject: Subject | null = recordId ? { kind: "update", record: { profile: metadataProfile, table, id: recordId } }
     : newOwner ? { kind: "insert", record: newOwner } : null;
   const protection = useProtection(metadataProfile, table,
-    JSON.stringify([auth.serverId, auth.userId, buffer.key, isActive, viewMode, canvasRowId, newOwner]), setError);
+    JSON.stringify([auth.serverId, auth.userId, buffer.key, isActive, viewMode, canvasRowId, newOwner]), editStatus, setError);
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : null;
   function guardFields(columns: string[], resume: () => void) {
-    return protection.intercept(subject, columns, editStatus, () => {
+    return protection.intercept(subject, columns, () => {
       if (focused() && !ownedElsewhere(recordId)) resume();
     });
   }
@@ -2852,7 +2852,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function reviewDelete() {
     if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
-    if (subject && protection.intercept({ ...subject, kind: "delete" }, [], lifecycle, () => void reviewDelete())) return;
+    if (subject && protection.intercept({ ...subject, kind: "delete" }, [], () => void reviewDelete())) return;
     const generation = loadGenerationRef.current;
     setBusy(true);
     try {
@@ -2957,7 +2957,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     if (lifecycle.row.protections.some(reason => reason.outcome === Outcome.CreateCopy)) {
-      protection.intercept(subject, [], lifecycle, () => {});
+      protection.intercept(subject, [], () => {});
       return;
     }
     if (buffer.kept.some((kept) => kept.row.kind === "new")) {
@@ -3772,7 +3772,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                 onSetActive={setActive}
                 onSetStatusHint={setStatusHint}
                 onOpenFieldInfo={openFieldInfo}
-                protectedField={column => !!subject && protection.locked(subject, [column], editStatus)}
+                protectedField={column => !!subject && protection.locked(subject, [column])}
                 onBeginFieldEdit={beginFieldEdit}
                 onFinishFieldEdit={finishFieldEdit}
                 onEditFieldByTouch={editFieldByTouch}

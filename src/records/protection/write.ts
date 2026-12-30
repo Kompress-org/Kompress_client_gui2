@@ -1,9 +1,15 @@
 import { parseRecordCommandError } from "../lib/recordCommandError.ts";
 import { saveWithReview, type OwnerMovePreview } from "../lib/ownerMoves.ts";
-import { covers, sameRecord, type Confirmation, type Edit, type Pass, type Subject } from "./model.ts";
+import { covers, type Confirmation, type Edit, type Pass, type ProtectedRecord, type Subject } from "./model.ts";
 
-export type Prompt = Subject & { columns: string[]; explainOnly?: boolean; stale?: boolean; signal?: AbortSignal };
+export type Prompt = Subject & { columns: string[]; explainOnly?: boolean; refused?: boolean; stale?: boolean; signal?: AbortSignal };
 export type Ask = (prompt: Prompt) => Promise<Pass | null>;
+
+// Refusals name the table owner. The confirmation belongs to the workspace that submitted the edit.
+function matchesRefusal(submitted: ProtectedRecord, refused: ProtectedRecord) {
+  return submitted.table === refused.table && submitted.id === refused.id
+    && (submitted.profile === refused.profile || refused.profile === "global");
+}
 
 // Owned by one live editor. Never attach a pass to a row or a kept draft.
 export class EditSession {
@@ -72,10 +78,12 @@ export class EditSession {
         const record = stale ? pass?.record : failure?.kind === "record-protected" ? failure.record : null;
         if (!record || signal.aborted) throw error;
         // A posting reached another record. Its confirmation cannot authorize this write.
-        const other = !subject || !sameRecord(subject.record, record);
-        const explainOnly = bulk || other || (!!pass && !stale);
-        pass = await ask({ record, kind: edit.kind, columns: other ? [] : columns, stale, explainOnly, signal });
-        if (!pass || explainOnly || signal.aborted || !subject || !covers(pass, subject, columns)) return null;
+        const same = subject && matchesRefusal(subject.record, record);
+        const confirmed = !!pass && !stale;
+        const explainOnly = bulk || !same || confirmed;
+        pass = await ask({ record: same ? subject.record : record, kind: same ? edit.kind : "update",
+          columns: same && !confirmed ? columns : [], refused: true, stale, explainOnly, signal });
+        if (!pass || explainOnly || signal.aborted || !subject || !covers(pass, subject, columns, true)) return null;
       }
     }
   }

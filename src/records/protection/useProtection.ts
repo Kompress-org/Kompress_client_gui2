@@ -7,9 +7,10 @@ import type { FieldDefinition } from "../lib/state";
 import { protectionApi, type Written } from "./api";
 import { locked, type Edit, type ProtectedRecord, type Status, type Subject } from "./model";
 import { askProtection } from "./questions";
-import { EditSession } from "./write";
+import { EditSession, type Prompt } from "./write";
 
-export function useProtection(profile: string, table: string, scope: string, setError: (message: string) => void) {
+export function useProtection(profile: string, table: string, scope: string,
+  status: (Status & { invalidate: () => void }) | undefined, setError: (message: string) => void) {
   const [, refresh] = useReducer((value: number) => value + 1, 0);
   const session = useMemo(() => new EditSession(refresh), [profile, table, scope]);
   const pending = useRef<AbortSignal | null>(null);
@@ -20,9 +21,15 @@ export function useProtection(profile: string, table: string, scope: string, set
     return () => { alive.current = null; session.drop(); };
   }, [session]);
 
+  async function ask(prompt: Prompt) {
+    if (alive.current !== session) return null;
+    const pass = await askProtection(prompt);
+    if (!pass && alive.current === session && !prompt.signal?.aborted) status?.invalidate();
+    return pass;
+  }
+
   // Return synchronously for ordinary fields so a tap can still focus the native keyboard.
-  function intercept(subject: Subject | null, columns: string[], status: Status | undefined,
-    resume: () => void, explainOnly = false) {
+  function intercept(subject: Subject | null, columns: string[], resume: () => void, explainOnly = false) {
     if (!subject || !locked(subject, columns, status, explainOnly ? null : session.pass)) return false;
     const { record, kind } = subject;
     const requested = kind === "update" ? [...new Set(columns)] : [];
@@ -31,7 +38,7 @@ export function useProtection(profile: string, table: string, scope: string, set
     pending.current = signal;
     void (async () => {
       try {
-        if (!await session.allow({ record, kind, columns: requested, explainOnly }, askProtection)) return;
+        if (!await session.allow({ record, kind, columns: requested, explainOnly }, ask)) return;
         if (alive.current === session && !signal.aborted) resume();
       } catch (error) {
         if (alive.current === session && !signal.aborted) setError(translateError(error));
@@ -46,10 +53,6 @@ export function useProtection(profile: string, table: string, scope: string, set
     pricing: PricingChoice[] | null = null, bulk = false): Promise<Written | null> {
     const record = edit.kind === "insert" ? owner : { profile, table, id: edit.id };
     const subject = record && { kind: edit.kind, record };
-    const ask = async (prompt: Parameters<typeof askProtection>[0]) => {
-      if (alive.current !== session) return null;
-      return askProtection(prompt);
-    };
     return session.write<Written>({
       subject, edit, bulk, ask,
       normal: () => {
@@ -68,6 +71,6 @@ export function useProtection(profile: string, table: string, scope: string, set
     });
   }
 
-  return { locked: (subject: Subject, columns: string[], status?: Status) => locked(subject, columns, status, session.pass),
+  return { locked: (subject: Subject, columns: string[]) => locked(subject, columns, status, session.pass),
     intercept, write, drop: () => session.drop(), allowed: !!session.pass, session };
 }

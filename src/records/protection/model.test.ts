@@ -30,6 +30,17 @@ test("a refresh keeps the last status only for the same record or parent", () =>
   }
 });
 
+test("a new line ignores parent column locks except Sales", () => {
+  const subject = { kind: "insert", record } as const;
+  const column = reason(Outcome.Final, "total");
+  const sales = { ...reason(Outcome.EditOnce, "state"), cause: Cause.SalesDocument };
+  assert.equal(locked(subject, ["total"], { record, row: { protections: [column] } }, null), false);
+  assert.equal(locked(subject, ["note"], { record, row: { protections: [column, sales] } }, null), true);
+  assert.equal(outcomeFor([column, sales], [], true), Outcome.EditOnce);
+  assert.equal(outcomeFor([column, reason(Outcome.ResolveFirst)], [], true), Outcome.ResolveFirst);
+  assert.equal(outcomeFor([column], []), Outcome.Final);
+});
+
 test("only reasons covering the requested fields compete and an issued invoice wins", () => {
   const reasons = [reason(Outcome.EditOnce, "note", "price"), reason(Outcome.Final, "price"),
     reason(Outcome.ResolveFirst, "date")];

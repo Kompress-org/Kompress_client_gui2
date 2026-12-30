@@ -79,12 +79,14 @@ pub async fn review_record_protection(
     record: Record,
     revision: String,
     columns: Vec<String>,
+    new_line: bool,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::RecordProtectionRequest {
         record: Some(record.wire()?),
         expected_revision: parse_record_id(&revision)?,
         columns,
+        new_line,
     };
     let request =
         authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;

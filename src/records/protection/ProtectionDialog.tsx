@@ -52,7 +52,7 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
     setInput("");
     setShown(undefined);
     setError("");
-    void reviewProtection({ ...question, stale: question.stale || attempt > 0 }).then(result => {
+    void reviewProtection({ ...question, stale: question.stale || attempt > 0 }, protectionApi).then(result => {
       if (active) setShown(result);
     }, cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Cause, Outcome, covers, type Edit, type Pass } from "./model.ts";
 import { EditSession, type Prompt } from "./write.ts";
+import { reviewProtection } from "./review.ts";
+import { RecordDelivery, type RecordStatus } from "../lib/lifecycle.ts";
 
 const record = { profile: "shop", table: "Lines", id: "8" };
 const subject = { kind: "update", record } as const;
@@ -13,6 +15,82 @@ const pass: Pass = { ...subject, revision: "3", confirmation: { challenge: "fres
 const unexpected = async (): Promise<never> => assert.fail("unexpected action");
 const actions = { subject, edit, normal: unexpected, apply: unexpected, preview: unexpected, confirm: unexpected, ask: unexpected };
 const session = () => new EditSession(() => {});
+
+const status = async (): Promise<RecordStatus> => ({
+  supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
+  ownerTable: null, ownerId: null, ownerLinkColumn: null, ownerRetired: false, protections: [],
+  deliveryState: RecordDelivery.None, deliveryReason: "", revision: "3",
+});
+
+test("OPEN after a refusal reviews the whole record and applies the code for the calculated field", async () => {
+  const reasons = [{ ...pass.reasons[0], columns: ["total"] }];
+  const calls: string[][] = [];
+  const result = await session().write({ ...actions,
+    normal: async () => { throw { kind: "record-protected", record }; },
+    ask: async prompt => {
+      const shown = await reviewProtection(prompt, { status, review: async (target, revision, columns, newLine) => {
+        assert.deepEqual(target, record);
+        assert.equal(revision, pass.revision);
+        assert.equal(newLine, false);
+        calls.push(columns);
+        return columns.length ? { outcome: Outcome.Open, reasons, confirmation: null }
+          : { outcome: Outcome.EditOnce, reasons, confirmation: pass.confirmation };
+      } });
+      assert.deepEqual(shown.reasons, reasons);
+      assert.equal(shown.review.confirmation, pass.confirmation);
+      return { ...pass, reasons: shown.review.reasons };
+    },
+    apply: async (change, code) => change === edit && code === pass.confirmation,
+  });
+  assert.equal(result, true);
+  assert.deepEqual(calls, [["note"], []]);
+});
+
+test("a stricter calculation after confirmation explains the whole record without retrying", async () => {
+  const gate = session();
+  gate.pass = pass;
+  const result = await gate.write({ ...actions,
+    apply: async () => { throw { kind: "record-protected", record }; },
+    ask: async prompt => {
+      assert.deepEqual(prompt.columns, []);
+      assert.ok(prompt.explainOnly);
+      return pass;
+    },
+  });
+  assert.equal(result, null);
+});
+
+test("a shared table refusal reviews and retries in the submitted profile", async () => {
+  const global = { ...record, profile: "global" };
+  const result = await session().write({ ...actions,
+    normal: async () => { throw { kind: "record-protected", record: global }; },
+    ask: async prompt => {
+      assert.equal(prompt.record, record);
+      assert.ok(!prompt.explainOnly);
+      return pass;
+    },
+    apply: async (_, code) => code === pass.confirmation,
+  });
+  assert.equal(result, true);
+  assert.ok(!covers({ ...pass, record: global }, subject, ["note"]));
+});
+
+test("saving only a free field does not send the confirmation for another field", async () => {
+  const gate = session();
+  gate.pass = { ...pass, reasons: [{ ...pass.reasons[0], columns: ["price"] }] };
+  assert.equal(await gate.write({ ...actions, normal: async () => "ordinary" }), "ordinary");
+  assert.equal(gate.pass, null);
+});
+
+test("only an insert asks for a new line review of the parent", async () => {
+  for (const kind of ["insert", "delete"] as const) {
+    await reviewProtection({ record, kind, columns: [] }, { status, review: async (_, _revision, columns, newLine) => {
+      assert.deepEqual(columns, []);
+      assert.equal(newLine, kind === "insert");
+      return { outcome: Outcome.Open, reasons: [], confirmation: null };
+    } });
+  }
+});
 
 test("cancel, navigation and one completed save drop the confirmation even across an open question", async () => {
   const gate = session();

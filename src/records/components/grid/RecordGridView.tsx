@@ -387,14 +387,15 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const { error, setError, setSaveError, noticesOpen, setNoticesOpen } = useRecordNotices();
-  const protection = useProtection(workspaceProfile, table, JSON.stringify([auth.serverId, auth.userId, bufferKey, isActive]), setError);
   const selected = rows.find(row => row.__key === selectedKey);
   const selectedSubject = selected && subjectOf(selected);
   const inspected = useRecordStatus(workspaceProfile, selectedSubject?.record.table ?? "", selectedSubject?.record.id ?? "",
     selected?.__rowRevision ?? "0", recordDataRevision, 180);
+  const protection = useProtection(workspaceProfile, table, JSON.stringify([auth.serverId, auth.userId, bufferKey, isActive]), inspected, setError);
   const focusedKey = useRef("");
+  const pendingCell = useRef<{ row: string; column: string } | null>(null);
   function focusRow(key: string) {
-    if (focusedKey.current !== key) protection.drop();
+    if (focusedKey.current !== key && !pendingCell.current && !dirtyKeysRef.current.size) protection.drop();
     focusedKey.current = key;
     setSelectedKey(key);
   }
@@ -409,7 +410,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setError(tr("accounting-closed-for-posting"));
       return false;
     };
-    return protection.intercept(subjectOf(row), [key], inspected,
+    return protection.intercept(subjectOf(row), [key],
       () => { if (isFocused() && !ownedElsewhere(row.__id) && !savingRef.current && available()) resume(); }, bulk || closedPeriod)
       || !available();
   }
@@ -920,8 +921,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (fieldIndex === undefined) return;
     const previous = String(event.oldValue ?? "");
     const value = row[fieldKey];
-    const proposed = { ...row };
-    if (guardCell(proposed, fieldKey, () => {
+    // The editor already asked on entry. Its value can arrive after focus moved to another row.
+    const pending = pendingCell.current;
+    const fromEditor = pending?.row === row.__key && pending.column === fieldKey;
+    if (fromEditor) pendingCell.current = null;
+    if (!fromEditor && guardCell(row, fieldKey, () => {
       if (row[fieldKey] !== previous || !rowsRef.current.some(item => item.__key === row.__key)) return;
       row[fieldKey] = value;
       applyGridEdit(row, fieldIndex, previous);
@@ -1268,7 +1272,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   async function deleteLine(row: GridRow) {
     if (!canDelete || !row.__id || !isFocused() || savingRef.current || ownedElsewhere(row.__id) || dirtyKeysRef.current.size) return;
     const record = { profile: workspaceProfile, table, id: row.__id };
-    if (protection.intercept({ kind: "delete", record }, [], inspected, () => void deleteLine(row))) return;
+    if (protection.intercept({ kind: "delete", record }, [], () => void deleteLine(row))) return;
     if (closedPeriod) { protection.drop(); setError(tr("accounting-closed-for-posting")); return; }
     savingRef.current = true;
     setSaving(true);
@@ -1816,10 +1820,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               api.stopEditing(true);
               return;
             }
+            pendingCell.current = { row: data.__key, column: column.getColId() };
             setEditingId(data.__id);
             placeInsertCaret();
           }}
-          onCellEditingStopped={() => setEditingId(undefined)}
+          onCellEditingStopped={({ data, column, valueChanged }) => {
+            setEditingId(undefined);
+            const pending = pendingCell.current;
+            if (valueChanged || !pending || pending.row !== data?.__key || pending.column !== column.getColId()) return;
+            pendingCell.current = null;
+            if (focusedKey.current !== pending.row && !dirtyKeysRef.current.size) protection.drop();
+          }}
           onCellFocused={(event: CellFocusedEvent<GridRow>) => {
             const key = event.rowIndex === null ? undefined : event.api.getDisplayedRowAtIndex(event.rowIndex)?.data?.__key;
             if (key) focusRow(key);
@@ -1855,7 +1866,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         )}
         {focusedField && focusedSummary && (
           <>
-            {selectedSubject && !focusedField.enumPosting && protection.locked(selectedSubject, [focusedField.dataKey], inspected) &&
+            {selectedSubject && !focusedField.enumPosting && protection.locked(selectedSubject, [focusedField.dataKey]) &&
               <LockKeyhole className="size-4 shrink-0 text-muted-foreground" aria-label={tr("protection-title")} />}
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
