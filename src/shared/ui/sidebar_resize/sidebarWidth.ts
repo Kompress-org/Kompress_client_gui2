@@ -22,14 +22,13 @@ export function clampSidebarWidth(width: number, maximum = SIDEBAR_MAX_WIDTH): n
 }
 
 /** The width after a key press on the border, or `undefined` when the key does not resize. */
-export function sidebarWidthForKey(key: string, width: number, maximum: number, side: "left" | "right"): SidebarWidth | undefined {
+export function sidebarWidthForKey(key: string, width: number, maximum: number, side: "left" | "right"): number | undefined {
   const grow = side === "left" ? KEY_STEP : -KEY_STEP;
   switch (key) {
     case "ArrowRight": return clampSidebarWidth(width + grow, maximum);
     case "ArrowLeft": return clampSidebarWidth(width - grow, maximum);
     case "Home": return SIDEBAR_MIN_WIDTH;
     case "End": return maximum;
-    case "Enter": return null;
     default: return undefined;
   }
 }

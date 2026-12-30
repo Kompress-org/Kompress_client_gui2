@@ -1878,7 +1878,7 @@ nav-expand-sidebar = Rozbaliť bočný panel
 
 nav-collapse-sidebar = Zbaliť bočný panel
 
-nav-resize-sidebar = Šírku bočného panela zmeníte potiahnutím alebo šípkami. Dvojitým kliknutím alebo klávesom Enter obnovíte predvolenú šírku.
+nav-resize-sidebar = Šírku bočného panela zmeníte potiahnutím alebo šípkami. Dvojitým kliknutím obnovíte predvolenú šírku.
 
 nav-open = Otvoriť navigáciu
 

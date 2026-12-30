@@ -1866,7 +1866,7 @@ nav-expand-sidebar = Expand sidebar
 
 nav-collapse-sidebar = Collapse sidebar
 
-nav-resize-sidebar = Drag or use the arrow keys to resize the sidebar. Double-click or press Enter to restore the default width.
+nav-resize-sidebar = Drag or use the arrow keys to resize the sidebar. Double-click to restore the default width.
 
 nav-open = Open navigation
 

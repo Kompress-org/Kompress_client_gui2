@@ -26,7 +26,7 @@ test("sidebar border keys resize towards the arrow", () => {
   assert.equal(sidebarWidthForKey("ArrowRight", 25, 25, "left"), 25);
   assert.equal(sidebarWidthForKey("Home", 15, 25, "left"), SIDEBAR_MIN_WIDTH);
   assert.equal(sidebarWidthForKey("End", 15, 25, "left"), 25);
-  assert.equal(sidebarWidthForKey("Enter", 15, 25, "left"), null);
+  assert.equal(sidebarWidthForKey("Enter", 15, 25, "left"), undefined);
   assert.equal(sidebarWidthForKey("a", 15, 25, "left"), undefined);
 });
 
