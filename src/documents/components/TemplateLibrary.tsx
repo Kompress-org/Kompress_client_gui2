@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Copy, FilePlus, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import type { ProfileTemplateAccess } from "@/auth/authz";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
 import type { PrivateTemplateDraft } from "@/documents/lib/templateDraft";
 import { PageHeader } from "@/shared/layout/PageHeader";
@@ -25,6 +26,8 @@ const filters = {
 
 export function TemplateLibrary(props: {
   profile: string;
+  profileAccess?: ProfileTemplateAccess;
+  onSwitchScope?: () => void;
   catalogue: InvoiceTemplateSummary[];
   enabled: InvoiceTemplateSummary[];
   drafts: PrivateTemplateDraft[];
@@ -38,22 +41,27 @@ export function TemplateLibrary(props: {
   onImport: () => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
+  onDetach: (template: InvoiceTemplateSummary) => void;
   onResume: (draft: PrivateTemplateDraft) => void;
   onDiscard: (draft: PrivateTemplateDraft) => void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query);
+  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profileAccess);
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
     <PageHeaderRow>
-      <PageHeader icon={<FileText />} title={tr("nav-document-templates")} description={props.profile} />
+      <PageHeader icon={<FileText />} title={tr(props.profileAccess ? "profile-templates-title" : "nav-document-templates")} description={props.profile} />
       <div className="flex flex-wrap gap-2">
+        {props.onSwitchScope && <Button variant="outline" disabled={props.busy} onClick={props.onSwitchScope}>
+          {tr(props.profileAccess ? "profile-templates-library" : "profile-templates-title")}
+        </Button>}
         <Button variant="outline" disabled={props.busy} onClick={props.onImport}><FileUp />{tr("nav-import-document-template")}</Button>
         {props.text && <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>}
       </div>
     </PageHeaderRow>
+    {props.profileAccess && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative min-w-0 flex-1 basis-56">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -65,7 +73,8 @@ export function TemplateLibrary(props: {
       }}>
         <SelectTrigger aria-label={tr("template-workspace-filter")}><SelectValue /></SelectTrigger>
         <SelectContent>
-          {Object.entries(filters).map(([key, label]) => (props.text || key !== "drafts") && <SelectItem key={key} value={key}>{tr(label)}</SelectItem>)}
+          {Object.entries(filters).map(([key, label]) => (props.text || key !== "drafts") && (!props.profileAccess || key !== "inactive")
+            && <SelectItem key={key} value={key}>{tr(label)}</SelectItem>)}
         </SelectContent>
       </Select>
       <RefreshButton loading={props.loading} disabled={!props.canRefresh} onRefresh={props.onRefresh} />
@@ -83,7 +92,7 @@ export function TemplateLibrary(props: {
           <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onDiscard(draft)}>{tr("common-discard")}</Button>
         </div>
       </div>)}
-      {rows.map(({ current, active, published }) => <div key={current.templateName} className="space-y-2 p-3">
+      {rows.map(({ current, active, published, canDelete, canEdit, canDetach }) => <div key={current.templateId} className="space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-48 break-words">
             <h3 className="font-medium">{current.templateName}</h3>
@@ -92,19 +101,23 @@ export function TemplateLibrary(props: {
           {active && active.templateVersionId !== published.templateVersionId &&
             <Badge variant="outline">{tr("template-workspace-library-version", { version: versionLabel(published) })}</Badge>}
           <Badge variant={active ? "default" : "outline"}>{tr(active ? filters.active : filters.inactive)}</Badge>
+          {current.ownedByMe && <Badge variant="secondary">{tr("profile-templates-mine")}</Badge>}
           <div className="flex flex-wrap gap-2">
-            {(active || current.format === "text") && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
+            {canEdit && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
               <Pencil />{tr(current.format === "text" ? "gui-edit" : "invoice-update-layout")}
             </Button>}
-            {current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
+            {current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
               <Copy />{tr("template-workspace-copy")}
             </Button>}
-            <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
+            {!props.profileAccess && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
-            </Button>
-            <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
+            </Button>}
+            {canDetach && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onDetach(current)}>
+              {tr("text-template-detach")}
+            </Button>}
+            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
               <Trash2 />{tr("template-workspace-delete")}
-            </Button>
+            </Button>}
           </div>
         </div>
         {active?.lostFields && <FeedbackAlert tone="warning">

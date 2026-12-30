@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
-import { textTemplateAttachment } from "./invoiceHydration.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
-    { id: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
-    { id: "42", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
+    { id: "9007199254740993", template_id: "9007199254740995", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
+    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
       { field_path: "customer.name", collection_path: "", column_name: "customer", source_table_name: "customers", source_column_name: "name" },
     ] },
     { template_name: "", input_table_name: "broken" },
   ] }), [
-    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
-    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
+    { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
 });
 
@@ -114,6 +114,47 @@ test("library search edits the active layout while preserving the separately pub
   assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
 });
 
+test("profile creators can delete their own templates and only administrators can edit", () => {
+  for (const format of ["text", "typst"]) {
+    const base = { format, template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] } };
+    const enabled = invoiceTemplatesFromResponse({ templates: [
+      { ...base, id: "9007199254740993", profile_local: true, owned_by_me: true },
+      { ...base, id: "9", template_name: "Shared", profile_local: false },
+    ] });
+    const [mine, shared] = enabled;
+    assert.equal(mine.templateVersionId, "9007199254740993");
+    const [row] = libraryTemplates([], enabled, "active", "", "creator");
+    assert.ok(!row.canEdit && row.canDelete);
+    assert.deepEqual(libraryTemplates([], enabled, "all", "").map(item => item.current), [shared]);
+    const other = { ...mine, ownedByMe: false };
+    const [locked] = libraryTemplates([], [other], "all", "", "creator");
+    assert.ok(!locked.canEdit && !locked.canDelete);
+    const [admin] = libraryTemplates([], [other], "all", "", "admin");
+    assert.ok(admin.canEdit && admin.canDelete);
+  }
+});
+
+test("profile templates use readable local tables and follow readable links only", () => {
+  const permissions = [
+    { object: "data:books/Orders", action: "read" }, { object: "data:books/Tax", action: "export" },
+    { object: "data:global/*", action: "read" }, { object: "data:global/Private", action: "deny_read" },
+  ];
+  const sources = profileTemplateSources("books", permissions, [
+    { name: "Orders", columns: [{ name: "Buyer", linkTarget: "Contacts" }] },
+    { name: "Lines", columns: [{ name: "Order", linkTarget: "Orders" }, { name: "Price" }] },
+    { name: "Tax", columns: [] },
+    { profileName: "global", name: "Contacts", columns: [{ name: "Name" }] },
+    { profileName: "global", name: "Private", columns: [] },
+  ].map(item => ({ profileName: "books", ...item })), [{ name: "Lines", group: { TemplateRootTable: "Orders" } }]);
+  assert.deepEqual(sources.map(t => t.name), ["Orders", "Lines", "Contacts"]);
+  assert.equal(matchTextTemplateTables(["Contacts.Name"], "books", sources).kind, "unknown");
+  const match = matchTextTemplateTables(["Orders.Buyer.Name", "items[].Lines.Price"], "books", sources);
+  assert.equal(match.kind, "existing");
+  if (match.kind === "existing") assert.deepEqual(textTemplateAttachment(match, {}), {
+    root_table: "Orders", lists: [{ collection_path: "items[]", table_name: "Lines", parent_link: "Order" }],
+  });
+});
+
 test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [{
     id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },
@@ -132,4 +173,32 @@ test("invoice handoff accepts one active text template and previews only the mat
   assert.equal(templateHandoff(params, "Year", [template], tables)?.invoice, null);
   params.delete("editTemplate");
   assert.equal(templateHandoff(params, "Year", [template], tables), undefined);
+});
+
+test("layout updates follow the saved template ID even when a name is reused", () => {
+  const saved = { id: "41", template_id: "9007199254740993", template_name: "Invoice" };
+  const entry = { id: "42", template_name: saved.template_name, input_table_name: "Orders" };
+  const unrelated = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: "9007199254740992" }] });
+  assert.equal(templateUpdateVersion(unrelated, saved), undefined);
+  const related = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: saved.template_id, template_name: "Renamed" }] });
+  assert.equal(templateUpdateVersion([...unrelated, ...related], saved), "42");
+  assert.equal(templateUpdateVersion(related, { ...saved, id: "42" }), undefined);
+  assert.equal(templateUpdateVersion(invoiceTemplatesFromResponse({ templates: [entry] }), { ...saved, template_id: "" }), undefined);
+});
+
+test("only administrators can detach issued profile templates while owners can still request deletion", () => {
+  for (const format of ["text", "typst"]) {
+    const item = { id: "42", template_id: "31", format, template_name: "Invoice", input_table_name: "Orders",
+      existing_tables: { root_table: "Orders", lists: [] }, profile_local: true, owned_by_me: true };
+    const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, has_issued_documents: true }] });
+    const [admin] = libraryTemplates([], enabled, "active", "", "admin");
+    assert.ok(admin.canDetach && admin.canDelete);
+    const [owner] = libraryTemplates([], enabled, "active", "", "creator");
+    assert.ok(owner.canDelete && !owner.canDetach && !owner.canEdit);
+    const draftOnly = invoiceTemplatesFromResponse({ templates: [{ ...item, has_issued_documents: false }] });
+    const [unused] = libraryTemplates([], draftOnly, "active", "", "admin");
+    assert.ok(unused.canDelete && !unused.canDetach);
+    const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, profile_local: false, has_issued_documents: true }] });
+    assert.equal(libraryTemplates(shared, shared, "active", "")[0].canDetach, false);
+  }
 });

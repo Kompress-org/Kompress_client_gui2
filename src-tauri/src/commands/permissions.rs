@@ -121,7 +121,12 @@ fn build_groups(
                 titles.len() - 1
             }
         };
-        let cells: Vec<serde_json::Value> = ACTIONS.iter().map(|action| {
+        let actions: &[&str] = if obj.kind == "templates" {
+            &["create_delete"]
+        } else {
+            &ACTIONS
+        };
+        let cells: Vec<serde_json::Value> = actions.iter().map(|action| {
       let held = direct.iter().any(|p| p.object == obj.object && p.action == *action);
       let inherited = !held && effective.iter().any(|p| p.action == *action && covers(&p.object, &obj.object));
       serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
@@ -398,6 +403,28 @@ pub async fn apply_grant_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_template_checkbox_defaults_off_and_reflects_the_single_grant() {
+        use common::proto::kompress::auth::{GrantableObject, Permission};
+        let objects = [GrantableObject {
+            kind: "templates".into(), profile: "books".into(), object: "templates:books".into(),
+            allowed_actions: vec!["create_delete".into()],
+            ..Default::default()
+        }];
+        let grant = [Permission { object: "templates:books".into(), action: "create_delete".into() }];
+        for (direct, effective, held, inherited) in [
+            (&[][..], &[][..], false, false),
+            (&grant[..], &grant[..], true, false),
+            (&[][..], &grant[..], false, true),
+        ] {
+            let groups = build_groups(&objects, direct, effective);
+            assert_eq!(groups[0]["title"], "books");
+            assert_eq!(groups[0]["rows"][0]["cells"], serde_json::json!([
+                {"action": "create_delete", "allowed": true, "direct": held, "inherited": inherited}
+            ]));
+        }
+    }
 
     #[test]
     fn diagnostic_restrictions_are_exposed_in_the_grant_matrix() {

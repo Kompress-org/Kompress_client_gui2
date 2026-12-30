@@ -1,4 +1,5 @@
 import type { TextPdfLayout } from "../api";
+import type { ProfileTemplateAccess } from "../../auth/authz";
 import { parentScope, type ExistingTextTables } from "./invoiceHydration.ts";
 import type { InvoiceTemplateSummary, TemplateHeads } from "./invoiceTemplates";
 import type { LinkMode } from "../../tables/lib/linkMode";
@@ -120,12 +121,13 @@ type DraftSession = { isCurrent(): boolean };
 let nextSessionId = 0;
 const sessions = new WeakMap<DraftSession, { key: number; drafts: Map<string, Map<number, PrivateTemplateDraft>>; nextId: number }>();
 
-export function templateDrafts(session: DraftSession, profile: string) {
+export function templateDrafts(session: DraftSession, profile: string, profileAccess?: ProfileTemplateAccess) {
   const previous = sessions.get(session);
   const store = previous ?? { key: ++nextSessionId, drafts: new Map<string, Map<number, PrivateTemplateDraft>>(), nextId: 1 };
   if (!previous) sessions.set(session, store);
-  const drafts = store.drafts.get(profile) ?? new Map<number, PrivateTemplateDraft>();
-  store.drafts.set(profile, drafts);
+  const scope = JSON.stringify([profile, profileAccess]);
+  const drafts = store.drafts.get(scope) ?? new Map<number, PrivateTemplateDraft>();
+  store.drafts.set(scope, drafts);
   return {
     key: store.key,
     list: () => session.isCurrent() ? [...drafts.values()] : [],
