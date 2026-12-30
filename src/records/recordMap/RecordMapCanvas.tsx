@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, LocateFixed } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
-import type { MapRow, RecordMapCanvasProps } from "./canvasTypes";
+import type { MapCamera, MapRow, RecordMapCanvasProps } from "./canvasTypes";
 import {
   centerOn, FOOTER, HEADER, intersects, layoutGraph, mapWires, OVERVIEW, paged, reanchor,
-  revealSource, selectionAnchor, traceInputs, viewport, visibleFields, type Box, type TableBox, type Trace, type Wire,
+  revealSource, selectionAnchor, traceInputs, viewport, visibleFields, type Box, type FieldSlot, type TableBox, type Trace, type Wire,
 } from "./layout";
 import { useMapCamera } from "./useMapCamera";
 import "./canvas.css";
@@ -50,6 +50,34 @@ type TableProps = Pick<RecordMapCanvasProps, "onSelect" | "onOpen" | "onPage" | 
   table: TableBox; view: Box; zoom: number; trace: Trace; center: () => void;
 };
 
+// Pan by moving the containing layer. A visible field needs no new translation,
+// event handlers or text when only the camera coordinates have changed.
+const Field = memo(function Field({ slot, selected, active, trace, detail, onSelect, onOpen, title }:
+  Pick<TableProps, "onSelect" | "onOpen" | "selected" | "trace"> & {
+    slot: FieldSlot; active: boolean; detail: boolean; title: string;
+  }) {
+  const { row, top, height } = slot;
+  const focused = row.id === selected;
+  const note = row.formula && (!trace.rows.size || focused) ? row.formula : detail || focused ? row.detail : undefined;
+  const action = row.open && tr(row.open === "expand" ? "record-map-open" : "record-map-collapse");
+  return <div className="map-field" style={{ top, height }}
+    data-source={trace.rows.has(row.id) || undefined} data-dim={active && !trace.rows.has(row.id) || undefined}>
+    <button type="button" className="map-field-main" aria-pressed={focused} onClick={() => onSelect(focused ? null : row.id)}>
+      <span className="map-pair">
+        <span>{row.label}</span>
+        {row.value !== undefined && <b>{row.value}</b>}
+      </span>
+      {note && <small>{note}</small>}
+      {row.status && <small className="map-status">{row.status}</small>}
+    </button>
+    {focused && <FieldDetails row={row} source={title} />}
+    {action && <button type="button" className="map-action" title={action} aria-label={`${action} ${row.label}`}
+      aria-expanded={row.open === "collapse"} onClick={() => row.open === "expand" ? onSelect(row.id) : onOpen(row.id)}>
+      {row.open === "expand" ? <ChevronRight /> : <ChevronDown />}
+    </button>}
+  </div>;
+});
+
 function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, center }: TableProps) {
   const { node, width, height } = table;
   const overview = zoom < OVERVIEW;
@@ -74,27 +102,10 @@ function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, c
       <strong>{node.title}</strong>
       {node.subtitle && <span>{node.subtitle}</span>}
     </button>
-    {visibleFields(table, view).map(({ row, top: y, height: h }) => {
-      const focused = row.id === selected;
-      const note = row.formula && (!tracing || focused) ? row.formula : zoom >= 1.25 || focused ? row.detail : undefined;
-      const action = row.open && tr(row.open === "expand" ? "record-map-open" : "record-map-collapse");
-      return <div key={row.id} className="map-field" style={{ top: y - top, height: h }}
-        data-source={trace.rows.has(row.id) || undefined} data-dim={active && !trace.rows.has(row.id) || undefined}>
-        <button type="button" className="map-field-main" aria-pressed={focused} onClick={() => onSelect(focused ? null : row.id)}>
-          <span className="map-pair">
-            <span>{row.label}</span>
-            {row.value !== undefined && <b>{row.value}</b>}
-          </span>
-          {note && <small>{note}</small>}
-          {row.status && <small className="map-status">{row.status}</small>}
-        </button>
-        {focused && <FieldDetails row={row} source={title} />}
-        {action && <button type="button" className="map-action" title={action} aria-label={`${action} ${row.label}`}
-          aria-expanded={row.open === "collapse"} onClick={() => row.open === "expand" ? onSelect(row.id) : onOpen(row.id)}>
-          {row.open === "expand" ? <ChevronRight /> : <ChevronDown />}
-        </button>}
-      </div>;
-    })}
+    <div style={{ position: "relative", top: -top }}>
+      {visibleFields(table, view).map(slot => <Field key={slot.row.id} slot={slot} title={title} active={active} trace={trace}
+        selected={selected} detail={zoom >= 1.25} onSelect={onSelect} onOpen={onOpen} />)}
+    </div>
     {paged(node) && height - FOOTER < bottom && <div className="map-page" style={{ top: height - FOOTER - top, height: FOOTER }}>
       <button type="button" disabled={!node.offset} onClick={() => onPage(node.id, -1)}><ChevronLeft />{tr("record-map-previous")}</button>
       <button type="button" disabled={!node.hasNext} onClick={() => onPage(node.id, 1)}>{tr("record-map-next")}<ChevronRight /></button>
@@ -103,13 +114,17 @@ function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, c
 }
 
 export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, onOpen, onPage, onCameraChange }: RecordMapCanvasProps) {
-  const { stage, size, camera, move, keyboard } = useMapCamera(initial, onCameraChange);
+  const anchor = useRef<ReturnType<typeof selectionAnchor>>(initial?.anchor ?? null);
+  const rootAnchor = useRef(initial?.anchor);
+  const remember = useCallback(({ x, y, zoom }: MapCamera) => {
+    onCameraChange({ x, y, zoom, anchor: rootAnchor.current });
+  }, [onCameraChange]);
+  const { stage, size, camera, move, keyboard } = useMapCamera(initial, remember);
   const overview = !!camera && camera.zoom < OVERVIEW;
   const [result, setResult] = useState(selected);
   const layout = useMemo(() => layoutGraph(graph, overview), [graph, overview]);
   const trace = useMemo(() => traceInputs(layout, selected, result), [layout, selected, result]);
   const paths = useMemo(() => mapWires(layout, trace, overview), [layout, trace, overview]);
-  const anchor = useRef<ReturnType<typeof selectionAnchor>>(null);
   const paging = useRef<{ id: string; offset: number } | null>(null);
   const opening = useRef<string | null>(null);
 
@@ -118,6 +133,9 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
     const end = selected !== null ? layout.ends.get(selected) : undefined;
     const next = selectionAnchor(layout, selected);
     let adjusted = camera ? reanchor(camera, anchor.current, next, size) : centerOn(end?.table ?? layout.root, size, end?.field);
+    if (camera && !anchor.current && !layout.tables.some(t => intersects(t, viewport(camera, size)))) {
+      adjusted = centerOn(end?.table ?? layout.root, size, end?.field);
+    }
     if (opening.current && opening.current === selected && end?.field.row.open === "collapse") {
       if (!overview) adjusted = revealSource(layout, opening.current, adjusted, size);
       opening.current = null;
@@ -130,16 +148,19 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
         if (page && !overview) adjusted = centerOn(page, size);
       }
     }
+    const changed = anchor.current?.id !== next?.id;
     anchor.current = next;
+    rootAnchor.current = end?.table === layout.root ? next ?? undefined : undefined;
     if (adjusted !== camera) move(adjusted, true);
-  }, [layout, selected, size, camera, move]);
+    else if (changed) remember(adjusted);
+  }, [layout, selected, size, camera, move, remember]);
 
-  function select(id: string | null) {
-    if (id === null || result === null || !traceInputs(layout, result).rows.has(id)) setResult(id);
+  const select = useCallback((id: string | null) => {
+    if (id === null || selected === null || result === null || !traceInputs(layout, result).rows.has(id)) setResult(id);
     onSelect(id);
     opening.current = id && layout.ends.get(id)?.field.row.open === "expand" ? id : null;
     if (opening.current) onOpen(opening.current);
-  }
+  }, [selected, result, layout, onSelect, onOpen]);
 
   function page(id: string, direction: -1 | 1) {
     const node = graph.nodes.find(n => n.id === id);
@@ -161,10 +182,23 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
   const centerLabel = tr("record-map-center");
   return <div className="record-map-stage" ref={stage} role="group" aria-label={tr("record-map-canvas")} tabIndex={0}
     onClick={event => { if (event.target === event.currentTarget) select(null); }}
+    onFocusCapture={event => {
+      // The window includes a few rows outside the visible area. Bring a
+      // keyboard target into view without making this a scrolling container.
+      if (!camera || !view || !event.currentTarget.contains(event.target) || !event.target.matches("button:focus-visible")) return;
+      const bounds = event.currentTarget.getBoundingClientRect(), button = event.target.getBoundingClientRect();
+      const top = bounds.top + (event.target.closest(".map-field") ? HEADER * camera.zoom : 0);
+      const dx = Math.min(button.left - bounds.left, 0) + Math.max(button.right - bounds.right, 0);
+      const dy = Math.min(button.top - top, 0) + Math.max(button.bottom - bounds.bottom, 0);
+      if ((dx || dy) && bounds.width && bounds.height) move({
+        zoom: camera.zoom, x: camera.x + dx * view.width / bounds.width, y: camera.y + dy * view.height / bounds.height,
+      });
+    }}
     onKeyDown={event => {
       if (!event.currentTarget.contains(event.target as Node) || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "0") center();
       else if (!keyboard(event.key)) return;
+      event.currentTarget.focus({ preventScroll: true });
       event.preventDefault();
       event.stopPropagation();
     }}>

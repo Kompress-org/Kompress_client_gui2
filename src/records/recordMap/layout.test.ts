@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MapGraph, MapNode } from "./canvasTypes.ts";
 import {
-  centerOn, intersects, layoutGraph, mapWires, moveCamera, reanchor, selectionAnchor,
+  centerOn, intersects, layoutGraph, mapWires, moveCamera, reanchor, revealSource, selectionAnchor,
   traceInputs, viewport, visibleFields,
 } from "./layout.ts";
 
@@ -91,4 +91,18 @@ test("tall tables window fields and keep the selected slot anchored through form
     const adjusted = reanchor(camera, old, next);
     assert.equal(next.y - adjusted.y, old.y - camera.y);
   }
+  const compact = reanchor({ ...camera, zoom: 0.6 }, selectionAnchor(full, null), selectionAnchor(summary, null), size);
+  assert.ok(intersects(viewport(compact, size), summary.root!));
+});
+
+test("expanding an offscreen input reveals both tables without moving a visible branch", () => {
+  const layout = layoutGraph(order);
+  const size = { width: 360, height: 640 };
+  const start = centerOn(layout.root, size);
+  const source = layout.tables.find(t => t.node.id === "tax")!;
+  assert.equal(intersects(source, viewport(start, size)), false);
+  const moved = revealSource(layout, "total", start, size);
+  assert.ok(intersects(source, viewport(moved, size)));
+  assert.ok(intersects(layout.root!, viewport(moved, size)));
+  assert.equal(revealSource(layout, "total", moved, size), moved);
 });

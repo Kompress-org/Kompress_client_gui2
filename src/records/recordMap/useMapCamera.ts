@@ -116,10 +116,11 @@ export function useMapCamera(initial: MapCamera | null, onChange: (camera: MapCa
       window.removeEventListener("pointercancel", release);
       cancelAnimationFrame(frame.current);
       frame.current = 0;
+      if (settle.current !== undefined && current.current) onChange(current.current);
       window.clearTimeout(settle.current);
       settle.current = undefined;
     };
-  }, [move]);
+  }, [move, onChange]);
 
   function keyboard(key: string) {
     if (!current.current) return false;

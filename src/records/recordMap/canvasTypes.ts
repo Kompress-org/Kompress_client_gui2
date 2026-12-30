@@ -1,4 +1,10 @@
-export type MapCamera = { x: number; y: number; zoom: number };
+export type MapCamera = {
+  x: number;
+  y: number;
+  zoom: number;
+  /** Only stable root column coordinates survive a record change. */
+  anchor?: { id: string; x: number; y: number };
+};
 
 export type MapRow = {
   id: string;
