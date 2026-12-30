@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selection.
 - **Resizable sidebar** — dragging the border of the open sidebar changes its
   width, which is remembered; clicking the border no longer collapses it.
+- **Pick a company from the full list** — company link fields have the same Pick
+  button as every other link, and filters by a company suggest its rows.
 
 ### Known limitations
 

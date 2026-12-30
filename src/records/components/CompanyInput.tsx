@@ -25,11 +25,13 @@ export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   </span>)}</>;
 }
 
-export function CompanyInput({ profile, active, directory, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, problem, value, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
   directory: CompanyDirectory | undefined;
   problem?: ReactNode;
+  /** The id of the linked company. A change made elsewhere, as in the choose panel, drops a choice still being verified. */
+  value: string;
   query: string | undefined;
   selectedDisplay: string;
   onQuery: (query: string) => void;
@@ -104,7 +106,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
     const timer = window.setTimeout(search, 300);
     searchNow.current = search;
     return () => { window.clearTimeout(timer); searchNow.current = undefined; sequence.current += 1; };
-  }, [profile, directory, query, blocked]);
+  }, [profile, directory, query, value, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
