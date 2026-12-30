@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Resizable sidebar** — dragging the border of the open sidebar changes its
   width, which is remembered; clicking the border no longer collapses it.
 
+### Fixed
+
+- **Keyboard navigation in dropdowns** — moving through suggestions and options
+  with `Ctrl+N` and `Ctrl+P` keeps the highlighted one scrolled into view.
+
 ### Known limitations
 
 - Packaged Linux and macOS PDF smoke tests, accessibility checks, and the

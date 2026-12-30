@@ -21,6 +21,7 @@
     "test:i18n": "node --test --experimental-strip-types src/i18n/catalogue.test.ts",
     "test:pdf": "node --test --experimental-strip-types src/shared/pdf/*.test.ts",
     "test:sidebar": "node --test --experimental-strip-types src/shared/ui/sidebar_resize/*.test.ts",
+    "test:options": "node --test --experimental-strip-types src/shared/ui/option_reveal/*.test.ts",
     "test:qr": "node --test --experimental-strip-types src/qr_scan/lib/*.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\""
