@@ -18,7 +18,8 @@ export const workspaceApi = {
   exportProfileBlueprint: (payload: any) => invoke<any>("export_profile_blueprint", { payload }),
   planProfileBlueprintImport: (payload: any) => invoke<PlanProfileBlueprintImportResponse>("plan_profile_blueprint_import", { payload }),
   importProfileBlueprint: (payload: any) => invoke<any>("import_profile_blueprint", { payload }),
-  readBlueprint: (path: string) => invoke<BlueprintSource["blueprint"]>("read_blueprint", { path }),
+  readBlueprint: (path: string, connectionsPath?: string) =>
+    invoke<BlueprintSource["blueprint"]>("read_blueprint", { path, connectionsPath }),
   blueprintTableDraft: (path: string, tableIndex: number) =>
     invoke<TableCreationDraft>("blueprint_table_draft", { path, tableIndex }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "rendering-preview" | "preview-rendered" | "failed") =>
