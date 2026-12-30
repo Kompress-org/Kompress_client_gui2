@@ -7,10 +7,8 @@ import { sameCell, type RecordCell, type RecordFieldKind } from "../../lib/recor
 export type VersionField = {
   key: string;
   name: string;
-  currentName: string | null;
   fieldType: RecordFieldKind;
   value: RecordCell | null;
-  unavailable: boolean;
 };
 
 // Names can be reused after a drop. Only the server's column identity survives renames.
@@ -21,7 +19,7 @@ function compareFields(left: VersionField[], right: VersionField[]) {
     const first = before.get(key);
     const second = after.get(key);
     const changed = !first || !second || !sameCell(first.value, second.value) ||
-      first.name !== second.name || first.unavailable !== second.unavailable ||
+      first.name !== second.name ||
       first.fieldType !== second.fieldType;
     return { key, first, second, changed };
   });

@@ -40,8 +40,8 @@ test("separately refreshed references follow their own links and ambiguous match
 test("version comparison keeps currencies, rounding and removed field identities separate", () => {
   const before = row({
     fields: [
-      { key: "9", name: "Total", currentName: null, value: { Empty: {} }, fieldType: "money", unavailable: false },
-      { key: "10", name: "Net", currentName: null, value: { Empty: {} }, fieldType: "money", unavailable: false },
+      { key: "9", name: "Total", value: { Empty: {} }, fieldType: "money" },
+      { key: "10", name: "Net", value: { Empty: {} }, fieldType: "money" },
     ],
     metadata: { "9": { currency: "EUR", rounding: 0 }, "10": { currency: "EUR", rounding: 0 } },
   });

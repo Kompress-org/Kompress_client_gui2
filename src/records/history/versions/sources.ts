@@ -26,7 +26,7 @@ export function acceptedSources(table: string, link: ResolvedLink, copied: boole
     row.label = source.row_display_values;
     for (const [key, text] of Object.entries(source.data)) {
       if (["id", "row_revision", "row_version", "deleted"].includes(key)) continue;
-      row.fields.push({ key, name: key, currentName: null, fieldType: "text", value: { Text: text }, unavailable: false });
+      row.fields.push({ key, name: key, fieldType: "text", value: { Text: text } });
     }
     for (const [column, child] of Object.entries(source.links ?? {})) {
       const index = append(column, child.data.id ?? source.data[column], child);
@@ -45,8 +45,8 @@ export function copiedSource(field: CopiedField): VersionMember | undefined {
     (field.source_entry_id !== null && !normalizeRecordId(field.source_entry_id))) return;
   const row = accepted(field.source_table, id, revision);
   row.fields.push({
-    key: field.column, name: field.column, currentName: null, fieldType: field.field_type,
-    value: field.copied, unavailable: false,
+    key: field.column, name: field.column, fieldType: field.field_type,
+    value: field.copied,
   });
   return row;
 }

@@ -4,11 +4,10 @@ use common::proto::kompress::tables_data::{self as wire, tables_data_client::Tab
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
 
-fn history_field(field: &wire::RowHistoryField) -> Result<Value, String> {
+fn version_field(field: &wire::VersionField) -> Result<Value, String> {
     Ok(json!({
-        "key": field.key.to_string(), "name": field.name, "currentName": field.current_name,
+        "key": field.key.to_string(), "name": field.name,
         "value": super::cell_json(field.value.as_ref()), "fieldType": super::field_kind(field.field_type)?,
-        "unavailable": field.unavailable,
     }))
 }
 
@@ -62,7 +61,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
         let rounding = wire::VersionRounding::try_from(field.rounding).map_err(command_error)?;
         Ok((field.key.to_string(), json!({ "currency": field.currency, "rounding": rounding as i32 })))
     }).collect::<Result<serde_json::Map<_, _>, String>>()?;
-    let fields = member.fields.iter().map(history_field).collect::<Result<Vec<_>, _>>()?;
+    let fields = member.fields.iter().map(version_field).collect::<Result<Vec<_>, _>>()?;
     let relations = member.relations.into_iter().map(|link| {
         let captured = link.captured_at.map(wire::record_instant).transpose()?;
         Ok(json!({
@@ -102,13 +101,13 @@ pub async fn read_named_version(
     state: State<'_, AppState>, profile: String, table: String, id: String, version: String,
 ) -> Result<Vec<Value>, String> {
     let client = connection(&state)?;
-    let args = wire::GetTableDataVersionRequest {
+    let args = wire::GetRecordVersionRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
         version: parse_record_id(&version)?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let graph = TablesDataClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024).get_record_version(request)
+        .max_decoding_message_size(32 * 1024 * 1024).get_record_version(request)
         .await.map_err(command_error)?.into_inner();
     version_graph(graph)
 }
@@ -126,7 +125,7 @@ pub async fn read_document_sources(
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let graph = DocumentDataServiceClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024).get_document_sources(request)
+        .max_decoding_message_size(32 * 1024 * 1024).get_document_sources(request)
         .await.map_err(command_error)?.into_inner();
     version_graph(graph)
 }

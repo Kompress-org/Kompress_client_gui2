@@ -26,7 +26,7 @@ function memberLabel(row: VersionMember) {
 }
 
 function FieldValue({ row, field }: { row?: VersionMember; field?: VersionField }) {
-  if (!row || !field || field.unavailable) return <span className="text-muted-foreground">{tr("row-history-unavailable")}</span>;
+  if (!row || !field) return <span className="text-muted-foreground">{tr("row-history-unavailable")}</span>;
   const meta = row.metadata[field.key];
   const manual = row.overrides.find((item) => item.column === field.name);
   return (
