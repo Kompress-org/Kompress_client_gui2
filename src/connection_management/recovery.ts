@@ -2,6 +2,7 @@ const readCommands = new Set([
   "get_authorization", "list_profiles", "get_profile_tree", "get_profile_details",
   "get_table_catalog", "get_table_structure", "get_table_column_info", "follow_currency_source", "get_table_definition", "get_module_configuration",
   "get_last_record", "get_record", "get_record_for_navigation", "get_adjacent_record",
+  "get_record_map_catalog", "get_record_map_columns", "get_record_map_row", "get_record_map_children", "get_record_map_copies",
   "get_filtered_record", "get_record_count", "get_record_at_position", "get_record_version",
   "get_record_update_impact", "list_company_updates", "preview_company_update", "resolve_record_navigation_number",
   "count_child_records", "search", "search_table", "search_table_by_column", "search_versions", "search_history",
