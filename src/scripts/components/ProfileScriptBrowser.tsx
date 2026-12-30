@@ -17,9 +17,13 @@ import { translate as tr, translateError } from "@/i18n";
 import { formScriptsFromResponse, type FormTableScript } from "@/records/lib/scripts";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { filterProfileScriptGroups, loadProfileScripts, type ProfileScriptGroup, type ProfileScriptTable } from "@/scripts/lib/profileScripts";
-import { CatalogFeature, supportsCatalogFeature } from "@/shared/utils/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature, type ManagedTableKind } from "@/shared/utils/protocolEnums";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { uiText } from "@/shared/utils/uiText";
 import { ScriptDetails } from "./ScriptDetails";
+
+type ScriptTarget = ProfileScriptTable & { kind: ManagedTableKind };
 
 type Props = {
   profile: string;
@@ -37,7 +41,7 @@ function byTable(a: ProfileScriptTable, b: ProfileScriptTable) {
 
 export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
   const session = useWorkspaceSession();
-  const [tables, setTables] = useState<ProfileScriptTable[]>([]);
+  const [tables, setTables] = useState<ScriptTarget[]>([]);
   const [groups, setGroups] = useState<ProfileScriptGroup[]>([]);
   const [failures, setFailures] = useState<{ table: string; message: string }[]>([]);
   const [error, setError] = useState("");
@@ -58,8 +62,8 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
       const details = await session.profileDetails(profile).fetch({ force });
       if (!isCurrent()) return;
       const seen = new Set<string>();
-      const targets: ProfileScriptTable[] = [];
-      const detailTables: { name: string; catalog_features?: number[] }[] = details.tables ?? [];
+      const targets: ScriptTarget[] = [];
+      const detailTables: { name: string; table_kind?: number; catalog_features?: number[] }[] = details.tables ?? [];
       for (const table of detailTables) {
         if (!supportsCatalogFeature(table, CatalogFeature.Scripts)) continue;
         const resolution = tableProfile(table, profile);
@@ -67,7 +71,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
         const key = JSON.stringify([resolution.profile, table.name]);
         if (seen.has(key)) continue;
         seen.add(key);
-        targets.push({ profile: resolution.profile, table: table.name });
+        targets.push({ profile: resolution.profile, table: table.name, kind: tableKindOf(table) });
       }
       targets.sort(byTable);
       if (!force) setTables(targets);
@@ -103,6 +107,8 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
   }, [load]);
 
   const visible = useMemo(() => filterProfileScriptGroups(groups, search), [groups, search]);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const listedTables = tables.filter((table) => isTableKindVisible(table.kind, hiddenKinds, tableKey(table) === createTable));
   const count = groups.reduce((sum, group) => sum + group.scripts.length, 0);
 
   return <Card>
@@ -124,11 +130,12 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("logic-search-scripts")} aria-label={tr("logic-search-scripts")} type="search" />
         </ToolbarField>
-        <ToolbarGroup className="max-sm:w-full max-sm:shrink">
+        <ToolbarGroup className="min-w-0 max-w-full shrink flex-wrap max-sm:w-full">
+          <TableKindFilter />
           <Select value={createTable} onValueChange={setCreateTable} disabled={tables.length === 0 || loading === "refresh"}>
             <SelectTrigger className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" aria-label={tr("gui-select-table")}><SelectValue placeholder={tr("gui-select-table")} /></SelectTrigger>
             <SelectContent>
-              {tables.map((table) => <SelectItem key={tableKey(table)} value={tableKey(table)}>{table.table}</SelectItem>)}
+              {listedTables.map((table) => <SelectItem key={tableKey(table)} value={tableKey(table)}>{table.table}</SelectItem>)}
             </SelectContent>
           </Select>
           <Button disabled={!createTable || loading === "refresh"} onClick={() => { const table = tables.find((item) => tableKey(item) === createTable); if (table) onCreate(table); }}>

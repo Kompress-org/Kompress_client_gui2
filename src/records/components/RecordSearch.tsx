@@ -21,16 +21,19 @@ import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { formatFieldValue } from "@/shared/temporal/temporal";
 import { workspaceTableName } from "@/workspace/workspaceCache";
+import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
 
 const PAGE_SIZE = 50;
 export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "more";
 type Destination = "current" | "beside";
 export type SearchOpenKind = "table" | "record";
-type TableResult = { name: string; profile: string; error: string; linksTo: string[] };
+type TableResult = { name: string; profile: string; kind: ManagedTableKind; error: string; linksTo: string[] };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
 // On phones a result's second line also shows this many filled columns beyond its display values.
@@ -248,13 +251,17 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     return () => { catalogSequence.current += 1; };
   }, [open, mode, loadCatalog]);
 
-  const tables = useMemo(() => mode === "data" ? [...new Set((catalogTables ?? []).map(workspaceTableName).filter(Boolean))].sort() : [], [mode, catalogTables]);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const tables = useMemo(() => mode === "data" ? [...new Set((catalogTables ?? [])
+    .filter((table) => isTableKindVisible(tableKindOf(table), hiddenKinds, workspaceTableName(table) === initialTable))
+    .map(workspaceTableName).filter(Boolean))].sort() : [], [mode, catalogTables, hiddenKinds, initialTable]);
   const tableResults = useMemo(() => (mode === "tables" ? catalogTables ?? [] : []).map((table): TableResult => {
     const name = workspaceTableName(table);
     const resolution = tableProfile(table, catalogProfile);
     return {
       name,
       profile: resolution.profile,
+      kind: tableKindOf(table),
       error: resolution.conflict || resolution.malformed ? profileMetadataError(name, resolution) : "",
       linksTo: [...new Set((table.depends_on ?? table.dependsOn ?? []).map((dependency) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "").filter(Boolean))],
     };
@@ -266,6 +273,9 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const tableRank = (name: string) => name === typedTable ? 0 : name.startsWith(typedTable) ? 1 : 2;
   const visibleTables = tableResults
     .filter((table) => table.name.toLocaleLowerCase().includes(typedTable))
+    // A table named exactly is asked for, whatever its kind: a linked table is opened that way.
+    .filter((table) => isTableKindVisible(table.kind, hiddenKinds,
+      table.name.toLocaleLowerCase() === typedTable || (table.name === initialTable && table.profile === profile)))
     .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
   const tableCurrent = visibleTables.length > 0 ? Math.min(tableHighlight ?? 0, visibleTables.length - 1) : null;
@@ -503,6 +513,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!picking && toggleTableKindByKey(event)) return;
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || handleBesideKey(event)) return;
     // Like Helix's picker, Tab and S-Tab move through the results like C-n and C-p.
@@ -537,6 +548,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }
 
   function handleTableKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (toggleTableKindByKey(event)) return;
     const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading || handleBesideKey(event)) return;
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
@@ -626,6 +638,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               aria-activedescendant={tableCurrent === null ? undefined : `${resultsId}-table-${tableCurrent}`}
             />
           </div>
+          <TableKindFilter shortcuts />
           {tableMessage && (
             <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap text-xs text-destructive-text [overflow-wrap:anywhere]" role="alert">
               {tableMessage}
@@ -840,6 +853,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               </span>
             )}
           </div>
+          {!picking && <TableKindFilter shortcuts />}
           {scopedFilter && (
             <div className="flex flex-wrap gap-1">
               {scopedFilter.query && <Badge variant="secondary">{scopedFilter.query}</Badge>}
