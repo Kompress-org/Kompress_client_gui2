@@ -11,7 +11,11 @@
   "items[].unit_price",
 )
 
-#let text-value(value) = if value == none { "" } else { str(value) }
+#let text-value(value) = {
+  if value == none { return "" }
+  if type(value) == dictionary { return [#value.amount #value.currency] }
+  str(value)
+}
 
 #let kompress_render(data) = {
   let items = data.at("items", default: ())

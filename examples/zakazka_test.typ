@@ -35,7 +35,9 @@
   for key in path.split(".") {
     result = if type(result) == dictionary { result.at(key, default: none) } else { none }
   }
-  if result == none { "" } else { str(result) }
+  if result == none { return "" }
+  if type(result) == dictionary { return [#result.amount #result.currency] }
+  str(result)
 }
 
 #let kompress_render(data) = {
@@ -80,7 +82,7 @@
         [#value(item, "PC 20%")],
       )).flatten(),
     )
-    #align(right)[*Celkom: #value(data, "Celkom") EUR*]
+    #align(right)[*Celkom: #value(data, "Celkom")*]
     #v(8mm)
     #text(size: 8pt)[Test mapovania údajov. Sumy a pôvodné sadzby sú ukážkové; šablóna ich nepočíta.]
   ]

@@ -9,10 +9,15 @@
     "items[].good.quantity",
   )
 
-  #let text-value(value) = if value == none { "" } else { str(value) }
+  #let text-value(value) = {
+    if value == none { return "" }
+    if type(value) == dictionary { return [#value.amount #value.currency] }
+    str(value)
+  }
 
   #let kompress_render(data) = {
-    let customer = data.at("customer", default: (:))
+    let customer = data.at("customer", default: none)
+    if customer == none { customer = (:) }
     let items = data.at("items", default: ())
 
     set page(paper: "a4", margin: 2cm)
@@ -32,7 +37,8 @@
       stroke: 0.5pt,
       [*Good*], [*Price*], [*Quantity*],
       ..items.map(item => {
-        let good = item.at("good", default: (:))
+        let good = item.at("good", default: none)
+        if good == none { good = (:) }
         (
           [#text-value(good.at("good_name", default:
           ""))],
