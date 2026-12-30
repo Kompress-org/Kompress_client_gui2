@@ -1,6 +1,5 @@
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { RemovedNavigations } from "@/tables/components/RemovedNavigations";
 import type { TemplateDeletionReview } from "../lib/templateDeletion";
 
 export function TemplateDeletionDetails({ plan }: { plan: TemplateDeletionReview }) {
@@ -41,7 +40,6 @@ export function TemplateDeletionDetails({ plan }: { plan: TemplateDeletionReview
           </tr>)}</tbody>
         </table>
       </section>}
-      <RemovedNavigations sources={deleting} />
     </div>
   </div>;
 }

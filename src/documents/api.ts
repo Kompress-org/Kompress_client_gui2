@@ -1,5 +1,4 @@
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
-import type { TableDeletionNavigation } from "@/tables/lib/tableDeletion";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
 export type TextTemplateAttachment = {
@@ -7,7 +6,7 @@ export type TextTemplateAttachment = {
   lists: { collection_path: string; table_name: string; parent_link: string }[];
 };
 
-type ReviewedTable = {
+export type TemplateDeletionTable = {
   table_definition_id: string;
   schema_id: string;
   profile_name: string;
@@ -16,8 +15,7 @@ type ReviewedTable = {
   applied_template_version_id: string;
 };
 
-export type TemplateDeletionTable = ReviewedTable & { removed_navigations: TableDeletionNavigation[] };
-export type TemplateRetainedTable = ReviewedTable & {
+export type TemplateRetainedTable = TemplateDeletionTable & {
   attachment_id: string;
   attachment_profile_name: string;
   has_rows: boolean;

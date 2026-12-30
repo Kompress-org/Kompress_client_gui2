@@ -1,5 +1,4 @@
 use crate::state::AppState;
-use common::proto::kompress::table_definition::TableDeletionNavigation;
 use tauri::State;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -340,89 +339,9 @@ pub struct TableDeletionBlocker {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TableDeletionPlan {
-    table_revision: String,
+    table_revision: i64,
     removals: Vec<TableDeletionRemoval>,
     blockers: Vec<TableDeletionBlocker>,
-    removed_navigations: Vec<ReviewedTableNavigation>,
-}
-
-// Keep the same wire shape when a template owns the table being removed.
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ReviewedTableNavigation {
-    table_definition_id: String,
-    profile_name: String,
-    table_name: String,
-    table_revision: String,
-    column_id: String,
-    column_name: String,
-    link_table_definition_id: String,
-    link_column_id: String,
-    link_column_name: String,
-}
-
-impl From<TableDeletionNavigation> for ReviewedTableNavigation {
-    fn from(value: TableDeletionNavigation) -> Self {
-        Self {
-            table_definition_id: value.table_definition_id.to_string(),
-            profile_name: value.profile_name,
-            table_name: value.table_name,
-            table_revision: value.table_revision.to_string(),
-            column_id: value.column_id.to_string(),
-            column_name: value.column_name,
-            link_table_definition_id: value.link_table_definition_id.to_string(),
-            link_column_id: value.link_column_id.to_string(),
-            link_column_name: value.link_column_name,
-        }
-    }
-}
-
-fn deletion_id(value: &str) -> Result<i64, String> {
-    value.parse::<i64>().ok().filter(|id| *id > 0 && id.to_string() == value)
-        .ok_or_else(invalid_table_deletion_plan)
-}
-
-impl TryFrom<ReviewedTableNavigation> for TableDeletionNavigation {
-    type Error = String;
-
-    fn try_from(value: ReviewedTableNavigation) -> Result<Self, String> {
-        Ok(Self {
-            table_definition_id: deletion_id(&value.table_definition_id)?,
-            profile_name: value.profile_name,
-            table_name: value.table_name,
-            table_revision: deletion_id(&value.table_revision)?,
-            column_id: deletion_id(&value.column_id)?,
-            column_name: value.column_name,
-            link_table_definition_id: deletion_id(&value.link_table_definition_id)?,
-            link_column_id: deletion_id(&value.link_column_id)?,
-            link_column_name: value.link_column_name,
-        })
-    }
-}
-
-#[cfg(test)]
-mod deletion_tests {
-    use super::*;
-
-    #[test]
-    fn table_deletion_round_trips_the_reviewed_reverse_navigation_and_outgoing_link() {
-        let navigation = TableDeletionNavigation {
-            table_definition_id: i64::MAX,
-            profile_name: "global".into(),
-            table_name: "Customers".into(),
-            table_revision: 9_007_199_254_740_993,
-            column_id: 9_007_199_254_740_995,
-            column_name: "Invoices".into(),
-            link_table_definition_id: 9_007_199_254_740_997,
-            link_column_id: 9_007_199_254_740_999,
-            link_column_name: "Customer".into(),
-        };
-        let mut wire = serde_json::to_value(ReviewedTableNavigation::from(navigation.clone())).unwrap();
-        let received: ReviewedTableNavigation = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(TableDeletionNavigation::try_from(received).unwrap(), navigation);
-        wire["link_column_id"] = serde_json::json!(42);
-        assert!(serde_json::from_value::<ReviewedTableNavigation>(wire).is_err());
-    }
 }
 
 fn invalid_table_deletion_plan() -> String {
@@ -474,12 +393,7 @@ pub async fn get_table_deletion_plan(
         };
         Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table, column: blocker.column, message: blocker.message })
     }).collect::<Result<Vec<_>, String>>()?;
-    Ok(TableDeletionPlan {
-        table_revision: plan.table_revision.to_string(),
-        removals,
-        blockers,
-        removed_navigations: plan.removed_navigations.into_iter().map(ReviewedTableNavigation::from).collect(),
-    })
+    Ok(TableDeletionPlan { table_revision: plan.table_revision, removals, blockers })
 }
 
 #[tauri::command]
@@ -487,8 +401,7 @@ pub async fn delete_table(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-    expected_table_revision: String,
-    expected_removed_navigations: Vec<ReviewedTableNavigation>,
+    expected_table_revision: i64,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -501,9 +414,7 @@ pub async fn delete_table(
     let req = common::proto::kompress::table_definition::DeleteTableRequest {
         profile_name,
         table_name,
-        expected_table_revision: deletion_id(&expected_table_revision)?,
-        expected_removed_navigations: expected_removed_navigations.into_iter()
-            .map(TableDeletionNavigation::try_from).collect::<Result<Vec<_>, _>>()?,
+        expected_table_revision,
     };
     let resp = client
         .delete_table(req)

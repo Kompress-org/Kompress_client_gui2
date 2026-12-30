@@ -5690,8 +5690,6 @@ td-delete-blocker-scriptReads = table { $table }: the script for "{ $column }" r
 td-delete-blocker-ledgerPosting = table { $table }: the ledger posting for "{ $column }" writes into it
 td-delete-blocker-carriedTable = table { $table } is carried from it
 td-delete-blocker-module = an enabled module uses the table: { $message }
-td-delete-back-links = Removing outgoing links also removes these automatically generated back-links. The referenced tables, their other columns and all their data stay in place.
-td-delete-back-link = “{ $column }” in { $profile } / { $table } was generated from “{ $link }” in { $sourceProfile } / { $sourceTable }.
 td-delete-plan-invalid = The server returned an invalid deletion plan. Reload and try again.
 
 column-required-by = needed by { $columns }
