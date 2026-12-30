@@ -30,6 +30,17 @@ test("shared rows use their recorded profile and distinguish a different issue v
     { status: "unavailable" });
 });
 
+test("issued copies remain reachable through their recorded path without a source row version", () => {
+  const invoice = { profile_name: "books", table_name: "Invoices", record_id: "9", row_version: "1" };
+  const copy = { ...source, row_version: null, via: {
+    origin_index: 0, position_version: version, links: [{ column_id: "7", column_name: "Item" }],
+  } };
+  assert.deepEqual(sourceRecordLink("books", product.table, id, link, [invoice, copy]), {
+    status: "saved", target: { ...product, profile: "shared" }, issueSources: [copy],
+  });
+  assert.deepEqual(sourceRecordLink("books", product.table, id, link, [copy]), { status: "unavailable" });
+});
+
 test("missing, restricted or mismatched links cannot silently open a live row", () => {
   const unavailable = { status: "unavailable" };
   for (const candidate of [undefined, { ...link, id: "1" }, { ...link, saved: null }, { ...link, status: 2 },

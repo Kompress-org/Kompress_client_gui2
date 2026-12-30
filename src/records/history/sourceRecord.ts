@@ -1,4 +1,5 @@
 import { documentSourceKey, type DocumentSource } from "../../documents/lib/documentSnapshot.ts";
+import { sourceRecordTarget } from "../../documents/lib/documentSources.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { normalizeLinkStatus } from "../lib/linkedRowInfo.ts";
 import type { CopiedField } from "../lib/copiedFields.ts";
@@ -41,15 +42,14 @@ export function sourceRecordLink(
   const matches = sources.filter((row) => row.record_id === id
     && canonicalTableName(row.table_name) === canonicalTableName(table));
   const profiles = new Set(matches.map((row) => row.profile_name));
-  const versions = new Set(matches.map((row) => normalizeRecordId(row.row_version)).filter((v): v is string => !!v));
-  if (profiles.size > 1 || (matches.length && (!versions.size || !matches[0].profile_name.trim()))) {
+  const available = matches.filter((row) => sourceRecordTarget(row, sources));
+  if (profiles.size > 1 || (matches.length && !available.length)) {
     return { status: "unavailable" };
   }
   return {
     status: "saved",
     target: { profile: matches[0]?.profile_name ?? profile, table: matches[0]?.table_name ?? table, id, version },
-    issueSources: versions.has(version) ? [] : [...new Map(matches
-      .filter((row) => normalizeRecordId(row.row_version))
-      .map((row) => [documentSourceKey(row), row])).values()],
+    issueSources: available.some((row) => row.row_version === version) ? [] :
+      [...new Map(available.map((row) => [documentSourceKey(row), row])).values()],
   };
 }

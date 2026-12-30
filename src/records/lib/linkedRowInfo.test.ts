@@ -5,7 +5,7 @@ import type { DataMenuPreference } from "./recordViewPreference.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const {
-  accountingPeriodForField, linkedRowSnapshot,
+  acceptedLinkValues, accountingPeriodForField, linkedRowSnapshot,
 } = loadSource("records/lib/linkedRowInfo") as typeof import("./linkedRowInfo.ts");
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
@@ -38,6 +38,17 @@ function tovarForm(): FormStateShape {
     field("C.Karty", { isLink: true, linkMode: 0, linkTargetTable: "Skladova_karta", linkDisplayColumns: ["Nazov"] }),
   ]);
 }
+
+test("accepted values follow the selected link and never expose unavailable or restricted sources", () => {
+  const address = { version: "1", revision: "2", data: { City: "Nitra" }, row_display_values: [] };
+  const baseline = { ...address, data: { Address: "4" }, links: { Address: address } };
+  const link = { id: "6", status: "SUPERSEDED", baseline };
+  assert.deepEqual(acceptedLinkValues(link, "6")?.links?.Address, address);
+  assert.equal(acceptedLinkValues({ ...link, status: "DELETED" }, "6"), baseline);
+  assert.equal(acceptedLinkValues(link, "7"), null);
+  assert.equal(acceptedLinkValues({ ...link, status: "RESTRICTED" }, "6"), null);
+  assert.equal(acceptedLinkValues({ ...link, status: "UNAVAILABLE" }, "6"), null);
+});
 
 const datePin = { linkColumn: "C.Karty", column: "Datum" };
 const stockPin = { linkColumn: "C.Karty", column: "Pocet_MJ" };

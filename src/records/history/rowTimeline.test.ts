@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareFields, fieldsAtPosition, linkSourcePath, samePosition, type TimelineField } from "./timelineFields.ts";
+import { compareFields, fieldsAtPosition, linkSourcePath, referencedRow, samePosition, type TimelineField } from "./timelineFields.ts";
 
 const stock: TimelineField = {
   key: "9223372036854775807", name: "Qty", currentName: "Stock",
   fieldType: "integer", value: { Integer: "115" }, unavailable: false,
 };
 
+test("a retained reference renders its own named cells without an archived target", () => {
+  const row = referencedRow({ [stock.key]: { name: "Qty", fieldType: "integer", value: { Integer: "0" } } });
+  assert.deepEqual(row.fields, [{ ...stock, currentName: "Qty", value: { Integer: "0" } }]);
+  assert.deepEqual(row.versions, []);
+  assert.equal(row.currentVersion, "0");
+});
+
 test("a reference uses the captured ledger balance without changing the saved record", () => {
   const removed = { ...stock, key: "2", currentName: null, name: "Stock" };
   const added = { ...stock, key: "3", unavailable: true };
-  const fields = fieldsAtPosition([stock, removed, added], { [stock.key]: { fieldType: "integer", value: { Integer: "0" } } });
+  const fields = fieldsAtPosition([stock, removed, added], { [stock.key]: { name: "Stock", fieldType: "integer", value: { Integer: "0" } } });
+  assert.equal(fields[0].name, "Qty");
   assert.deepEqual(fields[0].value, { Integer: "0" });
   assert.deepEqual(stock.value, { Integer: "115" });
   assert.equal(fields[1], removed);

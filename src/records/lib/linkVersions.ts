@@ -1,15 +1,19 @@
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { isCompanyTable } from "./companies.ts";
 import { acceptsScriptOverride, applyCopiedValue, hasManualValue } from "./computedScripts.ts";
+import { acceptedLinkValues } from "./linkedRowInfo.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
-import { applyLinkHydration, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
+import { applyLinkHydration, canHydrateLiveLink, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
 export type LinkVersion = {
   version: string | number;
+  revision?: string;
+  live?: boolean;
+  links?: Record<string, LinkVersion>;
   data: Record<string, string>;
   row_display_values: string[];
-  /** Columns the server reports as changed against the saved version (set on `newer`). */
+  /** Columns the server reports as changed against the accepted values (set on `newer`). */
   changed_fields?: string[];
 };
 
@@ -17,6 +21,7 @@ export type ResolvedLink = {
   id: string | number;
   status: string | number;
   saved?: LinkVersion | null;
+  baseline?: LinkVersion | null;
   newer?: LinkVersion | null;
 };
 
@@ -41,7 +46,7 @@ export function applyLinkedSourceValues(state: FormStateShape, linkColumn: strin
     const source = field.linkedValue;
     if (source?.linkColumn === linkColumn && Object.hasOwn(data, source.sourceColumn)) {
       if (frozenProjection(state, index)) return;
-      // Each copy can point at a different version from its parent link.
+      // Each field can keep an accepted value of its own.
       if (sameRow && !refreshCopies && (source.mode === LinkMode.Copied || source.overridable)) return;
       const copied = String(data[source.sourceColumn] ?? "");
       if (source.overridable && applyCopiedValue(state, index, copied)) return;
@@ -72,9 +77,7 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
 }
 
 export function applyHydratedLinkResponse(state: FormStateShape, fieldIndex: number, id: string, response: any): boolean {
-  if (isSuspendedLookupLink(state, fieldIndex)) return false;
-  // A failed link stays as its bare id.
-  if (!response || normalizeRecordId(state.values[fieldIndex]?.trim()) !== id || fieldIndex in state.linkDisplayMap) return false;
+  if (!response || !canHydrateLiveLink(state, fieldIndex) || normalizeRecordId(state.values[fieldIndex]) !== id) return false;
   try {
     const field = state.fields[fieldIndex];
     const data: Record<string, string> = response.row?.data ?? response.data ?? {};
@@ -165,27 +168,33 @@ export function mergeHydratedLinks(
 }
 
 export function newerLinkedValues(state: FormStateShape) {
-  return state.fields.filter((field) => field.isLink && field.linkMode === LinkMode.Copied && !field.linkedValue
+  return state.fields.filter((field) => field.isLink && !field.linkedValue
     && !field.isComputed && (!acceptsScriptOverride(field) || hasManualValue(state.valueOverrides?.[field.dataKey]))
     && !isCompanyTable(field.linkTargetTable)).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
-    if (!link?.saved || !link.newer || String(link.id) !== state.values[index]) return [];
+    if (!link?.saved || !link.newer || isSuspendedLookupLink(state, index)) return [];
     if (link.status !== 1 && link.status !== "SUPERSEDED") return [];
+    // The form hydrates from the visible row. Review always starts at the accepted value.
+    const baseline = acceptedLinkValues(link, state.values[index]);
+    const revision = normalizeRecordId(link.newer.revision);
+    if (!baseline || !revision) return [];
     const values = new Map<string, { column: string; saved: string; latest: string }>();
     const compare = (source: string, label = source, copy?: string) => {
       if (!Object.hasOwn(link.newer!.data, source)) return;
       values.set(label, {
         column: label,
-        saved: copy ?? link.saved!.data[source] ?? "",
+        saved: copy ?? (Object.hasOwn(baseline.data, source) ? baseline.data[source] : ""),
         latest: link.newer!.data[source] ?? "",
       });
     };
     for (const column of field.linkDisplayColumns ?? []) compare(column);
+    const projected = new Set<string>();
     state.fields.forEach((candidate, i) => {
       const projection = candidate.linkedValue;
       if (projection?.linkColumn !== field.dataKey) return;
-      // Two independent fields can copy the same source column at different versions.
+      projected.add(projection.sourceColumn);
+      // Each field can accept a different value from the same source column.
       if (projection.mode === LinkMode.Copied || projection.overridable) {
         const saved = state.valueOverrides?.[candidate.dataKey]?.savedExpected ?? state.baselineValues?.[i];
         compare(projection.sourceColumn, candidate.dataKey, saved);
@@ -193,10 +202,13 @@ export function newerLinkedValues(state: FormStateShape) {
         compare(projection.sourceColumn);
       }
     });
+    for (const column of link.newer.changed_fields ?? []) {
+      if (!projected.has(column)) compare(column);
+    }
     return [{
       linkColumn: field.dataKey,
       id: String(link.id),
-      version: String(link.newer.version),
+      version: revision,
       values: [...values.values()],
     }];
   });

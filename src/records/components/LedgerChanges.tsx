@@ -7,8 +7,8 @@ import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import type { RecordChange, RecordValueMode, ValueChange } from "../lib/recordCell";
 import type { ModeChange } from "../lib/computedScripts";
 
-export function sourcePosition(version: string, entry: string | null) {
-  return [tr("dynamic-v-version", { version }), entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
+export function sourcePosition(revision: string, entry: string | null) {
+  return [tr("record-inspector-revision") + " " + revision, entry && tr("copied-fields-movement", { id: entry })].filter(Boolean).join(" · ");
 }
 
 export function modeLabel(mode: RecordValueMode) {

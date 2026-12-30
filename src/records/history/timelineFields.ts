@@ -33,11 +33,19 @@ export type TimelineRow = {
   schemaCaptured: boolean;
 };
 
+// A retained reference can outlive its target. Its own cells are the entire readable row.
+export function referencedRow(pinned: Record<string, PinnedField>): TimelineRow {
+  const fields = Object.entries(pinned).flatMap(([key, { name, fieldType, value }]) =>
+    name ? [{ key, name, currentName: name, fieldType, value, unavailable: false }] : []);
+  return { fields, links: [], versions: [], currentVersion: "0", schemaCaptured: true };
+}
+
 export function fieldsAtPosition(fields: TimelineField[], pinned?: Record<string, PinnedField>) {
   if (!pinned) return fields;
   return fields.map((field) => {
     if (field.unavailable || !Object.hasOwn(pinned, field.key)) return field;
-    return { ...field, ...pinned[field.key] };
+    const { fieldType, value } = pinned[field.key];
+    return { ...field, fieldType, value };
   });
 }
 

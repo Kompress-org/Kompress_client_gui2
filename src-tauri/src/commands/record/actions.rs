@@ -187,7 +187,7 @@ pub async fn get_ledger_position(
         let value = field.value.as_ref().filter(|cell| cell.kind.is_some())
             .ok_or("Missing pinned value")?;
         Ok((key.to_string(), json!({
-            "fieldType": kind, "value": super::cell_json(Some(value)),
+            "name": field.name, "fieldType": kind, "value": super::cell_json(Some(value)),
         })))
     }).collect::<Result<serde_json::Map<_, _>, String>>()?;
     Ok(json!({

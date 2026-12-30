@@ -5,15 +5,13 @@ import { sourcePathLabel, sourceRecordTarget } from "@/documents/lib/documentSou
 import { translate as tr, translateError } from "@/i18n";
 import { sameCopiedMovement } from "@/records/lib/copiedFields";
 import { displayRecordCell } from "@/records/lib/displayRecordCell";
-import { invoke } from "@/shared/api/transport";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { recordResolvedLinks } from "@/records/lib/linkVersions";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import type { HistoryPreviewPayload } from "./historyPreview";
-import { RowTimeline } from "./RowTimeline";
 import { LedgerMovements, loadPosition, type LedgerPosition } from "./LedgerMovements";
-import { fieldsAtPosition, linkSourcePath, samePosition, type TimelineField, type TimelineRow } from "./timelineFields";
+import { linkSourcePath, samePosition } from "./timelineFields";
 import { ChildGroups, fetchSavedRecord, SnapshotFields } from "./SavedChildren";
 import { sourceRecordLink, sourceRecordPath, type SourceRecordTarget } from "./sourceRecord";
 
@@ -27,7 +25,6 @@ type PreviewProps = {
 type SourceData = {
   payload: HistoryPreviewPayload | null;
   position: LedgerPosition;
-  pinned: Map<string, TimelineField>;
 };
 
 async function readSource(target: SourceRecordTarget): Promise<SourceData> {
@@ -43,19 +40,16 @@ async function readSource(target: SourceRecordTarget): Promise<SourceData> {
     || (copy && !sameCopiedMovement(copy.field.source_entry_id, position.movements))) {
     throw new Error(tr("row-history-unavailable"));
   }
-  const pinned = new Map<string, TimelineField>();
-  if (copy || target.via) {
-    const row = await invoke<TimelineRow>("get_row_history", { profile, table, id, version });
-    for (const field of fieldsAtPosition(row.fields, position.pinned)) {
-      if (field.currentName && Object.hasOwn(position.pinned, field.key)) pinned.set(field.currentName, field);
-    }
-    // A copy can still point at an unsaved generation. Never fill gaps in
-    // that historical view from a row whose ledger may have moved since.
-    if (!row.versions.some((item) => item.version === version)) return { payload: null, position, pinned };
-  }
+  // The recorded path identifies the exact copy, even when its source never had a saved version.
+  if (copy || target.via) return { payload: null, position };
   const payload = await fetchSavedRecord(profile, target);
   if (!payload) throw new Error(tr("ui-saved-version-no-readable-payload"));
-  return { payload, position, pinned };
+  return { payload, position };
+}
+
+export function sourcePositionLabel(target: SourceRecordTarget) {
+  if (target.copy) return tr("record-inspector-revision") + " " + target.version;
+  return target.via ? tr("record-accepted-values") : tr("dynamic-v-version", { version: target.version });
 }
 
 function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next: SourceRecordTarget) => void }) {
@@ -71,7 +65,7 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
 
   if (!result) return <p role="status">{tr("common-loading")}</p>;
   if ("error" in result) return <ErrorAlert>{tr("msg-preview-unavailable")} {result.error}</ErrorAlert>;
-  const { payload, pinned, position } = result;
+  const { payload, position } = result;
   const links = recordResolvedLinks(payload?.raw);
   const copied = target.copy?.field;
 
@@ -81,7 +75,7 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
         className="flex w-full cursor-pointer items-center gap-1 rounded px-1 py-1 text-left text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
         <span className="min-w-0">
           {label && <span className="block text-xs text-muted-foreground">{label}</span>}
-          {next.profile !== target.profile && next.profile + " / "}{next.table} #{next.id} · {tr("dynamic-v-version", { version: next.version })}
+          {next.profile !== target.profile && next.profile + " / "}{next.table} #{next.id} · {sourcePositionLabel(next)}
         </span>
         <ChevronRight className="ml-auto size-4 shrink-0" />
       </button>
@@ -95,23 +89,10 @@ function SourceStep({ target, sources, onOpen }: PreviewProps & { onOpen: (next:
         <p className="whitespace-pre-wrap font-medium">{displayRecordCell(copied.copied, copied.field_type)}</p>
       </div>}
       <LedgerMovements position={position} />
-      {!payload && <>
-        {!copied && [...pinned.values()].map(field => <p key={field.key}>
-          {field.name} · {displayRecordCell(field.value, field.fieldType)}
-        </p>)}
-        <p className="text-muted-foreground">{tr("row-history-reference-only")}</p>
-        <div className="mt-2 flex items-center gap-2">
-          {tr("row-history-current")}
-          <RowTimeline profile={target.profile} table={target.table} recordId={target.id} disabled={false}
-            canRestore={false} onRestored={() => {}} />
-        </div>
-      </>}
+      {!payload && !copied && Object.entries(position.pinned).map(([key, field]) => <p key={key}>
+        {field.name} · {displayRecordCell(field.value, field.fieldType)}
+      </p>)}
       {payload && <SnapshotFields profile={target.profile} table={target.table} payload={payload} renderField={({ name, value }, table) => {
-        const held = pinned.get(name);
-        if (held?.unavailable) return tr("row-history-unavailable");
-        if (held && (!held.value || !("Link" in held.value) || held.value.Link.id !== value)) {
-          return displayRecordCell(held.value, held.fieldType);
-        }
         const link = sourceRecordLink(target.profile, table, value, Object.hasOwn(links, name) ? links[name] : undefined, sources);
         if (!link) return null;
         if (link.status !== "saved") return <span className="text-muted-foreground">
@@ -145,7 +126,7 @@ export function SourceRecordPreview({ target, sources, onBack }: PreviewProps & 
           <ArrowLeft />{tr("common-back")}
         </Button>
         <h3 aria-live="polite" className="text-sm font-semibold [overflow-wrap:anywhere]">
-          {current.profile} / {current.table} #{current.id} · {tr("dynamic-v-version", { version: current.version })}
+          {current.profile} / {current.table} #{current.id} · {sourcePositionLabel(current)}
         </h3>
       </div>
       {path.map((step, index) => (

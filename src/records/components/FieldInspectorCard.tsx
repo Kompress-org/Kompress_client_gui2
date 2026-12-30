@@ -13,11 +13,30 @@ import {
 } from "@/records/lib/fieldInfo";
 import { canPinField, type DataMenuLayout } from "@/records/lib/dataMenu";
 import type { DataMenuField } from "@/records/lib/recordViewPreference";
-import type { AccountingPeriodSummary, LinkedRowSnapshot, LinkedRowStatus } from "@/records/lib/linkedRowInfo";
+import { acceptedLinkValues, canPinLinkedColumn, type AccountingPeriodSummary, type LinkedRowSnapshot, type LinkedRowStatus } from "@/records/lib/linkedRowInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
-import type { ResolvedLink } from "@/records/lib/linkVersions";
+import type { LinkVersion, ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
 import { LinkMode } from "@/tables/lib/linkMode";
+
+function AcceptedValues({ source, label }: { source: LinkVersion; label: string }) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer">{label}</summary>
+    {open && <dl className="space-y-1 border-l pl-3">
+      {Object.entries(source.data).map(([name, value]) => {
+        if (!canPinLinkedColumn("", name, {})) return null;
+        const child = source.links && Object.hasOwn(source.links, name) ? source.links[name] : null;
+        return <div key={name}>
+          <dt className="text-muted-foreground">{name}</dt>
+          <dd className="whitespace-pre-wrap break-words">{child
+            ? <AcceptedValues source={child} label={child.row_display_values.join(" ") || value} />
+            : value}</dd>
+        </div>;
+      })}
+    </dl>}
+  </details>;
+}
 
 export type NewerLinkInfo = { version: string; values: Array<{ column: string; saved: string; latest: string }> };
 
@@ -269,7 +288,7 @@ export function FieldInspectorCard({
   const ledgerTargets = details.ledgerTargets ?? [];
   const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
-  const savedVersion = resolvedLink?.saved?.version;
+  const accepted = acceptedLinkValues(resolvedLink, valuesByKey?.[field.dataKey]);
   const rules = validationRuleLines(field);
   const carryText = carryRuleSummary(field, carry);
   const shownFacts = facts ?? [];
@@ -381,9 +400,8 @@ export function FieldInspectorCard({
     origin.push(
       <div key="link" className="space-y-1.5">
         <p>{mode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>
-        {mode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
-          <p className="text-muted-foreground">{tr("field-inspector-saved-version", { version: String(savedVersion) })}</p>
-        )}
+        {accepted && <AcceptedValues source={accepted}
+          label={tr("record-accepted-values") + (accepted.revision ? " · " + tr("record-inspector-revision") + " " + accepted.revision : "")} />}
         {details.linkDisplayScript && <SourceFormulaDisclosure source={details.linkDisplayScript} resetKey={field.dataKey} showColumnName />}
         {coupled.length > 0 && (
           <div>
@@ -422,7 +440,7 @@ export function FieldInspectorCard({
   if (newerLink) {
     origin.push(
       <div key="newer" className="space-y-1">
-        <p className="text-warning-text">{tr("field-inspector-newer-version", { version: newerLink.version })}</p>
+        <p className="text-warning-text">{tr("field-inspector-source-changed")}</p>
         {newerLink.values.length > 0 && (
           // Phones list the saved and latest values under each other; three narrow columns would cut them off.
           <dl className="space-y-1.5 md:hidden">

@@ -4,7 +4,7 @@ import { DocumentState, documentSourceKey, documentTitle, type DocumentSnapshot,
 import { issuedTemplate, issueSources, sourcePathLabel, sourceRecordTarget } from "@/documents/lib/documentSources";
 import type { Template } from "@/documents/useDocumentPreview";
 import { translate as tr } from "@/i18n";
-import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
+import { SourceRecordPreview, sourcePositionLabel, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
@@ -40,7 +40,7 @@ function RecordRow({ source, sources, profile, onOpen }: {
         {label}
         {via && <span className="block text-xs text-muted-foreground">{via}</span>}
       </span>
-      <span className="font-mono text-xs text-muted-foreground">{tr("dynamic-v-version", { version: target.version })}</span>
+      <span className="font-mono text-xs text-muted-foreground">{sourcePositionLabel(target)}</span>
       <ChevronRight />
     </Button>
   );

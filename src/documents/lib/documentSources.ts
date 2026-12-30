@@ -5,7 +5,7 @@ import type { Template } from "../useDocumentPreview.ts";
 
 function savedPoint(source: DocumentSource) {
   const id = normalizeRecordId(source.record_id);
-  const version = normalizeRecordId(source.row_version);
+  const version = normalizeRecordId(source.row_version ?? source.via?.position_version);
   if (!id || !version || !source.profile_name?.trim() || !source.table_name?.trim()) return null;
   return { profile: source.profile_name, table: source.table_name, id, version };
 }

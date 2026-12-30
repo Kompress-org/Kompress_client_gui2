@@ -2150,8 +2150,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
-      if (link?.newer && String(link.newer.version) === version) {
-        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
+      if (link?.newer && link.newer.revision === version) {
+        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, baseline: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
         hydrateSavedLinks(next);
@@ -3422,7 +3422,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const newerLinks = newerLinkedValues(form);
+  const newerLinks = viewingSavedVersion ? [] : newerLinkedValues(form);
   const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;

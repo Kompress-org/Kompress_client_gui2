@@ -81,6 +81,11 @@ test("two lines using the same product version retain their own origin and stabl
       via: { profile: "books", table: "Lines", id, version: root.row_version, path: [], sourcePathIds: ["9007199254740997", "8"] },
     });
   }
+  const copy = { ...product(1), row_version: null };
+  assert.deepEqual(sourceRecordTarget(copy, rows), {
+    profile: "books", table: "Products", id: "57", version: "2", positionVersion: "2",
+    via: { profile: "books", table: "Lines", id: "17", version: root.row_version, path: [], sourcePathIds: ["9007199254740997", "8"] },
+  });
   assert.equal(sourceRecordTarget(product(1)), null);
   assert.equal(sourceRecordTarget(product(1), [root, { ...line, row_version: null }]), null);
   assert.equal(sourceRecordTarget(product(2), rows), null);

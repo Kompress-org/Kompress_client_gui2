@@ -140,7 +140,7 @@ export function RecordModals({
               </ErrorAlert>
             )}
             {fxHelp && <p className="text-sm text-muted-foreground">{tr(fxHelp)}</p>}
-            {newerLinkedValues(form).map((link) => (
+            {!viewingSavedVersion && newerLinkedValues(form).map((link) => (
               <section
                 key={link.linkColumn}
                 className="rounded-lg border border-warning-text bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
