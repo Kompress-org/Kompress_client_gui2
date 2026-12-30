@@ -131,7 +131,7 @@ function ProfileDefinition({ blueprint }: { blueprint: any }) {
   const profile = blueprint.profile;
   const labels: Record<string, string> = {
     accounting: "modules-accounting", exchange_rates: "modules-exchange-rates", financial_reports_basic: "modules-financial-reports",
-    documents_typst: "blueprint-module-typst", documents_text: "blueprint-module-text",
+    documents: "blueprint-module-documents",
   };
   const settings = Object.fromEntries(Object.entries({
     description: profile.description, is_active: profile.is_active, accounting_currency: profile.accounting_currency,
@@ -197,7 +197,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
     </Section>}
     {category === "templates" && <Section title="blueprint-detail-templates" count={row.templates.length} separate>
       {row.templates.map((template: any, index: number) => <div key={index} className="space-y-2 border-t pt-3">
-        <h4 className="break-words font-medium">{template.name}</h4>
+        <h4 className="break-words font-medium">{template.name} <Badge variant="secondary">{template.format === "plain_text" ? tr("text-template-title") : "Typst"}</Badge></h4>
         <Values value={{ input_table_name: template.input_table_name }} />
         <TechnicalDetails value={{ renderer_version: template.renderer_version, source_sha256: template.source_sha256 }} />
         <Disclosure><DisclosureTrigger className="cursor-pointer">{tr("blueprint-detail-template-source")}</DisclosureTrigger><DisclosureContent><Source text={template.source_code} /></DisclosureContent></Disclosure>

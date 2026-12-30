@@ -9,7 +9,7 @@ import type { DocumentSnapshot } from "./documentSnapshot.ts";
 export function documentProfiles(tree: ProfileTree | undefined, source: string, active: string) {
   const shared = workspaceSharedProfile(tree) || "global";
   const owners = tree ? workspaceProfileNames(tree).filter(name => name !== shared &&
-    tree.enabled_modules?.[name]?.module_ids.some(id => id === "documents_text" || id === "documents_typst")).sort() : [];
+    tree.enabled_modules?.[name]?.module_ids.includes("documents")).sort() : [];
   const profile = source && source !== shared ? source
     : owners.includes(active) ? active : owners.length === 1 ? owners[0] : "";
   return { shared, owners, profile };

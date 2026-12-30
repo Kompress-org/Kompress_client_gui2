@@ -24,7 +24,7 @@ export function TemplateReview({ name, profile, table, layout, attachment, field
   onCancel: () => void;
 }) {
   return <Dialog open onOpenChange={open => { if (!open && !busy) onCancel(); }}>
-    <DialogContent className="sm:max-w-2xl" showCloseButton={!busy}>
+    <DialogContent className={advanced ? "max-h-[94dvh] min-w-0 overflow-auto sm:max-w-5xl" : "sm:max-w-2xl"} showCloseButton={!busy}>
       <DialogHeader>
         <DialogTitle>{tr("template-workspace-review")}</DialogTitle>
         <DialogDescription className="break-words">{name} · {version}</DialogDescription>

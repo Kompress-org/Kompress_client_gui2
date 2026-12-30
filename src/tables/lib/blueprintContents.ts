@@ -55,9 +55,9 @@ export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
   const assignedEnabled = new Set<any>();
   const assignedBindings = new Set<any>();
   const rows: BlueprintContentRow[] = (blueprint.tables ?? []).map((table: any, tableIndex: number): BlueprintContentRow => {
-    const belongs = (name: string) => !table.global && name.toLowerCase() === table.name.toLowerCase();
-    const enabled = (documents.enabled_templates ?? []).filter((item: any) => belongs(item.root_table));
-    const bindings = (documents.invoice_bindings ?? []).filter((item: any) => belongs(item.table));
+    const belongs = (name: string, global?: boolean) => !!global === !!table.global && name.toLowerCase() === table.name.toLowerCase();
+    const enabled = (documents.enabled_templates ?? []).filter((item: any) => belongs(item.root_table, item.root_global));
+    const bindings = (documents.invoice_bindings ?? []).filter((item: any) => belongs(item.table, item.table_global));
     const templates = (documents.templates ?? []).filter((template: any) => [...enabled, ...bindings].some((item) =>
       item.template_name === template.name && item.template_source_sha256 === template.source_sha256));
     templates.forEach((item: any) => assignedTemplates.add(item));

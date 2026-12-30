@@ -21,11 +21,11 @@ import { OfficialReport } from "../local_validation/OfficialReport";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
 import { invoiceTemplateRoute } from "../prepared/review";
 import { templateToUse, type InvoiceTemplate } from "../printed/model";
-import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
+import { TemplateChoice, templateLabel, type OpenTemplates } from "../printed/TemplateChoice";
 import { useInvoiceAction } from "../useInvoiceAction";
 import type { IssueRequest } from "./api";
 import { download, FileActions, FilePreview } from "./FileActions";
-import { issueRequest, missingFile, reuseReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
+import { issueRequest, missingFile, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
 
 function Findings({ review }: { review: Review }) {
   return <>
@@ -63,7 +63,7 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit 
         <DialogDescription>{invoiceSummary(invoice)}</DialogDescription>
       </DialogHeader>
       <ReviewedDate review={review} busy={busy} onEdit={onEdit} />
-      {review.preview.template && <bdi className="text-sm">{review.preview.template.profile_name} · {review.preview.template.template_name}</bdi>}
+      {review.preview.template && <bdi className="text-sm">{templateLabel(review.preview.template)}</bdi>}
       <div className="flex flex-wrap gap-2">
         {review.pdf.length > 0 && <Button size="sm" variant={kind === "pdf" ? "default" : "outline"}
           onClick={() => setKind("pdf")}>{tr("outgoing-preview-pdf")}</Button>}
@@ -75,8 +75,7 @@ function IssueDialog({ profile, invoice, review, busy, onClose, onIssue, onEdit 
       <Findings review={review} />
       <p className="text-sm">{tr("outgoing-issue-help")}</p>
       {warning && <FeedbackAlert tone="warning">
-        {!review.pdf.length ? <p>{tr("outgoing-no-pdf")} <bdi>{review.pdfUnavailable}</bdi></p>
-          : review.pdfRenderFailed && <p>{review.pdfUnavailable}</p>}
+        {!review.pdf.length && <p>{tr("outgoing-no-pdf")} <bdi>{review.pdfUnavailable}</bdi></p>}
         {!review.xml && <p>{tr("outgoing-no-xml")} <bdi>{review.xmlUnavailable}</bdi></p>}
         <p>{tr("outgoing-later")}</p>
         <label className="flex items-start gap-2"><Checkbox disabled={busy} checked={missing}
@@ -104,7 +103,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
   const [confirming, setConfirming] = useState(false);
   const [stale, setStale] = useState(false);
   const template = templateToUse(invoice.templates, picked);
-  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents_text") && openTemplates;
+  const editable = useEnabledModules(template?.profile_name ?? "").includes("documents") && openTemplates;
   const navigate = useNavigate();
   const { busy, run, error, setError } = useInvoiceAction();
   const guard = useGuardedAction(profile, invoice, template, mayIssue);
@@ -124,7 +123,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
 
   function prepare(file?: FileKind, save = false) {
     void guard(null, current => run(async () => {
-      const next = review ? await reuseReview(review, file) : await reviewInvoice(profile, recordId, template, file);
+      const next = review ?? await reviewInvoice(profile, recordId, template);
       if (!current()) return;
       setReview(next);
       setStale(false);

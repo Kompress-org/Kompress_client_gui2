@@ -37,10 +37,10 @@
         "Sarza": "A-01"
       },
       "PocetMJ": 2,
-      "JPC": 10,
-      "PC 0%": 20,
-      "PC 10%": 0,
-      "PC 20%": 0,
+      "JPC": { "amount": "10.00", "currency": "EUR" },
+      "PC 0%": { "amount": "20.00", "currency": "EUR" },
+      "PC 10%": { "amount": "0.00", "currency": "EUR" },
+      "PC 20%": { "amount": "0.00", "currency": "EUR" },
       "Ks v Kart": 2,
       "PocetKart": 1
     },
@@ -54,13 +54,13 @@
         "Sarza": "B-01"
       },
       "PocetMJ": 3,
-      "JPC": 5,
-      "PC 0%": 15,
-      "PC 10%": 0,
-      "PC 20%": 0,
+      "JPC": { "amount": "5.00", "currency": "EUR" },
+      "PC 0%": { "amount": "15.00", "currency": "EUR" },
+      "PC 10%": { "amount": "0.00", "currency": "EUR" },
+      "PC 20%": { "amount": "0.00", "currency": "EUR" },
       "Ks v Kart": 3,
       "PocetKart": 1
     }
   ],
-  "Celkom": 35
+  "Celkom": { "amount": "35.00", "currency": "EUR" }
 }

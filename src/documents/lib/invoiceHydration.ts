@@ -250,3 +250,87 @@ export function linkedParentPath(tag: { path: string; relative: string; link: { 
 export function hasInvoiceRenderFunction(source: string): boolean {
   return /#let\s+kompress_render\s*\(/m.test(source);
 }
+
+export type SavedField = {
+  field_path: string;
+  column_name: string;
+  source_table_name: string;
+  source_column_name: string;
+};
+
+// A valid path by name may still point at a different column in this profile.
+export function customField(binding: SavedField) {
+  const scope = fieldScope(binding.field_path);
+  const [, column, source = ""] = pathSegments(scope ? binding.field_path.slice(scope.length + 1) : binding.field_path);
+  return column !== binding.column_name || source !== binding.source_column_name;
+}
+
+// A template path belongs to the design. Its column and collection names can
+// differ for every installation, including on tables another design created.
+export function attachmentMapping(fields: string[], tables: TextSourceTable[], profile: string,
+  choices: Record<string, string>, suggestedRoot: string, saved?: TextTemplateAttachment, savedFields?: SavedField[]) {
+  const sources = tables.filter(table => startTable(tables, table.name, profile) === table);
+  const selected = new Map<string, TextSourceTable>();
+  const lists: TextTemplateAttachment["lists"] = [];
+  const controls: { key: string; label: string; options: { value: string; label: string }[]; value: string; fixed: boolean }[] = [];
+  const bindings = [];
+  let complete = fields.length > 0;
+  function choose(key: string, label: string, options: { value: string; label: string }[], suggestion?: string, fixed = false) {
+    const wanted = fixed ? suggestion : choices[key] ?? suggestion;
+    const value = options.find(option => option.value === wanted)?.value ?? "";
+    controls.push({ key, label, options, value, fixed });
+    if (!value) complete = false;
+    return value;
+  }
+  const names = (values: string[]) => values.map(value => ({ value, label: value }));
+  for (const scope of ["", ...new Set(fields.flatMap(collectionScopes))]) {
+    const parent = selected.get(parentScope(scope) ?? "");
+    const available = sources.filter(item => scope
+      ? item.issued !== "main" && parent && linksTo(item, parent).length > 0
+      : item.issued !== "list");
+    const previous = saved?.lists.find(list => list.collection_path === scope);
+    const root = saved?.root_table ?? suggestedRoot;
+    const suggested = scope ? previous?.table_name ?? (available.length === 1 ? available[0].name : undefined) : root;
+    const key = JSON.stringify([scope, parent?.name]);
+    const tableName = choose(key, scope, names(available.map(item => item.name)), suggested, scope ? !!previous : !!saved);
+    const table = available.find(item => item.name === tableName);
+    if (!table) continue;
+    selected.set(scope, table);
+    if (scope && parent) {
+      const links = linksTo(table, parent);
+      const link = choose(JSON.stringify([scope, parent.name, tableName]), tableName + " → " + parent.name,
+        names(links), previous?.parent_link ?? (links.length === 1 ? links[0] : undefined), !!previous);
+      lists.push({ collection_path: scope, table_name: tableName, parent_link: link });
+    }
+    const columns = table.columns.flatMap(column => {
+      const option = (source = "", leaf = "") => ({
+        value: JSON.stringify([column.name, source, leaf]),
+        label: leaf ? column.name + " → " + source + "." + leaf : column.name,
+        column_name: column.name, source_table_name: source, source_column_name: leaf,
+      });
+      if (!column.linkTarget) return [option()];
+      const target = linkedTable(tables, table, column.name);
+      return target?.columns.filter(item => !item.linkTarget).map(item => option(target.name, item.name)) ?? [];
+    });
+    for (const path of fields.filter(field => fieldScope(field) === scope)) {
+      const parts = pathSegments(scope ? path.slice(scope.length + 1) : path);
+      const local = (name: string) => columns.find(item => !item.source_table_name && item.column_name === name);
+      const previous = savedFields?.find(field => field.field_path === path);
+      const matched = previous ? columns.find(item => item.column_name === previous.column_name
+        && item.source_table_name === previous.source_table_name && item.source_column_name === previous.source_column_name)
+        : local(parts.join(".")) ?? columns.find(item =>
+          item.column_name === parts.at(-2) && item.source_column_name === parts.at(-1)) ?? local(parts.at(-1)!);
+      const value = choose(JSON.stringify(["field", path, tableName]), path, columns, matched?.value);
+      const column = columns.find(item => item.value === value);
+      if (column) bindings.push({
+        field_path: path, collection_path: scope, column_name: column.column_name, module_role: null,
+        source_table_name: column.source_table_name, source_column_name: column.source_column_name,
+      });
+    }
+  }
+  const root = selected.get("");
+  const mapping = complete && root && bindings.length === fields.length
+    ? { tables: [], fieldBindings: bindings, existingTables: { root_table: root.name, lists } }
+    : undefined;
+  return { controls, mapping };
+}

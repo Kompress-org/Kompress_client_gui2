@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { DocumentSnapshot } from "../lib/documentSnapshot";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/documents/api";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
@@ -17,11 +18,11 @@ type Props = {
 };
 
 /** Real document output, also available independently of the template editor. */
-export function TextPdfLayoutEditor(props: Props) {
+export function TextPdfLayoutEditor(props: Props & { profile: string; document: DocumentSnapshot }) {
   return (
     <div className="space-y-3">
       <TextPdfSettings {...props} />
-      <TextPdfPreview text={props.text} layout={props.layout} allowOutput />
+      <TextPdfPreview profile={props.profile} document={props.document} text={props.text} layout={props.layout} allowOutput />
     </div>
   );
 }
@@ -77,14 +78,16 @@ export function TextPdfSettings({ text, layout, onChange, disabled }: Props) {
   );
 }
 
-export function TextPdfPreview({ text, layout, allowOutput, onFallback, record }: {
+export function TextPdfPreview({ profile, document, text, layout, allowOutput, onFallback, record }: {
+  profile: string;
+  document?: DocumentSnapshot;
   text?: string;
   layout: TextPdfLayout;
   allowOutput: boolean;
   onFallback?: () => void;
   record?: object;
 }) {
-  const request = useMemo(() => ({ text, layout, record }), [text, layout, record]);
+  const request = useMemo(() => ({ profile, document, text, layout, record }), [profile, document, text, layout, record]);
   const [result, setResult] = useState<{ request: typeof request; url?: string; pages?: number; error?: string }>();
   const pending = useRef(Promise.resolve());
   const url = result?.url;
@@ -97,13 +100,15 @@ export function TextPdfPreview({ text, layout, allowOutput, onFallback, record }
     if (!valid || text === undefined) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      // Only start the newest request when the current Typst process returns.
+      // Only start the newest request when the current preview request returns.
       pending.current = pending.current.then(async () => {
         if (cancelled) return;
         try {
-          const rendered = await documentsApi.renderTextPdf(text, layout);
+          const rendered = document
+            ? await documentsApi.previewDocumentPdf(profile, document, layout)
+            : await documentsApi.renderTextPdf(profile, text, layout);
           if (cancelled) return;
-          const file = new Blob([Uint8Array.from(rendered.pdf)], { type: "application/pdf" });
+          const file = new Blob([rendered.pdf], { type: "application/pdf" });
           setResult({ request, pages: rendered.pages, url: URL.createObjectURL(file) });
         } catch (cause) {
           if (!cancelled) setResult({ request, error: translateError(cause) });
@@ -111,7 +116,7 @@ export function TextPdfPreview({ text, layout, allowOutput, onFallback, record }
       });
     }, 350);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [text, layout, request, valid]);
+  }, [profile, document, text, layout, request, valid]);
 
   if (!valid) return <ErrorAlert>{tr("text-workspace-layout-invalid")}</ErrorAlert>;
   if (current?.error) return (

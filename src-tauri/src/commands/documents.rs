@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
-    DocumentDataChangeKind, DocumentFormat, DocumentRevisionRequest, DocumentState, DocumentTemplateDeletionTable,
+    DocumentDataChangeKind, DocumentFormat, DocumentPdf, DocumentRevisionRequest, DocumentTemplateDeletionTable,
     DocumentTemplateRetainedTable, FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
     GetDocumentVersionRequest, RefreshDocumentDraftRequest,
 };
@@ -290,6 +290,7 @@ pub async fn save_profile_document_template(
         profile_name,
         template_name,
         template_source,
+        format: format.proto().into(),
         renderer_version: match format {
             InvoiceTemplateFormat::Text => common::text_template::VERSION.into(),
             InvoiceTemplateFormat::Typst => renderer_version,
@@ -530,53 +531,17 @@ pub async fn get_document_output(
         expected_version_number: version_number,
     }).await.map_err(crate::commands::command_error)?;
     match output.format() {
-        DocumentFormat::Typst => Ok(tauri::ipc::Response::new(output.content)),
+        DocumentFormat::Typst => super::print::document_file(None, DocumentPdf {
+            content: output.content,
+            renderer_version: output.pdf_renderer_version,
+            ..Default::default()
+        }),
         DocumentFormat::PlainText => {
             let text = std::str::from_utf8(&output.content).map_err(crate::commands::command_error)?;
-            let json = serde_json::to_string(text).map_err(crate::commands::command_error)?;
-            Ok(tauri::ipc::Response::new(json))
+            super::print::document_file(Some(text), output.printable_pdf.unwrap_or_default())
         }
         DocumentFormat::Unspecified => Err("Unknown document format".into()),
     }
-}
-
-// Resolve both inputs from the reviewed revision. The server rechecks that
-// revision and its source records before committing the issue.
-async fn issue_document(
-    client: &mut crate::grpc::GrpcClient,
-    revision: DocumentRevisionRequest,
-    expected_closure: Option<common::proto::kompress::document_data::IssueClosure>,
-) -> Result<(), String> {
-    let draft = client.get_document_version(GetDocumentVersionRequest {
-        profile_name: revision.profile_name.clone(),
-        document_id: revision.document_id,
-        version_number: revision.expected_version_number,
-    }).await.map_err(crate::commands::command_error)?
-        .document.filter(|doc| doc.document_id == revision.document_id
-            && doc.version_number == revision.expected_version_number
-            && doc.state() == DocumentState::Draft)
-        .ok_or("The selected document draft is unavailable")?;
-    let template = client.get_document_template_version(GetDocumentTemplateVersionRequest {
-        profile_name: revision.profile_name.clone(),
-        document_id: revision.document_id,
-        version_number: revision.expected_version_number,
-        template_version_id: draft.template_version_id,
-    }).await.map_err(crate::commands::command_error)?
-        .template_version.filter(|template| template.id == draft.template_version_id)
-        .ok_or("The selected document template is unavailable")?;
-    let pdf = match template.format() {
-        DocumentFormat::Typst => Some(super::print::render_issue_pdf(
-            draft.snapshot_id, template.id, template.source_code, draft.data_json,
-        ).await?),
-        DocumentFormat::PlainText => None,
-        DocumentFormat::Unspecified => return Err("Unknown document format".into()),
-    };
-    client.finalize_document(FinalizeDocumentRequest {
-        revision: Some(revision),
-        pdf,
-        expected_closure,
-    }).await.map_err(crate::commands::command_error)?;
-    Ok(())
 }
 
 #[derive(serde::Deserialize)]
@@ -613,7 +578,10 @@ pub async fn change_document_state(
         }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
         DocumentAction::Finalize => {
-            issue_document(&mut client, request, expected_closure).await?;
+            client.finalize_document(FinalizeDocumentRequest {
+                revision: Some(request),
+                expected_closure,
+            }).await.map_err(crate::commands::command_error)?;
             return document_detail(None);
         }
     }.map_err(crate::commands::command_error)?;

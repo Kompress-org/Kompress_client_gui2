@@ -498,7 +498,7 @@ pub fn run() {
             commands::reporting::delete_report_personal_view,
             commands::print::render_template,
             commands::print::get_typst_status,
-            commands::print::preview_invoice_draft,
+            commands::print::preview_document_pdf,
             commands::print::render_invoice_pdf,
             commands::print::render_text_pdf,
             commands::print::render_text_invoice,

@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
-import { matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, profileTemplateSources, templateSetup, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
-    { id: "9007199254740993", template_id: "9007199254740995", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
+    { id: "9007199254740993", template_id: "9007199254740995", format: "typst", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
     { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
       { field_path: "customer.name", collection_path: "", column_name: "customer", source_table_name: "customers", source_column_name: "name" },
     ] },
     { template_name: "", input_table_name: "broken" },
+    { template_name: "unknown", format: "invalid", input_table_name: "orders" },
   ] }), [
     { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
     { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
@@ -28,21 +29,74 @@ test("a detached or second year invoice reuses the published version and the cur
     ] },
   ]);
   for (const profile of ["first", "second"]) {
-    const published = publishedTextTables(template, profile, tables);
-    assert.ok(published);
-    assert.equal(published.match.kind, "existing");
-    assert.equal(published.target.templateVersionId, "42");
-    assert.equal(published.target.candidate, false);
-    assert.equal(textTemplateNotice(published.target), "text-template-attached");
+    const published = templateSetup(template.fieldPaths, template.inputTableName, profile, tables);
+    assert.equal(published.kind, "attach");
     assert.deepEqual(textTemplateAttachment(published.match, {}), {
       root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Goods", parent_link: profile }],
     });
   }
-  assert.equal(publishedTextTables({ ...template, inputTableName: "Other" }, "first", tables), null);
+  assert.equal(templateSetup(template.fieldPaths, "Other", "first", tables).kind, "attach");
   // The input table is here, but the list table is not. Creating Orders again would fail.
-  assert.deepEqual(publishedTextTables(template, "first", [tables[0]])?.match, { kind: "unknown", path: "lines[].Goods.Name" });
-  assert.equal(publishedTextTables(template, "third", tables), null);
-  assert.equal(publishedTextTables({ ...template, format: "typst" }, "first", tables), null);
+  assert.equal(templateSetup(template.fieldPaths, "Orders", "first", [tables[0]]).kind, "map");
+  assert.equal(templateSetup(template.fieldPaths, "Orders", "third", tables).kind, "create");
+});
+
+test("one catalogue keeps same-name text and Typst revisions separate", () => {
+  const catalogue = invoiceTemplatesFromResponse({ templates: [
+    { id: "11", template_id: "1", format: "typst", template_name: "Order", input_table_name: "Orders" },
+    { id: "22", template_id: "2", format: "text", template_name: "Order", input_table_name: "Orders" },
+  ] });
+  const active = [{ ...catalogue[1], templateVersionId: "20", inputTableName: "Zakazky" }];
+  assert.equal(libraryTemplates(catalogue, active, "all", "").length, 2);
+  assert.equal(libraryTemplates(catalogue, active, "inactive", "")[0].current.format, "typst");
+  assert.equal(libraryTemplates(catalogue, active, "active", "Zakazky")[0].published.templateVersionId, "22");
+  assert.deepEqual(templateHeads("Order", catalogue, active, "text"), { active: "20", published: "22" });
+});
+
+test("adding a field keeps the saved mapping even when a column matches the template name", () => {
+  const tables = [{ name: "Orders", profileName: "shop", columns: ["Number", "Reference", "Date"].map(name => ({ name, fieldType: "text" })) }];
+  for (const format of ["text", "typst"]) {
+    const [active] = invoiceTemplatesFromResponse({ templates: [{
+      format, id: "24", template_name: "Invoice", input_table_name: "Orders",
+      existing_tables: { root_table: "Orders", lists: [] },
+      field_bindings: [{ field_path: "Orders.Number", column_name: "Reference", source_table_name: "", source_column_name: "" }],
+    }] });
+    const selection = attachmentMapping(["Orders.Number", "Orders.Date"], tables, "shop", {}, "Orders", active.existingTables, active.customFields);
+    assert.deepEqual(selection.mapping?.fieldBindings.map(binding => binding.column_name), ["Reference", "Date"]);
+    const removed = [{ ...tables[0], columns: tables[0].columns.filter(item => item.name !== "Reference") }];
+    assert.equal(attachmentMapping(["Orders.Number"], removed, "shop", {}, "Orders", active.existingTables, active.customFields).mapping, undefined);
+  }
+});
+
+test("a creating template maps only new fields and keeps its root and collection links", () => {
+  const generated = { root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Items", parent_link: "Order" }] };
+  const tables = [
+    { profileName: "shop", name: "Orders", columns: [{ name: "Note", fieldType: "text" }] },
+    { profileName: "shop", name: "Items", columns: [
+      { name: "Order", fieldType: "link", linkTarget: "Orders" },
+      { name: "Other", fieldType: "link", linkTarget: "Orders" },
+      { name: "Code", fieldType: "text" },
+    ] },
+  ];
+  for (const format of ["text", "typst"]) {
+    const [active] = invoiceTemplatesFromResponse({ templates: [{
+      format, id: "24", template_name: "Invoice", input_table_name: "Orders", generated_tables: generated,
+      field_bindings: [{ field_path: "number" }, { field_path: "lines[].item" }],
+    }] });
+    const { fields, unsupported } = mappingFields(["number", "Note", "lines[].item", "lines[].Code"], active);
+    assert.deepEqual(fields, ["Note", "lines[].Code"]);
+    assert.deepEqual(unsupported, []);
+    const choice = attachmentMapping(fields, tables, "shop", {}, "Other", active.generatedTables);
+    assert.deepEqual(choice.mapping?.existingTables, generated);
+    assert.deepEqual(choice.mapping?.fieldBindings.map(field => field.column_name), ["Note", "Code"]);
+    assert.ok(choice.controls.find(c => c.label === "Items → Orders")?.fixed);
+    assert.deepEqual(mappingFields(["lines[].tax[].rate"], active).unsupported, ["lines[].tax[].rate"]);
+  }
+});
+
+test("an unknown renderer never falls back to Typst", () => {
+  const input = { id: "11", template_name: "Order", input_table_name: "Orders" };
+  assert.deepEqual(invoiceTemplatesFromResponse({ templates: [input, { ...input, format: "pdf" }] }), []);
 });
 
 test("replacing attached text reports an update and reads both the saved tables and closing rule", () => {
@@ -69,7 +123,7 @@ test("a template that lost a column is still listed and names it", () => {
 
 test("a design may hide bound fields and show them again, but not add unbound ones", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [
-    { id: "1", template_name: "invoice", input_table_name: "invoices", source_code: "{{number}}",
+    { id: "1", format: "text", template_name: "invoice", input_table_name: "invoices", source_code: "{{number}}",
       field_bindings: ["number", "buyer.name", "lines[].item"].map((field_path) => ({ field_path })) },
   ] });
   assert.deepEqual(unboundFields(["number"], template), []);
@@ -90,7 +144,7 @@ test("the issue setting offers only a unique dated posting to the attached root"
   const issue_closure = { state_column: "State", posting_table: "Decision", link_column: "Order",
     posting_column: "Value", when_state: "f", final_state: "fs" };
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
-    { template_name: "Invoice", input_table_name: "Orders", issue_closure },
+    { template_name: "Invoice", format: "text", input_table_name: "Orders", issue_closure },
   ] })[0].issueClosure, issue_closure);
   writer.columns[0].unique = false;
   assert.deepEqual(closingPostings(tables, "Orders"), []);
@@ -155,7 +209,7 @@ test("profile templates use readable local tables and follow readable links only
   });
 });
 
-test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {
+test("invoice handoff accepts either active template format and previews only the matching shared main table", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [{
     id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },
   }] });
@@ -166,7 +220,9 @@ test("invoice handoff accepts one active text template and previews only the mat
   assert.equal(templateHandoff(params, "Other", [template], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [template, template], tables), undefined);
-  assert.equal(templateHandoff(params, "Year", [{ ...template, format: "typst" }], tables), undefined);
+  const typst = { ...template, format: "typst" as const };
+  assert.deepEqual(templateHandoff(params, "Year", [typst], tables), { template: typst, invoice: "9007199254740993" });
+  assert.equal(templateHandoff(params, "Year", [typst, template], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [template], [{ ...tables[0], issued: "list" }])?.invoice, null);
   assert.equal(templateHandoff(params, "Year", [template], [...tables, { ...tables[0], profileName: "Year", issued: undefined }])?.invoice, null);
   params.set("invoiceProfile", "Other");
@@ -177,7 +233,7 @@ test("invoice handoff accepts one active text template and previews only the mat
 
 test("layout updates follow the saved template ID even when a name is reused", () => {
   const saved = { id: "41", template_id: "9007199254740993", template_name: "Invoice" };
-  const entry = { id: "42", template_name: saved.template_name, input_table_name: "Orders" };
+  const entry = { id: "42", format: "text", template_name: saved.template_name, input_table_name: "Orders" };
   const unrelated = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: "9007199254740992" }] });
   assert.equal(templateUpdateVersion(unrelated, saved), undefined);
   const related = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: saved.template_id, template_name: "Renamed" }] });

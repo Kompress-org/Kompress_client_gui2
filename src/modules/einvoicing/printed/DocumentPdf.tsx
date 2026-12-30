@@ -5,7 +5,7 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { documentsApi } from "@/documents/api";
 import { DocumentState, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { useTextPdf, type TextPdfFile } from "@/documents/useTextPdf";
+import type { TextPdfFile } from "@/documents/useTextPdf";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -22,12 +22,9 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
-  const { preview, error: previewError, template, templatePending } = useDocumentPreview(profile, saved);
-  // Wait for the page setup saved with the template.
-  const text = preview?.kind === "text" && !templatePending ? preview.text : undefined;
-  const rendered = useTextPdf(text, template?.pdf_layout ?? null);
-  const file = rendered?.file;
-  const failed = error || previewError || rendered?.error;
+  const { preview, pdf: file, error: previewError, template, templatePending, pdfError } = useDocumentPreview(profile, saved);
+  const url = preview?.kind === "draft" ? preview.url : file?.url;
+  const failed = error || previewError || pdfError;
 
   useEffect(() => {
     let current = true;
@@ -60,11 +57,11 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
       <Button size="sm" variant="outline" disabled={!printer} onClick={print}><Printer />{tr("nav-print")}</Button>
     </div>}
     {failed && <ErrorAlert>{failed}</ErrorAlert>}
-    {!file && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
-    {file && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
-    {file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
-    {file && <PdfViewer url={file.url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Finalized}
-      onSave={saved?.state === DocumentState.Finalized ? () => download(file) : undefined} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
+    {!url && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
+    {file && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
+    {preview?.kind === "text" && file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
+    {url && <PdfViewer url={url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Finalized}
+      onSave={file && saved?.state === DocumentState.Finalized ? () => download(file) : undefined} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
   </div>;
 }
 

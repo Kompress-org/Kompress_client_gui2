@@ -31,14 +31,13 @@ export function TemplateLibrary(props: {
   catalogue: InvoiceTemplateSummary[];
   enabled: InvoiceTemplateSummary[];
   drafts: PrivateTemplateDraft[];
-  text: boolean;
   loading: boolean;
   canRefresh: boolean;
   busy: boolean;
   deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
-  onImport: () => void;
+  onImport: (format: InvoiceTemplateSummary["format"]) => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
   onDetach: (template: InvoiceTemplateSummary) => void;
@@ -57,8 +56,9 @@ export function TemplateLibrary(props: {
         {props.onSwitchScope && <Button variant="outline" disabled={props.busy} onClick={props.onSwitchScope}>
           {tr(props.profileAccess ? "profile-templates-library" : "profile-templates-title")}
         </Button>}
-        <Button variant="outline" disabled={props.busy} onClick={props.onImport}><FileUp />{tr("nav-import-document-template")}</Button>
-        {props.text && <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>}
+        <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("typst")}><FileUp />{tr("invoice-import-typst-file")}</Button>
+        <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("text")}><FileUp />{tr("invoice-import-text-file")}</Button>
+        <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>
       </div>
     </PageHeaderRow>
     {props.profileAccess && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}
@@ -73,7 +73,7 @@ export function TemplateLibrary(props: {
       }}>
         <SelectTrigger aria-label={tr("template-workspace-filter")}><SelectValue /></SelectTrigger>
         <SelectContent>
-          {Object.entries(filters).map(([key, label]) => (props.text || key !== "drafts") && (!props.profileAccess || key !== "inactive")
+          {Object.entries(filters).map(([key, label]) => (!props.profileAccess || key !== "inactive")
             && <SelectItem key={key} value={key}>{tr(label)}</SelectItem>)}
         </SelectContent>
       </Select>

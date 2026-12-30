@@ -10,7 +10,7 @@
     {
       "good": {
         "good_name": "Laptop",
-        "price": "900",
+        "price": { "amount": "900.00", "currency": "EUR" },
         "quantity": "1"
       }
     }

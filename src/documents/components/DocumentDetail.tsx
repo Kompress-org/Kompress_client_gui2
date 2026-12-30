@@ -15,13 +15,11 @@ import { invoiceTemplatesFromResponse, templateUpdateVersion } from "@/documents
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, mayEditDocument, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
-import { useTextPdf } from "@/documents/useTextPdf";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
 import { moduleScope } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { DraftFullscreen } from "@/shared/pdf/DraftFullscreen";
 import { PdfViewer, type PdfPrint } from "@/shared/pdf/PdfViewer";
 import { Button } from "@/shared/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/shared/ui/collapsible";
@@ -116,12 +114,10 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const [pdfPrinter, setPdfPrinter] = useState<PdfPrint | null>(null);
   const active = useRef(true);
-  const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
+  const { preview, pdf, pdfError, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
   const [layoutUpdate, setLayoutUpdate] = useState<{ profile: string; document: DocumentSnapshot; versionId: string }>();
   const [rawText, setRawText] = useState(false);
-  const textPdf = useTextPdf(preview?.kind === "text" && !templatePending ? preview.text : undefined, template?.pdf_layout ?? null);
-  const pdf = preview?.kind === "pdf" ? preview : textPdf?.file;
-  const showText = preview?.kind === "text" && (rawText || !!textPdf?.error);
+  const showText = preview?.kind === "text" && (rawText || !!pdfError);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
@@ -249,9 +245,9 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       const path = await save({ defaultPath: file, filters: [{ name: text ? "Text" : "PDF", extensions: [extension] }] });
       if (!path) return;
       if (preview.kind === "text" && typeof output === "object") {
-        const { pdf, pages } = await documentsApi.renderTextPdf(preview.text, output);
+        const { pdf, pages } = await documentsApi.previewDocumentPdf(profile, doc, output);
         if (pages > 1) toast.warning(tr("text-pdf-overflow", { pages: String(pages) }));
-        await writeFile(path, Uint8Array.from(pdf));
+        await writeFile(path, pdf);
         setLayout(null);
       } else await writeFile(path, output === "pdf" && pdf ? pdf.bytes : preview.bytes);
     } catch (cause) {
@@ -287,7 +283,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         </div>
         <div className="flex flex-wrap items-center gap-2">
             {canEdit && actions.issue && (
-              <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
+              <Button size="sm" disabled={changing || !ready || (!!template?.pdf_layout && !pdf)} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
             {actions.output && <>
               <Button size="sm" disabled={changing || !ready || (!showText && (!pdf || !pdfPrinter))} onClick={printDocument}>
@@ -295,7 +291,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
               </Button>
               <Button size="sm" variant="outline" disabled={changing || !ready || !pdf} onClick={() => void download()}><FileDown />{tr("print-invoice-save-pdf")}</Button>
             </>}
-            {preview?.kind === "text" && !textPdf?.error && <Button size="sm" variant="outline" disabled={changing}
+            {preview?.kind === "text" && !pdfError && <Button size="sm" variant="outline" disabled={changing}
               onClick={() => setRawText(value => !value)}>{tr(showText ? "print-invoice-preview-pdf" : "print-invoice-preview-text")}</Button>}
             {(actions.openDraft || (pinned && actions.issue)) && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-open-draft")}
@@ -310,7 +306,6 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
               <FileText />{tr("documents-apply-template")}
             </Button>}
             {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
-            {preview?.kind === "draft" && <DraftFullscreen pages={preview.pages} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" disabled={changing}><Ellipsis />{tr("gui-more")}</Button>
@@ -339,13 +334,14 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
       {error && !layout && <ErrorAlert>{error}</ErrorAlert>}
       {previewError && <ErrorAlert>{previewError}</ErrorAlert>}
-      {textPdf?.error && <ErrorAlert>{textPdf.error}</ErrorAlert>}
+      {pdfError && <ErrorAlert>{pdfError}</ErrorAlert>}
       {preview?.kind === "text" && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
-      {textPdf?.file && textPdf.file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(textPdf.file.pages) })}</FeedbackAlert>}
+      {preview?.kind === "text" && pdf && pdf.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pdf.pages) })}</FeedbackAlert>}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
           {(!doc && !error || rendering || preview?.kind === "text" && !showText && !pdf) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
-            {preview?.kind === "draft" && preview.pages.map((url) => <img key={url} src={url} className="mx-auto max-w-full border shadow-sm" alt={tr("record-documents-preview")} />)}
+            {preview?.kind === "draft" && <PdfViewer url={preview.url} title={tr("record-documents-preview")} allowOutput={false}
+              className="h-[max(21rem,calc(100dvh-22rem))] w-full" />}
             {showText && <pre className="w-max min-w-full rounded-md border bg-background p-4 text-xs">{preview.text}</pre>}
             {pdf && !showText && (
               <PdfViewer url={pdf.url} title={tr("record-documents-preview")} allowOutput={actions.output}
@@ -354,12 +350,12 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             )}
           </div>
       </div>
-      {layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
+      {doc && layout && preview?.kind === "text" && <Dialog open onOpenChange={(open) => { if (!open && !changing) setLayout(null); }}>
         <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{tr("documents-generate-pdf")}</DialogTitle></DialogHeader>
           {error && <ErrorAlert>{error}</ErrorAlert>}
           {!template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
-          <TextPdfLayoutEditor text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
+          <TextPdfLayoutEditor profile={profile} document={doc} text={preview.text} layout={layout} onChange={(update) => setLayout(update(layout))} disabled={changing} />
           <Button disabled={changing} onClick={() => void download(layout)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
         </DialogContent>
       </Dialog>}

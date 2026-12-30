@@ -35,7 +35,5 @@ outgoing-mark = Mark as sent
 outgoing-mark-title = Mark invoice { $number } as sent?
 outgoing-mark-help = Confirm that you already sent this invoice yourself. Kompress records your name and the time. This action sends nothing and provides no proof of delivery.
 outgoing-files-changed = The archive returned a different invoice. Refresh the list and try again.
-outgoing-render-failed = The PDF could not be prepared for archiving.
 outgoing-download-failed = The file could not be saved.
-outgoing-too-large = This PDF exceeds the 32 MiB archive limit. You can still download it.
 outgoing-frozen-data = Frozen invoice data
