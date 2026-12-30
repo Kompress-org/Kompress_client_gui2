@@ -1,0 +1,59 @@
+import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
+import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
+import type { TemplateDeletionResponse, TemplateDeletionTable, TemplateRetainedTable } from "../api.ts";
+
+export type TemplateDeletionReview = {
+  deleting: TemplateDeletionTable[];
+  retained: TemplateRetainedTable[];
+  hasData: boolean;
+};
+
+function exactId(value: unknown): value is string {
+  return typeof value === "string" && normalizeRecordId(value) === value;
+}
+
+function completeTable(table: TemplateDeletionTable) {
+  return table && [table.table_definition_id, table.schema_id, table.table_revision, table.applied_template_version_id].every(exactId)
+    && typeof table.profile_name === "string" && !!table.profile_name.trim()
+    && typeof table.table_name === "string" && !!table.table_name.trim();
+}
+
+// Only the server preview determines scope. Never filter or rebuild the reviewed arrays from the catalogue.
+export function templateDeletionReview(response: TemplateDeletionResponse): TemplateDeletionReview {
+  const deleting = response?.deletion_tables;
+  const retained = response?.retained_tables;
+  if (!Array.isArray(deleting) || !deleting.every(completeTable) || !Array.isArray(retained)
+    || !retained.every(table => completeTable(table) && exactId(table.attachment_id) && exactId(table.attachment_schema_id)
+      && typeof table.attachment_profile_name === "string" && !!table.attachment_profile_name.trim()
+      && typeof table.has_rows === "boolean" && typeof table.collection_path === "string"
+      && (table.collection_path ? exactId(table.parent_link_column_id) : table.parent_link_column_id === null))) {
+    throw { i18n_key: "template-workspace-delete-stale" };
+  }
+  const ids = new Set(deleting.map(table => table.table_definition_id));
+  const mappings = new Set(retained.map(table => table.attachment_id + "/" + table.collection_path));
+  if (ids.size !== deleting.length || mappings.size !== retained.length || retained.some(table => ids.has(table.table_definition_id))) {
+    throw { i18n_key: "template-workspace-delete-stale" };
+  }
+  return { deleting, retained, hasData: retained.some(table => table.has_rows) };
+}
+
+export async function deleteAfterReview(
+  current: () => boolean,
+  review: () => Promise<TemplateDeletionReview>,
+  confirm: (plan: TemplateDeletionReview, changed: boolean) => Promise<boolean>,
+  remove: (plan: TemplateDeletionReview) => Promise<void>,
+) {
+  let changed = false;
+  while (current()) {
+    const plan = await review();
+    if (!current() || !await confirm(plan, changed) || !current()) return;
+    try {
+      await remove(plan);
+      return plan;
+    } catch (error) {
+      // Only a stale commit warrants a new preview. Each attempt needs its own explicit approval.
+      if (grpcErrorCode(error) !== ConnectionErrorCode.Aborted) throw error;
+      changed = true;
+    }
+  }
+}

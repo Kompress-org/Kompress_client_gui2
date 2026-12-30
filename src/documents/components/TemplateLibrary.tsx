@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, FilePlus, FileText, FileUp, Pencil, Search } from "lucide-react";
+import { Copy, FilePlus, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
 import type { PrivateTemplateDraft } from "@/documents/lib/templateDraft";
@@ -32,10 +32,12 @@ export function TemplateLibrary(props: {
   loading: boolean;
   canRefresh: boolean;
   busy: boolean;
+  deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onImport: () => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
+  onDelete: (template: InvoiceTemplateSummary) => void;
   onResume: (draft: PrivateTemplateDraft) => void;
   onDiscard: (draft: PrivateTemplateDraft) => void;
 }) {
@@ -99,6 +101,9 @@ export function TemplateLibrary(props: {
             </Button>}
             <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
+            </Button>
+            <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
+              <Trash2 />{tr("template-workspace-delete")}
             </Button>
           </div>
         </div>

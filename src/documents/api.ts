@@ -6,6 +6,29 @@ export type TextTemplateAttachment = {
   lists: { collection_path: string; table_name: string; parent_link: string }[];
 };
 
+export type TemplateDeletionTable = {
+  table_definition_id: string;
+  schema_id: string;
+  profile_name: string;
+  table_name: string;
+  table_revision: string;
+  applied_template_version_id: string;
+};
+
+export type TemplateRetainedTable = TemplateDeletionTable & {
+  attachment_id: string;
+  attachment_profile_name: string;
+  has_rows: boolean;
+  attachment_schema_id: string;
+  collection_path: string;
+  parent_link_column_id: string | null;
+};
+
+export type TemplateDeletionResponse = {
+  deletion_tables: TemplateDeletionTable[];
+  retained_tables: TemplateRetainedTable[];
+};
+
 export type TextTemplateTag = {
   from: number;
   to: number;
@@ -60,6 +83,14 @@ export const documentsApi = {
     invoke<any>("list_document_templates", { search, format }),
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
+  reviewDocumentTemplateDeletion: (expectedTemplateVersionId: string, profileName?: string) =>
+    invoke<TemplateDeletionResponse>("review_document_template_deletion", {
+      expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), profileName,
+    }),
+  deleteDocumentTemplate: (expectedTemplateVersionId: string, expectedDeletionTables: TemplateDeletionTable[], expectedRetainedTables: TemplateRetainedTable[]) =>
+    invoke<void>("delete_document_template", {
+      expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), expectedDeletionTables, expectedRetainedTables,
+    }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), recordId: wireRecordId(recordId),

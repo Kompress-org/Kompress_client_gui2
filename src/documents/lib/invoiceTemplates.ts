@@ -1,4 +1,5 @@
 import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
+import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
 import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
@@ -48,9 +49,10 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();
     if (!templateName || !inputTableName) return [];
     const version = Number(item.version ?? 0);
+    const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
     return [{
       format: item.format === "text" ? "text" : "typst",
-      templateVersionId: String(item.id ?? item.template_version_id ?? item.templateVersionId ?? "").trim(),
+      templateVersionId: normalizeRecordId(versionId) ?? "",
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
       inputTableName,

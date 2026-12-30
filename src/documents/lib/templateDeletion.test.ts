@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { invoiceTemplatesFromResponse, libraryTemplates } from "./invoiceTemplates.ts";
+import { deleteAfterReview, templateDeletionReview } from "./templateDeletion.ts";
+import type { TemplateDeletionResponse } from "../api.ts";
+
+const root = {
+  table_definition_id: "9007199254740993", schema_id: "9007199254740995", profile_name: "global", table_name: "Orders",
+  table_revision: "9007199254740997", applied_template_version_id: "41", attachment_id: "9007199254740999",
+  attachment_profile_name: "Year", attachment_schema_id: "9007199254741001", has_rows: false,
+  collection_path: "", parent_link_column_id: null,
+};
+const lines = { ...root, table_definition_id: "72", table_name: "Lines", collection_path: "items",
+  parent_link_column_id: "9007199254741003", has_rows: true };
+const generated = {
+  table_definition_id: "7", schema_id: "8", profile_name: "New", table_name: "Orders",
+  table_revision: "9", applied_template_version_id: "40",
+};
+const preview = { deletion_tables: [generated], retained_tables: [root, lines] };
+
+test("shared deletion reviews the published revision and echoes both preview lists exactly", async () => {
+  for (const format of ["text", "typst"]) {
+    const item = { template_name: "Invoice", input_table_name: "Orders", format };
+    const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "9007199254741005" }] });
+    const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "41" }] });
+    const [row] = libraryTemplates(catalogue, enabled, "active", "");
+    assert.equal(row.current.templateVersionId, "41");
+    assert.equal(row.published.templateVersionId, "9007199254741005");
+    const calls: string[] = [];
+    await deleteAfterReview(() => true, async () => {
+      calls.push("review");
+      return templateDeletionReview(preview);
+    }, async (plan, changed) => {
+      calls.push("confirm");
+      assert.ok(plan.hasData && !changed);
+      return true;
+    }, async plan => {
+      calls.push("delete");
+      assert.equal(plan.deleting, preview.deletion_tables);
+      assert.equal(plan.retained, preview.retained_tables);
+    });
+    assert.deepEqual(calls, ["review", "confirm", "delete"]);
+  }
+});
+
+test("reused empty tables do not trigger the uncertain usage warning", () => {
+  for (const retained_tables of [[], [root, { ...lines, has_rows: false }]]) {
+    assert.equal(templateDeletionReview({ deletion_tables: [], retained_tables }).hasData, false);
+  }
+  assert.equal(templateDeletionReview({ deletion_tables: [], retained_tables: [root, lines] }).hasData, true);
+});
+
+test("incomplete or conflicting previews cannot authorize deletion", () => {
+  for (const response of [null, {}, { deletion_tables: [] }, { retained_tables: [] },
+    { ...preview, deletion_tables: [generated, generated] }, { ...preview, retained_tables: [root, root] },
+    { ...preview, retained_tables: [{ ...root, table_definition_id: "7" }] },
+    { ...preview, retained_tables: [{ ...lines, parent_link_column_id: null }] },
+    { ...preview, retained_tables: [{ ...root, has_rows: "true" }] },
+    { ...preview, deletion_tables: [{ ...generated, table_revision: 10 }] }]) {
+    assert.throws(() => templateDeletionReview(response as TemplateDeletionResponse), { i18n_key: "template-workspace-delete-stale" });
+  }
+});
+
+test("keeping the template or switching context discards a pending deletion review", async () => {
+  const plan = templateDeletionReview(preview);
+  const never = async () => assert.fail("stale or cancelled action continued");
+  let current = true;
+  await deleteAfterReview(() => current, async () => plan, async () => false, never);
+  await deleteAfterReview(() => current, async () => plan, async () => { current = false; return true; }, never);
+  current = true;
+  await deleteAfterReview(() => current, async () => { current = false; return plan; }, never, never);
+});
+
+test("a stale commit requires explicit approval of the fresh preview", async () => {
+  const first = templateDeletionReview({ deletion_tables: [], retained_tables: [root] });
+  const second = templateDeletionReview(preview);
+  for (const approveAgain of [false, true]) {
+    const reviews = [first, second];
+    const submitted: typeof first[] = [];
+    const result = await deleteAfterReview(() => true, async () => reviews.shift()!, async (plan, changed) => {
+      assert.equal(plan, changed ? second : first);
+      return !changed || approveAgain;
+    }, async plan => {
+      submitted.push(plan);
+      if (plan === first) throw JSON.stringify({ kind: "grpc", code: 10 });
+    });
+    assert.deepEqual(submitted, approveAgain ? [first, second] : [first]);
+    assert.equal(result, approveAgain ? second : undefined);
+  }
+});
+
+test("a server blocker before or after approval is returned directly without retry", async () => {
+  const blocker = { kind: "grpc", code: 9, args: { profile: "Year", table: "Orders" } };
+  for (const blockedAtPreview of [true, false]) {
+    const calls: string[] = [];
+    await assert.rejects(deleteAfterReview(() => true, async () => {
+      calls.push("review");
+      if (blockedAtPreview) throw blocker;
+      return templateDeletionReview(preview);
+    }, async () => { calls.push("confirm"); return true; }, async () => {
+      calls.push("delete");
+      throw blocker;
+    }), error => error === blocker);
+    assert.deepEqual(calls, blockedAtPreview ? ["review"] : ["review", "confirm", "delete"]);
+  }
+});
