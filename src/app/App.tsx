@@ -33,8 +33,8 @@ import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type Auth
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useUi } from "@/app/uiStore";
-import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { stepHistory } from "@/workspace/profile_switch/historyStep";
+import { useWorkspace } from "@/workspace/store";
 import { useNavigationHistory } from "@/workspace/useNavigationHistory";
 import type { NavigationHistoryEntry } from "@/workspace/navigationHistory";
 import { GuideReporter } from "@/app/GuideReporter";
@@ -63,7 +63,7 @@ import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { configProblemCount, isKeyIssue } from "@/diagnostics/settings/configIssues";
 import { setLanguage, useTranslation } from "@/i18n";
-import { confirmDiscardUnsavedChanges, hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
+import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/shared/utils/errorDialog";
 import { uiText } from "@/shared/utils/uiText";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
@@ -227,26 +227,6 @@ function HistoryNavButtons() {
     return entry.recordId ? `${entry.table} #${entry.recordId}` : entry.table;
   }
 
-  async function stepHistory(direction: "back" | "forward") {
-    if (direction === "back" ? !history.canBack : !history.canForward) return;
-    // Ask before moving, so declining also leaves the arrows where they were.
-    const next = direction === "back" ? history.previousEntry : history.nextEntry;
-    if (!next || !await ("route" in next ? confirmDiscardUnsavedChanges() : switchRecordProfile(next.profile, confirmDiscardUnsavedChanges))) return;
-    const target = direction === "back" ? history.back() : history.forward();
-    if (!target) return;
-    if ("route" in target) return nav(target.route, { state: { way: target.way } });
-    const workspace = useWorkspace.getState();
-    history.withoutRecording(() => {
-      if (target.recordId) {
-        workspace.openExactRecord(target.profile, target.table, target.recordId, undefined, target.way);
-      } else {
-        workspace.openRecordBuffer(target.profile, target.table, !!target.way, undefined, undefined, target.way);
-      }
-    });
-    await recordBuffersSettled();
-    nav("/record");
-  }
-
   const backTitle = history.previousEntry
     ? t("nav-history-back-to", { target: entryLabel(history.previousEntry) })
     : t("nav-history-back");
@@ -263,7 +243,7 @@ function HistoryNavButtons() {
         disabled={!history.canBack}
         aria-label={backTitle}
         title={backTitle}
-        onClick={() => { void stepHistory("back"); }}
+        onClick={() => { void stepHistory("back", nav); }}
       >
         <ArrowLeft className="size-4" />
       </Button>
@@ -274,7 +254,7 @@ function HistoryNavButtons() {
         disabled={!history.canForward}
         aria-label={forwardTitle}
         title={forwardTitle}
-        onClick={() => { void stepHistory("forward"); }}
+        onClick={() => { void stepHistory("forward", nav); }}
       >
         <ArrowRight className="size-4" />
       </Button>

@@ -25,7 +25,7 @@ import { tablesApi } from "@/tables/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
-import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { CarryEditor } from "@/tables/components/CarryEditor";
 import { QrInputConfigEditor } from "@/tables/components/QrInputConfigEditor";
@@ -1350,9 +1350,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function openBalanceBlocker(id: string) {
     const request = loadRequest.current;
-    if (!await switchRecordProfile(profile, async () => await confirmDiscardUnsavedChanges() && request === loadRequest.current)) return;
-    if (ws.openExactRecord(profile, table, id)) navigate("/record?view=form");
-    else setError(tr("msg-cannot-open-the-selected-record"));
+    if (!canOpenRecord(profile, table, id)) {
+      setError(tr("msg-cannot-open-the-selected-record"));
+      return;
+    }
+    const leave = async () => await confirmDiscardUnsavedChanges() && request === loadRequest.current;
+    if (await openInProfile(profile, () => ws.openExactRecord(profile, table, id), leave)) navigate("/record?view=form");
   }
 
   async function saveOwner() {
@@ -1810,15 +1813,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const res: any = await workspaceApi.deleteProfile(profile);
       if (res.success) {
-        schemaChanged();
         const deletedProfile = profile;
-        loadRequest.current += 1;
-        const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
         // The person chooses where to go on. Another profile is never picked for them.
+        // Cleared before the profiles are read again, so the deleted one is not reported as missing.
         if (useWorkspace.getState().selectedProfile === deletedProfile) {
           ws.setSelectedProfile("");
           ws.setSelectedTable("", "");
         }
+        schemaChanged();
+        loadRequest.current += 1;
+        const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
         ws.setProfiles(remainingProfiles);
         setDeleteProfileConfirmation("");
         setError("");

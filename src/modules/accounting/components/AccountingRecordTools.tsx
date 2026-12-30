@@ -9,6 +9,7 @@ import { accountingLocation, isBalanced, journalSources, periodLabel, profilePer
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";
 import { journalDifference, journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { useAuth } from "@/auth/store";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -96,10 +97,10 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       setAction(null); setRefresh((value) => value + 1);
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
   }
-  function openSource(source: { table: string; id: string }) {
-    if (!journal || !permitsTable(auth.permissions, profile, source.table, "read")) return;
+  async function openSource(source: { table: string; id: string }) {
+    if (!journal || !canOpenRecord(profile, source.table, source.id)) return;
     const nextContext: AccountingRecordContext = { kind: "journal", returnProfile: context?.returnProfile ?? profile, periodId: periodId || context?.periodId || "", view: "journal", account: context?.account, closing: context?.closing, journalId: journal.id, sources: journalSources(journal.lines) };
-    if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
+    if (await openInProfile(profile, () => openAccountingRecords(profile, source.table, nextContext, source.id))) navigate("/record?view=form");
   }
   // The period above is still loaded for save checks; the strip is only for rows opened from Accounting.
   if (!context) return null;
@@ -135,7 +136,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
               </li>)}
             </ul>
           </details>}
-          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
+          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => void openSource(source)}>{source.table} · {source.id}</Button>)}
           {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}

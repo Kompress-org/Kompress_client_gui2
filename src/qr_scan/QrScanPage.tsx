@@ -39,6 +39,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { tablesApi, type ColumnInfo } from "@/tables/api";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -251,14 +252,14 @@ export default function QrScanPage() {
     setCreatedRecord(null);
   });
 
-  const handleOpenCreatedRecord = () => {
+  const handleOpenCreatedRecord = async () => {
     if (!createdRecord) return;
-    if (createdRecord.id) {
-      ws.openExactRecord(createdRecord.profile, createdRecord.table, createdRecord.id);
-    } else {
-      ws.openRecordBuffer(createdRecord.profile, createdRecord.table, false);
+    const { profile: owner, table, id } = createdRecord;
+    if (!canOpenRecord(owner, table, id || undefined)) {
+      toast.error(tr("msg-cannot-open-the-selected-record"));
+      return;
     }
-    navigate("/record");
+    if (await openInProfile(owner, () => id ? ws.openExactRecord(owner, table, id) : ws.openRecordBuffer(owner, table))) navigate("/record");
   };
 
   return (

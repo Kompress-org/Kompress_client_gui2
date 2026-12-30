@@ -1,6 +1,9 @@
+import { isAdminRole, permitsTable } from "@/auth/authz";
+import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
+import { exactRecordTarget } from "@/records/lib/openExactRecord";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { useWorkspace } from "@/workspace/store";
+import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 
 type Leave = () => Promise<boolean>;
 const label = (profile: string) => profile === "global" ? tr("admin-global-label") : profile;
@@ -31,4 +34,21 @@ export async function switchProfile(profile: string, leave?: Leave): Promise<boo
 export async function switchRecordProfile(profile: string, leave?: Leave): Promise<boolean> {
   if (profile === "global") return leave ? leave() : true;
   return switchProfile(profile, leave);
+}
+
+/** Checked before the person is asked to switch, so an approved switch does not end in a record that cannot be opened. */
+export function canOpenRecord(profile: string, table: string, id?: unknown): boolean {
+  const { role, permissions } = useAuth.getState();
+  return !!profile && !!table && (id === undefined || !!exactRecordTarget(profile, table, id))
+    && (isAdminRole(role) || permitsTable(permissions, profile, table, "read"));
+}
+
+/**
+ * Opens records of a profile. They are only visible while that profile is selected, so this is the one way to open what may
+ * belong to another one. False when the person declines or nothing was opened, and the caller must then stay on its page.
+ */
+export async function openInProfile(profile: string, open: () => boolean | Promise<boolean>, leave?: Leave): Promise<boolean> {
+  if (!await switchRecordProfile(profile, leave) || !await open()) return false;
+  await recordBuffersSettled();
+  return true;
 }

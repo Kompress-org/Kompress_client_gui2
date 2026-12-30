@@ -118,6 +118,11 @@ export function workspaceSharedProfile(tree: ProfileTree | undefined): string {
   return String(tree?.shared_profile_name ?? tree?.sharedProfileName ?? "");
 }
 
+/** Every profile that can be selected, the shared one included. */
+export function availableProfiles(tree: ProfileTree): Set<string> {
+  return new Set([workspaceSharedProfile(tree), ...workspaceProfileNames(tree)].filter(Boolean));
+}
+
 type ColumnTypes = { currency_codes?: string[]; currencyCodes?: string[] };
 type CatalogTables = (WorkspaceTable | string)[];
 type ProfileDetails = {

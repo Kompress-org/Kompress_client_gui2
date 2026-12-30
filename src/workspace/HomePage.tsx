@@ -7,7 +7,7 @@ import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
-import { checkWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -20,7 +20,7 @@ import { recordTabLayout } from "@/records/panes/recordTabs";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile } from "@/tables/lib/tableTarget";
-import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
+import { availableProfiles, workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { Database, Table2, ArrowRight, Layers, History, Star, Plus, CircleAlert, LoaderCircle, FileText } from "lucide-react";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
@@ -53,11 +53,11 @@ export default function HomePage() {
     try {
       const tree = await session.profileTree.fetch({ force });
       if (!isCurrent() || session.profileTree.get() !== tree) return;
-      const availableProfiles = checkWorkspaceProfile(tree);
+      const profileNames = availableProfiles(tree);
       const recentProfiles = Array.from(new Set(
         useWorkspace.getState().recentRecords
           .map((target) => target.profile)
-          .filter((profile) => availableProfiles.has(profile)),
+          .filter((profile) => profileNames.has(profile)),
       ));
       const catalogs = await Promise.allSettled(recentProfiles.map((profile) => session.tableCatalog(profile).fetch({ force })));
       if (!isCurrent() || session.profileTree.get() !== tree) return;
@@ -67,7 +67,7 @@ export default function HomePage() {
         const names = result.value.map(workspaceTableName).filter(Boolean);
         availableTablesByProfile.set(recentProfiles[index], new Set(names));
       });
-      useWorkspace.getState().reconcileRecentRecords(availableProfiles, availableTablesByProfile);
+      useWorkspace.getState().reconcileRecentRecords(profileNames, availableTablesByProfile);
     } catch (cause) {
       if (isCurrent() && (force || !session.profileTree.get())) setFailure({ session, error: translateError(cause) });
     }

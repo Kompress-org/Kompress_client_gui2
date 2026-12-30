@@ -6,6 +6,7 @@ import { accountingApi } from "@/modules/accounting/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useTranslation, translateError } from "@/i18n";
 import { useAuth } from "@/auth/store";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { permitsTable } from "@/auth/authz";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -137,11 +138,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     if (!value) return "—";
     const table = tables.find(table => table.id === value.table_id);
     if (!table) return `${value.table_id} / ${value.record_id} · ${t("single-entry-revision")} ${value.revision}`;
+    const label = `${table.name} / ${value.record_id} · ${t("single-entry-revision")} ${value.revision}`;
+    if (!canOpenRecord(profile, table.name, value.record_id)) return label;
     return <Button type="button" variant="link" className="h-auto p-0" onClick={() => {
-      void confirmDiscardUnsavedChanges().then(proceed => {
-        if (proceed && useWorkspace.getState().openExactRecord(profile, table.name, value.record_id)) navigate("/record");
-      });
-    }}>{table.name} / {value.record_id} · {t("single-entry-revision")} {value.revision}</Button>;
+      void openInProfile(profile, () => useWorkspace.getState().openExactRecord(profile, table.name, value.record_id), confirmDiscardUnsavedChanges)
+        .then(opened => { if (opened) navigate("/record"); });
+    }}>{label}</Button>;
   }
   function item(line: book.PostingLine) {
     switch (line.target) {

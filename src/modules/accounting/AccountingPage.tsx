@@ -32,7 +32,7 @@ import { HiddenChip } from "@/shared/layout/HiddenChip";
 import type { AccountingSectionId } from "@/modules/accounting/api";
 import type { Availability } from "@/shared/api/transport";
 import { useAuth } from "@/auth/store";
-import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
+import { canOpenRecord, openInProfile, switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -196,7 +196,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const periodFormValid = periodEndPreview !== null;
 
   const guard = useDraftAction([session, profile, selectedPeriodId, activeTab]);
-  function leaveOpening(action: () => void) {
+  function leaveOpening(action: () => void | Promise<void>) {
     void guard(activeTab === "opening" ? () => confirmLeaveUnsavedChanges() : null, action);
   }
 
@@ -321,8 +321,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     } catch (cause) { setError(accountingError(cause)); } finally { setBusy(false); }
   }
   function openRecords(table: string, context: AccountingRecordContext, id?: string) {
-    if (!permitsTable(auth.permissions, profile, table, "read")) return;
-    leaveOpening(() => { if (openAccountingRecords(profile, table, context, id)) navigate("/record?view=form"); });
+    if (!canOpenRecord(profile, table, id)) return;
+    leaveOpening(async () => { if (await openInProfile(profile, () => openAccountingRecords(profile, table, context, id))) navigate("/record?view=form"); });
   }
   function openJournalRecords(journalId: string, sources: AccountingSourceRecord[], selected?: AccountingSourceRecord) {
     const target = selected ?? sources[0];

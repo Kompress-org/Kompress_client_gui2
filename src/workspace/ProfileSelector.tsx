@@ -8,6 +8,7 @@ import { returnFocusToKeymap } from "@/shared/keybindings/keybindings";
 import { translateError, useTranslation } from "@/i18n";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
+import { addressForNewProfile } from "@/workspace/profile_switch/profileAddress";
 import { useWorkspace } from "@/workspace/store";
 
 export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } = {}) {
@@ -44,10 +45,8 @@ export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } =
         const workspace = useWorkspace.getState();
         workspace.setSelectedProfile(profile);
         workspace.setSelectedTable("", "");
-        // These pages can show another profile through their address.
-        if (location.pathname === "/admin") navigate("/admin");
-        if (location.pathname === "/accounting") navigate("/accounting");
-        if (location.pathname === "/analytics") navigate("/analytics");
+        const address = addressForNewProfile(location);
+        if (address) navigate(address);
       }}
     >
       <SelectTrigger

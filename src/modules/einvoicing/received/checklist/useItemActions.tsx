@@ -10,6 +10,7 @@ import { openNewRecord } from "@/records/recordOrigin/origin";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { kindLabels } from "../state";
@@ -46,15 +47,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   function open(link: Pick<Link, "profile" | "table" | "record">) {
     const checklist = current();
     if (!checklist) return;
-    leave(async () => {
-      // The record page always works in the year chosen for the whole program.
-      if (link.profile !== "global" && link.profile !== year) {
-        if (!await requestConfirm({ title: tr("checklist-other-year", { year: link.profile }), description: tr("checklist-other-year-help", { year: link.profile }),
-          confirmLabel: tr("checklist-switch-year", { year: link.profile }) })) return;
-        useWorkspace.getState().setSelectedProfile(link.profile);
-      }
-      await openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document));
-    });
+    leave(() => openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document)));
   }
 
   const link = ({ item, target }: { item: Item; target: LinkTarget }, record: string) => run(item, () => change(
@@ -68,12 +61,11 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
       const way = invoiceWay(document);
       const invoice = `${tr(kindLabels[document.kind])} ${way[1].label}`;
       const origin = { path: way[1].to, way, title: item.title === document.document_id ? invoice : `${invoice} · ${title}`, column, value: item.row };
-      if (!openNewRecord({ profile, table, values: { ...values, [column]: item.row }, origin })) {
+      const opened = await openInProfile(profile, async () => openNewRecord({ profile, table, values: { ...values, [column]: item.row }, origin })
         // Nothing typed there may be lost, and a table keeps only one new entry.
-        if (!await requestConfirm({ title: tr("checklist-unfinished", { table }), description: tr("checklist-unfinished-help"), confirmLabel: tr("checklist-unfinished-open") })) return;
-        useWorkspace.getState().openRecordBuffer(profile, table, true);
-      }
-      navigate("/record?view=form");
+        || await requestConfirm({ title: tr("checklist-unfinished", { table }), description: tr("checklist-unfinished-help"), confirmLabel: tr("checklist-unfinished-open") })
+          && useWorkspace.getState().openRecordBuffer(profile, table, true));
+      if (opened) navigate("/record?view=form");
     });
   }
 

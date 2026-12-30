@@ -15,7 +15,8 @@ const { useItemActions } = loadSource("modules/einvoicing/received/checklist/use
 const guards = loadSource("shared/utils/useActionGuard") as typeof import("../../../../shared/utils/useActionGuard");
 const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../../../shared/utils/unsaved");
 const confirm = loadSource("shared/utils/confirmService") as typeof import("../../../../shared/utils/confirmService");
-const records = loadSource("modules/connect_tables/review/RecordButton") as typeof import("../../../connect_tables/review/RecordButton");
+const { useWorkspace } = loadSource("workspace/store") as typeof import("../../../../workspace/store");
+const { useAuth } = loadSource("auth/store") as typeof import("../../../../auth/store");
 
 const target = (table: string, column = "Bill") => ({ profile: "2026", table, column, values: { [column]: "7001" } });
 const may_be = { profile: "2026", table: "Bills", column: "Bill", record: "12", display: "E-554" };
@@ -53,27 +54,69 @@ test("the link button is only there for a record the person may change", t => {
   assert.equal(actionsOf(t, bill({ may_be: null }), ["Orders", "Bills"]).linkSame, undefined);
 });
 
+/** Works in 2026 and may read every record. The guard and the unsaved work are answered by the test. */
+function visits(t: TestContext) {
+  const answers = { leave: true, switchYear: false, pending: undefined as Promise<void> | undefined };
+  t.after(() => {
+    useWorkspace.setState(useWorkspace.getInitialState(), true);
+    useAuth.setState(useAuth.getInitialState(), true);
+  });
+  useAuth.setState({ permissions: [{ object: "data:*", action: "read" }] });
+  t.mock.method(guards, "useActionGuard", () => (work: (current: () => boolean) => Promise<void>) => answers.pending = work(() => true));
+  t.mock.method(unsaved, "confirmLeaveUnsavedChanges", async () => answers.leave);
+  const asked = t.mock.method(confirm, "requestConfirm", async () => answers.switchYear);
+  const openExactRecord = t.mock.fn((..._target: unknown[]) => true);
+  const openRecordBuffer = t.mock.fn((..._target: unknown[]) => true);
+  useWorkspace.setState({ selectedProfile: "2026", openExactRecord, openRecordBuffer });
+  return { answers, asked, openExactRecord, openRecordBuffer };
+}
+
 test("visiting a suggestion asks before leaving and carries the invoice without writing a link", async t => {
-  let pending: Promise<void> | undefined;
-  t.mock.method(guards, "useActionGuard", () => (work: (current: () => boolean) => Promise<void>) => pending = work(() => true));
-  let leave = false;
-  t.mock.method(unsaved, "confirmLeaveUnsavedChanges", async () => leave);
-  const switchYear = t.mock.method(confirm, "requestConfirm", async () => false);
-  const opened = t.mock.method(records, "openRecord", async () => {});
+  const { answers, asked, openExactRecord } = visits(t);
   const { open, written } = actionsOf(t, bill(), []);
+  answers.leave = false;
   open(may_be);
-  await pending;
-  assert.equal(opened.mock.callCount(), 0);
-  leave = true;
-  open({ ...may_be, profile: "2025" });
-  await pending;
-  assert.equal(switchYear.mock.callCount(), 1);
-  assert.equal(opened.mock.callCount(), 0);
+  await answers.pending;
+  assert.equal(openExactRecord.mock.callCount(), 0);
+  answers.leave = true;
   open(may_be);
-  await pending;
-  assert.equal(opened.mock.callCount(), 1);
-  const [profile, table, record, , way] = opened.mock.calls[0].arguments;
-  assert.deepEqual([profile, table?.name, record], ["2026", "Bills", "12"]);
+  await answers.pending;
+  assert.equal(asked.mock.callCount(), 0);
+  assert.equal(openExactRecord.mock.callCount(), 1);
+  const [profile, table, record, , way] = openExactRecord.mock.calls[0].arguments;
+  assert.deepEqual([profile, table, record], ["2026", "Bills", "12"]);
   assert.deepEqual(way, [{ label: "Received", to: "/einvoicing" }, { label: "INV-4", to: "/einvoicing/received?channel=Previous+postman&id=98765" }]);
   assert.deepEqual(written, []);
+});
+
+test("a record of another year asks one question, and declining stays in this year", async t => {
+  const { answers, asked, openExactRecord } = visits(t);
+  const { open } = actionsOf(t, bill(), []);
+  open({ ...may_be, profile: "2025" });
+  await answers.pending;
+  assert.equal(asked.mock.callCount(), 1);
+  assert.equal(openExactRecord.mock.callCount(), 0);
+  assert.equal(useWorkspace.getState().selectedProfile, "2026");
+  answers.switchYear = true;
+  open({ ...may_be, profile: "2025" });
+  await answers.pending;
+  assert.equal(asked.mock.callCount(), 2);
+  assert.equal(openExactRecord.mock.callCount(), 1);
+  assert.equal(useWorkspace.getState().selectedProfile, "2025");
+});
+
+test("a new record of another year is begun only after the switch", async t => {
+  const { answers, asked, openRecordBuffer } = visits(t);
+  const { create } = actionsOf(t, bill(), []);
+  const other = { ...target("Bills"), profile: "2025" };
+  create.choose(other);
+  await answers.pending;
+  assert.equal(asked.mock.callCount(), 1);
+  assert.equal(openRecordBuffer.mock.callCount(), 0);
+  answers.switchYear = true;
+  create.choose(other);
+  await answers.pending;
+  assert.equal(asked.mock.callCount(), 2);
+  assert.deepEqual(openRecordBuffer.mock.calls[0].arguments.slice(0, 3), ["2025", "Bills", true]);
+  assert.equal(useWorkspace.getState().selectedProfile, "2025");
 });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,8 @@ const cacheModule = loadSource("workspace/workspaceCache") as typeof import("../
 const { useWorkspace } = loadSource("workspace/store") as typeof import("../store");
 const { useAuth } = loadSource("auth/store") as typeof import("../../auth/store");
 const confirm = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
-const { switchProfile, switchRecordProfile } = loadSource("workspace/profile_switch/profileSwitch") as typeof import("./profileSwitch");
+const { toast } = createRequire(import.meta.url)("sonner") as typeof import("sonner");
+const { canOpenRecord, openInProfile, switchProfile, switchRecordProfile } = loadSource("workspace/profile_switch/profileSwitch") as typeof import("./profileSwitch");
 
 const selected = () => useWorkspace.getState().selectedProfile;
 function workIn(t: TestContext, profile: string) {
@@ -66,36 +68,79 @@ test("an answer does not count once another profile was chosen meanwhile", async
   assert.equal(selected(), "2024");
 });
 
-test("refreshing the profiles never replaces the selected one or fills in for a deleted one", t => {
+test("a record of another profile opens only after the switch, and declining leaves everything as it was", async t => {
+  workIn(t, "2026");
+  let approve = false;
+  const asked = t.mock.method(confirm, "requestConfirm", async () => approve);
+  const openedIn: string[] = [];
+  const open = () => { openedIn.push(selected()); return true; };
+  assert.equal(await openInProfile("2025", open), false);
+  assert.deepEqual([openedIn, selected()], [[], "2026"]);
+
+  approve = true;
+  assert.equal(await openInProfile("2025", open, async () => false), false);
+  assert.deepEqual([openedIn, selected()], [[], "2026"]);
+  assert.equal(await openInProfile("2025", open), true);
+  assert.deepEqual([openedIn, selected()], [["2025"], "2025"]);
+
+  asked.mock.resetCalls();
+  assert.equal(await openInProfile("2025", open), true);
+  assert.equal(await openInProfile("global", open), true);
+  assert.equal(await openInProfile("2025", async () => false), false, "nothing was opened");
+  assert.equal(asked.mock.callCount(), 0);
+  assert.equal(selected(), "2025");
+});
+
+test("a record without a valid number or the right to read it is refused before anything is asked", t => {
+  t.after(() => useAuth.setState(useAuth.getInitialState(), true));
+  useAuth.setState({ role: "accountant", permissions: [{ object: "data:2025/*", action: "read" }] });
+  assert.equal(canOpenRecord("2025", "Bills", "12"), true);
+  assert.equal(canOpenRecord("2025", "Bills"), true, "a whole table has no number");
+  assert.equal(canOpenRecord("2025", "Bills", "0"), false);
+  assert.equal(canOpenRecord("2025", "Bills", ""), false);
+  assert.equal(canOpenRecord("2024", "Bills", "12"), false);
+  assert.equal(canOpenRecord("", "Bills", "12"), false);
+});
+
+test("refreshing the profiles never replaces the selected one, and a missing one is reported once on any page", t => {
   const create = cacheModule.createWorkspaceCache;
   let cache!: ReturnType<typeof create>;
   t.mock.method(cacheModule, "createWorkspaceCache", (...args: Parameters<typeof create>) => cache = create(...args));
-  const { checkWorkspaceProfile } = loadSource("workspace/useModuleConfiguration") as typeof import("../useModuleConfiguration");
+  const warned = t.mock.method(toast, "warning", () => "");
+  loadSource("workspace/useModuleConfiguration");
   t.after(() => useAuth.getState().clear());
   const tree = (...names: string[]) => ({ shared_profile_name: "global", profiles: names.map(name => ({ name })) });
+  assert.deepEqual([...cacheModule.availableProfiles(tree("2025"))], ["global", "2025"]);
 
   workIn(t, "");
   useAuth.setState({ authenticated: true, serverId: "server", userId: "person" });
   const { profileTree } = cache.getSession()!;
   profileTree.set(tree("2025", "2026"));
-  assert.equal(selected(), "2025", "someone without a profile starts with a default");
+  assert.equal(selected(), "2025", "a session without a profile starts with the first one");
 
   useWorkspace.getState().setSelectedProfile("2026");
+  profileTree.set(tree("2025", "2026"));
+  assert.equal(warned.mock.callCount(), 0);
   profileTree.set(tree("2025"));
-  assert.deepEqual([...checkWorkspaceProfile(tree("2025"))], ["global", "2025"]);
+  profileTree.set(tree("2025"));
   assert.equal(selected(), "2026");
+  assert.equal(warned.mock.callCount(), 1);
+  // Back again and gone again is news.
+  profileTree.set(tree("2025", "2026"));
+  profileTree.set(tree("2025"));
+  assert.equal(warned.mock.callCount(), 2);
 
+  // Deleting the selected profile here clears it before the profiles are read again.
   useWorkspace.getState().setSelectedProfile("");
   profileTree.set(tree("2025"));
-  checkWorkspaceProfile(tree("2025"));
   assert.equal(selected(), "");
+  assert.equal(warned.mock.callCount(), 2);
 });
 
 test("only reviewed places select a profile directly", () => {
   const source = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  // Every other caller uses switchProfile, which asks first.
+  // Every other caller uses switchProfile or openInProfile, which ask first.
   const reviewed = [
-    "modules/einvoicing/received/checklist/useItemActions.tsx", // asks with its own words
     "scripts/LogicPage.tsx", // only while none is selected
     "tables/DesignPage.tsx", // clears a profile the person just deleted
     "workspace/AdminPage.tsx", // the person picks it in the list

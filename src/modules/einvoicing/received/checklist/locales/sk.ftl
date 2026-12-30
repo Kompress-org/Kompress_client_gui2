@@ -53,6 +53,3 @@ checklist-replace-confirm = Nahradiť prepojenie
 checklist-unfinished = V tabuľke { $table } je rozpísaný nový záznam
 checklist-unfinished-help = Najprv ho uložte alebo zahoďte. Potom môžete z faktúry vytvoriť ďalší.
 checklist-unfinished-open = Otvoriť ho
-checklist-other-year = Tento záznam je v roku { $year }
-checklist-other-year-help = Celý program sa prepne na { $year }.
-checklist-switch-year = Prepnúť na { $year }

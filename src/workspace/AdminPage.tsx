@@ -17,6 +17,8 @@ import { TabsContent } from "@/shared/ui/tabs";
 import { authApi } from "@/auth/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
+import { openShownTable, openTableTool, searchShownProfile } from "@/workspace/profile_switch/adminActions";
+import { canOpenRecord } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
@@ -422,6 +424,9 @@ export default function AdminPage() {
     nav(`/admin?profile=${encodeURIComponent(linked.profile)}&table=${encodeURIComponent(linked.table)}`);
   }
 
+  const shownTable = selectedView && { ownerProfile: selectedView.ownerProfile || selectedProfile, name: selectedView.name };
+  const openTool = (route: string) => shownTable && void openTableTool(route, shownTable, nav);
+
   function linkGroup(label: string, items: LinkedTable[]) {
     return (
       <div className="min-w-0 space-y-1.5 px-3 py-2">
@@ -748,43 +753,42 @@ export default function AdminPage() {
 
       {!loading && (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 [&_button]:h-7 [&_button]:px-2 [&_button]:text-xs max-sm:[&_button]:h-8!">
-          <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>
+          <Button size="sm" variant="secondary" disabled={!shownTable || !canOpenRecord(shownTable.ownerProfile, shownTable.name)} onClick={() => shownTable && void openShownTable(shownTable, nav)}>
             {tr("gui-open-record")}
             <ArrowRight />
           </Button>
-          <Button size="sm" variant="outline" onClick={() => nav("/record?search=1")}>{tr("nav-search")}</Button>
+          <Button size="sm" variant="outline" onClick={() => void searchShownProfile(selectedProfile, nav)}>{tr("nav-search")}</Button>
           <Button
             size="sm"
             variant="outline"
             disabled={!selectedTable || !selectedProfile}
             onClick={() => {
-              if (!selectedTable || !selectedProfile) return;
-              const owner = tables.find((table) => table.name === selectedTable)?.ownerProfile || selectedProfile;
-              nav(`/table-settings/data-entry?${new URLSearchParams({ profile: owner, table: selectedTable })}`);
+              if (!shownTable) return;
+              nav(`/table-settings/data-entry?${new URLSearchParams({ profile: shownTable.ownerProfile, table: shownTable.name })}`);
             }}
           >
             {tr("settings-carry-rules")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => openTool("/import")}>
             <Users />
             {tr("nav-import")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => openTool("/export")}>
             {tr("nav-export")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => nav("/table-settings")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => openTool("/table-settings")}>
             {tr("nav-design")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => openTool("/logic")}>
             {tr("gui-logic")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/interactions")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => openTool("/interactions")}>
             {tr("nav-interactions")}
           </Button>
-          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>
+          <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => openTool("/validation")}>
             {tr("nav-validations")}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>
+          <Button size="sm" variant="outline" onClick={() => nav("/create-table", { state: { profile: selectedProfile } })}>
             {tr("builder-create-table")}
           </Button>
           {canManage(auth.permissions, STRUCT_PROFILE) && (

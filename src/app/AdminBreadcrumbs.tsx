@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/shared/ui/breadcrumb";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { useTranslation } from "@/i18n";
-import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
+import { useWorkspace } from "@/workspace/store";
 import { recordSteps, type Step } from "@/workspace/way/way";
 import { useCurrentPage } from "@/workspace/way/usePageWay";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
@@ -69,11 +70,9 @@ export function AdminBreadcrumbs() {
       return navigate(path);
     }
     const { profile, table, id } = path;
-    if (!await switchRecordProfile(profile, confirmDiscardUnsavedChanges)) return;
-    if (id) ws.openExactRecord(profile, table, id);
-    else ws.openRecordBuffer(profile, table);
-    await recordBuffersSettled();
-    navigate("/record");
+    if (!canOpenRecord(profile, table, id)) return void toast.error(t("msg-cannot-open-the-selected-record"));
+    const open = () => id ? ws.openExactRecord(profile, table, id) : ws.openRecordBuffer(profile, table);
+    if (await openInProfile(profile, open, confirmDiscardUnsavedChanges)) navigate("/record");
   }
 
   const record = location.pathname === "/record" && recordSteps(ws, t("record-grid-new-row"));

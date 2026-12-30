@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Profile selection** — the selected profile changes only when the user
   chooses or confirms it. Actions that need another profile ask first, and
-  Admin can show another profile's tables without selecting it.
+  Admin can show another profile's tables without selecting it. Its buttons
+  act on the profile it shows.
 
 ### Known limitations
 
