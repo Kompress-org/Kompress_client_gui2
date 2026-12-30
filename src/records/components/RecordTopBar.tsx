@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -18,12 +18,14 @@ import {
   Save,
   Search,
   Table2,
+  Workflow,
   X,
 } from "lucide-react";
 import { isCompanyTable } from "@/records/lib/companies";
 import { translate as tr } from "@/i18n";
 import { accountingLocation, type AccountingRecordContext } from "@/modules/accounting/lib/accountingWorkspace";
 import { RecordActions } from "@/records/components/RecordActions";
+import { OpenRecordMap, RecordMapButton } from "@/records/recordMap/entry";
 import type { RecordCommand } from "@/records/components/RecordCommandBar";
 import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
@@ -94,6 +96,7 @@ export function RecordViewSwitcher({
           </button>
         );
       })}
+      <RecordMapButton />
     </div>
   );
 }
@@ -205,6 +208,7 @@ export function RecordTopBar({
   onCancelFilterEntry,
   onClearRecordFilter,
 }: RecordTopBarProps) {
+  const openMap = useContext(OpenRecordMap);
   const factsByKey = Object.fromEntries(fieldViews.map((f) => [f.def.dataKey, f.facts]));
   const handleResetByKey = (dataKey: string) => {
     const f = fieldViews.find((view) => view.def.dataKey === dataKey);
@@ -283,6 +287,7 @@ export function RecordTopBar({
               <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={tr("record-grid-mode-cards")} title={tr("record-view-grid")} onClick={() => onRunCommand("view")}>
                 <LayoutList className="size-4" />
               </Button>
+              <RecordMapButton compact />
               <RecordColumnsMenu
                 fields={form.fields}
                 isPhone
@@ -351,6 +356,7 @@ export function RecordTopBar({
             keys: value === "grid" ? commands.find(c => c.id === "view")?.keys : undefined,
             disabled: busy, run: () => onSelectView(value),
           })),
+          ...(openMap ? [{ id: "map", label: tr("record-map-view"), group: "view" as const, run: () => openMap() }] : []),
           { id: "dataMenu", label: tr("data-menu-title"), group: "view", run: onOpenDataMenu },
           { id: "settings", label: tr("settings-data-entry"), group: "view", run: onOpenDataEntrySettings },
           { id: "commands", label: tr("record-all-commands"), group: "view", run: onOpenCommands },
@@ -487,6 +493,7 @@ export function RecordNavigation({
   viewMode, busy, editing, viewingSavedVersion, form, recordFilter, onRunCommand, onSelectView, tablePosition,
   fieldPosition, positionText, filterPositionText, previousRecordDisabled, nextRecordDisabled, onJumpToRow,
 }: RecordNavigationProps) {
+  const openMap = useContext(OpenRecordMap);
   const [jumpEditing, setJumpEditing] = useState(false);
   const [jumpValue, setJumpValue] = useState("");
   useEffect(() => {
@@ -526,6 +533,9 @@ export function RecordNavigation({
               {icon}{label}{viewMode === value && <Check className="ml-auto" />}
             </DropdownMenuItem>
           ))}
+          {openMap && <DropdownMenuItem onSelect={() => openMap()}>
+            <Workflow className="size-3.5" />{tr("record-map-view")}
+          </DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <span className="mx-1.5 h-4 border-r" />

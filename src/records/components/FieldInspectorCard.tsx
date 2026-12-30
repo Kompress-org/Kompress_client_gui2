@@ -18,6 +18,7 @@ import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
 import { LinkMode } from "@/tables/lib/linkMode";
+import { RecordMapButton } from "@/records/recordMap/entry";
 
 export type NewerLinkInfo = { version: string; values: Array<{ column: string; saved: string; latest: string }> };
 
@@ -489,6 +490,7 @@ export function FieldInspectorCard({
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-base font-semibold" title={field.originalDisplayName}>{field.originalDisplayName}</span>
+          <RecordMapButton field={field.dataKey} />
           {dataMenu && canPinField(field) && <PinField menu={dataMenu} field={{ column: field.dataKey }} />}
           {tag && <span className="record-field-tag" data-tone={tag.tone} title={tag.title}>{tag.label}</span>}
           {showEditabilityBadge && <span className="record-field-tag">{editabilityText(details, locked)}</span>}

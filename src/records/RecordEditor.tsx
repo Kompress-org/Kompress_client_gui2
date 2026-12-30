@@ -154,6 +154,7 @@ import { RecordInspectorPanel, type RecordInspectorHandle } from "@/records/comp
 import { historyPreviewValue, normalizeHistoryPreview } from "@/records/history/historyPreview";
 import { SavedChildren, type SavedChildrenHandle } from "@/records/history/SavedChildren";
 import { RecordModals } from "@/records/components/RecordModals";
+import { OpenRecordMap, RecordMapButton, type MapMemory } from "@/records/recordMap/entry";
 import { QrScanRecordDialog } from "@/qr_scan/components/QrScanRecordDialog";
 import { useTableQrInputConfig } from "@/qr_scan/lib/useQrTables";
 
@@ -176,6 +177,7 @@ function deriveRecordLabel(form: FormStateShape | null, rawResponse?: any): stri
 /** Touch screens, where one tap on a value opens its editor; mice and trackpads keep the read-mode click. */
 const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const RecordGridView = lazy(() => import("@/records/components/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
+const RecordMap = lazy(() => import("@/records/recordMap/RecordMap"));
 
 export type RecordEditorProps = {
   buffer: RecordBuffer;
@@ -303,6 +305,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const [gridSelectedId, setGridSelectedId] = useState("");
+  const [mapRequest, setMapRequest] = useState<{ field?: string; returnTo: HTMLElement | null } | null>(null);
+  const mapMemory = useRef<MapMemory>({ camera: null });
+  const mapOpen = !!mapRequest && isActive && !searchOpen;
+  useLayoutEffect(() => {
+    if (!mapOpen) { setMapRequest(null); return; }
+    return registerKeymapBlocker(() => true);
+  }, [mapOpen]);
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
@@ -1674,6 +1683,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   useEffect(() => {
     if (!isActive) return;
+    if (mapOpen) return;
     const run = (id: string) => () => {
       runCommandRef.current(id);
     };
@@ -1697,7 +1707,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
     }
     return registerActions(handlers);
-  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, filterEntry]);
+  }, [isActive, editing, dirty, busy, viewMode, confirmDelete, filterEntry, mapOpen]);
 
   const canvasMode = canvasPosition?.rowId === canvasRowId ? canvasPosition.mode : "nor";
   const recordFieldModes: FieldModesScreen = {
@@ -1713,12 +1723,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     moveEditor: (direction) => setFilterActive((previous) => (previous + direction + (filterEntry?.length ?? 0)) % Math.max(1, filterEntry?.length ?? 0)),
   };
   useFieldModes(filterEntry ? filterFieldModes : recordFieldModes, {
-    modes: isActive, keys: isActive && viewMode !== "grid" && !confirmDelete,
+    modes: isActive && !mapOpen, keys: isActive && !mapOpen && viewMode !== "grid" && !confirmDelete,
     extraModes: filterEntry ? ["form_search"] : [],
     selecting: !filterEntry && viewMode !== "grid" && canvasMode === "sel",
   });
 
-  const canvasEnabled = isActive && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
+  const canvasEnabled = isActive && !mapOpen && viewMode !== "grid" && !editing && !filterEntry && !searchOpen && fieldViews.length > 0
     && !confirmDelete && !commandsOpen && !noticesOpen && !copiedOpen && !conflictState;
   const canvasSync: RecordFormSync | null = form && {
     rowId: canvasRowId,
@@ -3246,6 +3256,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
   runCommandRef.current = runCommand;
   androidBackRef.current = () => {
+    if (mapOpen) { setMapRequest(null); return true; }
     if (barConfirmRef.current) { barConfirmRef.current.onKeep(); return true; }
     if (tableHasLedger && ledgerFullscreen) { setLedgerFullscreen(false); return true; }
     if (isPhone && panelOpen && (sidePanelRef.current?.childElementCount ?? 0) > 0) { setPanelOpen(false); return true; }
@@ -3311,6 +3322,28 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     </Button>
   );
 
+  const openMap = (field?: string) => {
+    if (!focused() || busy || buffer.saving || filterEntry || searchOpen) return;
+    if (field) mapMemory.current = { ...mapMemory.current, selected: undefined, camera: null, formulas: true };
+    setMapRequest({ field, returnTo: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+  };
+  const mapGrid = viewMode === "grid";
+  const canNavigateMap = !mapGrid && !editing && !dirty && !!form?.id && !viewingSavedVersion && !busy;
+  const recordMap = mapOpen && mapRequest && (
+    <Suspense fallback={<LoadingStatus className="p-6" label={tr("app-loading")} />}>
+      <RecordMap
+        key={JSON.stringify([auth.serverId, auth.userId, metadataProfile, table, ownerProfile])}
+        profile={ownerProfile} metadataProfile={metadataProfile} table={table} memory={mapMemory.current}
+        id={mapGrid ? gridSelectedId : recordId} version={mapGrid ? undefined : savedVersion ?? undefined}
+        form={mapGrid ? null : form} gridDirty={mapGrid && gridDirty}
+        focus={mapRequest.field} revision={recordDataRevision} schemaRevision={schemaRevision}
+        onPrevious={canNavigateMap && !previousRecordDisabled ? () => moveKeepingDraft(-1) : undefined}
+        onNext={canNavigateMap && !nextRecordDisabled && form && form.currentPosition < form.totalCount ? () => moveKeepingDraft(1) : undefined}
+        onClose={() => setMapRequest(null)} returnTo={mapRequest.returnTo}
+      />
+    </Suspense>
+  );
+
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
     const cached = metadataRef.current;
@@ -3319,6 +3352,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       : undefined;
     const checkingGridAccess = busy || (accountingTable?.kind === "posting" && accountingPeriodState === null);
     return (
+      <OpenRecordMap.Provider value={openMap}>
+      {recordMap}
       <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"} data-grid="">
         <div className="record-topline border-b bg-card">
           {recordTitle(table)}
@@ -3327,6 +3362,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {lifecycleMenu}
               {documentsButton}
+              <RecordMapButton compact />
               <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => runCommand("view")}>
                 <FileText className="size-4" />
                 {tr("record-view-form")}
@@ -3360,7 +3396,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
             checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
-            isActive={isActive}
+            isActive={isActive && !mapOpen}
             isVisible={isVisible}
             onSelectedRecordChange={setGridSelectedId}
             onHeldRowChange={rememberGridHeldRow}
@@ -3375,6 +3411,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         <RecordCommandBar isPhone={isPhone} phoneNav={isPhone ? { kind: "grid", editing: false, dirty: gridDirty } : undefined} mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={statusHint || (gridDirty ? tr("record-unsaved-grid") : "")} tone={statusHint ? "warning" : "plain"} noticeCount={0} confirm={null}
           commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} onRunCommandLine={runCommandLine} />
       </div>
+      </OpenRecordMap.Provider>
     );
   }
 
@@ -3649,6 +3686,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const rowsPanel = isActive && !isPhone ? tabSwitcher?.rowsPanel : undefined;
   const wide = (filterEntry ? filterEntry.length : fieldViews.length) > 24;
   return (
+    <OpenRecordMap.Provider value={openMap}>
+    {recordMap}
     <div
       className="record-shell"
       data-mode={barMode}
@@ -3968,5 +4007,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         />
       )}
     </div>
+    </OpenRecordMap.Provider>
   );
 });
