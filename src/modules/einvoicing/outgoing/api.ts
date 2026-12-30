@@ -19,7 +19,7 @@ export type ManualInvoiceState = typeof ManualInvoiceState[keyof typeof ManualIn
 export type IssuedInvoice = {
   id: string; invoice: PreparedInvoice | null; archive_id: string;
   issued_at: string; issued_by: string; sent_at: string; sent_by: string;
-  xml_sha256: string; pdf_sha256: string; xml_unavailable: string; pdf_unavailable: string;
+  xml_sha256: string; pdf_sha256: string;
   state: ManualInvoiceState; draft_kinds: DraftKind[];
 };
 

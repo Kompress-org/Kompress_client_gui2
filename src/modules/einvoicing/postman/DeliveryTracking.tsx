@@ -14,12 +14,6 @@ import {
   TransferStatus, transferState, type DeliveryEvidence, type DeliveryTracking,
 } from "./model";
 
-export function submissionMessage(delivery: Delivery, archiveId: string | null) {
-  const message = archiveId ? tr("einvoicing-sent-archived", { id: archiveId }) : tr("einvoicing-sent");
-  return delivery.protocol === Protocol.Ipostar
-    ? tr(environmentLabels[delivery.tracking?.environment ?? ProviderEnvironment.Unspecified] ?? "postman-environment-unknown") + " · " + message : message;
-}
-
 type Outcome = Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response">
   & Partial<Pick<Delivery, "can_reconcile" | "retried" | "reconciliation">>;
 

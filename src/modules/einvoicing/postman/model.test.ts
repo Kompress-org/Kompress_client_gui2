@@ -16,7 +16,7 @@ import type { Delivery } from "../api";
 
 const native: Provider = {
   protocol: Protocol.Ipostar, name: "iPoštár", endpoint: ipostarEndpoint, documentation_url: "", description: "",
-  capabilities: [ProviderCapability.Receive, ProviderCapability.Send], credential_names: ["api_key"],
+  capabilities: [ProviderCapability.Receive], credential_names: ["api_key"],
   test_credentials: {}, test_participant_id: "",
 };
 const sapi: Provider = {

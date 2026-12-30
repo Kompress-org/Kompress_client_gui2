@@ -7,11 +7,11 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { PreparedInvoice } from "../api";
 import type { InvoiceTemplate } from "./model";
 
-const { InvoiceSuggestion, templateToUse } = loadSource("modules/einvoicing/printed/model") as typeof import("./model");
+const { templateToUse } = loadSource("modules/einvoicing/printed/model") as typeof import("./model");
 const { TemplateChoice } = loadSource("modules/einvoicing/printed/TemplateChoice") as typeof import("./TemplateChoice");
 const { PrintedLine } = loadSource("modules/einvoicing/printed/PrintedInvoices") as typeof import("./PrintedInvoices");
 const { initialTab } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
-const { emptyChannel, ProviderCapability, ProviderEnvironment } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
+const { emptyChannel, ProviderEnvironment } = loadSource("modules/einvoicing/postman/model") as typeof import("../postman/model");
 const { invoiceSetup } = loadSource("modules/einvoicing/postman/setup") as typeof import("../postman/setup");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
@@ -20,12 +20,12 @@ const template = (template_name: string, may_use = true, profile_name = "rok_202
 const invoice: PreparedInvoice = {
   record_id: "9007199254740993", number: "27101", customer: "Northwind", total: { amount: "1200.50", currency: "EUR" },
   issue_date: "2027-01-05", recipient_participant_id: "0245:1234567890", unreadable: false,
-  suggestion: InvoiceSuggestion.SlovakBusiness, templates: [template("Faktúra")], source_profile: "rok_2027",
+  templates: [template("Faktúra")], source_profile: "rok_2027",
 };
 const channel = {
-  ...emptyChannel("global"), name: "ipostar", endpoint: "https://ipostar.app/api/v1", capabilities: [ProviderCapability.ParticipantLookup],
+  ...emptyChannel("global"), name: "ipostar", endpoint: "https://ipostar.app/api/v1",
   account: { id: "7", environment: ProviderEnvironment.Production, first_document: "", until: "", sent: null, received: null,
-    may_lookup_participant: true, may_read_account: false, activated: false },
+    may_read_account: false, activated: false },
 };
 test("one template is used and named, several wait for the person, none says where to attach one", () => {
   const [first, second, closed] = [template("Faktúra"), template("Faktúra do EÚ"), template("Tajná", false)];

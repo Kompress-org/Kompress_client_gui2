@@ -12,7 +12,7 @@ const { accountSelection, approveDelivery, channelConfirmation, saveReviewedChan
   loadSource("modules/einvoicing/confirmations") as typeof import("./confirmations");
 const account = {
   id: "9007199254740993", environment: ProviderEnvironment.Production, first_document: "", until: "",
-  sent: null, received: null, may_lookup_participant: false, may_read_account: false, activated: false,
+  sent: null, received: null, may_read_account: false, activated: false,
 };
 const live: Channel = {
   ...emptyChannel("Books"), name: "Billing", disabled: false, endpoint: "https://service.invalid", account,
