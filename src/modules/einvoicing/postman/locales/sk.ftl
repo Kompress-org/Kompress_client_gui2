@@ -101,7 +101,7 @@ postman-attach = Priložiť súbor
 postman-attachment-name = Vyberte súbor s platným názvom.
 postman-attachment-type = Vyberte súbor PDF, PNG, JPEG, CSV, XLSX alebo ODS.
 postman-attachment-description = Popis (nepovinný)
-postman-attachment-size = Vyberte súbor, ktorý nie je prázdny. Hotová faktúra so všetkými súbormi môže mať najviac { $limit } MB.
+postman-attachment-size = Vyberte neprázdny súbor, ktorý sa dá celý prečítať.
 postman-attachment-added = Súbor { $name } bol priložený. Pred odoslaním doklad znova skontrolujte.
 
 postman-money = { $amount } { $currency }
@@ -134,7 +134,7 @@ postman-test-encoding = Vyberte platný súbor s elektronickou faktúrou.
 postman-add-test = Pridať testovaciu faktúru
 postman-test-copy = Kópia príde len do vašej testovacej schránky. Odberateľovi sa nič neodošle.
 postman-test-recipient = Ak chcete prijať testovaciu faktúru, zadajte ako príjemcu svoje Peppol ID.
-postman-test-xml = Súbor s faktúrou alebo dobropisom (najviac { $limit } MB)
+postman-test-xml = Súbor s faktúrou alebo dobropisom
 postman-test-record = Alebo zadajte číslo záznamu vystaveného dokladu
 postman-adding = Pridáva sa…
 postman-add-to-inbox = Pridať do testovacej schránky

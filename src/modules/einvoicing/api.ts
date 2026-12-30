@@ -32,7 +32,7 @@ export { RowFreezeState, Severity } from "./validation";
 export type Issue = { severity: Severity; path: string; message: string };
 export type Check = {
   freeze_state: typeof RowFreezeState[keyof typeof RowFreezeState]; delivery_state: RecordDelivery; delivery_reason: string;
-  xml: string; xml_sha256: string; issues: Issue[]; due_date: string; can_send: boolean; already_sent: boolean;
+  xml: string; xml_sha256: string; issues: Issue[]; can_send: boolean; already_sent: boolean;
   official_validation: OfficialValidation | null;
   requires_provider_validation: boolean; provider_findings_omitted: number;
 };

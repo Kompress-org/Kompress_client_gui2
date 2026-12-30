@@ -5262,7 +5262,6 @@ einvoicing-channel-cancel = Cancel
 einvoicing-send-heading = Check and send
 einvoicing-check = Check
 einvoicing-send = Send
-einvoicing-due = Submission deadline · { $date }
 einvoicing-check-first = Check the invoice before sending it.
 einvoicing-check-ready = The invoice is ready to send. You can still edit it until you send it. If it changes, you will be asked to check it again.
 einvoicing-check-editable = The invoice cannot be sent yet. Resolve the findings and check it again.

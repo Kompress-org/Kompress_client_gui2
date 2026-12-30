@@ -31,10 +31,6 @@ function mediaType(file: Pick<File, "name" | "type">) {
   return dot > 0 ? attachmentTypes.get(file.name.slice(dot + 1).toLowerCase()) : undefined;
 }
 
-// The provider's only limit counts the finished XML and the server checks it there.
-// A file that exceeds it alone could never be sent.
-export const documentLimitMB = 5;
-
 export const ublNamespaces = {
   aggregate: "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
   basic: "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
@@ -104,7 +100,7 @@ export async function attachDocument(
   }
   const mime = mediaType(file);
   if (!mime) return "postman-attachment-type";
-  if (!file.size || Math.ceil(file.size / 3) * 4 > documentLimitMB * 1_000_000) return "postman-attachment-size";
+  if (!file.size) return "postman-attachment-size";
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!current()) return;
   if (bytes.length !== file.size) return "postman-attachment-size";
