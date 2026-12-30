@@ -6479,5 +6479,5 @@ version-contributors = Calculation inputs
 version-members = Records in version · { $count }
 version-no-match = No unique match in this version
 version-hook = Version buttons and events
-version-hook-help = Add one create-version call for each button. Wrap it in when and changed-to? to save a version when a text, status or boolean field changes to a specific value. Clear the editor and save to remove all triggers.
+version-hook-help = Use (create-version) to let users name versions. Add a name in quotes for each button with a fixed name. Wrap it in when and changed-to? to save a version when a text, status or boolean field changes to a specific value. Clear the editor and save to remove all triggers.
 version-example = Order confirmed

@@ -5,6 +5,7 @@ import { formatFieldValue, formatLocalDateTime } from "@/shared/temporal/tempora
 import { Button } from "@/shared/ui/button";
 import { MoneyRounding } from "@/shared/utils/protocolEnums";
 import { OverrideSource } from "../../lib/computedScripts";
+import { movementDelta } from "../../lib/recordDuplicate";
 import { displayRecordCell } from "../../lib/displayRecordCell";
 import { LedgerMovements } from "../LedgerMovements";
 import type { TimelineField } from "../timelineFields";
@@ -72,6 +73,18 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
           <div className="text-xs text-muted-foreground">{[override.by, override.at && formatLocalDateTime(override.at)].filter(Boolean).join(" · ")}</div>
         </div>;
       })}
+      {row.postings.length > 0 && <section>
+        <h4 className="font-medium">{tr("design-ledger-postings")}</h4>
+        <ul className="divide-y">
+          {row.postings.map((item, index) => <li key={index} className="flex flex-wrap justify-between gap-2 py-1">
+            <span>{item.table_name}{item.target_id && " #" + item.target_id} · {item.column}</span>
+            <strong className="tabular-nums">
+              {"Decimal" in item.value || "Money" in item.value ? movementDelta(item.value) : displayRecordCell(item.value)}
+              {item.effective_on && " · " + formatFieldValue(item.effective_on, "date")}
+            </strong>
+          </li>)}
+        </ul>
+      </section>}
       <LedgerMovements position={{ ...row, pinned: {} }} />
     </section>
   );

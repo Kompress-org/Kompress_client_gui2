@@ -67,7 +67,7 @@ pub async fn list_record_versions(
     let list = TablesDataClient::new(client.channel.clone()).list_record_versions(request)
         .await.map_err(command_error)?.into_inner();
     let versions = list.versions.into_iter().map(version_info).collect::<Result<Vec<_>, _>>()?;
-    Ok(json!({ "versions": versions, "buttons": list.buttons }))
+    Ok(json!({ "versions": versions, "buttons": list.buttons, "manual": list.manual }))
 }
 
 #[tauri::command]
@@ -100,6 +100,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     let fields = member.fields.iter().map(history_field).collect::<Result<Vec<_>, _>>()?;
     let captured = member.captured_at.map(wire::record_instant).transpose()?;
     let movements = super::actions::ledger_movements(member.movements)?;
+    let postings = super::duplicate::movements_json(member.postings)?;
     let overrides = member.overrides.into_iter().map(|item| {
         let source = wire::OverrideSource::try_from(item.source).map_err(command_error)?;
         if source == wire::OverrideSource::Unspecified {
@@ -116,7 +117,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
         "id": member.row_id.to_string(), "version": member.generation.to_string(),
         "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
         "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
-        "fields": fields, "movements": movements, "overrides": overrides,
+        "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
         "relations": member.relations.iter().map(|link| json!({
             "column": link.column, "index": link.member_index, "incoming": link.incoming,
             "baseline": link.baseline,
@@ -372,6 +373,13 @@ mod tests {
             calculations: vec![wire::VersionCalculation {
                 contributor_indices: vec![0, 1], ..Default::default()
             }],
+            postings: vec![wire::DuplicateMovement {
+                target_id: Some(i64::MAX - 3),
+                value: Some(common::proto::kompress::common::CellValue {
+                    kind: Some(common::proto::kompress::common::cell_value::Kind::Boolean(false)),
+                }),
+                ..Default::default()
+            }],
             field_metadata: vec![wire::VersionFieldMetadata {
                 key: i64::MAX, currency: Some("EUR".into()), ..Default::default()
             }],
@@ -382,6 +390,8 @@ mod tests {
         assert_eq!(row["id"], (i64::MAX - 1).to_string());
         assert_eq!(row["revision"], (i64::MAX - 2).to_string());
         assert_eq!(row["baseline"], true);
+        assert_eq!(row["postings"][0]["target_id"], (i64::MAX - 3).to_string());
+        assert_eq!(row["postings"][0]["value"]["Boolean"], false);
         assert_eq!(row["capturedAt"], "1970-01-01T00:00:00Z");
         assert_eq!(row["relations"][0]["baseline"], true);
         assert_eq!(row["calculations"][0]["inputs"], json!([0, 1]));

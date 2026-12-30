@@ -6499,5 +6499,5 @@ version-contributors = Vstupy výpočtu
 version-members = Záznamy vo verzii · { $count }
 version-no-match = V tejto verzii nie je jednoznačná zhoda
 version-hook = Tlačidlá a udalosti pre verzie
-version-hook-help = Pre každé tlačidlo pridajte jedno volanie create-version. Pomocou when a changed-to? uložíte verziu, keď sa textové pole, stav alebo logická hodnota zmení na zadanú hodnotu. Na odstránenie všetkých spúšťačov vymažte obsah editora a uložte ho.
+version-hook-help = Pridajte (create-version), aby používatelia mohli zadávať názvy verzií. Pre každé tlačidlo s pevným názvom pridajte názov v úvodzovkách. Pomocou when a changed-to? uložíte verziu, keď sa textové pole, stav alebo logická hodnota zmení na zadanú hodnotu. Na odstránenie všetkých spúšťačov vymažte obsah editora a uložte ho.
 version-example = Objednávka potvrdená

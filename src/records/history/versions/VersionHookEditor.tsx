@@ -71,6 +71,7 @@ export function VersionHookEditor({ profile, table, columns, disabled }: Props) 
             <DialogDescription>{tr("version-hook-help")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-1 rounded-md bg-muted p-3 text-xs">
+            <code className="whitespace-pre-wrap">(create-version)</code>
             <code className="whitespace-pre-wrap">(create-version {label})</code>
             <code className="whitespace-pre-wrap">(when (changed-to? {JSON.stringify(field)} "k") (create-version {label}))</code>
           </div>

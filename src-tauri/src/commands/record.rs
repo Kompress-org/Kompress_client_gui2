@@ -159,6 +159,11 @@ pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
         link["id"] = serde_json::Value::String(id.to_string());
     }
     for key in ["saved", "newer", "baseline"] {
+        // Nested positions are for native formula previews. The form only needs
+        // immediate values and the history viewer receives its own closed graph.
+        if let Some(position) = link.get_mut(key).and_then(serde_json::Value::as_object_mut) {
+            position.remove("links");
+        }
         for field in ["version", "revision"] {
             if let Some(number) = link.get(key)
                 .and_then(|item| item.get(field))
@@ -1056,7 +1061,7 @@ mod tests {
     fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
         let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
           "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3, "revision": i64::MAX},
-                   "baseline": {"version": i64::MAX, "revision": 2}}
+                   "baseline": {"version": i64::MAX, "revision": 2, "links": {"nested": {}}}}
         }}}))
         .unwrap();
         let link = &response["row"]["resolved_links"]["link"];
@@ -1066,6 +1071,7 @@ mod tests {
         assert_eq!(link["newer"]["revision"], i64::MAX.to_string());
         assert_eq!(link["baseline"]["version"], i64::MAX.to_string());
         assert_eq!(link["baseline"]["revision"], "2");
+        assert!(link["baseline"].get("links").is_none());
     }
 
     #[test]

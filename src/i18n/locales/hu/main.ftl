@@ -6172,5 +6172,5 @@ version-contributors = A számítás bemeneti adatai
 version-members = Rekordok a verzióban · { $count }
 version-no-match = Nincs egyértelmű egyezés ebben a verzióban
 version-hook = Verziógombok és események
-version-hook-help = Minden gombhoz adjon meg egy create-version hívást. A when és a changed-to? használatával akkor menthet verziót, amikor egy szövegmező, állapot vagy logikai érték a megadott értékre változik. Az összes esemény és gomb eltávolításához törölje a szerkesztő tartalmát, majd mentse.
+version-hook-help = A (create-version) hívással engedélyezheti a verziók szabad elnevezését. Minden rögzített nevű gombhoz adja meg a nevet idézőjelben. A when és a changed-to? használatával akkor menthet verziót, amikor egy szövegmező, állapot vagy logikai érték a megadott értékre változik. Az összes esemény és gomb eltávolításához törölje a szerkesztő tartalmát, majd mentse.
 version-example = Rendelés megerősítve

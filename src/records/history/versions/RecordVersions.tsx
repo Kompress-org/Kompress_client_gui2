@@ -8,7 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { SnapshotGraph } from "./SnapshotGraph";
-import type { VersionInfo, VersionList, VersionMember, VersionTarget } from "./versionGraph";
+import { versionActions, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
 type Props = VersionTarget & {
   disabled: boolean; epoch: number; revision?: string; onBusy?: (busy: boolean) => void;
@@ -79,10 +79,11 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
   const [saving, setSaving] = useState(false);
   const pending = useRef(new Map<string, string>());
   const writing = useRef(false);
-  const manual = !!revision && revision !== "0";
+  const canCreate = !!revision && revision !== "0";
+  const actions = versionActions(list, revision);
 
   useEffect(() => {
-    if ((!manual && !open) || saving) return;
+    if ((!canCreate && !open) || saving) return;
     let cancelled = false;
     setLoadError("");
     void invoke<VersionList>("list_record_versions", { profile, table, id }).then(
@@ -90,7 +91,7 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
       (reason) => { if (!cancelled) { setList(undefined); setLoadError(translateError(reason)); } },
     );
     return () => { cancelled = true; };
-  }, [profile, table, id, epoch, manual, revision, open, saving]);
+  }, [profile, table, id, epoch, canCreate, revision, open, saving]);
 
   function show(createNew: boolean) {
     setCreating(createNew);
@@ -102,7 +103,7 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
 
   async function create(label: string) {
     const title = label.trim();
-    if (writing.current || !manual || disabled || !title) return;
+    if (writing.current || disabled || !title || (!actions.manual && !actions.buttons.includes(title))) return;
     writing.current = true;
     setSaving(true);
     onBusy?.(true);
@@ -121,7 +122,7 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
       setCreating(false);
       setSaved(info);
       setList((current) => ({
-        buttons: current?.buttons ?? [],
+        manual: current?.manual ?? false, buttons: current?.buttons ?? [],
         versions: [info, ...(current?.versions ?? []).filter((item) => item.number !== info.number)],
       }));
     } catch (reason) {
@@ -138,11 +139,11 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
       <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => show(false)}>
         <History />{tr("version-history")}
       </Button>
-      {manual && <>
-        <Button type="button" variant="outline" size="sm" disabled={disabled || saving} onClick={() => show(true)}>
+      {canCreate && <>
+        {actions.manual && <Button type="button" variant="outline" size="sm" disabled={disabled || saving} onClick={() => show(true)}>
           <Camera />{tr("version-create")}
-        </Button>
-        {list?.buttons.map((label) => <Button key={label} type="button" variant="outline" size="sm"
+        </Button>}
+        {actions.buttons.map((label) => <Button key={label} type="button" variant="outline" size="sm"
           className="max-w-full" title={label} disabled={disabled || saving} onClick={() => void create(label)}>
           <Camera /><span className="truncate">{label}</span>
         </Button>)}
@@ -161,7 +162,7 @@ export function RecordVersions({ profile, table, id, revision, disabled, epoch, 
           </DialogHeader>
           {selected ? <VersionView target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
             back={() => setSelected(undefined)} /> : <>
-            {manual && creating && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+            {actions.manual && creating && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
               event.preventDefault();
               void create(name);
             }}>

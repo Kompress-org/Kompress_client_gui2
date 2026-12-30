@@ -1,10 +1,11 @@
 import type { MoneyRounding } from "../../../shared/utils/protocolEnums.ts";
 import type { OverrideSource } from "../../lib/computedScripts.ts";
+import type { DuplicateMovement } from "../../lib/recordDuplicate.ts";
 import type { LedgerPosition } from "../LedgerMovements.tsx";
 import { compareFields, type TimelineField } from "../timelineFields.ts";
 
 export type VersionInfo = { number: string; name: string; actor: string; createdAt: string };
-export type VersionList = { versions: VersionInfo[]; buttons: string[] };
+export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
 export type VersionTarget = { profile: string; table: string; id: string };
 export type VersionRelation = { column: string; incoming: boolean; baseline: boolean; index: number };
 
@@ -15,6 +16,7 @@ export type VersionMember = Pick<LedgerPosition, "table" | "id" | "version" | "m
   baseline: boolean;
   capturedAt: string | null;
   fields: TimelineField[];
+  postings: DuplicateMovement[];
   metadata: Record<string, { currency: string | null; rounding: MoneyRounding }>;
   relations: VersionRelation[];
   calculations: { column: string; formula: string; inputs: number[] }[];
@@ -23,6 +25,11 @@ export type VersionMember = Pick<LedgerPosition, "table" | "id" | "version" | "m
     expected: string; actual: string; at: string; by: string | null;
   }[];
 };
+
+export function versionActions(list: VersionList | undefined, revision: string | undefined) {
+  if (!revision || revision === "0" || !list) return { manual: false, buttons: [] };
+  return { manual: list.manual, buttons: list.buttons };
+}
 
 export type Selection = [number | undefined, number | undefined];
 
