@@ -35,7 +35,5 @@ outgoing-mark = Označit jako odeslanou
 outgoing-mark-title = Označit fakturu { $number } jako odeslanou?
 outgoing-mark-help = Potvrďte, že jste fakturu již sami odeslali. Kompress zaznamená vaše jméno a čas. Tímto krokem se nic neodešle a nevznikne důkaz o doručení.
 outgoing-files-changed = Archiv vrátil jinou fakturu. Obnovte seznam a zkuste to znovu.
-outgoing-render-failed = PDF se nepodařilo připravit k archivaci.
 outgoing-download-failed = Soubor se nepodařilo uložit.
-outgoing-too-large = PDF překračuje limit archivu 32 MiB. Stále si jej můžete stáhnout.
 outgoing-frozen-data = Uzamčené údaje faktury

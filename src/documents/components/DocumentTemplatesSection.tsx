@@ -218,9 +218,9 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     if (handoffUsed.current || !handoff?.has("editTemplate") || !tablesReady || !catalogueReady || !session?.isCurrent()) return;
     handoffUsed.current = true;
     const target = templateHandoff(handoff, profile, enabledTemplates, linkedTables);
-    if (documentFormat === "text" && target) openTemplate(target.template, "edit", normalizeRecordId(target.invoice) ?? undefined);
+    if (target) openTemplate(target.template, "edit", normalizeRecordId(target.invoice) ?? undefined);
     else setError(tr("template-workspace-handoff-error"));
-  }, [handoff, tablesReady, catalogueReady, session, profile, documentFormat, enabledTemplates, linkedTables]);
+  }, [handoff, tablesReady, catalogueReady, session, profile, enabledTemplates, linkedTables]);
 
   async function importTemplate(format: InvoiceTemplateFormat, current: () => boolean) {
     if (format === "typst") {

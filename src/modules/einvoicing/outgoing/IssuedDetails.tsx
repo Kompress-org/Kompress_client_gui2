@@ -28,7 +28,7 @@ export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates,
 
   function open(file: FileKind, save: boolean) {
     void guard(null, current => run(async () => {
-      const next = files?.[file].length ? files : await issuedFiles(profile, issue, template, file);
+      const next = files?.[file].length ? files : await issuedFiles(profile, issue, template);
       if (!current()) return;
       setFiles(next);
       setTemplates(next.templates);

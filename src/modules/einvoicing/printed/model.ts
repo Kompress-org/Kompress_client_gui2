@@ -1,7 +1,11 @@
 import type { DraftKind, PreparedInvoice } from "../api";
 
-/** A text template that a year attached to the invoice table. */
-export type InvoiceTemplate = { profile_name: string; template_name: string; template_version_id: string; may_use: boolean };
+/** As DocumentFormat in document_data.proto. */
+export const DocumentFormat = { Typst: 1, PlainText: 2 } as const;
+export type DocumentFormat = typeof DocumentFormat[keyof typeof DocumentFormat];
+
+/** A template that a year attached to the invoice table. */
+export type InvoiceTemplate = { profile_name: string; template_name: string; template_version_id: string; may_use: boolean; format: DocumentFormat };
 /** An issued document in the year of its template. */
 export type PrintedInvoice = { profile_name: string; document_id: string; version_number: number; template_name: string; issued_at: string };
 /** An open invoice, or an accepted one named by its delivery. */
@@ -9,8 +13,8 @@ export type InvoiceTarget = { Record: string } | { Delivery: string };
 /** An invoice issued only as PDF. */
 export type ClosedInvoice = { invoice: PreparedInvoice | null; document: PrintedInvoice | null; draft_kinds: DraftKind[] };
 
-export function templateKey({ profile_name, template_name, template_version_id }: InvoiceTemplate) {
-  return JSON.stringify([profile_name, template_name, template_version_id]);
+export function templateKey({ profile_name, template_name, template_version_id, format }: InvoiceTemplate) {
+  return JSON.stringify([profile_name, template_name, template_version_id, format]);
 }
 
 export function usableTemplates(templates: InvoiceTemplate[]) {

@@ -201,7 +201,7 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
 export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[], tables: TextSourceTable[]) {
   const name = params.get("editTemplate");
   if (!name || !profile || params.get("section") !== "templates" || (params.has("profile") && params.get("profile") !== profile)) return;
-  const matches = enabled.filter(template => template.templateName === name && template.format === "text");
+  const matches = enabled.filter(template => template.templateName === name);
   if (matches.length !== 1) return;
   const template = matches[0];
   const root = startTable(tables, template.inputTableName, profile);

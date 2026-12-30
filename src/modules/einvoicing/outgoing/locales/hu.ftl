@@ -35,7 +35,5 @@ outgoing-mark = Megjelölés elküldöttként
 outgoing-mark-title = Elküldöttként jelöli meg a(z) { $number } számú számlát?
 outgoing-mark-help = Erősítse meg, hogy már elküldte a számlát. A Kompress rögzíti a nevét és az időpontot. Ez a művelet semmit sem küld el, és nem igazolja a kézbesítést.
 outgoing-files-changed = Az archívum másik számlát adott vissza. Frissítse a listát és próbálja újra.
-outgoing-render-failed = A PDF előkészítése az archiváláshoz sikertelen.
 outgoing-download-failed = A fájl mentése sikertelen.
-outgoing-too-large = A PDF meghaladja a 32 MiB archiválási korlátot. A fájlt továbbra is letöltheti.
 outgoing-frozen-data = Zárolt számlaadatok

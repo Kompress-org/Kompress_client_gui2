@@ -5,7 +5,7 @@ import type { PreparedInvoice } from "../api";
 import { followsToInvoices, invoiceReviewRoute, invoiceTemplateRoute, matchingInvoices, reviewReturnRoute, reviewTarget, reviewTemplate } from "./review.ts";
 
 const source = { profile: "global", table: "outgoing", record: "9007199254740993" };
-const template = { profile_name: "year", template_name: "Invoice & VAT", template_version_id: "71", may_use: true };
+const template = { profile_name: "year", template_name: "Invoice & VAT", template_version_id: "71", may_use: true, format: 1 as const };
 const invoice: PreparedInvoice = {
   source_profile: "year", record_id: source.record, number: "1001", customer: "Central", total: null, issue_date: "",
   recipient_participant_id: "", unreadable: false, templates: [template],

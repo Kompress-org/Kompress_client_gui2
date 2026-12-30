@@ -10,10 +10,6 @@ import { Button } from "@/shared/ui/button";
 import type { PreparedInvoice } from "../api";
 import type { Archived, FileKind, Files, Review } from "./files";
 
-function pdfBytes(pdf: Files["pdf"]) {
-  return pdf instanceof Uint8Array ? pdf : Uint8Array.from(pdf);
-}
-
 export async function download(invoice: PreparedInvoice, files: Review | Archived, kind: FileKind) {
   const copy = "derivedPdf" in files && (kind === "pdf" ? files.derivedPdf : files.derivedXml);
   const stem = invoiceFileStem("invoice", invoice.record_id, invoice);
@@ -21,7 +17,7 @@ export async function download(invoice: PreparedInvoice, files: Review | Archive
     defaultPath: stem + (copy ? "-copy." : ".") + kind,
     filters: [{ name: kind.toUpperCase(), extensions: [kind] }],
   });
-  if (path) await writeFile(path, kind === "pdf" ? pdfBytes(files.pdf) : new TextEncoder().encode(files.xml));
+  if (path) await writeFile(path, kind === "pdf" ? files.pdf : new TextEncoder().encode(files.xml));
 }
 
 export function FileActions({ files, busy, onFile }: {
@@ -42,10 +38,9 @@ export function FileActions({ files, busy, onFile }: {
             <Download />{tr(pdf ? "outgoing-download-pdf" : "outgoing-download-xml")}
           </Button>
         </div>
-        {files && !(pdf && files.pdfPending) && (available
+        {files && (available
           ? <span className="text-xs text-muted-foreground">{tr(draft ? "outgoing-draft" : copy ? "outgoing-copy" : "outgoing-original")}</span>
           : <p className="text-xs text-warning-text">{tr(pdf ? "outgoing-no-pdf" : "outgoing-no-xml")} <bdi>{pdf ? files.pdfUnavailable : files.xmlUnavailable}</bdi></p>)}
-        {pdf && available && draft && files.pdfRenderFailed && <p role="status" className="max-w-sm text-xs text-warning-text">{files.pdfUnavailable}</p>}
       </div>;
     })}
   </div>;
@@ -54,7 +49,7 @@ export function FileActions({ files, busy, onFile }: {
 function Pdf({ bytes, onDownload }: { bytes: Files["pdf"]; onDownload: () => void }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
-    const next = URL.createObjectURL(new Blob([pdfBytes(bytes)], { type: "application/pdf" }));
+    const next = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [bytes]);
@@ -67,7 +62,7 @@ export function FilePreview({ files, kind, onDownload }: {
   if (kind === "xml" && files.xml) return <pre className="max-h-[55dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-2 text-xs">{files.xml}</pre>;
   if (kind !== "pdf" || !files.pdf.length) return null;
   return <>
-    {files.pages && files.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(files.pages) })}</FeedbackAlert>}
+    {files.pages !== undefined && files.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(files.pages) })}</FeedbackAlert>}
     <Pdf bytes={files.pdf} onDownload={onDownload} />
   </>;
 }

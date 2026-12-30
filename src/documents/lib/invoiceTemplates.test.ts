@@ -209,7 +209,7 @@ test("profile templates use readable local tables and follow readable links only
   });
 });
 
-test("invoice handoff accepts one active text template and previews only the matching shared main table", () => {
+test("invoice handoff accepts either active template format and previews only the matching shared main table", () => {
   const [template] = invoiceTemplatesFromResponse({ templates: [{
     id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },
   }] });
@@ -220,7 +220,9 @@ test("invoice handoff accepts one active text template and previews only the mat
   assert.equal(templateHandoff(params, "Other", [template], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [template, template], tables), undefined);
-  assert.equal(templateHandoff(params, "Year", [{ ...template, format: "typst" }], tables), undefined);
+  const typst = { ...template, format: "typst" as const };
+  assert.deepEqual(templateHandoff(params, "Year", [typst], tables), { template: typst, invoice: "9007199254740993" });
+  assert.equal(templateHandoff(params, "Year", [typst, template], tables), undefined);
   assert.equal(templateHandoff(params, "Year", [template], [{ ...tables[0], issued: "list" }])?.invoice, null);
   assert.equal(templateHandoff(params, "Year", [template], [...tables, { ...tables[0], profileName: "Year", issued: undefined }])?.invoice, null);
   params.set("invoiceProfile", "Other");

@@ -11,7 +11,7 @@ export function invoiceTableRole(tables: InvoiceTables, profile: string, name: s
   if (tables.lists.includes(name)) return "list";
 }
 
-/** The shared tables of the invoices. A year can attach its own text template to a main one and repeat the lists. */
+/** The shared tables of the invoices. A year can attach its own template to a main one and repeat the lists. */
 export async function invoiceTables(tree: ProfileTree): Promise<InvoiceTables> {
   const profile = workspaceSharedProfile(tree);
   if (!profile || !enabledModulesInTree(tree, profile).includes("einvoicing")) return { profile, main: [], lists: [] };
