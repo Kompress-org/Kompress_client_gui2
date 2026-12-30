@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are offered wherever tables are listed or selected, and the choice is shared
   and remembered. Locked tables are hidden by default.
 
+### Fixed
+
+- **Keyboard navigation in dropdowns** — moving through suggestions and options
+  with `Ctrl+N` and `Ctrl+P` keeps the highlighted one scrolled into view.
+
 ### Known limitations
 
 - Packaged Linux and macOS PDF smoke tests, accessibility checks, and the
