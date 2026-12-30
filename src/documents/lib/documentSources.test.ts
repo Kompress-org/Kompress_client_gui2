@@ -28,7 +28,7 @@ test("sources follow the chosen issue even after archiving, another issue and a 
 });
 
 test("the template must match both the captured revision ID and the issue’s release number", () => {
-  const template = { id: issue.template_version_id, template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
+  const template = { id: issue.template_version_id, template_id: "17", template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
   const version = issueSources(issue)?.templateVersion;
   assert.equal(issuedTemplate(template, issue.template_version_id, version), template);
   assert.equal(issuedTemplate({ ...template, id: "9007199254740996" }, issue.template_version_id, version), null);

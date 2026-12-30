@@ -30,6 +30,13 @@ export function canManage(perms: Permission[], area: string): boolean {
   return permissionsPermit(perms, area, "manage");
 }
 
+export type ProfileTemplateAccess = "admin" | "creator";
+
+export function canOpenTemplates(perms: Permission[], profile: string): boolean {
+  return canManage(perms, STRUCT_TABLE) || (!!profile && profile !== "global"
+    && perms.some(grant => grant.object === `templates:${profile}` && grant.action === "create_delete"));
+}
+
 export function canOpenPermissions(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ROLE) || canManage(perms, STRUCT_USER);
 }

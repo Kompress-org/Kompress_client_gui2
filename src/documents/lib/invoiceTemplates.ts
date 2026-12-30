@@ -1,10 +1,16 @@
 import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAttachment } from "@/documents/api";
+import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
+import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
 import { matchTextTemplateTables, startTable, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
+  templateId: string;
   templateVersionId: string;
+  profileLocal?: boolean;
+  ownedByMe?: boolean;
+  hasIssuedDocuments?: boolean;
   issueClosure?: IssueClosure;
   templateName: string;
   inputTableName: string;
@@ -52,7 +58,13 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
     return [{
       format: item.format === "text" ? "text" : "typst",
+      templateId: normalizeRecordId(item.template_id) ?? "",
       templateVersionId: normalizeRecordId(versionId) ?? "",
+      ...(item.profile_local === true ? {
+        profileLocal: true,
+        ownedByMe: item.owned_by_me === true,
+        hasIssuedDocuments: item.has_issued_documents === true,
+      } : {}),
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
       inputTableName,
@@ -69,6 +81,12 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
     }];
   }).sort((left, right) => left.templateName.localeCompare(right.templateName));
+}
+
+export function templateUpdateVersion(enabled: InvoiceTemplateSummary[], saved: { template_id: string; id: string }) {
+  if (!saved.template_id || !saved.id) return;
+  const active = enabled.find(template => template.templateId === saved.template_id);
+  if (active?.templateVersionId && active.templateVersionId !== saved.id) return active.templateVersionId;
 }
 
 type Column = {
@@ -121,19 +139,49 @@ export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
 
 export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
 
-export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string) {
+// The catalogue can include tables available only for transfer. Grants on a
+// template family are keyed by its root, including when reading a child table.
+export function profileTemplateSources(profile: string, permissions: Permission[], tables: TextSourceTable[], catalog: WorkspaceTable[]) {
+  const roots = new Map<string, string>();
+  for (const entry of catalog) {
+    if (!entry.group || !("TemplateRootTable" in entry.group)) continue;
+    const owner = entry.profile_name || entry.profileName || (entry.global ? "global" : profile);
+    roots.set(`${owner}/${workspaceTableName(entry)}`, entry.group.TemplateRootTable);
+  }
+  return tables.flatMap(table => {
+    const owner = table.profileName || profile;
+    const root = roots.get(`${owner}/${table.name}`) ?? table.name;
+    if (!permitsTable(permissions, owner, root, "read") || permitsTable(permissions, owner, root, "deny_read")) return [];
+    return [{ ...table, linkOnly: table.linkOnly || owner !== profile }];
+  });
+}
+
+export function profileTemplateActions(access: ProfileTemplateAccess, template: InvoiceTemplateSummary) {
+  const admin = access === "admin" && !!template.profileLocal;
+  return {
+    canEdit: admin && !!template.existingTables,
+    canDetach: admin && !!template.hasIssuedDocuments,
+    canDelete: !!template.profileLocal && (access === "admin" || !!template.ownedByMe),
+  };
+}
+
+export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
+  profileAccess?: ProfileTemplateAccess) {
   const byName = new Map<string, InvoiceTemplateSummary>();
-  for (const template of [...catalogue, ...enabled]) {
+  const installed = enabled.filter(template => !!template.profileLocal === !!profileAccess);
+  for (const template of [...(profileAccess ? [] : catalogue), ...installed]) {
     const key = template.templateName.toLocaleLowerCase();
     if (!byName.has(key)) byName.set(key, template);
   }
   const query = search.trim().toLocaleLowerCase();
   return [...byName.values()].flatMap((published) => {
-    const active = namedTemplate(enabled, published.templateName);
+    const active = namedTemplate(installed, published.templateName);
     if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
-    return [{ current, active, published }];
+    const actions = profileAccess ? profileTemplateActions(profileAccess, current)
+      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: false };
+    return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }
 
