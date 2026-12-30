@@ -5,7 +5,7 @@ import type { FieldDefinition } from "./state.ts";
 
 const { createFieldPresenter } = loadSource("records/lib/fieldPresentation") as typeof import("./fieldPresentation.ts");
 const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal.ts");
-const { rustCheckCountry, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
+const { rustCheckCountry, storeAccountNumberProblem, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
 const options = { fieldValidations: [], timezone: "Europe/Bratislava", phoneCountry: "SK", currencyCodes: ["EUR"] };
 const clean = { modified: false, filterLocked: false, isComputedScript: false };
 
@@ -94,4 +94,15 @@ test("refreshed Rust validation and pricing metadata apply to unchanged values",
   assert.equal(refreshed(iban, 0, "SK00", undefined, clean).diagnostic, "Invalid account");
   assert.notEqual(loading.displayValue, "books.entries");
   assert.equal(refreshed(table, 1, "42", undefined, clean).displayValue, "books.entries");
+});
+
+test("a refused account number is the field's own problem", () => {
+  storeAccountNumberProblem("31a", "digits only");
+  const present = createFieldPresenter(options);
+  const account = { ...field("account"), isAccountNumber: true };
+  const refused = present(account, 0, "31a", undefined, clean);
+  assert.equal(refused.diagnostic, "digits only");
+  assert.equal(refused.diagnosticLevel, "error");
+  assert.equal(present(account, 0, "311", undefined, clean).diagnostic, "");
+  assert.equal(present(field("note"), 0, "31a", undefined, clean).diagnostic, "");
 });

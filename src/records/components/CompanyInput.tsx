@@ -1,6 +1,6 @@
 import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { translate as uiMessage } from "@/i18n";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { recordsApi } from "@/records/api";
 import { WrappingInput } from "@/shared/ui/wrapping-input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
@@ -27,11 +27,10 @@ export function CompanyAttribution({ sources }: { sources: CompanySource[] }) {
   </span>)}</>;
 }
 
-export function CompanyInput({ profile, active, directory, problem, value, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, value, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
   directory: CompanyDirectory | undefined;
-  problem?: ReactNode;
   /** The id of the linked company. A change made elsewhere, as in the choose panel, drops a choice still being verified. */
   value: string;
   query: string | undefined;
@@ -203,7 +202,6 @@ export function CompanyInput({ profile, active, directory, problem, value, query
     onCloseAutoFocus={(event) => event.preventDefault()}
     onInteractOutside={(event) => { if (event.target instanceof Element && event.target.closest("[data-company-input]")) event.preventDefault(); }}
   >
-    {problem}
     <ModuleNotice state={modules} module={module} />
     {!searching && suggestions.length > 0 && <div className="px-2 text-xs font-medium text-muted-foreground">{tr("companies-recent")}</div>}
     {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr(searching ? "modules-company-directory" : "companies-recent")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
