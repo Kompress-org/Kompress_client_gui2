@@ -49,9 +49,10 @@ import {
 } from "@/auth/authz";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useTranslation } from "@/i18n";
-import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { tableProfile } from "@/tables/lib/tableTarget";
-import { workspaceTableName, type WorkspaceTable } from "@/workspace/workspaceCache";
+import { workspaceTableName } from "@/workspace/workspaceCache";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 
 const primary: NavItem[] = [
@@ -89,10 +90,6 @@ const admin: NavItem[] = [
   { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
-
-function isLockedSidebarTable(table: WorkspaceTable): boolean {
-  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
-}
 
 function PendingCompanies({ count }: { count: number }) {
   const { t } = useTranslation();
@@ -315,28 +312,36 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     void catalog.fetch().catch(() => {});
   }, [catalog]);
 
-  const entries = useMemo((): FinderEntry[] => {
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  // Every table, whatever the kind filter hides: pins must outlive it.
+  const catalogEntries = useMemo((): FinderEntry[] => {
     if (!catalogTables || !profile) return [];
-    const seen = new Set<string>();
     const list: FinderEntry[] = [];
     for (const table of catalogTables) {
-      if (isLockedSidebarTable(table)) continue;
       const name = workspaceTableName(table);
-      if (!name || seen.has(name)) continue;
+      if (!name) continue;
       const resolution = tableProfile(table, profile);
       if (resolution.conflict || resolution.malformed) continue;
-      seen.add(name);
       list.push({ name, profile: resolution.profile, table });
     }
     return list;
   }, [catalogTables, profile]);
+  const entries = useMemo(() => {
+    const seen = new Set<string>();
+    return catalogEntries.filter(({ name, profile, table }) => {
+      const inUse = name === ws.selectedTable && profile === ws.selectedProfileForTable;
+      if (seen.has(name) || !isTableKindVisible(tableKindOf(table), hiddenKinds, inUse)) return false;
+      seen.add(name);
+      return true;
+    });
+  }, [catalogEntries, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable]);
 
   useEffect(() => {
     if (!catalogTables || !profile) return;
-    reconcile(new Set(entries.map((entry) => entry.name)));
-  }, [catalogTables, entries, profile, reconcile]);
+    reconcile(new Set(catalogEntries.map((entry) => entry.name)));
+  }, [catalogTables, catalogEntries, profile, reconcile]);
 
-  const entryByName = useMemo(() => new Map(entries.map((entry) => [entry.name, entry])), [entries]);
+  const entryByName = useMemo(() => new Map([...catalogEntries, ...entries].map((entry) => [entry.name, entry])), [catalogEntries, entries]);
   const pinnedEntries = useMemo(
     () => pinned.map((name) => entryByName.get(name) ?? { name, profile }).filter((entry) => entry.name && entry.profile),
     [entryByName, pinned, profile],
@@ -446,7 +451,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
           </SidebarGroupLabel>
           <CollapsibleContent>
             <SidebarGroupContent className="space-y-1">
-              {entries.length > 5 && (
+              {catalogEntries.length > 5 && (
                 <div className="px-2 pt-0.5 pb-1">
                   <Input
                     value={filter}
@@ -457,6 +462,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                   />
                 </div>
               )}
+              {catalogEntries.length > 0 && <TableKindFilter className="gap-1 px-2 pb-1 group-data-[collapsible=icon]:hidden" />}
               <SidebarMenu className="gap-0.5">
                 {rows.map((row) => {
                   if (row.kind === "group") {

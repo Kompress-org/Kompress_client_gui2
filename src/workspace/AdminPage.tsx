@@ -1,7 +1,9 @@
 import { prefetchProfileMetadata } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { SelectionRow } from "@/shared/layout/SelectionRow";
-import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
+import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -47,13 +49,6 @@ type TableLink = { table: string; column: string };
 type TableView = { name: string; links: TableLink[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
 const EMPTY_TABLES: TableView[] = [];
 
-const HIDDEN_KINDS_KEY = "admin:hiddenTableKinds";
-const TABLE_KINDS: { kind: ManagedTableKind; labelKey: string; shortKey: string }[] = [
-  { kind: ManagedTableKind.Dynamic, labelKey: "table-kind-user", shortKey: "admin-kind-user-short" },
-  { kind: ManagedTableKind.SystemEditable, labelKey: "table-kind-system", shortKey: "table-kind-system" },
-  { kind: ManagedTableKind.SystemLocked, labelKey: "admin-kind-system-locked", shortKey: "admin-kind-locked-short" },
-];
-
 // 1234 -> 1.2k, 15_600_000 -> 15M. Rounds down, so 999_999 never shows as 1000k.
 function compactCount(count: number): string {
   const units: [number, string][] = [[1_000_000_000, "B"], [1_000_000, "M"], [1_000, "k"]];
@@ -65,17 +60,6 @@ function compactCount(count: number): string {
   return String(count);
 }
 
-function storedHiddenKinds(): ManagedTableKind[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KINDS_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((value) => {
-      try { return [parseManagedTableKind(value)]; } catch { return []; }
-    });
-  } catch {
-    return [];
-  }
-}
 type LinkedTable = { profile: string; table: string; columns: string[] };
 
 function linkedTargets(links: TableLink[]): string[] {
@@ -148,7 +132,7 @@ export default function AdminPage() {
   const catalog = useWorkspaceResource(globalCatalog);
   const [tableQuery, setTableQuery] = useState("");
   const [profileQuery, setProfileQuery] = useState("");
-  const [hiddenKinds, setHiddenKinds] = useState<ManagedTableKind[]>(storedHiddenKinds);
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
   const [authorization, setAuthorization] = useState<{ session: WorkspaceSession; permissions: Permission[] }>();
   const [refreshing, setRefreshing] = useState(false);
   const [catalogFailure, setCatalogFailure] = useState<{ session: WorkspaceSession; error: string }>();
@@ -190,7 +174,7 @@ export default function AdminPage() {
           table: typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "",
           column: typeof dependency === "string" ? "" : dependency.column_name ?? dependency.columnName ?? "",
         })).filter((link) => link.table),
-        tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
+        tableKind: tableKindOf(table),
         global: !!table.global,
         ownerProfile: table.profile_name ?? table.profileName ?? scope,
       }));
@@ -386,13 +370,8 @@ export default function AdminPage() {
   const visibleTables = [...tables]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
     .filter((table) => table.name.toLocaleLowerCase().includes(tableQueryText))
-    .filter((table) => !hiddenKinds.includes(table.tableKind) || table.name === selectedTable);
+    .filter((table) => isTableKindVisible(table.tableKind, hiddenKinds, table.name === selectedTable));
 
-  function toggleKind(kind: ManagedTableKind) {
-    const next = hiddenKinds.includes(kind) ? hiddenKinds.filter((item) => item !== kind) : [...hiddenKinds, kind];
-    setHiddenKinds(next);
-    try { localStorage.setItem(HIDDEN_KINDS_KEY, JSON.stringify(next)); } catch {}
-  }
   // A link names only a table: it means the profile's own table of that name,
   // otherwise the shared one.
   const linkTargetProfile = (scope: string, table: string) =>
@@ -590,20 +569,7 @@ export default function AdminPage() {
                     aria-label={tr("gui-filter-tables")}
                     className="h-7 min-w-28 flex-1"
                   />
-                  {TABLE_KINDS.map(({ kind, labelKey, shortKey }) => (
-                    <Button
-                      key={kind}
-                      size="sm"
-                      reserveBorder
-                      variant={hiddenKinds.includes(kind) ? "outline" : "secondary"}
-                      className={`h-7 px-2 text-xs ${hiddenKinds.includes(kind) ? "text-muted-foreground line-through" : ""}`}
-                      aria-pressed={!hiddenKinds.includes(kind)}
-                      title={tr(labelKey)}
-                      onClick={() => toggleKind(kind)}
-                    >
-                      {tr(shortKey)}
-                    </Button>
-                  ))}
+                  <TableKindFilter />
                 </div>
                 <ScrollArea className="min-h-0 flex-1 rounded-md border">
                   <div ref={tableList} className="divide-y">

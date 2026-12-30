@@ -25,6 +25,8 @@ import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile, workspaceTableName } from "@/workspace/workspaceCache";
@@ -168,8 +170,10 @@ export default function DocumentsPage() {
   }, [params]);
   const lookup = params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
+  const hiddenKinds = useTableKindFilter(state => state.hidden);
   const profileTables = tree?.profiles?.find(item => item.name === profile)?.tables ?? [];
   const sources = [...new Set([table, scopedTable, ...profileTables.filter(item => !item.global || profile === shared)
+    .filter(item => isTableKindVisible(tableKindOf(item), hiddenKinds))
     .map(workspaceTableName).filter(name => name !== "doc_runs"), ...list.docs.flatMap(doc => doc.source_records
     .filter(source => source.profile_name === profile || source.profile_name === shared).map(source => source.table_name))].filter(Boolean))].sort();
 
@@ -207,6 +211,7 @@ export default function DocumentsPage() {
           <PageHeaderRow>
             <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
+              {profileTables.length > 0 && <TableKindFilter />}
               {sources.length > 0 && (
                 <Select value={scopedTable ? `table:${scopedTable}` : "profile"} disabled={locked} onValueChange={(value) => {
                   setSourceFilter({ profile, table: value === "profile" ? "" : value.slice(6) });

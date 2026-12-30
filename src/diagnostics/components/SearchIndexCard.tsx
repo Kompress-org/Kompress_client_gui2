@@ -12,9 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { RecordSelectionDialog } from "@/records/components/RecordSelectionDialog";
+import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
+import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import type { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { uiText } from "@/shared/utils/uiText";
 
-type ProfileTables = { name: string; tables: { name: string; global: boolean }[] };
+type ProfileTables = { name: string; tables: { name: string; global: boolean; kind: ManagedTableKind }[] };
 
 // The profile tree lists each profile's own tables plus the shared ones, which
 // are indexed separately inside every profile.
@@ -32,6 +35,8 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
   const tables = profiles.find((item) => item.name === profile)?.tables ?? [];
+  const hiddenKinds = useTableKindFilter((state) => state.hidden);
+  const listed = tables.filter((item) => isTableKindVisible(item.kind, hiddenKinds, item.name === table));
 
   useEffect(() => {
     setProfiles([]);
@@ -43,8 +48,8 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
       if (cancelled || !session.isCurrent()) return;
       const loaded: ProfileTables[] = (tree.profiles ?? []).map((item: any) => ({
         name: item.name,
-        tables: Array.from(new Map<string, { name: string; global: boolean }>((item.tables ?? [])
-          .map((entry: any) => [entry.name, { name: entry.name, global: !!entry.global }])).values()),
+        tables: Array.from(new Map<string, ProfileTables["tables"][number]>((item.tables ?? [])
+          .map((entry: any) => [entry.name, { name: entry.name, global: !!entry.global, kind: tableKindOf(entry) }])).values()),
       }));
       setProfiles(loaded);
       const remembered = ws.selectedProfileForTable || ws.selectedProfile;
@@ -130,12 +135,13 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
                 <div className="max-w-sm">
                   <div className="space-y-2">
                     <Label>{tr("admin-reindex-table")}</Label>
+                    <TableKindFilter />
                     <Select value={table} onValueChange={setTable} disabled={busy !== null || tables.length === 0}>
                       <SelectTrigger>
                         <SelectValue placeholder={tr("msg-select-a-table")} />
                       </SelectTrigger>
                       <SelectContent>
-                        {tables.map((item) => (
+                        {listed.map((item) => (
                           <SelectItem key={item.name} value={item.name}>
                             {item.name}
                             {item.global ? ` · ${tr("gui-global")}` : ""}
