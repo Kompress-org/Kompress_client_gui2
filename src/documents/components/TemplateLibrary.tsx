@@ -42,7 +42,7 @@ export function TemplateLibrary(props: {
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query);
+  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profile);
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
@@ -102,7 +102,7 @@ export function TemplateLibrary(props: {
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
             </Button>
             {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.busy} onClick={() => props.onDelete(published)}>
-              <Trash2 />{tr("template-workspace-delete")}
+              <Trash2 />{tr(published.deletionTables?.length ? "template-workspace-delete-tables" : "template-workspace-delete")}
             </Button>}
           </div>
         </div>

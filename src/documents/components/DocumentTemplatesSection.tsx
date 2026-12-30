@@ -24,7 +24,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, startTable } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, publishedTextTables, sameTemplateHeads, sharedDeletionTables, templateHandoff, templateHeads, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
@@ -152,7 +152,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff }: {
   const discardDescription = dirty ? tr("template-draft-discard", { name: draftName, profile }) : undefined;
   const guard = useActionGuard(session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, templateName, templateTable,
     templateSource, templatePath, templateSampleJson, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled);
-  const guardDelete = useGuardedAction(session, profile, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
+  const guardDelete = useGuardedAction(session, profile, ws.schemaRevision, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
   const guardActivation = useGuardedAction(
     session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
     templateCatalogueLoading, templateSource, templateName, templateTable, templateSampleJson, reviewedTemplateSignature,
@@ -443,20 +443,47 @@ export function DocumentTemplatesSection({ beforeLeave, handoff }: {
   }
 
   function deleteTemplate(template: InvoiceTemplateSummary) {
-    if (activationBusy || !session || !template.canDelete || enabledTemplate(template.templateName)) return;
+    if (activationBusy || !session || !templateCatalogue.includes(template)) return;
     const name = template.templateName;
-    const title = tr("template-workspace-delete");
+    const active = enabledTemplate(name);
+    const tables = sharedDeletionTables(template, active, profile);
+    if (!tables) return;
+    const title = tr(tables.length ? "template-workspace-delete-tables" : "template-workspace-delete");
     void guardDelete({
-      title, description: tr("template-workspace-delete-confirm", { name }),
+      title, description: tr(tables.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
+      children: tables.length > 0 && <div className="max-h-[40dvh] overflow-auto rounded-md border">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="sticky top-0 bg-muted"><tr>
+            <th className="p-2">{tr("documents-profile")}</th>
+            <th className="p-2">{tr("label-table-name")}</th>
+          </tr></thead>
+          <tbody>{tables.map(table => <tr key={table.table_definition_id} className="border-t wrap-anywhere">
+            <td className="p-2">{table.profile_name}</td>
+            <td className="p-2">{table.table_name}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>,
       confirmLabel: title, destructive: true,
     }, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
       setBusy(true); setError(""); setOk("");
       try {
-        await documentsApi.deleteDocumentTemplate(template.templateVersionId);
-        if (session.isCurrent()) session.invalidateCounts();
-        if (!current()) return;
+        await documentsApi.deleteDocumentTemplate(template.templateVersionId, tables);
+        const refreshPage = current();
+        if (session.isCurrent()) {
+          if (tables.length) {
+            session.invalidateAll();
+            const workspace = useWorkspace.getState();
+            workspace.bumpSchemaRevision();
+            if (tables.some(table => table.profile_name === workspace.selectedProfileForTable && table.table_name === workspace.selectedTable)) {
+              workspace.setSelectedTable("", "");
+            }
+          } else session.invalidateCounts();
+        }
+        if (!refreshPage) return;
+        if (tables.length) setTableRevision(value => value + 1);
+        if (active) setEnabledTemplates(items => items.filter(item => item !== active));
         setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
         setOk(tr("template-workspace-deleted", { name }));
       } catch (cause) {
