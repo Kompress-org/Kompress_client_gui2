@@ -17,8 +17,8 @@ import type { PrintedInvoice } from "./model";
 
 export type PdfEdition = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "version_number">; number: string };
 
-/** The PDF of one saved edition. A draft can only be looked at, an issued one also saved and printed. */
-export function DocumentPdf({ document: { profile_name: profile, document_id: id, version_number: version }, number, draftTemplate }: PdfEdition & { draftTemplate?: string }) {
+/** A copy of a historical text edition. Original files of manual issues are read separately. */
+function DocumentPdf({ document: { profile_name: profile, document_id: id, version_number: version }, number }: PdfEdition) {
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
@@ -34,13 +34,13 @@ export function DocumentPdf({ document: { profile_name: profile, document_id: id
     setSaved(null); setError("");
     void documentsApi.getDocumentVersion(profile, id, version).then(({ document }) => {
       if (!document || document.document_id !== id || document.version_number !== version) throw new Error(tr("documents-snapshot-not-found"));
-      if (draftTemplate && (document.state !== DocumentState.Draft || document.template_version_id !== draftTemplate)) {
+      if (document.state !== DocumentState.Finalized) {
         throw new Error(tr("documents-workspace-gone"));
       }
       if (current) setSaved(readDocument(document));
     }).catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
-  }, [profile, id, version, draftTemplate]);
+  }, [profile, id, version]);
 
   async function download({ bytes }: TextPdfFile) {
     setError("");
@@ -72,6 +72,7 @@ export function DocumentPdfDialog({ onClose, ...edition }: PdfEdition & { onClos
   return <Dialog open onOpenChange={visible => { if (!visible) onClose(); }}>
     <DialogContent className="max-h-[94dvh] min-w-0 overflow-auto sm:max-w-4xl" aria-describedby={undefined}>
       <DialogHeader><DialogTitle>{tr("postman-pdf")} · <bdi>{edition.number}</bdi></DialogTitle></DialogHeader>
+      <p className="text-sm text-muted-foreground">{tr("outgoing-legacy")}</p>
       <DocumentPdf {...edition} />
     </DialogContent>
   </Dialog>;

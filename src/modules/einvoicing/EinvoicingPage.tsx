@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Inbox, Lock, Mail, Send, Table2 } from "lucide-react";
+import { FileOutput, Inbox, Lock, Mail, Table2 } from "lucide-react";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { currentGeneration } from "@/connection_management/context";
@@ -16,27 +16,24 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { TabsContent } from "@/shared/ui/tabs";
-import { einvoicingApi, Protocol, type ChannelTest } from "./api";
+import { einvoicingApi, type ChannelTest } from "./api";
 import { knownProvider, ProviderEnvironment } from "./postman/model";
 import { setupPreset } from "./presets";
-import { accountEnvironment, currentChannel, invoiceSetup } from "./postman/setup";
+import { accountEnvironment, invoiceSetup } from "./postman/setup";
 import type { HistoryFilter } from "./ChannelPicker";
-import { ToSendTab } from "./ToSendTab";
+import { OutgoingInvoices } from "./outgoing/OutgoingInvoices";
 import { ReceivedInbox } from "./ReceivedInbox";
 import { keptChannel, showChannel } from "./received/inbox";
 import { DigitalPostmanTab, type PostmanSetup } from "./DigitalPostmanTab";
 import { InvoiceTablesTab } from "./InvoiceTablesTab";
 import { useInvoiceSetup } from "./useInvoiceSetup";
 
-const Tab = { Send: "send", Received: "received", Postman: "postman", Tables: "tables" } as const;
+const Tab = { Outgoing: "outgoing", Received: "received", Postman: "postman", Tables: "tables" } as const;
 type Tab = typeof Tab[keyof typeof Tab];
 let lastTab: { scope: string; tab: Tab } | undefined;
 
-export function initialTab(channels: Awaited<ReturnType<typeof einvoicingApi.einvoicingChannels>>, selected: Tab = Tab.Send): Tab {
-  if (!channels.length) return Tab.Tables;
-  const current = currentChannel(channels);
-  // Invoices set up without an account can still be issued as PDF.
-  return current?.protocol === Protocol.Ipostar && !current.account?.environment ? Tab.Postman : selected;
+export function initialTab(channels: Awaited<ReturnType<typeof einvoicingApi.einvoicingChannels>>, selected: Tab = Tab.Outgoing): Tab {
+  return channels.length ? selected : Tab.Tables;
 }
 
 export async function loadSetup(profile: string, blocked: boolean) {
@@ -91,7 +88,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
   const [report, setReport] = useState<{ name: string; test: ChannelTest }>();
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof loadSetup>>>();
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>(lastTab?.scope === scope ? lastTab.tab : Tab.Send);
+  const [tab, setTab] = useState<Tab>(lastTab?.scope === scope ? lastTab.tab : Tab.Outgoing);
 
   useEffect(() => {
     if (modules.loading) return;
@@ -100,7 +97,7 @@ function EinvoicingScope({ scope, profile, enabled }: { scope: string; profile: 
     setSetup(undefined);
     void loadSetup(profile, blocked).then(next => {
       if (!active) return;
-      setTab(selected => reviewing && next.channels.length ? Tab.Send : initialTab(next.channels, selected));
+      setTab(selected => reviewing && next.channels.length ? Tab.Outgoing : initialTab(next.channels, selected));
       setSetup(next);
     }).catch(cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
@@ -154,7 +151,7 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
   const history = { filter: accounts.some(item => item.name === filter) ? filter : "", onFilter };
   function openPostman() {
     onSwitch(Tab.Postman);
-    // Send or Received may already know more about the account than the loaded setup. If it
+    // Delivery history or Received may already know more about the account than the loaded setup. If it
     // cannot be loaded, the page still shows the last one and its own test finds out the same.
     void postman.saved().catch(() => {});
   }
@@ -168,13 +165,13 @@ export function InvoiceTabs({ scope, tab, onSwitch, enabled, modules, filter, on
       variant="line" className="gap-4" listClassName="w-full border-b sm:[&_button]:flex-none
         max-sm:grid max-sm:grid-cols-[1fr_1fr_1.2fr_1.2fr] max-sm:items-stretch
         max-sm:[&_button]:whitespace-normal max-sm:[&_button]:px-0 max-sm:[&_button]:text-xs" sections={[
-        { value: Tab.Send, label: tr("postman-to-send"), disabled: !unlocked, icon: unlocked ? <Send className={icon} /> : <Lock className={icon} /> },
+        { value: Tab.Outgoing, label: tr("outgoing-title"), disabled: !unlocked, icon: unlocked ? <FileOutput className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Received, label: tr("postman-received"), disabled: !unlocked, icon: unlocked ? <Inbox className={icon} /> : <Lock className={icon} /> },
         { value: Tab.Postman, label: tr("postman-title"), icon: <Mail className="max-sm:hidden" /> },
         { value: Tab.Tables, label: tr("postman-tables"), icon: <Table2 className="max-sm:hidden" /> },
       ]}>
-      <TabsContent {...panel(Tab.Send)}>
-        {unlocked && <ToSendTab profile={profile} setup={invoiceSetup(postman.channels)} channels={accounts} {...history} openPostman={openPostman} mappings={postman.mappings} />}
+      <TabsContent {...panel(Tab.Outgoing)}>
+        {unlocked && <OutgoingInvoices active={active === Tab.Outgoing} profile={profile} setup={invoiceSetup(postman.channels)} channels={accounts} openPostman={openPostman} mappings={postman.mappings} />}
       </TabsContent>
       <TabsContent {...panel(Tab.Received)}>
         {unlocked && <ReceivedInbox scope={scope} profile={profile} active={active === Tab.Received} channels={accounts} {...history} openPostman={openPostman} />}

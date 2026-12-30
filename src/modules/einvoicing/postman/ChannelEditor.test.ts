@@ -140,7 +140,7 @@ test("history filters appear only for several accounts and sandbox rows stay mar
   assert.ok(label.includes("ipostar-test") && label.includes(translate("postman-sandbox")));
 });
 
-test("ipostar-test alone opens To send and Received without offering Apply or losing the stored key", async t => {
+test("ipostar-test alone opens Outgoing invoices and Received without offering Apply or losing the stored key", async t => {
   const { MemoryRouter } = createRequire(import.meta.url)("react-router-dom") as typeof import("react-router-dom");
   const { InvoiceTabs, loadSetup, initialTab } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
   const { einvoicingApi } = loadSource("modules/einvoicing/api") as typeof import("../api");
@@ -184,7 +184,7 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   });
   const setup = await loadSetup("global", false);
   const { channels } = setup;
-  assert.equal(initialTab(channels), "send");
+  assert.equal(initialTab(channels), "outgoing");
   assert.equal(initialTab(channels, "received"), "received");
   const activeChannel = currentChannel(channels);
   assert.ok(activeChannel && canTestChannel(activeChannel));
@@ -192,7 +192,7 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   assert.ok(storedCredential(activeChannel, activeChannel, "api_key"));
   assert.ok(hasInvoiceRoute(setup.presets[0], channels));
   const scope = { kind: "profile" as const, profile_name: "global" };
-  const panel = (active: "send" | "received" | "postman" | "tables", data = setup, enabled = true) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
+  const panel = (active: "outgoing" | "received" | "postman" | "tables", data = setup, enabled = true) => renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InvoiceTabs, {
       scope: "global", tab: active, enabled, filter: "", onFilter() {}, onSwitch() {},
       modules: { scope, loading: false, error: "", canInspect: true, refresh() {}, revision: 1,
         configuration: { scope, effective_modules: ["einvoicing"], selected_modules: ["einvoicing"],
@@ -207,17 +207,21 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   for (const trigger of tabs.slice(2)) assert.doesNotMatch(trigger, /\sdisabled=|aria-disabled="true"/);
   assert.match(tabs[3], /aria-selected="true"/);
   assert.match(panel("postman", empty, false), /type="password"/);
-  for (const active of ["send", "received", "postman"] as const) {
+  for (const active of ["outgoing", "received", "postman"] as const) {
     const html = panel(active);
     const triggers = html.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
     assert.equal(triggers.length, 4);
     for (const trigger of triggers.slice(0, 2)) assert.doesNotMatch(trigger, /\sdisabled=|aria-disabled="true"/);
-    assert.ok(html.includes(translate("postman-to-send")) && html.includes(translate("postman-received")));
-    assert.match(html, /ipostar-test/);
-    assert.ok(html.includes(translate("postman-sandbox")));
-    const action = active === "send" ? "einvoicing-send-heading" : active === "received" ? "einvoicing-received" : "postman-change-key";
+    assert.ok(html.includes(translate("outgoing-title")) && html.includes(translate("postman-received")));
+    if (active === "outgoing") {
+      assert.doesNotMatch(html, /ipostar-test/);
+      assert.ok(html.includes(translate("outgoing-history")));
+    } else {
+      assert.match(html, /ipostar-test/);
+      assert.ok(html.includes(translate("postman-sandbox")));
+    }
+    const action = active === "outgoing" ? "outgoing-intro" : active === "received" ? "einvoicing-received" : "postman-change-key";
     assert.ok(html.includes(translate(action)), action);
-    assert.ok(!html.includes(translate("postman-connect-first")));
     assert.ok(!html.includes(translate("postman-setup")));
     assert.ok(!html.includes(">" + translate("postman-connect") + "<"));
     assert.doesNotMatch(html, /type="password"/);
@@ -249,6 +253,6 @@ test("ipostar-test alone opens To send and Received without offering Apply or lo
   const renamed = currentChannel(reloaded.channels);
   assert.ok(renamed && renamed.name === "Renamed" && renamed.account?.id === account.id);
   assert.ok(storedCredential(renamed, renamed, "api_key") && canTestChannel(renamed));
-  assert.equal(initialTab(reloaded.channels), "send");
+  assert.equal(initialTab(reloaded.channels), "outgoing");
   assert.doesNotMatch(panel("postman", reloaded), /type="password"/);
 });

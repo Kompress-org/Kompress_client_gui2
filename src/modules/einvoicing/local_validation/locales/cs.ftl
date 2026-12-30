@@ -1,6 +1,6 @@
 validator-title = Kontrola faktur
 validator-local = Místní kontrola Peppol
-validator-scope = Místní kontrola dokladů Peppol Billing je volitelná a platí pro všechny profily v této databázi. Při chybách zůstane koncept otevřený. Upozornění uzamčení nebrání. Při odeslání digitální pošťák ověří i doklady při samofakturaci.
+validator-scope = Místní kontrola Peppol Billing je volitelná a platí pro všechny profily v této databázi. Při chybách je nutné vystavení výslovně potvrdit. Digitálnímu pošťákovi se nic neodešle.
 validator-enable = Zapnout místní kontrolu
 validator-rules = Pravidla Peppol BIS { $version }
 validator-defaults = Platí výchozí nastavení serveru. Nové validátory přidané na server mohou automaticky dostávat XML faktur. Uložením výběru omezíte přístup na zvolené validátory.

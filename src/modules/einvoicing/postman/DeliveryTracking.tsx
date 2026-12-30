@@ -20,7 +20,8 @@ export function submissionMessage(delivery: Delivery, archiveId: string | null) 
     ? tr(environmentLabels[delivery.tracking?.environment ?? ProviderEnvironment.Unspecified] ?? "postman-environment-unknown") + " · " + message : message;
 }
 
-type Outcome = Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response">;
+type Outcome = Pick<Delivery, "status" | "tracking" | "receiver_not_in_peppol" | "submission_advice" | "response">
+  & Partial<Pick<Delivery, "can_reconcile" | "retried" | "reconciliation">>;
 
 /** A refusal without a known reason. Any other response stays in the details. */
 function onlyResponse({ status, submission_advice, tracking, response }: Outcome) {
@@ -30,7 +31,11 @@ function onlyResponse({ status, submission_advice, tracking, response }: Outcome
 export function DeliveryResult({ delivery }: { delivery: Outcome }) {
   const { status, tracking, submission_advice: advice } = delivery;
   const state = transferState(delivery);
-  const info = deliveryInfo(state, false);
+  const info = deliveryInfo(state);
+  const uncertain = state === RecordDelivery.Unknown ||
+    (status === DeliveryStatus.Pending && delivery.can_reconcile && !delivery.retried && !delivery.reconciliation);
+  // Old submission advice may recommend another attempt. The provider response remains in the details.
+  const historical = uncertain || state === RecordDelivery.Refused;
   // Nothing is ever issued in the sandbox.
   const sandbox = deliveryEnvironment(delivery) === ProviderEnvironment.Sandbox;
   const label = state === RecordDelivery.Unknown || status === DeliveryStatus.Pending ? statusLabel(status)
@@ -38,9 +43,10 @@ export function DeliveryResult({ delivery }: { delivery: Outcome }) {
   const providerReason = tracking?.transfer === TransferStatus.Failed ? tracking.failure
     : tracking?.mls === MlsStatus.Rejected ? tracking.mls_reason : "";
   return <div className={info?.tone === "warning" ? "min-w-0 text-warning-text" : "min-w-0"}>
-    {advice ? translateError(advice) : label && tr(label)}
+    {!historical && advice ? translateError(advice) : label && tr(label)}
     {onlyResponse(delivery) && <p><bdi>{translateError(delivery.response)}</bdi></p>}
-    {state === RecordDelivery.Unknown && !advice && info?.notice && <p>{tr(info.notice)}</p>}
+    {uncertain && <p>{tr("einvoicing-verify-outcome")}</p>}
+    {state === RecordDelivery.Refused && !sandbox && <p>{tr("einvoicing-fix-refused")}</p>}
     {/* The register can be an hour behind. Once the invoice has arrived, its warning is over. */}
     {delivery.receiver_not_in_peppol && tracking?.transfer !== TransferStatus.Sent && <p className="text-destructive-text">
       {tr(sandbox ? "postman-receiver-not-registered-test" : "postman-receiver-not-registered")}

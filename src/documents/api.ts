@@ -84,8 +84,8 @@ type DocumentResponse = { document: DocumentSnapshot | null };
 export type DocumentAction = "refresh_draft" | "discard_draft" | "finalize";
 
 export const documentsApi = {
-  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null) =>
-    invoke<any>("list_documents", { profileName, tableName, recordId }),
+  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null, sourceProfileName: string | null = null) =>
+    invoke<any>("list_documents", { profileName, tableName, recordId, sourceProfileName }),
   listEnabledDocumentTemplates: (profileName: string) =>
     invoke<any>("list_enabled_document_templates", { profileName }),
   listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") =>

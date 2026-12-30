@@ -1,5 +1,37 @@
+import { permitsTable, type Permission } from "../../auth/authz.ts";
 import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
+import { workspaceProfileNames, workspaceSharedProfile, workspaceTableName, type ProfileTree, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
+import type { DocumentSnapshot } from "./documentSnapshot.ts";
+
+// Documents belong to the profile that enabled a template. A shared record
+// keeps its own identity when the user chooses a different template profile.
+export function documentProfiles(tree: ProfileTree | undefined, source: string, active: string) {
+  const shared = workspaceSharedProfile(tree) || "global";
+  const owners = tree ? workspaceProfileNames(tree).filter(name => name !== shared &&
+    tree.enabled_modules?.[name]?.module_ids.some(id => id === "documents_text" || id === "documents_typst")).sort() : [];
+  const profile = source && source !== shared ? source
+    : owners.includes(active) ? active : owners.length === 1 ? owners[0] : "";
+  return { shared, owners, profile };
+}
+
+export function documentSourceProfile(catalog: WorkspaceTable[] | undefined, profile: string, shared: string, table: string, fixedSource?: string) {
+  const entries = catalog?.filter(item => canonicalTableName(workspaceTableName(item)) === canonicalTableName(table));
+  // The attachment resolver uses the profile's own table ahead of a shared namesake.
+  const entry = entries?.find(item => !item.global) ?? entries?.[0];
+  if (!entry || !profile || !table) return "";
+  const expected = entry.global ? shared : profile;
+  if (fixedSource && expected !== fixedSource) return "";
+  for (const owner of [entry.profile_name, entry.profileName]) {
+    if (owner !== undefined && owner !== "" && owner !== expected) return "";
+  }
+  return expected;
+}
+
+export function mayEditDocument(document: Pick<DocumentSnapshot, "source_records">, permissions: Permission[]) {
+  const root = document.source_records[0];
+  return !!root?.profile_name && permitsTable(permissions, root.profile_name, root.table_name, "update");
+}
 
 export type DocumentSourceRecord = {
   profile_name?: string;

@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Files, ReceiptText, Search } from "lucide-react";
+import { Files, Search } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { versionLabel } from "@/documents/components/TemplateLibrary";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { workspaceProfileNames, workspaceSharedProfile, workspaceTableName } from "@/workspace/workspaceCache";
-import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { recordsApi } from "@/records/api";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { normalizeRecordId, recordIdFromResponse } from "@/records/lib/openExactRecord";
@@ -18,9 +15,8 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
-import { activeDraft, recordDocumentForTemplate, type DocumentRecordLike, type DocumentView } from "@/documents/lib/recordDocuments";
+import { activeDraft, documentProfiles, documentSourceProfile, recordDocumentForTemplate, type DocumentRecordLike, type DocumentView } from "@/documents/lib/recordDocuments";
 import { canonicalTableName } from "@/tables/lib/tableNames";
-import { tableProfile } from "@/tables/lib/tableTarget";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -32,12 +28,12 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
   onClose: () => void;
   onOpen: (profile: string, id: string, table: string, view?: DocumentView) => void;
 }) {
-  const navigate = useNavigate();
-  const ws = useWorkspace();
+  const activeProfile = useWorkspace(ws => ws.selectedProfile);
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
-  const profiles = Array.from(new Set([initialProfile, ...(tree ? workspaceProfileNames(tree) : ws.profiles)].filter(Boolean))).sort();
-  const [profile, setProfile] = useState(initialProfile);
+  const { owners: profiles, profile: initialOwner, shared } = documentProfiles(tree, initialProfile, activeProfile);
+  const [chosen, setProfile] = useState("");
+  const profile = chosen || initialOwner;
   const [table, setTable] = useState(initialTable);
   const [input, setInput] = useState(initialRecordId);
   const [record, setRecord] = useState(initialRecordId);
@@ -52,12 +48,8 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
   const tables = Array.from(new Set(templates.map(template => template.inputTableName))).sort();
   const compatible = templates.filter(template => canonicalTableName(template.inputTableName) === canonicalTableName(table));
   const catalog = useMemo(() => profile ? session?.tableCatalog(profile) : undefined, [profile, session]);
-  const entries = useWorkspaceResource(catalog)?.filter(item => workspaceTableName(item) === table);
-  const entry = entries?.find(item => !item.global) ?? entries?.[0];
-  const owner = tableProfile(entry, entry?.global ? workspaceSharedProfile(tree) : profile);
-  const source = direct ? profile : entry && !owner.conflict && !owner.malformed ? owner.profile : "";
+  const source = documentSourceProfile(useWorkspaceResource(catalog), profile, shared, table, direct ? initialProfile : undefined);
   const formatting = useRecordFormatting(source);
-  const invoices = useInvoiceSource(source, table, record, true);
   const key = JSON.stringify([profile, source, table, record, reload]);
   const ready = found?.key === key ? found : undefined;
   const open = useActionGuard(key, session, ready, templates);
@@ -65,9 +57,6 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
   useEffect(() => {
     void session?.profileTree.fetch().catch(() => {});
   }, [session]);
-  useEffect(() => {
-    if (!profile && profiles[0]) setProfile(profiles[0]);
-  }, [profile, profiles[0]]);
 
   useEffect(() => {
     if (!profile || !catalog) { setLoadingTemplates(false); return; }
@@ -92,7 +81,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
     if (!record || !source || !table || loadingTemplates) return;
     if (!normalizeRecordId(record)) { setError(tr("documents-source-record-invalid")); return; }
     let current = true;
-    void Promise.all([recordsApi.getRecord(source, table, record), documentsApi.listDocuments(profile, table, record)])
+    void Promise.all([recordsApi.getRecord(source, table, record), documentsApi.listDocuments(profile, table, record, source)])
       .then(([response, result]) => {
         if (!current) return;
         if (recordIdFromResponse(response) !== record) throw new Error(tr("documents-source-record-invalid"));
@@ -123,21 +112,22 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
     <DialogContent className="max-h-[92dvh] min-w-0 overflow-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>{tr("documents-workspace-create")}</DialogTitle>
-        <DialogDescription>{direct ? `${profile} / ${table} · #${record}` : tr("documents-workspace-record-hint")}</DialogDescription>
+        <DialogDescription>{direct ? `${initialProfile} / ${table} · #${record}` : tr("documents-workspace-record-hint")}</DialogDescription>
       </DialogHeader>
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!direct && <>
+      {(!direct || initialProfile === shared) &&
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="invoice-profile">{tr("print-invoice-profile")}</Label>
+            <Label htmlFor="invoice-profile">{tr("template-workspace-attachment-profile")}</Label>
             <Select value={profile} disabled={opening || !profiles.length} onValueChange={value => {
-              setProfile(value); setTemplates([]); setTable(""); setRecord(""); setInput(""); setError("");
+              setProfile(value); setTemplates([]); setError("");
+              if (!direct) { setTable(""); setRecord(""); setInput(""); }
             }}>
               <SelectTrigger className="w-full" id="invoice-profile"><SelectValue placeholder={tr("print-invoice-profile-placeholder")} /></SelectTrigger>
               <SelectContent>{profiles.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="min-w-0 space-y-1.5">
+          {!direct && <div className="min-w-0 space-y-1.5">
             <Label htmlFor="invoice-table">{tr("documents-workspace-table")}</Label>
             <Select value={table} disabled={opening || loadingTemplates || !tables.length} onValueChange={value => {
               setTable(value); setRecord(""); setInput(""); setError("");
@@ -145,9 +135,10 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
               <SelectTrigger className="w-full" id="invoice-table"><SelectValue placeholder={tr("documents-workspace-table")} /></SelectTrigger>
               <SelectContent>{tables.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-        </div>
-        {table && !loadingTemplates && !source && <ErrorAlert>{tr("print-invoice-table-identity-missing")}</ErrorAlert>}
+          </div>}
+        </div>}
+      {profile && table && !loadingTemplates && !source && compatible.length > 0 && <ErrorAlert>{tr("print-invoice-table-identity-missing")}</ErrorAlert>}
+      {!direct && <>
         <form className="flex flex-wrap gap-2" onSubmit={event => {
           event.preventDefault();
           if (source && !opening && input.trim()) { setRecord(input.trim()); setError(""); }
@@ -168,15 +159,9 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
         <RefreshButton loading={loadingTemplates} disabled={opening || !profile} onRefresh={() => setReload(n => n + 1)} />
       </div>
       {(loadingTemplates || record && !ready && !error && source) && <p role="status">{tr("msg-loading")}</p>}
-      {ready && invoices.route && <Button disabled={opening} onClick={() => navigate(invoices.route!)}>
-        <ReceiptText />{tr("documents-workspace-review-invoice")}
-      </Button>}
-      {ready && invoices.browse && <Button variant="outline" disabled={opening} onClick={() => navigate(invoices.browse!)}>
-        <ReceiptText />{tr("documents-workspace-invoices")}
-      </Button>}
-      {!loadingTemplates && !error && !invoices.route && (!tables.length || table && !compatible.length) &&
+      {!loadingTemplates && !error && (profile || tree && !profiles.length) && (!tables.length || table && !compatible.length) &&
         <p className="text-sm text-muted-foreground">{tr("record-documents-no-templates")}</p>}
-      {ready && !invoices.pending && !(source === invoices.shared && invoices.route) && compatible.map(template => {
+      {ready && compatible.map(template => {
         const match = recordDocumentForTemplate(ready.docs, source, table, record, template.templateVersionId);
         const draft = match && (match.state === "draft" || !!activeDraft(match.raw.history));
         return <div key={template.templateVersionId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
