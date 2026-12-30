@@ -1,6 +1,5 @@
 import { permitsTable, type Permission } from "../../auth/authz.ts";
 import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
-import { resolveProfileAlias } from "../../tables/lib/effectiveTableSetup.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { workspaceProfileNames, workspaceSharedProfile, workspaceTableName, type ProfileTree, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import type { DocumentSnapshot } from "./documentSnapshot.ts";
@@ -22,9 +21,11 @@ export function documentSourceProfile(catalog: WorkspaceTable[] | undefined, pro
   const entry = entries?.find(item => !item.global) ?? entries?.[0];
   if (!entry || !profile || !table) return "";
   const expected = entry.global ? shared : profile;
-  const owner = resolveProfileAlias(entry, expected);
-  if (owner.conflict || owner.malformed || owner.profile !== expected || (fixedSource && owner.profile !== fixedSource)) return "";
-  return owner.profile;
+  if (fixedSource && expected !== fixedSource) return "";
+  for (const owner of [entry.profile_name, entry.profileName]) {
+    if (owner !== undefined && owner !== "" && owner !== expected) return "";
+  }
+  return expected;
 }
 
 export function mayEditDocument(document: Pick<DocumentSnapshot, "source_records">, permissions: Permission[]) {
