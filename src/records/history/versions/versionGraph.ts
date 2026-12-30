@@ -7,6 +7,7 @@ import { sameCell, type RecordCell, type RecordFieldKind } from "../../lib/recor
 export type VersionField = {
   key: string;
   name: string;
+  label?: string | null;
   fieldType: RecordFieldKind;
   value: RecordCell | null;
 };
@@ -19,7 +20,7 @@ function compareFields(left: VersionField[], right: VersionField[]) {
     const first = before.get(key);
     const second = after.get(key);
     const changed = !first || !second || !sameCell(first.value, second.value) ||
-      first.name !== second.name ||
+      first.name !== second.name || first.label !== second.label ||
       first.fieldType !== second.fieldType;
     return { key, first, second, changed };
   });
@@ -34,7 +35,6 @@ export type VersionMember = {
   table: string;
   id: string;
   movements: Movement[];
-  includeMovements: boolean;
   tableId: string;
   revision: string;
   label: string[];

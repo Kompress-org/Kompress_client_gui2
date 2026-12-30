@@ -20,7 +20,7 @@ type Visit = (index: number, via?: VersionRelation) => void;
 function memberLabel(row: VersionMember) {
   return [
     row.table + " #" + row.id, ...row.label,
-    row.baseline && tr("version-baseline"),
+    row.baseline && tr("version-frozen-source"),
     row.capturedAt && formatLocalDateTime(row.capturedAt),
   ].filter(Boolean).join(" · ");
 }
@@ -31,7 +31,10 @@ function FieldValue({ row, field }: { row?: VersionMember; field?: VersionField 
   const manual = row.overrides.find((item) => item.column === field.name);
   return (
     <>
-      <div className="whitespace-pre-wrap">{displayRecordCell(field.value, field.fieldType)}</div>
+      {field.label != null && <div className="whitespace-pre-wrap">{field.label}</div>}
+      <div className={field.label == null ? "whitespace-pre-wrap" : "whitespace-pre-wrap text-xs text-muted-foreground"}>
+        {displayRecordCell(field.value, field.fieldType)}
+      </div>
       {meta && field.fieldType === "money" && <div className="text-xs text-muted-foreground">
         {meta.currency} · {tr(meta.rounding === MoneyRounding.HalfUp ? "td-rounding-half-up" : "td-rounding-none")}
       </div>}
@@ -49,7 +52,8 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
         <h4 className="font-medium">{tr("version-related")}</h4>
         {row.relations.map((edge, i) => <button key={i} type="button" className="text-left text-primary hover:underline"
           onClick={() => visit(edge.index, edge)}>
-          {edge.column} {edge.incoming ? "←" : "→"} {memberLabel(page.members[edge.index])}
+          {edge.column}{edge.key !== null && " · " + tr(edge.baseline ? "version-baseline" : "version-shown")}
+          {edge.incoming ? " ← " : " → "} {memberLabel(page.members[edge.index])}
           {edge.capturedAt && " · " + formatLocalDateTime(edge.capturedAt)}
         </button>)}
       </div>}
@@ -89,7 +93,7 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
           </li>)}
         </ul>
       </section>}
-      {row.includeMovements && <LedgerMovements movements={row.movements} />}
+      <LedgerMovements movements={row.movements} />
     </section>
   );
 }

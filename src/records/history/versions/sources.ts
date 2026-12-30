@@ -7,7 +7,7 @@ import type { VersionMember } from "./versionGraph.ts";
 function accepted(table: string, id: string, revision: string): VersionMember {
   return {
     table, tableId: table, id, revision, baseline: true, capturedAt: null, label: [],
-    fields: [], metadata: {}, relations: [], includeMovements: false, movements: [],
+    fields: [], metadata: {}, relations: [], movements: [],
     postings: [], overrides: [], calculations: [],
   };
 }

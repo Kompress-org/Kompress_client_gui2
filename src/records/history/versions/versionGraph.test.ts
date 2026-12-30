@@ -5,7 +5,7 @@ import { compareMembers, matchMember, versionActions, type VersionMember } from 
 function row(values: Partial<VersionMember>): VersionMember {
   return {
     tableId: "9223372036854775807", table: "Products", id: "9223372036854775806",
-    includeMovements: true, revision: "5", capturedAt: "2026-01-01T10:00:00Z", baseline: false, label: [],
+    revision: "5", capturedAt: "2026-01-01T10:00:00Z", baseline: false, label: [],
     fields: [], metadata: {}, relations: [], movements: [], postings: [], overrides: [], calculations: [],
     ...values,
   };
@@ -59,6 +59,15 @@ test("comparison exposes a different formula or manual override even when the di
   assert.equal(compareMembers(before, after)[0].changed, false);
   after.overrides = [{ column: "Total", source: 1, expected: "4.00", actual: "3.00", at: "", by: null }];
   assert.equal(compareMembers(before, after)[0].changed, true);
+});
+
+test("version comparison retains both the option code and its display label", () => {
+  const field = { key: "9", name: "State", fieldType: "text" as const, label: "Approved", value: { Text: "k" } };
+  const old = row({ fields: [field] });
+  const renamed = row({ fields: [{ ...field, label: "Accepted" }] });
+  const recoded = row({ fields: [{ ...field, value: { Text: "y" } }] });
+  assert.equal(compareMembers(old, renamed)[0].changed, true);
+  assert.equal(compareMembers(old, recoded)[0].changed, true);
 });
 
 test("version comparison keeps currencies, rounding and removed field identities separate", () => {

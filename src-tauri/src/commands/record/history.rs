@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 fn version_field(field: &wire::VersionField) -> Result<Value, String> {
     Ok(json!({
-        "key": field.key.to_string(), "name": field.name,
+        "key": field.key.to_string(), "name": field.name, "label": field.label,
         "value": super::cell_json(field.value.as_ref()), "fieldType": super::field_kind(field.field_type)?,
     }))
 }
@@ -86,7 +86,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(json!({
         "tableId": member.table_id.to_string(), "table": member.table_name,
-        "id": member.row_id.to_string(), "includeMovements": member.include_movements,
+        "id": member.row_id.to_string(),
         "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
         "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
         "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
@@ -198,7 +198,18 @@ mod tests {
                 key: Some(i64::MAX - 4), member_index: 1, baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
                 ..Default::default()
             }],
-            include_movements: true,
+            fields: vec![wire::VersionField {
+                key: 12, name: "State".into(), field_type: wire::RecordFieldKind::Text.into(),
+                label: Some("Approved".into()),
+                value: Some(common::proto::kompress::common::CellValue {
+                    kind: Some(common::proto::kompress::common::cell_value::Kind::Text("k".into())),
+                }),
+            }],
+            movements: vec![wire::LedgerMovement {
+                entry_id: Some(i64::MAX - 6),
+                created_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
+                ..Default::default()
+            }],
             calculations: vec![wire::VersionCalculation {
                 key: Some(i64::MAX - 5), contributor_indices: vec![0, 1], ..Default::default()
             }],
@@ -226,7 +237,9 @@ mod tests {
         assert_eq!(row["calculations"][0]["key"], (i64::MAX - 5).to_string());
         assert_eq!(row["relations"][0]["baseline"], true);
         assert_eq!(row["relations"][0]["capturedAt"], "1970-01-01T00:00:00Z");
-        assert_eq!(row["includeMovements"], true);
+        assert_eq!(row["fields"][0]["value"]["Text"], "k");
+        assert_eq!(row["fields"][0]["label"], "Approved");
+        assert_eq!(row["movements"][0]["entryId"], (i64::MAX - 6).to_string());
         assert_eq!(row["calculations"][0]["inputs"], json!([0, 1]));
         assert_eq!(row["metadata"][i64::MAX.to_string()]["currency"], "EUR");
         assert!(version_member(member.clone(), 1).is_err());
