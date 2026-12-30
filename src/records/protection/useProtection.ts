@@ -5,7 +5,7 @@ import { recordsApi } from "../api";
 import { confirmMovePreviews, saveRecordWithReview } from "../components/OwnerMoveReview";
 import type { FieldDefinition } from "../lib/state";
 import { protectionApi, type Written } from "./api";
-import { locked, type Edit, type ProtectedRecord, type Status, type Subject } from "./model";
+import { activeLabel, locked, type Edit, type ProtectedRecord, type Status, type Subject } from "./model";
 import { askProtection } from "./questions";
 import { EditSession, type Prompt } from "./write";
 
@@ -72,5 +72,5 @@ export function useProtection(profile: string, table: string, scope: string,
   }
 
   return { locked: (subject: Subject, columns: string[]) => locked(subject, columns, status, session.pass),
-    intercept, write, drop: () => session.drop(), allowed: !!session.pass, session };
+    intercept, write, drop: () => session.drop(), banner: session.pass && activeLabel[session.pass.kind], session };
 }

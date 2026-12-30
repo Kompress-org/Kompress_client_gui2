@@ -33,9 +33,9 @@ import { Hint } from "@/shared/ui/hint";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 
 export default function BankReconciliationPage() {
-  const selectedProfile = useWorkspace((state) => state.selectedProfile);
-  const target: ProtectedRecord | undefined = useLocation().state?.protectedRecord;
-  const profile = target?.profile ?? selectedProfile;
+  const profile = useWorkspace((state) => state.selectedProfile);
+  const record: ProtectedRecord | undefined = useLocation().state?.protectedRecord;
+  const target = record?.profile === profile ? record : undefined;
   const auth = useAuth();
   const connection = useConnection();
   useTranslation();

@@ -12,6 +12,7 @@ import { SnapshotGraph } from "./SnapshotGraph";
 import { versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
 type Props = VersionTarget & {
+  ownerProfile: string;
   disabled: boolean; epoch: number; revision?: string; versionReviewToken?: string;
   onBusy: (busy: boolean) => void; onSaved: (id: string) => Promise<void>;
 };
@@ -71,7 +72,7 @@ function VersionView({ target, selected, versions, back }: {
   );
 }
 
-export function RecordVersions({ profile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
+export function RecordVersions({ profile, ownerProfile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string>();
@@ -186,7 +187,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
             {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
             {saved && <FeedbackAlert tone="success">{tr("version-created", { number: saved.number })}</FeedbackAlert>}
             {!creating && <>
-              <ProtectionHistory profile={profile} table={table} id={id} epoch={epoch} close={() => setOpen(false)} />
+              <ProtectionHistory profile={profile} ownerProfile={ownerProfile} table={table} id={id} epoch={epoch} close={() => setOpen(false)} />
               <h3 className="text-sm font-semibold">{tr("version-history")}</h3>
             </>}
             {loadError ? <ErrorAlert>{loadError}</ErrorAlert> : !list ? <p>{tr("common-loading")}</p>

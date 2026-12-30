@@ -1696,7 +1696,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {protection.allowed && <p role="status" className="border-b px-3 py-1 text-sm text-muted-foreground">{tr("protection-active")}</p>}
+      {protection.banner && <p role="status" className="border-b px-3 py-1 text-sm text-muted-foreground">{tr(protection.banner)}</p>}
       {!cardsMode && selectedOwner && selectedRow && <EditingElsewhere owner={selectedOwner} id={selectedRow.__id} />}
       {!cardsMode && !checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">

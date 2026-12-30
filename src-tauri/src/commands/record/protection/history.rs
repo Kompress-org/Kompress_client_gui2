@@ -67,7 +67,7 @@ fn event_json(row: wire::RowAuditEvent) -> Result<Option<Value>, String> {
         })
         .collect::<Vec<_>>();
     Ok(Some(json!({
-        "id": row.id.to_string(), "kind": kind as i32, "at": at.to_string(), "actor": row.actor_id,
+        "id": row.id.to_string(), "kind": kind as i32, "at": at.to_string(), "actor": row.actor_name,
         "revision": row.row_revision.map(|r| r.to_string()), "reasons": reasons, "changes": changes,
         "copy": details.new_id.map(|id| id.to_string()),
     })))
@@ -114,6 +114,23 @@ mod tests {
         })
         .unwrap()
         .unwrap()
+    }
+
+    #[test]
+    fn protection_history_shows_only_actor_names() {
+        for name in ["Marta", ""] {
+            let row = event_json(wire::RowAuditEvent {
+                event_kind: ProtectedChange.into(),
+                actor_name: name.into(),
+                actor_id: Some("dc417323-5562-4c7b-9ba9-9976743e07d4".into()),
+                occurred_at: "2026-03-01T10:00:00Z".into(),
+                details_json: "{}".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .unwrap();
+            assert_eq!(row["actor"], name);
+        }
     }
 
     #[test]

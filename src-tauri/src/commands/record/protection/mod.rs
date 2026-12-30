@@ -67,6 +67,7 @@ pub(super) fn reasons(rows: Vec<wire::ProtectionReason>) -> Result<Vec<Value>, S
         Ok(json!({
             "cause": cause as i32, "outcome": outcome(row.outcome)?, "columns": row.columns,
             "source": row.source.map(target), "sourceLabel": row.source_label,
+            "periodId": row.period_id.map(|id| id.to_string()),
             "owner": row.owner.map(target), "protectedAt": at.map(|time| time.to_string()),
             "protectedBy": row.protected_by, "note": row.note, "sourceReplaces": row.source_replaces,
         }))

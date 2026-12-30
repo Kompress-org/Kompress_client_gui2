@@ -3655,7 +3655,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       {isActive && blockers && blockers.id === recordId &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
           onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
-      {protection.allowed && !filterEntry && <p role="status" className="border-b px-4 py-1 text-sm text-muted-foreground">{tr("protection-active")}</p>}
+      {protection.banner && !filterEntry && <p role="status" className="border-b px-4 py-1 text-sm text-muted-foreground">{tr(protection.banner)}</p>}
       {form.id && form.lookupsSuspended && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>
@@ -3701,7 +3701,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
               {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"
                 onClick={() => setNoticesOpen(true)}>{tr("record-review-links")}</Button>}
               <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])}
-                profile={metadataProfile} table={table} id={actionId} epoch={recordDataRevision}
+                profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
                 versionReviewToken={form.versionReviewToken} onSaved={reloadAfterAction}
                 disabled={busy || dirty || gridDirty || editing || editedElsewhere || !!conflictState

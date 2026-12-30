@@ -10,7 +10,7 @@ const subject = { kind: "update", record } as const;
 const edit: Edit = { kind: "update", id: record.id, revision: "3", data: { note: "corrected" } };
 const pass: Pass = { ...subject, revision: "3", confirmation: { challenge: "fresh", code: "5FAG" }, reasons: [{
   cause: Cause.ManualLock, outcome: Outcome.EditOnce, columns: [], owner: null, source: null, sourceLabel: "",
-  protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
+  periodId: null, protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
 }] };
 const unexpected = async (): Promise<never> => assert.fail("unexpected action");
 const actions = { subject, edit, normal: unexpected, apply: unexpected, preview: unexpected, confirm: unexpected, ask: unexpected };

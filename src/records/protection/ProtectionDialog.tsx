@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
 import { unlockWithReview } from "../components/OwnerMoveReview";
 import { protectionApi } from "./api";
-import { Cause, Outcome, matchesCode, type Pass, type ProtectedRecord } from "./model";
+import { Cause, Outcome, allowLabel, matchesCode, type Pass, type ProtectedRecord } from "./model";
 import { listenForProtection, type Question } from "./questions";
 import { useInvoiceActions } from "./useInvoiceActions";
 import { causeText, reviewProtection, type Reviewed } from "./review";
@@ -99,13 +99,14 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
 
   function resolution() {
     if (!resolve || !deciding) return null;
-    const { cause, source } = deciding;
+    const { cause, source, periodId } = deciding;
     switch (cause) {
       case Cause.PeriodClosed:
       case Cause.SingleEntryPeriodClosed:
+        if (!periodId) return null;
         return <Button onClick={() => {
           close(null);
-          nav(accountingLocation(record.profile, source?.id ?? "", "periods"));
+          nav(accountingLocation(deciding.owner?.profile ?? record.profile, periodId, "periods"));
         }}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
       case Cause.BankMatch:
         return <Button onClick={() => {
@@ -148,6 +149,8 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
           <p className="text-xs text-muted-foreground">{[reason.protectedAt && formatLocalDateTime(reason.protectedAt, "minute"),
             reason.protectedBy].filter(Boolean).join(" · ")}</p>
           {reason.note && <p className="whitespace-pre-wrap"><bdi>{reason.note}</bdi></p>}
+          {reason.cause === Cause.FilledFromRecord && reason.outcome === Outcome.ResolveFirst && !reason.source &&
+            <p>{tr("protection-hidden-original")}</p>}
         </div>)}
         {invoice.copy && <p>{tr(shown?.hiddenInvoice ? "protection-hidden-invoice" : "protection-copy-help")}</p>}
         {edit && <p>{tr("protection-once")}</p>}
@@ -179,7 +182,7 @@ function ProtectionReview({ question, close }: { question: Question; close: (pas
           <Button variant="outline" disabled={busy} onClick={() => void invoice.create("credit")}>{tr("protection-credit")}</Button>}
         {question.explainOnly && !shown?.hiddenInvoice && (review?.outcome === Outcome.EditOnce || invoice.copy) &&
           <Button onClick={() => open(record)}>{tr("protection-go")}</Button>}
-        {confirmation && <Button disabled={!matches || busy} onClick={confirm}>{tr(invoice.copy ? "protection-copy" : "protection-allow")}</Button>}
+        {confirmation && <Button disabled={!matches || busy} onClick={confirm}>{tr(invoice.copy ? "protection-copy" : allowLabel[question.kind])}</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

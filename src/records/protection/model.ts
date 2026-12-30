@@ -19,6 +19,7 @@ export type Reason = {
   columns: string[];
   source: ProtectedRecord | null;
   sourceLabel: string;
+  periodId: string | null;
   owner: ProtectedRecord | null;
   protectedAt: string | null;
   protectedBy: string;
@@ -56,6 +57,8 @@ export function matchesCode(input: string, confirmation: Confirmation | null) {
 }
 
 export type Subject = { record: ProtectedRecord; kind: Edit["kind"] };
+export const allowLabel = { update: "protection-allow", insert: "protection-allow-insert", delete: "protection-allow-delete" } as const;
+export const activeLabel = { update: "protection-active", insert: "protection-active-insert", delete: "protection-active-delete" } as const;
 export type Pass = Subject & { revision: string; confirmation: Confirmation; reasons: Reason[] };
 export type Status = { record: ProtectedRecord; row?: { protections: Reason[] } };
 

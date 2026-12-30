@@ -16,7 +16,7 @@ type Entry = {
   id: string;
   kind: typeof EventKind[keyof typeof EventKind];
   at: string;
-  actor: string | null;
+  actor: string;
   revision: string | null;
   reasons: Pick<Reason, "cause" | "source">[];
   changes: { column: string; before: RecordCell | null; after: RecordCell | null }[];
@@ -34,7 +34,7 @@ function title(entry: Entry) {
   return tr("protection-changed");
 }
 
-export function ProtectionHistory({ profile, table, id, epoch, close }: ProtectedRecord & { epoch: number; close: () => void }) {
+export function ProtectionHistory({ profile, ownerProfile, table, id, epoch, close }: ProtectedRecord & { ownerProfile: string; epoch: number; close: () => void }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const nav = useNavigate();
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -74,7 +74,7 @@ export function ProtectionHistory({ profile, table, id, epoch, close }: Protecte
       {entry.reasons.map((reason, index) => <p key={index} className="mt-2">
         {tr(causeText[reason.cause])} {reason.source && link(reason.source)}
       </p>)}
-      {entry.copy && <p className="mt-2">{link({ profile, table, id: entry.copy })}</p>}
+      {entry.copy && <p className="mt-2">{link({ profile: ownerProfile, table, id: entry.copy })}</p>}
       {!entry.copy && !entry.changes.length && <p className="mt-2">{tr("row-history-unavailable")}</p>}
       {entry.changes.length > 0 && <dl className="mt-2 divide-y">
         {entry.changes.map(change => <div key={change.column} className="grid gap-1 py-2 sm:grid-cols-[1fr_2fr]">

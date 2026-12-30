@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { DraftKind, einvoicingApi } from "@/modules/einvoicing/api";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { workspaceSharedProfile } from "@/workspace/workspaceCache";
+import { workspaceSharedProfile, workspaceTableName } from "@/workspace/workspaceCache";
+import { tableProfile } from "@/tables/lib/tableTarget";
 import { parseRecordCommandError } from "../lib/recordCommandError";
 import { protectionApi } from "./api";
 import { invoiceChoice, type InvoiceChoice } from "./invoice";
@@ -44,11 +45,16 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
         useWorkspace.getState().bumpRecordDataRevision();
         open({ ...record, profile: shared, id: draft.record_id });
       } else if (review.confirmation) {
+        const details = session.profileDetails(record.profile).get()?.tables?.find(table => table.name === record.table);
+        const table = details ?? (await session.tableCatalog(record.profile).fetch()).find(item => workspaceTableName(item) === record.table);
+        const owner = tableProfile(table, table?.global ? shared : record.profile);
+        if (!session.isCurrent()) return;
+        if (!table || !owner.profile || owner.conflict || owner.malformed) throw { i18n_key: "msg-cannot-open-the-selected-record" };
         const draft = await protectionApi.copy(record, revision, review.confirmation);
         if (!session.isCurrent()) return;
         useWorkspace.getState().bumpRecordDataRevision();
         for (const omitted of draft.omitted) toast.info(tr("protection-omitted", omitted));
-        open({ ...record, id: draft.id });
+        open({ ...record, profile: owner.profile, id: draft.id });
       }
     } catch (error) {
       if (parseRecordCommandError(error)?.kind === "protection-stale") retry();

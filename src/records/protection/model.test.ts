@@ -4,7 +4,7 @@ import { Cause, Outcome, lineOwner, locked, matchesCode, outcomeFor, statusFor, 
 
 const reason = (outcome: Reason["outcome"], ...columns: string[]): Reason => ({
   cause: Cause.ManualLock, outcome, columns, source: null, owner: null, sourceLabel: "",
-  protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
+  periodId: null, protectedAt: null, protectedBy: "", note: "", sourceReplaces: false,
 });
 
 const record = { profile: "shop", table: "Orders", id: "4" };
