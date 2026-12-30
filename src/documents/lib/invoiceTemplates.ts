@@ -10,6 +10,7 @@ export type InvoiceTemplateSummary = {
   templateVersionId: string;
   profileLocal?: boolean;
   ownedByMe?: boolean;
+  hasIssuedDocuments?: boolean;
   issueClosure?: IssueClosure;
   templateName: string;
   inputTableName: string;
@@ -62,6 +63,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       ...(item.profile_local === true ? {
         profileLocal: true,
         ownedByMe: item.owned_by_me === true,
+        hasIssuedDocuments: item.has_issued_documents === true,
       } : {}),
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
@@ -155,8 +157,10 @@ export function profileTemplateSources(profile: string, permissions: Permission[
 }
 
 export function profileTemplateActions(access: ProfileTemplateAccess, template: InvoiceTemplateSummary) {
+  const admin = access === "admin" && !!template.profileLocal;
   return {
-    canEdit: access === "admin" && !!template.profileLocal && !!template.existingTables,
+    canEdit: admin && !!template.existingTables,
+    canDetach: admin && !!template.hasIssuedDocuments,
     canDelete: !!template.profileLocal && (access === "admin" || !!template.ownedByMe),
   };
 }
@@ -176,7 +180,7 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
     const actions = profileAccess ? profileTemplateActions(profileAccess, current)
-      : { canDelete: true, canEdit: !!active || current.format === "text" };
+      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: false };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }

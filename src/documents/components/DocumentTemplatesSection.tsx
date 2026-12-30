@@ -168,7 +168,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const discardDescription = dirty ? tr("template-draft-discard", { name: draftName, profile }) : undefined;
   const guard = useActionGuard(session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, templateName, templateTable,
     templateSource, templatePath, templateSampleJson, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled);
-  const guardDelete = useGuardedAction(session, profile, profileAccess, ws.schemaRevision, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
+  const guardRemoval = useGuardedAction(session, profile, profileAccess, ws.schemaRevision, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
   const guardActivation = useGuardedAction(
     session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
     templateCatalogueLoading, templateSource, templateName, templateTable, templateSampleJson, reviewedTemplateSignature,
@@ -503,7 +503,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     if (profileAccess ? active !== template || !profileTemplateActions(profileAccess, template).canDelete
       : !templateCatalogue.includes(template) && active !== template) return;
     const reviewProfile = profileLocal ? profile : undefined;
-    void guardDelete(null, async isCurrent => {
+    void guardRemoval(null, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
       setBusy(true); setError(""); setOk("");
@@ -523,7 +523,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
               cancelLabel: tr("template-workspace-keep"), confirmLabel: label, destructive: true,
             });
           },
-          plan => profileLocal ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained)
+          plan => profileLocal ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained, plan.previewSnapshotIds)
             : documentsApi.deleteDocumentTemplate(template.templateVersionId, plan.deleting, plan.retained),
         );
         if (!approved) return;
@@ -559,11 +559,15 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   }
 
   async function detachTemplate(template: InvoiceTemplateSummary, isCurrent: () => boolean) {
+    if (profileAccess && (deleteBusy || enabledTemplate(template.templateName) !== template
+      || !profileTemplateActions(profileAccess, template).canDetach)) return;
     const title = tr("text-template-detach");
-    const description = tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
-      + (template.issueClosure ? " " + tr("text-template-detach-closing") : "")
-      + (closingDirty ? " " + discardDescription : "");
-    if (!await requestConfirm({ title, description, confirmLabel: title }) || !isCurrent() || !session?.isCurrent() || isSwitching()) return;
+    const description = profileLocal ? tr("profile-templates-detach-confirm", { name: template.templateName, profile })
+      : tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
+        + (template.issueClosure ? " " + tr("text-template-detach-closing") : "")
+        + (closingDirty ? " " + discardDescription : "");
+    if (!await requestConfirm({ title, description, confirmLabel: title, cancelLabel: profileLocal ? tr("template-workspace-keep") : undefined })
+      || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
     try {
       const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, [], [], { detach: true });
@@ -571,9 +575,15 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
+      if (profileLocal) {
+        setInstalled(items => items.filter(item => item !== template));
+        setTableRevision(value => value + 1);
+      }
       await loadInvoiceCatalogue();
-      setOk(tr("text-template-detached", { name: template.templateName, table: template.inputTableName }));
-    } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+      if (page.active) setOk(tr("text-template-detached", { name: template.templateName, table: template.inputTableName }));
+    } catch (cause) {
+      if (session.isCurrent() && isCurrent()) setError(translateRefusal(cause));
+    } finally { if (page.active) setBusy(false); }
   }
 
   useEffect(() => {
@@ -691,6 +701,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         busy={activationBusy || !session || !documentFormat} loading={templateCatalogueLoading || modules.loading}
         text={documentFormat === "text"} canRefresh={!busy && !!session && !!documentFormat} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
+        onDetach={template => void guardRemoval(null, current => detachTemplate(template, current))}
         onNew={() => setText({ draft: textDraft(DEFAULT_TEXT_PDF_LAYOUT) })}
         onImport={() => void guard(importTemplate)}
         onResume={draft => setText({ draft })}

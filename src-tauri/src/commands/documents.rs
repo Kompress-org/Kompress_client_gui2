@@ -59,6 +59,14 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                         if let Some(label) = label {
                             *item = serde_json::Value::String(label.into());
                         }
+                    } else if name == "preview_snapshot_ids" {
+                        if let Some(ids) = item.as_array_mut() {
+                            for id in ids {
+                                if let Some(number) = id.as_i64() {
+                                    *id = serde_json::Value::String(number.to_string());
+                                }
+                            }
+                        }
                     } else if matches!(
                         name.as_str(),
                         "id" | "template_id"
@@ -301,6 +309,7 @@ pub async fn delete_profile_document_template(
     profile_name: String,
     expected_template_version_id: String,
     expected_retained_tables: Vec<ReviewedRetainedTable>,
+    expected_preview_snapshot_ids: Vec<String>,
 ) -> Result<(), String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -308,7 +317,8 @@ pub async fn delete_profile_document_template(
         .clone();
     let retained = expected_retained_tables.into_iter()
         .map(DocumentTemplateRetainedTable::try_from).collect::<Result<Vec<_>, _>>()?;
-    client.delete_profile_document_template(profile_name, positive_id(&expected_template_version_id)?, retained)
+    let previews = expected_preview_snapshot_ids.iter().map(|id| positive_id(id)).collect::<Result<Vec<_>, _>>()?;
+    client.delete_profile_document_template(profile_name, positive_id(&expected_template_version_id)?, retained, previews)
         .await.map_err(crate::commands::command_error)?;
     state.table_structures.clear();
     Ok(())
@@ -630,6 +640,17 @@ mod tests {
         assert_eq!(DocumentTemplateDeletionTable::try_from(reviewed).unwrap(), table);
         wire["table_revision"] = serde_json::json!(0);
         assert!(serde_json::from_value::<ReviewedTemplateTable>(wire).is_err());
+    }
+
+    #[test]
+    fn profile_deletion_review_preserves_exact_preview_snapshot_ids() {
+        let review = common::proto::kompress::document_data::ReviewDocumentTemplateDeletionResponse {
+            preview_snapshot_ids: vec![9_007_199_254_740_993, i64::MAX],
+            ..Default::default()
+        };
+        let wire = document_json(&review).unwrap();
+        let ids: Vec<String> = serde_json::from_value(wire["preview_snapshot_ids"].clone()).unwrap();
+        assert_eq!(ids.iter().map(|id| positive_id(id).unwrap()).collect::<Vec<_>>(), review.preview_snapshot_ids);
     }
 
     #[test]

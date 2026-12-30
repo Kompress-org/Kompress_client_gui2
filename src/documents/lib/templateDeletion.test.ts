@@ -16,7 +16,7 @@ const generated = {
   table_definition_id: "7", schema_id: "8", profile_name: "New", table_name: "Orders",
   table_revision: "9", applied_template_version_id: "40",
 };
-const preview = { deletion_tables: [generated], retained_tables: [root, lines] };
+const preview = { preview_snapshot_ids: [], deletion_tables: [generated], retained_tables: [root, lines] };
 
 test("shared deletion reviews the published revision and echoes both preview lists exactly", async () => {
   for (const format of ["text", "typst"]) {
@@ -45,9 +45,9 @@ test("shared deletion reviews the published revision and echoes both preview lis
 
 test("reused empty tables do not trigger the uncertain usage warning", () => {
   for (const retained_tables of [[], [root, { ...lines, has_rows: false }]]) {
-    assert.equal(templateDeletionReview({ deletion_tables: [], retained_tables }).hasData, false);
+    assert.equal(templateDeletionReview({ preview_snapshot_ids: [], deletion_tables: [], retained_tables }).hasData, false);
   }
-  assert.equal(templateDeletionReview({ deletion_tables: [], retained_tables: [root, lines] }).hasData, true);
+  assert.equal(templateDeletionReview({ preview_snapshot_ids: [], deletion_tables: [], retained_tables: [root, lines] }).hasData, true);
 });
 
 test("incomplete or conflicting previews cannot authorize deletion", () => {
@@ -72,7 +72,7 @@ test("keeping the template or switching context discards a pending deletion revi
 });
 
 test("a stale commit requires explicit approval of the fresh preview", async () => {
-  const first = templateDeletionReview({ deletion_tables: [], retained_tables: [root] });
+  const first = templateDeletionReview({ preview_snapshot_ids: [], deletion_tables: [], retained_tables: [root] });
   const second = templateDeletionReview(preview);
   for (const approveAgain of [false, true]) {
     const reviews = [first, second];
@@ -107,10 +107,37 @@ test("a server blocker before or after approval is returned directly without ret
 
 test("local deletion reviews only the selected profile and never deletes source tables", () => {
   const retained = [root, lines].map(table => ({ ...table, profile_name: "Year", schema_id: table.attachment_schema_id }));
-  const response = { deletion_tables: [], retained_tables: retained };
-  assert.deepEqual(templateDeletionReview(response, "Year"), { deleting: [], retained, hasData: true });
+  const response = { deletion_tables: [], retained_tables: retained, preview_snapshot_ids: [] };
+  assert.deepEqual(templateDeletionReview(response, "Year"), { deleting: [], retained, previewSnapshotIds: [], hasData: true });
   assert.throws(() => templateDeletionReview(response, "Other"));
   assert.throws(() => templateDeletionReview(preview, "Year"));
   const extra = { ...root, attachment_id: "88", attachment_profile_name: "Other", table_definition_id: "22" };
   assert.throws(() => templateDeletionReview({ ...response, retained_tables: [...retained, extra] }, "Year"));
+});
+
+test("profile deletion echoes the exact preview snapshots and requires renewed approval when they change", async () => {
+  const first = ["9007199254740993", "9007199254740995"];
+  const second = ["9007199254740993", "9007199254740997"];
+  const reviews = [first, second];
+  const submitted: string[][] = [];
+  const result = await deleteAfterReview(() => true, async () => templateDeletionReview({
+    deletion_tables: [], retained_tables: [root], preview_snapshot_ids: reviews.shift()!,
+  }, "Year"), async (plan, changed) => {
+    assert.equal(plan.previewSnapshotIds, changed ? second : first);
+    assert.equal(plan.previewSnapshotIds.length, 2);
+    return true;
+  }, async plan => {
+    submitted.push(plan.previewSnapshotIds);
+    if (submitted.length === 1) throw { kind: "grpc", code: 10 };
+  });
+  assert.deepEqual(submitted, [first, second]);
+  assert.equal(result?.previewSnapshotIds, second);
+});
+
+test("missing, duplicate or unsafe draft IDs and shared draft removal are rejected", () => {
+  const local = { deletion_tables: [], retained_tables: [root] };
+  for (const ids of [undefined, ["0"], ["1", "1"], [9007199254740992]]) {
+    assert.throws(() => templateDeletionReview({ ...local, preview_snapshot_ids: ids as string[] }, "Year"));
+  }
+  assert.throws(() => templateDeletionReview({ ...preview, preview_snapshot_ids: ["22"] }));
 });

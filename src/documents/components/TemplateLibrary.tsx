@@ -41,6 +41,7 @@ export function TemplateLibrary(props: {
   onImport: () => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
+  onDetach: (template: InvoiceTemplateSummary) => void;
   onResume: (draft: PrivateTemplateDraft) => void;
   onDiscard: (draft: PrivateTemplateDraft) => void;
 }) {
@@ -91,7 +92,7 @@ export function TemplateLibrary(props: {
           <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onDiscard(draft)}>{tr("common-discard")}</Button>
         </div>
       </div>)}
-      {rows.map(({ current, active, published, canDelete, canEdit }) => <div key={current.templateName} className="space-y-2 p-3">
+      {rows.map(({ current, active, published, canDelete, canEdit, canDetach }) => <div key={current.templateId} className="space-y-2 p-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-48 break-words">
             <h3 className="font-medium">{current.templateName}</h3>
@@ -110,6 +111,9 @@ export function TemplateLibrary(props: {
             </Button>}
             {!props.profileAccess && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
+            </Button>}
+            {canDetach && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onDetach(current)}>
+              {tr("text-template-detach")}
             </Button>}
             {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
               <Trash2 />{tr("template-workspace-delete")}

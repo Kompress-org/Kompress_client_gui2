@@ -5,6 +5,7 @@ import type { TemplateDeletionResponse, TemplateDeletionTable, TemplateRetainedT
 export type TemplateDeletionReview = {
   deleting: TemplateDeletionTable[];
   retained: TemplateRetainedTable[];
+  previewSnapshotIds: string[];
   hasData: boolean;
 };
 
@@ -22,7 +23,10 @@ function completeTable(table: TemplateDeletionTable) {
 export function templateDeletionReview(response: TemplateDeletionResponse, profile?: string): TemplateDeletionReview {
   const deleting = response?.deletion_tables;
   const retained = response?.retained_tables;
-  if (!Array.isArray(deleting) || !deleting.every(completeTable) || !Array.isArray(retained)
+  const previewSnapshotIds = response?.preview_snapshot_ids;
+  if (!Array.isArray(previewSnapshotIds) || !previewSnapshotIds.every(exactId)
+    || new Set(previewSnapshotIds).size !== previewSnapshotIds.length || (profile === undefined && previewSnapshotIds.length)
+    || !Array.isArray(deleting) || !deleting.every(completeTable) || !Array.isArray(retained)
     || !retained.every(table => completeTable(table) && exactId(table.attachment_id) && exactId(table.attachment_schema_id)
       && typeof table.attachment_profile_name === "string" && !!table.attachment_profile_name.trim()
       && typeof table.has_rows === "boolean" && typeof table.collection_path === "string"
@@ -35,7 +39,7 @@ export function templateDeletionReview(response: TemplateDeletionResponse, profi
     || ids.size !== deleting.length || mappings.size !== retained.length || retained.some(table => ids.has(table.table_definition_id))) {
     throw { i18n_key: "template-workspace-delete-stale" };
   }
-  return { deleting, retained, hasData: retained.some(table => table.has_rows) };
+  return { deleting, retained, previewSnapshotIds, hasData: retained.some(table => table.has_rows) };
 }
 
 export async function deleteAfterReview(

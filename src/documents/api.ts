@@ -27,6 +27,7 @@ export type TemplateRetainedTable = TemplateDeletionTable & {
 export type TemplateDeletionResponse = {
   deletion_tables: TemplateDeletionTable[];
   retained_tables: TemplateRetainedTable[];
+  preview_snapshot_ids: string[];
 };
 
 export type TextTemplateTag = {
@@ -102,9 +103,10 @@ export const documentsApi = {
   saveProfileDocumentTemplate: (request: ProfileTemplateSave) => invoke<void>("save_profile_document_template", {
     ...request, rendererVersion: request.format === "text" ? "" : request.rendererVersion,
   }),
-  deleteProfileDocumentTemplate: (profileName: string, expectedTemplateVersionId: string, expectedRetainedTables: TemplateRetainedTable[]) =>
+  deleteProfileDocumentTemplate: (profileName: string, expectedTemplateVersionId: string,
+    expectedRetainedTables: TemplateRetainedTable[], expectedPreviewSnapshotIds: string[]) =>
     invoke<void>("delete_profile_document_template", {
-      profileName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), expectedRetainedTables,
+      profileName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), expectedRetainedTables, expectedPreviewSnapshotIds,
     }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {
