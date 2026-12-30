@@ -8,14 +8,50 @@ import {
   documentHistory,
   documentListStatus,
   documentMatchesRecord,
+  documentProfiles,
   documentRevision,
+  documentSourceProfile,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
   listView,
+  mayEditDocument,
   openDocumentView,
   recordDocumentForTemplate,
   recordDocumentRoute,
 } from "./recordDocuments.ts";
+
+test("shared invoice documents use a template profile and keep the original invoice as their source", () => {
+  const tree = {
+    profiles: ["global", "2026", "2027", "Stock"].map(name => ({ name })),
+    shared_profile_name: "global",
+    enabled_modules: {
+      global: { module_ids: ["einvoicing"] },
+      "2026": { module_ids: ["documents_text"] },
+      "2027": { module_ids: ["documents_typst"] },
+      Stock: { module_ids: ["inventory"] },
+    },
+  };
+  const selection = documentProfiles(tree, "global", "2026");
+  assert.deepEqual(selection.owners, ["2026", "2027"]);
+  assert.equal(selection.profile, "2026");
+  assert.equal(documentProfiles(tree, "global", "Stock").profile, "");
+  assert.equal(documentProfiles(tree, "2026", "2027").profile, "2026");
+  const invoices = { name: "einvoices", profile_name: "global", global: true };
+  const local = { name: "einvoices", profile_name: "2027", global: false };
+  const source = documentSourceProfile([invoices], selection.profile, selection.shared, invoices.name, "global");
+  assert.equal(source, "global");
+  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name, "global"), "");
+  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name), "2027");
+  assert.equal(documentSourceProfile([{ ...invoices, profileName: "2026" }], "2026", "global", invoices.name), "");
+  const docs = [{ document_id: "14", template_version_id: "8", source_records: [
+    { profile_name: source, table_name: invoices.name, record_id: "1" },
+  ] }];
+  assert.equal(recordDocumentForTemplate(docs, source, invoices.name, "1", "8")?.id, "14");
+  assert.equal(recordDocumentForTemplate(docs, "2026", invoices.name, "1", "8"), undefined);
+  assert.ok(mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(docs[0], [{ object: "data:2026/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "read" }]));
+});
 
 test("the Documents button opens the selected record without pinning a revision", () => {
   const route = new URL(recordDocumentRoute("A & B", "invoices", "9007199254740993"), "https://example.test");

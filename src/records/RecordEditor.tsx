@@ -13,7 +13,7 @@ import { LinkMode } from "@/tables/lib/linkMode";
 import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RowTimeline } from "@/records/history/RowTimeline";
-import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
+import { documentProfiles, recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
@@ -112,7 +112,7 @@ import { missingOnRefresh, pendingRecordRefresh, recordRefreshDecision, revision
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
-import { useEnabledModules, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
@@ -265,7 +265,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   function focused() {
     return activeRef.current && useWorkspace.getState().activeRecordBufferKey === buffer.key;
   }
-  const enabledModules = useEnabledModules(profile);
+  const moduleTree = useModuleTree(profile);
+  const documentOwners = useMemo(() => documentProfiles(moduleTree, profile, ws.selectedProfile), [moduleTree, profile, ws.selectedProfile]);
   const metadataProfile = recordSearchProfile(profile, ws.selectedProfile);
   const [initial] = useState(() => {
     const request = buffer.request;
@@ -3298,7 +3299,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     canRestore={!viewingSavedVersion && !!lifecycle?.row?.dynamic && recordAccess.canUpdate}
     onRestored={id => { announceRecordWrite(); void loadRecord(id, true, { afterWrite: true }); }}
   />;
-  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && enabledModules.some((id) => id === "documents_text" || id === "documents_typst") && (
+  const hasDocuments = profile === documentOwners.shared ? documentOwners.owners.length > 0 : documentOwners.owners.includes(profile);
+  const documentsButton = (!viewingSavedVersion || table === "doc_runs") && hasDocuments && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
       className={isPhone ? "size-10 shrink-0" : "h-7"}
