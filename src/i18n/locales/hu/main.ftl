@@ -4964,7 +4964,6 @@ einvoicing-channel-cancel = Mégse
 einvoicing-send-heading = Ellenőrzés és küldés
 einvoicing-check = Ellenőrzés
 einvoicing-send = Küldés
-einvoicing-due = Küldési határidő · { $date }
 einvoicing-check-first = Küldés előtt ellenőrizze a számlát.
 einvoicing-check-ready = A számla elküldhető. Az elküldésig továbbra is módosíthatja. Ha változik, a program új ellenőrzést kér.
 einvoicing-check-editable = A számla még nem küldhető el. Javítsa a talált hibákat, és ellenőrizze újra.

@@ -5279,7 +5279,6 @@ einvoicing-channel-cancel = Zrušiť
 einvoicing-send-heading = Kontrola a odoslanie
 einvoicing-check = Skontrolovať
 einvoicing-send = Odoslať
-einvoicing-due = Termín odoslania · { $date }
 einvoicing-check-first = Pred odoslaním faktúru skontrolujte.
 einvoicing-check-ready = Faktúra je pripravená na odoslanie. Do odoslania ju môžete stále upraviť. Ak sa zmení, program vás požiada o novú kontrolu.
 einvoicing-check-editable = Faktúra sa ešte nedá odoslať. Vyriešte nájdené nedostatky a skontrolujte ju znova.
