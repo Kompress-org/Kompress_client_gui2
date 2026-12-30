@@ -16,6 +16,18 @@ const blank = {
   listRows: {}, positions: {}, values: {}, sampleEdited: false,
 };
 
+test("creators can resume new drafts but cannot reopen administrator edits or shared drafts", () => {
+  const session = { isCurrent: () => true };
+  const local = templateDrafts(session, "books", "creator");
+  const admin = templateDrafts(session, "books", "admin");
+  const library = templateDrafts(session, "books");
+  const own = local.save({ ...textDraft(layout), name: "Receipt" });
+  assert.deepEqual(library.list(), []);
+  admin.save({ ...textDraft(layout), name: "Statement", base: { active: "42", published: null } });
+  library.save({ ...textDraft(layout), name: "Invoice" });
+  assert.deepEqual(templateDrafts(session, "books", "creator").list(), [own]);
+});
+
 test("document drafts protect file, details, source, layout and manual sample changes", () => {
   assert.equal(documentTemplateEdited(blank, undefined, layout), false);
   for (const edit of [

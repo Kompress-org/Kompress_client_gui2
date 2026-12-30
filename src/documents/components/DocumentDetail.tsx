@@ -1,22 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer, ReceiptText } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileDown, FilePenLine, FileText, History, Printer } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { toast } from "sonner";
-import { permitsTable, type Permission } from "@/auth/authz";
+import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
-import { invoiceTemplatesFromResponse } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, templateUpdateVersion } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
-import { activeDraft, documentActions, documentHistory, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
+import { activeDraft, documentActions, documentHistory, mayEditDocument, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { useTextPdf } from "@/documents/useTextPdf";
-import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
 import { useDocumentPreview } from "@/documents/useDocumentPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { legalArchiveApi } from "@/modules/legal_archive/api";
@@ -33,11 +32,6 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
-
-function mayEditDocument(document: DocumentSnapshot, permissions: Permission[], profile: string) {
-  const root = document.source_records[0];
-  return !!root && permitsTable(permissions, root.profile_name || profile, root.table_name, "update");
-}
 
 function revisionLabel(draft: number | null) {
   return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
@@ -124,19 +118,20 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const [pdfPrinter, setPdfPrinter] = useState<PdfPrint | null>(null);
   const active = useRef(true);
   const { preview, rendering, error: previewError, template, templatePending } = useDocumentPreview(profile, doc);
-  const [availableTemplateId, setAvailableTemplateId] = useState<string>();
+  const [layoutUpdate, setLayoutUpdate] = useState<{ profile: string; document: DocumentSnapshot; versionId: string }>();
   const [rawText, setRawText] = useState(false);
   const textPdf = useTextPdf(preview?.kind === "text" && !templatePending ? preview.text : undefined, template?.pdf_layout ?? null);
   const pdf = preview?.kind === "pdf" ? preview : textPdf?.file;
   const showText = preview?.kind === "text" && (rawText || !!textPdf?.error);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
-  const invoice = useInvoiceSource(source?.profile_name || profile, source?.table_name ?? "", source?.record_id ?? "");
   const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
   const pinned = revision !== undefined && revision !== "draft";
-  const canWork = doc && !invoice.pending && !invoice.route && source?.profile_name === profile && mayEditDocument(doc, auth.permissions, profile);
+  const canWork = doc && mayEditDocument(doc, auth.permissions);
   const canEdit = canWork && !pinned;
   const canApplyTemplate = canEdit && actions.applyTemplate;
+  const updateVersionId = canApplyTemplate && layoutUpdate?.document === doc && layoutUpdate?.profile === profile
+    ? layoutUpdate.versionId : undefined;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr(doc?.issue_closure ? "documents-finalize-close" : "documents-finalize");
@@ -151,11 +146,11 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
 
   useEffect(() => {
     let cancelled = false;
-    setAvailableTemplateId(undefined);
-    if (!template || !doc || !canApplyTemplate) return;
+    setLayoutUpdate(undefined);
+    if (!template?.template_id || !doc || template.id !== doc.template_version_id || !canApplyTemplate) return;
     void documentsApi.listEnabledDocumentTemplates(profile).then((response) => {
-      const current = invoiceTemplatesFromResponse(response).find((item) => item.templateName === template.template_name);
-      if (!cancelled && current && current.templateVersionId !== doc.template_version_id) setAvailableTemplateId(current.templateVersionId);
+      const versionId = templateUpdateVersion(invoiceTemplatesFromResponse(response), template);
+      if (!cancelled && versionId) setLayoutUpdate({ profile, document: doc, versionId });
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
   }, [template, profile, doc, canApplyTemplate]);
@@ -174,7 +169,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
           : await documentsApi.getDocumentVersion(profile, id, version);
         return result.document;
       },
-      (document) => !cancelled && document.source_records[0]?.profile_name === profile && mayEditDocument(document, auth.permissions, profile),
+      (document) => !cancelled && mayEditDocument(document, auth.permissions),
       async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
       (cause) => { if (!cancelled) setError(translateError(cause)); },
     ).then((document) => {
@@ -205,7 +200,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         if (active.current) onChanged(revision);
       } else {
         const { document } = await documentsApi.changeState(
-          action, profile, id, doc.version_number, action === "refresh_draft" ? availableTemplateId : undefined,
+          action, profile, id, doc.version_number, action === "refresh_draft" ? updateVersionId : undefined,
           action === "finalize" ? doc.issue_closure : undefined,
         );
         if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
@@ -292,12 +287,6 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
           </>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-            {actions.issue && invoice.route && <Button size="sm" disabled={changing} onClick={() => nav(invoice.route!)}>
-              <ReceiptText />{tr("documents-workspace-review-invoice")}
-            </Button>}
-            {actions.issue && invoice.browse && <Button size="sm" variant="outline" disabled={changing} onClick={() => nav(invoice.browse!)}>
-              <ReceiptText />{tr("documents-workspace-invoices")}
-            </Button>}
             {canEdit && actions.issue && (
               <Button size="sm" disabled={changing || !ready} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
             )}
@@ -318,7 +307,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
               {tr("documents-latest")}
             </Button>}
-            {availableTemplateId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
+            {updateVersionId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
             {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}

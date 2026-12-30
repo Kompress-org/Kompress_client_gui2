@@ -71,7 +71,7 @@ test("postman transfer labels distinguish issuance from delivery and sandbox tes
     receipt_received: true, has_evidence: true, has_receipt: true,
   };
   const delivery = { status: DeliveryStatus.Accepted, tracking: sent };
-  const transferLabel = (item: Parameters<typeof transferState>[0]) => deliveryInfo(transferState(item), false)?.label;
+  const transferLabel = (item: Parameters<typeof transferState>[0]) => deliveryInfo(transferState(item))?.label;
   assert.equal(transferLabel(delivery), "einvoicing-delivered");
   assert.equal(transferLabel({ ...delivery, tracking: { ...sent, mls: MlsStatus.Rejected } }), "einvoicing-receiver-refused");
   const failed = { ...sent, transfer: TransferStatus.Failed };
@@ -152,20 +152,24 @@ test("a registered customer goes from waiting to delivered and is only refused b
   assert.ok(refused.includes("Unknown buyer") && failed.includes("The access point did not answer"));
 });
 
-test("a lost answer is never called failed and sends nobody to the provider first", () => {
+test("historical submissions direct uncertain outcomes to reconciliation and refusals to manual issue", () => {
   const { DeliveryResult } = loadSource("modules/einvoicing/postman/DeliveryTracking.tsx") as typeof import("./DeliveryTracking");
   const { translate } = loadSource("i18n") as typeof import("../../../i18n");
-  const render = (submission_advice: string) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: {
-    status: DeliveryStatus.Failed, tracking: null, receiver_not_in_peppol: false, submission_advice, response: "Provider unavailable",
+  const oldAdvice = "Send it again";
+  const render = (status: Delivery["status"], submission_advice = oldAdvice) => renderToStaticMarkup(createElement(DeliveryResult, { delivery: {
+    status, tracking: null, receiver_not_in_peppol: false, submission_advice, response: "Provider unavailable", can_reconcile: true,
   } }));
-  const advice = translate("server-postman-uncertain");
-  assert.ok(render(advice).includes(advice));
-  assert.ok(!render(advice).includes(translate("einvoicing-verify-outcome")));
-  // Without a safe repeat only a person can find out.
-  assert.ok(render("").includes(translate("einvoicing-uncertain")) && render("").includes(translate("einvoicing-verify-outcome")));
-  for (const html of [render(advice), render("")]) {
+  for (const status of [DeliveryStatus.Failed, DeliveryStatus.Unconfirmed, DeliveryStatus.Pending]) {
+    const html = render(status);
+    assert.ok(html.includes(translate("einvoicing-verify-outcome")));
+    assert.ok(!html.includes(oldAdvice));
     assert.ok(!html.includes(translate("einvoicing-failed")) && !html.includes("Provider unavailable"));
   }
+  assert.ok(render(DeliveryStatus.Failed, "").includes(translate("einvoicing-uncertain")));
+  const refused = render(DeliveryStatus.Rejected);
+  assert.ok(refused.includes(translate("einvoicing-fix-refused")));
+  assert.ok(!refused.includes(oldAdvice));
+  assert.ok(render(DeliveryStatus.Rejected, "").includes("Provider unavailable"));
 });
 
 test("postman locales cover every feature label and preserve Fluent arguments", () => {

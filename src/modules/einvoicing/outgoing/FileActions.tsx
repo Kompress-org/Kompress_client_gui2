@@ -45,6 +45,7 @@ export function FileActions({ files, busy, onFile }: {
         {files && !(pdf && files.pdfPending) && (available
           ? <span className="text-xs text-muted-foreground">{tr(draft ? "outgoing-draft" : copy ? "outgoing-copy" : "outgoing-original")}</span>
           : <p className="text-xs text-warning-text">{tr(pdf ? "outgoing-no-pdf" : "outgoing-no-xml")} <bdi>{pdf ? files.pdfUnavailable : files.xmlUnavailable}</bdi></p>)}
+        {pdf && available && draft && files.pdfRenderFailed && <p role="status" className="max-w-sm text-xs text-warning-text">{files.pdfUnavailable}</p>}
       </div>;
     })}
   </div>;

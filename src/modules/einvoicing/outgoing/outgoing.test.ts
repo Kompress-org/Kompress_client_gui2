@@ -9,7 +9,7 @@ import type { Review } from "./files";
 const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const { outgoingApi, ManualInvoiceState } = loadSource("modules/einvoicing/outgoing/api") as typeof import("./api");
-const { issueRequest, renderReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
+const { issueRequest, renderReview, reuseReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
   loadSource("modules/einvoicing/outgoing/files") as typeof import("./files");
 const { FileActions } = loadSource("modules/einvoicing/outgoing/FileActions") as typeof import("./FileActions");
 const { IssuedDetails } = loadSource("modules/einvoicing/outgoing/IssuedDetails") as typeof import("./IssuedDetails");
@@ -22,7 +22,7 @@ const layout = { paper: 2, orientation: 2, font_size_pt: 9, margin_top_mm: 12, m
 const pdf = Array.from(new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n"));
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";
 const preview: OutgoingInvoicePreview = {
-  text: "Frozen invoice text", pdf_layout: layout, xml, review_sha256: "version", template,
+  text: "Frozen invoice text", pdf_layout: layout, xml, review_sha256: "version", issue_date: "2027-01-19", template,
   can_issue: true, requires_validation_override: false, official_validation: null, issues: [], pdf_unavailable: "", xml_unavailable: "",
 };
 const issued: IssuedInvoice = {
@@ -33,6 +33,25 @@ const issued: IssuedInvoice = {
   state: ManualInvoiceState.Issued, draft_kinds: [1, 2],
 };
 const approvals = { missingFile: false, validationErrors: false };
+
+test("issue confirmation shows the reviewed date without XML and offers invoice editing without setting a default", async () => {
+  const { ReviewedDate } = loadSource("modules/einvoicing/outgoing/DraftInvoice") as typeof import("./DraftInvoice");
+  const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
+  const previous = getDateOrder();
+  const review = await renderReview({ ...preview, xml: "", text: "" });
+  const render = () => renderToStaticMarkup(createElement(ReviewedDate, { review, busy: false, onEdit() {} }));
+  try {
+    configureDateOrder("day-month-year");
+    assert.ok(render().includes("19-01-2027"));
+    assert.ok(render().includes(translate("outgoing-edit-date")));
+    configureDateOrder("year-month-day");
+    assert.ok(render().includes(">2027-01-19</time>"));
+    review.preview.issue_date = "";
+    assert.ok(render().includes(translate("outgoing-date-missing")));
+    assert.ok(!render().includes("<time"));
+    assert.ok(issueRequest("global", record, review, { ...approvals, missingFile: true }));
+  } finally { configureDateOrder(previous); }
+});
 
 test("preview renders the chosen layout once and issue submits exactly those bytes and review version", async t => {
   const calls: [string, unknown][] = [];
@@ -81,6 +100,29 @@ test("data alone and each single-file issue require missing-file consent separat
     review.preview.review_sha256 = "";
     assert.equal(request(true, true), undefined);
   }
+});
+
+test("an oversized draft warns before issue and keeps its exact PDF for download without rendering again", async t => {
+  const oversized = new Uint8Array(32 * 1024 * 1024 + 1);
+  oversized.set(new TextEncoder().encode("%PDF-"));
+  oversized.set(new TextEncoder().encode("%%EOF"), oversized.length - 5);
+  let renders = 0;
+  t.mock.method(transport, "invoke", async (command: string) => {
+    assert.equal(command, "render_text_pdf");
+    renders++;
+    return { pdf: oversized, pages: 1 };
+  });
+  const files = await renderReview(preview);
+  const html = renderToStaticMarkup(createElement(FileActions, { files, busy: false, onFile() {} }));
+  assert.ok(html.includes(translate("outgoing-too-large")));
+  assert.ok(!html.includes(translate("outgoing-no-pdf")));
+  assert.equal((await reuseReview(files, "pdf")).pdf, oversized);
+  assert.equal(await reuseReview(files), files);
+  assert.equal(renders, 1);
+  assert.equal(issueRequest("global", record, files, approvals), undefined);
+  const request = issueRequest("global", record, files, { ...approvals, missingFile: true })!;
+  assert.deepEqual(request.pdf, []);
+  assert.ok(request.pdfRenderFailed);
 });
 
 test("a failed PDF render leaves XML downloadable and requires explicit issue without PDF", async t => {

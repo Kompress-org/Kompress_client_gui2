@@ -3,10 +3,13 @@ import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import type { TemplateDeletionReview } from "../lib/templateDeletion";
 
 export function TemplateDeletionDetails({ plan }: { plan: TemplateDeletionReview }) {
-  const { deleting, retained, hasData } = plan;
-  if (!deleting.length && !retained.length) return null;
+  const { deleting, retained, previewSnapshotIds, hasData } = plan;
+  if (!deleting.length && !retained.length && !previewSnapshotIds.length) return null;
   return <div className="space-y-3 text-sm wrap-anywhere">
     {hasData && <FeedbackAlert tone="warning">{tr("template-workspace-delete-unsafe")}</FeedbackAlert>}
+    {previewSnapshotIds.length > 0 && <p className="font-medium text-destructive-text">
+      {tr("profile-templates-delete-previews", { count: previewSnapshotIds.length })}
+    </p>}
     <div className="max-h-[40dvh] space-y-3 overflow-auto" tabIndex={-1}>
       {retained.length > 0 && <section className="space-y-2">
         <p className="font-medium">{tr("template-workspace-delete-retained")}</p>

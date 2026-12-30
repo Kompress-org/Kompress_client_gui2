@@ -9,7 +9,7 @@ export type Layout = Omit<TextPdfLayout, "paper" | "orientation"> & { paper: num
 
 export type OutgoingInvoicePreview = {
   xml: string; text: string; pdf_layout: Layout | null; template: InvoiceTemplate | null;
-  review_sha256: string; xml_unavailable: string; pdf_unavailable: string;
+  review_sha256: string; issue_date: string; xml_unavailable: string; pdf_unavailable: string;
   issues: Issue[]; official_validation: OfficialValidation | null; requires_validation_override: boolean; can_issue: boolean;
 };
 

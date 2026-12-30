@@ -27,6 +27,7 @@ export type TemplateRetainedTable = TemplateDeletionTable & {
 export type TemplateDeletionResponse = {
   deletion_tables: TemplateDeletionTable[];
   retained_tables: TemplateRetainedTable[];
+  preview_snapshot_ids: string[];
 };
 
 export type TextTemplateTag = {
@@ -71,12 +72,20 @@ export type IssueClosure = {
 
 export type InvoiceTemplateFormat = "typst" | "text";
 
+type ProfileTemplateSave = {
+  profileName: string;
+  templateName: string;
+  templateSource: string;
+  existingTables: TextTemplateAttachment;
+  expectedTemplateVersionId?: string;
+} & ({ format: "text"; pdfLayout: TextPdfLayout } | { format: "typst"; rendererVersion: string });
+
 type DocumentResponse = { document: DocumentSnapshot | null };
 export type DocumentAction = "refresh_draft" | "discard_draft" | "finalize";
 
 export const documentsApi = {
-  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null) =>
-    invoke<any>("list_documents", { profileName, tableName, recordId }),
+  listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null, sourceProfileName: string | null = null) =>
+    invoke<any>("list_documents", { profileName, tableName, recordId, sourceProfileName }),
   listEnabledDocumentTemplates: (profileName: string) =>
     invoke<any>("list_enabled_document_templates", { profileName }),
   listDocumentTemplates: (format: InvoiceTemplateFormat, search = "") =>
@@ -90,6 +99,14 @@ export const documentsApi = {
   deleteDocumentTemplate: (expectedTemplateVersionId: string, expectedDeletionTables: TemplateDeletionTable[], expectedRetainedTables: TemplateRetainedTable[]) =>
     invoke<void>("delete_document_template", {
       expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), expectedDeletionTables, expectedRetainedTables,
+    }),
+  saveProfileDocumentTemplate: (request: ProfileTemplateSave) => invoke<void>("save_profile_document_template", {
+    ...request, rendererVersion: request.format === "text" ? "" : request.rendererVersion,
+  }),
+  deleteProfileDocumentTemplate: (profileName: string, expectedTemplateVersionId: string,
+    expectedRetainedTables: TemplateRetainedTable[], expectedPreviewSnapshotIds: string[]) =>
+    invoke<void>("delete_profile_document_template", {
+      profileName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), expectedRetainedTables, expectedPreviewSnapshotIds,
     }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateVersionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; version_number: number } | null }>("get_record_document", {

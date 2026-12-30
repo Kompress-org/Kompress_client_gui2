@@ -59,6 +59,12 @@ export async function reviewInvoice(profile: string, record: string, template?: 
   return renderReview(await outgoingApi.preview(profile, record, template), kind);
 }
 
+// A PDF too large for the archive is still the exact draft the user saw.
+export async function reuseReview(review: Review, kind?: FileKind) {
+  const retry = kind === "pdf" && review.pdfRenderFailed && !review.pdf.length;
+  return retry || (kind !== "xml" && review.pdfPending) ? renderReview(review.preview) : review;
+}
+
 /** Only the issue ID can select data here. Never fall back to the current record or a draft preview. */
 export async function issuedFiles(profile: string, issued: IssuedInvoice, template?: InvoiceTemplate, kind?: FileKind): Promise<Archived> {
   const files = await outgoingApi.files(profile, issued.id, issued.pdf_sha256 ? undefined : template);
