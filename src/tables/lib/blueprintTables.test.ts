@@ -6,7 +6,7 @@ const table = (name: string, global = false): BlueprintTable => ({ name, global,
 const rows = (tables: BlueprintTable[], extra = {}) => {
   const blueprint = {
     format: "kompress-profile-blueprint", version: 5, source_profile: "source", modules: [], module_tables: [], reports: [],
-    tables, profile: { description: null, is_active: true, documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
+    tables, profile: { description: null, is_active: true, documents: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
   };
   return blueprintTables(blueprint);
 };
@@ -33,6 +33,14 @@ test("template roots and binding targets and sources prevent removal", () => {
     invoice_bindings: [{ template_name: "Invoice", table: "target", column: "Value", field_path: "value", source_table: "source" }],
   });
   assert.deepEqual(result.map(({ blockers }) => blockers), [["Invoice"], ["Invoice"], ["Invoice"], []]);
+});
+
+test("shared template lists and longer links retain their source tables", () => {
+  const result = rows([table("Items"), table("Address"), table("Address", true)], {
+    enabled_templates: [{ template_name: "A", root_table: "Invoices", existing_tables: { lists: [{ table_name: "Items" }] } }],
+    invoice_bindings: [{ template_name: "B", table: "customer", later_columns: [{ table: "Address", global: true }] }],
+  });
+  assert.deepEqual(result.map(({ blockers }) => blockers), [["A"], [], ["B"]]);
 });
 
 test("script references block removal without matching longer table names", () => {

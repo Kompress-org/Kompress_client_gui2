@@ -43,11 +43,11 @@ export type BlueprintSource = {
 };
 
 export function blueprintDocuments(blueprint: any) {
-  const contracts = [blueprint.profile?.documents_typst, blueprint.profile?.documents_text].filter((value) => value != null);
+  const documents = blueprint.profile?.documents;
   return {
-    templates: contracts.flatMap((contract) => contract.templates ?? []),
-    enabled_templates: contracts.flatMap((contract) => contract.enabled_templates ?? []),
-    invoice_bindings: contracts.flatMap((contract) => contract.invoice_bindings ?? []),
+    templates: documents?.templates ?? [],
+    enabled_templates: documents?.enabled_templates ?? [],
+    invoice_bindings: documents?.invoice_bindings ?? [],
   };
 }
 

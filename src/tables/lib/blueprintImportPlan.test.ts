@@ -15,11 +15,11 @@ test("import review separates user tables from internal module operations", () =
     action("add", "profile/accounting_currency", 'set imported accounting currency to Some("EUR")'),
     action("add", "table/Uc_Osnova/account-catalogue"),
     action("create", "module-table/accounting/journal_lines"),
-    action("reuse", "profile/documents_typst/verification"),
+    action("reuse", "profile/documents/verification"),
   ];
   const actions = [
     action("enable", "profile/rok_2017b/module/accounting"),
-    action("enable", "profile/rok_2017b/module/documents_typst"),
+    action("enable", "profile/rok_2017b/module/documents"),
     action("create", "profile/rok_2017b"),
     action("create", "profile/rok_2017b/Prijem_Vydaj"),
     action("create", "profile/rok_2017b/Uc_Osnova"),
@@ -28,7 +28,7 @@ test("import review separates user tables from internal module operations", () =
   const before = structuredClone(actions);
   assert.deepEqual(blueprintImportSummary(actions, blueprint, "rok_2017b"), {
     profile: "create", created: ["Prijem_Vydaj", "Uc_Osnova"], reused: ["global.adresar"],
-    modules: ["accounting", "documents_typst"], configuration, conflicts: [],
+    modules: ["accounting", "documents"], configuration, conflicts: [],
   });
   assert.deepEqual(actions, before);
 });

@@ -34,7 +34,7 @@ test("linked values and families render declared names and scope", () => {
 
 test("invoice bindings retain their declared fields and selected mappings", () => {
   const binding = { template_name: "Invoice", field_path: "customer.name", table: "invoices", column: "1", source_table: "customers", source_column: "2" };
-  const input = { tables: [table("invoices")], profile: { documents_typst: { invoice_bindings: [binding] } } };
+  const input = { tables: [table("invoices")], profile: { documents: { invoice_bindings: [binding] } } };
   assert.deepEqual(blueprintContents(input).bindings, [binding]);
   assert.deepEqual(blueprintContents(input, [], []).bindings, []);
 });
@@ -66,11 +66,24 @@ test("templates group by owning table and exact version; unattached templates re
   const enabled = { template_name: "Invoice", template_source_sha256: "used", root_table: "invoices" };
   const binding = { template_name: "Invoice", template_source_sha256: "used", table: "invoices", column: "1" };
   const rows = blueprintContentRows({ tables: [table("invoices", { global: true }), table("invoices")],
-    profile: { documents_typst: { templates: [used, unattached], enabled_templates: [enabled], invoice_bindings: [binding] } } });
+    profile: { documents: { templates: [used, unattached], enabled_templates: [enabled], invoice_bindings: [binding] } } });
   assert.equal(rows[0].counts.templates, 0);
   assert.equal(rows[1].counts.templates, 3);
   assert.deepEqual(rows[1].templates, [used]);
   assert.deepEqual(rows.find((row) => row.kind === "templates")?.templates, [unattached]);
+});
+
+test("both document formats share the mapped root regardless of their suggested table name", () => {
+  const templates = [
+    { name: "Original", format: "typst", input_table_name: "invoices", source_sha256: "a" },
+    { name: "Alternative", format: "plain_text", input_table_name: "orders", source_sha256: "b" },
+  ];
+  const enabled_templates = templates.map((template) => ({
+    template_name: template.name, template_source_sha256: template.source_sha256, root_table: "sales",
+  }));
+  const rows = blueprintContentRows({ tables: [table("sales"), table("orders")], profile: { documents: { templates, enabled_templates } } });
+  assert.deepEqual(rows[0].templates, templates);
+  assert.deepEqual(rows[1].templates, []);
 });
 
 test("profile settings and reports remain visible", () => {

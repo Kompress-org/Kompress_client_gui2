@@ -10,7 +10,7 @@ export type BlueprintTable = {
 
 type Blueprint = {
   tables: BlueprintTable[];
-  profile?: { documents_typst?: unknown; documents_text?: unknown };
+  profile?: { documents?: unknown };
   module_tables?: Array<{ table: string; scripts?: Array<{ column: string; script: string }> }>;
 };
 
@@ -90,12 +90,18 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
     if ((table.scripts ?? []).some(({ script }) => scriptReference.test(script))) blockers.add(table.table);
   }
   const documents = blueprintDocuments(blueprint);
-  if (!target.global) {
-    for (const template of documents.enabled_templates) {
-      if (sameName(template.root_table)) blockers.add(template.template_name);
+  const references = (name?: string, global?: boolean) => !!global === !!target.global && sameName(name);
+  for (const template of documents.enabled_templates) {
+    if (references(template.root_table, template.root_global)
+      || references(template.issue_closure?.posting_table)
+      || template.existing_tables?.lists?.some((list: any) => references(list.table_name, template.root_global))) {
+      blockers.add(template.template_name);
     }
-    for (const binding of documents.invoice_bindings) {
-      if (sameName(binding.table) || sameName(binding.source_table)) blockers.add(binding.template_name);
+  }
+  for (const binding of documents.invoice_bindings) {
+    if (references(binding.table, binding.table_global) || references(binding.source_table, binding.source_global)
+      || binding.later_columns?.some((step: any) => references(step.table, step.global))) {
+      blockers.add(binding.template_name);
     }
   }
   return [...blockers];
