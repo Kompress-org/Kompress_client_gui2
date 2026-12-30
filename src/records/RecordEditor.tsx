@@ -306,10 +306,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const [gridDirty, setGridDirty] = useState(false);
   const [gridSelection, setGridSelection] = useState<RecordGridSelection>({ id: "" });
   const gridSelectedId = gridSelection.id;
-  const [mapRequest, setMapRequest] = useState<{ field?: string; returnTo: HTMLElement | null } | null>(null);
+  const [mapRequest, setMapRequest] = useState<{ field?: string; gridId?: string; returnTo: HTMLElement | null } | null>(null);
   const mapMemory = useRef<MapMemory>({});
   const mapAvailable = isActive && !searchOpen && !!metadataProfile && (profile === "global" || profile === ws.selectedProfile);
-  const mapOpen = !!mapRequest && mapAvailable;
+  const mapOpen = !!mapRequest && mapAvailable && mapRequest.gridId === (viewMode === "grid" ? gridSelectedId : undefined);
   useLayoutEffect(() => {
     if (!mapOpen) { setMapRequest(null); return; }
     return registerKeymapBlocker(() => true);
@@ -3326,6 +3326,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   const mapGrid = viewMode === "grid";
   const mapForm = mapGrid ? gridSelection.draft ?? null : form;
+  // Dialog focus ends a cell edit. Until then, even an existing draft lacks the latest keystrokes.
+  const editingCell = mapGrid && !!gridSelection.editing;
   const mapDisabled = busy || !!buffer.saving || (mapGrid ? !!gridSelection.loading || (!gridSelectedId && !mapForm) : !mapForm);
   const openMap = (field?: string, returnTo?: HTMLElement) => {
     if (!focused() || !mapAvailable || mapDisabled || filterEntry) return;
@@ -3334,6 +3336,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     mapMemory.current = { values: true, formulas: field ? true : mapMemory.current.formulas ?? false };
     setMapRequest({
       field: field ?? (mapGrid ? gridSelection.field : splitField),
+      gridId: mapGrid ? gridSelectedId : undefined,
       returnTo: editor ?? returnTo ?? activeElement,
     });
   };
@@ -3345,7 +3348,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         key={JSON.stringify([auth.serverId, auth.userId, metadataProfile, table, ownerProfile])}
         profile={ownerProfile} metadataProfile={metadataProfile} table={table} memory={mapMemory.current}
         id={mapGrid ? gridSelectedId : recordId} version={mapGrid ? undefined : savedVersion ?? undefined}
-        form={mapForm} gridDirty={mapGrid && !!gridSelection.editing && !mapForm}
+        form={editingCell ? null : mapForm} gridDirty={editingCell}
         focus={mapRequest.field} revision={recordDataRevision} schemaRevision={schemaRevision}
         onPrevious={canNavigateMap && !previousRecordDisabled ? () => moveKeepingDraft(-1) : undefined}
         onNext={canNavigateMap && !nextRecordDisabled && form && form.currentPosition < form.totalCount ? () => moveKeepingDraft(1) : undefined}
