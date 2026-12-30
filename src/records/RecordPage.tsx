@@ -11,6 +11,7 @@ import { RecordTabs } from "@/records/components/RecordTabs";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { actionIn, registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
+import TablesPage from "@/tables/TablesPage";
 import { usePageMark } from "@/shared/utils/pageMarks";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import "@/records/styles/mobile-record.css";
@@ -25,7 +26,6 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
     selectedProfile: state.selectedProfile,
     recordBuffers: state.recordBuffers,
     activeRecordBufferKey: state.activeRecordBufferKey,
-    buffersPending: state.buffersPending > 0,
   })));
   const reportReturn = useLocation().state?.reportReturn;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -109,14 +109,6 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
         next.delete("registry");
         return next;
       }, { replace: true })} />}
-      {!reviewing && noBuffers && !ws.buffersPending && (
-        <div className="p-4">
-          <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
-            <Search />
-            {tr("nav-search")}
-          </Button>
-        </div>
-      )}
       {searchOpen && <button type="button" className="record-search-backdrop" aria-label={tr("common-dismiss")} onClick={() => setSearchOpen(false)} />}
       <div id="record-search" className="record-search-panel" hidden={!searchOpen} onKeyDown={(event) => {
         if (actionIn(event.nativeEvent, "general") === "exit" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -149,6 +141,16 @@ export default function RecordPage({ routeActive = true, companyUpdates }: { rou
           routeActive={routeActive && !reviewing}
           searchOpen={searchOpen}
           onOpenTablePicker={openTablePicker}
+          emptyPage={
+            <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 [scrollbar-gutter:stable] sm:px-6 sm:py-6 lg:px-8">
+              <TablesPage actions={
+                <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
+                  <Search />
+                  {tr("nav-search")}
+                </Button>
+              } />
+            </div>
+          }
           renderEditor={(buffer, { isActive, isVisible, inSplit }, onReady, tabSwitcher) => (
             <RecordEditor
               buffer={buffer}

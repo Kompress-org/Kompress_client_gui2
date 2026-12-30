@@ -1,4 +1,3 @@
-import { PageLayout } from "@/shared/layout/PageLayout";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -7,6 +6,7 @@ import { CircleAlert, LoaderCircle, Plus, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { emptyRecordPage } from "@/records/lib/emptyRecordPage";
 import { recordTabCanClose, recordTabStatus } from "@/records/lib/recordTabStatus";
 import { requestCloseRecordTab } from "@/records/panes/closeTab";
 import { recordTabLayout, recordTabs } from "@/records/panes/recordTabs";
@@ -38,6 +38,8 @@ type RecordTabsProps = {
   routeActive?: boolean;
   searchOpen?: boolean;
   onOpenTablePicker?: () => void;
+  /** Shown while no tab is open. */
+  emptyPage: ReactNode;
   renderEditor: (buffer: RecordBuffer, visibility: { isActive: boolean; isVisible: boolean; inSplit: boolean }, onReady: (bufferKey: string) => void, tabSwitcher: RecordTabSwitcher) => ReactNode;
 };
 
@@ -61,7 +63,7 @@ function keptLabel(buffer: RecordBuffer, kept: KeptEdits): string {
   return `${buffer.table}:${place}`;
 }
 
-export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, renderEditor }: RecordTabsProps) {
+export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, emptyPage, renderEditor }: RecordTabsProps) {
   const ws = useWorkspace(useShallow((state) => ({
     selectedProfile: state.selectedProfile,
     recordBuffers: state.recordBuffers,
@@ -75,6 +77,8 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   })));
   const nav = useNavigate();
   const initialized = useRef(false);
+  const [restored, setRestored] = useState(false);
+  const [catalogShown, setCatalogShown] = useState(false);
   const buffers = ws.recordBuffers.filter((buffer) => buffer.profile === "global" || buffer.profile === ws.selectedProfile);
   const activeBuffer = buffers.find((buffer) => buffer.key === ws.activeRecordBufferKey) ?? buffers[0];
   const activeKey = activeBuffer?.key;
@@ -82,7 +86,9 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   const [displayedKey, setDisplayedKey] = useState<string>();
   const shownKey = !ws.recordPanes && activeKey && !readyKeys.has(activeKey) && buffers.some((buffer) => buffer.key === displayedKey)
     ? displayedKey : activeKey;
-  const showEmpty = useDeferredLoading(ws.buffersPending, 150);
+  const noBuffers = buffers.length === 0;
+  const empty = emptyRecordPage({ routeActive, restored, pending: ws.buffersPending, catalogShown });
+  const showLoading = useDeferredLoading(noBuffers && ws.buffersPending);
   const bufferlineRef = useRef<HTMLDivElement>(null);
   const [desktopTools, setDesktopTools] = useState<HTMLDivElement | null>(null);
   const [tabsSheetOpen, setTabsSheetOpen] = useState(false);
@@ -162,6 +168,7 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   useEffect(() => {
     if (!routeActive || initialized.current || ws.buffersPending) return;
     initialized.current = true;
+    setRestored(true);
     const workspace = useWorkspace.getState();
     if (workspace.recordBuffers.length === 0 && workspace.selectedTable) {
       const profile = workspace.selectedProfileForTable || workspace.selectedProfile;
@@ -175,19 +182,16 @@ export function RecordTabs({ routeActive = true, searchOpen, onOpenTablePicker, 
   }, [routeActive, ws.buffersPending]);
 
   useEffect(() => {
+    setCatalogShown(noBuffers && empty === "catalog");
+  }, [noBuffers, empty]);
+
+  useEffect(() => {
     if (!routeActive) setTabsSheetOpen(false);
   }, [routeActive]);
 
-  if (buffers.length === 0) {
-    if (ws.buffersPending && !showEmpty) return <div className="p-4" />;
-    return (
-      <div className="p-4">
-        <PageLayout>
-          <div className="text-sm text-muted-foreground">{tr("msg-no-record-loaded")}</div>
-          <Button variant="outline" className="max-md:min-h-11" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
-        </PageLayout>
-      </div>
-    );
+  if (noBuffers) {
+    if (empty === "catalog") return emptyPage;
+    return <div className="p-4 text-sm text-muted-foreground">{showLoading && tr("msg-loading")}</div>;
   }
 
   return (

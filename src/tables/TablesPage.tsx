@@ -4,8 +4,8 @@ import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { Toolbar, ToolbarField, ToolbarGroup } from "@/shared/layout/Toolbar";
 import { ManagedTableKind, parseManagedTableKind } from "@/shared/utils/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
@@ -75,10 +75,12 @@ function GroupHeading({ row, disabled, onToggle }: {
   );
 }
 
-export default function TablesPage() {
+/** Also shown on the record page while no tab is open there, with that page's own `actions` in the header. */
+export default function TablesPage({ actions }: { actions?: ReactNode }) {
   const auth = useAuth();
   const ws = useWorkspace();
   const nav = useNavigate();
+  const onRecordPage = useLocation().pathname === "/record";
   const profile = ws.selectedProfile;
   const owner = workspaceOwnerKey(auth.serverId, auth.userId);
   const { pinned, isPinned, toggle: togglePin, reconcile: reconcilePinned } = usePinnedTables(owner, profile);
@@ -217,7 +219,8 @@ export default function TablesPage() {
     ws.openRecordBuffer(targetProfile, name, newRecord);
     await recordBuffersSettled();
     if (!session?.isCurrent()) return;
-    nav("/record");
+    // Already there, opening a table is not another step back.
+    nav("/record", { replace: onRecordPage });
   }
 
   const hiddenSystemCount = (tables?.length ?? 0) - visible.length;
@@ -255,6 +258,7 @@ export default function TablesPage() {
           }
         />
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          {actions}
           <RefreshButton loading={firstLoad} disabled={emptyProfiles} onRefresh={() => load(true)} />
         </div>
       </PageHeaderRow>
