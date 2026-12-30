@@ -2,7 +2,7 @@ import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAt
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { customField, matchTextTemplateTables, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
+import { collectionScopes, customField, matchTextTemplateTables, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -24,6 +24,7 @@ export type InvoiceTemplateSummary = {
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
   existingTables?: TextTemplateAttachment;
+  generatedTables?: TextTemplateAttachment;
   customFields?: SavedField[];
   // Fields and lists whose column was removed.
   lostFields?: string[];
@@ -42,6 +43,16 @@ export function textTemplateNotice(target: { candidate: boolean }, active?: Invo
 // A design may show fewer fields than the profile binds, but never an unbound one.
 export function unboundFields(fieldPaths: string[], template: InvoiceTemplateSummary): string[] {
   return fieldPaths.filter((path) => !template.boundFields.includes(path));
+}
+
+// Existing creator bindings, including module roles and hidden fields, stay on the server.
+export function mappingFields(fields: string[], template?: InvoiceTemplateSummary) {
+  if (!template || template.existingTables) return { fields, unsupported: [] };
+  const missing = unboundFields(fields, template);
+  const family = template.generatedTables;
+  const unsupported = missing.filter(field => !family || collectionScopes(field)
+    .some(scope => !family.lists.some(list => list.collection_path === scope)));
+  return { fields: missing, unsupported };
 }
 
 export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplateSummary[] {
@@ -75,6 +86,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
+      ...(item.generated_tables ? { generatedTables: item.generated_tables as TextTemplateAttachment } : {}),
       ...(customFields.length ? { customFields } : {}),
       ...((item.lost_fields as string[] | undefined)?.length ? { lostFields: item.lost_fields as string[] } : {}),
       boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])

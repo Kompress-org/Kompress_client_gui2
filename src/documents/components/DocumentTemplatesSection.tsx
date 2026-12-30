@@ -26,7 +26,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, profileTypstSample, startTable } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateHandoff, templateHeads, templateSetup, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateHandoff, templateHeads, templateSetup, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
@@ -135,13 +135,13 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const replacement = selectedEnabled && selectedCatalogueTemplate?.templateVersionId !== selectedEnabled.templateVersionId
     ? selectedCatalogueTemplate : undefined;
   const replacementMissing = selectedEnabled && replacement ? unboundFields(replacement.fieldPaths, selectedEnabled) : [];
-  const replacementProblem = !selectedEnabled?.existingTables && replacementMissing.length
-    ? tr("invoice-template-fields-unbound", { fields: replacementMissing.join(", ") }) : "";
   const catalogueMatch = useMemo(() => templateMapping
     ? matchTextTemplateTables(templateMapping.fieldPaths, profile, linkedTables) : null,
     [templateMapping, profile, linkedTables]);
   const updating = templateMapping?.candidate && enabledTemplate(templateMapping.templateName);
-  const needsBindings = updating && updating.existingTables && templateMapping && unboundFields(templateMapping.fieldPaths, updating).length > 0;
+  const installation = updating || selectedEnabled;
+  const mapping = mappingFields(templateMapping?.fieldPaths ?? [], installation);
+  const needsBindings = updating && templateMapping && unboundFields(templateMapping.fieldPaths, updating).length > 0;
   const profileMatch = useMemo(() => profileLocal && templateMapping?.candidate
     ? matchTextTemplateTables(templateMapping.fieldPaths, profile, linkedTables) : null,
     [profileLocal, templateMapping, profile, linkedTables]);
@@ -196,7 +196,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     }
     if (action === "manage") {
       setSelectedCatalogueTemplateId(template.templateId);
-      if (!active || active.existingTables && unboundFields(template.fieldPaths, active).length) {
+      if (!active || unboundFields(template.fieldPaths, active).length) {
         setTemplateMapping({ fieldPaths: template.fieldPaths, templateVersionId: template.templateVersionId, versionLabel: versionLabel(template),
           templateName: template.templateName, inputTableName: template.inputTableName, candidate: false });
         setSetup(active ? "map" : templateSetup(template.fieldPaths, template.inputTableName, profile, linkedTables).kind);
@@ -434,10 +434,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     try {
       let publish: (() => Promise<string>) | undefined;
       if (target.candidate) {
-        if (updating && !updating.existingTables) {
-          const unbound = unboundFields(target.fieldPaths, updating);
-          if (unbound.length) throw new Error(tr("invoice-template-fields-unbound", { fields: unbound.join(", ") }));
-        }
         const candidate = await preflightInvoiceTemplate();
         if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
         publish = async () => {
@@ -723,10 +719,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
                 <Button variant="outline" disabled={busy} onClick={() => void guard(isCurrent => detachTemplate(selectedEnabled, isCurrent))}>
                   {tr("text-template-detach")}
                 </Button>
-                {replacement && (replacementProblem ? <FeedbackAlert tone="warning">{replacementProblem}</FeedbackAlert>
-                  : !replacementMissing.length && <Button variant="outline" disabled={activationBusy || closingDirty}
-                    onClick={() => setReview({ tables: [], fieldBindings: [] })}>{tr("invoice-use-layout")}</Button>
-                )}
+                {replacement && !replacementMissing.length && <Button variant="outline" disabled={activationBusy || closingDirty}
+                  onClick={() => setReview({ tables: [], fieldBindings: [] })}>{tr("invoice-use-layout")}</Button>}
               </>}
             </div>
             {/* The page eFaktúra closes a shared invoice by itself. */}
@@ -948,12 +942,14 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
             {tr(catalogueMatch?.kind === "existing" ? "documents-map-fields" : "text-template-existing")}
           </Button>
         </div>}
-        {setup === "attach" && catalogueMatch?.kind === "existing" ? <ExistingTextTemplateTables
+        {mapping.unsupported.length ? <FeedbackAlert tone="warning">
+          {tr("invoice-template-fields-unbound", { fields: mapping.unsupported.join(", ") })}
+        </FeedbackAlert> : setup === "attach" && catalogueMatch?.kind === "existing" ? <ExistingTextTemplateTables
           parentLinks={parentLinks} onLinkChange={onLinkChange}
           match={catalogueMatch} busy={activationBusy} onSubmit={applyReviewedTemplateMapping} />
         : setup !== "create" ? <ExistingTemplateMapping key={templateMappingKey(templateMapping)}
-          fields={templateMapping.fieldPaths} tables={linkedTables} profile={profile} suggestedRoot={templateMapping.inputTableName}
-          saved={(updating || selectedEnabled)?.existingTables} savedFields={(updating || selectedEnabled)?.customFields}
+          fields={mapping.fields} tables={linkedTables} profile={profile} suggestedRoot={templateMapping.inputTableName}
+          saved={installation?.existingTables ?? installation?.generatedTables} savedFields={installation?.customFields}
           onDirtyChange={setMappingDirty} busy={activationBusy || closingDirty}
           submitLabel={tr("template-workspace-review")} onSubmit={applyReviewedTemplateMapping} />
         : <InvoiceTemplateMappingEditor

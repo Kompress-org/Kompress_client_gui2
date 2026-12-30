@@ -11,7 +11,7 @@ import {
   type ExistingTextTables, type TableMatch, type TextSourceTable,
 } from "@/documents/lib/invoiceHydration";
 import type { ApplyInvoiceTemplateMapping, TemplateModuleMapping } from "@/documents/lib/invoiceTemplateMapping";
-import { invoiceTemplatesFromResponse, namedTemplate, profileTemplateActions, templateHeads, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, templateHeads, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import {
   attachmentChoices, copyTextDraft, documentTemplateEdited, draftPublication, draftRegistrationSignature,
@@ -122,7 +122,8 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
     ? matchTextTemplateTables(fields, profile, tables, outline.tags.filter(tag => tag.kind === "open").map(tag => tag.path))
     : null, [creating, mapped, reuse, outline, fields, profile, tables]);
   const matched = match?.kind === "existing" ? match : null;
-  const explicit = !profileAccess && !mapped && !creating && !reuse && (manualMapping || !!active?.customFields || !!match && (!matched
+  const mapping = mappingFields(fields ?? [], active);
+  const explicit = !profileAccess && !creating && !reuse && (mapped ? !!mapping.fields.length : manualMapping || !!active?.customFields || !!match && (!matched
     || !!draft.root && draft.root !== matched.root || !!savedTables && !matchesSavedTables(matched, savedTables)));
   const mappedPreview = useMemo(() => {
     if (!active || !savedTables || !reuse || profileAccess) return false;
@@ -138,10 +139,9 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
   const duplicate = namedTemplate(otherScope, name) ?? (!draft.base && !draft.registered && (published ?? namedTemplate(enabled, name)));
   const blocked = stale || (!duplicate && !draft.registered && draftPublication(draft, heads, signature) === "stale")
     || (draft.registered && signature !== draft.registered.signature);
-  const unbound = mapped && fields && active ? unboundFields(fields, active) : [];
   const problem = duplicate ? tr("text-template-name-used", { name, table: duplicate.inputTableName })
     : creating && table && tables.some(item => item.profileName === profile && canonicalTableName(item.name) === canonicalTableName(table)) ? tr("template-workspace-table-used", { table })
-    : unbound.length ? tr("invoice-template-fields-unbound", { fields: unbound.join(", ") })
+    : mapping.unsupported.length ? tr("invoice-template-fields-unbound", { fields: mapping.unsupported.join(", ") })
     : explicit ? ""
     : match && match.kind !== "existing" ? tableProblem(match)
     : matched && active && savedTables && !matchesSavedTables(matched, savedTables)
@@ -414,8 +414,8 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
         moduleMapping={moduleMapping} busy={busy || !ready} onSubmit={publish}
         linkChoices={{ choices: draft.linkModes, onChange: (id, value) => setDraft(current => ({ ...current, linkModes: { ...current.linkModes, [id]: value } })) }}
       /> : explicit ? <ExistingTemplateMapping
-        fields={review.fields} tables={tables} profile={profile} suggestedRoot={table}
-        saved={savedTables ?? { root_table: table, lists: [] }} savedFields={active?.customFields} busy={busy || !ready} onSubmit={publish}
+        fields={mapping.fields} tables={tables} profile={profile} suggestedRoot={table}
+        saved={savedTables ?? active?.generatedTables ?? { root_table: table, lists: [] }} savedFields={active?.customFields} busy={busy || !ready} onSubmit={publish}
         submitLabel={tr(draft.registered ? "invoice-enable-for-profile" : "invoice-publish-template")}
       /> : <Button disabled={busy || !ready} onClick={() => void publish({ tables: [], fieldBindings: [], existingTables: attachment })}>
         {tr(profileAccess ? "text-template-save" : draft.registered ? "invoice-enable-for-profile" : "invoice-publish-template")}

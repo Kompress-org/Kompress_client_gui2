@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, templateSetup, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, profileTemplateSources, templateSetup, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -65,6 +65,32 @@ test("adding a field keeps the saved mapping even when a column matches the temp
     assert.deepEqual(selection.mapping?.fieldBindings.map(binding => binding.column_name), ["Reference", "Date"]);
     const removed = [{ ...tables[0], columns: tables[0].columns.filter(item => item.name !== "Reference") }];
     assert.equal(attachmentMapping(["Orders.Number"], removed, "shop", {}, "Orders", active.existingTables, active.customFields).mapping, undefined);
+  }
+});
+
+test("a creating template maps only new fields and keeps its root and collection links", () => {
+  const generated = { root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Items", parent_link: "Order" }] };
+  const tables = [
+    { profileName: "shop", name: "Orders", columns: [{ name: "Note", fieldType: "text" }] },
+    { profileName: "shop", name: "Items", columns: [
+      { name: "Order", fieldType: "link", linkTarget: "Orders" },
+      { name: "Other", fieldType: "link", linkTarget: "Orders" },
+      { name: "Code", fieldType: "text" },
+    ] },
+  ];
+  for (const format of ["text", "typst"]) {
+    const [active] = invoiceTemplatesFromResponse({ templates: [{
+      format, id: "24", template_name: "Invoice", input_table_name: "Orders", generated_tables: generated,
+      field_bindings: [{ field_path: "number" }, { field_path: "lines[].item" }],
+    }] });
+    const { fields, unsupported } = mappingFields(["number", "Note", "lines[].item", "lines[].Code"], active);
+    assert.deepEqual(fields, ["Note", "lines[].Code"]);
+    assert.deepEqual(unsupported, []);
+    const choice = attachmentMapping(fields, tables, "shop", {}, "Other", active.generatedTables);
+    assert.deepEqual(choice.mapping?.existingTables, generated);
+    assert.deepEqual(choice.mapping?.fieldBindings.map(field => field.column_name), ["Note", "Code"]);
+    assert.ok(choice.controls.find(c => c.label === "Items → Orders")?.fixed);
+    assert.deepEqual(mappingFields(["lines[].tax[].rate"], active).unsupported, ["lines[].tax[].rate"]);
   }
 });
 
