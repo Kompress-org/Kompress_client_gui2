@@ -26,6 +26,7 @@ import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
+import { TableMapAction, useTableMap } from "@/records/recordMap/TableMapAction";
 import type { FinderEntry, TableRow as FinderRow } from "@/tables/finder/tableGroups";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession, type WorkspaceTable } from "@/workspace/workspaceCache";
 import { uiText } from "@/shared/utils/uiText";
@@ -224,6 +225,7 @@ export default function TablesPage() {
   const entries = useMemo(() => visible.map((table, i): FinderEntry => (
     { name: workspaceTableName(table) || `table-${i}`, profile: tableProfile(table, profile).profile, table })), [visible, profile]);
   const { rows, found, searching, toggle: toggleGroup } = useTableFinder("page", entries, q, pinned);
+  const { openTableMap, tableMap } = useTableMap(profile);
 
   const catalogError = catalogFailure?.catalog === catalog ? catalogFailure?.error : undefined;
   const firstLoad = !!catalog && tables === undefined && !catalogError;
@@ -239,6 +241,7 @@ export default function TablesPage() {
 
   return (
     <PageLayout>
+      {tableMap}
       <PageHeaderRow>
         <PageHeader
           icon={<Table2 className="h-6 w-6 text-primary-text" />}
@@ -389,6 +392,9 @@ export default function TablesPage() {
                             <p className="break-words text-sm font-medium leading-snug"><TableLabel name={name} column={row.match.column} /></p>
                             <p className="mt-0.5 break-all text-xs text-muted-foreground">{targetProfile}</p>
                           </div>
+                          {!resolution.conflict && !resolution.malformed && (
+                            <TableMapAction profile={targetProfile} table={tableName} onOpen={openTableMap} className="size-9" />
+                          )}
                           <Button
                             type="button"
                             variant="ghost"
@@ -511,6 +517,9 @@ export default function TablesPage() {
                             <TableCell className={`break-words font-medium whitespace-normal ${row.grouped ? "pl-8" : ""}`}>
                               <span className="flex flex-wrap items-center gap-2">
                                 <span className="min-w-0 break-words"><TableLabel name={name} column={row.match.column} /></span>
+                                {!resolution.conflict && !resolution.malformed && (
+                                  <TableMapAction profile={targetProfile} table={tableName} onOpen={openTableMap} className="size-8" />
+                                )}
                                 {pinnedNow && (
                                   <Badge variant="secondary" className="text-xs text-warning-text">
                                     {tr("tables-pinned-badge")}

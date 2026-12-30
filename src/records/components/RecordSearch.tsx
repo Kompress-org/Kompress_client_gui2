@@ -2,6 +2,7 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
+import { TableMapAction, useTableMap } from "@/records/recordMap/TableMapAction";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -113,6 +114,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (modeRequest) setMode(modeRequest);
   }
   const [tableQuery, setTableQuery] = useState("");
+  const { openTableMap, tableMap } = useTableMap(catalogProfile, open && mode === "tables" && !picking);
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
@@ -618,6 +620,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       )}
       {mode === "tables" ? (
         <div className="space-y-2 max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col">
+          {tableMap}
           <div className="relative min-w-0">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground max-md:top-1/2 max-md:-translate-y-1/2" />
             <Input
@@ -653,26 +656,29 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
             >
               {!tableLoading && visibleTables.map((table, index) => (
-                <div
-                  key={JSON.stringify([table.profile, table.name])}
-                  id={`${resultsId}-table-${index}`}
-                  role="option"
-                  aria-selected={tableCurrent === index}
-                  onMouseEnter={(event) => {
-                    hoveredOption.current = event.currentTarget.id;
+                <div key={JSON.stringify([table.profile, table.name])}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center pr-1 ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
+                  onMouseEnter={() => {
+                    hoveredOption.current = `${resultsId}-table-${index}`;
                     setTableHighlight(index);
-                  }}
-                  onClick={(event) => openTable(table, event.altKey && canOpenBeside ? "beside" : "current")}
-                  className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
-                >
-                  <span className="min-w-0 flex-1 truncate max-md:flex-none max-md:whitespace-normal max-md:font-medium max-md:[overflow-wrap:anywhere]" title={table.name}>{table.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground max-md:hidden">{table.profile}</span>
-                  <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">
-                    {[
-                      table.profile,
-                      table.linksTo.length ? `${tr("record-search-links-to")}: ${table.linksTo.join(", ")}` : "",
-                    ].filter(Boolean).join(" · ")}
-                  </span>
+                  }}>
+                  <div
+                    id={`${resultsId}-table-${index}`}
+                    role="option"
+                    aria-selected={tableCurrent === index}
+                    onClick={(event) => openTable(table, event.altKey && canOpenBeside ? "beside" : "current")}
+                    className="flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent"
+                  >
+                    <span className="min-w-0 flex-1 truncate max-md:flex-none max-md:whitespace-normal max-md:font-medium max-md:[overflow-wrap:anywhere]" title={table.name}>{table.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground max-md:hidden">{table.profile}</span>
+                    <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] md:hidden">
+                      {[
+                        table.profile,
+                        table.linksTo.length ? `${tr("record-search-links-to")}: ${table.linksTo.join(", ")}` : "",
+                      ].filter(Boolean).join(" · ")}
+                    </span>
+                  </div>
+                  {!table.error && <TableMapAction profile={table.profile} table={table.name} onOpen={openTableMap} />}
                 </div>
               ))}
               {(tableLoading || !visibleTables.length) && (

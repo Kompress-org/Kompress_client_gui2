@@ -6,6 +6,7 @@ import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspa
 import { usePinnedTables } from "@/workspace/usePinnedTables";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
+import { TableMapAction, useTableMap, type OpenTableMap } from "@/records/recordMap/TableMapAction";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { ActiveConnection } from "@/connection_management/ActiveConnection";
 import { appApi, type NavFacts } from "@/app/api";
@@ -230,13 +231,14 @@ type SidebarTableEntry = {
 // A hidden action takes no width, so the name of the table can use the whole row.
 const ROW_ACTION = "w-0 overflow-hidden opacity-0 group-hover/table-row:w-6 group-hover/table-row:opacity-100 focus-visible:w-6 focus-visible:opacity-100 max-md:w-6 max-md:opacity-100 [@media(pointer:coarse)]:w-6 [@media(pointer:coarse)]:opacity-100";
 
-const SidebarTableRow = memo(function SidebarTableRow({ entry, grouped, column, isActive, pinnedNow, openTable, warmTable, toggle, t }: {
+const SidebarTableRow = memo(function SidebarTableRow({ entry, grouped, column, isActive, pinnedNow, openTable, openTableMap, warmTable, toggle, t }: {
   entry: SidebarTableEntry;
   grouped: boolean;
   column?: string;
   isActive: boolean;
   pinnedNow: boolean;
   openTable: (entry: SidebarTableEntry, newRecord: boolean) => Promise<void>;
+  openTableMap: OpenTableMap;
   warmTable: (entry: SidebarTableEntry) => void;
   toggle: (table: string) => void;
   t: ReturnType<typeof useTranslation>["t"];
@@ -254,6 +256,7 @@ const SidebarTableRow = memo(function SidebarTableRow({ entry, grouped, column, 
         <Table2 className={grouped ? "hidden group-data-[collapsible=icon]:block" : ""} />
         <span className={column ? "break-words whitespace-normal!" : "truncate"}><TableLabel name={entry.name} column={column} /></span>
       </SidebarMenuButton>
+      <TableMapAction profile={entry.profile} table={entry.name} onOpen={openTableMap} className="group-data-[collapsible=icon]:hidden" />
       <Button
         type="button"
         variant="ghost"
@@ -343,6 +346,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
     [entryByName, pinned, profile],
   );
   const { rows, searching, toggle: toggleGroup } = useTableFinder("sidebar", entries, filter);
+  const { openTableMap, tableMap } = useTableMap(profile);
 
   const onRecordPage = location.pathname === "/record";
   const onTablesPage = location.pathname === "/tables";
@@ -388,6 +392,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
+      {tableMap}
       {pinnedEntries.length > 0 && (
         <SidebarGroup className="shrink-0 py-1">
           <SidebarGroupLabel className="h-7 gap-1.5">
@@ -411,6 +416,9 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                       <Table2 />
                       <span className="truncate">{entry.name}</span>
                     </SidebarMenuButton>
+                    {entryByName.has(entry.name) && (
+                      <TableMapAction profile={entry.profile} table={entry.name} onOpen={openTableMap} className="group-data-[collapsible=icon]:hidden" />
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
@@ -488,6 +496,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
                       isActive={isActive}
                       pinnedNow={isPinned(entry.name)}
                       openTable={openTable}
+                      openTableMap={openTableMap}
                       warmTable={warmTable}
                       toggle={toggle}
                       t={t}

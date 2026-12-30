@@ -12,6 +12,7 @@ import { translateError, useTranslation } from "@/i18n";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
+import { TableMapAction, useTableMap } from "@/records/recordMap/TableMapAction";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -70,6 +71,7 @@ export function TableSelector() {
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
   const { rows, searching, toggle } = useTableFinder("selector", options, query);
+  const { openTableMap, tableMap } = useTableMap(profile, open);
   const selected = options.find((table) => table.name === selectedTable && table.profile === selectedProfile);
 
   function prefetch(table: TableOption) {
@@ -120,10 +122,13 @@ export function TableSelector() {
           {rows.map((row) => {
             if (row.kind === "table") {
               const { entry } = row.table;
-              return <CommandItem key={row.key} value={entry.value} aria-current={entry.value === selected?.value}
-                className={`aria-[current=true]:font-medium ${row.grouped ? "pl-8" : ""}`} onSelect={() => void choose(entry)}>
-                <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} column={row.match.column} /></span>
-              </CommandItem>;
+              return <div key={row.key} className="flex items-center">
+                <CommandItem value={entry.value} aria-current={entry.value === selected?.value}
+                  className={`min-w-0 flex-1 aria-[current=true]:font-medium ${row.grouped ? "pl-8" : ""}`} onSelect={() => void choose(entry)}>
+                  <span className="min-w-0 flex-1 break-words"><TableLabel name={entry.name} column={row.match.column} /></span>
+                </CommandItem>
+                <TableMapAction profile={entry.profile} table={entry.name} onOpen={openTableMap} className="size-8" />
+              </div>;
             }
             const heading = <>
               <ChevronRight className={`transition-transform ${row.open ? "rotate-90" : ""}`} />
@@ -138,6 +143,7 @@ export function TableSelector() {
           })}
         </CommandList>
       </Command>
+      {tableMap}
     </PopoverContent>
   </Popover>;
 }

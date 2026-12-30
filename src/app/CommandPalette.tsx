@@ -14,6 +14,7 @@ import { recentRecordsForProfile } from "@/records/lib/recentRecords";
 import { tableProfile } from "@/tables/lib/tableTarget";
 import { useFinderTables } from "@/tables/finder/useTableFinder";
 import { TableLabel } from "@/tables/finder/TableLabel";
+import { TableMapAction, useTableMap } from "@/records/recordMap/TableMapAction";
 import { matchTable, type FinderEntry } from "@/tables/finder/tableGroups";
 import { useQrEnabledTables } from "@/qr_scan/lib/useQrTables";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -150,6 +151,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const activeBuffer = ws.activeRecordBufferKey;
   const role = useAuth((state) => state.role);
   const selectedProfile = ws.selectedProfile;
+  const { openTableMap, tableMap } = useTableMap(selectedProfile, open);
   const catalog = useMemo(() => (selectedProfile ? session?.tableCatalog(selectedProfile) : undefined), [session, selectedProfile]);
   const catalogTables = useWorkspaceResource(catalog);
 
@@ -357,15 +359,19 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("omnibar-tables")}>
                 {finderTables.map((table) => {
                   const { entry, group } = table;
-                  return <CommandItem
-                    key={`table:${entry.profile}:${entry.name}`}
-                    value={tableValue(entry)}
-                    onSelect={() => void openTable(entry.profile, entry.name)}
-                  >
-                    <Table2 />
-                    <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} column={matchTable(table, commandLine.input)?.column} /></span>
-                    <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
-                  </CommandItem>;
+                  // cmdk removes the option when filtered. Hide its sibling action with it.
+                  return <div key={`table:${entry.profile}:${entry.name}`} className="hidden items-center has-[>.table-option]:flex">
+                    <CommandItem
+                      className="table-option min-w-0 flex-1"
+                      value={tableValue(entry)}
+                      onSelect={() => void openTable(entry.profile, entry.name)}
+                    >
+                      <Table2 />
+                      <span className="min-w-0 flex-1 truncate"><TableLabel name={entry.name} column={matchTable(table, commandLine.input)?.column} /></span>
+                      <span className="text-xs text-muted-foreground">{group.kind === "other" ? entry.profile : group.label}</span>
+                    </CommandItem>
+                    <TableMapAction profile={entry.profile} table={entry.name} onOpen={openTableMap} className="size-8" />
+                  </div>;
                 })}
               </CommandGroup>
               <CommandSeparator />
@@ -454,6 +460,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           <CursorZoomCommandGroup onSelect={() => setOpen(false)} />
         </CommandList>
       </CommandDialog>
+      {tableMap}
     </>
   );
 }
