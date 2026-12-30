@@ -7,8 +7,9 @@ import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
+import { VersionTableBrowser } from "./VersionTableBrowser";
 import { SnapshotGraph } from "./SnapshotGraph";
-import { versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
+import { tableTitle, type VersionTable, type VersionRow, versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
 type Props = VersionTarget & {
   disabled: boolean; epoch: number; revision?: string; versionReviewToken?: string;
@@ -19,29 +20,31 @@ function stamp(info: VersionInfo) {
   return [formatLocalDateTime(info.createdAt), info.actor].filter(Boolean).join(" · ");
 }
 
-type Snapshot = { index: number; members: VersionMember[] };
+type Snapshot = { index: number; moreIncoming: boolean; overviewTooLarge: boolean; members: VersionMember[]; tables: VersionTable[] };
 
-function useVersion({ profile, table, id }: VersionTarget, snapshotId: string) {
+function useVersion({ profile, table, id }: VersionTarget, snapshotId: string, row?: VersionRow) {
   const [data, setData] = useState<{ snapshotId: string; graph?: Snapshot; error?: string }>();
   useEffect(() => {
     if (!snapshotId) return;
     let cancelled = false;
-    void invoke<Snapshot>("read_named_version", { profile, table, id, snapshotId }).then(
+    void invoke<Snapshot>("read_named_version", { profile, table, id, snapshotId, row }).then(
       (graph) => { if (!cancelled) setData({ snapshotId, graph }); },
       (reason) => { if (!cancelled) setData({ snapshotId, error: translateError(reason) }); },
     );
     return () => { cancelled = true; };
-  }, [profile, table, id, snapshotId]);
+  }, [profile, table, id, snapshotId, row]);
   return data?.snapshotId === snapshotId ? data : undefined;
 }
 
 function VersionView({ target, selected, versions, back }: {
   target: VersionTarget; selected: VersionInfo; versions: VersionInfo[]; back: () => void;
 }) {
+  const [tableVersionId, setTableVersionId] = useState("");
   const [compare, setCompare] = useState("");
   const other = versions.find(info => info.snapshotId === compare);
   const first = useVersion(target, selected.snapshotId);
   const second = useVersion(target, other?.snapshotId ?? "");
+  const frozen = first?.graph?.tables.find(item => item.tableVersionId === tableVersionId);
   const error = first?.error ?? second?.error;
   return (
     <>
@@ -51,7 +54,17 @@ function VersionView({ target, selected, versions, back }: {
           <h3 className="font-semibold">{versionTitle(selected)}</h3>
           <div className="text-xs text-muted-foreground">{stamp(selected)}</div>
         </div>
-        {versions.length > 1 && <label className="grid min-w-0 max-w-full gap-1 text-xs text-muted-foreground">
+        {!!first?.graph?.tables.length && <label className="grid min-w-0 max-w-full gap-1 text-xs text-muted-foreground">
+          {tr("version-tables")}
+          <select className="h-9 min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-sm text-foreground"
+            value={tableVersionId} onChange={(event) => { setTableVersionId(event.target.value); setCompare(""); }}>
+            <option value="">{tr("version-overview")}</option>
+            {first.graph.tables.map(item => <option key={item.tableVersionId} value={item.tableVersionId}>
+              {tableTitle(item)} · {tr("tables-row-count")} {item.rowCount}
+            </option>)}
+          </select>
+        </label>}
+        {!frozen && versions.length > 1 && <label className="grid min-w-0 max-w-full gap-1 text-xs text-muted-foreground">
           {tr("row-history-compare-with")}
           <select className="h-9 min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-sm text-foreground"
             value={compare} onChange={(event) => setCompare(event.target.value)}>
@@ -64,10 +77,22 @@ function VersionView({ target, selected, versions, back }: {
       </div>
       {error ? <ErrorAlert>{error}</ErrorAlert>
         : !first?.graph || (other && !second?.graph) ? <p>{tr("common-loading")}</p>
+        : frozen ? <VersionTableBrowser key={frozen.tableVersionId} target={target} snapshotId={selected.snapshotId}
+            frozen={frozen} renderRow={row => <FrozenRow key={row.rowId} target={target} selected={selected} row={row} />} />
+        : !first.graph.members.length || (other && !second?.graph?.members.length)
+          ? <p>{tr("version-oversized")}</p>
         : <SnapshotGraph key={compare} first={{ ...first.graph, title: versionTitle(selected) }}
             second={second?.graph && other ? { ...second.graph, title: versionTitle(other) } : undefined} />}
     </>
   );
+}
+
+function FrozenRow({ target, selected, row }: { target: VersionTarget; selected: VersionInfo; row: VersionRow }) {
+  const data = useVersion(target, selected.snapshotId, row);
+  if (data?.error) return <ErrorAlert>{data.error}</ErrorAlert>;
+  if (!data?.graph) return <p>{tr("common-loading")}</p>;
+  if (!data.graph.members.length) return <p>{tr("version-oversized")}</p>;
+  return <SnapshotGraph first={{ ...data.graph, title: versionTitle(selected) }} />;
 }
 
 export function RecordVersions({ profile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
@@ -167,7 +192,7 @@ export function RecordVersions({ profile, table, id, revision, versionReviewToke
             <DialogTitle>{tr("version-history")} · {table} #{id}</DialogTitle>
             <DialogDescription>{tr("version-readonly")}</DialogDescription>
           </DialogHeader>
-          {selected ? <VersionView target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
+          {selected ? <VersionView key={JSON.stringify([profile, table, id, selected.snapshotId])} target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
             back={() => setSelected(undefined)} /> : <>
             {stale && <ErrorAlert>{tr("row-status-stale")}</ErrorAlert>}
             {!stale && actions.manual && creating && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {

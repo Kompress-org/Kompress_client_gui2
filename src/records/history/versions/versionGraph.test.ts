@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareMembers, matchMember, participantSelection, versionActions, versionTitle, type VersionMember } from "./versionGraph.ts";
+import { compareMembers, matchMember, memberTitle, tableTitle, participantSelection, versionActions, versionTitle, type VersionMember } from "./versionGraph.ts";
 
 function row(values: Partial<VersionMember>): VersionMember {
   return {
@@ -10,6 +10,17 @@ function row(values: Partial<VersionMember>): VersionMember {
     ...values,
   };
 }
+
+test("saved row titles identify their own table version and keep accepted copies distinct", () => {
+  const customers = { table: "Customers", tableId: "7", number: "1", tableVersionId: "9007199254740992", rowCount: "3" };
+  const newer = { ...customers, tableVersionId: "9007199254740993", number: "2" };
+  const peter = row({ ...customers, id: "2" });
+  assert.equal(tableTitle(customers), "Customers · V1");
+  assert.equal(memberTitle(peter, [newer, customers]), "Customers · V1 #2");
+  assert.equal(memberTitle({ ...peter, tableVersionId: newer.tableVersionId }, [newer]), "Customers · V2 #2");
+  assert.equal(memberTitle({ ...peter, baseline: true }, [customers]), "Customers #2");
+  assert.equal(memberTitle(peter, [newer]), "Customers #2");
+});
 
 test("a captured LOOKUP is never compared with the accepted copy of the same product", () => {
   const live = row({});

@@ -183,6 +183,7 @@ pub fn run() {
             commands::record::history::list_record_versions,
             commands::record::history::create_record_version,
             commands::record::history::read_named_version,
+            commands::record::history::read_version_rows,
             commands::record::history::read_document_sources,
             commands::record::history::get_version_hook,
             commands::record::history::set_version_hook,

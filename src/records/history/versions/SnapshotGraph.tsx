@@ -8,14 +8,14 @@ import { OverrideSource } from "../../lib/computedScripts";
 import { movementDelta } from "../../lib/recordDuplicate";
 import { displayRecordCell } from "../../lib/displayRecordCell";
 import { LedgerMovements } from "../LedgerMovements";
-import { compareMembers, matchMember, participantSelection, type Selection, type VersionField, type VersionMember, type VersionRelation } from "./versionGraph";
+import { compareMembers, matchMember, memberTitle, participantSelection, type VersionTable, type Selection, type VersionField, type VersionMember, type VersionRelation } from "./versionGraph";
 
-type Page = { title: string; members: VersionMember[]; index?: number };
+type Page = { title: string; members: VersionMember[]; index?: number; moreIncoming?: boolean; overviewTooLarge?: boolean; tables?: VersionTable[] };
 type Visit = (index: number, via?: VersionRelation) => void;
 
-function memberLabel(row: VersionMember) {
+function memberLabel(page: Page, row: VersionMember) {
   return [
-    row.table + " #" + row.id, ...row.label,
+    memberTitle(row, page.tables), ...row.label,
     row.baseline && tr("version-frozen-source"),
     row.capturedAt && formatLocalDateTime(row.capturedAt),
   ].filter(Boolean).join(" · ");
@@ -42,14 +42,14 @@ function FieldValue({ row, field }: { row?: VersionMember; field?: VersionField 
 function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; visit: Visit }) {
   return (
     <section className="grid min-w-0 content-start gap-3 text-sm [overflow-wrap:anywhere]">
-      <h3 className="font-semibold">{page.title} · {memberLabel(row)}</h3>
+      <h3 className="font-semibold">{page.title} · {memberLabel(page, row)}</h3>
       <p className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {row.revision}</p>
       {row.relations.length > 0 && <div className="grid gap-1">
         <h4 className="font-medium">{tr("version-related")}</h4>
         {row.relations.map((edge, i) => <button key={i} type="button" className="text-left text-primary hover:underline"
           onClick={() => visit(edge.index, edge)}>
           {edge.column}{edge.key !== null && " · " + tr(edge.baseline ? "version-baseline" : "version-shown")}
-          {edge.incoming ? " ← " : " → "} {memberLabel(page.members[edge.index])}
+          {edge.incoming ? " ← " : " → "} {memberLabel(page, page.members[edge.index])}
           {edge.capturedAt && " · " + formatLocalDateTime(edge.capturedAt)}
         </button>)}
       </div>}
@@ -58,7 +58,7 @@ function MemberDetails({ page, row, visit }: { page: Page; row: VersionMember; v
         <pre className="my-2 whitespace-pre-wrap text-xs">{calc.formula}</pre>
         {calc.inputs.length > 0 && <h4>{tr("version-contributors")}</h4>}
         {calc.inputs.map((index, j) => <button key={j} className="block text-left text-primary hover:underline"
-          type="button" onClick={() => visit(index)}>{memberLabel(page.members[index])}</button>)}
+          type="button" onClick={() => visit(index)}>{memberLabel(page, page.members[index])}</button>)}
       </details>)}
       {row.overrides.map((override) => {
         const field = row.fields.find((item) => item.name === override.column);
@@ -123,11 +123,13 @@ export function SnapshotGraph({ first, second }: { first: Page; second?: Page })
             <select className="h-9 min-w-0 truncate rounded-md border bg-background px-2 text-sm text-foreground"
               value={selection[side] ?? ""} onChange={(event) => visit(side)(Number(event.target.value))}>
               <option value="" disabled>{tr("version-no-match")}</option>
-              {page.members.map((member, index) => <option key={index} value={index}>{memberLabel(member)}</option>)}
+              {page.members.map((member, index) => <option key={index} value={index}>{memberLabel(page, member)}</option>)}
             </select>
           </label>
         ))}
       </div>
+      {pages.some(page => page?.overviewTooLarge) && <p className="text-sm text-muted-foreground">{tr("version-oversized")}</p>}
+      {pages.some(page => page?.moreIncoming) && <p className="text-sm text-muted-foreground">{tr("version-more-incoming")}</p>}
       <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
         <thead>
           <tr className="border-b text-xs text-muted-foreground">

@@ -68,6 +68,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
         let captured = link.captured_at.map(wire::record_instant).transpose()?;
         Ok(json!({
             "key": link.key.map(|key| key.to_string()),
+            "tableVersionId": link.table_version_id.to_string(), "rowId": link.row_id.to_string(),
             "column": link.column, "index": link.member_index, "incoming": link.incoming,
             "baseline": link.baseline, "capturedAt": captured.map(|at| at.to_string()),
         }))
@@ -88,7 +89,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(json!({
         "tableId": member.table_id.to_string(), "table": member.table_name,
-        "id": member.row_id.to_string(),
+        "id": member.row_id.to_string(), "tableVersionId": member.table_version_id.to_string(),
         "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
         "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
         "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
@@ -100,24 +101,82 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     }))
 }
 
+fn version_request(profile: String, table: String, id: &str, snapshot_id: &str) -> Result<wire::GetRecordVersionRequest, String> {
+    Ok(wire::GetRecordVersionRequest {
+        profile_name: profile, table_name: table, id: parse_record_id(id)?,
+        snapshot_id: parse_record_id(snapshot_id)?,
+    })
+}
+
+#[tauri::command]
+pub async fn read_version_rows(
+    state: State<'_, AppState>, profile: String, table: String, id: String, snapshot_id: String,
+    table_version_id: String, start_row_id: Option<String>,
+) -> Result<Value, String> {
+    let client = connection(&state)?;
+    let args = wire::GetVersionRowsRequest {
+        version: Some(version_request(profile, table, &id, &snapshot_id)?),
+        table_version_id: parse_record_id(&table_version_id)?,
+        start_row_id: start_row_id.as_deref().map(parse_record_id).transpose()?,
+        limit: 25,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    let page = TablesDataClient::new(client.channel.clone())
+        .max_decoding_message_size(32 * 1024 * 1024).get_version_rows(request)
+        .await.map_err(command_error)?.into_inner();
+    version_page(page)
+}
+
+fn version_page(page: wire::VersionRows) -> Result<Value, String> {
+    let rows = page.rows.into_iter().map(|row| {
+        let fields = row.fields.iter().map(version_field).collect::<Result<Vec<_>, _>>()?;
+        Ok(json!({ "id": row.row_id.to_string(), "label": row.label, "fields": fields }))
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(json!({ "rows": rows, "nextRowId": page.next_row_id.map(|id| id.to_string()) }))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionRow {
+    table_version_id: String,
+    row_id: String,
+}
+
 #[tauri::command]
 pub async fn read_named_version(
     state: State<'_, AppState>, profile: String, table: String, id: String, snapshot_id: String,
+    row: Option<VersionRow>,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
-    let args = wire::GetRecordVersionRequest {
-        profile_name: profile, table_name: table, id: parse_record_id(&id)?,
-        snapshot_id: parse_record_id(&snapshot_id)?,
-    };
-    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let graph = TablesDataClient::new(client.channel.clone())
-        .max_decoding_message_size(32 * 1024 * 1024).get_record_version(request)
-        .await.map_err(command_error)?.into_inner();
+    let version = version_request(profile, table, &id, &snapshot_id)?;
+    let mut api = TablesDataClient::new(client.channel.clone()).max_decoding_message_size(32 * 1024 * 1024);
+    let auth = client.auth_token.as_deref();
+    let graph = if let Some(row) = row {
+        let args = wire::GetVersionRowRequest {
+            version: Some(version), table_version_id: parse_record_id(&row.table_version_id)?,
+            row_id: parse_record_id(&row.row_id)?,
+        };
+        api.get_version_row(authenticated_request(auth, args).map_err(command_error)?).await
+    } else {
+        api.get_record_version(authenticated_request(auth, version).map_err(command_error)?).await
+    }.map_err(command_error)?.into_inner();
+    named_version(graph)
+}
+
+fn named_version(graph: wire::RecordVersionGraph) -> Result<Value, String> {
     let index = graph.member_index;
-    if index as usize >= graph.members.len() { return Err("Missing version member".into()); }
-    let mut result = json!({ "index": index });
-    result["members"] = Value::Array(version_graph(graph)?);
-    Ok(result)
+    let tables_only = graph.overview_too_large && graph.members.is_empty() && !graph.tables.is_empty();
+    if !tables_only && index as usize >= graph.members.len() { return Err("Missing version member".into()); }
+    let tables = graph.tables.iter().map(|table| json!({
+        "tableId": table.table_id.to_string(), "table": table.table_name,
+        "tableVersionId": table.table_version_id.to_string(),
+        "number": table.number.to_string(), "rowCount": table.row_count.to_string(),
+    })).collect::<Vec<_>>();
+    Ok(json!({
+        "index": index, "tables": tables, "moreIncoming": graph.more_incoming,
+        "overviewTooLarge": graph.overview_too_large,
+        "members": if tables_only { Vec::new() } else { version_graph(graph)? },
+    }))
 }
 
 #[tauri::command]
@@ -141,6 +200,14 @@ pub async fn read_document_sources(
 fn version_graph(graph: wire::RecordVersionGraph) -> Result<Vec<Value>, String> {
     let count = graph.members.len();
     if count == 0 { return Err("Missing version root".into()); }
+    for link in graph.members.iter().flat_map(|row| &row.relations) {
+        if link.table_version_id != 0 {
+            let target = graph.members.get(link.member_index as usize).ok_or("Invalid version reference")?;
+            if (target.table_version_id, target.row_id) != (link.table_version_id, link.row_id) {
+                return Err("Invalid version reference".into());
+            }
+        }
+    }
     graph.members.into_iter().map(|member| version_member(member, count)).collect()
 }
 
@@ -207,6 +274,83 @@ mod tests {
         assert_eq!(row["snapshotId"], i64::MAX.to_string());
         assert_eq!(row["rootTable"], "Orders");
         assert_eq!(row["rootId"], (i64::MAX - 1).to_string());
+    }
+
+    #[test]
+    fn version_pages_keep_exact_cursors_labels_and_typed_money() {
+        use common::proto::kompress::common::{CellValue, Money, cell_value::Kind};
+        let page = version_page(wire::VersionRows {
+            next_row_id: Some(i64::MAX),
+            rows: vec![wire::VersionMember {
+                row_id: i64::MAX - 1, label: vec!["Anna".into()],
+                fields: vec![wire::VersionField {
+                    key: 7, name: "Total".into(), field_type: wire::RecordFieldKind::Money.into(),
+                    value: Some(CellValue { kind: Some(Kind::Money(Money {
+                        amount: "10.50".into(), currency: "EUR".into(),
+                    })) }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+        }).unwrap();
+        assert_eq!(page["nextRowId"], i64::MAX.to_string());
+        assert_eq!(page["rows"][0]["id"], (i64::MAX - 1).to_string());
+        assert_eq!(page["rows"][0]["label"][0], "Anna");
+        assert_eq!(page["rows"][0]["fields"][0]["value"]["Money"], json!({ "amount": "10.50", "currency": "EUR" }));
+        let empty = version_page(Default::default()).unwrap();
+        assert_eq!(empty, json!({ "rows": [], "nextRowId": null }));
+    }
+
+    #[test]
+    fn oversized_overview_keeps_empty_tables_browsable() {
+        let mut graph = wire::RecordVersionGraph {
+            tables: vec![wire::VersionTable {
+                table_version_id: 14, table_id: 8, table_name: "Products".into(),
+                number: 1, row_count: 0,
+            }],
+            ..Default::default()
+        };
+        assert!(named_version(graph.clone()).is_err());
+        graph.overview_too_large = true;
+        let view = named_version(graph).unwrap();
+        assert_eq!(view["tables"][0]["rowCount"], "0");
+        assert_eq!(view["overviewTooLarge"], true);
+        assert_eq!(view["members"], json!([]));
+    }
+
+    #[test]
+    fn version_links_require_the_exact_table_version_and_row() {
+        let mut graph = wire::RecordVersionGraph {
+            tables: vec![wire::VersionTable {
+                table_version_id: i64::MAX, table_id: 7, table_name: "Customers".into(),
+                number: 2, row_count: 3,
+            }],
+            members: vec![
+                wire::VersionMember {
+                    relations: vec![wire::VersionRelation {
+                        member_index: 1, table_version_id: i64::MAX, row_id: 2, ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                wire::VersionMember {
+                    table_version_id: i64::MAX, table_id: 7, row_id: 2, ..Default::default()
+                },
+            ],
+            more_incoming: true,
+            ..Default::default()
+        };
+        let view = named_version(graph.clone()).unwrap();
+        assert_eq!(view["tables"][0]["tableVersionId"], i64::MAX.to_string());
+        assert_eq!(view["tables"][0]["number"], "2");
+        assert_eq!(view["tables"][0]["rowCount"], "3");
+        assert_eq!(view["moreIncoming"], true);
+        assert_eq!(view["members"][0]["relations"][0]["tableVersionId"], i64::MAX.to_string());
+        assert_eq!(view["members"][0]["relations"][0]["rowId"], "2");
+        graph.members[1].table_version_id -= 1;
+        assert!(named_version(graph.clone()).is_err());
+        graph.members[1].table_version_id = i64::MAX;
+        graph.members[1].row_id = 3;
+        assert!(named_version(graph).is_err());
     }
 
     #[test]

@@ -36,13 +36,18 @@ export function versionTitle(info: VersionInfo) {
 }
 export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
 export type VersionTarget = { profile: string; table: string; id: string };
-export type VersionRelation = { key: string | null; column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
+export type VersionTable = {
+  tableId: string; table: string; tableVersionId: string; number: string; rowCount: string;
+};
+export type VersionRow = { tableVersionId: string; rowId: string };
+export type VersionRelation = { tableVersionId?: string; rowId?: string; key: string | null; column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
 
 export type VersionMember = {
   table: string;
   id: string;
   movements: Movement[];
   tableId: string;
+  tableVersionId?: string;
   revision: string;
   label: string[];
   baseline: boolean;
@@ -57,6 +62,16 @@ export type VersionMember = {
     expected: string; actual: string; at: string; by: string | null;
   }[];
 };
+
+export function tableTitle(table: VersionTable) {
+  return `${table.table} · V${table.number}`;
+}
+
+export function memberTitle(row: VersionMember, tables?: VersionTable[]) {
+  const table = !row.baseline && tables?.find(item =>
+    item.tableId === row.tableId && item.tableVersionId === row.tableVersionId);
+  return `${table ? tableTitle(table) : row.table} #${row.id}`;
+}
 
 export function versionActions(list: VersionList | undefined, revision: string | undefined, token: string | undefined) {
   if (!revision || revision === "0" || !token || !list) return { manual: false, buttons: [] };
