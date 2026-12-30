@@ -9,7 +9,6 @@ import { Input } from "@/shared/ui/input";
 import { Advanced } from "../Advanced";
 import { accountTarget, canAddTestInvoice, type Channel } from "./model";
 
-const limitMB = 5;
 type Receipt = { provider_document_id: string; message_id: string };
 
 export function SandboxInbox({ channel, manager }: { channel: Channel; manager: boolean }) {
@@ -26,7 +25,6 @@ export function SandboxInbox({ channel, manager }: { channel: Channel; manager: 
   async function add() {
     setError(""); setReceipt(undefined); setBusy(true);
     try {
-      if (file && file.size > limitMB * 1_000_000) throw new Error(tr("server-postman-test-size", { limit: limitMB }));
       const source = file ? { Xml: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()) }
         : { IssuedRecord: Number(record) };
       if (!picker.current) return;
@@ -42,7 +40,7 @@ export function SandboxInbox({ channel, manager }: { channel: Channel; manager: 
     <div className="grid min-w-0 grid-cols-1 gap-2 py-2 [overflow-wrap:anywhere]">
       <p>{tr("postman-test-copy")}</p>
       <p>{tr("postman-test-recipient")}</p>
-      <label className="grid min-w-0 gap-1">{tr("postman-test-xml", { limit: limitMB })}
+      <label className="grid min-w-0 gap-1">{tr("postman-test-xml")}
         <Input type="file" accept=".xml,application/xml,text/xml" disabled={busy} ref={picker}
           onChange={event => { setFile(event.target.files?.[0]); setRecord(""); setReceipt(undefined); }} />
       </label>

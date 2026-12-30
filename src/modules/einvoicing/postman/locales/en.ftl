@@ -101,7 +101,7 @@ postman-attach = Attach file
 postman-attachment-name = Choose a file with a valid name.
 postman-attachment-type = Choose a PDF, PNG, JPEG, CSV, XLSX or ODS file.
 postman-attachment-description = Description (optional)
-postman-attachment-size = Choose a file that is not empty. The finished invoice with all its files can have at most { $limit } MB.
+postman-attachment-size = Choose a non-empty file that can be read in full.
 postman-attachment-added = Attached { $name }. Check the document again before sending.
 
 postman-money = { $amount } { $currency }
@@ -133,7 +133,7 @@ postman-test-encoding = Choose a valid electronic invoice file.
 postman-add-test = Add a test invoice
 postman-test-copy = Only your sandbox inbox receives this copy. Nothing goes to the customer.
 postman-test-recipient = Enter your own Peppol ID as the recipient to receive the test invoice.
-postman-test-xml = Invoice or credit note file (up to { $limit } MB)
+postman-test-xml = Invoice or credit note file
 postman-test-record = Or use an issued record number
 postman-adding = Adding…
 postman-add-to-inbox = Add to sandbox inbox
