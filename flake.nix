@@ -153,7 +153,6 @@
 
             packages = [
               rust
-              pkgs.typst
               pkgs.llvmPackages.clang
               pkgs.llvmPackages.libclang.lib
               pkgs.llvmPackages.lld
@@ -301,7 +300,6 @@
                 androidSdk
                 pkgsAndroid.jdk21
                 (mkServeApk pkgs)
-                pkgs.typst
                 pkgs.llvmPackages.clang
                 pkgs.llvmPackages.libclang.lib
                 pkgs.llvmPackages.lld
