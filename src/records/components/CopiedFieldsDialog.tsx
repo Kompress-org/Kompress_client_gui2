@@ -78,8 +78,8 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   </fieldset>;
 }
 
-export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
-  profile: string; table: string; id: string; revision: string; readOnly: boolean;
+export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
+  profile: string; ownerProfile: string; table: string; id: string; revision: string; readOnly: boolean;
   onBusy: (busy: boolean) => void; onClose: () => void; onChange: (id?: string) => Promise<void>;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
@@ -91,8 +91,8 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
   const [error, setError] = useState("");
   const running = useRef(false);
   const buffers = useWorkspace(state => state.recordBuffers);
-  const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
-  const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
+  const affected = [{ table_name: table, id, profile: ownerProfile }, ...(review?.ledgers ?? []).map(row => ({ ...row, profile }))];
+  const draft = affected.find(row => hasRecordDraft(buffers, row.profile, row.table_name, row.id));
   const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
   const discard = useDraftAction([profile, table, id, revision, selections, review, saving]);
   function cancel() {
@@ -115,7 +115,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
 
   async function reviewOrApply() {
     if (running.current || !canSubmit || affected.some(row =>
-      hasRecordDraft(useWorkspace.getState().recordBuffers, profile, row.table_name, row.id))) return;
+      hasRecordDraft(useWorkspace.getState().recordBuffers, row.profile, row.table_name, row.id))) return;
     running.current = true;
     setSaving(true);
     setError("");

@@ -40,6 +40,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { tablesApi, type ColumnInfo } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 
 const UNMAPPED = "__unmapped__";
@@ -223,7 +224,7 @@ export default function QrScanPage() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await recordsApi.createRecord(targetProfile, targetTable, qrRecordWrites(mappedPayload, writableColumns));
+      const response = await recordsApi.createRecord(recordSearchProfile(targetProfile, profile), targetTable, qrRecordWrites(mappedPayload, writableColumns));
       const insertedId = String(response?.inserted_id ?? response?.id ?? "");
       session?.recordCount(targetProfile, targetTable).invalidate();
       ws.bumpRecordDataRevision();

@@ -6,6 +6,7 @@ import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { VersionHookEditor } from "@/records/history/versions/VersionHookEditor";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
@@ -164,7 +165,7 @@ export default function InteractionsPage() {
       return;
     }
     const { profile, table } = parts;
-    const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
+    const metadataProfile = recordSearchProfile(profile, ws.selectedProfile);
     setBusy(true);
     try {
       const [structure, details, loaded] = await Promise.all([
@@ -197,6 +198,7 @@ export default function InteractionsPage() {
   );
   const selectedRule = selectedIndex >= 0 && selectedIndex < rules.length ? rules[selectedIndex] : null;
   const target = tableParts(selectedTable);
+  const versionProfile = target ? recordSearchProfile(target.profile, ws.selectedProfile) : "";
   const tableShortName = target?.table ?? "";
 
   function handleSelectTable(value: string) {
@@ -332,7 +334,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          {target && <VersionHookEditor key={selectedTable} profile={target.profile} table={target.table}
+          {target && <VersionHookEditor key={JSON.stringify([versionProfile, selectedTable])} profile={versionProfile} table={target.table}
             columns={steelColumns} disabled={saving || busy || baseline.table !== selectedTable} />}
           <RefreshButton loading={busy} disabled={saving}
             onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />

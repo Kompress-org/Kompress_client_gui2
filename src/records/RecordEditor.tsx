@@ -554,7 +554,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const recordAccess = lifecycleGuard || editedElsewhere ? { ...permissions, canUpdate: false, canDelete: false } : permissions;
   const copiedKey = actionId && lifecycle?.row?.dynamic
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
-    ? JSON.stringify([profile, table, actionId, lifecycle.row.revision]) : undefined;
+    ? JSON.stringify([metadataProfile, table, actionId, lifecycle.row.revision]) : undefined;
   const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
   const confirmRecordChanges = useConfirmRecordChanges(profile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
@@ -2066,7 +2066,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     setSaveConfirmation(null);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, profile, table, form.id, form.rowRevision,
+      const saved = await saveEnumPosting(recordsApi, saveRecordWithReview, metadataProfile, table, form.id, form.rowRevision,
         { column: def.dataKey, state: value, beforeWrite }, def.enumPosting, option, auth.timezone);
       if (!saved) return;
       announceRecordWrite();
@@ -2143,7 +2143,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
       const data = manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version);
-      if (!await saveRecordWithReview(profile, table, form.fields, form.id, data, form.rowRevision)) return;
+      if (!await saveRecordWithReview(metadataProfile, table, form.fields, form.id, data, form.rowRevision)) return;
       announceRecordWrite();
       await loadRecord(form.id, false, { afterWrite: true });
     } catch (error) {
@@ -2238,7 +2238,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         }
       }
     }
-    // Save-warning rules run before the save (skip on profile-impact retries).
     if (hasInteractionRules(tableInteractionsRef.current)) {
       const valueOf = (dataKey: string) => {
         const index = form.fields.findIndex((field) => field.dataKey === dataKey);
@@ -2272,7 +2271,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
     }
     // A changed date outside the accounting period is allowed once the user confirms it.
-    // The retry that saves for other profiles follows a save that was confirmed already.
     // Global tables have no accounting period, and a posting date outside it is a hard error.
     const resets = resetFields(table, form.id, pendingValueModes(form.fields, form.valueOverrides ?? {}));
     const checkDates = !form.isGlobal && profile !== "global";
@@ -2309,7 +2307,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
         const result = await saveRecordWithReview(
-          profile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision, pricingChoices,
+          metadataProfile, table, form.fields, form.id, overrideWriteData(data, form), form.rowRevision, pricingChoices,
         );
         if (!result) return;
         setForm((current) => {
@@ -2331,15 +2329,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           }
           const inputs = duplicateInputs(form, data);
           const source = duplicateRequestSource(form.duplicateSource);
-          const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(profile, table, source, inputs, options));
+          const choice = await duplicateReview.review(options => recordsApi.previewDuplicate(metadataProfile, table, source, inputs, options));
           if (!choice) return;
-          res = await recordsApi.confirmDuplicate(profile, table, source, inputs, choice.options, {
+          res = await recordsApi.confirmDuplicate(metadataProfile, table, source, inputs, choice.options, {
             preview_token: choice.preview.preview_token, operation: createOperation,
           });
           if (!normalizeRecordId(res.inserted_id)) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
         } else {
           const writes = overrideWriteData(data, form);
-          res = await recordsApi.createRecord(profile, table, writes, pricingChoices, createOperation);
+          res = await recordsApi.createRecord(metadataProfile, table, writes, pricingChoices, createOperation);
         }
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
@@ -3649,14 +3647,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           </div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
-              <RecordVersions key={JSON.stringify([profile, table, actionId])}
-                profile={profile} table={table} id={actionId} epoch={recordDataRevision}
+              <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])}
+                profile={metadataProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
                 disabled={busy || dirty || gridDirty || editing || editedElsewhere || !!conflictState
                   || !!buffer.request || schemaRevision !== lastSeenSchemaRevisionRef.current} />
             </div>}
           {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
-            <RecordButtons profile={profile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
+            <RecordButtons profile={metadataProfile} table={table} id={actionId} revision={form.rowRevision} epoch={recordDataRevision}
               disabled={busy || dirty || editing || !!mutationGuard || !!conflictState || !lifecycle?.row || !!buffer.request
                 || schemaRevision !== lastSeenSchemaRevisionRef.current}
               onBusy={setActionBusy} onDone={async current => {
@@ -3853,7 +3851,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       />
 
       {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
-        key={copiedKey} profile={profile} table={table} id={actionId} revision={lifecycle.row.revision}
+        key={copiedKey} profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} revision={lifecycle.row.revision}
         readOnly={!recordAccess.canUpdate}
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
