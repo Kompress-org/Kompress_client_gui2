@@ -29,23 +29,20 @@ test("restoring retirement is separate from unlocking and cannot undo a seal", (
   assert.deepEqual(availableActions({ ...row, supported: false }), []);
 })
 
-test("delivery badges distinguish issued failures from attempts that can be corrected and sent again", () => {
-  assert.equal(deliveryInfo(RecordDelivery.None, false), undefined);
+test("delivery badges distinguish issued invoices, manual correction and uncertain provider outcomes", () => {
+  assert.equal(deliveryInfo(RecordDelivery.None), undefined);
   for (const state of [RecordDelivery.Waiting, RecordDelivery.Delivered, RecordDelivery.Accepted]) {
-    assert.equal(deliveryInfo(state, false)?.tone, "info");
-    assert.equal(deliveryInfo(state, false)?.notice, undefined);
+    assert.equal(deliveryInfo(state)?.tone, "info");
+    assert.equal(deliveryInfo(state)?.notice, undefined);
   }
   for (const [state, label, notice] of [
     [RecordDelivery.Undelivered, "einvoicing-undelivered", "einvoicing-give-xml"],
     [RecordDelivery.ReceiverRefused, "einvoicing-receiver-refused", "einvoicing-correct-issued"],
     [RecordDelivery.Refused, "einvoicing-rejected", "einvoicing-fix-refused"],
+    [RecordDelivery.NotSent, "einvoicing-not-sent", "einvoicing-fix-refused"],
+    [RecordDelivery.SendAgain, "einvoicing-uncertain", "einvoicing-verify-outcome"],
     [RecordDelivery.Unknown, "einvoicing-unknown", "einvoicing-verify-outcome"],
   ] as const) {
-    assert.deepEqual(deliveryInfo(state, true), { label, tone: "warning", notice });
+    assert.deepEqual(deliveryInfo(state), { label, tone: "warning", notice });
   }
-  assert.equal(deliveryInfo(RecordDelivery.Refused, false)?.notice, undefined);
-  // The invoice is fine. Nothing asks for a correction, an unlock or a look at the provider.
-  assert.deepEqual(deliveryInfo(RecordDelivery.NotSent, true), { label: "einvoicing-not-sent", tone: "warning" });
-  assert.deepEqual(deliveryInfo(RecordDelivery.SendAgain, true), { label: "einvoicing-uncertain", tone: "warning" });
-  assert.equal(deliveryInfo(RecordDelivery.Undelivered, false)?.notice, "einvoicing-give-xml");
 });
