@@ -1,6 +1,6 @@
 import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { recordsApi } from "@/records/api";
 import { translate as tr, translateError } from "@/i18n";
@@ -20,7 +20,7 @@ export function AccountNumberInput({
   onChange,
   placeholder,
   autoFocus,
-  problem,
+  onProblem,
   id,
   wrapText,
 }: {
@@ -29,7 +29,8 @@ export function AccountNumberInput({
   onChange: (value: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
-  problem?: ReactNode;
+  /** Told why Rust refuses a typed number, by a form that shows problems in its own place. Without it the field shows them below its input. */
+  onProblem?: (value: string, message: string) => void;
   id?: string;
   wrapText?: boolean;
 }) {
@@ -38,6 +39,10 @@ export function AccountNumberInput({
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Belongs to the refused number only, so any other value clears it.
+  const [refused, setRefused] = useState<{ value: string; message: string }>();
+  const problem = refused?.value === value ? refused.message : "";
+  const problemId = useId();
   const [suggestions, setSuggestions] = useState<AccountSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
@@ -135,7 +140,7 @@ export function AccountNumberInput({
   // Until something is typed, that row is the account the field already holds.
   const keptIndex = value && !typed.current ? suggestions.findIndex((suggestion) => suggestion.number === value) : -1;
   const current = open && suggestions.length > 0 ? highlighted ?? Math.max(keptIndex, 0) : null;
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <PickerInput
@@ -155,13 +160,15 @@ export function AccountNumberInput({
             const nextValue = next.canonical ?? next.display;
             if (nextValue !== value) onChange(nextValue);
             const sequence = ++normalizationSequence.current;
-            if (!next.display) { setError(""); return; }
+            if (!next.display) return;
             invoke<string>("normalize_account_number", { value: next.display }).then((number) => {
-              if (sequence === normalizationSequence.current) {
-                if (number !== nextValue) onChange(number);
-                setError("");
-              }
-            }).catch((cause) => { if (sequence === normalizationSequence.current) setError(translateError(cause)); });
+              if (sequence === normalizationSequence.current && number !== nextValue) onChange(number);
+            }).catch((cause) => {
+              if (sequence !== normalizationSequence.current) return;
+              const message = translateError(cause);
+              setRefused({ value: nextValue, message });
+              onProblem?.(nextValue, message);
+            });
           }}
           onFocus={() => {
             typed.current = false;
@@ -181,7 +188,8 @@ export function AccountNumberInput({
           spellCheck={false}
           autoComplete="off"
           enterKeyHint="search"
-          aria-invalid={!!error}
+          aria-invalid={!!problem}
+          aria-describedby={problem && !onProblem ? problemId : undefined}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
@@ -196,8 +204,6 @@ export function AccountNumberInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        {problem}
-        {error && <p className="px-3 py-2 text-xs text-destructive-text">{error}</p>}
         <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
           <CommandList className="max-h-64 max-md:max-h-[min(16rem,40dvh)]">
           {suggestions.map((suggestion, index) => (
@@ -223,5 +229,13 @@ export function AccountNumberInput({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+  if (onProblem) return picker;
+  // The list hangs from the input alone, so it lies over the problem instead of moving it.
+  return (
+    <div className="min-w-0 flex-1">
+      {picker}
+      {problem && <p id={problemId} role="status" className="pt-1 text-xs text-destructive-text [overflow-wrap:anywhere]">{problem}</p>}
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { listAction } from "@/shared/keybindings/keybindings";
 import { Command, CommandItem, CommandList } from "@/shared/ui/command";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { recordsApi, type SearchField } from "@/records/api";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useWorkspace } from "@/workspace/store";
@@ -26,7 +26,6 @@ export function RecordLinkInput({
   onQueryChange,
   placeholder,
   autoFocus,
-  problem,
   isPhone,
   wrapText,
   onOpenPicker,
@@ -43,7 +42,6 @@ export function RecordLinkInput({
   onQueryChange?: (text: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
-  problem?: ReactNode;
   /** Phones list each suggestion as two stacked lines instead of side-by-side columns; without it the viewport width decides. */
   isPhone?: boolean;
   wrapText?: boolean;
@@ -231,7 +229,6 @@ export function RecordLinkInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        {problem}
         {!!scope?.length && (
           <div className="truncate border-b px-3 py-1.5 text-xs text-muted-foreground">
             {scope.map((field) => `${field.kind === "child" ? field.table : field.column}: ${field.display ?? field.value}`).join(" · ")}

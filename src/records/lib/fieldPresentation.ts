@@ -6,7 +6,7 @@ import type { PricingCatalogTable } from "@/modules/pricing/lib/pricing";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
 import { allowedFieldValues } from "./fieldChoices";
 import type { FieldView } from "./recordEditorHelpers";
-import { dataFactsFor, diagnosticsFor, semanticKindFor } from "./semantics";
+import { accountNumberProblem, dataFactsFor, diagnosticsFor, semanticKindFor } from "./semantics";
 import type { FieldDefinition } from "./state";
 import { getValidationWarning, validateFieldValue, type FieldValidation } from "./validation";
 
@@ -53,6 +53,11 @@ export function createFieldPresenter(options: PresentationOptions) {
     if (primary) {
       diagnostic = primary.message;
       diagnosticLevel = primary.level;
+    }
+    const accountProblem = !diagnostic && def.isAccountNumber && accountNumberProblem(value);
+    if (accountProblem) {
+      diagnostic = accountProblem;
+      diagnosticLevel = "error";
     }
     const semanticFacts = dataFactsFor(kind, value, { timezone, phoneCountry });
     const view: FieldView = {

@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Keyboard navigation in dropdowns** — moving through suggestions and options
   with `Ctrl+N` and `Ctrl+P` keeps the highlighted one scrolled into view.
+- **Validation errors stay in their place** — a field's error is no longer
+  repeated inside the suggestions of company, link and account number fields.
+  The suggestions only lie over whatever is below the field.
 
 ### Known limitations
 

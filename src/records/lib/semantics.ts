@@ -98,6 +98,19 @@ export function storeDateHint(raw: string, hint: string) {
   notifyRustChecks();
 }
 
+// Why Rust refuses the text of an account number field. Its data type says nothing about that, so it has no semantic kind.
+const accountNumberProblems = new Map<string, string>();
+
+export function storeAccountNumberProblem(raw: string, message: string) {
+  if (accountNumberProblems.get(raw) === message) return;
+  accountNumberProblems.set(raw, message);
+  notifyRustChecks();
+}
+
+export function accountNumberProblem(raw: string): string | undefined {
+  return accountNumberProblems.get(raw);
+}
+
 function notifyRustChecks() {
   rustChecksVersionValue += 1;
   for (const listener of rustCheckListeners) listener();
