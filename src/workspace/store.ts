@@ -295,6 +295,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const active = state.recordBuffers.find((buffer) => buffer.key === state.activeRecordBufferKey);
     const activeRecordBufferKey = active && (active.profile === selectedProfile || active.profile === "global") ? active.key : "";
     set({ selectedProfile, activeRecordBufferKey, recordPanes: null, pendingExactRecord: null });
+    // A table of the profile left behind must not stay the target of the table tools.
+    const owner = state.selectedProfileForTable || state.selectedTable && state.selectedProfile;
+    if (owner && owner !== selectedProfile && owner !== "global") get().setSelectedTable("", "");
     if (state.recordPanes || state.buffersPending) changeBuffers(() => buffersApi.pane({ kind: "reset" }));
   },
   setTables: (tables) => set({ tables }),

@@ -20,7 +20,8 @@ import { authApi } from "@/auth/api";
 import { workspaceApi } from "@/workspace/api";
 import { useAuth } from "@/auth/store";
 import { openShownTable, openTableTool, searchShownProfile } from "@/workspace/profile_switch/adminActions";
-import { canOpenRecord } from "@/workspace/profile_switch/profileSwitch";
+import { selectsShownTable } from "@/workspace/profile_switch/adminShown";
+import { canOpenRecord, chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
@@ -334,13 +335,13 @@ export default function AdminPage() {
   }, [loadRowCounts]);
 
   useEffect(() => {
-    if (!selectedProfile || waitingForGlobal) return;
+    if (waitingForGlobal || !selectsShownTable(selectedProfile, ws.selectedProfile)) return;
     const workspace = useWorkspace.getState();
     const table = selectedTable ?? "";
     if (workspace.selectedProfileForTable !== selectedProfile || workspace.selectedTable !== table) {
       workspace.setSelectedTable(table, selectedProfile);
     }
-  }, [selectedProfile, selectedTable, waitingForGlobal]);
+  }, [selectedProfile, selectedTable, waitingForGlobal, ws.selectedProfile]);
 
   useEffect(() => {
     if (!requestedTable || requestedTable !== selectedTable || requestedProfile !== selectedProfile) return;
@@ -512,9 +513,8 @@ export default function AdminPage() {
                       data-admin-profile={p.scope}
                       onMouseEnter={() => prefetchProfileMetadata(session, p.scope)}
                       onFocus={() => prefetchProfileMetadata(session, p.scope)}
-                      onClick={() => {
-                        ws.setSelectedProfile(p.scope);
-                        nav(`/admin?profile=${encodeURIComponent(p.scope)}`);
+                      onClick={async () => {
+                        if (await chooseProfile(p.scope)) nav(`/admin?profile=${encodeURIComponent(p.scope)}`);
                       }}
                       className="min-w-0 items-center gap-2"
                     >
@@ -728,10 +728,7 @@ export default function AdminPage() {
             size="sm"
             variant="outline"
             disabled={!selectedTable || !selectedProfile}
-            onClick={() => {
-              if (!shownTable) return;
-              nav(`/table-settings/data-entry?${new URLSearchParams({ profile: shownTable.ownerProfile, table: shownTable.name })}`);
-            }}
+            onClick={() => openTool("/table-settings/data-entry")}
           >
             {tr("settings-carry-rules")}
           </Button>

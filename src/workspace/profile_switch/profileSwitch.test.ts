@@ -10,8 +10,9 @@ const cacheModule = loadSource("workspace/workspaceCache") as typeof import("../
 const { useWorkspace } = loadSource("workspace/store") as typeof import("../store");
 const { useAuth } = loadSource("auth/store") as typeof import("../../auth/store");
 const confirm = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
+const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");
 const { toast } = createRequire(import.meta.url)("sonner") as typeof import("sonner");
-const { canOpenRecord, openInProfile, switchProfile, switchRecordProfile } = loadSource("workspace/profile_switch/profileSwitch") as typeof import("./profileSwitch");
+const { canOpenRecord, chooseProfile, openInProfile, switchProfile, switchRecordProfile } = loadSource("workspace/profile_switch/profileSwitch") as typeof import("./profileSwitch");
 
 const selected = () => useWorkspace.getState().selectedProfile;
 function workIn(t: TestContext, profile: string) {
@@ -86,9 +87,34 @@ test("a record of another profile opens only after the switch, and declining lea
   asked.mock.resetCalls();
   assert.equal(await openInProfile("2025", open), true);
   assert.equal(await openInProfile("global", open), true);
-  assert.equal(await openInProfile("2025", async () => false), false, "nothing was opened");
+  assert.equal(await openInProfile("2025", () => false), false, "nothing was opened");
   assert.equal(asked.mock.callCount(), 0);
   assert.equal(selected(), "2025");
+});
+
+test("picking a profile in a list asks only about unsaved work", async t => {
+  workIn(t, "2026");
+  let discard = false;
+  const leaving = t.mock.method(unsaved, "confirmDiscardUnsavedChanges", async () => discard);
+  const asked = t.mock.method(confirm, "requestConfirm", async () => true);
+  assert.equal(await chooseProfile("2026"), true, "it is already selected");
+  assert.equal(leaving.mock.callCount(), 0);
+  assert.equal(await chooseProfile("2025"), false);
+  assert.equal(selected(), "2026");
+  discard = true;
+  assert.equal(await chooseProfile("2025"), true);
+  assert.equal(selected(), "2025");
+  assert.equal(asked.mock.callCount(), 0);
+});
+
+test("changing the profile drops the selected table unless it is shared or belongs to the new one", t => {
+  const table = () => { const { selectedTable, selectedProfileForTable } = useWorkspace.getState(); return [selectedProfileForTable, selectedTable]; };
+  for (const [owner, kept] of [["2026", false], ["", false], ["2024", false], ["2025", true], ["global", true]] as const) {
+    workIn(t, "2026");
+    useWorkspace.setState({ selectedTable: "Bills", selectedProfileForTable: owner });
+    useWorkspace.getState().setSelectedProfile("2025");
+    assert.deepEqual(table(), kept ? [owner, "Bills"] : ["", ""], owner);
+  }
 });
 
 test("a record without a valid number or the right to read it is refused before anything is asked", t => {
@@ -139,13 +165,10 @@ test("refreshing the profiles never replaces the selected one, and a missing one
 
 test("only reviewed places select a profile directly", () => {
   const source = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  // Every other caller uses switchProfile or openInProfile, which ask first.
+  // Lists use chooseProfile. Every other caller uses switchProfile or openInProfile, which ask first.
   const reviewed = [
     "scripts/LogicPage.tsx", // only while none is selected
     "tables/DesignPage.tsx", // clears a profile the person just deleted
-    "workspace/AdminPage.tsx", // the person picks it in the list
-    "workspace/HomePage.tsx", // the person picks it on a card
-    "workspace/ProfileSelector.tsx",
     "workspace/profile_switch/profileSwitch.ts",
     "workspace/useModuleConfiguration.ts", // the default for someone without a profile
   ];

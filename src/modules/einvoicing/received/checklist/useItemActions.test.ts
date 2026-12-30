@@ -120,3 +120,26 @@ test("a new record of another year is begun only after the switch", async t => {
   assert.deepEqual(openRecordBuffer.mock.calls[0].arguments.slice(0, 3), ["2025", "Bills", true]);
   assert.equal(useWorkspace.getState().selectedProfile, "2025");
 });
+
+test("declining either question about a new record of another year changes nothing", async t => {
+  const { answers, asked, openRecordBuffer } = visits(t);
+  // Something else was begun in the same table.
+  useWorkspace.setState({ recordBuffers: [{ key: "1", profile: "2025", table: "Bills", newRecord: true, dirty: true, saving: false, saveError: "", kept: [] }] });
+  const { create } = actionsOf(t, bill(), []);
+  const other = { ...target("Bills"), profile: "2025" };
+  for (const [replies, questions] of [[[false], 1], [[true, false], 2]] as const) {
+    const left: boolean[] = [...replies];
+    asked.mock.resetCalls();
+    asked.mock.mockImplementation(async () => left.shift()!);
+    create.choose(other);
+    await answers.pending;
+    assert.equal(asked.mock.callCount(), questions);
+    assert.equal(openRecordBuffer.mock.callCount(), 0);
+    assert.equal(useWorkspace.getState().selectedProfile, "2026");
+  }
+  asked.mock.mockImplementation(async () => true);
+  create.choose(other);
+  await answers.pending;
+  assert.equal(openRecordBuffer.mock.callCount(), 1);
+  assert.equal(useWorkspace.getState().selectedProfile, "2025");
+});

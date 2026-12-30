@@ -6,9 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { returnFocusToKeymap } from "@/shared/keybindings/keybindings";
 import { translateError, useTranslation } from "@/i18n";
-import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { addressForNewProfile } from "@/workspace/profile_switch/profileAddress";
+import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 
 export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } = {}) {
@@ -41,12 +41,10 @@ export function ProfileSelector({ fullWidth = false }: { fullWidth?: boolean } =
       value={selectedProfile}
       onOpenChange={(open) => { if (open) void loadProfiles(true); }}
       onValueChange={async (profile) => {
-        if (profile === selectedProfile || !await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
-        const workspace = useWorkspace.getState();
-        workspace.setSelectedProfile(profile);
-        workspace.setSelectedTable("", "");
+        if (!await chooseProfile(profile)) return;
         const address = addressForNewProfile(location);
-        if (address) navigate(address);
+        // Back must not return to the address of the old profile.
+        if (address) navigate(address, { replace: true });
       }}
     >
       <SelectTrigger

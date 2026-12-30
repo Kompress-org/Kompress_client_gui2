@@ -21,7 +21,7 @@ import type { FieldValidation } from "@/records/lib/validation";
 import { navigationBoundsFromResponse } from "@/records/lib/openExactRecord";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { useAuth } from "@/auth/store";
-import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
+import { canOpenRecord, openInProfile, switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety";
@@ -502,6 +502,9 @@ export default function ImportPage() {
   const openProblemRow = async (row: ImportRowReference) => {
     if (canOpenRow(row) && await openInProfile(row.profileName, () => workspace.openExactRecord(row.profileName, row.table, row.rowId))) navigate("/record?view=form");
   };
+  const openProblemScript = async (table: string, column: string) => {
+    if (await switchRecordProfile(profile)) navigate(`/logic?${new URLSearchParams({ profile, table, column })}`);
+  };
   const importFailure = progress?.status === "failed" ? (
     <>
             <p className="font-medium">{tr("import-failure-no-rows-message")}</p>
@@ -511,7 +514,7 @@ export default function ImportPage() {
               {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${translateSystemMessage(failureProblem.database)}`}
               {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}
               {failureProblem?.databaseSource && failureProblem.databaseRow && <>{"  "}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" disabled={!canOpenRow(failureProblem.databaseRow)} onClick={() => void openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button></>}
-              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => navigate(`/logic?${new URLSearchParams({ profile, table: progress.tableName, column: failureProblem.column ?? "" })}`)}>{tr("import-problem-open-script")}</Button></>}
+              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => void openProblemScript(progress.tableName, failureProblem.column ?? "")}>{tr("import-problem-open-script")}</Button></>}
               {failureProblem?.scriptInputs.map((input, index) => <Fragment key={index}>
                 {`\n  ${index === 0 ? failureLabels[5].padEnd(failureLabelWidth - 2) : "".padEnd(failureLabelWidth - 2)}`}
                 {input.aggregate ? tr("import-problem-aggregate", { operation: input.aggregate, table: input.table, column: input.column, count: input.aggregatedRows, value: input.value })

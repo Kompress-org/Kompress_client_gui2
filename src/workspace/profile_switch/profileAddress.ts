@@ -1,5 +1,5 @@
-/** These pages show the selected profile, but remember another one or its details in their address. */
-const RESET_PAGES = ["/admin", "/accounting", "/analytics"];
+/** These pages remember another profile or details of the selected one in their address, not always with its name. */
+const RESET_PAGES = ["/admin", "/accounting", "/analytics", "/connect-tables"];
 /** Which part of a page is open means the same in every profile. All other parameters belong to the old one. */
 const KEPT_PARAMS = ["section"];
 
@@ -9,4 +9,14 @@ export function addressForNewProfile({ pathname, search }: { pathname: string; s
   if (!params.has("profile") && !RESET_PAGES.includes(pathname)) return undefined;
   const kept = new URLSearchParams([...params].filter(([name]) => KEPT_PARAMS.includes(name))).toString();
   return kept ? `${pathname}?${kept}` : pathname;
+}
+
+/**
+ * Where Back or Forward goes instead when the address belongs to a profile the person has left. `before` is the profile
+ * selected when that address was first shown. An address that names another profile on purpose stays while `before` is selected.
+ */
+export function staleAddress(location: { pathname: string; search: string }, before: string | undefined, selected: string): string | undefined {
+  if (!before || before === selected || new URLSearchParams(location.search).get("profile") === selected) return undefined;
+  const address = addressForNewProfile(location);
+  return address === location.pathname + location.search ? undefined : address;
 }

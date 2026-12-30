@@ -31,14 +31,20 @@ export function firstEmptyField(form: FormStateShape) {
 const sameOrigin = (a: RecordOrigin | undefined, b: RecordOrigin) => !!a && a.path === b.path && a.column === b.column && a.value === b.value;
 
 type NewRecord = { profile: string; table: string; values: Record<string, string>; origin: RecordOrigin };
+
+/** Whether the table already has an unfinished entry made for something else. */
+export function hasOtherUnfinishedEntry({ profile, table, origin }: Omit<NewRecord, "values">): boolean {
+  const unfinished = unfinishedEntry(useWorkspace.getState().recordBuffers, profile, table);
+  return !!unfinished && !sameOrigin(unfinished.origin, origin);
+}
+
 /**
  * Shows a new entry of the table with the known values. An entry begun earlier for the same thing goes on instead. False when another
  * unfinished entry is in its place, so nothing typed there is lost.
  */
 export function openNewRecord({ profile, table, values, origin }: NewRecord): boolean {
   const workspace = useWorkspace.getState();
-  const unfinished = unfinishedEntry(workspace.recordBuffers, profile, table);
-  if (unfinished && !sameOrigin(unfinished.origin, origin)) return false;
-  const carry = unfinished ? undefined : { mappings: {}, sources: {}, filter: null, known: values, origin };
+  if (hasOtherUnfinishedEntry({ profile, table, origin })) return false;
+  const carry = unfinishedEntry(workspace.recordBuffers, profile, table) ? undefined : { mappings: {}, sources: {}, filter: null, known: values, origin };
   return workspace.openRecordBuffer(profile, table, true, carry, undefined, origin.way);
 }

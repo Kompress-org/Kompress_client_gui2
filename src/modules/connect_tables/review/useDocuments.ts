@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { translateError } from "@/i18n";
 import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
-import { useWorkspace } from "@/workspace/store";
 import { connectApi, type Allowed, type Source } from "../api";
 
 type Page = { sources: Source[]; next_before: number };
@@ -63,10 +62,7 @@ export function useDocuments(profile: string, connection: string, source: number
   }
 
   async function open(id: number, year = profile) {
-    if (year !== profile) {
-      if (!await switchProfile(year)) return;
-      useWorkspace.getState().setSelectedTable("", "");
-    }
+    if (year !== profile && !await switchProfile(year)) return;
     setParams({ connection, source: String(id) }, { replace: id === source });
   }
 

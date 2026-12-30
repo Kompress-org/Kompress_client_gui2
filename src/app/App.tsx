@@ -33,6 +33,7 @@ import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type Auth
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useUi } from "@/app/uiStore";
+import { CurrentAddress } from "@/workspace/profile_switch/CurrentAddress";
 import { stepHistory } from "@/workspace/profile_switch/historyStep";
 import { useWorkspace } from "@/workspace/store";
 import { useNavigationHistory } from "@/workspace/useNavigationHistory";
@@ -666,6 +667,7 @@ export default function App() {
           <PageViewport flush={fillsViewport}>
               {breadcrumbBar}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
+              <CurrentAddress>
               <Routes>
                 <Route path="/home" element={<Protected allowWhileSecurityPending><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
@@ -704,6 +706,7 @@ export default function App() {
                 <Route path="/server" element={<Protected allowWhileSecurityPending><ServerPage directory={companyUpdates.directory} /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
+              </CurrentAddress>
               </Suspense>
           </PageViewport>
           )}

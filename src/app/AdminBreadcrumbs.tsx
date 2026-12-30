@@ -3,6 +3,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useTranslation } from "@/i18n";
+import { breadcrumbTarget } from "@/workspace/profile_switch/adminShown";
 import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { recordSteps, type Step } from "@/workspace/way/way";
@@ -125,21 +126,22 @@ export function AdminBreadcrumbs() {
 
   const toolPath = currentTool ? location.pathname : lastToolPath;
   const tool = ADMIN_TOOLS[toolPath];
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const { profile, table, browsing } = breadcrumbTarget(location, ws);
   const showProfileContext = !!profile && (!!tool?.tableScoped || location.pathname === "/admin");
-  const showTableContext = showProfileContext && !!ws.selectedTable;
+  const showTableContext = showProfileContext && !!table;
   const adminParams = new URLSearchParams(location.search);
   const activeProfile = location.pathname === "/admin" && adminParams.has("profile") && !adminParams.has("table");
   const activeTable = location.pathname === "/admin" && adminParams.has("table");
   const activeAdmin = location.pathname === "/admin" && !activeProfile && !activeTable;
 
   const profilePath = `/admin?profile=${encodeURIComponent(profile)}`;
-  const tablePath = `${profilePath}&table=${encodeURIComponent(ws.selectedTable)}`;
+  const tablePath = `${profilePath}&table=${encodeURIComponent(table)}`;
   const items: { label: string; path: string; active: boolean; className?: string; title?: string }[] = [
     { label: t("nav-admin"), path: "/admin", active: activeAdmin },
-    ...(tool ? [{ label: t(tool.labelKey), path: toolPath, active: !!currentTool }] : []),
+    // A table tool would open on the selected table, not on the one Admin only shows.
+    ...(tool && !(browsing && tool.tableScoped) ? [{ label: t(tool.labelKey), path: toolPath, active: !!currentTool }] : []),
     ...(showProfileContext ? [{ label: profile, path: profilePath, active: activeProfile, className: "max-w-48 truncate", title: profile }] : []),
-    ...(showTableContext ? [{ label: ws.selectedTable, path: tablePath, active: activeTable, className: "max-w-56 truncate", title: ws.selectedTable }] : []),
+    ...(showTableContext ? [{ label: table, path: tablePath, active: activeTable, className: "max-w-56 truncate", title: table }] : []),
   ];
 
   return (

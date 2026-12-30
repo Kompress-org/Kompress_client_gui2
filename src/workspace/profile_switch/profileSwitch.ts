@@ -3,7 +3,8 @@ import { useAuth } from "@/auth/store";
 import { translate as tr } from "@/i18n";
 import { exactRecordTarget } from "@/records/lib/openExactRecord";
 import { requestConfirm } from "@/shared/utils/confirmService";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
+import { recordBuffersSettled, useWorkspace, type WorkspaceState } from "@/workspace/store";
 
 type Leave = () => Promise<boolean>;
 const label = (profile: string) => profile === "global" ? tr("admin-global-label") : profile;
@@ -21,12 +22,23 @@ export async function switchProfile(profile: string, leave?: Leave): Promise<boo
     description: tr("profile-switch-help", { current: label(from), profile: label(profile) }),
     confirmLabel: tr("profile-switch-confirm"),
   })) return false;
+  return select(profile, before, leave);
+}
+
+/** The person picked this profile in a list, so only unsaved work is asked about. True when it is selected afterwards. */
+export async function chooseProfile(profile: string): Promise<boolean> {
+  const before = useWorkspace.getState();
+  if (!profile) return false;
+  return profile === before.selectedProfile || select(profile, before, confirmDiscardUnsavedChanges);
+}
+
+async function select(profile: string, before: WorkspaceState, leave?: Leave): Promise<boolean> {
   if (leave && !await leave()) return false;
   const now = useWorkspace.getState();
   // The answer was given for this profile and this person only.
-  if (now.selectedProfile !== from || now.recordBufferServerId !== before.recordBufferServerId
+  if (now.selectedProfile !== before.selectedProfile || now.recordBufferServerId !== before.recordBufferServerId
     || now.recordBufferUsername !== before.recordBufferUsername) return false;
-  if (from !== profile) now.setSelectedProfile(profile);
+  if (now.selectedProfile !== profile) now.setSelectedProfile(profile);
   return true;
 }
 
@@ -47,8 +59,8 @@ export function canOpenRecord(profile: string, table: string, id?: unknown): boo
  * Opens records of a profile. They are only visible while that profile is selected, so this is the one way to open what may
  * belong to another one. False when the person declines or nothing was opened, and the caller must then stay on its page.
  */
-export async function openInProfile(profile: string, open: () => boolean | Promise<boolean>, leave?: Leave): Promise<boolean> {
-  if (!await switchRecordProfile(profile, leave) || !await open()) return false;
+export async function openInProfile(profile: string, open: () => boolean, leave?: Leave): Promise<boolean> {
+  if (!await switchRecordProfile(profile, leave) || !open()) return false;
   await recordBuffersSettled();
   return true;
 }

@@ -6,7 +6,7 @@ import { translate as tr, translateRefusal } from "@/i18n";
 import { openRecord } from "@/modules/connect_tables/review/RecordButton";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { linkExisting } from "@/records/linkExisting/linkExisting";
-import { openNewRecord } from "@/records/recordOrigin/origin";
+import { hasOtherUnfinishedEntry, openNewRecord } from "@/records/recordOrigin/origin";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
@@ -61,10 +61,12 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
       const way = invoiceWay(document);
       const invoice = `${tr(kindLabels[document.kind])} ${way[1].label}`;
       const origin = { path: way[1].to, way, title: item.title === document.document_id ? invoice : `${invoice} · ${title}`, column, value: item.row };
-      const opened = await openInProfile(profile, async () => openNewRecord({ profile, table, values: { ...values, [column]: item.row }, origin })
-        // Nothing typed there may be lost, and a table keeps only one new entry.
-        || await requestConfirm({ title: tr("checklist-unfinished", { table }), description: tr("checklist-unfinished-help"), confirmLabel: tr("checklist-unfinished-open") })
-          && useWorkspace.getState().openRecordBuffer(profile, table, true));
+      // Nothing typed there may be lost, and a table keeps only one new entry. Asked before the switch, so No changes nothing.
+      if (hasOtherUnfinishedEntry({ profile, table, origin }) && !await requestConfirm({
+        title: tr("checklist-unfinished", { table }), description: tr("checklist-unfinished-help"), confirmLabel: tr("checklist-unfinished-open"),
+      })) return;
+      const opened = await openInProfile(profile, () => openNewRecord({ profile, table, values: { ...values, [column]: item.row }, origin })
+        || useWorkspace.getState().openRecordBuffer(profile, table, true));
       if (opened) navigate("/record?view=form");
     });
   }

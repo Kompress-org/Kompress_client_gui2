@@ -32,8 +32,8 @@ test("declining in Admin opens nothing and keeps the profile", async t => {
   const { asked, openRecordBuffer, routes, navigate } = admin(t, "2026", false);
   await openShownTable(bills, navigate);
   await searchShownProfile("2025", navigate);
-  for (const route of ["/import", "/export", "/table-settings", "/logic", "/interactions", "/validation"]) await openTableTool(route, bills, navigate);
-  assert.equal(asked.mock.callCount(), 8);
+  for (const route of ["/import", "/export", "/table-settings", "/table-settings/data-entry", "/logic", "/interactions", "/validation"]) await openTableTool(route, bills, navigate);
+  assert.equal(asked.mock.callCount(), 9);
   assert.equal(openRecordBuffer.mock.callCount(), 0);
   assert.deepEqual(routes, []);
   assert.deepEqual([state().selectedProfile, state().selectedTable], ["2026", ""]);
@@ -58,6 +58,7 @@ test("a table the person may not read asks nothing", async t => {
 
 test("a tool works on the shown table once the switch is approved", async t => {
   const { routes, navigate } = admin(t, "2026", true);
+  useWorkspace.setState({ selectedTable: "Orders", selectedProfileForTable: "2026" });
   await openTableTool("/logic", bills, navigate);
   assert.deepEqual([state().selectedProfile, state().selectedProfileForTable, state().selectedTable], ["2025", "2025", "Bills"]);
   assert.deepEqual(routes, ["/logic"]);

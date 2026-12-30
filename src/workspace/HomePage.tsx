@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
+import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -116,13 +117,6 @@ export default function HomePage() {
   const loading = !!session && !tree && profileOptions.length === 0 && !error;
   const empty = !loading && profileOptions.length === 0;
 
-  async function selectProfile(profile: string) {
-    if (profile === ws.selectedProfile) return;
-    if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
-    ws.setSelectedProfile(profile);
-    ws.setSelectedTable("", "");
-  }
-
   async function openPinnedTable(tableName: string, newRecord = false) {
     if (!ws.selectedProfile) return;
     const target = catalogByName.get(tableName) ?? { name: tableName, profile: ws.selectedProfile };
@@ -232,7 +226,7 @@ export default function HomePage() {
                     type="button"
                     aria-pressed={active}
                     onMouseEnter={() => prefetchProfileMetadata(session, profile)}
-                    onClick={() => void selectProfile(profile)}
+                    onClick={() => void chooseProfile(profile)}
                     className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${active ? "border-ring bg-muted" : "bg-card hover:bg-accent hover:text-accent-foreground"}`}
                   >
                     <Database className={`size-4 shrink-0 ${active ? "text-primary-text" : "text-muted-foreground"}`} />
