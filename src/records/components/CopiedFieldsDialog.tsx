@@ -3,9 +3,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
-import { SourceRecordPreview, type SourceRecordTarget } from "@/records/history/SourceRecordPreview";
+import { SnapshotGraph } from "@/records/history/versions/SnapshotGraph";
+import { copiedSource } from "@/records/history/versions/sources";
+import type { VersionMember } from "@/records/history/versions/versionGraph";
 import { isCompanyTable } from "@/records/lib/companies";
-import { canApplyCopiedFields, chooseCopiedField, copiedSourceTarget, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
+import { canApplyCopiedFields, chooseCopiedField, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { copiedResets } from "@/records/lib/overrideResets";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
@@ -76,21 +78,21 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   </fieldset>;
 }
 
-export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
-  profile: string; table: string; id: string; revision: string; readOnly: boolean;
+export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
+  profile: string; ownerProfile: string; table: string; id: string; revision: string; readOnly: boolean;
   onBusy: (busy: boolean) => void; onClose: () => void; onChange: (id?: string) => Promise<void>;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [fields, setFields] = useState<CopiedField[]>();
-  const [source, setSource] = useState<SourceRecordTarget>();
+  const [source, setSource] = useState<{ member: VersionMember; title: string }>();
   const [selections, setSelections] = useState<CopiedSelection[]>([]);
   const [review, setReview] = useState<CopiedPreview>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const running = useRef(false);
   const buffers = useWorkspace(state => state.recordBuffers);
-  const affected = [{ table_name: table, id }, ...(review?.ledgers ?? [])];
-  const draft = affected.find(row => hasRecordDraft(buffers, profile, row.table_name, row.id));
+  const affected = [{ table_name: table, id, profile: ownerProfile }, ...(review?.ledgers ?? []).map(row => ({ ...row, profile }))];
+  const draft = affected.find(row => hasRecordDraft(buffers, row.profile, row.table_name, row.id));
   const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
   const discard = useDraftAction([profile, table, id, revision, selections, review, saving]);
   function cancel() {
@@ -113,7 +115,7 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
 
   async function reviewOrApply() {
     if (running.current || !canSubmit || affected.some(row =>
-      hasRecordDraft(useWorkspace.getState().recordBuffers, profile, row.table_name, row.id))) return;
+      hasRecordDraft(useWorkspace.getState().recordBuffers, row.profile, row.table_name, row.id))) return;
     running.current = true;
     setSaving(true);
     setError("");
@@ -161,8 +163,8 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
         {(review?.fields ?? fields)?.map(field => {
           const choice = selections.find(item => item.column === field.column)?.action ?? "keep";
           if (review && choice === "keep") return null;
-          const target = copiedSourceTarget(profile, table, id, revision, field);
-          return <FieldChoice key={field.column} onOpen={target ? () => setSource(target) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
+          const target = copiedSource(field);
+          return <FieldChoice key={field.column} onOpen={target ? () => setSource({ member: target, title: sourcePosition(field.source_version, field.source_entry_id) }) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
             onSelect={readOnly ? undefined : action => setSelections(current => chooseCopiedField(current, field, action))} />;
         })}
         {!!otherChanges?.length && <div className="space-y-1">
@@ -173,7 +175,10 @@ export function CopiedFieldsDialog({ profile, table, id, revision, readOnly, onB
         {review && !review.preview_token && !review.ledgers.some(row => row.blocked_columns.length) &&
           <p>{tr("grants-no-changes")}</p>}
       </div>
-      {source ? <SourceRecordPreview target={source} sources={[]} onBack={() => setSource(undefined)} /> : <DialogFooter>
+      {source ? <div className="min-h-0 space-y-3 overflow-y-auto">
+        <Button type="button" variant="outline" onClick={() => setSource(undefined)}>{tr("common-back")}</Button>
+        <SnapshotGraph first={{ members: [source.member], title: source.title }} />
+      </div> : <DialogFooter>
         <Button type="button" variant="outline" disabled={saving} onClick={cancel}>{tr(readOnly ? "common-back" : "common-cancel")}</Button>
         {review && <Button type="button" variant="outline" disabled={saving} onClick={() => setReview(undefined)}>{tr("common-back")}</Button>}
         {!readOnly && <Button type="button" disabled={saving || !canSubmit} onClick={() => void reviewOrApply()}>

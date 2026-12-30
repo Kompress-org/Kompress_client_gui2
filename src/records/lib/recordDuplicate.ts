@@ -204,6 +204,7 @@ export function duplicateRecordForm(
     ...source,
     id: "",
     rowRevision: "0",
+    versionReviewToken: undefined,
     lookupsSuspended: false,
     currentPosition: source.totalCount > 0 ? source.totalCount + 1 : 1,
     values,

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RecordVersion } from "./openExactRecord.ts";
 import { exactResponseMatchesTarget, normalizeRecentRecords, parseRecentRecords, recentRecordsForProfile, recordDisplayLabel, rememberRecentRecord } from "./recentRecords.ts";
 
-const target = (id: number, version?: RecordVersion, profile = "books") => ({ profile, table: "entries", id: String(id), ...(version ? { version } : {}) });
+const target = (id: number, profile = "books") => ({ profile, table: "entries", id: String(id) });
 
 test("caps normalized recent records at eight", () => {
   assert.deepEqual(normalizeRecentRecords(Array.from({ length: 12 }, (_, index) => target(index + 1))).map((item) => item.id), ["1", "2", "3", "4", "5", "6", "7", "8"]);
@@ -19,15 +18,6 @@ test("malformed and oversized storage is safely ignored", () => {
   assert.deepEqual(parseRecentRecords(JSON.stringify({ id: 1 })), []);
   assert.deepEqual(parseRecentRecords("[" + " ".repeat(70_000) + "]"), []);
   assert.deepEqual(parseRecentRecords(JSON.stringify([null, { profile: "", table: "t", id: 1 }, target(3)])), [target(3)]);
-});
-
-test("current and distinct saved versions have separate identities", () => {
-  const first = target(1, "9223372036854775806");
-  const second = target(1, "9223372036854775807");
-  assert.deepEqual(normalizeRecentRecords([target(1), first, second, first]), [target(1), first, second]);
-  assert.equal(exactResponseMatchesTarget({ data: { id: "1" } }, first), false);
-  assert.equal(exactResponseMatchesTarget({ data: { id: "1" }, row_version: second.version }, first), false);
-  assert.equal(exactResponseMatchesTarget({ data: { id: "1" }, row_version: first.version }, first), true);
 });
 
 test("response validation requires the exact normalized target row", () => {
@@ -58,9 +48,9 @@ test("optional human-readable labels survive serialization while older entries p
 
 test("retains up to eight recent records per profile and filters recommendations to the highlighted profile", () => {
   const mixed = [
-    ...Array.from({ length: 10 }, (_, index) => target(index + 1, undefined, "company-b")),
-    ...Array.from({ length: 10 }, (_, index) => target(index + 1, undefined, "company-a")),
-    target(99, undefined, "global"),
+    ...Array.from({ length: 10 }, (_, index) => target(index + 1, "company-b")),
+    ...Array.from({ length: 10 }, (_, index) => target(index + 1, "company-a")),
+    target(99, "global"),
   ];
   const normalized = normalizeRecentRecords(mixed);
   assert.deepEqual(

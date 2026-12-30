@@ -33,7 +33,6 @@ const PAGE_LABELS: Record<string, string> = {
   "/export": "nav-export",
   "/qr-scan": "nav-qr-scan",
   "/documents": "nav-documents",
-  "/history": "nav-history",
   "/analytics": "nav-analytics",
   "/accounting": "nav-accounting",
   "/posting-templates": "posting-templates-admin-title",
@@ -66,9 +65,9 @@ export function AdminBreadcrumbs() {
   async function go(path: Step["to"]) {
     if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
     if (typeof path === "string") return navigate(path);
-    const { profile, table, id, version } = path;
+    const { profile, table, id } = path;
     if (profile !== "global" && profile !== ws.selectedProfile) ws.setSelectedProfile(profile);
-    if (id) ws.openExactRecord(profile, table, id, version);
+    if (id) ws.openExactRecord(profile, table, id);
     else ws.openRecordBuffer(profile, table);
     await recordBuffersSettled();
     navigate("/record");

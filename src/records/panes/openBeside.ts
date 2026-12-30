@@ -8,7 +8,7 @@ export function isBesideKey(event: BesideKey): boolean {
 }
 
 /** Search, links and the row list all address a specific record, never a row position. */
-export function besideRecord(profile: string, table: string, id: unknown, version?: unknown): RecordPaneTarget | null {
-  const target = exactRecordTarget(profile, table, id, version);
+export function besideRecord(profile: string, table: string, id: unknown): RecordPaneTarget | null {
+  const target = exactRecordTarget(profile, table, id);
   return target ? { kind: "record", ...target } : null;
 }

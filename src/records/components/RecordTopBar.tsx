@@ -29,9 +29,7 @@ import { RecordColumnsMenu } from "@/records/components/RecordColumnsMenu";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { recordFilterSummary, type ActiveRecordFilter, type FieldView, type RecordViewMode } from "@/records/lib/recordEditorHelpers";
-import type { RecordVersion } from "@/records/lib/openExactRecord";
 import type { FormStateShape } from "@/records/lib/state";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
@@ -109,7 +107,6 @@ export type RecordTopBarProps = {
   onOpenDocuments: () => void;
   onPreviewLedger?: () => void;
   recordLabel: string;
-  savedVersion?: RecordVersion | null;
   isPhone: boolean;
   viewMode: RecordViewMode;
   tabSwitcher?: RecordTabSwitcher;
@@ -122,7 +119,6 @@ export type RecordTopBarProps = {
   busy: boolean;
   editing: boolean;
   dirty: boolean;
-  viewingSavedVersion: boolean;
   conflictReady: boolean;
   recordAccess: { canInsert: boolean; canUpdate: boolean; canDelete: boolean };
   panelOpen: boolean;
@@ -163,7 +159,6 @@ export function RecordTopBar({
   onOpenDocuments,
   onPreviewLedger,
   recordLabel,
-  savedVersion,
   isPhone,
   viewMode,
   tabSwitcher,
@@ -176,7 +171,6 @@ export function RecordTopBar({
   busy,
   editing,
   dirty,
-  viewingSavedVersion,
   conflictReady,
   recordAccess,
   panelOpen,
@@ -211,10 +205,10 @@ export function RecordTopBar({
     if (f && canResetOverride(f) && !busy) onResetOverride(f.index);
   };
 
-  const canEditCurrent = !viewingSavedVersion && (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
-  const canCreateNew = !viewingSavedVersion && recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
-  const canScanQr = canCreateNew || (!viewingSavedVersion && recordAccess.canInsert && editing && !form.id);
-  const canDuplicate = Boolean(form.id) && !viewingSavedVersion && recordAccess.canInsert && !editing && !dirty && !busy;
+  const canEditCurrent = (form.id ? recordAccess.canUpdate : recordAccess.canInsert);
+  const canCreateNew = recordAccess.canInsert && !editing && !(!form.id && form.hasUnsavedChanges);
+  const canScanQr = canCreateNew || (recordAccess.canInsert && editing && !form.id);
+  const canDuplicate = Boolean(form.id) && recordAccess.canInsert && !editing && !dirty && !busy;
 
   if (isPhone) {
     return (
@@ -260,7 +254,7 @@ export function RecordTopBar({
             {carrySettings}
             <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
               {documentsButton}
-              {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
+              {onScanQr && recordAccess.canInsert && (
                 <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" disabled={busy || !canScanQr} aria-label={tr("qr-scan-action")} title={tr("qr-scan-action")} onClick={onScanQr}>
                   <QrCode className="size-4" />
                 </Button>
@@ -313,13 +307,13 @@ export function RecordTopBar({
   }
 
   const heading = recordLabel || (form.id ? `#${form.id}` : tr("record-grid-new-row"));
-  const filterActive = !viewingSavedVersion && Boolean(recordFilter || form.activeFilter);
+  const filterActive = Boolean(recordFilter || form.activeFilter);
   const tools = (
     <>
       <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onRunCommand("find")}>
         <Search />{tr("record-command-find")}
       </Button>
-      {recordAccess.canInsert && !viewingSavedVersion && (
+      {recordAccess.canInsert && (
         <Button type="button" variant="ghost" size="sm" disabled={busy || !canCreateNew} onClick={() => onRunCommand("new")}>
           <Plus />{tr("record-command-new")}
         </Button>
@@ -334,11 +328,11 @@ export function RecordTopBar({
             if (id === "save" || id === "saveNext" || id === "discard" || id === "discardPrevious") return editing || dirty;
             return true;
           }).map((command) => ({ ...command, run: () => onRunCommand(command.id) })),
-          ...(form.id && recordAccess.canInsert && !viewingSavedVersion ? [
+          ...(form.id && recordAccess.canInsert ? [
             { id: "duplicate", label: tr("record-command-duplicate"), disabled: !canDuplicate, run: onDuplicate },
           ] : []),
           ...(recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) ? [
-            { id: "review", label: tr("registry-review-open"), disabled: busy || viewingSavedVersion, run: onReviewCompanies },
+            { id: "review", label: tr("registry-review-open"), disabled: busy, run: onReviewCompanies },
           ] : []),
           { id: "documents", label: tr("record-inspector-tab-documents"), group: "inspector", run: onOpenDocuments },
           ...(onPreviewLedger ? [
@@ -409,11 +403,6 @@ export function RecordTopBar({
             {recordLabel && form.id && <span className="shrink-0 font-mono text-xs text-muted-foreground">#{form.id}</span>}
           </div>
           {dirty && <span className="text-xs text-warning-text">{tr("record-buffer-unsaved")}</span>}
-          {viewingSavedVersion && (
-            <Badge variant="secondary" className="font-mono text-xs">
-              {savedVersion ? tr("dynamic-saved-version", { version: savedVersion }) : tr("gui-saved-version")}
-            </Badge>
-          )}
           {filterActive && (
             recordFilter ? (
               <span className="record-filter-chip text-xs">
@@ -429,7 +418,7 @@ export function RecordTopBar({
           )}
           {carrySettings}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {onScanQr && recordAccess.canInsert && !viewingSavedVersion && (
+            {onScanQr && recordAccess.canInsert && (
               <Button type="button" variant="outline" size="sm" disabled={busy || !canScanQr} onClick={onScanQr}>
                 <QrCode />{tr("qr-scan-action")}
               </Button>
@@ -443,7 +432,7 @@ export function RecordTopBar({
             {editing || dirty ? (
               <>
                 {dirty ? (
-                  <Button type="button" size="sm" variant="outline" disabled={busy || viewingSavedVersion} onClick={() => onRunCommand("discard")}>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onRunCommand("discard")}>
                     <RotateCcw />{tr("common-discard")}
                   </Button>
                 ) : (
@@ -451,11 +440,11 @@ export function RecordTopBar({
                     <Check />{tr("record-command-done")}
                   </Button>
                 )}
-                <Button type="button" size="sm" variant="outline" disabled={busy || !dirty || viewingSavedVersion} onClick={() => onRunCommand("saveNext")}>
+                <Button type="button" size="sm" variant="outline" disabled={busy || !dirty} onClick={() => onRunCommand("saveNext")}>
                   {tr("gui-save-next")}
                 </Button>
                 <Button type="button" size="sm" className="bg-statusline-insert text-statusline-insert-foreground"
-                  disabled={busy || !dirty || viewingSavedVersion} onClick={() => onRunCommand("save")}>
+                  disabled={busy || !dirty} onClick={() => onRunCommand("save")}>
                   <Save />{conflictReady ? tr("gui-retry-save") : tr("common-save")}
                 </Button>
               </>
@@ -472,7 +461,7 @@ export function RecordTopBar({
 }
 
 type RecordNavigationProps = Pick<RecordTopBarProps,
-  "viewMode" | "busy" | "editing" | "viewingSavedVersion" | "form" | "recordFilter" | "onRunCommand" | "onSelectView"
+  "viewMode" | "busy" | "editing" | "form" | "recordFilter" | "onRunCommand" | "onSelectView"
 > & {
   fieldPosition?: string;
   tablePosition: { current: number; total: number } | null;
@@ -484,14 +473,14 @@ type RecordNavigationProps = Pick<RecordTopBarProps,
 };
 
 export function RecordNavigation({
-  viewMode, busy, editing, viewingSavedVersion, form, recordFilter, onRunCommand, onSelectView, tablePosition,
+  viewMode, busy, editing, form, recordFilter, onRunCommand, onSelectView, tablePosition,
   fieldPosition, positionText, filterPositionText, previousRecordDisabled, nextRecordDisabled, onJumpToRow,
 }: RecordNavigationProps) {
   const [jumpEditing, setJumpEditing] = useState(false);
   const [jumpValue, setJumpValue] = useState("");
   useEffect(() => {
-    if (editing || viewingSavedVersion) setJumpEditing(false);
-  }, [editing, viewingSavedVersion]);
+    if (editing) setJumpEditing(false);
+  }, [editing]);
 
   function submitJump(event: FormEvent) {
     event.preventDefault();
@@ -506,7 +495,7 @@ export function RecordNavigation({
     + (table ? ` (${table.current > 0 ? table.current : "—"}/${table.total})` : "");
   // Size the slot for the last position in each range, including the translated match count.
   const largest = Math.max(form.currentPosition, form.totalCount);
-  const slot = !form.id || viewingSavedVersion ? position : recordFilter
+  const slot = !form.id ? position : recordFilter
     ? tr("record-filter-position", { position: largest, count: form.totalCount })
       + (table ? ` (${Math.max(table.current, table.total)}/${table.total})` : "")
     : `${largest}/${form.totalCount}`;
@@ -568,7 +557,7 @@ export function RecordNavigation({
         ) : (
           <button
             type="button"
-            disabled={busy || viewingSavedVersion}
+            disabled={busy}
             title={recordFilter ? filterPositionText : `${positionText} · ${tr("record-command-go-to")}`}
             aria-label={tr("record-command-go-to")}
             onClick={() => {

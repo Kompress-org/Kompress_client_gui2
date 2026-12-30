@@ -12,7 +12,7 @@ const target = { profile: "2026", table: "Receipts", record: "5", column: "Line"
 /** One receipt whose link holds `line`, and what became of it. */
 function world(t: TestContext, line: string, { rules = [], proceed = true, saved = true }: { rules?: { enabled: boolean }[]; proceed?: boolean; saved?: boolean } = {}) {
   const columns = [{ name: "Number", field_type: "text", data_type: "text" }, { name: "Line", field_type: "link(received_lines)", data_type: "bigint", link_target: "received_lines" }];
-  const link = { id: line, status: 0, saved: { version: "1", data: {}, row_display_values: ["Demo table"] } };
+  const link = { id: line, status: 0, saved: { revision: "1", data: {}, row_display_values: ["Demo table"] } };
   t.mock.method(prefetch, "fetchTableMetadata", async () => ({ structure: { columns }, details: { tables: [{ name: "Receipts", columns }] }, scripts: [], rawValidations: [], columnInfo: [], currencySources: [],
     carry: { effective: [], defaults_changed: false }, interactions: rules, moneyCurrencies: {}, hasLedger: false }));
   t.mock.method(recordsApi, "getRecord", async () => ({ row: { id: "5", data: { id: "5", row_revision: "3", Number: "P-1", Line: line }, resolved_links: line ? { Line: link } : {} } }));

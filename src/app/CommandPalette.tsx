@@ -35,7 +35,6 @@ import {
   Search,
   Files,
   FileText,
-  History,
   Printer,
   QrCode,
   FileInput,
@@ -205,7 +204,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const qrEnabledTables = useQrEnabledTables(selectedProfile);
 
   const activeRecord = openTabs.find((buffer) => buffer.key === activeBuffer);
-  const printRoute = activeRecord?.id && !activeRecord.version && activeRecord.table === ws.selectedTable
+  const printRoute = activeRecord?.id && activeRecord.table === ws.selectedTable
     ? recordDocumentRoute(activeRecord.profile, activeRecord.table, String(activeRecord.id))
     : "/documents?lookup=1";
 
@@ -216,7 +215,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-search"), to: "/record?search=1", icon: Search },
     ...(qrEnabledTables.length > 0 ? [{ label: tr("nav-qr-scan"), to: "/qr-scan", icon: QrCode }] : []),
     { label: tr("msg-documents"), to: "/documents", icon: Files },
-    { label: tr("msg-history"), to: "/history", icon: History },
     { label: tr("msg-print"), to: printRoute, icon: Printer },
     { label: tr("msg-settings"), to: "/settings", icon: Settings },
   ];
@@ -275,10 +273,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     nav("/record");
   };
 
-  const openRecent = async (profileName: string, tableName: string, id: string, version?: string) => {
+  const openRecent = async (profileName: string, tableName: string, id: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.openExactRecord(profileName, tableName, id, version);
+    ws.openExactRecord(profileName, tableName, id);
     await recordBuffersSettled();
     nav("/record");
   };
@@ -377,20 +375,20 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
             <>
               <CommandGroup heading={tr("omnibar-recent-records")}>
                 {visibleRecentRecords.map((target) => {
-                  const key = `${target.profile}:${target.table}:${target.id}:${target.version ?? "cur"}`;
+                  const key = `${target.profile}:${target.table}:${target.id}`;
                   const value = `recent ${target.label ?? ""} ${target.table} #${target.id} ${target.profile}`;
                   return (
                     <CommandItem
                       key={`recent:${key}`}
                       value={value}
-                      onSelect={() => void openRecent(target.profile, target.table, target.id, target.version)}
+                      onSelect={() => void openRecent(target.profile, target.table, target.id)}
                     >
                       <Clock />
                       <span className="min-w-0 flex-1 truncate">
                         {target.label ? `${target.label} · ${target.table} #${target.id}` : `${target.table} #${target.id}`}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {target.version ? `v${target.version}` : target.profile}
+                        {target.profile}
                       </span>
                     </CommandItem>
                   );

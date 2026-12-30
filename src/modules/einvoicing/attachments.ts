@@ -69,7 +69,7 @@ export function attachmentTarget(mapping: XmlMapping) {
   return { table: parent.repeat_table, parent: parent.column, document, content, mime, filename, description };
 }
 
-// A file can be added before Check determines the layout. All layouts
+// A file can be added before preview determines the layout. All layouts
 // must therefore write the same record.
 export function sharedAttachmentTarget(mappings: XmlMapping[]) {
   const targets = mappings.map(attachmentTarget);
@@ -88,7 +88,7 @@ function base64(data: Uint8Array) {
 
 export async function attachDocument(
   target: NonNullable<ReturnType<typeof attachmentTarget>>,
-  record: number,
+  record: number | string,
   file: Pick<File, "name" | "type" | "size" | "arrayBuffer">,
   description: string,
   current: () => boolean,

@@ -1,5 +1,37 @@
+import { permitsTable, type Permission } from "../../auth/authz.ts";
 import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
 import { canonicalTableName } from "../../tables/lib/tableNames.ts";
+import { workspaceProfileNames, workspaceSharedProfile, workspaceTableName, type ProfileTree, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
+import type { DocumentSnapshot } from "./documentSnapshot.ts";
+
+// Documents belong to the profile that enabled a template. A shared record
+// keeps its own identity when the user chooses a different template profile.
+export function documentProfiles(tree: ProfileTree | undefined, source: string, active: string) {
+  const shared = workspaceSharedProfile(tree) || "global";
+  const owners = tree ? workspaceProfileNames(tree).filter(name => name !== shared &&
+    tree.enabled_modules?.[name]?.module_ids.includes("documents")).sort() : [];
+  const profile = source && source !== shared ? source
+    : owners.includes(active) ? active : owners.length === 1 ? owners[0] : "";
+  return { shared, owners, profile };
+}
+
+export function documentSourceProfile(catalog: WorkspaceTable[] | undefined, profile: string, shared: string, table: string, fixedSource?: string) {
+  const entries = catalog?.filter(item => canonicalTableName(workspaceTableName(item)) === canonicalTableName(table));
+  // The attachment resolver uses the profile's own table ahead of a shared namesake.
+  const entry = entries?.find(item => !item.global) ?? entries?.[0];
+  if (!entry || !profile || !table) return "";
+  const expected = entry.global ? shared : profile;
+  if (fixedSource && expected !== fixedSource) return "";
+  for (const owner of [entry.profile_name, entry.profileName]) {
+    if (owner !== undefined && owner !== "" && owner !== expected) return "";
+  }
+  return expected;
+}
+
+export function mayEditDocument(document: Pick<DocumentSnapshot, "source_records">, permissions: Permission[]) {
+  const root = document.source_records[0];
+  return !!root?.profile_name && permitsTable(permissions, root.profile_name, root.table_name, "update");
+}
 
 export type DocumentSourceRecord = {
   profile_name?: string;
@@ -17,7 +49,6 @@ export type DocumentRecordLike = Record<string, unknown> & {
   version_number?: string | number;
   versionNumber?: string | number;
   version?: string | number;
-  row_version?: string | number;
   document_version?: number;
   draft_version?: number;
   history?: DocumentEdition[];
@@ -71,7 +102,7 @@ export function normalizeRecordDocument(doc: DocumentRecordLike): NormalizedReco
   const rawId = doc.document_id ?? doc.documentId ?? doc.id;
   const id = rawId == null ? "" : String(rawId).trim();
   if (!id) return null;
-  const versionRaw = Number(doc.version_number ?? doc.versionNumber ?? doc.version ?? doc.row_version ?? 1);
+  const versionRaw = Number(doc.version_number ?? doc.versionNumber ?? doc.version ?? 1);
   const version = Number.isSafeInteger(versionRaw) && versionRaw > 0 ? versionRaw : 1;
   const finalized = Boolean(doc.finalized_at || doc.finalizedAt || doc.state === 2);
   const timestamp = String(doc.updated_at ?? doc.updatedAt ?? doc.created_at ?? doc.createdAt ?? "").trim();
@@ -116,7 +147,6 @@ export type DocumentEdition = {
   last_revision: number;
   finalized: boolean;
   template_version?: number | null;
-  row_version?: string | null;
 };
 
 export function documentHistory(history: readonly DocumentEdition[]) {
@@ -125,7 +155,6 @@ export function documentHistory(history: readonly DocumentEdition[]) {
     const earlier = edition.last_revision - edition.first_revision;
     return {
       version: edition.document_version,
-      recordVersion: edition.row_version ?? null,
       templateVersion: edition.template_version ?? null,
       revision: edition.last_revision,
       draft: edition.finalized ? null : earlier + 1,
@@ -244,13 +273,11 @@ export function documentActions(history: readonly DocumentEdition[], revision: n
   };
 }
 
-export function recordDocumentRoute(profile: string, table: string, id: string, savedVersion?: string | null) {
+export function recordDocumentRoute(profile: string, table: string, id: string) {
   if (!profile || !table || !id) return "/documents?lookup=1";
   if (canonicalTableName(table) === "doc_runs") {
     const params = new URLSearchParams({ profile, document: id });
-    if (savedVersion) params.set("issue", String(savedVersion));
     return `/documents?${params}`;
   }
-  if (savedVersion) return "/documents?lookup=1";
   return `/documents?${new URLSearchParams({ lookup: "1", profile, table, record: id })}`;
 }

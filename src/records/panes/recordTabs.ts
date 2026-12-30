@@ -11,8 +11,7 @@ function savedRow(buffer: RecordBuffer): string | undefined {
     || buffer.dirty || buffer.saving || buffer.saveError) return;
   const id = buffer.gridSelectedId ?? (buffer.newRecord ? undefined : buffer.id);
   if (!id) return;
-  const version = buffer.gridSelectedId === undefined ? buffer.version : undefined;
-  return JSON.stringify([buffer.profile, buffer.table, id, version, buffer.accountingContext]);
+  return JSON.stringify([buffer.profile, buffer.table, id, buffer.accountingContext]);
 }
 
 /** Each view keeps its editor and cursor. Identical saved views share the first

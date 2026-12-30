@@ -39,33 +39,28 @@ test("profile changes and closed tabs cannot restore an obsolete split", () => {
 
 test("splitting starts at the saved row or grid selection without copying edits", () => {
   const source = buffer("1", "9007199254740993");
-  source.version = "9007199254740994";
   source.dirty = true;
   source.editingId = source.id;
   rememberSplitField(source.key, "customer");
-  assert.deepEqual(splitRecordSeed(source), { id: "9007199254740993", version: "9007199254740994", initialFieldKey: "customer" });
+  assert.deepEqual(splitRecordSeed(source), { id: "9007199254740993", initialFieldKey: "customer" });
   rememberSplitField(source.key, undefined);
   source.way = { id: source.id, steps: [{ label: "Received", to: "/einvoicing/received" }] };
   assert.deepEqual(splitRecordSeed(source).way, source.way);
   source.gridSelectedId = "8";
-  assert.deepEqual(splitRecordSeed(source), { id: "8", version: undefined });
+  assert.deepEqual(splitRecordSeed(source), { id: "8" });
   assert.deepEqual(splitRecordSeed({ ...source, gridSelectedId: "", gridEditId: "" }), { newRecord: true });
   source.request = { kind: "new", sequence: 1 };
   assert.deepEqual(splitRecordSeed(source), { newRecord: true });
   assert.deepEqual(splitRecordSeed({ ...buffer("2", ""), newRecord: true, dirty: true }), { newRecord: true });
 });
 
-test("opening beside reuses an exact tab and gives a different version a clean buffer", () => {
+test("opening beside reuses an exact tab", () => {
   const source = buffer("1");
   const existing = { ...buffer("2"), dirty: true };
   const target = { kind: "record", profile: "p", table: "invoices", id: "7" } as const;
   const tabs = [source, existing];
   assert.deepEqual(recordBeside(tabs, "1", "p", target)?.destination, { kind: "buffer", key: 2 });
-  const historical = recordBeside(tabs, "1", "p", { ...target, version: "3" });
-  assert.deepEqual(historical?.destination, { kind: "table", profile: "p", table: "invoices" });
-  assert.deepEqual(historical?.seed, { id: "7", version: "3" });
   assert.equal(existing.dirty, true);
-  assert.equal(recordBeside(tabs, "1", "p", { ...target, version: "0" }), null);
   assert.equal(recordBeside(tabs, "1", "other", { kind: "buffer", key: "2" }), null);
 });
 

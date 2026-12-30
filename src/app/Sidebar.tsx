@@ -31,7 +31,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import {
-  House, Table2, Database, FileInput, FileOutput, Files, FileText, History, QrCode,
+  House, Table2, Database, FileInput, FileOutput, Files, FileText, QrCode,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, MessageSquareWarning, ChartNoAxesCombined, ServerCog, CircleAlert,
   Settings, LogOut, ChevronDown, ChevronRight, ChevronsUpDown, LayoutDashboard, Plus, Star,
 } from "lucide-react";
@@ -65,7 +65,6 @@ const primary: NavItem[] = [
 const tools: NavItem[] = [
   { to: "/qr-scan", labelKey: "nav-qr-scan", icon: QrCode },
   { to: "/documents", labelKey: "nav-documents", icon: Files },
-  { to: "/history", labelKey: "nav-history", icon: History },
 ];
 
 const accountantTools: NavItem[] = [

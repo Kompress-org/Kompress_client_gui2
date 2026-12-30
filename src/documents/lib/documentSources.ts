@@ -1,26 +1,14 @@
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import type { SourceRecordTarget } from "../../records/history/sourceRecord.ts";
+import type { VersionMember } from "../../records/history/versions/versionGraph.ts";
 import { DocumentState, documentSourceKey, type DocumentSnapshot, type DocumentSource } from "./documentSnapshot.ts";
 import type { Template } from "../useDocumentPreview.ts";
 
-function savedPoint(source: DocumentSource) {
-  const id = normalizeRecordId(source.record_id);
-  const version = normalizeRecordId(source.row_version);
-  if (!id || !version || !source.profile_name?.trim() || !source.table_name?.trim()) return null;
-  return { profile: source.profile_name, table: source.table_name, id, version };
-}
-
-export function sourceRecordTarget(source: DocumentSource, sources: readonly DocumentSource[] = []): SourceRecordTarget | null {
-  const target = savedPoint(source);
-  if (!target || !source.via) return target;
-  const { origin_index, links, position_version } = source.via;
-  const origin = sources[origin_index];
-  if (!Number.isInteger(origin_index) || !origin || origin.via || !links.length) return null;
-  const point = savedPoint(origin);
-  const positionVersion = normalizeRecordId(position_version);
-  const sourcePathIds = links.map((link) => link.column_id);
-  if (!point || !positionVersion || sourcePathIds.some((id) => !normalizeRecordId(id))) return null;
-  return { ...target, positionVersion, via: { ...point, path: [], sourcePathIds } };
+export function sourceMember(source: DocumentSource, members: readonly Pick<VersionMember, "tableId" | "id">[]) {
+  const index = source.member_index;
+  if (index == null || !Number.isInteger(index) || !normalizeRecordId(source.record_id) ||
+    !normalizeRecordId(source.table_def_id)) return;
+  const member = members[index];
+  if (member?.id === source.record_id && member.tableId === source.table_def_id) return index;
 }
 
 export function sourcePathLabel(source: DocumentSource, sources: readonly DocumentSource[]) {
@@ -31,7 +19,7 @@ export function sourcePathLabel(source: DocumentSource, sources: readonly Docume
   return [`${origin.table_name} #${origin.record_id}`, ...via.links.map((link) => link.column_name)].join(" › ");
 }
 
-// The server puts the root first. A record can contribute several versions
+// The server puts the root first. A record can contribute several captured values
 // to one issue when different fields use copied and live references.
 export function issueSources(document: DocumentSnapshot) {
   if (document.state !== DocumentState.Finalized) return null;

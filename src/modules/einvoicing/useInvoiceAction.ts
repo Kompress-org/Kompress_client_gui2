@@ -12,5 +12,3 @@ export function useInvoiceAction() {
   }
   return { busy, error, setError, run };
 }
-
-export type RunInvoiceAction = ReturnType<typeof useInvoiceAction>["run"];

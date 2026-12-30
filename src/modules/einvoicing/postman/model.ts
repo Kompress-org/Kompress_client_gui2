@@ -5,7 +5,7 @@ import { DeliveryStatus } from "../delivery.ts";
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
 export type Protocol = typeof Protocol[keyof typeof Protocol];
-export const ProviderCapability = { Send: 1, Receive: 2, Validate: 3, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, ParticipantLookup: 9, Credit: 10, SandboxInbox: 12, DownloadHistory: 13, ReceivedEnvelope: 14, InvoiceAnswers: 20 } as const;
+export const ProviderCapability = { Receive: 2, Track: 4, Evidence: 5, Receipt: 6, InvoiceWarnings: 7, Pdf: 8, Credit: 10, DownloadHistory: 13, ReceivedEnvelope: 14, InvoiceAnswers: 20 } as const;
 export type ProviderCapability = typeof ProviderCapability[keyof typeof ProviderCapability];
 export const ProviderEnvironment = { Unspecified: 0, Sandbox: 1, Production: 2 } as const;
 export type ProviderEnvironment = typeof ProviderEnvironment[keyof typeof ProviderEnvironment];
@@ -25,7 +25,7 @@ export type ChannelLayout = { type_codes: string[]; format: string; mapping: str
 export type Account = {
   id: string; environment: ProviderEnvironment; first_document: string; until: string;
   sent: number | null; received: number | null;
-  may_lookup_participant: boolean; may_read_account: boolean;
+  may_read_account: boolean;
   /** A sandbox account that now sends for real and was not connected once more yet. */
   activated: boolean;
 };
@@ -53,17 +53,13 @@ export type DeliveryTracking = {
 export type DeliveryEvidence = { history: DeliveryTracking[]; evidence_json: string; receipt_xml: number[] };
 
 export const capabilityLabels: Record<ProviderCapability, string> = {
-  [ProviderCapability.Send]: "einvoicing-send",
   [ProviderCapability.Receive]: "postman-receive",
-  [ProviderCapability.Validate]: "postman-validate",
   [ProviderCapability.Track]: "postman-track",
   [ProviderCapability.Evidence]: "postman-evidence",
   [ProviderCapability.Receipt]: "postman-receipt",
   [ProviderCapability.InvoiceWarnings]: "postman-cap-warnings",
   [ProviderCapability.Pdf]: "postman-pdf",
-  [ProviderCapability.ParticipantLookup]: "postman-lookup-recipient",
   [ProviderCapability.Credit]: "postman-cap-credit",
-  [ProviderCapability.SandboxInbox]: "postman-add-test",
   [ProviderCapability.DownloadHistory]: "postman-downloads",
   [ProviderCapability.ReceivedEnvelope]: "postman-envelope",
   [ProviderCapability.InvoiceAnswers]: "postman-supplier-answer",
@@ -109,11 +105,6 @@ export function credentialFields(protocol: Protocol, provider?: Provider) {
   const allowed: readonly string[] = protocolCredentials[protocol];
   if (!provider) return allowed;
   return allowed.filter(name => provider.credential_names.includes(name));
-}
-
-export function canAddTestInvoice(channel: Channel) {
-  return !channel.disabled && channel.account?.environment === ProviderEnvironment.Sandbox
-    && !!channel.capabilities?.includes(ProviderCapability.SandboxInbox);
 }
 
 export function accountTarget(channel: Channel) {

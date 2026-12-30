@@ -14,16 +14,16 @@ export type CompanyChange = {
   requiresImpactReview: boolean;
 };
 export type CompanyUpdatePage = { updates: CompanyChange[]; next: string };
-export type CompanyApproval = { proposal: string; keep_current: boolean; expected_affected_profiles: string[]; preview_token: string };
+export type CompanyApproval = { proposal: string; keep_current: boolean; preview_token: string };
 export type CompanyResult = { rowId: string; outcome: typeof ApplyOutcome[keyof typeof ApplyOutcome]; error: string };
 export type CompanyGroup = { target: CompanyTarget; labels: Record<string, string>; rows: CompanyChange[] };
 
 export function canApprove(row: CompanyChange) {
   const { status, saved, newer } = row.link;
   return Boolean(row.proposal && (status === 1 || status === "SUPERSEDED") && saved && newer
-    && typeof saved.version === "string" && typeof newer.version === "string"
-    && /^[1-9]\d*$/.test(saved.version) && /^[1-9]\d*$/.test(newer.version)
-    && BigInt(newer.version) > BigInt(saved.version)
+    && typeof saved.revision === "string" && typeof newer.revision === "string"
+    && /^[1-9]\d*$/.test(saved.revision) && /^[1-9]\d*$/.test(newer.revision)
+    && BigInt(newer.revision) > BigInt(saved.revision)
     && Array.isArray(newer.changed_fields) && newer.changed_fields.every(column =>
       Object.hasOwn(saved.data, column) && Object.hasOwn(newer.data, column))
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));
@@ -34,27 +34,24 @@ type CompanyImpact = OwnerMovePreview & { id: string };
 /** Finish all confirmations before the first write. Each token belongs to one exact proposal. */
 export async function prepareCompanyApprovals(rows: readonly CompanyChange[], keepCurrent: boolean, review: {
   current: () => boolean;
-  profiles: (rowId: string) => Promise<string[]>;
-  preview: (proposal: string, profiles: string[]) => Promise<OwnerMovePreview>;
-  confirm: (profiles: string[], previews: CompanyImpact[], status: ReturnType<typeof moveReviewStatus>) => Promise<boolean>;
+  preview: (proposal: string) => Promise<OwnerMovePreview>;
+  confirm: (previews: CompanyImpact[], status: ReturnType<typeof moveReviewStatus>) => Promise<boolean>;
 }): Promise<CompanyApproval[] | null> {
   if (!review.current() || !rows.length || !rows.every(canApprove)) return null;
-  const approvals = await Promise.all(rows.map(async row => ({
+  const approvals = rows.map(row => ({
     proposal: row.proposal!, keep_current: keepCurrent, preview_token: "",
-    expected_affected_profiles: keepCurrent ? [] : await review.profiles(row.rowId),
-  })));
-  const profiles = [...new Set(approvals.flatMap(a => a.expected_affected_profiles))];
+  }));
   const previews: CompanyImpact[] = [];
   for (const [index, row] of rows.entries()) {
     if (keepCurrent || !row.requiresImpactReview) continue;
     if (!review.current()) return null;
     const approval = approvals[index];
-    const preview = await review.preview(approval.proposal, approval.expected_affected_profiles);
+    const preview = await review.preview(approval.proposal);
     previews.push({ ...preview, id: row.rowId });
     approval.preview_token = preview.preview_token;
   }
   const status = moveReviewStatus(previews);
-  if (!review.current() || !await review.confirm(profiles, previews, status) || status.blocked) return null;
+  if (!review.current() || !await review.confirm(previews, status) || status.blocked) return null;
   return review.current() ? approvals : null;
 }
 

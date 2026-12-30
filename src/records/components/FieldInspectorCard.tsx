@@ -1,3 +1,6 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { SnapshotGraph } from "@/records/history/versions/SnapshotGraph";
+import { acceptedSources } from "@/records/history/versions/sources";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, Info, Pin, PinOff } from "lucide-react";
 import { toast } from "sonner";
@@ -269,7 +272,6 @@ export function FieldInspectorCard({
   const ledgerTargets = details.ledgerTargets ?? [];
   const coupled = details.link ? coupledLinkedColumns(field, fields) : [];
   const linked = kind === "linked-value" ? linkedFieldSource(field) : null;
-  const savedVersion = resolvedLink?.saved?.version;
   const rules = validationRuleLines(field);
   const carryText = carryRuleSummary(field, carry);
   const shownFacts = facts ?? [];
@@ -378,11 +380,25 @@ export function FieldInspectorCard({
   }
   if (details.link) {
     const { table, mode } = details.link;
+    const members = resolvedLink ? acceptedSources(table, resolvedLink, valuesByKey?.[field.dataKey]) : [];
     origin.push(
       <div key="link" className="space-y-1.5">
         <p>{mode === LinkMode.Copied ? tr("field-inspector-copied-explain", { table }) : tr("field-inspector-lookup-explain", { table })}</p>
-        {mode === LinkMode.Copied && savedVersion !== undefined && savedVersion !== null && String(savedVersion) !== "" && (
-          <p className="text-muted-foreground">{tr("field-inspector-saved-version", { version: String(savedVersion) })}</p>
+        {!!members.length && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" size="sm">
+                {tr("version-baseline")} · {tr("record-inspector-revision")} {members[0].revision}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>{table} #{members[0].id}</DialogTitle>
+                <DialogDescription>{tr("gui-read-only")}</DialogDescription>
+              </DialogHeader>
+              <SnapshotGraph first={{ members, title: tr("version-baseline") }} />
+            </DialogContent>
+          </Dialog>
         )}
         {details.linkDisplayScript && <SourceFormulaDisclosure source={details.linkDisplayScript} resetKey={field.dataKey} showColumnName />}
         {coupled.length > 0 && (
@@ -422,7 +438,7 @@ export function FieldInspectorCard({
   if (newerLink) {
     origin.push(
       <div key="newer" className="space-y-1">
-        <p className="text-warning-text">{tr("field-inspector-newer-version", { version: newerLink.version })}</p>
+        <p className="text-warning-text">{tr("field-inspector-source-changed")}</p>
         {newerLink.values.length > 0 && (
           // Phones list the saved and latest values under each other; three narrow columns would cut them off.
           <dl className="space-y-1.5 md:hidden">

@@ -1,4 +1,3 @@
-import { normalizeRecordVersion } from "../records/lib/openExactRecord.ts";
 import type { Way } from "./way/way";
 
 export const MAX_NAVIGATION_HISTORY = 50;
@@ -7,7 +6,6 @@ type RecordVisit = {
   profile: string;
   table: string;
   recordId?: string;
-  version?: string;
   label?: string;
   way?: Way;
 };
@@ -30,14 +28,11 @@ function normalizeEntry(entry: NavigationHistoryEntry): NavigationHistoryEntry |
   const table = entry.table.trim();
   if (!profile || !table) return null;
   const recordId = entry.recordId?.trim() || undefined;
-  const version = normalizeRecordVersion(entry.version);
-  if (entry.version !== undefined && (!recordId || !version)) return null;
   const label = entry.label?.trim() || undefined;
   return {
     profile,
     table,
     ...(recordId ? { recordId } : {}),
-    ...(recordId && version ? { version } : {}),
     ...(label ? { label } : {}),
     ...(entry.way ? { way: entry.way } : {}),
   };
@@ -51,8 +46,7 @@ export function sameNavigationTarget(
   if ("route" in left || "route" in right) return "route" in left && "route" in right && left.route === right.route;
   return left.profile === right.profile
     && left.table === right.table
-    && (left.recordId ?? "") === (right.recordId ?? "")
-    && left.version === right.version;
+    && (left.recordId ?? "") === (right.recordId ?? "");
 }
 
 export function pushEntry(

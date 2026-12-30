@@ -84,7 +84,6 @@ const pageLoaders = {
   ExportPage: () => import("@/data_transfer/ExportPage"),
   QrScanPage: () => import("@/qr_scan/QrScanPage"),
   DocumentsPage: () => import("@/documents/DocumentsPage"),
-  HistoryPage: () => import("@/records/history/HistoryPage"),
   PermissionsPage: () => import("@/auth/PermissionsPage"),
   AdminPage: () => import("@/workspace/AdminPage"),
   PostingTemplatesPage: () => import("@/modules/accounting/PostingTemplatesPage"),
@@ -118,7 +117,6 @@ const ImportPage = lazy(pageLoaders.ImportPage);
 const ExportPage = lazy(pageLoaders.ExportPage);
 const QrScanPage = lazy(pageLoaders.QrScanPage);
 const DocumentsPage = lazy(pageLoaders.DocumentsPage);
-const HistoryPage = lazy(pageLoaders.HistoryPage);
 const PermissionsPage = lazy(pageLoaders.PermissionsPage);
 const AdminPage = lazy(pageLoaders.AdminPage);
 const PostingTemplatesPage = lazy(pageLoaders.PostingTemplatesPage);
@@ -241,7 +239,7 @@ function HistoryNavButtons() {
     }
     history.withoutRecording(() => {
       if (target.recordId) {
-        workspace.openExactRecord(target.profile, target.table, target.recordId, target.version, undefined, target.way);
+        workspace.openExactRecord(target.profile, target.table, target.recordId, undefined, target.way);
       } else {
         workspace.openRecordBuffer(target.profile, target.table, !!target.way, undefined, undefined, target.way);
       }
@@ -344,7 +342,7 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || !auth.authenticated) return;
-    const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage", "HistoryPage"] as const;
+    const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage"] as const;
     const accountantPageNames = new Set<string>(accountantPages);
     const loadRecordGrid = () => import("@/records/components/grid/RecordGridView");
     const queue: Array<() => Promise<unknown>> = auth.role === "accountant"
@@ -700,7 +698,6 @@ export default function App() {
                 <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
                 <Route path="/qr-scan" element={<Protected><QrScanPage /></Protected>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
-                <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/permissions" element={<Require allowWhileSecurityPending check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
                 <Route path="/admin" element={<Protected allowWhileSecurityPending><AdminPage /></Protected>} />
                 <Route path="/posting-templates" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><PostingTemplatesPage /></Require>} />

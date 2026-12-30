@@ -1871,14 +1871,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setOk("");
     setCopyError("");
     try {
-      const res: any = await workspaceApi.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
+      const res: any = await workspaceApi.copyProfile({ source_profile_name: presentationProfile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
         schemaChanged();
         const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
         const copiedScripts = Number(res.scripts_copied ?? res.scriptsCopied ?? 0);
         const responseMessage = String(res.message ?? "");
         const warnings = responseMessage.match(/\. Warnings:\s*(.+)$/s)?.[1]?.trim() ?? "";
-        const success = { source: profile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
+        const success = { source: presentationProfile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
         setCopySuccess(success);
         void refreshProfiles().catch(() => undefined);
       } else {
@@ -1896,11 +1896,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBlueprintExportError("");
     setBlueprintExportSuccess("");
     try {
-      const response: any = await workspaceApi.exportProfileBlueprint({ profile_name: profile, table_names: tableNames });
+      const response: any = await workspaceApi.exportProfileBlueprint({ profile_name: presentationProfile, table_names: tableNames });
       const json = String(response.blueprint_json ?? response.blueprintJson ?? "");
       if (!json) throw new Error(tr("blueprint-empty-response"));
       const path = await save({
-        defaultPath: `${profile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.kompress-profile.json`,
+        defaultPath: `${presentationProfile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.kompress-profile.json`,
         filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }],
       });
       if (!path) return;

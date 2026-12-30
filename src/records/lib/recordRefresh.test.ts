@@ -27,7 +27,7 @@ test("row, table and reconnect events keep separate scopes and exact record IDs"
 });
 
 const idle: RecordRefreshState = {
-  shown: true, editing: false, fieldEditing: false, busy: false, saving: false, conflict: false, viewingSavedVersion: false,
+  shown: true, editing: false, fieldEditing: false, busy: false, saving: false, conflict: false,
   filterEntry: false, linkPickerOpen: false, confirmOpen: false, shownKeptRow: false, unsaved: false,
 };
 
@@ -48,9 +48,8 @@ test("a busy or open form waits until it is idle", () => {
   }
 });
 
-test("the grid view and saved versions never reload the form", () => {
+test("the grid view does not reload the form", () => {
   assert.equal(recordRefreshDecision({ ...idle, shown: false }), "wait");
-  assert.equal(recordRefreshDecision({ ...idle, viewingSavedVersion: true, unsaved: true }), "wait");
 });
 
 test("the grid reloads only with no edited, saving or loading rows", () => {

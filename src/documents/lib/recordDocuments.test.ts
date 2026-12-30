@@ -8,14 +8,50 @@ import {
   documentHistory,
   documentListStatus,
   documentMatchesRecord,
+  documentProfiles,
   documentRevision,
+  documentSourceProfile,
   filterDocumentsForRecord,
   filterHistoryHitsForRecord,
   listView,
+  mayEditDocument,
   openDocumentView,
   recordDocumentForTemplate,
   recordDocumentRoute,
 } from "./recordDocuments.ts";
+
+test("shared invoice documents use a template profile and keep the original invoice as their source", () => {
+  const tree = {
+    profiles: ["global", "2026", "2027", "Stock"].map(name => ({ name })),
+    shared_profile_name: "global",
+    enabled_modules: {
+      global: { module_ids: ["einvoicing"] },
+      "2026": { module_ids: ["documents"] },
+      "2027": { module_ids: ["documents"] },
+      Stock: { module_ids: ["inventory"] },
+    },
+  };
+  const selection = documentProfiles(tree, "global", "2026");
+  assert.deepEqual(selection.owners, ["2026", "2027"]);
+  assert.equal(selection.profile, "2026");
+  assert.equal(documentProfiles(tree, "global", "Stock").profile, "");
+  assert.equal(documentProfiles(tree, "2026", "2027").profile, "2026");
+  const invoices = { name: "einvoices", profile_name: "global", global: true };
+  const local = { name: "einvoices", profile_name: "2027", global: false };
+  const source = documentSourceProfile([invoices], selection.profile, selection.shared, invoices.name, "global");
+  assert.equal(source, "global");
+  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name, "global"), "");
+  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name), "2027");
+  assert.equal(documentSourceProfile([{ ...invoices, profileName: "2026" }], "2026", "global", invoices.name), "");
+  const docs = [{ document_id: "14", template_version_id: "8", source_records: [
+    { profile_name: source, table_name: invoices.name, record_id: "1" },
+  ] }];
+  assert.equal(recordDocumentForTemplate(docs, source, invoices.name, "1", "8")?.id, "14");
+  assert.equal(recordDocumentForTemplate(docs, "2026", invoices.name, "1", "8"), undefined);
+  assert.ok(mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(docs[0], [{ object: "data:2026/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "read" }]));
+});
 
 test("the Documents button opens the selected record without pinning a revision", () => {
   const route = new URL(recordDocumentRoute("A & B", "invoices", "9007199254740993"), "https://example.test");
@@ -32,7 +68,6 @@ test("saved document links resolve the issued snapshot even after further saves 
     { document_version: 3, first_revision: 9, last_revision: 10, finalized: false },
   ];
   assert.equal(recordDocumentRoute("books", "doc_runs", "42"), "/documents?profile=books&document=42");
-  assert.equal(recordDocumentRoute("books", "doc_runs", "42", "1"), "/documents?profile=books&document=42&issue=1");
   assert.equal(documentRevision(history, { issue: 1 }), 3);
   assert.equal(documentRevision(history, { issue: 2 }), 8);
   assert.equal(documentRevision(history, { issue: 3 }), undefined);
@@ -146,8 +181,8 @@ test("document revisions keep issued numbers independent of saved and discarded 
     { document_version: 2, first_revision: 5, last_revision: 6, finalized: false },
   ];
   assert.deepEqual(documentHistory(history), [
-    { version: 2, revision: 6, draft: 2, recordVersion: null, templateVersion: null, drafts: [{ revision: 5, draft: 1 }] },
-    { version: 1, revision: 2, draft: null, recordVersion: null, templateVersion: null, drafts: [{ revision: 1, draft: 1 }] },
+    { version: 2, revision: 6, draft: 2, templateVersion: null, drafts: [{ revision: 5, draft: 1 }] },
+    { version: 1, revision: 2, draft: null, templateVersion: null, drafts: [{ revision: 1, draft: 1 }] },
   ]);
   assert.equal(documentActions(history, 1, false).output, false);
   assert.deepEqual(documentActions(history, 2, false), {
@@ -175,20 +210,20 @@ test("document history groups earlier drafts newest first and omits empty expand
     { document_version: 2, first_revision: 4, last_revision: 6, finalized: true },
   ]);
   assert.deepEqual(versions, [
-    { version: 2, revision: 6, draft: null, recordVersion: null, templateVersion: null, drafts: [{ revision: 5, draft: 2 }, { revision: 4, draft: 1 }] },
-    { version: 1, revision: 1, draft: null, recordVersion: null, templateVersion: null, drafts: [] },
+    { version: 2, revision: 6, draft: null, templateVersion: null, drafts: [{ revision: 5, draft: 2 }, { revision: 4, draft: 1 }] },
+    { version: 1, revision: 1, draft: null, templateVersion: null, drafts: [] },
   ]);
 });
 
-test("history shows the record and layout each issue used, even when only one changed", () => {
+test("history shows the layout each issue used", () => {
   const versions = documentHistory([
-    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true, row_version: "1", template_version: 1 },
-    { document_version: 2, first_revision: 3, last_revision: 3, finalized: true, row_version: "2", template_version: 1 },
-    { document_version: 3, first_revision: 5, last_revision: 5, finalized: true, row_version: "2", template_version: 2 },
-    { document_version: 4, first_revision: 6, last_revision: 9, finalized: true, row_version: "3", template_version: 3 },
+    { document_version: 1, first_revision: 1, last_revision: 2, finalized: true, template_version: 1 },
+    { document_version: 2, first_revision: 3, last_revision: 3, finalized: true, template_version: 1 },
+    { document_version: 3, first_revision: 5, last_revision: 5, finalized: true, template_version: 2 },
+    { document_version: 4, first_revision: 6, last_revision: 9, finalized: true, template_version: 3 },
   ]);
-  assert.deepEqual(versions.map((issue) => [issue.version, issue.recordVersion, issue.templateVersion]), [
-    [4, "3", 3], [3, "2", 2], [2, "2", 1], [1, "1", 1],
+  assert.deepEqual(versions.map((issue) => [issue.version, issue.templateVersion]), [
+    [4, 3], [3, 2], [2, 1], [1, 1],
   ]);
 });
 

@@ -9,8 +9,8 @@ import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import type { Way } from "@/workspace/way/way";
 import type { Table } from "../api";
 
-export async function openRecord(profile: string, table: Table, row: number | string, navigate: (route: string) => void, way?: Way, version?: string) {
-  if (!useWorkspace.getState().openExactRecord(table.global ? "global" : profile, table.name, row, version, undefined, way)) {
+export async function openRecord(profile: string, table: Table, row: number | string, navigate: (route: string) => void, way?: Way) {
+  if (!useWorkspace.getState().openExactRecord(table.global ? "global" : profile, table.name, row, undefined, way)) {
     toast.error(tr("msg-cannot-open-the-selected-record"));
     return;
   }

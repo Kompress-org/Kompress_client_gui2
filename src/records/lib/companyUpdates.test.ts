@@ -5,10 +5,10 @@ import { CompanySource } from "./companies.ts";
 import type { OwnerMovePreview } from "./ownerMoves.ts";
 
 const saved = {
-  version: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
+  revision: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
 };
 const newer = {
-  version: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
+  revision: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
   changed_fields: ["name", "tax_id"],
 };
 const change: CompanyChange = {
@@ -37,13 +37,13 @@ test("a session change prevents the next registry page from loading", async () =
   assert.equal(pages, 1);
 });
 
-test("whole company review requires both visible link versions and an exact decision", () => {
+test("whole company review requires both visible link revisions and an exact decision", () => {
   const withLink = (fields: Partial<CompanyChange["link"]>) => canApprove({ ...change, link: { ...change.link, ...fields } });
   assert.equal(canApprove(change), true);
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.Terminated }), true);
-  assert.equal(withLink({ newer: { ...newer, version: saved.version } }), false);
-  assert.equal(withLink({ newer: { ...newer, version: "1" } }), false);
-  assert.equal(withLink({ newer: { ...newer, version: Number(newer.version) } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: saved.revision } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: "1" } }), false);
+  assert.equal(withLink({ newer: { ...newer, revision: Number(newer.revision) as unknown as string } }), false);
   assert.equal(withLink({ saved: null }), false);
   assert.equal(withLink({ newer: null }), false);
   assert.equal(withLink({ status: 3 }), false);
@@ -53,8 +53,8 @@ test("whole company review requires both visible link versions and an exact deci
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.NotFound }), false);
 });
 
-test("whole company review permits a later version that returned to the saved values", () => {
-  const returned = { ...saved, version: "9007199254740994", changed_fields: [] };
+test("whole company review permits a later revision that returned to the saved values", () => {
+  const returned = { ...saved, revision: "9007199254740994", changed_fields: [] };
   assert.equal(canApprove({ ...change, link: { ...change.link, newer: returned } }), true);
 });
 
@@ -64,30 +64,28 @@ const impact = (token: string): OwnerMovePreview => ({
 });
 const review: Parameters<typeof prepareCompanyApprovals>[2] = {
   current: () => true,
-  profiles: async () => [],
   preview: async proposal => impact("confirmed " + proposal),
   confirm: async () => true,
 };
 
-test("company impact review binds each selected row to its own preview and profiles", async () => {
+test("company impact review binds each selected row to its own preview", async () => {
   const ordinary = { ...change, rowId: "2", proposal: "plain" };
   const last = { ...affected, rowId: "3", proposal: "last" };
   const calls: string[] = [];
   const result = await prepareCompanyApprovals([affected, ordinary, last], false, {
     ...review,
-    profiles: async id => [id],
-    preview: async (proposal, profiles) => {
-      calls.push(proposal + "/" + profiles[0]);
+    preview: async proposal => {
+      calls.push(proposal);
       return impact("confirmed " + proposal);
     },
-    confirm: async (profiles, previews) => {
-      calls.push(profiles.join(",") + " / " + previews.map(p => p.id).join(","));
+    confirm: async previews => {
+      calls.push(previews.map(p => p.id).join(","));
       return true;
     },
   });
-  assert.deepEqual(calls, ["opaque/" + change.rowId, "last/3", change.rowId + ",2,3 / " + change.rowId + ",3"]);
-  assert.deepEqual(result?.map(a => [a.proposal, a.preview_token, a.expected_affected_profiles]), [
-    ["opaque", "confirmed opaque", [change.rowId]], ["plain", "", ["2"]], ["last", "confirmed last", ["3"]],
+  assert.deepEqual(calls, ["opaque", "last", change.rowId + ",3"]);
+  assert.deepEqual(result?.map(a => [a.proposal, a.preview_token]), [
+    ["opaque", "confirmed opaque"], ["plain", ""], ["last", "confirmed last"],
   ]);
 });
 
@@ -108,14 +106,14 @@ test("company impact review cancels the batch on dismissal, session change or bl
   }), null);
 });
 
-test("company impact review skips previews for keeping a version and for ordinary copied links", async () => {
+test("company impact review skips previews for keeping a copy and for ordinary copied links", async () => {
   const unexpected = async (): Promise<never> => { throw new Error("Unexpected review"); };
   const noPreview = { ...review, preview: unexpected };
-  const kept = await prepareCompanyApprovals([affected], true, { ...noPreview, profiles: unexpected });
-  assert.deepEqual(kept, [{ proposal: "opaque", keep_current: true, expected_affected_profiles: [], preview_token: "" }]);
+  const kept = await prepareCompanyApprovals([affected], true, { ...noPreview });
+  assert.deepEqual(kept, [{ proposal: "opaque", keep_current: true, preview_token: "" }]);
   assert.equal((await prepareCompanyApprovals([change], false, noPreview))?.[0].preview_token, "");
   assert.equal(await prepareCompanyApprovals([change], false, {
-    ...noPreview, profiles: async () => ["office"], confirm: async () => false,
+    ...noPreview, confirm: async () => false,
   }), null);
 });
 
@@ -125,9 +123,8 @@ test("accepting or keeping ordinary registry rows requires one decision for the 
     let decisions = 0;
     const approvals = await prepareCompanyApprovals(rows, keep, {
       ...review,
-      confirm: async (profiles, previews) => {
+      confirm: async previews => {
         decisions++;
-        assert.deepEqual(profiles, []);
         assert.deepEqual(previews, []);
         return false;
       },

@@ -1,4 +1,4 @@
-import type { RecordVersion } from "./openExactRecord.ts";
+import type { RowRevision } from "./rowRevision.ts";
 import type { RecordChange, ValueChange } from "./recordCell.ts";
 import { parseRecordCommandError } from "./recordCommandError.ts";
 
@@ -7,36 +7,24 @@ export type OwnerMovePreview = {
   owner: { table_name: string; old_id: string; new_id: string } | null;
   hidden_records: number;
   refreshed_sources: {
-    column: string; source_id: string; before_version: RecordVersion; after_version: RecordVersion;
+    column: string; source_id: string; before_version: RowRevision; after_version: RowRevision;
     before_entry_id: string | null; after_entry_id: string | null;
   }[];
 };
 
 export async function saveWithReview<T>(actions: {
-  save: (profiles: string[] | null, token: string | null) => Promise<T>;
-  preview: (profiles: string[] | null) => Promise<OwnerMovePreview>;
+  save: (token: string | null) => Promise<T>;
+  preview: () => Promise<OwnerMovePreview>;
   confirm: (preview: OwnerMovePreview) => Promise<boolean>;
-  confirmProfiles: (profiles: string[]) => Promise<boolean>;
-}, expectedProfiles: string[] | null = null): Promise<T | null> {
-  async function attempt(profiles: string[] | null) {
-    try {
-      return await actions.save(profiles, null);
-    } catch (error) {
-      if (parseRecordCommandError(error)?.kind !== "review-required") throw error;
-    }
-    const preview = await actions.preview(profiles);
-    if (!await actions.confirm(preview) || !preview.preview_token) return null;
-    return actions.save(profiles, preview.preview_token);
-  }
-
+}): Promise<T | null> {
   try {
-    return await attempt(expectedProfiles);
+    return await actions.save(null);
   } catch (error) {
-    const details = parseRecordCommandError(error);
-    if (expectedProfiles !== null || details?.kind !== "versioned-update-confirmation") throw error;
-    const profiles = details.affected_profiles ?? [];
-    return await actions.confirmProfiles(profiles) ? attempt(profiles) : null;
+    if (parseRecordCommandError(error)?.kind !== "review-required") throw error;
   }
+  const preview = await actions.preview();
+  if (!await actions.confirm(preview) || !preview.preview_token) return null;
+  return actions.save(preview.preview_token);
 }
 
 export function moveReviewStatus(previews: readonly OwnerMovePreview[]) {

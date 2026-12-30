@@ -5,7 +5,7 @@ import type { DataMenuPreference } from "./recordViewPreference.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 
 const {
-  accountingPeriodForField, linkedRowSnapshot,
+  acceptedLinkValues, accountingPeriodForField, linkedRowSnapshot,
 } = loadSource("records/lib/linkedRowInfo") as typeof import("./linkedRowInfo.ts");
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
@@ -38,6 +38,17 @@ function tovarForm(): FormStateShape {
     field("C.Karty", { isLink: true, linkMode: 0, linkTargetTable: "Skladova_karta", linkDisplayColumns: ["Nazov"] }),
   ]);
 }
+
+test("accepted values follow the selected link and never expose unavailable or restricted sources", () => {
+  const address = { revision: "2", data: { City: "Nitra" }, row_display_values: [] };
+  const baseline = { ...address, data: { Address: "4" }, links: { Address: address } };
+  const link = { id: "6", status: "SUPERSEDED", baseline };
+  assert.deepEqual(acceptedLinkValues(link, "6")?.links?.Address, address);
+  assert.equal(acceptedLinkValues({ ...link, status: "DELETED" }, "6"), baseline);
+  assert.equal(acceptedLinkValues(link, "7"), null);
+  assert.equal(acceptedLinkValues({ ...link, status: "RESTRICTED" }, "6"), null);
+  assert.equal(acceptedLinkValues({ ...link, status: "UNAVAILABLE" }, "6"), null);
+});
 
 const datePin = { linkColumn: "C.Karty", column: "Datum" };
 const stockPin = { linkColumn: "C.Karty", column: "Pocet_MJ" };
@@ -89,8 +100,8 @@ test("linkedRowSnapshot handles copied diffs, lookup normalization, and unavaila
   form.resolvedLinks = {
     "C.Karty": {
       id: "12", status: 1,
-      saved: { version: "4", data: { id: "12", Nazov: "Karta", Pocet_MJ: "5", Datum: "2026-09-18" }, row_display_values: ["Karta"] },
-      newer: { version: "6", data: { Nazov: "Karta B", Pocet_MJ: "7", Datum: "2026-09-18" }, row_display_values: ["Karta B"], changed_fields: ["Pocet_MJ"] },
+      saved: { revision: "4", data: { id: "12", Nazov: "Karta", Pocet_MJ: "5", Datum: "2026-09-18" }, row_display_values: ["Karta"] },
+      newer: { revision: "6", data: { Nazov: "Karta B", Pocet_MJ: "7", Datum: "2026-09-18" }, row_display_values: ["Karta B"], changed_fields: ["Pocet_MJ"] },
     },
   };
   withDateOrder("day-month-year", () => {

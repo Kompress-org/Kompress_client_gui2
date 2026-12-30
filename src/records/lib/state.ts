@@ -70,13 +70,13 @@ export type PendingLinkHydration = {
   fieldIndex: number;
   tableName: string;
   id: string;
-  version: number;
 };
 
 export type FormStateShape = {
   valueOverrides?: ValueOverrideState;
   id: string;
   rowRevision: RowRevision;
+  versionReviewToken?: string;
   profileName: string;
   ownerProfile: string;
   tableName: string;
@@ -349,6 +349,7 @@ export function resetToEmpty(state: FormStateShape): void {
   state.duplicateSource = undefined;
   state.id = "";
   state.rowRevision = "0";
+  state.versionReviewToken = undefined;
   state.lookupsSuspended = false;
   state.valueOverrides = undefined;
   state.values = state.fields.map((_, i) => {
@@ -429,17 +430,27 @@ export function applyKnownValues(state: FormStateShape, values: Record<string, s
 
 // ── link hydration — mirrors pending_link_hydrations ──────────────────────
 
+export function canHydrateLiveLink(state: FormStateShape, index: number) {
+  const field = state.fields[index];
+  if (!field?.isLink || index in state.linkDisplayMap || isSuspendedLookupLink(state, index)) return false;
+  const id = state.values[index];
+  if (String(state.resolvedLinks?.[field.dataKey]?.id) === id) return false;
+  // A missing stored copy must never fall back to today's row. New selections still need their display.
+  if (!state.id || id !== state.baselineValues[index]) return true;
+  return field.linkMode !== LinkMode.Copied && field.linkedValue?.mode !== LinkMode.Copied && !field.linkedValue?.overridable;
+}
+
 export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydration[] {
   return state.fields
     .map((f, idx) => ({ f, idx }))
-    .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap) && !isSuspendedLookupLink(state, idx))
+    .filter(({ idx }) => canHydrateLiveLink(state, idx))
     .map(({ f, idx }) => {
       const raw = (state.values[idx] ?? "").trim();
       const id = normalizeRecordId(raw);
       if (!id) return null;
       if (!f.linkTargetTable) return null;
       // Saved links are hydrated from resolved_links; pending selections use the current row.
-      return { fieldIndex: idx, tableName: f.linkTargetTable, id, version: 0 } as PendingLinkHydration;
+      return { fieldIndex: idx, tableName: f.linkTargetTable, id } as PendingLinkHydration;
     })
     .filter((x): x is PendingLinkHydration => x !== null);
 }

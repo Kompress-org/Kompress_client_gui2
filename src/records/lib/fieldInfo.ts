@@ -194,7 +194,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
   const warning = (note: string): Partial<FieldSummaryInfo> => ({ note, noteTone: "warning" });
   const muted = (note: string | undefined): Partial<FieldSummaryInfo> =>
     locked ? { note: tr("field-summary-locked"), noteTone: "muted" } : note ? { note, noteTone: "muted" } : {};
-  const newer = opts.hasNewerLink ? warning(tr("field-summary-newer-version")) : null;
+  const newer = opts.hasNewerLink ? warning(tr("field-summary-source-changed")) : null;
   const script = info?.script ?? null;
   const formula = scriptSummaryText(script);
   const summary = (kindText: string, rest: Partial<FieldSummaryInfo> = {}): FieldSummaryInfo => ({ kind, kindText, ...rest });
@@ -202,14 +202,14 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
     case "plain":
       return summary(type, muted(validationNote(info?.validation)));
     case "link-lookup":
-      return summary(tr("field-summary-lookup", { table: info?.link_target ?? "" }), muted(tr("field-summary-lookup-note")));
+      return summary(tr("field-summary-lookup", { table: info?.link_target ?? "" }), newer ?? muted(tr("field-summary-lookup-note")));
     case "link-copied": {
-      const version = opts.resolvedLink?.saved?.version;
+      const revision = opts.resolvedLink?.baseline?.revision;
       const table = info?.link_target ?? "";
-      const kindText = version !== undefined && version !== null && String(version) !== ""
-        ? tr("field-summary-copied-version", { table, version: String(version) })
+      const kindText = revision
+        ? tr("field-summary-copied-revision", { table, revision })
         : tr("field-summary-copied", { table });
-      return summary(kindText, newer ?? muted(tr("field-summary-copied-note")));
+      return summary(kindText, newer ?? muted(tr("record-accepted-values")));
     }
     case "linked-value": {
       const linked = linkedFieldSource(field);

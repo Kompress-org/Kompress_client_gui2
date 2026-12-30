@@ -124,7 +124,7 @@ test("posting reviews defer form and grid refreshes and drain unseen rows or sch
       const refresh = () => {
         const form = recordRefreshDecision({
           shown: true, busy: false, saving: false, editing: false, fieldEditing: false, conflict: false,
-          viewingSavedVersion: false, filterEntry: false, linkPickerOpen: false, confirmOpen: open, shownKeptRow: false, unsaved: false,
+          filterEntry: false, linkPickerOpen: false, confirmOpen: open, shownKeptRow: false, unsaved: false,
         });
         const grid = gridCanRefresh({ dirtyRows: 0, editingCells: 0, saving: false, loading: false, confirmOpen: open });
         assert.equal(grid, form === "reload");
@@ -196,26 +196,6 @@ test("unchanged state cannot authorize a remapped posting before review or durin
       }
     }
   }
-});
-
-test("a schema change during profile confirmation blocks the posting retry", async t => {
-  const { recordsApi } = loadSource("records/api") as typeof import("../api");
-  const { saveRecordWithReview } = loadSource("records/components/OwnerMoveReview") as typeof import("../components/OwnerMoveReview");
-  let attempts = 0;
-  t.mock.method(recordsApi, "updateRecord", async () => {
-    attempts++;
-    throw { kind: "versioned-update-confirmation", affected_profiles: ["Year"] };
-  });
-  let schema = 1;
-  registerInteractionDialogHandler(async () => {
-    if (attempts) schema++;
-    return "confirm";
-  });
-  await assert.rejects(reviewEnumPosting({ ...choice, currentSchemaRevision: () => schema },
-    () => true, () => {}, async beforeWrite => {
-      await saveRecordWithReview(choice.profile, choice.posting.table, [], "73", { Choice: "Closed" }, "8", null, null, beforeWrite);
-    }), { i18n_key: "record-enum-schema-changed" });
-  assert.equal(attempts, 1);
 });
 
 test("a stale posting approval reports the change, closes review and never writes", async () => {

@@ -1,6 +1,6 @@
 validator-title = Számlaellenőrzés
 validator-local = Helyi Peppol-ellenőrzés
-validator-scope = A Peppol Billing bizonylatok helyi ellenőrzése választható, és az adatbázis összes profiljára vonatkozik. Hiba esetén a piszkozat szerkeszthető marad. A figyelmeztetések nem akadályozzák a zárolást. A digitális postás küldéskor az önszámlázással kiállított bizonylatokat is ellenőrzi.
+validator-scope = A Peppol Billing helyi ellenőrzése választható, és az adatbázis minden profiljára vonatkozik. Hiba esetén a kiállítást külön meg kell erősíteni. A digitális postás semmit sem kap.
 validator-enable = Helyi ellenőrzés engedélyezése
 validator-rules = Peppol BIS szabályok { $version }
 validator-defaults = A kiszolgáló alapbeállításai érvényesek. Az újonnan felvett ellenőrzők automatikusan megkaphatják a számlák XML-fájljait. A kiválasztás mentésével csak a megjelölt ellenőrzők férhetnek hozzájuk.

@@ -2,7 +2,6 @@ export type RecordCommandError = {
   kind?: string;
   code?: string;
   message?: string;
-  affected_profiles?: string[];
 };
 
 export function parseRecordCommandError(error: unknown): RecordCommandError | null {
