@@ -36,8 +36,15 @@ fn parse_error(error: ParseError) -> String {
 }
 
 #[tauri::command]
-pub fn read_blueprint(path: String) -> Result<Blueprint, String> {
+pub fn read_blueprint(path: String, connections_path: Option<String>) -> Result<Blueprint, String> {
     let json = std::fs::read_to_string(&path).map_err(crate::commands::command_error)?;
+    if let Some(path) = connections_path {
+        let connections = std::fs::read_to_string(path).map_err(crate::commands::command_error)?;
+        return common::blueprint::parse_with_connections(&json, &connections).map_err(|error| match error {
+            ParseError::Invalid(_) => translated("blueprint-invalid-pair", serde_json::json!({})),
+            _ => parse_error(error),
+        });
+    }
     common::blueprint::parse(&json).map_err(parse_error)
 }
 
@@ -103,7 +110,7 @@ pub async fn blueprint_table_draft(
     path: String,
     table_index: usize,
 ) -> Result<TableCreationDraft, String> {
-    let blueprint = read_blueprint(path)?;
+    let blueprint = read_blueprint(path, None)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;

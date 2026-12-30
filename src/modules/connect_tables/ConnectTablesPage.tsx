@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
 import { ArrowLeftRight, FileText, Settings2 } from "lucide-react";
 import { translate as tr, useTranslation } from "@/i18n";
 import { moduleScope } from "@/modules/shared/modules";
@@ -17,8 +16,7 @@ export default function ConnectTablesPage() {
   useTranslation();
   const profile = useWorkspace(state => state.selectedProfile);
   const modules = useModuleConfiguration(moduleScope(profile));
-  const location = useLocation();
-  const [setup, setSetup] = useState(location.state?.tab === "setup");
+  const [setup, setSetup] = useState(false);
   async function switchTab(next: boolean) {
     if (next !== setup && await confirmDiscardUnsavedChanges()) setSetup(next);
   }

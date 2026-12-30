@@ -33,7 +33,6 @@ import { blueprintImportTableStatuses, currentBlueprintPlan, type BlueprintPlanR
 import { BlueprintImportPlan } from "@/tables/components/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/modules/accounting/components/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
-import { connectionSetupTarget } from "@/modules/connect_tables/setup/connectionFiles";
 import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { canManage, permitsTable, STRUCT_TABLE } from "@/auth/authz";
@@ -285,7 +284,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportError, setBlueprintImportError] = useState("");
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
-  const connectionTarget = blueprintImportSuccess && canManageTables ? connectionSetupTarget(blueprintSource) : undefined;
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintKeepExisting, setBlueprintKeepExisting] = useState<BlueprintTableRef[]>([]);
   const [blueprintPlan, setBlueprintPlan] = useState<(BlueprintPlanReview & { session: typeof session; schemaRevision: number }) | null>(null);
@@ -1981,22 +1979,25 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBlueprintImportSuccess(false);
   }
 
-  async function chooseBlueprint() {
+  async function chooseBlueprint(attachTo?: BlueprintSource) {
     if (busy) return;
     setBusy(true);
     try {
       await workspaceApi.logBlueprintImportStage("opening-picker");
-      const selected = await open({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
+      const filter = tr(attachTo ? "blueprint-add-connections" : "blueprint-file-filter");
+      const selected = await open({ multiple: false, filters: [{ name: filter, extensions: ["json"] }] });
       if (!selected || Array.isArray(selected)) {
         await workspaceApi.logBlueprintImportStage("cancelled");
         return;
       }
       setBlueprintPlan(null);
       await workspaceApi.logBlueprintImportStage("reading-file");
-      const blueprint = await workspaceApi.readBlueprint(selected);
+      const filePath = attachTo?.filePath ?? selected;
+      const connectionsPath = attachTo ? selected : undefined;
+      const blueprint = await workspaceApi.readBlueprint(filePath, connectionsPath);
       await workspaceApi.logBlueprintImportStage("rendering-preview");
       setBlueprintKeepExisting([]);
-      setBlueprintSource({ blueprint, filePath: selected, target: blueprintTarget, returnTo: location.pathname + location.search });
+      setBlueprintSource({ ...attachTo, blueprint, filePath, connectionsPath, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
     } catch (error: any) {
@@ -2005,6 +2006,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     } finally {
       setBusy(false);
     }
+  }
+
+  function removeConnections(source: BlueprintSource) {
+    const profile = { ...source.blueprint.profile };
+    delete profile.table_connections;
+    setBlueprintSource({ ...source, connectionsPath: undefined, blueprint: { ...source.blueprint, profile } });
+    changeBlueprintTarget(blueprintTarget);
   }
 
   const addColumnEditor = (
@@ -3157,9 +3165,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Download />
                   {tr("blueprint-export-profile")}
                 </Button>
+
               </div>
-              {modules.configuration?.effective_modules.includes("connect_tables") &&
-                <p className="text-sm text-muted-foreground">{tr("connect-file-blueprint-hint")}</p>}
               {blueprintExportError && (<ErrorAlert>{blueprintExportError}</ErrorAlert>
               )}
             </CardContent>
@@ -3212,6 +3219,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <div className="space-y-1" role="status">
                   <p className="break-all text-sm font-medium">{blueprintSource.filePath.split(/[\\/]/).pop()}</p>
                   <p className={`${uiText.help} break-all`}>{blueprintSource.filePath}</p>
+                  {!blueprintImportSuccess && blueprintSource.blueprint.modules?.includes("connect_tables") && (
+                    blueprintSource.connectionsPath ? <div className="flex flex-wrap items-center gap-2">
+                      <span className="break-all">{blueprintSource.connectionsPath} ({blueprintSource.blueprint.profile.table_connections.length})</span>
+                      <Button variant="outline" disabled={busy} onClick={() => removeConnections(blueprintSource)}>{tr("common-remove")}</Button>
+                    </div> : !blueprintSource.blueprint.profile?.table_connections && <div>
+                      <p className={uiText.help}>{tr("blueprint-optional-connections")}</p>
+                      <Button variant="outline" disabled={busy} onClick={() => void chooseBlueprint(blueprintSource)}>{tr("blueprint-add-connections")}</Button>
+                    </div>
+                  )}
                 </div>
               )}
               {blueprintSource && (reviewedBlueprintPlan ? <fieldset disabled={blueprintImporting} aria-busy={blueprintImporting} className="min-w-0">
@@ -3577,17 +3593,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <CheckCircle2 className="h-5 w-5 text-success-text" />
           {tr("import-success-title")}
         </span>
-      )} description={tr("blueprint-import-success")}>
-        {connectionTarget && blueprintPlan?.session === session && <>
-          <p className={uiText.help}>{tr("connect-file-after-blueprint", { profile: connectionTarget })}</p>
-          <Button variant="outline" onClick={async () => {
-            if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
-            ws.setSelectedProfile(connectionTarget);
-            ws.setSelectedTable("", "");
-            navigate("/connect-tables", { replace: true, state: { tab: "setup" } });
-          }}>{tr("connect-title")} · {tr("connect-setup-tab")}</Button>
-        </>}
-      </MessageDialog>
+      )} description={tr("blueprint-import-success")} />
 
       <MessageDialog
         open={!!blueprintExportSuccess}
