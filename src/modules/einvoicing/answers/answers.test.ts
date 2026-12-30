@@ -133,7 +133,7 @@ test("only a message takes a line on the page, a decision alone does not", () =>
   const saved = (approval: 2 | 3, decided_at: string, changes: Partial<Entry> = {}) => entry(approval === 2 ? Status.Accepted : Status.Rejected, Delivery.NotSent, {
     created_at: decided_at, decision_only: true, saved_decision: { approval, decided_at, decided_by: approval === 2 ? "Anna" : "Boris", note: approval === 3 ? "Too much" : "" }, ...changes });
   const older = saved(3, "2026-12-01T10:00:00Z"), present = saved(2, "2026-12-28T10:00:00Z");
-  const item = receipt({ checklist: checklist(4, 4, 2, { decision: { ...present.saved_decision!, approval: 2, postman_waiting: false } }) });
+  const item = receipt({ checklist: checklist(4, 4, 2, { decision: { ...present.saved_decision!, approval: 2, postman_waiting: false, postman_refused: "", verified_ibans: [] } }) });
   const view = (...history: Entry[]) => answers({ decision: present.saved_decision!, history });
   assert.equal(section(view(present), item), "");
   // An older decision stays in sight, wherever it was made. The present one stands on the page already.
@@ -327,7 +327,7 @@ test("approving with open things asks first, rejecting does not", t => {
 });
 
 test("a dialog says what is decided already, also when a colleague was faster", t => {
-  const decided = (approval: 2 | 3, note: string) => receipt({ checklist: checklist(4, 4, approval, { decision: { approval, decided_at: "2026-12-28T10:00:00Z", decided_by: "Peter Lipták", note, postman_waiting: false } }) });
+  const decided = (approval: 2 | 3, note: string) => receipt({ checklist: checklist(4, 4, approval, { decision: { approval, decided_at: "2026-12-28T10:00:00Z", decided_by: "Peter Lipták", note, postman_waiting: false, postman_refused: "", verified_ibans: [] } }) });
   for (const [name, item, label] of [["ApproveInvoice", decided(3, "The goods did not arrive"), "Change to approved"], ["RejectInvoice", decided(2, "Checked with the store"), "Change to rejected"]] as const) {
     const { html, shown } = dialog(t, name, item);
     for (const text of [decisionLine(item), "Peter Lipták", item.checklist!.decision!.note]) assert.ok(html.includes(text), text);

@@ -36,7 +36,7 @@ export function isQuantity(field: Field) {
 type RawColumn = {
   name: string; link_target?: string | null; column_id?: number; read_only?: boolean;
   field_type?: string; enum_options?: string[]; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;
-  linked_value?: { overridable?: boolean } | null;
+  linked_value?: { overridable?: boolean; link_column?: string; source_column?: string } | null;
 };
 
 type Entry = FinderEntry & { ref: Table; fields: Field[]; display: string[] };

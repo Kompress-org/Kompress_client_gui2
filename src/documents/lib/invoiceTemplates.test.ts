@@ -194,10 +194,10 @@ test("profile templates use readable local tables and follow readable links only
     { object: "data:global/*", action: "read" }, { object: "data:global/Private", action: "deny_read" },
   ];
   const sources = profileTemplateSources("books", permissions, [
-    { name: "Orders", columns: [{ name: "Buyer", linkTarget: "Contacts" }] },
-    { name: "Lines", columns: [{ name: "Order", linkTarget: "Orders" }, { name: "Price" }] },
+    { name: "Orders", columns: [{ name: "Buyer", fieldType: "text", linkTarget: "Contacts" }] },
+    { name: "Lines", columns: [{ name: "Order", fieldType: "text", linkTarget: "Orders" }, { name: "Price", fieldType: "text" }] },
     { name: "Tax", columns: [] },
-    { profileName: "global", name: "Contacts", columns: [{ name: "Name" }] },
+    { profileName: "global", name: "Contacts", columns: [{ name: "Name", fieldType: "text" }] },
     { profileName: "global", name: "Private", columns: [] },
   ].map(item => ({ profileName: "books", ...item })), [{ name: "Lines", group: { TemplateRootTable: "Orders" } }]);
   assert.deepEqual(sources.map(t => t.name), ["Orders", "Lines", "Contacts"]);

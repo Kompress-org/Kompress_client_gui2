@@ -27,7 +27,7 @@ test("a long name stays inside the limit of a file system and keeps whole letter
   for (const supplier of ["ž".repeat(300), "😀".repeat(300)]) {
     const name = stem(supplier);
     assert.ok(new TextEncoder().encode(numberedName(name, "pdf", 999)).length <= 255);
-    assert.ok(name.isWellFormed() && name.length > 50);
+    assert.ok(new TextDecoder().decode(new TextEncoder().encode(name)) === name && name.length > 50);
   }
 });
 
@@ -90,7 +90,7 @@ test("one stored file is saved unchanged under a name of its own, and a missing 
     write: async (name, extension, bytes) => { written[`${name}.${extension}`] = new TextDecoder().decode(bytes); },
   });
   for (const file of [StoredFile.Pdf, StoredFile.Inbox]) await keep(file);
-  assert.deepEqual(written, { "Northwind INV-4.pdf": "%PDF", "Northwind INV-4.xml": stored.Inbox });
+  assert.deepEqual({ ...written }, { "Northwind INV-4.pdf": "%PDF", "Northwind INV-4.xml": stored.Inbox });
   await assert.rejects(keep(StoredFile.Evidence), { message: translate("postman-no-evidence") });
   stored.Evidence = "{}";
   await keep(StoredFile.Evidence);

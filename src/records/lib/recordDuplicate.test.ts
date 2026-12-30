@@ -104,7 +104,7 @@ test("locked, computed and child rules do not require a last record or change th
 test("without a next number the copy sends an empty one instead of the copied number", () => {
   const source = makeForm([field({ dataKey: "number" })], ["1508"]);
   source.carry.effective = [{ destination: { kind: "this" }, fields: { number: { rule: "increment", source: "number" } } }];
-  for (const lastRow of [{}, { number: "1720A" }]) {
+  for (const lastRow of [{}, { number: "1720A" }] as Record<string, string>[]) {
     const draft = duplicateRecordForm(source, true, lastRow);
     assert.deepEqual(duplicateInputs(draft, recordSaveInputs(draft, draft.baselineValues, () => false)), { number: "" });
   }

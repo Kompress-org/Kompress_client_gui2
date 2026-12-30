@@ -74,7 +74,7 @@ export async function invoiceForLink(session: WorkspaceSession | null, permissio
 export function useInvoiceLink(session: WorkspaceSession | null, buffer: RecordBuffer, active: boolean) {
   const navigate = useNavigate();
   const permissions = useAuth(state => state.permissions);
-  const guard = useActionGuard(session, permissions, active, buffer.key, buffer.id, buffer.version);
+  const guard = useActionGuard(session, permissions, active, buffer.key, buffer.id);
   return (table: string, id: string, openRow: () => void) => guard(async current => {
     const catalog = recordSearchProfile(buffer.profile, useWorkspace.getState().selectedProfile);
     const route = await invoiceForLink(session, permissions, catalog, table, id);
@@ -82,7 +82,7 @@ export function useInvoiceLink(session: WorkspaceSession | null, buffer: RecordB
     if (!route) return openRow();
     if (!await confirmDiscardUnsavedChanges() || !current()) return;
     navigationHistoryStore.getState().push({ profile: buffer.profile, table: buffer.table, recordId: buffer.id,
-      version: buffer.version, label: buffer.label, way: wayOf(buffer) });
+      label: buffer.label, way: wayOf(buffer) });
     navigate(route, { state: { way: fromRecord(buffer, tr("record-grid-new-row")) } });
   });
 }

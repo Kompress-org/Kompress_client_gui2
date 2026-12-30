@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Files, FileText, FolderOpen, ReceiptText } from "lucide-react";
 import { canManage, canOpenTemplates, STRUCT_TABLE } from "@/auth/authz";

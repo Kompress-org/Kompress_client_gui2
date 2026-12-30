@@ -73,7 +73,7 @@ test("visiting a suggestion asks before leaving and carries the invoice without 
   await pending;
   assert.equal(opened.mock.callCount(), 1);
   const [profile, table, record, , way] = opened.mock.calls[0].arguments;
-  assert.deepEqual([profile, table.name, record], ["2026", "Bills", "12"]);
+  assert.deepEqual([profile, table?.name, record], ["2026", "Bills", "12"]);
   assert.deepEqual(way, [{ label: "Received", to: "/einvoicing" }, { label: "INV-4", to: "/einvoicing/received?channel=Previous+postman&id=98765" }]);
   assert.deepEqual(written, []);
 });

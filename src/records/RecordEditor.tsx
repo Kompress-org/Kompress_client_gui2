@@ -1930,7 +1930,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const data = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value)]));
       const parts = (next.fields[fieldIndex].linkDisplayColumns ?? ["name"]).map(column => data[column] ?? "");
       next.resolvedLinks = { ...next.resolvedLinks, [linkColumn]: {
-        id, status: 0, saved: { version, data, row_display_values: parts },
+        id, status: 0, saved: { revision: version, data, row_display_values: parts },
       } };
       next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id, data } };
       applyLinkHydration(next, fieldIndex, parts);

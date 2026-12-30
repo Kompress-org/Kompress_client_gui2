@@ -39,9 +39,11 @@ function page(t: TestContext, { entries = [], view, year = "2026", channels = [c
   // A static page would show the store as it was at first.
   type State = ReturnType<typeof useInbox.getState>;
   t.mock.method(inbox, "useInbox", Object.assign((select = (state: State): unknown => state) => select(useInbox.getState()), useInbox));
-  return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(TooltipProvider, {}, createElement(ReceivedInbox, {
-    scope: "me", profile: "global", active: true, channels, filter: "", onFilter() {}, openPostman() {},
-  }))));
+  return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(TooltipProvider, {
+    children: createElement(ReceivedInbox, {
+      scope: "me", profile: "global", active: true, channels, filter: "", onFilter() {}, openPostman() {},
+    }),
+  })));
 }
 const tab = (label: string, count: number) => new RegExp(`role="tab"[^>]*>${label}<span[^>]*>${count}</span>`);
 
