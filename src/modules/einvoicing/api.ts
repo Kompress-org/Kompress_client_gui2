@@ -4,7 +4,7 @@ import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
 import type { Severity } from "./validation";
 import type { DeliveryResolution, DeliveryStatus } from "./delivery";
-import type { ClosedInvoice, InvoiceSuggestion, InvoiceTarget, InvoiceTemplate, PrintedInvoice } from "./printed/model";
+import type { ClosedInvoice, InvoiceTarget, InvoiceTemplate, PrintedInvoice } from "./printed/model";
 import type { Account, Channel, ChannelTest, DeliveryEvidence, DeliveryTracking, PostmanProblem, Protocol, Provider, ProviderApproval } from "./postman/model";
 export { Protocol, type Channel, type ChannelTest, type Provider } from "./postman/model";
 export { DeliveryStatus } from "./delivery";
@@ -36,7 +36,6 @@ export type PreparedInvoice = {
   issue_date: string; recipient_participant_id: string;
   /** The record can not be written as XML. Only its number is known. */
   unreadable: boolean;
-  suggestion: InvoiceSuggestion;
   templates: InvoiceTemplate[];
   /** The year of the record this invoice follows. Empty for one written by hand. */
   source_profile: string;
@@ -52,8 +51,8 @@ export type Delivery = {
   archive_id: string | null; retried: boolean; can_reconcile: boolean;
   protocol: Protocol; submission_origin: string; submission_key: string; tracking: DeliveryTracking | null;
   reconciliation: { previous_status: DeliveryStatus; evidence: string; decided_at: string; decided_by: string } | null;
-  /** The company's own PDF of an accepted invoice, or while there is none the templates it can be issued with. */
-  printed: PrintedInvoice | null; templates: InvoiceTemplate[];
+  /** The company's own PDF of an accepted invoice. */
+  printed: PrintedInvoice | null;
 };
 export type Preset = { name: string; description: string; blueprint_json: string };
 export const XmlLinkMiss = { None: 1, Several: 2 } as const;

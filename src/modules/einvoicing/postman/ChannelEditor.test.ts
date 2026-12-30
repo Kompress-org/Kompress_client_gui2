@@ -154,7 +154,7 @@ test("ipostar-test alone opens Outgoing invoices and Received without offering A
   t.mock.method(modules, "useModuleTree", () => undefined);
   const channel = { ...saved, name: "ipostar-test", disabled: false, participant_id: "0245:1234567890" };
   const account = { id: "9007199254740993", environment: ProviderEnvironment.Sandbox, first_document: "", until: "", sent: null, received: null,
-    may_lookup_participant: true, may_read_account: true, activated: false };
+    may_read_account: true, activated: false };
   const blueprint_json = JSON.stringify({ profile: { einvoicing: { channels: [preset] } } });
   let saves = 0;
   t.mock.method(transport, "invoke", async (command: string, args: Record<string, unknown>) => {
@@ -166,7 +166,7 @@ test("ipostar-test alone opens Outgoing invoices and Received without offering A
       case "xml_list_mappings": return { mappings: [{ name: preset.mapping, table_name: "issued", root_element: "Invoice" }] };
       case "einvoicing_list_presets": return { presets: [{ name: preset.name, blueprint_json }] };
       case "einvoicing_list_providers": return { providers: [{ ...provider, capabilities: [
-        ProviderCapability.ParticipantLookup, ProviderCapability.Credit,
+        ProviderCapability.Credit,
       ] }] };
       case "einvoicing_put_channel": {
         assert.equal(args.change, Change.Rename);
@@ -228,7 +228,6 @@ test("ipostar-test alone opens Outgoing invoices and Received without offering A
     if (active !== "postman") assert.equal(html.split(">" + translate("common-refresh") + "</button>").length, 2, "one Refresh");
   }
   assert.ok(panel("postman").includes(translate("postman-threshold-label")));
-  account.may_lookup_participant = false;
   account.may_read_account = false;
   const limited = await loadSetup("global", false);
   assert.ok(!panel("postman", limited).includes(translate("postman-threshold-label")));

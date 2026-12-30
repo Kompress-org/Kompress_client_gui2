@@ -27,9 +27,9 @@ const preview: OutgoingInvoicePreview = {
 };
 const issued: IssuedInvoice = {
   id, archive_id: "9007199254740999", invoice: { number: "1001", customer: "Northwind", total: null, issue_date: "2027-01-05",
-    record_id: record, unreadable: false, source_profile: "year", recipient_participant_id: "", suggestion: 1, templates: [] },
+    record_id: record, unreadable: false, source_profile: "year", recipient_participant_id: "", templates: [] },
   issued_at: "2027-01-05T12:00:00Z", issued_by: "Eva", sent_at: "", sent_by: "",
-  xml_sha256: "original-xml", pdf_sha256: "original-pdf", xml_unavailable: "", pdf_unavailable: "",
+  xml_sha256: "original-xml", pdf_sha256: "original-pdf",
   state: ManualInvoiceState.Issued, draft_kinds: [1, 2],
 };
 const approvals = { missingFile: false, validationErrors: false };

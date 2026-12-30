@@ -1,8 +1,5 @@
 import type { DraftKind, PreparedInvoice } from "../api";
 
-/** As declared in einvoicing.proto. */
-export const InvoiceSuggestion = { Unspecified: 0, SlovakBusiness: 1, SlovakPerson: 2, ForeignBuyer: 3, BuyerIncomplete: 4 } as const;
-export type InvoiceSuggestion = typeof InvoiceSuggestion[keyof typeof InvoiceSuggestion];
 /** A text template that a year attached to the invoice table. */
 export type InvoiceTemplate = { profile_name: string; template_name: string; template_version_id: string; may_use: boolean };
 /** An issued document in the year of its template. */

@@ -117,8 +117,7 @@ pub async fn einvoicing_list_prepared(
     before_id: String,
 ) -> Result<serde_json::Value, String> {
     let payload = api::ListPreparedInvoicesRequest {
-        // Without a name the list needs no account and keeps the invoices tried in the sandbox.
-        profile_name, channel: String::new(),
+        profile_name,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
     };
     let (mut service, token) = service(&state)?;
