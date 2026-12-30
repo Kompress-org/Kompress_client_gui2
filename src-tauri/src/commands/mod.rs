@@ -77,6 +77,9 @@ fn is_calculated_check(status: &tonic::Status) -> bool {
 
 fn grpc_error(status: &tonic::Status) -> serde_json::Value {
     use common::grpc_error::{DOCUMENT_RENDERER_BUSY_REASON, ERROR_REASON_METADATA_KEY};
+    if let Some(refusal) = record::protection::refusal(status) {
+        return refusal;
+    }
     // The formula already explains the refusal. Only generic gRPC errors need a summary.
     let kind = if is_calculated_check(status) {
         CALCULATED_CHECK

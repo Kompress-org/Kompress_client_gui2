@@ -1,0 +1,19 @@
+import { invoke } from "@/shared/api/transport";
+import type { RecordStatus } from "../lib/lifecycle";
+import type { OwnerMovePreview } from "../lib/ownerMoves";
+import type { ValueOverride } from "../api";
+import type { RowRevision } from "../lib/rowRevision";
+import type { Confirmation, Edit, ProtectedRecord, Review } from "./model";
+
+export type Written = { success: boolean; message?: string; inserted_id?: string; updated_id?: string;
+  row_revision?: RowRevision; value_overrides?: ValueOverride[] };
+
+export const protectionApi = {
+  status: (record: ProtectedRecord) => invoke<RecordStatus>("record_status", record),
+  review: (record: ProtectedRecord, revision: string, columns: string[]) =>
+    invoke<Review>("review_record_protection", { record, revision, columns }),
+  change: (profile: string, table: string, edit: Edit, confirmation: Confirmation, reviewToken: string | null) =>
+    invoke<Written>("protected_change", { profile, table, edit, confirmation, reviewToken }),
+  preview: (profile: string, table: string, edit: Edit, confirmation: Confirmation) =>
+    invoke<OwnerMovePreview>("protected_change", { profile, table, edit, confirmation, reviewToken: "" }),
+};

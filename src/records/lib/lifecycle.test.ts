@@ -4,7 +4,7 @@ import { availableActions, deliveryInfo, restricted, RecordDelivery, type Record
 
 const row: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
-  ownerTable: null, ownerId: null, ownerRetired: false, deliveryState: RecordDelivery.None, deliveryReason: "", revision: "5",
+  ownerTable: null, ownerId: null, ownerLinkColumn: null, protections: [], ownerRetired: false, deliveryState: RecordDelivery.None, deliveryReason: "", revision: "5",
 };
 
 test("a manual unlock is offered only for the record's own lock", () => {

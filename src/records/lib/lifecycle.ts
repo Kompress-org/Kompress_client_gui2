@@ -1,3 +1,5 @@
+import type { Reason } from "../protection/model.ts";
+
 /** As declared in tables_data.proto. */
 export const RecordDelivery = {
   None: 0, Waiting: 1, Delivered: 2, ReceiverRefused: 3, Refused: 4, Tested: 5, Unknown: 6, Undelivered: 7, Accepted: 8,
@@ -40,6 +42,8 @@ export type RecordStatus = {
   ownerTable: string | null;
   ownerId: string | null;
   ownerRetired: boolean;
+  ownerLinkColumn: string | null;
+  protections: Reason[];
   revision: string;
 };
 
@@ -58,5 +62,5 @@ export function availableActions(row: RecordStatus): RecordAction[] {
 }
 
 export function restricted(row?: RecordStatus) {
-  return !!row?.supported && (row.state !== "open" || row.inherited || !!row.retired);
+  return !!row?.supported && (row.state !== "open" || row.inherited || !!row.retired || row.protections.length > 0);
 }
