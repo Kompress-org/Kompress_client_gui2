@@ -17,7 +17,6 @@ export type DocumentRecordLike = Record<string, unknown> & {
   version_number?: string | number;
   versionNumber?: string | number;
   version?: string | number;
-  row_version?: string | number;
   document_version?: number;
   draft_version?: number;
   history?: DocumentEdition[];
@@ -71,7 +70,7 @@ export function normalizeRecordDocument(doc: DocumentRecordLike): NormalizedReco
   const rawId = doc.document_id ?? doc.documentId ?? doc.id;
   const id = rawId == null ? "" : String(rawId).trim();
   if (!id) return null;
-  const versionRaw = Number(doc.version_number ?? doc.versionNumber ?? doc.version ?? doc.row_version ?? 1);
+  const versionRaw = Number(doc.version_number ?? doc.versionNumber ?? doc.version ?? 1);
   const version = Number.isSafeInteger(versionRaw) && versionRaw > 0 ? versionRaw : 1;
   const finalized = Boolean(doc.finalized_at || doc.finalizedAt || doc.state === 2);
   const timestamp = String(doc.updated_at ?? doc.updatedAt ?? doc.created_at ?? doc.createdAt ?? "").trim();
@@ -116,7 +115,6 @@ export type DocumentEdition = {
   last_revision: number;
   finalized: boolean;
   template_version?: number | null;
-  row_version?: string | null;
 };
 
 export function documentHistory(history: readonly DocumentEdition[]) {
@@ -125,7 +123,6 @@ export function documentHistory(history: readonly DocumentEdition[]) {
     const earlier = edition.last_revision - edition.first_revision;
     return {
       version: edition.document_version,
-      recordVersion: edition.row_version ?? null,
       templateVersion: edition.template_version ?? null,
       revision: edition.last_revision,
       draft: edition.finalized ? null : earlier + 1,
@@ -244,13 +241,11 @@ export function documentActions(history: readonly DocumentEdition[], revision: n
   };
 }
 
-export function recordDocumentRoute(profile: string, table: string, id: string, savedVersion?: string | null) {
+export function recordDocumentRoute(profile: string, table: string, id: string) {
   if (!profile || !table || !id) return "/documents?lookup=1";
   if (canonicalTableName(table) === "doc_runs") {
     const params = new URLSearchParams({ profile, document: id });
-    if (savedVersion) params.set("issue", String(savedVersion));
     return `/documents?${params}`;
   }
-  if (savedVersion) return "/documents?lookup=1";
   return `/documents?${new URLSearchParams({ lookup: "1", profile, table, record: id })}`;
 }

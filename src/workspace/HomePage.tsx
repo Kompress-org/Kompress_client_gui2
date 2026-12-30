@@ -26,7 +26,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 
 function recentKey(target: ExactRecordTarget): string {
-  return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
+  return `${target.profile}\0${target.table}\0${target.id}`;
 }
 
 export default function HomePage() {
@@ -148,13 +148,11 @@ export default function HomePage() {
       return next;
     });
     try {
-      const response = target.version
-        ? await recordsApi.getRecordVersion(target.profile, target.table, target.id, target.version)
-        : await recordsApi.getRecord(target.profile, target.table, target.id);
+      const response = await recordsApi.getRecord(target.profile, target.table, target.id);
       if (!exactResponseMatchesTarget(response, target)) throw new Error(tr("msg-the-exact-record-response-did-not-contain-the-requested"));
       if (!await confirmDiscardUnsavedChanges()) return;
-      ws.rememberRecord(target.profile, target.table, target.id, target.version, target.label);
-      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
+      ws.rememberRecord(target.profile, target.table, target.id, target.label);
+      if (!ws.openExactRecord(target.profile, target.table, target.id)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
       await recordBuffersSettled();
       if (!session?.isCurrent()) return;
       nav("/record");
@@ -289,7 +287,6 @@ export default function HomePage() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {buffer.profile} · {idText}
-                        {buffer.version ? ` · v${buffer.version}` : ""}
                         {buffer.kept.length > 0 ? ` · +${buffer.kept.length}` : ""}
                       </p>
                     </div>
@@ -425,7 +422,7 @@ export default function HomePage() {
                 const opening = openingRecent === key;
                 const warm = () => prefetchTableOpen(
                   session, target.profile, target.profile === "global" ? ws.selectedProfile || target.profile : target.profile,
-                  target.table, { id: target.id, version: target.version },
+                  target.table, { id: target.id },
                 );
                 return (
                   <div key={key} onMouseEnter={warm} className="flex items-center gap-3 px-3 py-2 sm:flex-wrap">
@@ -434,11 +431,6 @@ export default function HomePage() {
                         <p className="truncate text-sm font-medium">
                           {target.label || `${target.table} · #${target.id}`}
                         </p>
-                        {target.version && (
-                          <Badge variant="outline" className="font-mono text-xs">
-                            v{target.version}
-                          </Badge>
-                        )}
                       </div>
                       <p
                         className={unavailable ? "text-xs text-destructive-text" : "text-xs text-muted-foreground"}
@@ -458,13 +450,12 @@ export default function HomePage() {
                       aria-busy={opening}
                       aria-label={tr(
                         unavailable
-                          ? target.version ? "recent-record-retry-saved-version" : "recent-record-retry-current"
-                          : target.version ? "recent-record-open-saved-version" : "recent-record-open-current",
+                          ? "recent-record-retry-current"
+                          : "recent-record-open-current",
                         {
                           profile: target.profile,
                           table: target.table,
                           id: target.id,
-                          version: target.version ?? "",
                         },
                       )}
                       onFocus={warm}

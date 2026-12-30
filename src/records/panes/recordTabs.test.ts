@@ -71,9 +71,9 @@ test("following the customer link retires only the hidden clean view of the orde
   assert.deepEqual(draft.unused, []);
 });
 
-test("different saved versions, rows, profiles and new entries never share a tab", () => {
+test("different rows, profiles and new entries never share a tab", () => {
   for (const patch of [
-    { version: "2" }, { id: "1002" }, { profile: "other" }, { table: "Other" },
+    { id: "1002" }, { profile: "other" }, { table: "Other" },
     { newRecord: true }, { gridSelectedId: "1002" }, { gridEditId: "1001" },
     { editingId: "1001" }, { saving: true }, { saveError: "conflict" },
     { request: { kind: "new", sequence: 4 } },

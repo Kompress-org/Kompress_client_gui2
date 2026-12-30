@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { recordSearchProfile } from "./searchProfile.ts";
 
-test("shared tables use the selected year's index and follow a workspace change", () => {
+test("global records use the active workspace for search, version actions and events", () => {
+  assert.equal(recordSearchProfile("global", "sklad_a_predaj"), "sklad_a_predaj");
   assert.equal(recordSearchProfile("global", "rok_2017"), "rok_2017");
   assert.equal(recordSearchProfile("global", "rok_2018"), "rok_2018");
   assert.equal(recordSearchProfile("rok_2017", "rok_2018"), "rok_2017");

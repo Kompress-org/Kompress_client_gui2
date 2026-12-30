@@ -66,7 +66,7 @@ test("changing the customer clears a loaded mismatch, its copied values and depe
 
 test("a saved mismatch stays on opening and clears only when the declared field changes", () => {
   const order = form("Reordered", { Address: "3", Seller: "9", Buyer: "8" });
-  order.resolvedLinks = { Address: { id: "3", status: "CURRENT", saved: { version: "1", data: { Owner: "7" }, row_display_values: [] } } };
+  order.resolvedLinks = { Address: { id: "3", status: "CURRENT", saved: { revision: "1", data: { Owner: "7" }, row_display_values: [] } } };
   hydrateSavedLinks(order);
   assert.equal(value(order, "Address"), "3");
   clearLinksOutsideScope(order, 1, []);

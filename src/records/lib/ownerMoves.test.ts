@@ -9,12 +9,11 @@ const preview: OwnerMovePreview = {
 };
 const required = JSON.stringify({ kind: "review-required" });
 const unexpected = async (): Promise<never> => assert.fail("Unexpected question or preview");
-const direct = { preview: unexpected, confirm: unexpected, confirmProfiles: unexpected };
+const direct = { preview: unexpected, confirm: unexpected };
 
 test("a direct save needs no preview or question", async () => {
   const result = await saveWithReview({
-    ...direct, save: async (profiles, token) => {
-      assert.equal(profiles, null);
+    ...direct, save: async token => {
       assert.equal(token, null);
       return "stored";
     },
@@ -25,14 +24,13 @@ test("a direct save needs no preview or question", async () => {
 test("review confirms the displayed preview with its token", async () => {
   const calls: string[] = [];
   const result = await saveWithReview({
-    save: async (_, token) => {
+    save: async token => {
       calls.push(token ?? "save");
       if (token === null) throw required;
       return "stored";
     },
     preview: async () => { calls.push("preview"); return preview; },
     confirm: async shown => { calls.push("confirm"); assert.deepEqual(shown, preview); return true; },
-    confirmProfiles: unexpected,
   });
   assert.equal(result, "stored");
   assert.deepEqual(calls, ["save", "preview", "confirm", "reviewed"]);
@@ -42,10 +40,9 @@ test("cancelling or viewing a blocked preview leaves the draft unsaved", async (
   for (const token of ["reviewed", ""]) {
     let asked = false;
     const result = await saveWithReview({
-      save: async (_, token) => { assert.equal(token, null); throw required; },
+      save: async token => { assert.equal(token, null); throw required; },
       preview: async () => ({ ...preview, preview_token: token }),
       confirm: async () => { asked = true; return token === ""; },
-      confirmProfiles: unexpected,
     });
     assert.equal(asked, true);
     assert.equal(result, null);
@@ -55,24 +52,4 @@ test("cancelling or viewing a blocked preview leaves the draft unsaved", async (
 test("a stale row passes through without a question", async () => {
   const stale = new Error(JSON.stringify({ kind: "row-stale" }));
   await assert.rejects(saveWithReview({ ...direct, save: async () => { throw stale; } }), error => error === stale);
-});
-
-test("profile approval during preview restarts the save with those profiles", async () => {
-  const saves: [string[] | null, string | null][] = [];
-  const result = await saveWithReview({
-    save: async (profiles, token) => {
-      saves.push([profiles, token]);
-      if (token === null) throw required;
-      return "stored";
-    },
-    preview: async profiles => {
-      if (!profiles) throw { kind: "versioned-update-confirmation", affected_profiles: ["office"] };
-      assert.deepEqual(profiles, ["office"]);
-      return preview;
-    },
-    confirm: async () => true,
-    confirmProfiles: async profiles => { assert.deepEqual(profiles, ["office"]); return true; },
-  });
-  assert.equal(result, "stored");
-  assert.deepEqual(saves, [[null, null], [["office"], null], [["office"], "reviewed"]]);
 });

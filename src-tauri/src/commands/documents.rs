@@ -83,9 +83,8 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                             | "table_revision"
                             | "table_def_id"
                             | "record_id"
-                            | "row_version"
                             | "column_id"
-                            | "position_version"
+                            | "source_revision"
                     ) {
                         if let Some(number) = item.as_i64() {
                             *item = serde_json::Value::String(number.to_string());
@@ -685,11 +684,11 @@ mod tests {
             table_name: "adresar".into(),
             table_def_id: 9_007_199_254_740_993,
             record_id: i64::MAX,
-            row_version: Some(23),
+            member_index: Some(23),
             via: Some(SourcePath {
                 origin_index: 0,
                 links: vec![SourceLink { column_id: i64::MAX, column_name: "Customer".into() }],
-                position_version: 9_007_199_254_740_995,
+                source_revision: 9_007_199_254_740_995,
                 movement_digest: vec![7; 32],
             }),
         };
@@ -699,10 +698,10 @@ mod tests {
         }).unwrap();
         let wire = response["source_records"][0].clone();
         assert_eq!(wire["record_id"], i64::MAX.to_string());
-        assert_eq!(wire["row_version"], "23");
+        assert_eq!(wire["member_index"], 23);
         assert_eq!(wire["via"]["origin_index"], 0);
         assert_eq!(wire["via"]["links"][0]["column_id"], i64::MAX.to_string());
-        assert_eq!(wire["via"]["position_version"], "9007199254740995");
+        assert_eq!(wire["via"]["source_revision"], "9007199254740995");
         assert_eq!(wire["profile_name"], source.profile_name);
         assert_eq!(wire["table_def_id"], source.table_def_id.to_string());
         assert_eq!(positive_id(wire["record_id"].as_str().unwrap()).unwrap(), source.record_id);

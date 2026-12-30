@@ -71,9 +71,9 @@ export function RecordPickDialog({
           onChoose(id, displayValues);
           onOpenChange(false);
         },
-        onVisit: onVisit && ((id, version) => {
+        onVisit: onVisit && ((id) => {
           onOpenChange(false);
-          onVisit(id, version);
+          onVisit(id);
         }),
         onCancel: () => onOpenChange(false),
         touch,

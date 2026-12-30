@@ -83,12 +83,6 @@ export type DocumentItem = {
   updatedAt: string;
 };
 
-export type SavedVersionItem = {
-  id: string;
-  version: string;
-  label: string;
-};
-
 export type RoleItem = {
   name: string;
   kind: string;

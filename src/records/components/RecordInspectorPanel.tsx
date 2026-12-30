@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
-import { BookOpen, ChevronDown, ChevronUp, FileText, History, Maximize2, Minimize2, Wrench, X } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronUp, FileText, Maximize2, Minimize2, Wrench, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { RecordDocumentsPanel } from "@/documents/components/RecordDocumentsPanel";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
@@ -10,8 +10,6 @@ import { PriceFieldTools, SavedPricingHistory } from "@/modules/pricing/componen
 import type { useRecordPricing } from "@/modules/pricing/hooks/useRecordPricing";
 import { priceColumn, type PricingRow } from "@/modules/pricing/lib/pricingState";
 import { SalesRecordTools } from "@/modules/sales/SalesRecordTools";
-import { RecordHistoryPanel } from "@/records/history/RecordHistoryPanel";
-import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import type { FieldView } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -22,7 +20,7 @@ import { Input } from "@/shared/ui/input";
 import { usePageMark } from "@/shared/utils/pageMarks";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 
-type InspectorTab = "ledger" | "tools" | "documents" | "history";
+type InspectorTab = "ledger" | "tools" | "documents";
 
 export type RecordInspectorHandle = {
   selectTab: (tab: "ledger" | "documents") => void;
@@ -45,10 +43,8 @@ export type RecordInspectorPanelProps = {
   editing: boolean;
   dirty: boolean;
   gridDirty: boolean;
-  viewingSavedVersion: boolean;
   mutationGuard: string | null;
   recordAccess: { canInsert: boolean; canUpdate: boolean };
-  recordDataRevision: number;
   tableHasLedger: boolean;
   pricing: ReturnType<typeof useRecordPricing>;
   pricingRow: PricingRow;
@@ -69,7 +65,6 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
-  onOpenVersion: (target: ExactRecordTarget) => void;
   onOpenRoute: (path: string) => void;
 };
 
@@ -90,10 +85,8 @@ export function RecordInspectorPanel({
   editing,
   dirty,
   gridDirty,
-  viewingSavedVersion,
   mutationGuard,
   recordAccess,
-  recordDataRevision,
   tableHasLedger,
   pricing,
   pricingRow,
@@ -114,7 +107,6 @@ export function RecordInspectorPanel({
   onSalesBusyChange,
   onSalesReload,
   onPostingApplied,
-  onOpenVersion,
   onOpenRoute,
 }: RecordInspectorPanelProps) {
   const enabledModules = useEnabledModules(profile);
@@ -132,7 +124,6 @@ export function RecordInspectorPanel({
     if (tableHasLedger) list.push({ id: "ledger", label: tr("record-inspector-tab-ledger"), icon: <BookOpen className="size-3.5" /> });
     if (hasTools) list.push({ id: "tools", label: tr("record-inspector-tab-tools"), icon: <Wrench className="size-3.5" /> });
     list.push({ id: "documents", label: tr("record-inspector-tab-documents"), icon: <FileText className="size-3.5" /> });
-    list.push({ id: "history", label: tr("record-inspector-tab-history"), icon: <History className="size-3.5" /> });
     return list;
   }, [hasTools, tableHasLedger]);
 
@@ -153,11 +144,11 @@ export function RecordInspectorPanel({
       {accountingTools}
       <SalesRecordTools
         form={form}
-        disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
+        disabled={busy || editing || dirty || gridDirty}
         onBusyChange={onSalesBusyChange}
         onReload={onSalesReload}
       />
-      {accountingTable?.kind === "posting" && !viewingSavedVersion && (
+      {accountingTable?.kind === "posting" && (
         <div className="flex flex-wrap justify-end gap-2">
           <PostingTemplateDialog
             profile={profile}
@@ -178,7 +169,7 @@ export function RecordInspectorPanel({
             row={pricingRow}
             baseline={pricingBaseline}
             existing={!!form.id}
-            editing={editing && !viewingSavedVersion}
+            editing={editing}
             disabled={busy || priceField.def.isComputed || priceField.filterLocked}
           />
         );
@@ -319,19 +310,8 @@ export function RecordInspectorPanel({
             profile={profile}
             table={table}
             recordId={form.id}
-            disabled={busy || editing || dirty || gridDirty || viewingSavedVersion}
+            disabled={busy || editing || dirty || gridDirty}
             onOpenRoute={onOpenRoute}
-          />
-        )}
-
-        {effectiveTab === "history" && (
-          <RecordHistoryPanel
-            profile={profile}
-            table={table}
-            recordId={form.id}
-            busy={busy}
-            recordDataRevision={recordDataRevision}
-            onOpenVersion={onOpenVersion}
           />
         )}
       </aside>

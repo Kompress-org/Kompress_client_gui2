@@ -6,7 +6,7 @@ import { splitFieldKey } from "./editing.ts";
 export type RecordPaneDirection = "vertical" | "horizontal";
 export type RecordPanes = { direction: RecordPaneDirection; keys: [string, string] };
 export type RecordPaneTarget =
-  | { kind: "record"; profile: string; table: string; id: string; version?: string }
+  | { kind: "record"; profile: string; table: string; id: string }
   | { kind: "table"; profile: string; table: string }
   | { kind: "buffer"; key: string };
 
@@ -46,10 +46,9 @@ export function splitRecordSeed(source: RecordBuffer): Partial<RecordBuffer> {
   const id = request?.kind === "new" ? undefined
     : request?.kind === "record" ? request.target.id
     : source.gridSelectedId || (source.gridEditId === "" || source.newRecord ? undefined : source.id);
-  const version = request?.kind === "record" ? request.target.version : source.gridSelectedId ? undefined : source.version;
   const initialFieldKey = splitFieldKey(source.key);
   return {
-    ...(id ? { id, version } : { newRecord: true }),
+    ...(id ? { id } : { newRecord: true }),
     ...(id && source.way?.id === id ? { way: source.way } : {}),
     ...(initialFieldKey ? { initialFieldKey } : {}),
     ...(source.ownerProfile ? { ownerProfile: source.ownerProfile } : {}),
@@ -60,8 +59,8 @@ export function splitRecordSeed(source: RecordBuffer): Partial<RecordBuffer> {
 export function showsRecord(buffer: RecordBuffer, target: ExactRecordTarget): boolean {
   if (buffer.profile !== target.profile || buffer.table !== target.table) return false;
   if (buffer.request) return buffer.request.kind === "record"
-    && buffer.request.target.id === target.id && buffer.request.target.version === target.version;
-  return buffer.gridSelectedId === undefined && buffer.id === target.id && buffer.version === target.version;
+    && buffer.request.target.id === target.id;
+  return buffer.gridSelectedId === undefined && buffer.id === target.id;
 }
 
 /** A different row or a carried new entry should not displace a live editor. */
@@ -85,11 +84,11 @@ export function recordBeside(
   }
   if (!visible(target.profile) || !target.profile.trim() || !target.table.trim()) return null;
   const exact = target.kind === "record"
-    ? exactRecordTarget(target.profile, target.table, target.id, target.version) : null;
+    ? exactRecordTarget(target.profile, target.table, target.id) : null;
   if (target.kind === "record" && !exact) return null;
   const existing = buffers.find((buffer) => buffer.key !== source
     && (exact ? showsRecord(buffer, exact) : buffer.profile === target.profile && buffer.table === target.table));
   const destination: PaneDestination = existing ? { kind: "buffer", key: Number(existing.key) }
     : { kind: "table", profile: target.profile, table: target.table };
-  return exact ? { destination, seed: { id: exact.id, version: exact.version }, exact } : { destination, seed: {} };
+  return exact ? { destination, seed: { id: exact.id }, exact } : { destination, seed: {} };
 }

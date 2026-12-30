@@ -8,15 +8,31 @@ In Builder or Design, choose a linked-value column, then select the FK column
 and the source column from its target table. Several FKs to the same table can
 each supply independent linked values, including column names containing dots.
 
-Stored linked values appear as read-only fields in forms and the grid. Forms
-use the FK's saved version for labels and copied values. When a newer source
-version exists, the form shows saved and latest values side by side. Use
-**Accept newer version** to save that FK and all its copied values together;
-save or discard other edits first. Open a grid row in the form to review and
-accept a newer version. Refreshing a record never accepts a newer version.
+The first save stores accepted source values for both COPIED and LOOKUP links.
+COPIED displays those values. LOOKUP displays the current source unless its
+values are held. Ordinary edits preserve both baselines. Review and accept a
+changed link to update that reference, or use
+**Copied values** to refresh selected fields. Open **Accepted values** in the
+field inspector to inspect the stored source and its nested links.
 
-Archive a referenced source row before editing it. The server checks both the
-owning row revision and the selected target version when accepting an update.
+## Named versions
+
+Enable free naming, add fixed-name buttons or define a Steel event script in
+**Version buttons and events** for the selected table. All three are optional.
+For example, the following event saves a version when the status becomes k.
+
+```scheme
+(when (changed-to? "Stav" "k") (create-version "Order confirmed"))
+```
+
+Create a version from a saved form with no pending edits. If the record or
+its live inputs have changed, reload and review the values before trying
+again. The version remembers the displayed LOOKUP values, including nested
+links. COPIED values, manual overrides and held values stay as displayed.
+
+Open **Named versions** from any participating record to inspect or compare
+snapshots. The heading identifies the record that triggered each version.
+The same read-only viewer opens sources of issued documents.
 
 ## Stack
 
@@ -54,13 +70,13 @@ nix develop .#android --override-input nixpkgs-android nixpkgs
 
 ## Routes (1:1 with `client-gui/gui/*` + `src/gui_app/*`)
 
-login, register → `pages/LoginPage`, `RegisterPage` (shadcn Card + Input) · home (profile picker) · tables (catalog Table + inspect) · record (two-pane form, table/data search, diagnostics, ledger/carry Dialog, prev/next, delete/archive Alert) · accounting (period lifecycle, close readiness, trial balance, opening-balance mappings, materialized carry rows, final approval) · settings (Tabs: appearance/connection/icons/language/account, theme/icon/font persistence to same `config.toml`) · import/export (CSV preview, atomic import, safe export via dialog/fs plugins) · documents/history (snapshot/version, archived search) · print (Typst template) · change-password · permissions (roles/users/grants Tabs) · design (columns + history) · builder (create-table) · logic (Steel scripts) · validation (field/rule/set Tabs) · exchange-rates (health/batches) · analytics (catalog + streaming SELECT, chart type bar/line/pie/scatter).
+login, register → `pages/LoginPage`, `RegisterPage` (shadcn Card + Input) · home (profile picker) · tables (catalog Table + inspect) · record (two-pane form, table/data search, diagnostics, ledger/carry Dialog, prev/next, delete/archive Alert) · accounting (period lifecycle, close readiness, trial balance, opening-balance mappings, materialized carry rows, final approval) · settings (Tabs: appearance/connection/icons/language/account, theme/icon/font persistence to same `config.toml`) · import/export (CSV preview, atomic import, safe export via dialog/fs plugins) · documents (issued editions and their captured sources) · print (Typst template) · change-password · permissions (roles/users/grants Tabs) · design (columns + history) · builder (create-table) · logic (Steel scripts) · validation (field/rule/set Tabs) · exchange-rates (health/batches) · analytics (catalog + streaming SELECT, chart type bar/line/pie/scatter).
 
 Shell: `components/layout/Sidebar` – collapsed rail, More grouping, admin gates, `initials` avatar, Tooltip, DropdownMenu (Settings/Change password/Sign out) – port of `gui/components/sidebar.slint`.
 
 ## Backend commands
 
-`src-tauri/src/commands/*` mirrors `src/gui_app/mod.rs:177` `GuiEvent` – one Tauri command per event. `grpc.rs` is a verbatim port of `services/grpc_client.rs` (PostOperation idempotency, keepalive, SearchVersionScope).
+`src-tauri/src/commands/*` mirrors `src/gui_app/mod.rs:177` `GuiEvent` – one Tauri command per event. `grpc.rs` is a verbatim port of `services/grpc_client.rs` (PostOperation idempotency, keepalive).
 
 No `cargo check/build/test` runs in this repo by request.
 

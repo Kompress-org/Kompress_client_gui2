@@ -12,7 +12,7 @@ function buffer(key: string): RecordBuffer {
 
 test("repeated form metadata and updates to closed tabs keep the exact workspace snapshot", () => {
   const state = { recordBuffers: Array.from({ length: 30 }, (_, i) => buffer(String(i))) };
-  assert.equal(patchRecordBuffer(state, "12", { id: "7", label: "Sale", version: undefined, newRecord: false }), state);
+  assert.equal(patchRecordBuffer(state, "12", { id: "7", label: "Sale", newRecord: false }), state);
   assert.equal(patchRecordBuffer(state, "12", { dirty: false, gridEditId: undefined }), state);
   assert.equal(patchRecordBuffer(state, "closed", { dirty: true }), state);
 });
@@ -33,19 +33,16 @@ test("a changed label, dirty flag or save result updates only its tab and retain
   assert.equal(failed.recordBuffers[1], other);
 });
 
-test("changing versions, consuming requests and clearing the displayed row are real changes", () => {
+test("consuming requests and clearing the displayed row are real changes", () => {
   const current = buffer("1");
   current.request = { kind: "new", sequence: 1 };
   const state = { recordBuffers: [current] };
-  const saved = patchRecordBuffer(state, "1", { version: "3" });
-  assert.equal(saved.recordBuffers[0].version, "3");
-  const requested = patchRecordBuffer(saved, "1", { request: { kind: "new", sequence: 2 } });
+  const requested = patchRecordBuffer(state, "1", { request: { kind: "new", sequence: 2 } });
   assert.equal(requested.recordBuffers[0].request?.sequence, 2);
   const consumed = patchRecordBuffer(requested, "1", { request: undefined });
   assert.equal(consumed.recordBuffers[0].request, undefined);
-  const next = patchRecordBuffer(consumed, "1", { id: undefined, version: undefined, label: undefined, newRecord: true });
+  const next = patchRecordBuffer(consumed, "1", { id: undefined, label: undefined, newRecord: true });
   assert.equal(next.recordBuffers[0].newRecord, true);
   assert.equal(next.recordBuffers[0].id, undefined);
-  assert.equal(next.recordBuffers[0].version, undefined);
   assert.equal(next.recordBuffers[0].label, undefined);
 });

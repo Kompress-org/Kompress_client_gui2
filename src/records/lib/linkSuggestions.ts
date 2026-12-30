@@ -46,8 +46,7 @@ export function linkSuggestionsFromResponse(
 
   for (const hit of hits) {
     const id = String(hit?.id ?? "").trim();
-    // A saved version is not a row a link can point at.
-    if (!id || seen.has(id) || hit?.is_saved_version || hit?.isSavedVersion) continue;
+    if (!id || seen.has(id)) continue;
     const hitColumns = stringArray(hit?.row_display_columns ?? hit?.rowDisplayColumns);
     const hitValues = stringArray(hit?.row_display_values ?? hit?.rowDisplayValues);
     const byColumn = new Map(hitColumns.map((column, index) => [column, hitValues[index] ?? ""]));

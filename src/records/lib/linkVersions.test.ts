@@ -7,10 +7,11 @@ import type { FieldDefinition, FormStateShape } from "./state.ts";
 const { createEmptyFormState, pendingLinkHydrations, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const {
   acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
-  mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks,
+  mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, recordReviewToken,
 } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 function form(): FormStateShape {
+  const accepted = { revision: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] };
   return {
     fields: [
       { dataKey: "primary.link", isLink: true, linkMode: 1, linkDisplayColumns: ["name"] },
@@ -23,8 +24,8 @@ function form(): FormStateShape {
     resolvedLinks: {
       "primary.link": {
         id: "42", status: "SUPERSEDED",
-        saved: { version: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] },
-        newer: { version: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
+        saved: accepted, baseline: accepted,
+        newer: { revision: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
       },
     },
   } as unknown as FormStateShape;
@@ -38,7 +39,7 @@ test("company update offers are reserved for company review", () => {
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("only a manual calculated link can accept a newer version explicitly", () => {
+test("only a manual calculated link can explicitly accept changes", () => {
   const state = form();
   state.fields[0].overridableScript = true;
   state.valueOverrides = { "primary.link": { intent: "omitted", baseline: "automatic" } };
@@ -49,7 +50,7 @@ test("only a manual calculated link can accept a newer version explicitly", () =
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("a copied FK cannot accept a version independently of its owning link", () => {
+test("a copied FK cannot accept changes independently of its owning link", () => {
   const state = form();
   state.fields[0].linkedValue = { linkColumn: "owner", sourceColumn: "customer" };
   hydrateSavedLinks(state);
@@ -57,13 +58,13 @@ test("a copied FK cannot accept a version independently of its owning link", () 
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
-test("saved links hydrate from their saved version and expose the latest separately", () => {
+test("saved links hydrate from their accepted source and expose the latest separately", () => {
   const state = form();
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Old name");
   assert.equal(state.values[2], "Old address");
   assert.deepEqual(newerLinkedValues(state), [{
-    linkColumn: "primary.link", id: "42", version: "3",
+    notify: true, linkColumn: "primary.link", id: "42", version: "3",
     values: [
       { column: "name", saved: "Old name", latest: "New name2" },
       { column: "address.v2", saved: "Old address", latest: "New address2" },
@@ -90,11 +91,22 @@ test("restricted and unavailable links never fall back to latest-row hydration",
   assert.deepEqual(newerLinkedValues(state), []);
   state.resolvedLinks!["primary.link"] = {
     id: "42", status: "RESTRICTED",
-    saved: { version: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
+    saved: { revision: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
   };
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Visible name");
   assert.equal(state.values[2], "Old address");
+});
+
+test("manual version review follows the displayed row and ignores data columns named like the token", () => {
+  assert.equal(recordReviewToken({ row: { version_review_token: "live-15" } }), "live-15");
+  assert.equal(recordReviewToken({ version_review_token: "live-20" }), "live-20");
+  assert.equal(recordReviewToken({ data: { version_review_token: "forged" } }), undefined);
+  assert.equal(recordReviewToken({ row: {}, version_review_token: "other-row" }), undefined);
+  const state = createEmptyFormState("sales", "Invoices", []);
+  state.versionReviewToken = "live-15";
+  resetToEmpty(state);
+  assert.equal(state.versionReviewToken, undefined);
 });
 
 test("navigation reads resolve nested responses and clear missing link metadata", () => {
@@ -128,15 +140,17 @@ test("suspension protects the saved label, projections and empty values while CO
   state.baselineValues = [...state.values];
   const live = { data: { city: "Prague", street: "Main" }, row_display_values: ["Changed name"] };
   assert.equal(applyHydratedLinkResponse(state, 0, "42", live), false);
-  assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);
+  assert.deepEqual(pendingLinkHydrations(state), []);
+  assert.equal(applyHydratedLinkResponse(state, 3, "7", { data: { price: "200" } }), false);
   state.resolvedLinks = { Customer: {
-    id: "42", status: 0, saved: { version: "2", data: live.data, row_display_values: ["Saved name"] },
+    id: "42", status: 0, saved: { revision: "2", data: live.data, row_display_values: ["Saved name"] },
   } };
   hydrateSavedLinks(state);
   setFieldValue(state, 0, "43", true);
   setFieldValue(state, 6, "suppliers", true);
   setFieldValue(state, 3, "8", true);
   setFieldValue(state, 5, "Edited", true);
+  assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);
   assert.equal(applyHydratedLinkResponse(state, 3, "8", { data: { price: "200" } }), true);
   assert.equal(state.linkDisplayMap[0], "Saved name");
   assert.deepEqual(state.values, ["42", "Bratislava", "", "8", "200", "Edited", "customers", "Vienna"]);
@@ -157,12 +171,12 @@ test("acceptance sends one FK selection and preserves 64-bit identities as strin
   });
 });
 
-
-test("LOOKUP links hydrate current values without superseded or refresh notices", () => {
+test("LOOKUP links without an accepted baseline never offer refresh", () => {
   const state = form();
   state.fields[0].linkMode = 0;
   const link = state.resolvedLinks!["primary.link"];
-  link.saved = { version: "3", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
+  link.baseline = null;
+  link.saved = { revision: "8", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
   link.status = 0;
   link.newer = null;
   hydrateSavedLinks(state);
@@ -172,6 +186,88 @@ test("LOOKUP links hydrate current values without superseded or refresh notices"
   link.status = 1;
   link.newer = link.saved;
   assert.deepEqual(newerLinkedValues(state), []);
+});
+
+test("LOOKUP displays live values and compares the accepted baseline until refreshed", () => {
+  const state = form();
+  state.fields[0].linkMode = 0;
+  const link = state.resolvedLinks!["primary.link"];
+  link.baseline = link.saved;
+  link.saved = link.newer;
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "New name2");
+  assert.equal(state.values[2], "New address2");
+  assert.deepEqual(newerLinkedValues(state)[0].values, [
+    { column: "name", saved: "Old name", latest: "New name2" },
+    { column: "address.v2", saved: "Old address", latest: "New address2" },
+  ]);
+  state.lookupsSuspended = true;
+  assert.deepEqual(newerLinkedValues(state), []);
+  state.lookupsSuspended = false;
+  link.baseline = link.saved;
+  link.newer = null;
+  link.status = 0;
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
+test("invoice versions advance only LOOKUP and leave COPIED available for a manual bump", () => {
+  const { recordSaveInputs } = loadSource("records/lib/computedScripts") as typeof import("./computedScripts.ts");
+  const state = form();
+  state.id = "5";
+  state.fields[1].linkMode = 0;
+  state.fields[0].linkDisplayColumns = state.fields[1].linkDisplayColumns = ["price"];
+  state.fields[2].linkedValue!.sourceColumn = state.fields[3].linkedValue!.sourceColumn = "price";
+  state.fields.push({ dataKey: "note" } as FieldDefinition);
+  state.values = ["42", "42", "10.00", "10.00", "edited"];
+  state.baselineValues = ["42", "42", "10.00", "10.00", ""];
+  const price = (amount: string, revision: string) => ({
+    data: { price: amount }, revision, row_display_values: [amount],
+  });
+  const first = price("10.00", "1"), latest = price("15.00", "2");
+  const copied = state.resolvedLinks!["primary.link"] = { id: "42", saved: first, baseline: first, newer: latest, status: 1 };
+  const lookup = state.resolvedLinks!["secondary.link"] = { ...copied, saved: latest };
+  hydrateSavedLinks(state);
+  assert.deepEqual(state.values.slice(2, 4), ["10.00", "15.00"]);
+  assert.deepEqual(recordSaveInputs(state, state.baselineValues, (i) => i === 2 || i === 3), { note: "edited" });
+  assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["10.00", "10.00"]);
+  lookup.baseline = latest;
+  lookup.status = 0;
+  assert.deepEqual(newerLinkedValues(state).map(link => link.linkColumn), ["primary.link"]);
+  const [link] = newerLinkedValues(state);
+  assert.deepEqual(acceptLinkVersionData(link.linkColumn, link.id, link.version),
+    { "primary.link": { id: "42", version: "2" } });
+  copied.baseline = copied.saved = latest;
+  lookup.status = 1;
+  copied.newer = lookup.newer = lookup.saved = price("20.00", "3");
+  hydrateSavedLinks(state);
+  assert.deepEqual(state.values.slice(2, 4), ["15.00", "20.00"]);
+  assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["15.00", "15.00"]);
+  lookup.baseline = lookup.saved;
+  lookup.status = 0;
+  assert.deepEqual(newerLinkedValues(state).map(link => link.linkColumn), ["primary.link"]);
+  assert.equal(lookup.baseline.data.price, "20.00");
+  assert.equal(copied.baseline.data.price, "15.00");
+});
+
+test("ledger movements and derived totals can be reviewed without a stale link notice", () => {
+  const state = form();
+  const link = state.resolvedLinks!["primary.link"];
+  link.status = "CURRENT";
+  link.baseline!.data = { name: "Card", stock: "10", total: "20.00", row_revision: "1" };
+  link.newer = {
+    revision: "9007199254740995", data: { name: "Card", stock: "9", total: "18.00", row_revision: "9007199254740995" },
+    row_display_values: ["Card"], changed_fields: [],
+  };
+  assert.deepEqual(newerLinkedValues(state), []);
+  const [review] = newerLinkedValues(state, "review");
+  assert.equal(review.notify, false);
+  assert.equal(review.version, link.newer.revision);
+  assert.deepEqual(review.values.slice(1), [
+    { column: "stock", saved: "10", latest: "9" },
+    { column: "total", saved: "20.00", latest: "18.00" },
+  ]);
+  link.status = "RESTRICTED";
+  assert.deepEqual(newerLinkedValues(state, "review"), []);
 });
 
 test("COPIED refresh follows the server status", () => {
@@ -193,7 +289,7 @@ test("a linked value that is itself a link shows the row display value its sourc
     resolvedLinks: {},
   } as unknown as FormStateShape;
   const order = { data: { number: "Z-1", customer: "1" }, resolved_links: {
-    customer: { id: "1", status: 0, saved: { version: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
+    customer: { id: "1", status: 0, saved: { revision: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
   } };
   applyLinkedSourceValues(state, "order", order.data);
   applyLinkedSourceLinks(state, "order", recordResolvedLinks(order));
@@ -216,7 +312,7 @@ test("chained linked values populate downstream fields and clear transitively on
       "C.Tovaru": {
         id: "5",
         status: 0,
-        saved: { version: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+        saved: { revision: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
       },
     },
   };
@@ -247,7 +343,7 @@ test("async link hydration merges into newer form state after concurrent edits w
   setFieldValue(latest, 0, "10", true);
 
   const merged = mergeHydratedLinks(latest, atPick, [{
-    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5" },
     response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
   }]);
   assert.ok(merged);
@@ -260,7 +356,7 @@ test("async link hydration merges into newer form state after concurrent edits w
   const changedLink: FormStateShape = { ...latest, values: [...latest.values], linkDisplayMap: { ...latest.linkDisplayMap } };
   setFieldValue(changedLink, 1, "9", true);
   const unchanged = mergeHydratedLinks(changedLink, atPick, [{
-    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5", version: 0 },
+    link: { fieldIndex: 1, tableName: "Sk_Osnova", id: "5" },
     response: { data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
   }]);
   assert.equal(unchanged, changedLink);
@@ -280,7 +376,7 @@ test("hydrated link rows are kept for the Data Menu, chained links included, and
     data: { "C.Karty": "K-12", "C.Tovaru": "5", Pocet_MJ: 4, Poznamka: null },
     row_display_values: ["K-12"],
     resolved_links: {
-      "C.Tovaru": { id: "5", status: 0, saved: { version: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
+      "C.Tovaru": { id: "5", status: 0, saved: { revision: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
     },
   }), true);
   assert.equal(applyHydratedLinkResponse(state, 2, "3", { data: { Nazov: "Hlavny" } }), true);
@@ -313,7 +409,7 @@ test("async hydration merges hydrated link rows into the newer state and leaves 
   const latest: FormStateShape = { ...atPick, values: [...atPick.values], linkDisplayMap: { ...atPick.linkDisplayMap } };
 
   const fetched = [{
-    link: { fieldIndex: 1, tableName: "Skladova_karta", id: "12", version: 0 },
+    link: { fieldIndex: 1, tableName: "Skladova_karta", id: "12" },
     response: { data: { Nazov: "Karta", Datum: "2026-09-18", Pocet_MJ: "5" }, row_display_values: ["Karta"] },
   }];
   const merged = mergeHydratedLinks(latest, atPick, fetched);

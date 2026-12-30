@@ -1,13 +1,11 @@
 const MAX_I64 = 9223372036854775807n;
 
 export type RecordId = string;
-export type RecordVersion = `${bigint}`;
 
 export type ExactRecordTarget = {
   profile: string;
   table: string;
   id: RecordId;
-  version?: RecordVersion;
   label?: string;
 };
 
@@ -68,10 +66,6 @@ export function recordIdFromResponse(response: unknown): RecordId | null {
   return normalizeRecordId(value.resolved_id ?? value.resolvedId ?? data?.id ?? rowData?.id ?? row?.id ?? value.id ?? value.record_id ?? value.recordId);
 }
 
-export function normalizeRecordVersion(value: unknown): RecordVersion | null {
-  return normalizeRecordId(value) as RecordVersion | null;
-}
-
 export function normalizeRecordId(value: unknown): RecordId | null {
   const raw = typeof value === "string"
     ? value.trim()
@@ -87,15 +81,10 @@ export function normalizeRecordId(value: unknown): RecordId | null {
   }
 }
 
-export function exactRecordTarget(profile: string, table: string, id: unknown, version?: unknown, label?: unknown): ExactRecordTarget | null {
+export function exactRecordTarget(profile: string, table: string, id: unknown, label?: unknown): ExactRecordTarget | null {
   const normalizedId = normalizeRecordId(id);
   if (!profile.trim() || !table.trim() || !normalizedId) return null;
   const normalizedLabel = typeof label === "string" ? label.trim().slice(0, 120) : "";
-  if (version !== undefined) {
-    const normalizedVersion = normalizeRecordVersion(version);
-    if (!normalizedVersion) return null;
-    return { profile, table, id: normalizedId, version: normalizedVersion, ...(normalizedLabel ? { label: normalizedLabel } : {}) };
-  }
   return { profile, table, id: normalizedId, ...(normalizedLabel ? { label: normalizedLabel } : {}) };
 }
 

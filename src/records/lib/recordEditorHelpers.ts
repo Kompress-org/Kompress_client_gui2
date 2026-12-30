@@ -31,6 +31,7 @@ export type ConflictState = {
   review: StaleSaveReview;
   choices: Partial<Record<string, ConflictChoice>>;
   resolvedLinks: FormStateShape["resolvedLinks"];
+  versionReviewToken?: string;
   lookupsSuspended: boolean;
 };
 

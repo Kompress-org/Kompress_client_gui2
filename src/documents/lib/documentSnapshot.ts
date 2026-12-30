@@ -7,11 +7,12 @@ export type DocumentSource = {
   profile_name: string;
   table_name: string;
   record_id: string;
-  row_version?: string | null;
+  table_def_id?: string;
+  member_index?: number | null;
   via?: {
     origin_index: number;
     links: { column_id: string; column_name: string }[];
-    position_version: string;
+    source_revision: string;
   } | null;
 };
 export type DocumentSnapshot = {
@@ -57,6 +58,6 @@ export function documentTitle(document: DocumentSnapshot) {
 }
 
 export function documentSourceKey(source: DocumentSource) {
-  return JSON.stringify([source.profile_name, source.table_name, source.record_id, source.row_version,
-    source.via?.origin_index, source.via?.links.map((link) => link.column_id), source.via?.position_version]);
+  return JSON.stringify([source.profile_name, source.table_name, source.record_id, source.member_index,
+    source.via?.origin_index, source.via?.links.map((link) => link.column_id), source.via?.source_revision]);
 }

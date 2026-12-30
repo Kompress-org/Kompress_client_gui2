@@ -16,7 +16,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ArrowRight, ChevronRight, Columns2, ExternalLink, Search, Table2, X } from "lucide-react";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
-import { directRecordNumber, recordIdFromResponse, type RecordVersion } from "@/records/lib/openExactRecord";
+import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
@@ -75,7 +75,7 @@ export type SearchPick = {
   field: string;
   initialQuery?: string;
   onChoose: (id: string, displayValues: string[]) => void;
-  onVisit?: (id: string, version?: string) => void;
+  onVisit?: (id: string) => void;
   onCancel: () => void;
   /** On touch screens the panel opens on the list without the keyboard, and the keyboard's Search key only hides it. */
   touch?: boolean;
@@ -217,7 +217,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     const resultProfile = ownerProfile(table, selectedResult.raw);
     const timer = setTimeout(() => prefetchTableOpen(session, resultProfile,
       recordSearchProfile(resultProfile, catalogProfile), table,
-      { id: assessment.id, version: assessment.kind === "saved_version" ? assessment.version : undefined }), 50);
+      { id: assessment.id }), 50);
     return () => clearTimeout(timer);
   }, [open, mode, waiting, selectedResult, session, catalogProfile, ownerProfile, picking]);
   const selectedContent = selectedResult ? hitContent(selectedResult.raw) : {};
@@ -325,9 +325,9 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     tableInputRef.current?.focus();
   }
 
-  function openRow(owner: string, table: string, id: string, destination: Destination, version?: RecordVersion) {
-    if (destination === "current") return ws.openExactRecord(owner, table, id, version);
-    const target = besideRecord(owner, table, id, version);
+  function openRow(owner: string, table: string, id: string, destination: Destination) {
+    if (destination === "current") return ws.openExactRecord(owner, table, id);
+    const target = besideRecord(owner, table, id);
     if (!target || !canOpenBeside) return false;
     ws.openRecordBeside(target);
     return true;
@@ -463,27 +463,20 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       void doSearch("retry");
       return;
     }
-    if (pick && destination !== "visit" && result.assessment.kind === "saved_version") {
-      setError(tr("msg-saved-versions-cannot-be-linked-as-current-records"));
-      return;
-    }
     setValidatingKey(result.key);
     try {
       const owner = ownerProfile(result.table_name, result.raw);
       if (!owner || !result.table_name) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
-      if (result.assessment.kind === "current") {
-        const response = await recordsApi.getRecord(owner, result.table_name, result.assessment.id);
-        if (validationId !== validationSequence.current || !openRef.current) return;
-        if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
-      }
+      const response = await recordsApi.getRecord(owner, result.table_name, result.assessment.id);
+      if (validationId !== validationSequence.current || !openRef.current) return;
+      if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
-      const version = result.assessment.kind === "saved_version" ? result.assessment.version : undefined;
-      if (destination === "visit") return pick?.onVisit?.(result.assessment.id, version);
+      if (destination === "visit") return pick?.onVisit?.(result.assessment.id);
       if (pick) {
         pick.onChoose(result.assessment.id, hitDisplayValues(result.raw));
         return;
       }
-      if (!openRow(owner, result.table_name, result.assessment.id, destination, version)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
+      if (!openRow(owner, result.table_name, result.assessment.id, destination)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       onRecordOpened("record");
     } catch (cause) {
       if (validationId === validationSequence.current && openRef.current) {
@@ -897,14 +890,12 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                 const label = recordFormatting.label(r.raw, r.label, r.table_name);
                 const stale = r.stale || r.assessment.kind === "stale";
                 const card = phoneResultCard(r, label);
-                // A link points at the current row, so a saved version is shown but cannot be chosen.
-                const savedVersion = picking && r.assessment.kind === "saved_version";
-                const unavailable = waiting || savedVersion;
+                const unavailable = waiting;
                 const status = validatingKey === r.key
                   ? <span className="shrink-0 text-xs text-muted-foreground">{tr("msg-checking")}</span>
-                  : (stale || r.assessment.kind === "saved_version") && (
-                    <Badge variant={stale ? "destructive" : "secondary"} className="shrink-0 text-xs">
-                      {r.stale ? tr("msg-stale-unavailable") : r.assessment.label}
+                  : stale && (
+                    <Badge variant="destructive" className="shrink-0 text-xs">
+                      {tr("msg-stale-unavailable")}
                     </Badge>
                   );
                 const option = (
@@ -914,7 +905,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     role="option"
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
-                    title={savedVersion ? tr("msg-saved-versions-cannot-be-linked-as-current-records") : undefined}
                     onMouseEnter={(event) => {
                       if (!waiting) hoveredOption.current = event.currentTarget.id;
                       setHighlightedIndex(index);

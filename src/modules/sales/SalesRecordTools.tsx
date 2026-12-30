@@ -2,7 +2,6 @@ import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState } from "react";
 import { salesApi } from "@/modules/sales/api";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
-import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
@@ -30,7 +29,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   const modules = useModuleConfiguration(moduleScope(form.profileName));
   const enabled = !!modules.configuration?.effective_modules.includes("sales");
   const [setup, setSetup] = useState<Setup | null>(null); const [error, setError] = useState("");
-  const [action, setAction] = useState<{ state: SaleState; revision: RowRevision; affectedProfiles: string[] } | null>(null); const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<{ state: SaleState; revision: RowRevision } | null>(null); const [busy, setBusy] = useState(false);
   const [committedRevision, setCommittedRevision] = useState<RowRevision | null>(null);
   const alive = useRef(true); const running = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -47,14 +46,10 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   const setupIssues = binding && table ? businessSetupIssues(binding, table) : [];
   const allowed = binding && !setupIssues.length ? transitions(binding.kind, state) : [];
   const stale = committedRevision === form.rowRevision;
-  async function review(next: SaleState) {
+  function review(next: SaleState) {
     if (disabled || stale || running.current) return;
-    running.current = true; setBusy(true); onBusyChange(true); setError("");
-    try {
-      const affectedProfiles = await recordsApi.getRecordUpdateImpact(form.profileName, form.tableName, form.id);
-      if (alive.current) setAction({ state: next, revision: form.rowRevision, affectedProfiles });
-    } catch (error) { if (alive.current) setError(translateError(error)); }
-    finally { running.current = false; if (alive.current) { setBusy(false); onBusyChange(false); } }
+    setError("");
+    setAction({ state: next, revision: form.rowRevision });
   }
   async function apply() {
     if (!action || action.revision !== form.rowRevision || !stateColumn || disabled || stale || running.current) return;
@@ -63,7 +58,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     try {
       setAction(null);
       if (!await saveRecordWithReview(form.profileName, form.tableName, form.fields, form.id,
-        { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles)) return;
+        { [stateColumn.name]: action.state }, action.revision)) return;
       committed = true;
       if (alive.current) { setAction(null); setCommittedRevision(form.rowRevision); await onReload(); }
     } catch (error) { if (alive.current) setError((committed ? tr("sales-refresh-after-save") + " " : "") + translateError(error)); }
@@ -79,7 +74,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     {setupIssues.length > 0 && <ErrorAlert>{tr("sales-setup-incomplete")} {tr("sales-contact-admin")}</ErrorAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <Dialog open={!!action} onOpenChange={open => { if (!open && !busy) setAction(null); }}><DialogContent>
-      <DialogHeader><DialogTitle>{action && tr(`sales-action-${action.state}`)}</DialogTitle><DialogDescription>{tr("sales-confirm-transition")}{!!action?.affectedProfiles.length && <> {tr("sales-affected-profiles")}: {action.affectedProfiles.join(", ")}</>}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{action && tr(`sales-action-${action.state}`)}</DialogTitle><DialogDescription>{tr("sales-confirm-transition")}</DialogDescription></DialogHeader>
       <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setAction(null)}>{tr("common-cancel")}</Button><Button disabled={disabled || busy || stale || action?.revision !== form.rowRevision} onClick={() => void apply()}>{action && tr(`sales-action-${action.state}`)}</Button></DialogFooter>
     </DialogContent></Dialog>
   </div>;

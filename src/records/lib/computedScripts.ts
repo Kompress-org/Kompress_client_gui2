@@ -41,7 +41,7 @@ export function acceptsOverride(field: FieldDefinition): boolean {
   return !!field.linkedValue?.overridable || acceptsScriptOverride(field) || isExchangeRateField(field);
 }
 
-const OverrideSource = { Script: 1, CopiedLinkedValue: 2, ExchangeRate: 3 } as const;
+export const OverrideSource = { Script: 1, CopiedLinkedValue: 2, ExchangeRate: 3 } as const;
 
 export function valueOverridesFromResponse(response: { value_overrides?: ValueOverride[]; row?: { value_overrides?: ValueOverride[] } }): ValueOverrideState {
   const entries: ValueOverrideState = Object.create(null);
