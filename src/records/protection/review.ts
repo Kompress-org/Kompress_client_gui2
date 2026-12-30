@@ -6,17 +6,24 @@ import type { Prompt } from "./write";
 export async function reviewProtection(prompt: Prompt) {
   let { record, columns } = prompt;
   let stale = prompt.stale;
+  const seen = new Set<string>();
   for (;;) {
     const status = await protectionApi.status(record);
     try {
       const review = await protectionApi.review(record, status.revision, columns);
       const reasons = relevant(review.reasons, columns);
-      const invoice = reasons.find(reason => reason.cause === Cause.InvoiceIssued)?.owner;
+      const issue = reasons.find(reason => reason.cause === Cause.InvoiceIssued);
+      const invoice = issue?.source ?? issue?.owner;
       if (review.outcome === Outcome.CreateCopy && invoice && !sameRecord(record, invoice)) {
-        // A line's code cannot be used to copy its invoice.
+        const key = JSON.stringify(invoice);
+        if (seen.has(key)) throw { i18n_key: "msg-cannot-open-the-selected-record" };
+        seen.add(key);
         record = invoice;
         columns = [];
         continue;
+      }
+      if (review.outcome === Outcome.CreateCopy && !invoice && (status.inherited || issue?.columns.length)) {
+        throw { i18n_key: "msg-cannot-open-the-selected-record" };
       }
       const rootDelete = prompt.kind === "delete" && !status.ownerLinkColumn && !reasons.some(reason => reason.owner);
       return { record, revision: status.revision, review, reasons, stale, rootDelete };

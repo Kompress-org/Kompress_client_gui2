@@ -189,6 +189,7 @@ pub fn run() {
             commands::record::actions::record_status,
             commands::record::protection::review_record_protection,
             commands::record::protection::protected_change,
+            commands::record::protection::invoice::copy_issued_invoice,
             commands::record::actions::list_retired_records,
             commands::record::actions::change_record_status,
             commands::record::actions::list_deletion_blockers,

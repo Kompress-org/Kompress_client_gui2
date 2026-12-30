@@ -14,7 +14,7 @@ import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@
 import { restricted } from "@/records/lib/lifecycle";
 import { useProtection } from "./protection/useProtection";
 import { useOwnerColumn } from "./protection/useOwnerColumn";
-import { lineOwner, type Subject } from "./protection/model";
+import { lineOwner, Outcome, type Subject } from "./protection/model";
 import { RecordVersions } from "@/records/history/versions/RecordVersions";
 import { documentProfiles, recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
@@ -2958,6 +2958,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       return;
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    if (lifecycle.row.protections.some(reason => reason.outcome === Outcome.CreateCopy)) {
+      protection.intercept(subject, [], lifecycle.row, () => {});
+      return;
+    }
     if (buffer.kept.some((kept) => kept.row.kind === "new")) {
       setError(tr("record-duplicate-new-draft"));
       return;

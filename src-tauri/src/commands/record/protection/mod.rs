@@ -1,3 +1,5 @@
+pub mod invoice;
+
 use super::{
     AppState, SaveOperation, State, actions::connection, parse_record_id, prepare_record,
     refused_save_error,
