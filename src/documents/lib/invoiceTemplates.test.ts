@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, profileTemplateSources, publishedTextTables, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
-    { id: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
-    { id: "42", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
+    { id: "9007199254740993", template_id: "9007199254740995", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
+    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
       { field_path: "customer.name", collection_path: "", column_name: "customer", source_table_name: "customers", source_column_name: "name" },
     ] },
     { template_name: "", input_table_name: "broken" },
   ] }), [
-    { format: "text", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
-    { format: "typst", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
+    { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
 });
 
@@ -173,4 +173,15 @@ test("invoice handoff accepts one active text template and previews only the mat
   assert.equal(templateHandoff(params, "Year", [template], tables)?.invoice, null);
   params.delete("editTemplate");
   assert.equal(templateHandoff(params, "Year", [template], tables), undefined);
+});
+
+test("layout updates follow the saved template ID even when a name is reused", () => {
+  const saved = { id: "41", template_id: "9007199254740993", template_name: "Invoice" };
+  const entry = { id: "42", template_name: saved.template_name, input_table_name: "Orders" };
+  const unrelated = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: "9007199254740992" }] });
+  assert.equal(templateUpdateVersion(unrelated, saved), undefined);
+  const related = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: saved.template_id, template_name: "Renamed" }] });
+  assert.equal(templateUpdateVersion([...unrelated, ...related], saved), "42");
+  assert.equal(templateUpdateVersion(related, { ...saved, id: "42" }), undefined);
+  assert.equal(templateUpdateVersion(invoiceTemplatesFromResponse({ templates: [entry] }), { ...saved, template_id: "" }), undefined);
 });

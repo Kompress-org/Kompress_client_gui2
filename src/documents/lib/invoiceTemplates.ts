@@ -6,6 +6,7 @@ import { matchTextTemplateTables, startTable, type TextSourceTable } from "./inv
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
+  templateId: string;
   templateVersionId: string;
   profileLocal?: boolean;
   ownedByMe?: boolean;
@@ -56,6 +57,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
     return [{
       format: item.format === "text" ? "text" : "typst",
+      templateId: normalizeRecordId(item.template_id) ?? "",
       templateVersionId: normalizeRecordId(versionId) ?? "",
       ...(item.profile_local === true ? {
         profileLocal: true,
@@ -77,6 +79,12 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
         .map((binding) => String(binding.field_path ?? binding.fieldPath)),
     }];
   }).sort((left, right) => left.templateName.localeCompare(right.templateName));
+}
+
+export function templateUpdateVersion(enabled: InvoiceTemplateSummary[], saved: { template_id: string; id: string }) {
+  if (!saved.template_id || !saved.id) return;
+  const active = enabled.find(template => template.templateId === saved.template_id);
+  if (active?.templateVersionId && active.templateVersionId !== saved.id) return active.templateVersionId;
 }
 
 type Column = {
