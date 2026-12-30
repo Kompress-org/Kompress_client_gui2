@@ -1,12 +1,14 @@
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, LocateFixed } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import type { MapCamera, MapRow, RecordMapCanvasProps } from "./canvasTypes";
 import {
-  centerOn, FOOTER, HEADER, intersects, layoutGraph, mapWires, OVERVIEW, paged, reanchor,
-  revealSource, selectionAnchor, traceInputs, viewport, visibleFields, type Box, type FieldSlot, type TableBox, type Trace, type Wire,
+  centerOn, FOOTER, HEADER, intersects, mapWires, paged,
+  revealSource, selectionAnchor, traceInputs, viewport, visibleFields, type Box, type FieldSlot, type TableBox, type Trace,
 } from "./layout";
+import { cameraForGraph, focusCamera, graphLayouts, inOverview, tableBounds } from "./camera";
+import { Curves } from "./Curves";
 import { useMapCamera } from "./useMapCamera";
 import "./canvas.css";
 
@@ -27,27 +29,8 @@ function FieldDetails({ row, source }: { row: MapRow; source: string }) {
   </Popover>;
 }
 
-function Curves({ paths, view, tracing }: { paths: Wire[]; view: Box; tracing: boolean }) {
-  const id = useId();
-  return <svg className="map-curves" aria-hidden="true" viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}>
-    {[false, true].map(active => {
-      const marker = id + (active ? "-selected" : "-other");
-      return <g key={marker} className={active ? "map-live" : tracing ? "map-faint" : undefined}>
-        <defs>
-          <marker id={marker} markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="8" refX="7" refY="4" orient="auto">
-            <path d="M0 0L7 4L0 8Z" fill="currentColor" />
-          </marker>
-        </defs>
-        {paths.map(({ path, bounds, active: lit }, i) => lit === active && intersects(bounds, view) &&
-          <path key={i} d={path} stroke="currentColor" fill="none" strokeWidth={active ? 1.9 : 1.2}
-            vectorEffect="non-scaling-stroke" markerEnd={`url(#${marker})`} />)}
-      </g>;
-    })}
-  </svg>;
-}
-
 type TableProps = Pick<RecordMapCanvasProps, "onSelect" | "onOpen" | "onPage" | "selected"> & {
-  table: TableBox; view: Box; zoom: number; trace: Trace; center: () => void;
+  table: TableBox; view: Box; zoom: number; overview: boolean; visibleTop: number; trace: Trace; center: () => void;
 };
 
 // Pan by moving the containing layer. A visible field needs no new translation,
@@ -78,9 +61,8 @@ const Field = memo(function Field({ slot, selected, active, trace, detail, onSel
   </div>;
 });
 
-function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, center }: TableProps) {
+function Table({ table, view, zoom, overview, visibleTop, selected, trace, onSelect, onOpen, onPage, center }: TableProps) {
   const { node, width, height } = table;
-  const overview = zoom < OVERVIEW;
   const active = trace.tables.has(table), tracing = trace.rows.size > 0;
   const title = [node.title, node.subtitle].filter(Boolean).join(" · ");
   if (overview) {
@@ -93,10 +75,9 @@ function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, c
   const top = Math.max(0, view.y - table.y - 64);
   const bottom = Math.min(height, view.y + view.height - table.y + 64);
   const style = {
-    left: (table.x - view.x) * zoom, top: (table.y - view.y + top) * zoom,
-    width, height: bottom - top, transform: `scale(${zoom})`,
+    left: table.x - view.x, top: table.y - view.y + top, width, height: bottom - top,
   };
-  const headerTop = Math.max(0, Math.min(height - HEADER, view.y - table.y)) - top;
+  const headerTop = Math.max(0, Math.min(height - HEADER, visibleTop - table.y)) - top;
   return <section className="map-table" data-dim={tracing && !active || undefined} style={style} aria-label={title}>
     <button type="button" className="map-heading" style={{ top: headerTop, height: HEADER }} title={title} onClick={center}>
       <strong>{node.title}</strong>
@@ -113,16 +94,23 @@ function Table({ table, view, zoom, selected, trace, onSelect, onOpen, onPage, c
   </section>;
 }
 
-export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, onOpen, onPage, onCameraChange }: RecordMapCanvasProps) {
+export function RecordMapCanvas({ graph, partial, camera: initial, selected, onSelect, onOpen, onPage, onCameraChange }: RecordMapCanvasProps) {
   const anchor = useRef<ReturnType<typeof selectionAnchor>>(initial?.anchor ?? null);
-  const rootAnchor = useRef(initial?.anchor);
-  const remember = useCallback(({ x, y, zoom }: MapCamera) => {
-    onCameraChange({ x, y, zoom, anchor: rootAnchor.current });
+  const layouts = useMemo(() => graphLayouts(graph), [graph]);
+  const source = useRef({ layouts, selected });
+  useLayoutEffect(() => { source.current = { layouts, selected }; }, [layouts, selected]);
+  const remember = useCallback((next: MapCamera) => {
+    const { layouts, selected } = source.current;
+    const layout = layouts(inOverview(next));
+    const rootField = selected !== null && layout.ends.get(selected)?.table === layout.root;
+    onCameraChange({ ...next, anchor: rootField ? selectionAnchor(layout, selected) ?? undefined : undefined });
   }, [onCameraChange]);
-  const { stage, size, camera, move, keyboard } = useMapCamera(initial, remember);
-  const overview = !!camera && camera.zoom < OVERVIEW;
+  const { stage, layer, size, bounds, camera, current, move, keyboard, paint } = useMapCamera(initial, remember, layouts);
+  const overview = !!camera && inOverview(camera);
+  const previousOverview = useRef(overview);
+  const restore = useRef(initial?.anchor ? null : initial);
   const [result, setResult] = useState(selected);
-  const layout = useMemo(() => layoutGraph(graph, overview), [graph, overview]);
+  const layout = layouts(overview);
   const trace = useMemo(() => traceInputs(layout, selected, result), [layout, selected, result]);
   const paths = useMemo(() => mapWires(layout, trace, overview), [layout, trace, overview]);
   const paging = useRef<{ id: string; offset: number } | null>(null);
@@ -133,10 +121,14 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
     if (!size.width || !size.height || !layout.root) return;
     const end = selected !== null ? layout.ends.get(selected) : undefined;
     const next = selectionAnchor(layout, selected);
-    let adjusted = camera ? reanchor(camera, anchor.current, next, size) : centerOn(end?.table ?? layout.root, size, end?.field);
-    if (camera && !anchor.current && !layout.tables.some(t => intersects(t, viewport(camera, size)))) {
-      adjusted = centerOn(end?.table ?? layout.root, size, end?.field);
-    }
+    const live = current.current;
+    const switched = previousOverview.current !== overview;
+    previousOverview.current = overview;
+    // A zoom-driven switch has already anchored the table under the pointer.
+    // Reflow caused by data or formulas instead follows the selected field.
+    let adjusted = cameraForGraph(layout, size, selected, live, switched ? null : anchor.current, restore.current, partial);
+    if (!adjusted) return;
+    restore.current = null;
     if (opening.current && opening.current === selected && end?.field.row.open === "collapse") {
       if (!overview) adjusted = revealSource(layout, opening.current, adjusted, size);
       opening.current = null;
@@ -151,10 +143,9 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
     }
     const changed = anchor.current?.id !== next?.id;
     anchor.current = next;
-    rootAnchor.current = end?.table === layout.root ? next ?? undefined : undefined;
-    if (adjusted !== camera) move(adjusted, true);
-    else if (changed) remember(adjusted);
-  }, [layout, selected, size, camera, move, remember]);
+    if (adjusted !== live) move({ ...adjusted, overview });
+    else if (changed || switched) remember(adjusted);
+  }, [layout, selected, size, partial, overview, current, move, remember]);
 
   useLayoutEffect(() => {
     if (!firstView.current || !camera || !stage.current) return;
@@ -182,27 +173,25 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
     const end = selected !== null ? layout.ends.get(selected) : undefined;
     // In the overview each table has just its header. Resolve the real slot
     // before entering detail to avoid centering a tall table on an empty area.
-    const actual = overview ? layoutGraph(graph) : layout;
+    const actual = layouts(false);
     const target = actual.tables.find(item => item.node.id === table?.node.id);
     const field = end && table === end.table ? actual.ends.get(end.field.row.id)?.field : undefined;
     anchor.current = selectionAnchor(actual, selected);
-    move(centerOn(target, size, field), true);
+    move(centerOn(target, size, field));
   }
-  const view = camera && size.width && size.height ? viewport(camera, size) : null;
+  const view = camera && size.width && size.height ? viewport(camera, bounds) : null;
   const centerLabel = tr("record-map-center");
   return <div className="record-map-stage" ref={stage} role="group" aria-label={tr("record-map-canvas")} tabIndex={0}
-    onClick={event => { if (event.target === event.currentTarget) select(null); }}
+    onClick={event => { if (event.target === event.currentTarget || event.target === layer.current) select(null); }}
     onFocusCapture={event => {
-      // The window includes a few rows outside the visible area. Bring a
-      // keyboard target into view without making this a scrolling container.
-      if (!camera || !view || !event.currentTarget.contains(event.target) || !event.target.matches("button:focus-visible")) return;
-      const bounds = event.currentTarget.getBoundingClientRect(), button = event.target.getBoundingClientRect();
-      const top = bounds.top + (event.target.closest(".map-field") ? HEADER * camera.zoom : 0);
-      const dx = Math.min(button.left - bounds.left, 0) + Math.max(button.right - bounds.right, 0);
-      const dy = Math.min(button.top - top, 0) + Math.max(button.bottom - bounds.bottom, 0);
-      if ((dx || dy) && bounds.width && bounds.height) move({
-        zoom: camera.zoom, x: camera.x + dx * view.width / bounds.width, y: camera.y + dy * view.height / bounds.height,
-      });
+      // A keyboard target may be in the overscan. Include input queued since
+      // the last paint before measuring its position.
+      const live = current.current;
+      if (!live || !event.currentTarget.contains(event.target) || !event.target.matches("button:focus-visible")) return;
+      paint();
+      const next = focusCamera(live, size, event.currentTarget.getBoundingClientRect(),
+        event.target.getBoundingClientRect(), !!event.target.closest(".map-field"));
+      if (next !== live) move(next);
     }}
     onKeyDown={event => {
       if (!event.currentTarget.contains(event.target as Node) || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -213,10 +202,18 @@ export function RecordMapCanvas({ graph, camera: initial, selected, onSelect, on
       event.stopPropagation();
     }}>
     {camera && view && <>
-      <Curves paths={paths} view={view} tracing={trace.rows.size > 0} />
-      {layout.tables.map(table => intersects(table, view) &&
-        <Table key={table.node.id} table={table} view={view} zoom={camera.zoom} trace={trace} selected={selected}
-          center={() => center(table)} onSelect={select} onOpen={onOpen} onPage={page} />)}
+      <div className="map-layer" ref={layer} style={{
+        left: (size.width - bounds.width) / 2, top: (size.height - bounds.height) / 2,
+        width: bounds.width, height: bounds.height,
+      }}>
+        <Curves paths={paths} view={view} tracing={trace.rows.size > 0} />
+        <div style={{ position: "absolute", top: 0, left: 0, zoom: overview ? 1 : camera.zoom }}>
+          {layout.tables.map(table => intersects(tableBounds(table, overview, camera.zoom), view) &&
+            <Table key={table.node.id} table={table} view={view} zoom={camera.zoom} trace={trace} selected={selected}
+              overview={overview} visibleTop={camera.y - size.height / (2 * camera.zoom)}
+              center={() => center(table)} onSelect={select} onOpen={onOpen} onPage={page} />)}
+        </div>
+      </div>
       <button type="button" className="map-center" aria-label={centerLabel} title={centerLabel} onClick={() => center()}>
         <LocateFixed />
       </button>

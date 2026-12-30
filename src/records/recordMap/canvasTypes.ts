@@ -2,6 +2,8 @@ export type MapCamera = {
   x: number;
   y: number;
   zoom: number;
+  /** The two zoom bands overlap, so a saved zoom alone cannot restore the layout. */
+  overview?: boolean;
   /** Keep a root field in view when toggling values on the same record. */
   anchor?: { id: string; x: number; y: number };
 };
@@ -31,6 +33,7 @@ export type MapGraph = { rootId: string; nodes: MapNode[]; edges: MapEdge[] };
 
 export type RecordMapCanvasProps = {
   graph: MapGraph;
+  partial?: boolean;
   camera: MapCamera | null;
   selected: string | null;
   onSelect: (rowId: string | null) => void;
