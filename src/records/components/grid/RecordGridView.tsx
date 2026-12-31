@@ -1,6 +1,6 @@
 import { UnlockNotice } from "../../protection/UnlockNotice";
 import { useProtection } from "../../protection/useProtection";
-import { lineOwner } from "../../protection/model";
+import { targetOf } from "../../protection/model";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { canEditPosting, postingMenu, postingProtection, saveEnumPosting } from "@/records/enumPosting/save";
@@ -1211,18 +1211,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
-  const inspected = heldRow ?? selectedRow ?? rows.find(row => row.__id === openedRecordId);
-  const recordOf = (row: GridRow) => ({ profile: workspaceProfile, table, id: row.__id });
-  const ownerOf = (row: Record<string, string>) => lineOwner(workspaceProfile, ownerColumn, fields, row);
-  const target = inspected?.__id ? recordOf(inspected) : (inspected ? ownerOf(inspected) : null)
-    ?? (!rows.length && openedRecordId ? { profile: workspaceProfile, table, id: openedRecordId } : null);
-  const protection = useProtection(target, inspected?.__rowRevision ?? "0", recordDataRevision, isActive, 300, loading || saving);
-  function guardCell(row: GridRow, key: string, resume: () => void) {
-    if (!row.__id && key === ownerColumn) return false;
-    return protection.intercept(row.__id ? { kind: "update", columns: [key] } : { kind: "insert" }, () => {
-      if (isFocused() && !savingRef.current && !ownedElsewhere(row.__id)) resume();
-    }, row.__id ? recordOf(row) : ownerOf(row));
-  }
+  const lineOf = (row: GridRow) => targetOf(workspaceProfile, table, row.__id, ownerColumn, fields, row);
+  const inspected = heldRow ?? selectedRow;
+  const protection = useProtection(inspected ? lineOf(inspected) : null, { epoch: recordDataRevision, active: isActive, busy: loading || saving, delay: 300 });
   const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
@@ -1616,7 +1607,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {target && protection.row?.unlock && <UnlockNotice record={target} unlock={protection.row.unlock} canUpdate={canUpdate} />}
+      <UnlockNotice protection={protection} canUpdate={canUpdate} />
       {!cardsMode && selectedOwner && selectedRow && <EditingElsewhere owner={selectedOwner} id={selectedRow.__id} />}
       {!cardsMode && !checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">
@@ -1727,15 +1718,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           }}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
           onCellEditingStarted={({ data, api, column, node }) => {
-            if (!data || !isFocused() || ownedElsewhere(data.__id)) {
-              api.stopEditing(true);
-              return;
-            }
-            if (guardCell(data, column.getColId(), () => {
-              if (api.isDestroyed() || node.rowIndex === null || node.data?.__key !== data.__key) return;
+            if (!data || !isFocused() || ownedElsewhere(data.__id) || protection.guard([column.getColId()], () => {
+              if (node.rowIndex === null) return;
               api.setFocusedCell(node.rowIndex, column);
               api.startEditingCell({ rowIndex: node.rowIndex, colKey: column });
-            })) {
+            }, lineOf(data))) {
               api.stopEditing(true);
               return;
             }
@@ -1787,7 +1774,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
                 onClick={() => {
                   const reset = () => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride));
-                  if (!guardCell(selectedRow, focusedField.dataKey, reset)) reset();
+                  if (!protection.guard([focusedField.dataKey], reset, lineOf(selectedRow))) reset();
                 }}>
                 {hasManualValue(focusedOverride)
                   ? focusedField.linkedValue?.overridable ? tr("record-copied-reset") : tr("record-script-reset")

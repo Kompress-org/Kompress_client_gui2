@@ -48,11 +48,21 @@ export function matchesCode(input: string, confirmation: Confirmation | null) {
     && input.toUpperCase() === confirmation.code.toUpperCase();
 }
 
-export function lineOwner(profile: string, column: string | null | undefined,
-  fields: readonly { dataKey: string; linkTargetTable?: string }[], values: Record<string, string> | string[]): ProtectedRecord | null {
-  if (!column) return null;
-  const index = fields.findIndex(field => field.dataKey === column);
-  const table = fields[index]?.linkTargetTable;
-  const id = Array.isArray(values) ? values[index] : values[column];
-  return table && typeof id === "string" && /^[1-9]\d*$/.test(id) ? { profile, table, id } : null;
+/** The record a change belongs to. A line without an id belongs to the record that will own it. */
+export type Target = { record: ProtectedRecord; ownerColumn?: string };
+
+export function targetOf(profile: string, table: string, id: string, ownerColumn: string | null | undefined,
+  fields: readonly { dataKey: string; linkTargetTable?: string }[], values: Record<string, string> | string[]): Target | null {
+  if (id) return { record: { profile, table, id } };
+  const index = fields.findIndex(field => field.dataKey === ownerColumn);
+  const owner = fields[index]?.linkTargetTable;
+  const link = Array.isArray(values) ? values[index] : values[ownerColumn ?? ""];
+  return ownerColumn && owner && link && /^[1-9]\d*$/.test(link)
+    ? { record: { profile, table: owner, id: link }, ownerColumn } : null;
+}
+
+/** Choosing another owner is how a new line leaves a protected record. */
+export function intentOf(target: Target, columns: string[]): Intent | null {
+  if (!target.ownerColumn) return { kind: "update", columns };
+  return columns.every(column => column === target.ownerColumn) ? null : { kind: "insert" };
 }

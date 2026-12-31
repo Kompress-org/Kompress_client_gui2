@@ -10,7 +10,7 @@ import { firstEmptyField, originOf, type RecordOrigin } from "@/records/recordOr
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
-import { lineOwner } from "./protection/model";
+import { targetOf } from "./protection/model";
 import { UnlockNotice } from "./protection/UnlockNotice";
 import { useProtection } from "./protection/useProtection";
 import { DeliveryNotice, RecordLifecycle, statusLabel } from "@/records/components/RecordLifecycle";
@@ -543,7 +543,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     onAmount: (column, amount) => updateFieldRef.current(column, amount, true) });
   const pricing: typeof prices = { ...prices, choose(binding, kind) {
     const choose = () => prices.choose(binding, kind);
-    if (!guardFields([priceColumn(binding)], choose)) choose();
+    if (!protection.guard([priceColumn(binding)], choose)) choose();
   } };
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const userDirty = (form ? hasUserEdits(form) : false) || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
@@ -556,16 +556,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
   const reviews = useSourceReviews(profile, table, reviewIds);
   const ownerColumn = metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column;
-  const newOwner = form && !recordId ? lineOwner(metadataProfile, ownerColumn, form.fields, form.values) : null;
-  const protection = useProtection(recordId ? { profile: metadataProfile, table, id: recordId } : newOwner,
-    form?.rowRevision ?? "0", recordDataRevision, isActive, newOwner ? 300 : 0, busy);
+  const protection = useProtection(form && targetOf(metadataProfile, table, recordId, ownerColumn, form.fields, form.values),
+    { revision: form?.rowRevision, epoch: recordDataRevision, active: isActive, busy });
   const lifecycle = actionId ? protection : undefined;
-  function guardFields(columns: string[], resume: () => void) {
-    if (newOwner && columns.every(column => column === ownerColumn)) return false;
-    return protection.intercept(newOwner ? { kind: "insert" } : { kind: "update", columns }, () => {
-      if (focused() && !ownedElsewhere(recordId)) resume();
-    });
-  }
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : null;
   const permissions = tableCapabilities(auth.permissions, profile, table);
@@ -1231,7 +1224,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const refreshDecision = recordRefreshDecision({
     shown: viewMode !== "grid", editing, fieldEditing: fieldEditing !== null, busy, saving: !!buffer.saving,
     conflict: conflictState !== null, filterEntry: filterEntry !== null, linkPickerOpen,
-    confirmOpen: confirmDelete || postingReviewOpen, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
+    confirmOpen: confirmDelete || postingReviewOpen || protection.asking, shownKeptRow: shownKeptRowRef.current !== null, unsaved: dirty,
   });
   const blankSchemaAttempt = useRef<number | null>(null);
   useEffect(() => {
@@ -1459,7 +1452,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const current = formRef.current;
     if (!focused() || !editing || !current || ownedElsewhere(current.id) || !field || field.def.isComputed || field.filterLocked
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
-    if (fieldEditing === field.index || guardFields([field.def.dataKey], () => beginFieldEdit(field))) return;
+    if (fieldEditing === field.index || protection.guard([field.def.dataKey], () => beginFieldEdit(field))) return;
     flushComputedScripts();
     setActive(field.index);
     setFieldEditing(field.index);
@@ -1522,7 +1515,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setStatusHint(tr("record-no-editable-fields"));
       return false;
     }
-    if (guardFields([fieldViews[index].def.dataKey], () => enterEditMode(caret))) return false;
+    if (protection.guard([fieldViews[index].def.dataKey], () => enterEditMode(caret))) return false;
     setActive(index);
     insertCaret.current = caret ?? null;
     pendingFieldEditorRef.current = index;
@@ -1536,7 +1529,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const current = formRef.current;
     if (!focused() || editing || busy || !current || ownedElsewhere(current.id) || field.def.isComputed || field.filterLocked || field.def.childReference
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return false;
-    if (guardFields([field.def.dataKey], () => editFieldByTouch(field))) return true;
+    if (protection.guard([field.def.dataKey], () => editFieldByTouch(field))) return true;
     flushSync(() => {
       flushComputedScripts();
       pendingFieldEditorRef.current = null;
@@ -1554,7 +1547,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const current = formRef.current;
     if (!focused() || busy || !current || ownedElsewhere(current.id) || field.def.isComputed || field.filterLocked || field.def.childReference
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
-    if (guardFields([field.def.dataKey], () => setBooleanFieldDirectly(field, value))) return;
+    if (protection.guard([field.def.dataKey], () => setBooleanFieldDirectly(field, value))) return;
     openedByTapRef.current = null;
     setActive(field.index);
     setStatusHint("");
@@ -1730,8 +1723,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     phoneCountry: auth.phoneCountry,
   };
   const canvasFieldsKey = JSON.stringify(canvasSync?.fields);
-  const canvasState = useRef({ enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, guardFields, enterEditMode, updateFields });
-  canvasState.current = { enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, guardFields, enterEditMode, updateFields };
+  const canvasState = useRef({ enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, guard: protection.guard, enterEditMode, updateFields });
+  canvasState.current = { enabled: canvasEnabled, sync: canvasSync, mode: canvasMode, guard: protection.guard, enterEditMode, updateFields };
 
   useEffect(() => {
     const key = Number(buffer.key);
@@ -1774,22 +1767,21 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           return outcome;
         }
         lastCanvasSync.current = JSON.stringify({ ...sync, values, active: field, leftInsertAt: null });
-        const currentForm = formRef.current;
-        const changes = values.flatMap((value, index) => {
-          const field = nextSync.fields[index];
-          return field && !field.readOnly && !field.locked && !field.scriptComputed
-            && value !== sync.values[index] && currentForm?.values[index] === sync.values[index] ? [{ index, value }] : [];
-        });
         const apply = () => flushSync(() => {
-          if (formRef.current) canvasState.current.updateFields(formRef.current, changes);
+          const currentForm = formRef.current;
+          if (currentForm) latest.updateFields(currentForm, values.flatMap((value, index) => {
+            const field = nextSync.fields[index];
+            return field && !field.readOnly && !field.locked && !field.scriptComputed
+              && value !== sync.values[index] && currentForm.values[index] === sync.values[index] ? [{ index, value }] : [];
+          }));
           setCanvasPosition({ rowId: sync.rowId, mode, field, cursor, selection });
           if (nextSync.active === sync.active) setActive(field);
           if (outcome !== "notHandled") setStatusHint("");
           if (mode === "ins" && !latest.enterEditMode({ field, cursor })) lastCanvasSync.current = undefined;
         });
-        if (changes.length && latest.guardFields(changes.map(change => nextSync.fields[change.index].dataKey), apply)) {
-          lastCanvasSync.current = undefined;
-        } else apply();
+        const changed = nextSync.fields.filter((_, index) => values[index] !== sync.values[index]).map((field) => field.dataKey);
+        if (changed.length && latest.guard(changed, apply)) lastCanvasSync.current = undefined;
+        else apply();
         return outcome;
       },
     });
@@ -2124,7 +2116,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     recordBusy, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || ownedElsewhere(form.id)) return;
-    if (guardFields([field.def.dataKey], () => requestPostOption(field, option))) return;
+    if (protection.guard([field.def.dataKey], () => requestPostOption(field, option))) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
       let generation = loadGenerationRef.current;
@@ -2149,7 +2141,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!focused() || !form?.id || busy || editing || form.hasUnsavedChanges || mutationGuard || !recordAccess.canUpdate || ownedElsewhere(form.id)) return;
-    if (guardFields([linkColumn], () => void acceptLinkedVersion(linkColumn, id, version))) return;
+    if (protection.guard([linkColumn], () => void acceptLinkedVersion(linkColumn, id, version))) return;
     if (!newerLinkedValues(form, "review").some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
@@ -2848,7 +2840,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function reviewDelete() {
     if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
-    if (protection.intercept({ kind: "delete" }, () => void reviewDelete())) return;
+    if (protection.ask({ kind: "delete" }, () => void reviewDelete())) return;
     const generation = loadGenerationRef.current;
     setBusy(true);
     try {
@@ -2914,6 +2906,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   function startNewRow(current: FormStateShape, edit = true) {
     setSaveConfirmation(null);
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    pricing.reset();
+    setPricingLinks({ key: "", values: {} });
     const next: FormStateShape = {
       ...current,
       values: [...current.values],
@@ -2927,10 +2921,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       childReferenceFields: new Set(current.childReferenceFields),
     };
     beginNewRow(next);
-    if (edit && protection.intercept({ kind: "insert" }, () => startNewRow(current),
-      lineOwner(metadataProfile, ownerColumn, next.fields, next.values))) return;
-    pricing.reset();
-    setPricingLinks({ key: "", values: {} });
     clearCommittedRowLedger();
     currencyGeneration.current += 1;
     seenCurrencySources.current = rowCurrencySources(next, currencySources);
@@ -3465,7 +3455,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const resetFieldOverride = (index: number) => {
     if (!focused() || busy || ownedElsewhere(recordId)) return;
     const column = form.fields[index].dataKey;
-    if (guardFields([column], () => resetFieldOverride(index))) return;
+    if (protection.guard([column], () => resetFieldOverride(index))) return;
     if (pendingPricingLinks[column]) {
       setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== column)) }));
     }
@@ -3646,9 +3636,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       {isActive && blockers && blockers.id === recordId &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
           onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
-      {protection.record && protection.row?.unlock && !filterEntry &&
-        <UnlockNotice record={protection.record} unlock={protection.row.unlock} canUpdate={permissions.canUpdate} />}
-      {form.id && form.lookupsSuspended && !lifecycle?.row?.unlock && !filterEntry && (
+      {!filterEntry && <UnlockNotice protection={protection} canUpdate={permissions.canUpdate} />}
+      {form.id && form.lookupsSuspended && !protection.unlock && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>
         </div>
@@ -3898,7 +3887,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
       {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
         key={copiedKey} profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} revision={lifecycle.row.revision}
-        readOnly={!recordAccess.canUpdate}
+        readOnly={!recordAccess.canUpdate || !!lifecycleGuard}
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
       <RecordModals

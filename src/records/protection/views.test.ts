@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { line, order, reason, status, unlock } from "./fixtures.ts";
-import { lineOwner, Outcome, type Intent } from "./model.ts";
+import { intentOf, Outcome, targetOf, type Intent } from "./model.ts";
 import { protectedFor, RecordViews } from "./views.ts";
 
 const field: Intent = { kind: "update", columns: ["note"] };
@@ -31,14 +31,26 @@ test("refresh replaces the status of only the record in that year", () => {
   assert.ok(!protectedFor(views.status(order), field));
 });
 
-test("new lines follow the declared owner and only reasons covering lines", () => {
+test("a new line belongs to its declared owner and only reasons covering lines apply", () => {
   const fields = [{ dataKey: "order", linkTargetTable: order.table }, { dataKey: "item", linkTargetTable: "Items" }];
-  assert.deepEqual(lineOwner(order.profile, "order", fields, { order: order.id, item: "1" }), order);
-  assert.equal(lineOwner(order.profile, "order", fields, { item: "1" }), null);
+  const target = (values: Record<string, string> | string[], id = "") => targetOf(order.profile, line.table, id, "order", fields, values);
+  const added = target({ order: order.id, item: "1" });
+  assert.deepEqual(added, { record: order, ownerColumn: "order" });
+  assert.deepEqual(target([order.id, "1"]), added);
+  assert.equal(target({ item: "1" }), null);
+  assert.equal(targetOf(order.profile, line.table, "", undefined, fields, { order: order.id }), null);
+  assert.deepEqual(target({ order: order.id }, line.id), { record: line });
   for (const coversLines of [true, false]) {
     const row = status({ protections: [reason({ columns: ["state"], coversLines })] });
     assert.equal(protectedFor(row, { kind: "insert" }), coversLines);
   }
+});
+
+test("a new line may still choose another owner, everything else changes the owner's lines", () => {
+  const added = { record: order, ownerColumn: "order" };
+  assert.equal(intentOf(added, ["order"]), null);
+  assert.deepEqual(intentOf(added, ["item"]), { kind: "insert" });
+  assert.deepEqual(intentOf({ record: line }, ["order"]), { kind: "update", columns: ["order"] });
 });
 
 test("only a lock on the whole record asks before deleting", () => {
