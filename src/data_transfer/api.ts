@@ -44,6 +44,7 @@ type CalculatedCheck = { kind: "calculated-check"; i18n_key: string; args: Recor
 export type ImportProblem = { title: string; calculatedCheck?: CalculatedCheck; emptyInputs?: string[]; column: string | null; received: string | null; database: string | null; help: string | null; databaseRow: ImportRowReference | null; databaseSource: string | null; script: string; scriptInputs: ImportScriptInput[] };
 export type ImportProgress = {
   id: string;
+  profileName: string;
   tableName: string;
   totalRows: number;
   stagedRows: number;

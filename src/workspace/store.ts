@@ -17,7 +17,7 @@ import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
-import { activeProfileApi, inActiveProfile } from "./profile_switch/activeProfile";
+import { activeProfileApi, inActiveProfile, profilesInScope } from "./profile_switch/activeProfile";
 import { wayOf, type RecordWay, type Way } from "./way/way";
 
 export type CarryRulesUpdate = {
@@ -51,10 +51,8 @@ export type WorkspaceState = {
   schemaRevision: number;
   bumpSchemaRevision: () => void;
   setProfiles: (p: string[]) => void;
-  /** Only for a profile the person chose. Shows it once Tauri has made it the active one. */
+  /** Only for a profile the person chose, or none after theirs was deleted. Shows it once Tauri has made it the active one. */
   setSelectedProfile: (p: string) => Promise<void>;
-  /** Shows the profile Tauri has active, after something other than a choice changed it. */
-  followActiveProfile: () => Promise<void>;
   setTables: (t: any[]) => void;
   /** A table outside the selected and the shared profile is not selected, and opening one returns false. */
   setSelectedTable: (t: string, profile: string) => void;
@@ -75,7 +73,8 @@ export type WorkspaceState = {
   closeRecordTab: (keys: string[], reason: RecordCloseReason) => void;
   releaseUnusedViews: () => void;
   clearRecordBuffers: () => void;
-  resumeRecordBuffers: (serverId: string, username: string, activeProfile: string | null) => void;
+  /** Wait for it before showing the app: until then Tauri refuses this person's profile. */
+  resumeRecordBuffers: (serverId: string, username: string) => Promise<void>;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, label?: string) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
@@ -200,20 +199,22 @@ export function recordBuffersSettled(): Promise<void> {
 let profileQueue: Promise<void> = Promise.resolve();
 
 /** One change at a time, so the profile shown last is the one Tauri has active. */
-function changeProfile(call: () => Promise<string | null>): Promise<void> {
+function activateProfile(chosen: () => string): Promise<void> {
   const owner = ownerGeneration;
   const change = profileQueue.then(async () => {
     // What was asked for in the old profile must reach Tauri before it is left.
     await buffersQueue;
     if (owner !== ownerGeneration) return;
-    const active = await call();
-    if (owner === ownerGeneration) showProfile(active ?? "");
+    const profile = chosen();
+    await activeProfileApi.select(profile);
+    if (owner === ownerGeneration) showProfile(profile);
   });
   profileQueue = change.catch(() => {});
   return change;
 }
 
 function showProfile(selectedProfile: string) {
+  wsPersist(WS_PROFILE_KEY, selectedProfile);
   const state = useWorkspace.getState();
   if (selectedProfile === state.selectedProfile) return;
   profileGeneration++;
@@ -247,6 +248,7 @@ function persistRecordBufferSelection(buffer: RecordBuffer) {
   wsPersist(WS_TABLE_PROFILE_KEY, buffer.profile);
 }
 
+const WS_PROFILE_KEY = "workspace:selectedProfile";
 const WS_TABLE_KEY = "workspace:selectedTable";
 const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
 const WS_RECORD_KEY = "workspace:lastRecord";
@@ -321,8 +323,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   schemaRevision: 0,
   bumpSchemaRevision: () => set((state) => ({ schemaRevision: state.schemaRevision + 1 })),
   setProfiles: (profiles) => set({ profiles }),
-  setSelectedProfile: (profile) => changeProfile(() => activeProfileApi.select(profile)),
-  followActiveProfile: () => changeProfile(activeProfileApi.current),
+  setSelectedProfile: (profile) => activateProfile(() => profile),
   setTables: (tables) => set({ tables }),
   setSelectedTable: (selectedTable, selectedProfileForTable) => {
     if (selectedTable && !inActiveProfile(selectedProfileForTable, get().selectedProfile)) return;
@@ -459,12 +460,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     );
   },
   switchRecordBuffer: (forward) => {
+    const profiles = profilesInScope(get().selectedProfile);
     const scope = useRecordLayout.getState().tabScope;
     let open: RowKey | null = null;
     changeBuffers(async (source) => {
       const state = get();
       const { shared } = recordTabLayout({ ...state, activeRecordBufferKey: source?.key ?? "" });
-      const result = await buffersApi.switch(forward, scope, shared);
+      const result = await buffersApi.switch(forward, profiles, scope, shared);
       open = result.open;
       return result.snapshot;
     }, (buffer) => {
@@ -510,8 +512,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   updateRecordBuffer: (key, update) => set((state) => patchRecordBuffer(state, key, update)),
   closeRecordTab: (keys, reason) => {
+    const profiles = profilesInScope(get().selectedProfile);
     set({ pendingExactRecord: null });
-    changeBuffers(() => buffersApi.close(keys.map(Number), reason));
+    changeBuffers(() => buffersApi.close(keys.map(Number), profiles, reason));
   },
   releaseUnusedViews: () => {
     changeBuffers(() => {
@@ -519,32 +522,31 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       // may have become the only copy of a saved record in the meantime.
       const state = get();
       const { unused, shared } = recordTabLayout(state);
-      return unused.length ? buffersApi.close(unused, { unusedView: shared }) : null;
+      return unused.length ? buffersApi.close(unused, profilesInScope(state.selectedProfile), { unusedView: shared }) : null;
     });
   },
   clearRecordBuffers: () => {
     navigationHistoryStore.getState().reset();
-    // Signing out ended the active profile in Tauri too.
+    // Signing out ended the active profile in Tauri too. The choice stays stored for the next time.
     set({ selectedProfile: "", recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", pendingExactRecord: null,
       recordBufferServerId: "", recordBufferUsername: "" });
     resetBuffers();
   },
-  resumeRecordBuffers: (recordBufferServerId, recordBufferUsername, activeProfile) => {
+  resumeRecordBuffers: (recordBufferServerId, recordBufferUsername) => {
     const state = get();
-    if (state.recordBufferServerId === recordBufferServerId && state.recordBufferUsername === recordBufferUsername) {
-      // The answer to this sign-in may be older than a choice made since, so ask again.
-      if (state.selectedProfile !== (activeProfile ?? "")) void state.followActiveProfile().catch((error) => showErrorDialog(translateError(error)));
-      return;
-    }
+    // Tauri has no profile after a start or a sign-out, also one from the lock screen that kept everything open here.
+    const resumed = () => activateProfile(() => get().selectedProfile);
+    if (state.recordBufferServerId === recordBufferServerId && state.recordBufferUsername === recordBufferUsername) return resumed();
     resetBuffers();
     navigationHistoryStore.getState().reset();
     workspaceOwner = workspaceOwnerKey(recordBufferServerId, recordBufferUsername);
-    const selectedProfile = activeProfile ?? "";
+    const selectedProfile = wsStored(WS_PROFILE_KEY);
     const table = inActiveProfile(wsStored(WS_TABLE_PROFILE_KEY), selectedProfile);
     set({ recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
       profiles: [], tables: [], selectedProfile, selectedTable: table ? wsStored(WS_TABLE_KEY) : "",
       selectedProfileForTable: table ? wsStored(WS_TABLE_PROFILE_KEY) : "", pendingExactRecord: null,
       lastRecord: wsStoredRecord(), recentRecords: wsStoredRecentRecords() });
+    return resumed();
   },
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;

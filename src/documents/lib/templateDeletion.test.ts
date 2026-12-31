@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceTemplatesFromResponse, libraryTemplates } from "./invoiceTemplates.ts";
-import { deleteAfterReview, templateDeletionReview } from "./templateDeletion.ts";
+import { deleteAfterReview, profileOutside, templateDeletionReview } from "./templateDeletion.ts";
 import type { TemplateDeletionResponse } from "../api.ts";
 
 const root = {
@@ -140,4 +140,12 @@ test("missing, duplicate or unsafe draft IDs and shared draft removal are reject
     assert.throws(() => templateDeletionReview({ ...local, preview_snapshot_ids: ids as string[] }, "Year"));
   }
   assert.throws(() => templateDeletionReview({ ...preview, preview_snapshot_ids: ["22"] }));
+});
+
+test("a deletion that reaches another profile is known before it is confirmed", () => {
+  const plan = templateDeletionReview(preview);
+  const inScope = (...profiles: string[]) => (name: string) => profiles.includes(name);
+  assert.equal(profileOutside(plan, inScope("global", "New", "Year")), undefined);
+  assert.equal(profileOutside(plan, inScope("global", "Year")), "New", "a table of another profile would be deleted");
+  assert.equal(profileOutside(plan, inScope("global", "New")), "Year", "a shared table is still attached to it there");
 });

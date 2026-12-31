@@ -27,7 +27,7 @@ import { TemplateChoice, templateLabel, type OpenTemplates } from "../printed/Te
 import { useInvoiceAction } from "../useInvoiceAction";
 import type { IssueRequest } from "./api";
 import { download, FileActions, FilePreview } from "./FileActions";
-import { issueRequest, missingFile, reusableReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
+import { enterInvoiceYear, issueRequest, missingFile, reusableReview, reviewInvoice, submitReview, type FileKind, type Review } from "./files";
 
 function Findings({ review }: { review: Review }) {
   return <>
@@ -129,6 +129,8 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
 
   function prepare(file?: FileKind, save = false, refresh = false) {
     void guard(null, current => run(async () => {
+      // Files of another year may be looked at. Issuing starts with the question about the year.
+      if (!file && (!await enterInvoiceYear(invoice, template) || !current())) return;
       const cached = refresh ? undefined : reusableReview(review, file);
       const next = cached ?? await reviewInvoice(profile, recordId, template);
       if (!current()) return;
@@ -143,6 +145,7 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
   function issue(request: IssueRequest) {
     if (!mayIssue || busy || !confirming || !review) return;
     void guard(null, current => run(async () => {
+      if (!await enterInvoiceYear(invoice, request.template ?? undefined) || !current()) return;
       await submitReview(request, () => {
         if (current()) {
           setConfirming(false);

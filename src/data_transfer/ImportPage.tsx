@@ -6,7 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { dataTransferApi, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/data_transfer/api";
+import { dataTransferApi, type ImportDateFormat, type ImportDestinationColumn, type ImportLinkMatch, type ImportMapping, type ImportProgress, type ImportRowReference, type ImportRowOrder, type ImportSourceColumn } from "@/data_transfer/api";
 import { ImportNotice } from "@/modules/connect_tables/import_notice/ImportNotice";
 import { validationApi } from "@/validation/api";
 import { recordsApi } from "@/records/api";
@@ -48,16 +48,8 @@ type MappingState = Record<string, number | null>;
 type LinkMatchState = Record<string, ImportLinkMatch>;
 type ImportColumnBehavior = { company_source_options?: { value: string }[]; option_value_aliases?: { value: string }[] };
 
-const importTargets = new WeakMap<WorkspaceSession, { id: string; profile: string; table: string }>();
-
-function invalidateImportedRecords(session: WorkspaceSession, id: string) {
-  const target = importTargets.get(session);
-  if (target?.id === id) {
-    session.recordCount(target.profile, target.table).invalidate();
-    importTargets.delete(session);
-  } else {
-    session.invalidateAll();
-  }
+function invalidateImportedRecords(session: WorkspaceSession, { profileName, tableName }: ImportProgress) {
+  session.recordCount(profileName, tableName).invalidate();
   useWorkspace.getState().bumpRecordDataRevision();
 }
 
@@ -109,7 +101,10 @@ export default function ImportPage() {
   const auth = useAuth();
   const workspace = useWorkspace();
   const session = useWorkspaceSession();
-  const draftScope = JSON.stringify([auth.serverId, auth.userId]);
+  // One import runs at a time, whichever profile the person looks at meanwhile.
+  const jobScope = JSON.stringify([auth.serverId, auth.userId]);
+  // What was prepared waits in its profile. It never moves to a table of another one and is never lost by switching.
+  const draftScope = JSON.stringify([auth.serverId, auth.userId, workspace.selectedProfile]);
   const [scopes, setScopes] = useState<Scope[]>([]);
   const [profile, setProfile] = useImportDraftField(draftScope, "profile");
   const [table, setTable] = useImportDraftField(draftScope, "table");
@@ -126,7 +121,7 @@ export default function ImportPage() {
   const [selectedSources, setSelectedSources] = useImportDraftField(draftScope, "selectedSources");
   const [selectionAnchor, setSelectionAnchor] = useImportDraftField(draftScope, "selectionAnchor");
   const [preview, setPreview] = useImportDraftField(draftScope, "preview");
-  const [progress, setProgress] = useImportDraftField(draftScope, "progress");
+  const [progress, setProgress] = useImportDraftField(jobScope, "progress");
   const [progressOpen, setProgressOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   // Which error the dialog shows: one raised by the page, or a failed import.
@@ -167,7 +162,15 @@ export default function ImportPage() {
   useEffect(() => () => {
     inspectionRequest.current += 1;
     previewRequest.current += 1;
+    setError("");
   }, [session, draftScope]);
+
+  const shownDraft = useRef({ jobScope, draftScope });
+  useEffect(() => {
+    const before = shownDraft.current;
+    shownDraft.current = { jobScope, draftScope };
+    if (before.jobScope === jobScope && before.draftScope !== draftScope) useImportDrafts.getState().takeFile(before.draftScope, draftScope);
+  }, [jobScope, draftScope]);
 
   useEffect(() => {
     if (!session) return;
@@ -199,11 +202,7 @@ export default function ImportPage() {
       const next = [...byScope.values()].map((scope) => ({ ...scope, tables: scope.tables.sort() }));
       setScopes(next);
       const preferred = workspace.selectedProfileForTable || workspace.selectedProfile;
-      const prepared = useImportDrafts.getState().drafts[draftScope]?.profile ?? "";
-      if (next.some((scope) => scope.name === prepared)) return;
-      setProfile(next.some((scope) => scope.name === preferred) ? preferred : "");
-      // What was prepared for a table of another profile never moves on to one of this profile.
-      if (prepared) { setTable(""); resetPreparation(); }
+      setProfile((current) => current || (next.some((scope) => scope.name === preferred) ? preferred : ""));
     }).catch((cause) => { if (isCurrent()) showError(cause); }).finally(() => { if (isCurrent()) setBusy(false); });
     return () => { catalogueRequest.current += 1; };
   }, [session, auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable, draftScope]);
@@ -211,30 +210,30 @@ export default function ImportPage() {
   useEffect(() => {
     if (!session) return;
     let active = true;
-    const progressAtRequest = useImportDrafts.getState().drafts[draftScope]?.progress;
+    const progressAtRequest = useImportDrafts.getState().drafts[jobScope]?.progress;
     void dataTransferApi.getCurrentImportProgress().then((current) => {
       if (!active || !session.isCurrent() || !current) return;
-      const previous = useImportDrafts.getState().drafts[draftScope]?.progress;
+      const previous = useImportDrafts.getState().drafts[jobScope]?.progress;
       if (previous !== progressAtRequest && previous?.id !== current.id) return;
       if (previous?.id === current.id && previous.status !== "running" && current.status === "running") return;
       setProgress(current);
       setProgressOpen(current.status === "running");
       setSuccessOpen(current.status === "succeeded");
       if (current.status === "succeeded" && previous?.id === current.id && previous.status === "running") {
-        invalidateImportedRecords(session, current.id);
+        invalidateImportedRecords(session, current);
         clearImportedData();
       }
       if (current.status === "failed") setErrorDialog("import");
       if (current.status !== "running") void dataTransferApi.dismissImport(current.id).catch(() => {});
     }).catch(() => {});
     return () => { active = false; };
-  }, [session, draftScope]);
+  }, [session, jobScope]);
   useEffect(() => {
     if (!session || !progress || progress.status !== "running") return;
     let cancelled = false;
     let pending = false;
     const isCurrent = () => {
-      const current = useImportDrafts.getState().drafts[draftScope]?.progress;
+      const current = useImportDrafts.getState().drafts[jobScope]?.progress;
       return !cancelled && session.isCurrent() && current?.id === progress.id && current.status === "running";
     };
     const timer = window.setInterval(() => { if (pending) return; pending = true; void dataTransferApi.getImportProgress(progress.id).then((next) => {
@@ -243,7 +242,7 @@ export default function ImportPage() {
       if (next.status === "failed") setErrorDialog("import");
       if (next.status !== "running") void dataTransferApi.dismissImport(next.id).catch(() => {});
       if (next.status === "succeeded") {
-        invalidateImportedRecords(session, next.id);
+        invalidateImportedRecords(session, next);
         clearImportedData();
         setSuccessOpen(true);
       }
@@ -258,7 +257,7 @@ export default function ImportPage() {
       setErrorDialog("import");
     }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [session, progress?.id, progress?.status, draftScope]);
+  }, [session, progress?.id, progress?.status, jobScope]);
 
   function resetPreparation() {
     inspectionRequest.current += 1;
@@ -268,7 +267,11 @@ export default function ImportPage() {
     setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
-    setCsvData(""); setFileName(""); resetPreparation();
+    const { drafts, clearFile } = useImportDrafts.getState();
+    clearFile(drafts[jobScope]?.startedFrom ?? "");
+    inspectionRequest.current += 1;
+    previewRequest.current += 1;
+    setBusy(false); setError("");
   }
   function changeProfile(value: string) {
     if (value !== profile) void replacePreparation(editedPreparation, () => { setProfile(value); setTable(""); resetPreparation(); });
@@ -423,7 +426,7 @@ export default function ImportPage() {
     try {
       const started = await dataTransferApi.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
       if (!session.isCurrent()) return;
-      importTargets.set(session, { id: started.id, profile, table: started.tableName || table });
+      useImportDrafts.getState().setField(jobScope, "startedFrom", draftScope);
       setProgress(started); setProgressOpen(true);
       if (started.status === "failed") { setErrorDialog("import"); void dataTransferApi.dismissImport(started.id).catch(() => {}); }
     } catch (cause) { if (session.isCurrent()) showError(cause); } finally { if (session.isCurrent()) setBusy(false); }
@@ -507,8 +510,8 @@ export default function ImportPage() {
   const openProblemRow = async (row: ImportRowReference) => {
     if (canOpenRow(row) && await openInProfile(row.profileName, () => workspace.openExactRecord(row.profileName, row.table, row.rowId))) navigate("/record?view=form");
   };
-  const openProblemScript = async (table: string, column: string) => {
-    if (await switchRecordProfile(profile)) navigate(`/logic?${new URLSearchParams({ profile, table, column })}`);
+  const openProblemScript = async ({ profileName, tableName }: ImportProgress, column: string) => {
+    if (await switchRecordProfile(profileName)) navigate(`/logic?${new URLSearchParams({ profile: profileName, table: tableName, column })}`);
   };
   const importFailure = progress?.status === "failed" ? (
     <>
@@ -519,7 +522,7 @@ export default function ImportPage() {
               {failureProblem?.database && `\n  ${failureLabels[2].padEnd(failureLabelWidth - 2)}${translateSystemMessage(failureProblem.database)}`}
               {failureProblem?.databaseSource && `\n  ${failureLabels[6].padEnd(failureLabelWidth - 2)}${failureProblem.databaseSource}`}
               {failureProblem?.databaseSource && failureProblem.databaseRow && <>{"  "}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" disabled={!canOpenRow(failureProblem.databaseRow)} onClick={() => void openProblemRow(failureProblem.databaseRow!)}>{tr("import-problem-open")}</Button></>}
-              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => void openProblemScript(progress.tableName, failureProblem.column ?? "")}>{tr("import-problem-open-script")}</Button></>}
+              {failureProblem?.script && <>{`\n  ${failureLabels[4].padEnd(failureLabelWidth - 2)}${failureProblem.script}  `}<Button variant="link" size="sm" className="h-auto px-2 py-0 text-xs" onClick={() => void openProblemScript(progress, failureProblem.column ?? "")}>{tr("import-problem-open-script")}</Button></>}
               {failureProblem?.scriptInputs.map((input, index) => <Fragment key={index}>
                 {`\n  ${index === 0 ? failureLabels[5].padEnd(failureLabelWidth - 2) : "".padEnd(failureLabelWidth - 2)}`}
                 {input.aggregate ? tr("import-problem-aggregate", { operation: input.aggregate, table: input.table, column: input.column, count: input.aggregatedRows, value: input.value })

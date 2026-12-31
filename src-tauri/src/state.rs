@@ -19,7 +19,7 @@ pub struct AppState {
     pub auth_server_id: Arc<Mutex<Option<String>>>,
     pub imports: crate::commands::import_workflow::ImportJobs,
     pub table_structures: TableStructureCache,
-    pub active_profile: profile_scope::ActiveProfile,
+    pub active_profile: crate::commands::active_profile::ActiveProfile,
 }
 
 impl AppState {
@@ -38,9 +38,7 @@ impl AppState {
             auth_server_id: Arc::new(Mutex::new(None)),
             imports: crate::commands::import_workflow::ImportJobs::default(),
             table_structures: TableStructureCache::default(),
-            active_profile: profile_scope::ActiveProfile::new(
-                crate::storage::active_profiles_file().ok(),
-            ),
+            active_profile: Default::default(),
         }
     }
 

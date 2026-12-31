@@ -37,7 +37,7 @@ export default function RegisterPage() {
     auth.setBusy(true);
     try {
       const res = await authApi.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
-      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id, res.active_profile);
+      await useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setRequiresSecuritySetup(res.requires_security_setup);
       auth.setPermissions([]);
       auth.setAuthenticated(true);

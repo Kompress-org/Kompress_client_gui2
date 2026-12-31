@@ -49,13 +49,13 @@ export const buffersApi = {
   openTable: (profile: string, table: string, protectedKeys: number[] = []) =>
     invoke<BuffersSnapshot>("buffers_open_table", { profile, table, protected: protectedKeys }),
   activate: (key: number, row?: RowKey) => invoke<BuffersSnapshot>("buffers_activate", { key, row: row ?? null }),
-  switch: (forward: boolean, scope: RecordLayoutState["tabScope"], shared: SharedTab[]) =>
-    invoke<BufferSwitch>("buffers_switch", { forward, scope, shared }),
+  switch: (forward: boolean, profiles: string[], scope: RecordLayoutState["tabScope"], shared: SharedTab[]) =>
+    invoke<BufferSwitch>("buffers_switch", { forward, profiles, scope, shared }),
   keepRow: (key: number, edits: KeptEdits) => invoke<BuffersSnapshot>("buffers_keep_row", { key, edits }),
   releaseRow: (key: number, row: RowKey) => invoke<BuffersSnapshot>("buffers_release_row", { key, row }),
   forgetShown: (key: number) => invoke<BuffersSnapshot>("buffers_forget_shown", { key }),
   dropKept: () => invoke<BuffersSnapshot>("buffers_drop_kept"),
-  close: (keys: number[], reason: RecordCloseReason | { unusedView: SharedTab[] }) =>
-    invoke<BuffersSnapshot>("buffers_close", { keys, reason }),
+  close: (keys: number[], profiles: string[], reason: RecordCloseReason | { unusedView: SharedTab[] }) =>
+    invoke<BuffersSnapshot>("buffers_close", { keys, profiles, reason }),
   clear: () => invoke<BuffersSnapshot>("buffers_clear"),
 };

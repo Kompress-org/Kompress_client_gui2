@@ -235,7 +235,7 @@ export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   async function finishLogin(res: AuthSession) {
       if (resume) { await resume.acceptSession(res); return; }
       auth.setRequiresSecuritySetup(res.requires_security_setup);
-      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id, res.active_profile);
+      await useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
       try {

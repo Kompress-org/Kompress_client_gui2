@@ -10,7 +10,7 @@ const cacheModule = loadSource("workspace/workspaceCache") as typeof import("../
 const { useWorkspace } = loadSource("workspace/store") as typeof import("../store");
 const { activeProfileApi } = loadSource("workspace/profile_switch/activeProfile") as typeof import("./activeProfile");
 // Tauri accepts every choice here.
-activeProfileApi.select = async profile => profile;
+activeProfileApi.select = async () => {};
 const { useAuth } = loadSource("auth/store") as typeof import("../../auth/store");
 const confirm = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
 const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");
@@ -160,8 +160,7 @@ test("refreshing the profiles never replaces the selected one, and a missing one
   assert.equal(warned.mock.callCount(), 2);
 
   // Deleting the selected profile ends it in Tauri before the profiles are read again.
-  t.mock.method(activeProfileApi, "current", async () => null);
-  await useWorkspace.getState().followActiveProfile();
+  await useWorkspace.getState().setSelectedProfile("");
   profileTree.set(tree("2025"));
   assert.equal(selected(), "");
   assert.equal(warned.mock.callCount(), 2);
@@ -169,8 +168,8 @@ test("refreshing the profiles never replaces the selected one, and a missing one
 
 test("only reviewed places select a profile directly", () => {
   const source = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  // Lists use chooseProfile. Every other caller uses switchProfile or openInProfile, which ask first.
-  const reviewed = ["workspace/profile_switch/profileSwitch.ts"];
+  // The table designer only clears a profile it has just deleted. Lists use chooseProfile. Every other caller uses switchProfile or openInProfile, which ask first.
+  const reviewed = ["tables/DesignPage.tsx", "workspace/profile_switch/profileSwitch.ts"];
   const files = readdirSync(source, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && /(?<!\.test)\.tsx?$/.test(entry.name))
     .map(entry => resolve(entry.parentPath, entry.name));

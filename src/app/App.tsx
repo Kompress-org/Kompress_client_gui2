@@ -371,7 +371,8 @@ export default function App() {
     const workspace = useWorkspace.getState();
     const current = useAuth.getState();
     const resuming = current.authenticated && current.serverId === session.server_id && current.userId === session.user_id;
-    workspace.resumeRecordBuffers(session.server_id, session.user_id, session.active_profile);
+    await workspace.resumeRecordBuffers(session.server_id, session.user_id);
+    if (!isCurrentGeneration(generation)) return;
     if (!resuming) {
       workspace.setProfiles([]);
       workspace.setTables([]);

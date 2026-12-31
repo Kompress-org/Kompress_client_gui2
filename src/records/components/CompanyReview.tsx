@@ -24,7 +24,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
-import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
+import { canOpenRecord, openInProfile, switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 
 function sourceName(source: CompanySource) {
@@ -105,6 +106,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
   const rows = group.rows.slice(index * PAGE, (index + 1) * PAGE);
   const navigate = useNavigate();
   const buffers = useWorkspace(s => s.recordBuffers);
+  const inScope = useWorkspace(s => inActiveProfile(profile, s.selectedProfile));
   const [selected, setSelected] = useState<string[]>([]);
   const [opened, open] = useState("");
   const [error, setError] = useState("");
@@ -125,9 +127,17 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
     if (opened && updates.current()) navigate("/record");
   }
 
+  /** The full record of another year is only shown after a switch to that year. */
+  async function toggle(rowId: string) {
+    if (opened === rowId && inScope) open("");
+    else if (await switchRecordProfile(profile) && updates.current()) open(rowId);
+  }
+
   const apply = (approved: CompanyChange[], keepCurrent = false) => guardReview(null, async isCurrent => {
     const current = () => isCurrent() && updates.current();
     if (busy || !approved.length || !current()) return;
+    // The updates of every year are listed here, but a year is only changed while the person works in it.
+    if (!await switchRecordProfile(profile) || !current()) return;
     setError("");
     setBusy(true);
     try {
@@ -221,7 +231,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
               onCheckedChange={value => setSelected(ids => value === true ? [...ids, row.rowId] : ids.filter(id => id !== row.rowId))} /></TableCell>
             <TableCell className="whitespace-normal">
               <button type="button" className="text-left font-medium text-primary-text hover:underline"
-                aria-expanded={opened === row.rowId} onClick={() => open(opened === row.rowId ? "" : row.rowId)}>
+                aria-expanded={inScope && opened === row.rowId} onClick={() => void toggle(row.rowId)}>
                 {company?.name} · #{row.rowId}
               </button>
               <div className="text-xs text-muted-foreground">{sourceName(row.source)} · {company?.registration_number}</div>
@@ -235,7 +245,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
               {failed[row.rowId] && <p className="text-destructive-text">{failed[row.rowId]} {tr("common-refresh")}</p>}
             </TableCell>
           </TableRow>
-          {detail && detail === row && <TableRow><TableCell colSpan={3} className="space-y-3 whitespace-normal p-4">
+          {inScope && detail === row && <TableRow><TableCell colSpan={3} className="space-y-3 whitespace-normal p-4">
             <h3 className="font-medium">{company?.name} · #{detail.rowId}</h3>
             <RecordEditor key={detail.rowId} comparison={{ profile, table, rowId: detail.rowId }} />
             <div className="flex flex-wrap justify-end gap-2">

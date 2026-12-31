@@ -20,9 +20,9 @@ export function useBootstrap() {
       void loadTheme(theme, diagnosticsApi.resolveTheme);
     }).catch(() => {});
 
-    authApi.restoreSession().then((sess) => {
+    authApi.restoreSession().then(async (sess) => {
       if (sess) {
-        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id, sess.active_profile);
+        await useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
         auth.setAuthenticated(true);
         auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
       }

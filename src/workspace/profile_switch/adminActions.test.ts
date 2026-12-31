@@ -5,7 +5,7 @@ import { loadSource } from "../../shared/test/loadSource.ts";
 const { useWorkspace } = loadSource("workspace/store") as typeof import("../store");
 const { activeProfileApi } = loadSource("workspace/profile_switch/activeProfile") as typeof import("./activeProfile");
 // Tauri accepts every choice here.
-activeProfileApi.select = async profile => profile;
+activeProfileApi.select = async () => {};
 const { useAuth } = loadSource("auth/store") as typeof import("../../auth/store");
 const confirm = loadSource("shared/utils/confirmService") as typeof import("../../shared/utils/confirmService");
 const unsaved = loadSource("shared/utils/unsaved") as typeof import("../../shared/utils/unsaved");

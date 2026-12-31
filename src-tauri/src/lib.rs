@@ -155,7 +155,6 @@ pub fn run() {
             commands::backup::copy_local_dump_to_server_directory,
             commands::backup::restore_server_database,
             commands::active_profile::select_active_profile,
-            commands::active_profile::get_active_profile,
             commands::profile::list_profiles,
             commands::profile::create_profile,
             commands::profile::get_profile_tree,

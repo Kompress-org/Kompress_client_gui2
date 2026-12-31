@@ -287,7 +287,7 @@ export default function LogicPage() {
         );
         if (!isCurrent() || !currentDraft() || decision === "cancel") return;
         if (decision === "stale") { setError(tr("impact-script-stale")); return; }
-        const response: any = await scriptsApi.postTableScript({
+        const response: any = await scriptsApi.postTableScript(parts.profile, {
           table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
           target_column: column,
           script: expanded,

@@ -19,7 +19,7 @@ const { useWorkspace } = loadSource("workspace/store") as typeof import("../../.
 const { useAuth } = loadSource("auth/store") as typeof import("../../../../auth/store");
 const { activeProfileApi } = loadSource("workspace/profile_switch/activeProfile") as typeof import("../../../../workspace/profile_switch/activeProfile");
 // Tauri accepts every choice here.
-activeProfileApi.select = async profile => profile;
+activeProfileApi.select = async () => {};
 
 const target = (table: string, column = "Bill") => ({ profile: "2026", table, column, values: { [column]: "7001" } });
 const may_be = { profile: "2026", table: "Bills", column: "Bill", record: "12", display: "E-554" };

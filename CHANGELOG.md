@@ -36,9 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile you work in any more. An action that needs another profile asks first,
   and declining leaves the page, the profile and unsaved work as they were.
   The app refuses to change records of any profile other than the selected one
-  and the shared one, and working in Global reaches Global only. Everyone
-  chooses their profile once after this update; it is then remembered for each
-  person and server.
+  and the shared one, and working in Global reaches Global only.
 
 ### Known limitations
 

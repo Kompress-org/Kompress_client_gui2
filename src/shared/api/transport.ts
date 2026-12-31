@@ -15,8 +15,6 @@ export type AuthSession = {
   phone_country: string;
   server_id: string;
   requires_security_setup: boolean;
-  /** The profile Tauri has active for this person. None until they choose one. */
-  active_profile: string | null;
 };
 
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };

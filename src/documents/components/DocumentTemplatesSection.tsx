@@ -9,6 +9,7 @@ import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { PdfRetry } from "./PdfRetry";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { tablesApi } from "@/tables/api";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
@@ -34,7 +35,7 @@ import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TemplateLibrary, versionLabel } from "./TemplateLibrary";
 import { TemplateReview } from "./TemplateReview";
-import { deleteAfterReview, templateDeletionReview } from "../lib/templateDeletion";
+import { deleteAfterReview, profileOutside, templateDeletionReview } from "../lib/templateDeletion";
 import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { pickTextSource, tableProblem, TextTemplateWorkspace } from "./TextTemplateWorkspace";
 import { ExistingTemplateMapping, ExistingTextTemplateTables } from "./TextTemplateTables";
@@ -515,7 +516,13 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       setBusy(true); setError(""); setOk("");
       try {
         const approved = await deleteAfterReview(current,
-          async () => templateDeletionReview(await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, reviewProfile), reviewProfile),
+          async () => {
+            const plan = templateDeletionReview(await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, reviewProfile), reviewProfile);
+            const active = useWorkspace.getState().selectedProfile;
+            const outside = profileOutside(plan, name => inActiveProfile(name, active));
+            if (outside) throw { i18n_key: active ? "profile-scope-outside" : "profile-scope-none", args: { profile: outside, active } };
+            return plan;
+          },
           (plan, changed) => {
             const label = tr(plan.deleting.length ? "template-workspace-delete-tables" : "template-workspace-delete");
             return requestConfirm({

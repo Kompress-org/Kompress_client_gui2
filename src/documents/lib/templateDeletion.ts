@@ -42,6 +42,12 @@ export function templateDeletionReview(response: TemplateDeletionResponse, profi
   return { deleting, retained, previewSnapshotIds, hasData: retained.some(table => table.has_rows) };
 }
 
+/** The first other profile the deletion would change, which Tauri refuses. Told before the person is asked to confirm. */
+export function profileOutside({ deleting, retained }: TemplateDeletionReview, inScope: (profile: string) => boolean): string | undefined {
+  return [...deleting.map(table => table.profile_name), ...retained.flatMap(table => [table.profile_name, table.attachment_profile_name])]
+    .find(profile => !inScope(profile));
+}
+
 export async function deleteAfterReview(
   current: () => boolean,
   review: () => Promise<TemplateDeletionReview>,

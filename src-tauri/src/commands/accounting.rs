@@ -26,8 +26,8 @@ fn client(state: &State<'_, AppState>) -> Result<crate::grpc::GrpcClient, String
     Ok(client)
 }
 
-/// The profile boundary for commands that name only a period: it must belong to
-/// the active profile before it is changed.
+/// For commands that name only a period: it must belong to the active profile
+/// before it is changed. Reading a period of another year stays open.
 pub(crate) async fn check_period_profile(
     state: &AppState,
     client: &mut crate::grpc::GrpcClient,
@@ -37,7 +37,7 @@ pub(crate) async fn check_period_profile(
         .get_accounting_period(period_id)
         .await
         .map_err(crate::commands::command_error)?;
-    Ok(state.active_profile.scope().check(&period.profile_name)?)
+    state.active_profile.check(&period.profile_name)
 }
 
 pub(crate) fn json_with_string_ids<T: serde::Serialize>(

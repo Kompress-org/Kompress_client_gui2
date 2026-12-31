@@ -28,14 +28,15 @@ test("global allows only global, and a year allows itself and global", () => {
   assert.deepEqual(profilesInScope(""), ["global"]);
 });
 
-test("the store shows the profile Tauri has active, not the one that was asked for", async t => {
+test("the profile is shown only once Tauri has it", async t => {
   workIn(t, "2026");
-  t.mock.method(activeProfileApi, "select", async () => "2024");
+  let shownBefore = "";
+  const select = t.mock.method(activeProfileApi, "select", async () => { shownBefore = state().selectedProfile; });
   await state().setSelectedProfile("2025");
-  assert.equal(state().selectedProfile, "2024");
-  t.mock.method(activeProfileApi, "current", async () => null);
-  await state().followActiveProfile();
+  assert.deepEqual([shownBefore, state().selectedProfile], ["2026", "2025"]);
+  await state().setSelectedProfile("");
   assert.equal(state().selectedProfile, "");
+  assert.deepEqual(select.mock.calls.map(call => call.arguments), [["2025"], [""]]);
 });
 
 test("a switch Tauri refuses keeps the profile and tells the person", async t => {
@@ -56,7 +57,6 @@ test("choices are applied in the order they were made", async t => {
   const slow = new Promise<void>(done => answer = done);
   t.mock.method(activeProfileApi, "select", async (profile: string) => {
     if (profile === "2025") await slow;
-    return profile;
   });
   const first = state().setSelectedProfile("2025");
   const second = state().setSelectedProfile("2026");
@@ -81,26 +81,72 @@ test("tables and records of another profile are neither selected nor opened", t 
   assert.deepEqual([state().selectedProfileForTable, state().selectedTable], ["global", "Companies"]);
 });
 
-test("signing in shows the profile Tauri kept for this person, and signing out shows none", t => {
-  t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
-  // The table this person selected last time belongs to another year.
-  const stored = new Map(["workspace:selectedTable", "workspace:selectedProfileForTable"]
-    .map((key, index) => [`${key}:${JSON.stringify(["server", "person"])}`, ["Bills", "2025"][index]]));
+/** The browser storage, empty at first. */
+function storage(t: TestContext) {
+  const stored = new Map<string, string>();
   const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => { stored.set(key, value); },
     removeItem: (key: string) => { stored.delete(key); },
   } });
-  t.after(() => before ? Object.defineProperty(globalThis, "localStorage", before) : Reflect.deleteProperty(globalThis, "localStorage"));
+  t.after(() => {
+    useWorkspace.setState(useWorkspace.getInitialState(), true);
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  return stored;
+}
 
-  state().resumeRecordBuffers("server", "person", "2026");
-  assert.deepEqual([state().selectedProfile, state().selectedProfileForTable, state().selectedTable], ["2026", "", ""]);
+test("each person resumes the profile they chose last, and Tauri has it before the sign-in goes on", async t => {
+  storage(t);
+  let tauri = "";
+  t.mock.method(activeProfileApi, "select", async (profile: string) => { tauri = profile; });
+  await state().resumeRecordBuffers("server", "ana");
+  assert.deepEqual([state().selectedProfile, tauri], ["", ""], "nobody chooses for the person");
+  await state().setSelectedProfile("2025");
+  state().setSelectedTable("Bills", "2025");
+
   state().clearRecordBuffers();
+  tauri = "";
   assert.equal(state().selectedProfile, "");
-  state().resumeRecordBuffers("server", "person", "2025");
-  assert.deepEqual([state().selectedProfile, state().selectedProfileForTable, state().selectedTable], ["2025", "2025", "Bills"]);
-  state().clearRecordBuffers();
-  state().resumeRecordBuffers("server", "someone else", null);
-  assert.deepEqual([state().selectedProfile, state().selectedTable], ["", ""]);
+  await state().resumeRecordBuffers("server", "ben");
+  assert.deepEqual([state().selectedProfile, state().selectedTable, tauri], ["", "", ""]);
+  await state().setSelectedProfile("2026");
+
+  await state().resumeRecordBuffers("server", "ana");
+  assert.deepEqual([state().selectedProfile, state().selectedTable, tauri], ["2025", "Bills", "2025"]);
+  await state().resumeRecordBuffers("other server", "ana");
+  assert.deepEqual([state().selectedProfile, tauri], ["", ""]);
+});
+
+test("a remembered table outside the remembered profile is not selected", async t => {
+  const stored = storage(t);
+  t.mock.method(activeProfileApi, "select", async () => {});
+  for (const [key, value] of [["selectedProfile", "2026"], ["selectedTable", "Bills"], ["selectedProfileForTable", "2025"]]) {
+    stored.set(`workspace:${key}:${JSON.stringify(["server", "eva"])}`, value);
+  }
+  await state().resumeRecordBuffers("server", "eva");
+  assert.deepEqual([state().selectedProfile, state().selectedProfileForTable, state().selectedTable], ["2026", "", ""]);
+});
+
+test("signing in again after signing out on the lock screen keeps the open records and gives Tauri the profile again", async t => {
+  storage(t);
+  let tauri = "";
+  t.mock.method(activeProfileApi, "select", async (profile: string) => { tauri = profile; });
+  const cleared = t.mock.method(buffersApi, "clear", async () => nothingOpen);
+  await state().resumeRecordBuffers("server", "ana");
+  await state().setSelectedProfile("2026");
+  useWorkspace.setState({ recordBuffers: [{ key: "1", profile: "2026", table: "Bills", newRecord: false, dirty: true, saving: false, saveError: "", kept: [] }] });
+  assert.equal(cleared.mock.callCount(), 1);
+
+  tauri = "";
+  await state().resumeRecordBuffers("server", "ana");
+  assert.deepEqual([state().selectedProfile, tauri, state().recordBuffers.length], ["2026", "2026", 1]);
+  assert.equal(cleared.mock.callCount(), 1, "the records stay open in Tauri too");
+
+  // Someone else gets neither.
+  await state().resumeRecordBuffers("server", "ben");
+  assert.deepEqual([state().selectedProfile, tauri, state().recordBuffers.length], ["", "", 0]);
+  assert.equal(cleared.mock.callCount(), 2);
 });

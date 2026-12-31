@@ -1818,7 +1818,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         // The person chooses where to go on. Another profile is never picked for them.
         // Cleared before the profiles are read again, so the deleted one is not reported as missing.
         if (useWorkspace.getState().selectedProfile === deletedProfile) {
-          await ws.followActiveProfile();
+          await ws.setSelectedProfile("");
         }
         schemaChanged();
         loadRequest.current += 1;

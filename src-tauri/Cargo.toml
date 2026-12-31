@@ -34,7 +34,6 @@ dotenvy = "0.15.7"
 tonic = { version = "0.14", features = ["tls-webpki-roots", "transport"] }
 common = { path = "../../common" }
 kompress-app = { path = "../../kompress-app" }
-profile-scope = { path = "profile-scope" }
 ui-guide = { path = "../../ui-guide" }
 ux-config = { path = "../../tui-pages/ux-config" }
 tui-pages = { path = "../../tui-pages", default-features = false, features = ["buffers", "canvas-keybindings"] }

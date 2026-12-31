@@ -160,8 +160,11 @@ pub async fn get_table_scripts(
 #[tauri::command]
 pub async fn post_table_script(
     state: State<'_, AppState>,
+    profile_name: String,
     mut payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    // The request names its table only by number, so the caller says whose table it is.
+    state.active_profile.check(&profile_name)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -178,12 +181,6 @@ pub async fn post_table_script(
     let req: common::proto::kompress::table_script::PostTableScriptRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     ScriptEnforcement::try_from(req.enforcement).map_err(crate::commands::command_error)?;
-    let scope = state.active_profile.scope();
-    let visible = client
-        .get_profile_details(scope.active().unwrap_or(profile_scope::SHARED_PROFILE).to_owned())
-        .await
-        .map_err(crate::commands::command_error)?;
-    super::active_profile::check_script_table(&scope, &visible, req.table_definition_id)?;
     let resp = client
         .post_table_script(req)
         .await
