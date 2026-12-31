@@ -247,21 +247,36 @@ export function customField(binding: SavedField) {
   return column !== binding.column_name || source !== binding.source_column_name;
 }
 
+export type FieldBinding = SavedField & { collection_path: string; module_role: null };
+
+// One choice of where a template reads from. `named` is what the names in the template
+// lead to, `saved` what the profile uses now.
+export type Connection = {
+  kind: "table" | "link" | "field";
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+  value: string;
+  fixed: boolean;
+  named?: string;
+  saved?: string;
+};
+
 // A template path belongs to the design. Its column and collection names can
 // differ for every installation, including on tables another design created.
 export function attachmentMapping(fields: string[], tables: TextSourceTable[], profile: string,
-  choices: Record<string, string>, suggestedRoot: string, saved?: TextTemplateAttachment, savedFields?: SavedField[]) {
+  choices: Record<string, string>, suggestedRoot: string, saved?: TextTemplateAttachment, savedFields?: SavedField[],
+  { bound = [], keepTables = true }: { bound?: string[]; keepTables?: boolean } = {}) {
   const sources = tables.filter(table => startTable(tables, table.name, profile) === table);
   const selected = new Map<string, TextSourceTable>();
   const lists: TextTemplateAttachment["lists"] = [];
-  const controls: { key: string; label: string; options: { value: string; label: string }[]; value: string; fixed: boolean }[] = [];
-  const bindings = [];
-  let complete = fields.length > 0;
-  function choose(key: string, label: string, options: { value: string; label: string }[], suggestion?: string, fixed = false) {
-    const wanted = fixed ? suggestion : choices[key] ?? suggestion;
-    const value = options.find(option => option.value === wanted)?.value ?? "";
-    controls.push({ key, label, options, value, fixed });
-    if (!value) complete = false;
+  const controls: Connection[] = [];
+  const bindings: FieldBinding[] = [];
+  function choose(control: Omit<Connection, "value" | "fixed">, suggestion?: string) {
+    const fixed = keepTables && control.kind !== "field" && control.saved !== undefined;
+    const wanted = fixed ? control.saved : choices[control.key] ?? suggestion;
+    const value = control.options.find(option => option.value === wanted)?.value ?? "";
+    controls.push({ ...control, value, fixed });
     return value;
   }
   const names = (values: string[]) => values.map(value => ({ value, label: value }));
@@ -270,18 +285,24 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
     const available = sources.filter(item => scope
       ? item.issued !== "main" && parent && linksTo(item, parent).length > 0
       : item.issued !== "list");
-    const previous = saved?.lists.find(list => list.collection_path === scope);
-    const root = saved?.root_table ?? suggestedRoot;
-    const suggested = scope ? previous?.table_name ?? (available.length === 1 ? available[0].name : undefined) : root;
-    const key = JSON.stringify([scope, parent?.name]);
-    const tableName = choose(key, scope, names(available.map(item => item.name)), suggested, scope ? !!previous : !!saved);
+    const own = fields.filter(field => fieldScope(field) === scope)
+      .map(path => ({ path, relative: scope ? path.slice(scope.length + 1) : path }));
+    const list = saved?.lists.find(list => list.collection_path === scope);
+    const previous = scope ? list?.table_name : saved?.root_table;
+    const named = own.map(({ relative }) => pathSegments(relative)[0]).find(name => available.some(item => item.name === name));
+    // New text that starts from another table than the saved one leaves the choice to the person.
+    const moved = previous && named && previous !== named && !own.some(({ path }) => bound.includes(path));
+    const only = available.length === 1 ? available[0].name : undefined;
+    const tableName = choose({ kind: "table", key: JSON.stringify([scope, parent?.name]), label: scope, options: names(available.map(item => item.name)), named, saved: previous },
+      moved ? undefined : previous ?? named ?? (scope ? only : suggestedRoot));
     const table = available.find(item => item.name === tableName);
     if (!table) continue;
     selected.set(scope, table);
     if (scope && parent) {
       const links = linksTo(table, parent);
-      const link = choose(JSON.stringify([scope, parent.name, tableName]), tableName + " → " + parent.name,
-        names(links), previous?.parent_link ?? (links.length === 1 ? links[0] : undefined), !!previous);
+      const kept = previous === tableName ? list?.parent_link : undefined;
+      const link = choose({ kind: "link", key: JSON.stringify([scope, parent.name, tableName]), label: tableName + " → " + parent.name, options: names(links), saved: kept },
+        kept && links.includes(kept) ? kept : links.length === 1 ? links[0] : undefined);
       lists.push({ collection_path: scope, table_name: tableName, parent_link: link });
     }
     const columns = table.columns.flatMap(column => {
@@ -294,15 +315,21 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
       const target = linkedTable(tables, table, column.name);
       return target?.columns.filter(item => !item.linkTarget).map(item => option(target.name, item.name)) ?? [];
     });
-    for (const path of fields.filter(field => fieldScope(field) === scope)) {
-      const parts = pathSegments(scope ? path.slice(scope.length + 1) : path);
-      const local = (name: string) => columns.find(item => !item.source_table_name && item.column_name === name);
-      const previous = savedFields?.find(field => field.field_path === path);
-      const matched = previous ? columns.find(item => item.column_name === previous.column_name
-        && item.source_table_name === previous.source_table_name && item.source_column_name === previous.source_column_name)
-        : local(parts.join(".")) ?? columns.find(item =>
-          item.column_name === parts.at(-2) && item.source_column_name === parts.at(-1)) ?? local(parts.at(-1)!);
-      const value = choose(JSON.stringify(["field", path, tableName]), path, columns, matched?.value);
+    const find = (name?: string, leaf = "") => columns.find(item => item.column_name === name && item.source_column_name === leaf);
+    for (const { path, relative } of own) {
+      const parts = pathSegments(relative);
+      const qualified = parts[0] === tableName;
+      // Only the names lead through more than one link. A picked column is one link away at most.
+      const far = qualified && parts.length > 3 && textSourceRoute(tables, relative, profile)?.kind === "linked";
+      const byName = far ? path : qualified && parts.length < 4 ? find(parts[1], parts[2])?.value : undefined;
+      const custom = savedFields?.find(field => field.field_path === path);
+      const suggestion = custom ? columns.find(item => item.column_name === custom.column_name
+        && item.source_table_name === custom.source_table_name && item.source_column_name === custom.source_column_name)?.value
+        : qualified ? byName : (find(parts.join(".")) ?? find(parts.at(-2), parts.at(-1)) ?? find(parts.at(-1)))?.value;
+      const value = choose({
+        kind: "field", key: JSON.stringify(["field", path, tableName]), label: path, named: byName, saved: bound.includes(path) ? suggestion : undefined,
+        options: far ? [{ value: path, label: parts.slice(1).join(" → ") }, ...columns] : columns,
+      }, suggestion);
       const column = columns.find(item => item.value === value);
       if (column) bindings.push({
         field_path: path, collection_path: scope, column_name: column.column_name, module_role: null,
@@ -311,8 +338,10 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
     }
   }
   const root = selected.get("");
-  const mapping = complete && root && bindings.length === fields.length
-    ? { tables: [], fieldBindings: bindings, existingTables: { root_table: root.name, lists } }
+  const existingTables = fields.length && root && controls.every(control => control.kind === "field" || control.value)
+    ? { root_table: root.name, lists } : undefined;
+  const mapping = existingTables && bindings.length === fields.length
+    ? { tables: [], fieldBindings: bindings, existingTables }
     : undefined;
-  return { controls, mapping };
+  return { controls, existingTables, mapping };
 }

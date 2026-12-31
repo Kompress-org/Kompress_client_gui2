@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { changedList, type ExistingTextTables, type TableMatch } from "./invoiceHydration";
 import type { InvoiceTemplateSummary } from "./invoiceTemplates";
+import type { PlanProblem } from "../add_template/plan";
 
 export function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
   return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })
@@ -17,4 +18,12 @@ export function templateConflict({ templateName: name, existingTables: saved }: 
   const list = changedList(match, saved);
   return list ? tr("text-template-list-changed", { name, list: list.scope.replaceAll("[]", ""), saved: list.saved, table: list.table })
     : tr("text-template-attach-again");
+}
+
+/** Why a template can not be saved yet, for the person who has to choose. */
+export function planProblem(problem: PlanProblem, active?: InvoiceTemplateSummary) {
+  if (problem.kind === "names") return tableProblem(problem.match);
+  if (problem.kind === "moved") return active && !active.profileLocal ? templateConflict(active, problem.match) : tr("profile-templates-keep-links");
+  const fields = problem.fields.map(field => field || tr("blueprint-detail-source-table")).join(", ");
+  return tr(problem.kind === "unsupported" ? "invoice-template-fields-unbound" : problem.kind === "far" ? "template-connect-far" : "template-connect-missing", { fields });
 }
