@@ -21,6 +21,8 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
+import { FieldGuideText } from "@/records/fieldGuide/FieldGuideMenu";
+import { fieldGuide } from "@/records/fieldGuide/guide";
 import { KeepManualMark, OverridableMark, OverrideMark } from "@/records/overrideReset/OverrideMark";
 import { overrideResetReview } from "@/records/overrideReset/overrideReset";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
@@ -206,6 +208,7 @@ export function RecordFormFields({
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
             const overridable = !manual && !fieldReadOnly && acceptsOverride(f.def);
+            const choiceGuide = choices && (posting || editingField) ? fieldGuide(f.def) : null;
             const offersKeepManual = overridable && editing && isFieldActive && !f.def.linkedValue?.overridable;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
@@ -398,7 +401,7 @@ export function RecordFormFields({
                       <SelectTrigger className={`min-w-0 ${isPhone ? "w-full" : "flex-1 basis-32"}`} aria-label={f.def.originalDisplayName} autoFocus={tabActive && !posting} data-record-field-editor>
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown}>
+                      <SelectContent position="popper" onKeyDown={onFieldChoiceKeyDown} footer={choiceGuide && <FieldGuideText guide={choiceGuide} />}>
                         {!choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{label(f.value)}</SelectItem>}
                         {choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{label(value)}</SelectItem>)}
                       </SelectContent>

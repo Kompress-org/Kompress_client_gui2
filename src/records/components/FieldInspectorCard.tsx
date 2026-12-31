@@ -127,7 +127,7 @@ function SourceFormulaBlock({ source, resetKey }: { source: SourceFormula; reset
   return (
     <div className="space-y-1">
       <div className="text-muted-foreground">{tr("field-inspector-calculated-on", { target })}</div>
-      {source.description && <p className="text-muted-foreground">{source.description}</p>}
+      {source.description && <p className="whitespace-pre-wrap text-muted-foreground">{source.description}</p>}
       <FormulaCodeBox script={source.script} readableFormula={source.readableFormula} resetKey={`${resetKey}:${target}`} />
     </div>
   );
@@ -281,7 +281,7 @@ export function FieldInspectorCard({
   if (script) {
     origin.push(
       <div key="script" className="space-y-1.5">
-        {script.description && <p>{script.description}</p>}
+        {script.description && <p className="whitespace-pre-wrap">{script.description}</p>}
         <FormulaCodeBox script={script.script} readableFormula={script.readableFormula} resetKey={field.dataKey} />
         {(script.overridable || !script.clientEvaluable) && (
           <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
@@ -554,7 +554,7 @@ export function FieldInspectorCard({
         <Section title={tr("field-inspector-rules")}>
           <ul className="space-y-0.5">
             {lockedText && <li>{lockedText}</li>}
-            {rules.map((rule) => <li key={rule}>{rule}</li>)}
+            {rules.map((rule) => <li key={rule} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{rule}</li>)}
             {carryText && <li>{tr("field-inspector-new-row", { rule: carryText })}</li>}
           </ul>
           {(accountingPeriod || shownFacts.length > 0) && (

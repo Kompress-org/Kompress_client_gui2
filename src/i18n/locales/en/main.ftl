@@ -6002,6 +6002,11 @@ data-menu-period-closed = Closed
 data-menu-pin-field = Pin { $column }
 data-menu-unpin-field = Unpin { $column }
 data-menu-jump-to-link = Go to { $column }
+field-guide = Guide
+field-guide-title = Guide for { $column }
+field-guide-others = Other fields with a guide
+field-guide-search = Search the guide
+field-guide-choices = Allowed values
 
 row-options = Record actions
 row-lock = Lock
