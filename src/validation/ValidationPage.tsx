@@ -5,6 +5,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { validationApi } from "@/validation/api";
 import { allowFieldChange } from "./fieldChange";
+import { formValidation, keepEdits, storedForm, type ValidationForm } from "./form";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import type { FieldValidation } from "@/records/lib/validation";
 import { tablesApi } from "@/tables/api";
@@ -57,6 +58,7 @@ export default function ValidationPage() {
   const [caseInsensitive, setCaseInsensitive] = useState(false);
   const [externalValidation, setExternalValidation] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [stored, setStored] = useState<{ session: typeof session; table: string; fields: FieldValidation[] }>();
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,8 +67,9 @@ export default function ValidationPage() {
   const field = JSON.stringify([dataKey, applySetName]);
   const rule = JSON.stringify([ruleName, description]);
   const set = JSON.stringify([setName, setDescription, setRules]);
-  const values = JSON.stringify([minimum, maximum, warnAt, countMode, allowedValues, maskPattern, maskInputChar,
-    maskTemplateChar, patternRules, patternDescription, required, allowEmpty, caseInsensitive, externalValidation, locked]);
+  const form: ValidationForm = { minimum, maximum, warnAt, countMode, allowedValues, maskPattern, maskInputChar,
+    maskTemplateChar, patternRules, patternDescription, required, allowEmpty, caseInsensitive, externalValidation, locked };
+  const values = JSON.stringify(form);
   const [saved, setSaved] = useState({ field, rule, set, values });
   const dirty = saved.field !== field || saved.rule !== rule || saved.set !== set || saved.values !== values;
   const selection = JSON.stringify([tab, selectedTable, field, values]);
@@ -104,68 +107,34 @@ export default function ValidationPage() {
 
   const builderIsActive = () => session?.isCurrent() && builderLoad.current?.session === session;
 
-  function buildValidationPayload() {
-    const num = (v: string, label: string) => {
-      const t = v.trim(); if (!t) return undefined;
-      const n = Number(t); if (!Number.isInteger(n) || n < 0) throw new Error(tr("dynamic-label-must-be-a-non-negative-integer", { label: label }));
-      return n;
-    };
-    const min = num(minimum, tr("validation-minimum")) ?? 0;
-    const max = num(maximum, tr("validation-maximum")) ?? 0;
-    if (max > 0 && min > max) throw new Error(tr("msg-minimum-cannot-exceed-maximum"));
-    const warn = num(warnAt, tr("validation-warning-threshold"));
-    const limits = (min > 0 || max > 0 || warn != null) ? {
-      min, max, warn_at: warn,
-      count_mode: countMode === "bytes" ? 2 : countMode === "display-width" ? 3 : 1,
-    } : undefined;
+  const tableListed = tables.includes(selectedTable);
+  useEffect(() => {
+    if (!session || !tableListed) return;
+    let active = true;
+    const dot = selectedTable.indexOf(".");
+    validationApi.getTableValidation(selectedTable.slice(0, dot), selectedTable.slice(dot + 1))
+      .then((result) => { if (active && session.isCurrent()) setStored({ session, table: selectedTable, fields: result.fields }); })
+      .catch((e: any) => { if (active && session.isCurrent()) setError(translateError(e)); });
+    return () => { active = false; };
+  }, [session, tableListed, selectedTable, ws.schemaRevision]);
 
-    const allowed = allowedValues.split(",").map((s) => s.trim()).filter(Boolean);
-    const allowed_values = allowed.length ? { values: allowed, allow_empty: allowEmpty, case_insensitive: caseInsensitive } : undefined;
+  // A save replaces the whole rule, so a column is first shown with the rule it has.
+  const storedFields = stored && stored.session === session && stored.table === selectedTable ? stored.fields : undefined;
+  const storedField = storedFields?.find((item) => item.data_key === dataKey.trim());
+  const storedValues = storedFields && JSON.stringify(storedForm(storedField));
+  useEffect(() => {
+    if (!storedValues) return;
+    showForm(keepEdits(form, JSON.parse(saved.values), JSON.parse(storedValues)));
+    setSaved((previous) => ({ ...previous, values: storedValues }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedValues]);
 
-    const mask = maskPattern.trim() ? {
-      pattern: maskPattern.trim(),
-      input_char: maskInputChar.trim(),
-      template_char: maskTemplateChar.trim() || undefined,
-    } : undefined;
-    if (mask && mask.input_char.length !== 1) throw new Error(tr("msg-a-display-mask-needs-exactly-one-input-character"));
-
-    let pattern: any = undefined;
-    if (patternRules.trim()) {
-      const rules = patternRules.split("\n").map((s) => s.trim()).filter(Boolean).map((line, idx) => {
-        const sep = line.indexOf("|"); if (sep === -1) throw new Error(tr("dynamic-pattern-line-value1-needs-position-constraint", { value1: idx + 1 }));
-        const posRaw = line.slice(0, sep).trim();
-        const consRaw = line.slice(sep + 1).trim();
-        // position
-        let position: any;
-        if (posRaw.endsWith("+")) position = { kind: 3, start: Number(posRaw.slice(0, -1)) };
-        else if (posRaw.includes(",")) position = { kind: 4, positions: posRaw.split(",").map((x) => Number(x.trim())) };
-        else if (posRaw.includes("-")) { const [a, b] = posRaw.split("-").map((x) => Number(x.trim())); if (a > b) throw new Error(tr("msg-a-pattern-range-cannot-end-before-it-starts")); position = { kind: 2, start: a, end: b }; }
-        else position = { kind: 1, single: Number(posRaw) };
-        // constraint
-        const low = consRaw.toLowerCase();
-        let constraint: any;
-        if (low === "alphabetic") constraint = { kind: 1 };
-        else if (low === "numeric") constraint = { kind: 2 };
-        else if (low === "alphanumeric") constraint = { kind: 3 };
-        else if (low.startsWith("exact=")) constraint = { kind: 4, exact: consRaw.slice(6) };
-        else if (low.startsWith("one-of=")) constraint = { kind: 5, one_of: consRaw.slice(7).split(",").map((s) => s.trim()).filter(Boolean) };
-        else if (low.startsWith("regex=")) constraint = { kind: 6, regex: consRaw.slice(6) };
-        else throw new Error(tr("dynamic-invalid-pattern-constraint-consraw", { consRaw: consRaw }));
-        return { position, constraint };
-      });
-      pattern = { rules, description: patternDescription.trim() || undefined };
-    }
-
-    return {
-      data_key: dataKey.trim(),
-      limits,
-      pattern,
-      allowed_values,
-      external_validation_enabled: externalValidation,
-      mask,
-      required,
-      locked,
-    };
+  function showForm(next: ValidationForm) {
+    setMinimum(next.minimum); setMaximum(next.maximum); setWarnAt(next.warnAt); setCountMode(next.countMode);
+    setAllowedValues(next.allowedValues); setAllowEmpty(next.allowEmpty); setCaseInsensitive(next.caseInsensitive);
+    setMaskPattern(next.maskPattern); setMaskInputChar(next.maskInputChar); setMaskTemplateChar(next.maskTemplateChar);
+    setPatternRules(next.patternRules); setPatternDescription(next.patternDescription);
+    setRequired(next.required); setExternalValidation(next.externalValidation); setLocked(next.locked);
   }
 
   async function saveField() {
@@ -177,6 +146,7 @@ export default function ValidationPage() {
     const table = sel.slice(dot + 1);
     const key = dataKey.trim();
     if (!key) { setError(tr("msg-enter-a-column")); return; }
+    if (!applySetName && !storedFields) return;
     const current = () => {
       const active = useWorkspace.getState();
       return !!builderIsActive() && latestSelection.current === selection && active.schemaRevision === ws.schemaRevision
@@ -187,7 +157,7 @@ export default function ValidationPage() {
     setBusy(true); setError(""); setOk("");
     try {
       const setName = applySetName.trim();
-      const validation = setName ? null : buildValidationPayload();
+      const validation = setName ? null : formValidation(key, form, storedField);
       const metadataProfile = profile === "global" ? ws.selectedProfile || profile : profile;
       const [structure, details] = await Promise.all([
         tablesApi.getTableStructure(metadataProfile, table),
@@ -234,7 +204,7 @@ export default function ValidationPage() {
     const name = ruleName.trim();
     if (!name) { setError(tr("msg-enter-a-rule-name")); return; }
     let validation: any;
-    try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(translateError(e)); return; }
+    try { validation = formValidation("", form, storedField); } catch (e: any) { setError(translateError(e)); return; }
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await validationApi.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
@@ -352,7 +322,7 @@ export default function ValidationPage() {
                 />
               )}
               <div className="flex flex-wrap justify-end">
-                <Button disabled={busy || !tables.includes(selectedTable) || !dataKey.trim()} onClick={saveField}>
+                <Button disabled={busy || !tables.includes(selectedTable) || !dataKey.trim() || (!applySetName && !storedFields)} onClick={saveField}>
                   {busy ? tr("msg-saving") : applySetName ? tr("msg-apply-set") : tr("msg-save-validation")}
                 </Button>
               </div>
@@ -456,6 +426,7 @@ export default function ValidationPage() {
 
 function ValidationFields(props: any) {
   const patternRulesId = useId();
+  const patternDescriptionId = useId();
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -523,14 +494,21 @@ function ValidationFields(props: any) {
           className="min-h-[130px] font-mono text-xs"
         />
       </div>
-      <Input
-        value={props.patternDescription}
-        onChange={(e) => props.setPatternDescription(e.target.value)}
-        placeholder={tr("validation-pattern-description")}
-      />
+      <div className="space-y-1.5">
+        <Label htmlFor={patternDescriptionId}>{tr("field-guide")}</Label>
+        <Textarea
+          id={patternDescriptionId}
+          value={props.patternDescription}
+          onChange={(e) => props.setPatternDescription(e.target.value)}
+        />
+      </div>
       <div className="flex flex-wrap gap-4">
         <Label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={props.required} onCheckedChange={(v) => props.setRequired(!!v)} />
+          <Checkbox checked={props.required} onCheckedChange={(v) => {
+            // The server keeps a built-in list only while it allows an empty value exactly when the column is not required.
+            if (props.allowedValues.trim() && props.allowEmpty === !props.required) props.setAllowEmpty(!v);
+            props.setRequired(!!v);
+          }} />
           {tr("td-required")}
         </Label>
         <Label className="flex items-center gap-2 text-sm">
