@@ -33,7 +33,6 @@ type Props = {
   reads?: TemplateReads;
   profile: string;
   rootTable?: string;
-  initialRecordId?: string;
   sampleOnly?: boolean;
   allowMapping?: boolean;
   layout: TextPdfLayout;
@@ -81,12 +80,7 @@ export function TextTemplateEditor(props: Props) {
   const [showText, setShowText] = useState(false);
   const [choose, setChoose] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [selection, setSelection] = useState<SelectedRecord | undefined>(() => {
-    const id = normalizeRecordId(props.initialRecordId);
-    const table = props.attachment?.root_table ?? props.rootTable;
-    const owner = table && startTable(props.tables, table, props.profile)?.profileName;
-    return !props.sampleOnly && id && table ? { profile: props.profile, table, owner, id } : undefined;
-  });
+  const [selection, setSelection] = useState<SelectedRecord>();
   const input = useMemo(() => ({ source: props.value, tables: props.tables, profile: props.profile }),
     [props.value, props.tables, props.profile]);
   const [parsed, setParsed] = useState<{ input: typeof input; outline: TextTemplateOutline }>();
