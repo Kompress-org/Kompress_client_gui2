@@ -34,7 +34,6 @@ import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
-import { templateDrafts } from "@/documents/lib/templateDraft";
 
 function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onForm: (template?: InvoiceTemplateSummary) => void }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
@@ -44,6 +43,7 @@ function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onF
   const [params, setParams] = useSearchParams();
   const [handoff] = useState(() => ({ session, profile, params: new URLSearchParams(params) }));
   const [reset, setReset] = useState(0);
+  const connection = useMemo(() => crypto.randomUUID(), [session]);
   useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
   useEffect(() => {
     if (!params.has("editTemplate")) return;
@@ -52,7 +52,7 @@ function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onF
     setParams(next, { replace: true });
   }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
-  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, access])}
+  return <DocumentTemplatesSection key={JSON.stringify([connection, profile, reset, access])}
     access={access} onForm={onForm}
     beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }

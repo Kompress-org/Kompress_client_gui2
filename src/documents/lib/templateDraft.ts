@@ -1,5 +1,4 @@
 import type { TextPdfLayout } from "../api";
-import type { ProfileTemplateAccess } from "../../auth/authz";
 import type { ExistingTextTables } from "./invoiceHydration.ts";
 import type { InvoiceTemplateSummary, TemplateHeads } from "./invoiceTemplates";
 
@@ -46,8 +45,7 @@ export function importedName(filename: string) {
   return filename.replace(/\.(typ|txt)$/i, "").toLocaleLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "invoice";
 }
 
-export type PrivateTemplateDraft = {
-  id: number;
+export type TextTemplateDraft = {
   name: string;
   // Saved only in the profile, not in the shared library.
   profileLocal?: boolean;
@@ -57,57 +55,12 @@ export type PrivateTemplateDraft = {
   root: string;
   parentLinks: Record<string, string>;
   base?: TemplateHeads;
-  registered?: { id: string; signature: string };
 };
 
-export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSummary, base?: TemplateHeads): PrivateTemplateDraft {
+export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSummary, base?: TemplateHeads): TextTemplateDraft {
   return {
-    id: 0, name: template?.templateName ?? "", profileLocal: template?.profileLocal, source: template?.sourceCode ?? "",
+    name: template?.templateName ?? "", profileLocal: template?.profileLocal, source: template?.sourceCode ?? "",
     layout: { ...layout, ...template?.pdfLayout }, filename: "", root: template?.existingTables?.root_table ?? template?.inputTableName ?? "",
     parentLinks: {}, base,
   };
-}
-
-// The workspace replaces its session object on logout or a server, endpoint or user change.
-// Never serialize a preview, record id, test values, or any of the editor's transient state.
-type DraftSession = { isCurrent(): boolean };
-let nextSessionId = 0;
-const sessions = new WeakMap<DraftSession, { key: number; drafts: Map<string, Map<number, PrivateTemplateDraft>>; nextId: number }>();
-
-// Administrators keep the drafts of both scopes together. Creators have their own, always for the profile.
-export function templateDrafts(session: DraftSession, profile: string, access: ProfileTemplateAccess = "admin") {
-  const previous = sessions.get(session);
-  const store = previous ?? { key: ++nextSessionId, drafts: new Map<string, Map<number, PrivateTemplateDraft>>(), nextId: 1 };
-  if (!previous) sessions.set(session, store);
-  const scope = JSON.stringify([profile, access]);
-  const drafts = store.drafts.get(scope) ?? new Map<number, PrivateTemplateDraft>();
-  store.drafts.set(scope, drafts);
-  return {
-    key: store.key,
-    list: () => session.isCurrent() ? [...drafts.values()] : [],
-    save(draft: PrivateTemplateDraft) {
-      if (!session.isCurrent()) return;
-      const { name, source, layout, filename, root, parentLinks, base, registered } = draft;
-      const profileLocal = access === "creator" || draft.profileLocal || undefined;
-      const saved = { id: draft.id || store.nextId++, name, profileLocal, source, layout, filename, root, parentLinks, base, registered };
-      drafts.set(saved.id, saved);
-      return saved;
-    },
-    discard(id: number) {
-      if (session.isCurrent()) drafts.delete(id);
-    },
-  };
-}
-
-export function draftRegistrationSignature(name: string, inputTable: string, source: string, layout: TextPdfLayout) {
-  return JSON.stringify([name.trim(), inputTable, source, layout]);
-}
-
-export function draftPublication(draft: PrivateTemplateDraft, current: TemplateHeads, signature: string) {
-  const base = draft.base ?? { active: null, published: null };
-  if (draft.registered) {
-    if (base.active === current.active && draft.registered.id === current.published && draft.registered.signature === signature) return "retry";
-    return "stale";
-  }
-  return base.active === current.active && base.published === current.published ? "publish" : "stale";
 }

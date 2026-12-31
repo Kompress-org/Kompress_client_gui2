@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is missing. A template that lost a column is repaired in its Settings.
 - **Choose where a new text template is saved** — the Shared library / Profile
   templates choice is a setting of the text template workspace. Administrators
-  see the templates and drafts of both in one list.
+  see the templates of both in one list.
 
 ### Removed
 
@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist. New tables are made in the table designer.
 - **The Manage page of a template** — Settings, Enable and Turn off are in the
   list of templates.
+- **Private drafts of a text template** — the template is saved, or the page asks
+  before unsaved text is lost. Saving again after a failure adds no new version.
 - **Test data of a text template** — the editor previews its own example rows or
   a real record.
 - **The copy of a template** — save its text and add it under another name.

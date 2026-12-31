@@ -44,9 +44,8 @@ test("one catalogue keeps same-name text and Typst revisions separate", () => {
     { id: "22", template_id: "2", format: "text", template_name: "Order", input_table_name: "Orders" },
   ] });
   const active = [{ ...catalogue[1], templateVersionId: "20", inputTableName: "Zakazky" }];
-  assert.equal(libraryTemplates(catalogue, active, "all", "").length, 2);
-  assert.equal(libraryTemplates(catalogue, active, "inactive", "")[0].current.format, "typst");
-  assert.equal(libraryTemplates(catalogue, active, "active", "Zakazky")[0].published.templateVersionId, "22");
+  assert.deepEqual(libraryTemplates(catalogue, active, "").map(row => [row.current.format, !!row.active]).sort(), [["text", true], ["typst", false]]);
+  assert.equal(libraryTemplates(catalogue, active, "Zakazky")[0].published.templateVersionId, "22");
   assert.deepEqual(templateHeads("Order", catalogue, active, "text"), { active: "20", published: "22" });
 });
 
@@ -153,12 +152,11 @@ test("library search edits the active layout while preserving the separately pub
     { id: "12", format: "text", template_name: "Receipt", input_table_name: "Orders" },
   ] });
   const enabled = [{ ...catalogue[0], templateVersionId: "9", sourceCode: "active" }];
-  assert.equal(libraryTemplates(catalogue, enabled, "all", "").length, 2);
-  const [row] = libraryTemplates(catalogue, enabled, "active", "sale");
+  assert.equal(libraryTemplates(catalogue, enabled, "").length, 2);
+  const [row] = libraryTemplates(catalogue, enabled, "sale");
   assert.equal(row.current.sourceCode, "active");
   assert.equal(row.published.templateVersionId, "11");
-  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "RECEIPT")[0].current.templateName, "Receipt");
-  assert.deepEqual(libraryTemplates(catalogue, enabled, "drafts", ""), []);
+  assert.equal(libraryTemplates(catalogue, enabled, "RECEIPT")[0].current.templateName, "Receipt");
   const heads = templateHeads("  invoice ", catalogue, enabled);
   assert.deepEqual(heads, { active: "9", published: "11" });
 });
@@ -172,14 +170,14 @@ test("profile creators can delete their own templates and only administrators ca
     ] });
     const [mine, shared] = enabled;
     assert.equal(mine.templateVersionId, "9007199254740993");
-    const [row] = libraryTemplates([], enabled, "active", "", "creator");
+    const [row] = libraryTemplates([], enabled, "", "creator");
     assert.ok(!row.canEdit && row.canDelete);
-    assert.deepEqual(libraryTemplates([shared], enabled, "all", "", "creator").map(item => item.current), [mine]);
-    assert.deepEqual(libraryTemplates([], enabled, "all", "", "admin").map(item => item.current), [mine, shared]);
+    assert.deepEqual(libraryTemplates([shared], enabled, "", "creator").map(item => item.current), [mine]);
+    assert.deepEqual(libraryTemplates([], enabled, "", "admin").map(item => item.current), [mine, shared]);
     const other = { ...mine, ownedByMe: false };
-    const [locked] = libraryTemplates([], [other], "all", "", "creator");
+    const [locked] = libraryTemplates([], [other], "", "creator");
     assert.ok(!locked.canEdit && !locked.canDelete);
-    const [admin] = libraryTemplates([], [other], "all", "", "admin");
+    const [admin] = libraryTemplates([], [other], "", "admin");
     assert.ok(admin.canEdit && admin.canDelete);
   }
 });
@@ -195,16 +193,10 @@ test("administrators see both places in one list and each template keeps its own
       { ...base, id: "11", template_id: "1", template_name: "Active", profile_local: false },
       { ...base, id: "30", template_id: "3", template_name: "Local", profile_local: true, has_issued_documents: true },
     ] });
-    const names = (filter: "all" | "active" | "inactive" | "drafts", access?: "admin" | "creator") =>
-      libraryTemplates(catalogue, enabled, filter, "", access).map(row => row.current.templateName);
-    assert.deepEqual(names("all"), ["Active", "Inactive", "Local"]);
-    assert.deepEqual(names("active"), ["Active", "Local"]);
-    assert.deepEqual(names("inactive"), ["Inactive"]);
-    assert.deepEqual(names("drafts"), []);
-    for (const filter of ["all", "active"] as const) assert.deepEqual(names(filter, "creator"), ["Local"]);
-    assert.deepEqual(names("inactive", "creator"), []);
+    assert.deepEqual(libraryTemplates(catalogue, enabled, "", "creator").map(row => row.current.templateName), ["Local"]);
 
-    const [active, inactive, local] = libraryTemplates(catalogue, enabled, "all", "");
+    const [active, inactive, local] = libraryTemplates(catalogue, enabled, "");
+    assert.deepEqual([active, inactive, local].map(row => [row.current.templateName, !!row.active]), [["Active", true], ["Inactive", false], ["Local", true]]);
     assert.equal(active.current.templateVersionId, "11");
     assert.equal(active.published.templateVersionId, "12");
     assert.ok(active.canEdit && active.canDelete && active.canDetach);
@@ -213,7 +205,7 @@ test("administrators see both places in one list and each template keeps its own
     assert.ok(local.canEdit && local.canDelete && local.canDetach);
     assert.deepEqual([active, inactive, local].map(row => templateAccess("admin", row.current.profileLocal)), [undefined, undefined, "admin"]);
     assert.equal(templateAccess("creator", active.current.profileLocal), "creator");
-    const [own] = libraryTemplates(catalogue, enabled, "all", "", "creator");
+    const [own] = libraryTemplates(catalogue, enabled, "", "creator");
     assert.ok(!own.canEdit && !own.canDelete && !own.canDetach);
   }
 });
@@ -223,9 +215,8 @@ test("a name used in the other place stays a separate row and is still found as 
   // Without a template ID the place has to keep the two apart.
   const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "10" }] });
   const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "20", input_table_name: "Orders", profile_local: true }] });
-  const rows = libraryTemplates(catalogue, enabled, "all", "");
+  const rows = libraryTemplates(catalogue, enabled, "");
   assert.deepEqual(rows.map(row => [row.current.templateVersionId, row.active?.templateVersionId]), [["10", undefined], ["20", "20"]]);
-  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "")[0].current.templateVersionId, "10");
 
   assert.deepEqual(templatesInScope(enabled, false), []);
   assert.deepEqual(templatesInScope(enabled, true), enabled);
@@ -297,14 +288,14 @@ test("only administrators can turn off issued profile templates while owners can
     const item = { id: "42", template_id: "31", format, template_name: "Invoice", input_table_name: "Orders",
       existing_tables: { root_table: "Orders", lists: [] }, profile_local: true, owned_by_me: true };
     const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, has_issued_documents: true }] });
-    const [admin] = libraryTemplates([], enabled, "active", "", "admin");
+    const [admin] = libraryTemplates([], enabled, "", "admin");
     assert.ok(admin.canDetach && admin.canDelete);
-    const [owner] = libraryTemplates([], enabled, "active", "", "creator");
+    const [owner] = libraryTemplates([], enabled, "", "creator");
     assert.ok(owner.canDelete && !owner.canDetach && !owner.canEdit);
     const draftOnly = invoiceTemplatesFromResponse({ templates: [{ ...item, has_issued_documents: false }] });
-    const [unused] = libraryTemplates([], draftOnly, "active", "", "admin");
+    const [unused] = libraryTemplates([], draftOnly, "", "admin");
     assert.ok(unused.canDelete && !unused.canDetach);
     const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, profile_local: false, has_issued_documents: true }] });
-    assert.equal(libraryTemplates(shared, shared, "active", "")[0].canDetach, true);
+    assert.equal(libraryTemplates(shared, shared, "")[0].canDetach, true);
   }
 });

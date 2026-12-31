@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { textTemplateAttachment } from "./invoiceHydration.ts";
 import {
-  attachmentChoices, attachmentLinkKey, documentTemplateEdited, draftPublication,
-  draftRegistrationSignature, importedName, importedText, templateDrafts, textDraft,
+  attachmentChoices, attachmentLinkKey, documentTemplateEdited, importedName, importedText, textDraft,
 } from "./templateDraft.ts";
 
 const layout = {
@@ -13,30 +12,6 @@ const layout = {
 const blank = {
   name: "", table: "", path: "", source: "", layout,
 };
-
-test("creators can resume new drafts but cannot reopen administrator edits or shared drafts", () => {
-  const session = { isCurrent: () => true };
-  const local = templateDrafts(session, "books", "creator");
-  const admin = templateDrafts(session, "books", "admin");
-  const own = local.save({ ...textDraft(layout), name: "Receipt" });
-  assert.deepEqual(admin.list(), []);
-  admin.save({ ...textDraft(layout), name: "Statement", base: { active: "42", published: null } });
-  admin.save({ ...textDraft(layout), name: "Invoice" });
-  assert.deepEqual(templateDrafts(session, "books", "creator").list(), [own]);
-  assert.equal(own?.profileLocal, true);
-});
-
-test("administrators keep drafts for both places in one list and resume each with its own", () => {
-  const session = { isCurrent: () => true };
-  const drafts = templateDrafts(session, "books", "admin");
-  const local = drafts.save({ ...textDraft(layout), name: "Statement", profileLocal: true })!;
-  const shared = drafts.save({ ...textDraft(layout), name: "Invoice" })!;
-  assert.deepEqual(templateDrafts(session, "books").list().map(draft => [draft.name, !!draft.profileLocal]), [["Statement", true], ["Invoice", false]]);
-  // Changing the place of a saved draft replaces it.
-  drafts.save({ ...shared, profileLocal: true });
-  drafts.save({ ...local, profileLocal: undefined });
-  assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal]), [[local.id, false], [shared.id, true]]);
-});
 
 test("document drafts protect file, details, source and layout changes", () => {
   assert.equal(documentTemplateEdited(blank, undefined, layout), false);
@@ -77,58 +52,4 @@ test("text imports normalize line endings and the leading BOM without parsing or
   assert.equal(draft.source, "Hello\n{{ incomplete\n\n");
   assert.equal(importedText("\uFEFF\uFEFF{{ orders.name }}"), "\uFEFF{{ orders.name }}");
   assert.equal(importedText(""), "");
-});
-
-test("private drafts keep source, layout and links in one profile and session without storing preview data", () => {
-  let active = true;
-  const session = { isCurrent: () => active };
-  const drafts = templateDrafts(session, "A");
-  const input = {
-    ...textDraft(layout), name: "One", source: "{{ Orders.Number }}", root: "Orders",
-    parentLinks: { lines: "order_no" }, sample: "private customer",
-    positions: { Orders: 1 }, recordId: "42", values: { address: "private address" },
-  };
-  const first = drafts.save(input)!;
-  const second = drafts.save({ ...textDraft(layout), name: "Two" })!;
-  assert.notEqual(first.id, second.id);
-  const reopened = templateDrafts(session, "A").list();
-  assert.equal(reopened[0].source, input.source);
-  assert.deepEqual(reopened[0].layout, layout);
-  assert.deepEqual(reopened[0].parentLinks, input.parentLinks);
-  for (const key of ["sample", "recordId", "positions", "values"]) assert.ok(!(key in reopened[0]));
-  drafts.save({ ...first, source: "updated" });
-  assert.equal(drafts.list().length, 2);
-  assert.equal(drafts.list()[0].source, "updated");
-  assert.deepEqual(templateDrafts(session, "B").list(), []);
-  drafts.discard(first.id);
-  assert.deepEqual(drafts.list(), [second]);
-  active = false;
-  assert.deepEqual(drafts.list(), []);
-  assert.equal(drafts.save(input), undefined);
-  assert.deepEqual(templateDrafts({ isCurrent: () => true }, "A").list(), []);
-});
-
-test("publication stops if either head changed and retries only the exact registered revision", () => {
-  const base = { active: "1", published: "2" };
-  const draft = { ...textDraft(layout), name: "receipt", source: "new", root: "Orders", base };
-  const signature = draftRegistrationSignature(draft.name, draft.root, draft.source, layout);
-  assert.equal(draftPublication(draft, base, signature), "publish");
-  for (const current of [{ ...base, active: null }, { ...base, active: "3" }, { ...base, published: "3" }, { ...base, published: null }]) {
-    assert.equal(draftPublication(draft, current, signature), "stale");
-  }
-  assert.equal(draftPublication(textDraft(layout), base, signature), "stale");
-  assert.equal(draftPublication(textDraft(layout), { active: null, published: null }, signature), "publish");
-  const pending = { ...draft, registered: { id: "3", signature } };
-  const store = templateDrafts({ isCurrent: () => true }, "Year");
-  store.save(pending);
-  const [resumed] = store.list();
-  const current = { ...base, published: "3" };
-  assert.equal(draftPublication(resumed, current, signature), "retry");
-  assert.equal(draftPublication(resumed, { ...current, active: "4" }, signature), "stale");
-  assert.equal(draftPublication(resumed, { ...current, published: "4" }, signature), "stale");
-  for (const change of [{ name: "other" }, { root: "Sales" }, { source: "changed" }, { layout: { ...layout, margin_top_mm: 9 } }]) {
-    const changed = { ...draft, ...change };
-    const next = draftRegistrationSignature(changed.name, changed.root, changed.source, changed.layout);
-    assert.equal(draftPublication(resumed, current, next), "stale");
-  }
 });

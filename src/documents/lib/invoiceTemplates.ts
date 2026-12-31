@@ -139,8 +139,6 @@ export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[],
   };
 }
 
-export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
-
 // The catalogue can include tables available only for transfer. Grants on a
 // template family are keyed by its root, including when reading a child table.
 export function profileTemplateSources(profile: string, permissions: Permission[], tables: TextSourceTable[], catalog: WorkspaceTable[]) {
@@ -178,7 +176,7 @@ export function templatesInScope(templates: InvoiceTemplateSummary[], profileLoc
 }
 
 // Administrators see the shared library and the profile's templates in one list.
-export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
+export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], search: string,
   access: ProfileTemplateAccess = "admin") {
   const byId = new Map<string, InvoiceTemplateSummary>();
   const installed = access === "creator" ? templatesInScope(enabled, true) : enabled;
@@ -190,7 +188,6 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
   return [...byId.values()].flatMap((published) => {
     const active = published.templateId ? installed.find(item => item.templateId === published.templateId)
       : namedTemplate(templatesInScope(installed, !!published.profileLocal), published.templateName, published.format);
-    if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
     const actions = published.profileLocal ? profileTemplateActions(access, current)

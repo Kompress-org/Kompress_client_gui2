@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { useAuth } from "@/auth/store";
 import type { ProfileTemplateAccess } from "@/auth/authz";
-import { templateDrafts, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
+import { textDraft, type TextTemplateDraft } from "@/documents/lib/templateDraft";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT } from "@/documents/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
@@ -33,12 +33,11 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
   /** Opens the form, with a template for its settings. */
   onForm: (template?: InvoiceTemplateSummary) => void;
 }) {
-  const [text, setText] = useState<{ draft: PrivateTemplateDraft; recordId?: string }>();
+  const [text, setText] = useState<{ draft: TextTemplateDraft; recordId?: string }>();
   const textLeave = useRef<TemplateLeaveRef["current"]>(null);
   const handoffUsed = useRef(false);
   const [tablesReady, setTablesReady] = useState(false);
   const [catalogueReady, setCatalogueReady] = useState(false);
-  const [, refreshDrafts] = useState(0);
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
   const permissions = useAuth(auth => auth.permissions);
@@ -319,21 +318,13 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
       {tree && !documentsEnabled && <FeedbackAlert tone="warning">{tr("invoice-document-module-required")}</FeedbackAlert>}
       {!tablesReady && !busy && retryTables}
       <TemplateLibrary profile={profile} catalogue={templateCatalogue} installed={installed} access={access}
-        drafts={session && documentsEnabled ? templateDrafts(session, profile, access).list() : []}
         busy={activationBusy || !session || !documentsEnabled} loading={templateCatalogueLoading || !tree}
         canRefresh={!busy && !!session && !!documentsEnabled} onRefresh={loadInvoiceCatalogue} onEdit={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
         onEnable={template => void guard(null, current => enableTemplate(template, current))} onSettings={onForm}
         onDetach={template => void guard(null, current => detachTemplate(template, current))}
         onNew={() => setText({ draft: textDraft(DEFAULT_TEXT_PDF_LAYOUT) })}
-        onAdd={() => onForm()}
-        onResume={draft => setText({ draft })}
-        onDiscard={draft => void guard(null, async current => {
-          if (!await requestConfirm({ title: tr("template-workspace-discard"), description: draft.name || tr("nav-new-document-template"),
-            confirmLabel: tr("common-discard"), destructive: true }) || !current() || !session?.isCurrent()) return;
-          templateDrafts(session, profile, access).discard(draft.id);
-          refreshDrafts(value => value + 1);
-        })} />
+        onAdd={() => onForm()} />
     </div>
   );
 }
