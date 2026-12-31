@@ -112,6 +112,7 @@ import { missingOnRefresh, pendingRecordRefresh, recordRefreshDecision, revision
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
+import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
@@ -3266,7 +3267,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
   />;
-  const hasDocuments = profile === documentOwners.shared ? documentOwners.owners.length > 0 : documentOwners.owners.includes(profile);
+  const hasDocuments = !!moduleTree && !!documentOwners.profile && enabledModulesInTree(moduleTree, documentOwners.profile).includes("documents");
   const documentsButton = hasDocuments && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}

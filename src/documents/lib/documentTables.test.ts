@@ -14,11 +14,11 @@ const tree: Options["tree"] = { profiles: [
     { name: "doc_runs", table_kind: Dynamic }, { name: "partners", table_kind: SystemEditable, global: true },
   ] },
 ] };
-const documents = [{ source_records: [
-  { profile_name: "firma", table_name: "invoices" }, { profile_name: "firma", table_name: "audit" },
-  { profile_name: "global", table_name: "partners" }, { profile_name: "firma", table_name: "deleted" },
-  { profile_name: "other", table_name: "foreign" },
-] }] as Options["documents"];
+const documents: Options["documents"] = [{ source_records: [
+  { profile_name: "firma", table_name: "invoices", record_id: "1" }, { profile_name: "firma", table_name: "audit", record_id: "2" },
+  { profile_name: "global", table_name: "partners", record_id: "3" }, { profile_name: "firma", table_name: "deleted", record_id: "4" },
+  { profile_name: "other", table_name: "foreign", record_id: "5" },
+] }];
 const list = (hidden: Options["hidden"], inUse: string[] = []) => documentTables({ tree, profile: "firma", shared: "global", documents, inUse, hidden });
 
 test("loaded documents do not bring hidden tables back", () => {
