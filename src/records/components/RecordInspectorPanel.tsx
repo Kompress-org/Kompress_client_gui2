@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type
 import { BookOpen, ChevronDown, ChevronUp, FileText, Maximize2, Minimize2, Wrench, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { RecordDocumentsPanel } from "@/documents/components/RecordDocumentsPanel";
+import type { RecordInvoicesTarget } from "@/modules/einvoicing/record_documents/useRecordInvoices";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTemplateDialog";
 import type { AccountingRecordContext, AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
@@ -23,7 +24,7 @@ import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 type InspectorTab = "ledger" | "tools" | "documents";
 
 export type RecordInspectorHandle = {
-  selectTab: (tab: "ledger" | "documents") => void;
+  selectTab: (tab: "ledger") => void;
 };
 
 export type RecordInspectorPanelProps = {
@@ -65,6 +66,11 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
+  /** The same target, documents and state as the Documents button of the toolbar. */
+  invoices?: RecordInvoicesTarget;
+  documentsRevision: number;
+  documentsDisabled: boolean;
+  onCreateDocument?: () => void;
   onOpenRoute: (path: string) => void;
 };
 
@@ -107,6 +113,10 @@ export function RecordInspectorPanel({
   onSalesBusyChange,
   onSalesReload,
   onPostingApplied,
+  invoices,
+  documentsRevision,
+  documentsDisabled,
+  onCreateDocument,
   onOpenRoute,
 }: RecordInspectorPanelProps) {
   const enabledModules = useEnabledModules(profile);
@@ -306,11 +316,14 @@ export function RecordInspectorPanel({
 
         {effectiveTab === "documents" && (
           <RecordDocumentsPanel
-            key={`${form.id}:${form.rowRevision}`}
+            key={form.id}
             profile={profile}
             table={table}
             recordId={form.id}
-            disabled={busy || editing || dirty || gridDirty}
+            revision={`${form.rowRevision}:${documentsRevision}`}
+            invoices={invoices}
+            onCreate={onCreateDocument}
+            disabled={documentsDisabled}
             onOpenRoute={onOpenRoute}
           />
         )}

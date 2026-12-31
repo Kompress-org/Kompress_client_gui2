@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, FolderOpen, ReceiptText } from "lucide-react";
+import { ExternalLink, FileText, FolderOpen } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { documentsApi } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
-import { documentListStatus, documentProfiles, filterDocumentsForRecord, recordDocumentRoute, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
-import { useInvoiceSource } from "@/modules/einvoicing/prepared/useInvoiceSource";
+import { documentListStatus, documentProfiles, filterDocumentsForRecord, type NormalizedRecordDocument } from "@/documents/lib/recordDocuments";
+import { RecordInvoicesSection } from "@/modules/einvoicing/record_documents/RecordInvoicesSection";
+import type { RecordInvoicesTarget } from "@/modules/einvoicing/record_documents/useRecordInvoices";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
@@ -18,6 +19,12 @@ export type RecordDocumentsPanelProps = {
   profile: string;
   table: string;
   recordId: string;
+  /** Reads everything again when it changes, without closing an open document. */
+  revision: string;
+  /** Missing without the e-invoicing module. */
+  invoices?: RecordInvoicesTarget;
+  /** Creates a document from a template of the table. Missing without the documents module. */
+  onCreate?: () => void;
   disabled?: boolean;
   onOpenRoute: (path: string) => void;
 };
@@ -26,6 +33,9 @@ export function RecordDocumentsPanel({
   profile,
   table,
   recordId,
+  revision,
+  invoices,
+  onCreate,
   disabled = false,
   onOpenRoute,
 }: RecordDocumentsPanelProps) {
@@ -35,7 +45,7 @@ export function RecordDocumentsPanel({
   const docsRequest = useRef(0);
   const active = useWorkspace(ws => ws.selectedProfile);
   const { profile: owner } = documentProfiles(useModuleTree(profile), profile, active);
-  const { route: review, browse } = useInvoiceSource(profile, table, recordId, true);
+  const [attempt, setAttempt] = useState(0);
   const loadDocuments = useCallback(async () => {
     if (!owner || !profile || !table || !recordId) {
       setDocs([]);
@@ -58,16 +68,14 @@ export function RecordDocumentsPanel({
     }
   }, [owner, profile, recordId, table]);
 
-
+  useEffect(() => setDocs([]), [loadDocuments]);
   useEffect(() => {
-    setDocs([]);
     void loadDocuments();
     return () => { docsRequest.current += 1; };
-  }, [loadDocuments]);
+  }, [loadDocuments, revision, attempt]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
-      {/* Generated documents list */}
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {tr("record-inspector-tab-documents")}
@@ -75,21 +83,15 @@ export function RecordDocumentsPanel({
         <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none">
           {docs.length}
         </Badge>
-        <RefreshButton className="ml-auto" loading={loadingDocs} disabled={loadingDocs} onRefresh={loadDocuments} />
+        <RefreshButton className="ml-auto" loading={loadingDocs} disabled={loadingDocs} onRefresh={() => setAttempt(count => count + 1)} />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {review && <Button type="button" size="sm" disabled={disabled || !recordId} onClick={() => onOpenRoute(review)}>
-          <ReceiptText />{tr("documents-workspace-review-invoice")}
-        </Button>}
-        {browse && <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onOpenRoute(browse)}>
-          <ReceiptText />{tr("documents-workspace-invoices")}
-        </Button>}
-        <Button type="button" size="sm" variant="outline" disabled={disabled || !recordId}
-          onClick={() => onOpenRoute(recordDocumentRoute(profile, table, recordId))}>
-          <FolderOpen />{tr("documents-workspace-create")}
-        </Button>
-      </div>
+      {invoices && recordId && <RecordInvoicesSection target={invoices} revision={`${revision}:${attempt}`}
+        disabled={disabled} hasOther={!!onCreate} />}
+
+      {onCreate && <Button type="button" size="sm" variant="outline" className="self-start" disabled={disabled || !recordId} onClick={onCreate}>
+        <FolderOpen />{tr("documents-workspace-create")}
+      </Button>}
 
       {docsError && (
         <ErrorAlert descriptionClassName="break-words text-xs whitespace-pre-wrap">

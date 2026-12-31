@@ -30,6 +30,7 @@ import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { recordFilterSummary, type ActiveRecordFilter, type FieldView, type RecordViewMode } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
+import { topBarCommands } from "@/records/lib/topBarCommands";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Input } from "@/shared/ui/input";
@@ -104,7 +105,9 @@ export type RecordTopBarProps = {
   commands: RecordCommand[];
   onOpenCommands: () => void;
   onOpenDataMenu: () => void;
-  onOpenDocuments: () => void;
+  /** The same as the Documents button. Missing when there is none. */
+  onOpenDocuments?: () => void;
+  documentsDisabled: boolean;
   onPreviewLedger?: () => void;
   recordLabel: string;
   isPhone: boolean;
@@ -157,6 +160,7 @@ export function RecordTopBar({
   onOpenCommands,
   onOpenDataMenu,
   onOpenDocuments,
+  documentsDisabled,
   onPreviewLedger,
   recordLabel,
   isPhone,
@@ -321,20 +325,16 @@ export function RecordTopBar({
       <RecordActions
         badgeCount={inspectorBadgeCount}
         actions={() => [
-          ...commands.filter(({ id }) => {
-            if (id === "view" || id === "panel") return false;
-            if (id === "edit") return !editing;
-            if (id === "done") return editing;
-            if (id === "save" || id === "saveNext" || id === "discard" || id === "discardPrevious") return editing || dirty;
-            return true;
-          }).map((command) => ({ ...command, run: () => onRunCommand(command.id) })),
+          ...topBarCommands(commands, { editing, dirty }).map((command) => ({ ...command, run: () => onRunCommand(command.id) })),
+          ...(onOpenDocuments ? [
+            { id: "documents", label: tr("nav-documents"), disabled: documentsDisabled, run: onOpenDocuments },
+          ] : []),
           ...(form.id && recordAccess.canInsert ? [
             { id: "duplicate", label: tr("record-command-duplicate"), disabled: !canDuplicate, run: onDuplicate },
           ] : []),
           ...(recordAccess.canUpdate && form.fields.some(field => isCompanyTable(field.linkTargetTable)) ? [
             { id: "review", label: tr("registry-review-open"), disabled: busy, run: onReviewCompanies },
           ] : []),
-          { id: "documents", label: tr("record-inspector-tab-documents"), group: "inspector", run: onOpenDocuments },
           ...(onPreviewLedger ? [
             { id: "ledger", label: tr("record-ledger-preview"), group: "inspector" as const, run: onPreviewLedger },
           ] : []),
