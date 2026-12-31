@@ -116,6 +116,7 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { missingOnRefresh, pendingRecordRefresh, placeAmongMatches, recordRefreshDecision, revisionAfterWrite, type FilterMatches } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
