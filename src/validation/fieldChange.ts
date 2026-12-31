@@ -10,7 +10,8 @@ function validationKey(field?: FieldValidation) {
     limits && [limits.min, limits.max, limits.warn_at, limits.count_mode || 1],
     allowed && [allowed.values, allowed.allow_empty, allowed.case_insensitive],
     mask && [mask.pattern, mask.input_char, mask.template_char, mask.storage_mode || 0],
-    field?.pattern?.rules.map(({ position, constraint }) => [
+    // The description checks no value, so a column that has only a guide counts as one without a pattern.
+    (field?.pattern?.rules ?? []).map(({ position, constraint }) => [
       position?.kind, position?.single, position?.start, position?.end, position?.positions ?? [],
       constraint?.kind, constraint?.exact, constraint?.one_of ?? [], constraint?.regex,
     ]),
