@@ -74,11 +74,13 @@ export function recordFilterSummary(filter: ActiveRecordFilter): string {
 }
 
 export function snapshotFieldKeys(form: FormStateShape): string[] {
-  return form.fields.flatMap((field, index) => (
-    field.childReference || field.sourceCurrency || (field.isComputed && !field.sourcedCurrency) || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
-      || (form.serverOwnedFields.has(index) && !field.sourcedCurrency) || form.referenceDisplayFields.has(index)
-      ? [] : [field.dataKey]
-  ));
+  return form.fields.flatMap((field, index) => {
+    // The amounts were entered in this currency, so a draft keeps it even where it is only shown.
+    const rowCurrency = field.sourcedCurrency || field.sourceCurrency;
+    return field.childReference || (field.isComputed && !rowCurrency) || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+      || (form.serverOwnedFields.has(index) && !rowCurrency) || form.referenceDisplayFields.has(index)
+      ? [] : [field.dataKey];
+  });
 }
 
 export function keyedValues(form: FormStateShape, source: readonly string[], keys: readonly string[]): Record<string, string> {

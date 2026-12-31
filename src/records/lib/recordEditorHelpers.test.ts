@@ -85,14 +85,14 @@ test("recordFilterSummary formats free query, column, linked, and child filters"
   }), "acme · customer: Acme Corp · city: Prague · lines: SKU-1");
 });
 
-test("snapshotFieldKeys excludes system, computed, child, ledger, and reference-display fields while keeping sourcedCurrency", () => {
+test("snapshotFieldKeys excludes system, computed, child, ledger, and reference-display fields while keeping the row's currency", () => {
   const fields = [
     field({ dataKey: "code" }),
     field({ dataKey: "__internal" }),
     field({ dataKey: "children", childReference: { profile: "demo", table: "lines", column: "parent" } }),
     field({ dataKey: "computed_plain", isComputed: true }),
     field({ dataKey: "sourced_ccy", isComputed: true, sourcedCurrency: true }),
-    field({ dataKey: "source_ccy", sourceCurrency: true }),
+    field({ dataKey: "source_ccy", isComputed: true, sourceCurrency: true }),
     field({ dataKey: "qty_ledger" }),
     field({ dataKey: "server_owned" }),
     field({ dataKey: "ref_display" }),
@@ -100,10 +100,11 @@ test("snapshotFieldKeys excludes system, computed, child, ledger, and reference-
   const form = minimalForm(fields, fields.map(() => ""));
   form.quantityLedgerFields.add(6);
   form.serverOwnedFields.add(4);
+  form.serverOwnedFields.add(5);
   form.serverOwnedFields.add(7);
   form.referenceDisplayFields.add(8);
 
-  assert.deepEqual(snapshotFieldKeys(form), ["code", "sourced_ccy"]);
+  assert.deepEqual(snapshotFieldKeys(form), ["code", "sourced_ccy", "source_ccy"]);
 });
 
 test("keyedValues and valuesFromRow extract clean string maps and ignore child/internal fields", () => {
