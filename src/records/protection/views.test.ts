@@ -6,10 +6,10 @@ import { protectedFor, RecordViews } from "./views.ts";
 
 const field: Intent = { kind: "update", columns: ["note"] };
 const noop = () => {};
-const view = (record = order) => ({ record, update: noop, refresh: noop });
+const view = (record = order) => ({ record, loading: false, update: noop, refresh: noop });
 
 test("unknown and open status accept every keystroke synchronously without a question", () => {
-  const views = new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
+  const views = new RecordViews(async () => assert.fail());
   views.show(view());
   for (const row of [undefined, status(), status({ protections: [reason({ columns: ["price"] })] })]) {
     if (row) views.receive(order, row);
@@ -22,7 +22,7 @@ test("unknown and open status accept every keystroke synchronously without a que
 });
 
 test("refresh replaces the status of only the record in that year", () => {
-  const views = new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
+  const views = new RecordViews(async () => assert.fail());
   views.show(view());
   views.receive(order, status({ protections: [reason()] }));
   assert.ok(protectedFor(views.status(order), field));
@@ -48,7 +48,7 @@ test("only a lock on the whole record asks before deleting", () => {
 
 test("unlock continues the field, add or delete once", async () => {
   for (const intent of [field, { kind: "insert" }, { kind: "delete" }] as const) {
-    const views = new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
+    const views = new RecordViews(async () => assert.fail());
     views.show(view());
     views.receive(order, status({ protections: [reason()] }));
     let calls = 0;
@@ -70,7 +70,7 @@ test("another person's unlock protects the whole tree and remaining column rules
 });
 
 test("cancelling or leaving a line during the question never resumes its edit", async () => {
-  const views = new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
+  const views = new RecordViews(async () => assert.fail());
   views.show(view(line));
   views.receive(line, status({ protections: [reason()] }));
   const controller = new AbortController();
@@ -82,13 +82,11 @@ test("cancelling or leaving a line during the question never resumes its edit", 
 });
 
 function windowViews() {
-  const locked: typeof order[] = [];
-  const views = new RecordViews(async record => {
-    locked.push(record);
-    return status({ protections: [reason()] });
-  }, error => assert.fail(String(error)));
+  const locked: [string, typeof order][] = [];
+  const views = new RecordViews(async (record, id) => { locked.push([id, record]); });
   return { views, locked };
 }
+const settled = () => new Promise(resolve => setTimeout(resolve, 0));
 
 test("two tabs, a pane and a nested grid keep the same unlock until the last view leaves", async () => {
   const { views, locked } = windowViews();
@@ -103,52 +101,90 @@ test("two tabs, a pane and a nested grid keep the same unlock until the last vie
   closeFirst();
   closeSecond();
   closePane();
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   closeGrid();
-  await Promise.resolve();
-  assert.deepEqual(locked, [order]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
 });
 
-test("going from order to line and back waits for ownership, a kept draft is not a view", async () => {
+test("going from order to line and back waits for ownership", async () => {
   const { views, locked } = windowViews();
   const close = views.show(view());
   views.unlocked(order, status({ unlock }));
   close();
   const closeLine = views.show({ ...view(line), loading: true });
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   views.receive(line, status({ unlock }));
   closeLine();
   const back = views.show({ ...view(), loading: true });
   views.receive(order, status({ unlock }));
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   back();
   views.show({ ...view({ ...order, profile: "2027" }), loading: true });
-  await Promise.resolve();
-  assert.deepEqual(locked, [order]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
 });
 
-test("leaving waits for a running save and locks only records unlocked here", async () => {
+test("leaving waits for a running save and locks only what this window unlocked", async () => {
   const { views, locked } = windowViews();
   const close = views.show(view(line));
   views.unlocked(line, status({ unlock }));
+  // A colleague, or the same person in another window.
   const elsewhere = { ...order, id: "5" };
   const other = views.show(view(elsewhere));
-  views.receive(elsewhere, status({ unlock: { ...unlock, record: elsewhere } }));
+  views.receive(elsewhere, status({ unlock: { ...unlock, id: "72", record: elsewhere } }));
   let finish!: () => void;
   const saving = views.during(new Promise<void>(resolve => { finish = resolve; }));
   close();
   other();
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   finish();
   await saving;
-  assert.deepEqual(locked, [order]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
 });
 
-test("sign out drains saves and relocks a shared root once even with open tabs", async () => {
+test("a later unlock of the same record is left to whoever made it", async () => {
+  const { views, locked } = windowViews();
+  const close = views.show(view());
+  views.unlocked(order, status({ unlock }));
+  views.receive(order, status({ unlock: { ...unlock, id: "72" } }));
+  close();
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
+});
+
+test("leaving asks once, also for a deleted record and when the request fails", async () => {
+  let asked = 0;
+  const views = new RecordViews(async () => { asked++; throw { kind: "grpc" }; });
+  const close = views.show(view());
+  views.unlocked(order, status({ unlock }));
+  close();
+  await settled();
+  for (const id of ["8", "9"]) {
+    const next = views.show(view({ ...order, id }));
+    views.receive({ ...order, id }, status());
+    next();
+    await settled();
+  }
+  await views.leaveAll();
+  assert.equal(asked, 1);
+});
+
+test("a deleted line leaves through the record that owned it", async () => {
+  const { views, locked } = windowViews();
+  const close = views.show(view(line));
+  views.unlocked(line, status({ unlock }));
+  close();
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
+});
+
+test("signing out finishes the running request and locks each record once, open tabs included", async () => {
   const { views, locked } = windowViews();
   const root = { ...order, profile: "global" };
   const close = views.show(view());
@@ -156,60 +192,61 @@ test("sign out drains saves and relocks a shared root once even with open tabs",
   let finish!: () => void;
   void views.during(new Promise<void>(resolve => { finish = resolve; }));
   const leaving = views.leaveAll();
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   finish();
   await leaving;
   close();
-  await Promise.resolve();
-  assert.deepEqual(locked, [root]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, root]]);
 });
 
-test("an undisclosed root can be locked again through the reviewed line", async () => {
+test("signing out never waits for a question", async () => {
+  const { views, locked } = windowViews();
+  views.show(view());
+  views.unlocked(order, status({ unlock }));
+  views.hold();
+  await views.leaveAll();
+  assert.deepEqual(locked, [[unlock.id, order]]);
+});
+
+test("an undisclosed owner can be locked again through the reviewed line", async () => {
   const { views, locked } = windowViews();
   const close = views.show(view(line));
   views.unlocked(line, status({ unlock: { ...unlock, record: null } }));
   close();
-  await Promise.resolve();
-  assert.deepEqual(locked, [line]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, line]]);
 });
 
-test("the grid can hand its record to a loading form without a gap", async () => {
+test("a view can hand its record to a loading one without a gap", async () => {
   const { views, locked } = windowViews();
   const close = views.show(view(line));
   views.unlocked(line, status({ unlock }));
   const ready = views.hold();
   close();
-  await Promise.resolve();
+  await settled();
   const leave = views.show(view());
   views.receive(order, status({ unlock }));
   ready();
-  await Promise.resolve();
+  await settled();
   assert.deepEqual(locked, []);
   leave();
-  await Promise.resolve();
-  assert.deepEqual(locked, [order]);
+  await settled();
+  assert.deepEqual(locked, [[unlock.id, order]]);
 });
 
-test("a replacement unlock by someone else is never closed by this window", async () => {
-  const { views, locked } = windowViews();
-  const close = views.show(view());
-  views.unlocked(order, status({ unlock }));
-  views.receive(order, status({ unlock: { ...unlock, byYou: false, unlockedBy: "Ivan" } }));
-  close();
-  await Promise.resolve();
-  assert.deepEqual(locked, []);
-});
-
-test("Lock again on a line refreshes every view of the same tree", async () => {
+test("Lock again refreshes every view of the same tree and reports its failure", async () => {
   const { views, locked } = windowViews();
   let refreshed = 0;
-  views.show(view());
-  views.show({ ...view(line), refresh: () => { refreshed++; } });
-  views.unlocked(line, status({ unlock }));
+  const refresh = () => { refreshed++; };
+  views.show({ ...view(), refresh });
+  views.show({ ...view(line), refresh });
   views.receive(order, status({ unlock }));
-  await views.lock(unlock, line);
-  assert.deepEqual(locked, [order]);
-  assert.equal(views.status(order)?.unlock, null);
-  assert.equal(refreshed, 1);
+  views.receive(line, status({ unlock }));
+  await views.lock(unlock.id, order);
+  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.equal(refreshed, 2);
+  const failing = new RecordViews(async () => { throw { kind: "grpc" }; });
+  await assert.rejects(failing.lock(unlock.id, order), { kind: "grpc" });
 });

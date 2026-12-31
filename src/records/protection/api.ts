@@ -8,7 +8,7 @@ export const protectionApi = {
     invoke<Review>("review_record_protection", { record, revision }),
   unlock: (record: ProtectedRecord, revision: string, confirmation: Confirmation) =>
     invoke<RecordStatus>("unlock_record", { record, revision, confirmation }),
-  relock: (record: ProtectedRecord) => invoke<RecordStatus>("relock_record", { record }),
+  relock: (record: ProtectedRecord, unlockId: string) => invoke<void>("relock_record", { record, unlockId }),
   copy: (record: ProtectedRecord, revision: string, confirmation: Confirmation) =>
     invoke<{ id: string; revision: string; omitted: { table: string; count: number }[] }>(
       "copy_issued_invoice", { record, revision, confirmation }),

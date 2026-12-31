@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
-import { translate as tr } from "@/i18n";
+import { toast } from "sonner";
+import { translate as tr, translateError } from "@/i18n";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import type { ProtectedRecord, RecordUnlock } from "./model";
@@ -15,7 +16,8 @@ export function UnlockNotice({ record, unlock, canUpdate }: {
     {unlock.byYou ? tr("protection-until", { time }) : tr("protection-other", { time, name: unlock.unlockedBy })}
     {(unlock.byYou || canUpdate) && <Button variant="outline" size="sm" disabled={busy} onClick={() => {
       setBusy(true);
-      void recordViews.lock(unlock, record).finally(() => setBusy(false));
+      void recordViews.lock(unlock.id, unlock.record ?? record)
+        .catch(error => toast.error(translateError(error))).finally(() => setBusy(false));
     }}>{tr("protection-relock")}</Button>}
   </div>;
 }

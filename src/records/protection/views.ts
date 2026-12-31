@@ -1,5 +1,5 @@
 import type { RecordStatus } from "../lib/lifecycle.ts";
-import { applies, sameRecord, type Intent, type ProtectedRecord, type RecordUnlock } from "./model.ts";
+import { applies, sameRecord, type Intent, type ProtectedRecord } from "./model.ts";
 import type { Prompt } from "./questions.ts";
 
 export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
@@ -9,31 +9,23 @@ export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
 export type View = {
   record: ProtectedRecord;
   row?: RecordStatus;
-  loading?: boolean;
+  /** Until the server answers, this can be a line of any unlocked record in its profile. */
+  loading: boolean;
   update: (status: RecordStatus) => void;
   refresh: () => void;
 };
 
-type Open = { unlock: RecordUnlock; target: ProtectedRecord };
-
-function sameUnlock(a: RecordUnlock, b: RecordUnlock) {
-  return a.locksAt === b.locksAt && a.byYou === b.byYou &&
-    (a.record && b.record ? sameRecord(a.record, b.record) : a.record === b.record);
-}
-
 export class RecordViews {
   private views = new Set<View>();
-  private opened = new Set<Open>();
-  private closing = new Map<RecordUnlock, Promise<void>>();
+  /** The records unlocked in this window, by the id of the unlock. */
+  private opened = new Map<string, ProtectedRecord>();
   private running = new Set<Promise<unknown>>();
-  private scheduled = false;
   private held = 0;
-  private relock: (record: ProtectedRecord) => Promise<RecordStatus>;
-  private failed: (error: unknown) => void;
+  private scheduled = false;
+  private relock: (record: ProtectedRecord, unlockId: string) => Promise<void>;
 
-  constructor(relock: (record: ProtectedRecord) => Promise<RecordStatus>, failed: (error: unknown) => void) {
+  constructor(relock: (record: ProtectedRecord, unlockId: string) => Promise<void>) {
     this.relock = relock;
-    this.failed = failed;
   }
 
   show(view: View) {
@@ -53,14 +45,6 @@ export class RecordViews {
   receive(record: ProtectedRecord, status: RecordStatus) {
     for (const view of this.views) {
       if (!sameRecord(record, view.record)) continue;
-      const previous = view.row?.unlock;
-      if (previous && (!status.unlock || !sameUnlock(previous, status.unlock))) {
-        for (const entry of this.opened) {
-          if (sameUnlock(previous, entry.unlock) && (sameRecord(entry.target, record) ||
-            (entry.target.profile === "global" && entry.target.table === record.table && entry.target.id === record.id) ||
-            (status.unlock?.record && sameRecord(entry.target, status.unlock.record)))) this.opened.delete(entry);
-        }
-      }
       view.loading = false;
       view.row = status;
       view.update(status);
@@ -70,11 +54,8 @@ export class RecordViews {
 
   unlocked(record: ProtectedRecord, status: RecordStatus) {
     const unlock = status.unlock;
-    if (unlock?.byYou) {
-      const target = unlock.record ?? record;
-      for (const previous of this.opened) if (sameRecord(previous.target, target)) this.opened.delete(previous);
-      this.opened.add({ unlock, target });
-    }
+    // The line can be deleted before the record is left, its owner stays.
+    if (unlock?.byYou) this.opened.set(unlock.id, unlock.record ?? record);
     this.receive(record, status);
     // Another view can be any number of levels below the unlocked record.
     for (const view of this.views) {
@@ -98,10 +79,11 @@ export class RecordViews {
     return () => { this.held--; this.settle(); };
   }
 
-  async during<T>(work: Promise<T>) {
-    this.running.add(work);
-    try { return await work; }
-    finally { this.running.delete(work); this.settle(); }
+  /** Counts a request that has to finish first, never a question to the person. */
+  async during<T>(request: Promise<T>) {
+    this.running.add(request);
+    try { return await request; }
+    finally { this.running.delete(request); this.settle(); }
   }
 
   // Let React finish replacing views, then let the new record tell us who owns it.
@@ -111,39 +93,31 @@ export class RecordViews {
     queueMicrotask(() => {
       this.scheduled = false;
       if (this.running.size || this.held) return;
-      for (const entry of this.opened) {
-        const shown = [...this.views].some(view =>
-          (view.loading && (entry.target.profile === "global" || view.record.profile === entry.target.profile)) ||
-          (view.row?.unlock && sameUnlock(view.row.unlock, entry.unlock)));
-        if (!shown) void this.lock(entry.unlock, entry.target);
-      }
+      for (const [id, record] of this.opened) if (!this.shows(id, record)) this.leave(id, record);
     });
   }
 
-  lock(unlock: RecordUnlock, record: ProtectedRecord) {
-    for (const [current, work] of this.closing) if (sameUnlock(current, unlock)) return work;
-    const target = unlock.record ?? record;
-    const work = this.finishLock(unlock, target).finally(() => this.closing.delete(unlock));
-    this.closing.set(unlock, work);
-    return work;
+  private shows(id: string, record: ProtectedRecord) {
+    return [...this.views].some(view => view.row?.unlock?.id === id ||
+      (view.loading && (record.profile === "global" || view.record.profile === record.profile)));
   }
 
-  private async finishLock(unlock: RecordUnlock, target: ProtectedRecord) {
-    try {
-      if (this.running.size) await Promise.allSettled(this.running);
-      const status = await this.relock(target);
-      this.receive(target, status);
-      for (const view of this.views) {
-        if (view.row?.unlock && sameUnlock(view.row.unlock, unlock)) view.refresh();
-      }
-      for (const entry of this.opened) if (sameUnlock(entry.unlock, unlock)) this.opened.delete(entry);
-    } catch (error) { this.failed(error); }
+  /** Asks the server once. The time limit does what this cannot. */
+  private leave(id: string, record: ProtectedRecord) {
+    this.opened.delete(id);
+    return this.lock(id, record).catch(() => {});
+  }
+
+  /** What is locked already, or gone, is no error for the server. */
+  async lock(id: string, record: ProtectedRecord) {
+    await Promise.allSettled(this.running);
+    await this.relock(record, id);
+    this.opened.delete(id);
+    for (const view of this.views) if (view.row?.unlock?.id === id) view.refresh();
   }
 
   async leaveAll() {
-    if (this.running.size) await Promise.allSettled(this.running);
-    for (const entry of this.opened) void this.lock(entry.unlock, entry.target);
-    await Promise.all(this.closing.values());
-    this.opened.clear();
+    await Promise.allSettled(this.running);
+    await Promise.all([...this.opened].map(([id, record]) => this.leave(id, record)));
   }
 }

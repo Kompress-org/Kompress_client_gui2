@@ -9,7 +9,7 @@ import { RecordViews } from "./views.ts";
 const save = { ...line, intent: { kind: "update" as const, columns: ["price"] } };
 const added = { profile: line.profile, table: line.table, intent: { kind: "insert" as const } };
 const refused = { kind: "record-protected", record: line };
-const views = () => new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
+const views = () => new RecordViews(async () => assert.fail());
 const yes = async () => true;
 
 test("a refused save goes again unchanged after the right code and keeps its owner review", async () => {
@@ -62,7 +62,7 @@ test("a new line is asked about at the record that would own it", () => {
 
 test("a record that no view shows stays unlocked until the save went through", async () => {
   const locked: string[] = [];
-  const shown = new RecordViews(async () => { locked.push("locked"); return status(); }, error => assert.fail(String(error)));
+  const shown = new RecordViews(async () => { locked.push("locked"); });
   let sent = 0;
   await sendSave(added, async () => {
     if (++sent === 1) throw { ...refused, record: order };

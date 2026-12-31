@@ -85,7 +85,7 @@ pub async fn review_record_protection(
     let result = TablesDataClient::new(client.channel)
         .review_record_protection(request)
         .await
-        .map_err(|status| super::record_command_error(status.into()))?
+        .map_err(command_error)?
         .into_inner();
     Ok(json!({
         "reasons": reasons(result.reasons)?,
@@ -111,7 +111,7 @@ impl From<Confirmation> for wire::ProtectionConfirmation {
 pub(super) fn unlock_json(unlock: wire::RecordUnlock) -> Result<Value, String> {
     let at = wire::record_instant(unlock.locks_at.ok_or("Missing lock time")?)?;
     Ok(json!({
-        "record": unlock.record.map(target),
+        "id": unlock.id.to_string(), "record": unlock.record.map(target),
         "unlockedBy": unlock.unlocked_by, "byYou": unlock.by_you, "locksAt": at.to_string(),
     }))
 }
@@ -133,21 +133,28 @@ pub async fn unlock_record(
     let row = TablesDataClient::new(client.channel)
         .unlock_record(request)
         .await
-        .map_err(|status| super::record_command_error(status.into()))?
+        .map_err(command_error)?
         .into_inner();
     super::actions::status_json(row)
 }
 
 #[tauri::command]
-pub async fn relock_record(state: State<'_, AppState>, record: Record) -> Result<Value, String> {
+pub async fn relock_record(
+    state: State<'_, AppState>,
+    record: Record,
+    unlock_id: String,
+) -> Result<(), String> {
     let client = connection(&state)?;
-    let request = authenticated_request(client.auth_token.as_deref(), record.wire()?).map_err(command_error)?;
-    let row = TablesDataClient::new(client.channel)
+    let args = wire::RelockRecordRequest {
+        record: Some(record.wire()?),
+        unlock_id: parse_record_id(&unlock_id)?,
+    };
+    let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
+    TablesDataClient::new(client.channel)
         .relock_record(request)
         .await
-        .map_err(command_error)?
-        .into_inner();
-    super::actions::status_json(row)
+        .map_err(command_error)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -165,5 +172,16 @@ mod tests {
         let value: Value = serde_json::from_str(&command_error(error)).unwrap();
         assert_eq!(value["kind"], "record-protected");
         assert_eq!(value["record"], json!({"profile":"global","table":"Orders","id":i64::MAX.to_string()}));
+    }
+
+    #[test]
+    fn an_unlock_keeps_the_exact_id_that_ends_it() {
+        let at = "2026-03-01T10:00:00Z".parse::<jiff::Timestamp>().unwrap();
+        let value = unlock_json(wire::RecordUnlock {
+            id: i64::MAX, by_you: true, locks_at: Some(wire::record_timestamp(at)), ..Default::default()
+        }).unwrap();
+        assert_eq!(value["id"], i64::MAX.to_string());
+        assert_eq!(value["locksAt"], "2026-03-01T10:00:00Z");
+        assert!(value["record"].is_null());
     }
 }
