@@ -65,14 +65,22 @@ export function changeSource(connection: Connection, source: Table): Connection 
   return { ...rest, source, conditions: [], groups: [], year_dates: [] };
 }
 
+export function canLinkSource(connection: Connection, group: Group, target: Target) {
+  return !!connection.follow && !connection.source.global && !group.each && target.can_create
+    && !target.find.length && !target.reached_by;
+}
+
 // Only following connections can write on seal. Keep the editor draft intact until save succeeds.
 export function connectionForSave(connection: Connection): Connection {
   const seals = connection.follow && connection.groups.some(group =>
-    group.targets.some(target => target.on_seal?.length));
+    group.targets.some(target => target.on_seal?.length || target.source_link));
   const saved = connection.seal_source && !seals ? { ...connection, seal_source: false } : connection;
   return { ...saved, groups: connection.groups.map(group => ({
     ...group, targets: group.targets.map(target => ({
       ...target,
+      ...(target.source_link && { source_link: canLinkSource(saved, group, target)
+        ? { ...target.source_link, live_after_seal: !!saved.seal_source && target.source_link.live_after_seal }
+        : null }),
       ...(!connection.follow && (target.on_seal?.length || target.seal_date) ? { on_seal: [], seal_date: null } : {}),
       pairs: connection.follow && target.can_create ? target.pairs
         : target.pairs.map(pair => pair.lock_empty ? { column: pair.column, value: pair.value } : pair),

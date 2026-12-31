@@ -22,6 +22,7 @@ export type Reduced = { amount: Column; via: Column; column: Column; find: Match
 export type Remaining = { amount: Column; owner: Column; item: Column; via: Column; used_item: Column; used_amount: Column };
 export type Remember = { table: Table; keys: Pair[]; row: Column; inputs: { ask: string; column: Column }[] };
 export type Target = { key: string; label: string; table: Table; find: Match[]; remember?: Remember | null;
+  source_link?: { column: Column; live_after_seal: boolean } | null;
   reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_last?: boolean };
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };

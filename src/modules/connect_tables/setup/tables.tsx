@@ -14,6 +14,7 @@ import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { SYSTEM_COLUMNS } from "@/tables/lib/tableColumns";
 import { ResourceCache } from "@/workspace/workspaceCache";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { LinkMode } from "@/tables/lib/linkMode";
 import type { Column, Table } from "../api";
 import { sameTable } from "./editing";
 
@@ -22,6 +23,7 @@ export const CellKind = { Text: 1, Boolean: 2, Integer: 3, Decimal: 4, Money: 5,
 export type Field = {
   column: Column;
   link?: string;
+  copiedLink?: boolean;
   readOnly: boolean;
   kind?: typeof CellKind[keyof typeof CellKind];
   type?: string;
@@ -34,7 +36,7 @@ export function isQuantity(field: Field) {
 }
 
 type RawColumn = {
-  name: string; link_target?: string | null; column_id?: number; read_only?: boolean;
+  name: string; link_target?: string | null; link_mode?: LinkMode; column_id?: number; read_only?: boolean;
   field_type?: string; enum_options?: string[]; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;
   linked_value?: { overridable?: boolean } | null;
 };
@@ -44,6 +46,7 @@ type Entry = FinderEntry & { ref: Table; fields: Field[]; display: string[] };
 export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
   return columns.filter(c => !c.child_reference && !SYSTEM_COLUMNS.has(c.name) && !c.name.startsWith("__")).map(c => ({
     column: { table, id: c.column_id ?? 0, name: c.name }, link: c.link_target ?? undefined,
+    copiedLink: c.link_mode === LinkMode.Copied,
     readOnly: !!c.read_only || !!c.linked_value && !c.linked_value.overridable,
     kind: c.cell_kind, type: c.field_type, enumOptions: c.enum_options, currency: c.currency,
   }));

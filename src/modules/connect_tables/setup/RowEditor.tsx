@@ -5,7 +5,7 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import type { Connection, Group, Target } from "../api";
 import { Add, ColumnChoice, Labeled, Remove, Tick } from "./controls";
-import { blankTable, directFollow, earlierRows, emptyPair, fixedPair, hasRemaining, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn, sourceSections } from "./editing";
+import { blankTable, canLinkSource, directFollow, earlierRows, emptyPair, fixedPair, hasRemaining, mapQuestions, matchByName, memoryTable, named, questions, replace, sameColumn, sourceSections } from "./editing";
 import { Matches, Pairs } from "./Mapping";
 import { RememberEditor } from "./RememberEditor";
 import { MarkColumns } from "./Sources";
@@ -24,6 +24,10 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
     part.each ? [part.each.table, ...(part.through ?? []).map(c => c.table)] : [])];
   const line = useColumns(group.each?.table, group.through);
   const header = useColumns(connection.source);
+  const sourceLink = target.source_link;
+  const sourceLinks = header.filter(field => field.link === table.name && !field.readOnly && !field.copiedLink
+    && !connection.groups.some(part => part.targets.some(other => other !== target && other.source_link
+      && sameColumn(other.source_link.column, field.column)))).map(field => field.column);
   const conditions = [...line, ...header];
   const sections = sourceSections(connection.source, group, conditions, entries);
   const paths = group.targets.slice(index + 1).flatMap(later => entries.find(entry => entry.ref.id === later.table.id)
@@ -52,7 +56,7 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
               const label = !target.label || target.label === table.name ? next.name : target.label;
               const destinations = columns.filter(c => !c.readOnly).map(c => c.column);
               const byName = (name: string) => destinations.find(c => c.name === name) ?? named(next, name);
-              const row = { ...target, table: next, label, find: [], reached_by: null, remember: null,
+              const row = { ...target, table: next, label, find: [], reached_by: null, source_link: null, remember: null,
                 on_seal: on_seal.map(p => ({ ...p, column: byName(p.column.name) })),
                 seal_date: seal_date && byName(seal_date.name),
                 pairs: matchByName(pairs.map(p => ({ ...p, column: named(next) })), destinations) };
@@ -61,6 +65,18 @@ export function RowEditor({ connection, group, target, readOnly, onChange }: {
             }} />
           </Labeled>
           {table.name && <>
+            {canLinkSource(connection, group, target) && (sourceLinks.length > 0 || sourceLink) && (
+              <Labeled label={tr("connect-setup-source-link", { source: connection.source.name, table: table.name })}>
+                <div className="flex items-center gap-1">
+                  <ColumnChoice label={tr("connect-setup-column")} columns={sourceLinks} selected={sourceLink?.column}
+                    onChange={column => update({ source_link: { column, live_after_seal: false } })} />
+                  {sourceLink && <Remove onClick={() => update({ source_link: null })} />}
+                </div>
+                {sourceLink && connection.seal_source && <Tick label={tr("connect-setup-live-after-seal")}
+                  checked={sourceLink.live_after_seal}
+                  onChange={live_after_seal => update({ source_link: { ...sourceLink, live_after_seal } })} />}
+              </Labeled>
+            )}
             <section className={mappingStyles.panel}>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h4 className="min-w-0 break-words text-sm font-semibold">{tr("connect-setup-map", { table: table.name })}</h4>

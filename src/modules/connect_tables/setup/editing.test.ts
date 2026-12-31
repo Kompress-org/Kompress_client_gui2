@@ -83,6 +83,20 @@ test("year dates keep their order until the source table changes", () => {
   assert.deepEqual(connection, original);
 });
 
+test("only a single automatic target can fill a source link and keep it live after sealing", () => {
+  const source_link = { column: named(own, "Balance"), live_after_seal: true };
+  const entry = { ...row("balance"), table: record, source_link };
+  const draft: Connection = { name: "Invoice", revision: 1, profile: "Year", source: own, conditions: [],
+    year_dates: [], follow: true, seal_source: true, groups: [group("document", [entry])] };
+  const savedLink = (changes: Partial<Connection>) => connectionForSave({ ...draft, ...changes }).groups[0].targets[0].source_link;
+  assert.deepEqual(savedLink({}), source_link);
+  assert.deepEqual(savedLink({ seal_source: false }), { ...source_link, live_after_seal: false });
+  assert.equal(savedLink({ follow: false }), null);
+  assert.equal(savedLink({ groups: [{ ...draft.groups[0], each: via }] }), null);
+  assert.equal(savedLink({ groups: [group("document", [{ ...entry, can_create: false }])] }), null);
+  assert.equal(source_link.live_after_seal, true);
+});
+
 test("switching to manual review omits seal writes without losing edits before save", () => {
   const item = row("item");
   const sealed = { ...item, seal_date: named(own, "Closed"), on_seal: [pair({ kind: { Fixed: { kind: { Text: "done" } } } }, "State")] };

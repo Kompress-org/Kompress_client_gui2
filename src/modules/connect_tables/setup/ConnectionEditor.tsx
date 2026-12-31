@@ -163,7 +163,7 @@ export function ConnectionEditor({ connection, onChange, editable, focused, onFo
           <Switch disabled={hasLinkedRows || remaining || !!connection.button} checked={!!connection.follow} onCheckedChange={follow => onChange({ ...connection, follow, seal_source: follow && connection.seal_source })} />
           {tr("connect-setup-follow")}
         </label>
-        {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length))) && (
+        {connection.follow && (connection.seal_source || groups.some(g => g.targets.some(t => t.on_seal?.length || t.source_link))) && (
           <label className="col-span-full flex items-center gap-2 text-sm">
             <Switch checked={!!connection.seal_source} onCheckedChange={seal_source => onChange({ ...connection, seal_source })} />
             {tr("connect-setup-seal-source")}
