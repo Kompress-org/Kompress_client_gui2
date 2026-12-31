@@ -5700,6 +5700,11 @@ data-menu-period-closed = Lezárt
 data-menu-pin-field = { $column } kitűzése
 data-menu-unpin-field = { $column } levétele
 data-menu-jump-to-link = Ugrás ide: { $column }
+field-guide = Súgó
+field-guide-title = Súgó a következő mezőhöz: { $column }
+field-guide-others = További mezők súgóval
+field-guide-search = Keresés a súgóban
+field-guide-choices = Engedélyezett értékek
 
 row-options = Rekordműveletek
 row-lock = Zárolás

@@ -6021,6 +6021,11 @@ data-menu-period-closed = Uzavřené
 data-menu-pin-field = Připnout { $column }
 data-menu-unpin-field = Odepnout { $column }
 data-menu-jump-to-link = Přejít na { $column }
+field-guide = Nápověda
+field-guide-title = Nápověda k poli { $column }
+field-guide-others = Další pole s nápovědou
+field-guide-search = Hledat v nápovědě
+field-guide-choices = Povolené hodnoty
 
 row-options = Akce záznamu
 row-lock = Zamknout

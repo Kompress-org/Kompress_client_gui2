@@ -57,12 +57,16 @@ function SelectContent({
   children,
   position = "popper",
   align = "start",
+  footer,
   onKeyDown,
   onPointerMoveCapture,
   onPointerOutCapture,
   onWheelCapture,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & {
+  /** Stays below the options while they scroll, such as an explanation of them. */
+  footer?: React.ReactNode
+}) {
   const fieldClassName = React.useContext(FieldPopupClassName)
   const [list] = React.useState(createOptionReveal)
   return (
@@ -73,6 +77,8 @@ function SelectContent({
           "relative z-50 max-h-[min(16rem,var(--radix-select-content-available-height))] min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
+          // Text would otherwise stretch the list to the length of its longest line.
+          !!footer && "max-h-[min(28rem,var(--radix-select-content-available-height))] w-[max(var(--radix-select-trigger-width),min(24rem,calc(100vw-2rem)))]",
           fieldClassName,
           className
         )}
@@ -123,6 +129,11 @@ function SelectContent({
           {children}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
+        {footer && (
+          <div data-slot="select-footer" className="max-h-[min(12rem,calc(var(--radix-select-content-available-height)*0.4))] shrink-0 overflow-y-auto overscroll-contain border-t p-2">
+            {footer}
+          </div>
+        )}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )

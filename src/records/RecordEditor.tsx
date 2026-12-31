@@ -3857,10 +3857,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         />
       </div>
 
-      {desktopForm && (dataMenu.pins.length > 0 || dataMenuOpen) && (
+      {desktopForm && (
         <RecordDataMenu
           liveProfile={isActive && (!actionId || (lifecycle?.row && !lifecycleGuard)) ? metadataProfile : undefined}
+          tabActive={isActive}
           form={form}
+          active={active}
           fieldViews={fieldViews}
           formatter={targetFormatter}
           dataMenu={dataMenu}
