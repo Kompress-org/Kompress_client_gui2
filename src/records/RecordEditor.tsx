@@ -3139,6 +3139,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
 
   const hasVersions = isActive && !!actionId && !filterEntry && form?.id === actionId && form.rowRevision !== "0";
+  const linkReview = form && viewMode !== "grid" ? newerLinkedValues(form, "review") : [];
   const commands = buildRecordCommands({
     viewMode,
     gridDirty,
@@ -3158,6 +3159,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     previousRecordDisabled,
     nextRecordDisabled,
     hasVersions,
+    linkReview,
     hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
@@ -3191,6 +3193,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
       onShowVersions: () => versionsRef.current?.open(),
+      onReviewLinks: () => setNoticesOpen(true),
       onTogglePanel: togglePanel,
       onDelete: () => void reviewDelete(),
     },
@@ -3201,7 +3204,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (!command) { setStatusHint(tr("msg-command-not-available-here")); return; }
     if (command.blocked) { setStatusHint(command.blocked); return; }
     setStatusHint("");
-    setError("");
+    if (id !== "reviewLinks") setError("");
     command.run();
   }
 
@@ -3411,7 +3414,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const modeIndex = form.fields.findIndex((field) => field.dataKey === "mode");
   const fxHelp = fxHelpKey(table ?? "", form.fields[active], modeIndex < 0 ? "" : form.values[modeIndex] ?? "");
   const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
-  const linkReview = newerLinkedValues(form, "review");
   const newerLinks = linkReview.filter(link => link.notify);
   const staleLinkColumns = new Set(newerLinks.map((link) => link.linkColumn));
   const noticeCount = newerLinks.length + (fxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
@@ -3693,8 +3695,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           </div>}
           {hasVersions &&
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 empty:hidden">
-              {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"
-                onClick={() => setNoticesOpen(true)}>{tr("record-review-links")}</Button>}
               <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])} ref={versionsRef}
                 profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
