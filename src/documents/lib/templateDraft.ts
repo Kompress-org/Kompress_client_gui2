@@ -77,6 +77,8 @@ export function importedName(filename: string) {
 export type PrivateTemplateDraft = {
   id: number;
   name: string;
+  // Saved only in the profile, not in the shared library.
+  profileLocal?: boolean;
   source: string;
   layout: TextPdfLayout;
   filename: string;
@@ -90,7 +92,7 @@ export type PrivateTemplateDraft = {
 
 export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSummary, base?: TemplateHeads): PrivateTemplateDraft {
   return {
-    id: 0, name: template?.templateName ?? "", source: template?.sourceCode ?? "",
+    id: 0, name: template?.templateName ?? "", profileLocal: template?.profileLocal, source: template?.sourceCode ?? "",
     layout: { ...layout, ...template?.pdfLayout }, filename: "", root: template?.existingTables?.root_table ?? template?.inputTableName ?? "",
     createTable: null, parentLinks: {}, linkModes: {}, base,
   };
@@ -121,11 +123,12 @@ type DraftSession = { isCurrent(): boolean };
 let nextSessionId = 0;
 const sessions = new WeakMap<DraftSession, { key: number; drafts: Map<string, Map<number, PrivateTemplateDraft>>; nextId: number }>();
 
-export function templateDrafts(session: DraftSession, profile: string, profileAccess?: ProfileTemplateAccess) {
+// Administrators keep the drafts of both scopes together. Creators have their own, always for the profile.
+export function templateDrafts(session: DraftSession, profile: string, access: ProfileTemplateAccess = "admin") {
   const previous = sessions.get(session);
   const store = previous ?? { key: ++nextSessionId, drafts: new Map<string, Map<number, PrivateTemplateDraft>>(), nextId: 1 };
   if (!previous) sessions.set(session, store);
-  const scope = JSON.stringify([profile, profileAccess]);
+  const scope = JSON.stringify([profile, access]);
   const drafts = store.drafts.get(scope) ?? new Map<number, PrivateTemplateDraft>();
   store.drafts.set(scope, drafts);
   return {
@@ -134,7 +137,8 @@ export function templateDrafts(session: DraftSession, profile: string, profileAc
     save(draft: PrivateTemplateDraft) {
       if (!session.isCurrent()) return;
       const { name, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered } = draft;
-      const saved = { id: draft.id || store.nextId++, name, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered };
+      const profileLocal = access === "creator" || draft.profileLocal || undefined;
+      const saved = { id: draft.id || store.nextId++, name, profileLocal, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered };
       drafts.set(saved.id, saved);
       return saved;
     },

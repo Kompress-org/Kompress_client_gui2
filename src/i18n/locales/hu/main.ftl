@@ -6000,6 +6000,7 @@ template-workspace-copy = Másolat készítése
 template-workspace-manage = Kezelés
 profile-templates-title = A profil sablonjai
 profile-templates-library = Közös könyvtár
+profile-templates-save-to = A sablon mentési helye
 profile-templates-mine = Saját sablon
 profile-templates-scope = Ezek a sablonok meglévő táblákat használnak. Csak a(z) { $profile } profilban érhetők el azok számára, akik olvashatják a forrásadatokat.
 permission-action-create_delete = Sablonok létrehozása és törlése

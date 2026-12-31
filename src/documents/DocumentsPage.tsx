@@ -38,8 +38,7 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
-  const [local, setLocal] = useState(false);
-  const profileAccess = !admin ? "creator" : local ? "admin" : undefined;
+  const access = admin ? "admin" : "creator";
   const [params, setParams] = useSearchParams();
   const [handoff] = useState(() => ({ session, profile, params: new URLSearchParams(params) }));
   const [reset, setReset] = useState(0);
@@ -51,9 +50,8 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
     setParams(next, { replace: true });
   }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
-  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, profileAccess])}
-    profileAccess={profileAccess}
-    onSwitchScope={admin && profile !== "global" ? () => { setLocal(!local); setReset(value => value + 1); } : undefined}
+  return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, access])}
+    access={access}
     beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }
 

@@ -177,22 +177,33 @@ export function profileTemplateActions(access: ProfileTemplateAccess, template: 
   };
 }
 
+// Profile creators work only with templates of the profile. An administrator's access
+// follows the template, and is undefined for the shared library.
+export function templateAccess(access: ProfileTemplateAccess, profileLocal?: boolean): ProfileTemplateAccess | undefined {
+  return access === "creator" || profileLocal ? access : undefined;
+}
+
+export function templatesInScope(templates: InvoiceTemplateSummary[], profileLocal: boolean) {
+  return templates.filter(template => !!template.profileLocal === profileLocal);
+}
+
+// Administrators see the shared library and the profile's templates in one list.
 export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
-  profileAccess?: ProfileTemplateAccess) {
+  access: ProfileTemplateAccess = "admin") {
   const byId = new Map<string, InvoiceTemplateSummary>();
-  const installed = enabled.filter(template => !!template.profileLocal === !!profileAccess);
-  for (const template of [...(profileAccess ? [] : catalogue), ...installed]) {
-    const key = template.templateId || JSON.stringify([template.format, template.templateName.toLocaleLowerCase()]);
+  const installed = access === "creator" ? templatesInScope(enabled, true) : enabled;
+  for (const template of [...(access === "creator" ? [] : catalogue), ...installed]) {
+    const key = template.templateId || JSON.stringify([!!template.profileLocal, template.format, template.templateName.toLocaleLowerCase()]);
     if (!byId.has(key)) byId.set(key, template);
   }
   const query = search.trim().toLocaleLowerCase();
   return [...byId.values()].flatMap((published) => {
     const active = published.templateId ? installed.find(item => item.templateId === published.templateId)
-      : namedTemplate(installed, published.templateName, published.format);
+      : namedTemplate(templatesInScope(installed, !!published.profileLocal), published.templateName, published.format);
     if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
-    const actions = profileAccess ? profileTemplateActions(profileAccess, current)
+    const actions = published.profileLocal ? profileTemplateActions(access, current)
       : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: false };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));

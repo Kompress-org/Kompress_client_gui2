@@ -26,10 +26,9 @@ const filters = {
 
 export function TemplateLibrary(props: {
   profile: string;
-  profileAccess?: ProfileTemplateAccess;
-  onSwitchScope?: () => void;
+  access: ProfileTemplateAccess;
   catalogue: InvoiceTemplateSummary[];
-  enabled: InvoiceTemplateSummary[];
+  installed: InvoiceTemplateSummary[];
   drafts: PrivateTemplateDraft[];
   loading: boolean;
   canRefresh: boolean;
@@ -46,22 +45,20 @@ export function TemplateLibrary(props: {
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const rows = libraryTemplates(props.catalogue, props.enabled, filter, query, props.profileAccess);
+  const creator = props.access === "creator";
+  const rows = libraryTemplates(props.catalogue, props.installed, filter, query, props.access);
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
     [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
     <PageHeaderRow>
-      <PageHeader icon={<FileText />} title={tr(props.profileAccess ? "profile-templates-title" : "nav-document-templates")} description={props.profile} />
+      <PageHeader icon={<FileText />} title={tr(creator ? "profile-templates-title" : "nav-document-templates")} description={props.profile} />
       <div className="flex flex-wrap gap-2">
-        {props.onSwitchScope && <Button variant="outline" disabled={props.busy} onClick={props.onSwitchScope}>
-          {tr(props.profileAccess ? "profile-templates-library" : "profile-templates-title")}
-        </Button>}
         <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("typst")}><FileUp />{tr("invoice-import-typst-file")}</Button>
         <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("text")}><FileUp />{tr("invoice-import-text-file")}</Button>
         <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>
       </div>
     </PageHeaderRow>
-    {props.profileAccess && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}
+    {creator && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative min-w-0 flex-1 basis-56">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -73,7 +70,7 @@ export function TemplateLibrary(props: {
       }}>
         <SelectTrigger aria-label={tr("template-workspace-filter")}><SelectValue /></SelectTrigger>
         <SelectContent>
-          {Object.entries(filters).map(([key, label]) => (!props.profileAccess || key !== "inactive")
+          {Object.entries(filters).map(([key, label]) => (!creator || key !== "inactive")
             && <SelectItem key={key} value={key}>{tr(label)}</SelectItem>)}
         </SelectContent>
       </Select>
@@ -86,6 +83,7 @@ export function TemplateLibrary(props: {
           <h3 className="font-medium">{draft.name.trim() || tr("nav-new-document-template")}</h3>
           <p className="text-sm text-muted-foreground">{draft.createTable ?? draft.root} {draft.filename}</p>
         </div>
+        {!creator && draft.profileLocal && <Badge variant="outline">{tr("profile-templates-title")}</Badge>}
         <Badge variant="secondary">{tr(draft.registered ? "template-workspace-pending" : "template-workspace-private")}</Badge>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onResume(draft)}>{tr("template-workspace-resume")}</Button>
@@ -98,6 +96,7 @@ export function TemplateLibrary(props: {
             <h3 className="font-medium">{current.templateName}</h3>
             <p className="text-sm text-muted-foreground">{current.inputTableName} · {versionLabel(current)} · {current.format === "text" ? tr("text-template-title") : "Typst"}</p>
           </div>
+          {!creator && current.profileLocal && <Badge variant="outline">{tr("profile-templates-title")}</Badge>}
           {active && active.templateVersionId !== published.templateVersionId &&
             <Badge variant="outline">{tr("template-workspace-library-version", { version: versionLabel(published) })}</Badge>}
           <Badge variant={active ? "default" : "outline"}>{tr(active ? filters.active : filters.inactive)}</Badge>
@@ -109,7 +108,7 @@ export function TemplateLibrary(props: {
             {current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
               <Copy />{tr("template-workspace-copy")}
             </Button>}
-            {!props.profileAccess && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
+            {!current.profileLocal && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
               {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
             </Button>}
             {canDetach && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onDetach(current)}>

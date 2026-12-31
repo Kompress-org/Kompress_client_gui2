@@ -11,7 +11,7 @@ import {
   type ExistingTextTables, type TableMatch, type TextSourceTable,
 } from "@/documents/lib/invoiceHydration";
 import type { ApplyInvoiceTemplateMapping, TemplateModuleMapping } from "@/documents/lib/invoiceTemplateMapping";
-import { invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, templateHeads, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, templateAccess, templateHeads, templatesInScope, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import {
   attachmentChoices, copyTextDraft, documentTemplateEdited, draftPublication, draftRegistrationSignature,
@@ -33,6 +33,7 @@ import { useWorkspace } from "@/workspace/store";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import type { TemplateLeaveRef } from "./DocumentTemplatesSection";
 import { TemplateReview } from "./TemplateReview";
+import { TemplateScopeSetting } from "./TemplateScopeSetting";
 import { versionLabel } from "./TemplateLibrary";
 import { TextTemplateEditor } from "./TextTemplateEditor";
 import { InvoiceTemplateMappingEditor } from "./InvoiceTemplateMappingEditor";
@@ -68,16 +69,18 @@ function templateConflict({ templateName: name, existingTables: saved }: Invoice
     : tr("text-template-attach-again");
 }
 
-export function TextTemplateWorkspace({ initial, initialRecordId, profile, profileAccess, session, tables, catalogue, enabled, otherScope, moduleMapping, columnTypes, columnTypeGroups, linkTargets, canPublish, beforeLeave, onClose, onPublished }: {
+const NO_LIBRARY: InvoiceTemplateSummary[] = [];
+
+export function TextTemplateWorkspace({ initial, initialRecordId, profile, access, session, libraryTables, profileTables, library, installed, moduleMapping, columnTypes, columnTypeGroups, linkTargets, canPublish, beforeLeave, onClose, onPublished }: {
   initial: PrivateTemplateDraft;
   initialRecordId?: string;
   profile: string;
-  profileAccess?: ProfileTemplateAccess;
+  access: ProfileTemplateAccess;
   session: WorkspaceSession;
-  tables: TextSourceTable[];
-  catalogue: InvoiceTemplateSummary[];
-  enabled: InvoiceTemplateSummary[];
-  otherScope: InvoiceTemplateSummary[];
+  libraryTables: TextSourceTable[];
+  profileTables: TextSourceTable[];
+  library: InvoiceTemplateSummary[];
+  installed: InvoiceTemplateSummary[];
   moduleMapping: TemplateModuleMapping;
   columnTypes: string[];
   columnTypeGroups: Record<string, string[]>;
@@ -85,10 +88,18 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
   canPublish: boolean;
   beforeLeave: TemplateLeaveRef;
   onClose: () => void;
-  onPublished: (name: string, root: string, created: boolean) => Promise<void>;
+  onPublished: (name: string, root: string, created: boolean, local: boolean) => Promise<void>;
 }) {
-  const store = templateDrafts(session, profile, profileAccess);
+  const store = templateDrafts(session, profile, access);
   const [draft, setDraft] = useState(initial);
+  const profileLocal = access === "creator" || !!draft.profileLocal;
+  const profileAccess = templateAccess(access, profileLocal);
+  // Only a new template can choose. A saved or published one keeps its place.
+  const canChooseScope = access === "admin" && profile !== "global" && !draft.base && !draft.registered;
+  const tables = profileLocal ? profileTables : libraryTables;
+  const catalogue = profileLocal ? NO_LIBRARY : library;
+  const enabled = useMemo(() => templatesInScope(installed, profileLocal), [installed, profileLocal]);
+  const otherScope = useMemo(() => templatesInScope(installed, !profileLocal), [installed, profileLocal]);
   const [saved, setSaved] = useState(initial.id ? initial : undefined);
   const [editorKey, setEditorKey] = useState(0);
   const [listRows, setListRows] = useState<Record<string, number>>({});
@@ -175,6 +186,17 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
     setDraft(current => ({ ...current, source: value }));
   }
 
+  function switchScope(local: boolean) {
+    if (busy || !canChooseScope || local === profileLocal) return;
+    // The editor reads the same text again with the tables of the new place.
+    setOutline(undefined); setFields(undefined); setSample(""); setReview(undefined); setError("");
+    setStale(false); setManualMapping(false); setInferredRoot("");
+    setDraft(current => ({
+      ...current, profileLocal: local || undefined, createTable: null,
+      root: startTable(local ? profileTables : libraryTables, current.root, profile) ? current.root : "",
+    }));
+  }
+
   async function replaceFile(current: () => boolean) {
     setBusy(true);
     try {
@@ -203,7 +225,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
   }
 
   function makeCopy() {
-    setDraft(copyTextDraft(draft, [...catalogue, ...enabled], savedTables));
+    setDraft(copyTextDraft(draft, [...library, ...installed], savedTables));
     setStale(false); setSaved(undefined); setError(""); setReview(undefined);
   }
 
@@ -254,7 +276,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
             store.discard(draft.id);
             session.invalidateCounts();
           }
-          if (current()) await onPublished(name, table, false);
+          if (current()) await onPublished(name, table, false, true);
           return;
         }
         const names = mapping.tables.map(item => String(item.definition.table_name));
@@ -290,7 +312,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
         });
         if (!response || !current()) return;
         if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
-        await onPublished(name, table, creating);
+        await onPublished(name, table, creating, false);
       } catch (cause) {
         if (!current()) return;
         if (recovery) { setSaved(recovery); setDraft(recovery); }
@@ -315,6 +337,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
       </Button>
       <Button disabled={busy || !ready} onClick={() => void publishGuard(null, openReview)}>{tr("template-workspace-review")}</Button>
     </div>
+    {canChooseScope && <TemplateScopeSetting profile={profile} profileLocal={profileLocal} disabled={busy} onChange={switchScope} />}
     {!profileAccess && !active && <div className="flex flex-wrap gap-2">
       <Button variant={creating ? "default" : "outline"} disabled={busy || creating}
         onClick={() => setDraft({ ...draft, createTable: draft.base ? draft.root : name })}>{tr("text-template-create-tables")}</Button>
@@ -351,7 +374,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
         <span className="truncate">{problem || tr("text-template-choose-link")}</span>
       </Button> : <span className="truncate" title={tr("template-workspace-lifetime")}>{tr("template-workspace-lifetime")}</span>}
     </div>
-    {profileAccess && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile })}</p>}
+    {profileLocal && !canChooseScope && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile })}</p>}
     {error && !stale && <ErrorAlert>{error}</ErrorAlert>}
     {blocked && <FeedbackAlert tone="warning">
       {tr("template-workspace-stale")}{" "}
@@ -403,7 +426,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, profi
     </Disclosure>
     {review && <TemplateReview name={name} profile={profile} table={table} layout={layout}
       activeVersion={active && versionLabel(active)} libraryVersion={editing && published && versionLabel(published)}
-      fields={review.fields} attachment={attachment ?? savedTables} publish={!profileAccess && !draft.registered} profileLocal={!!profileAccess}
+      fields={review.fields} attachment={attachment ?? savedTables} publish={!profileAccess && !draft.registered} profileLocal={profileLocal}
       version={tr(draft.registered ? "template-workspace-pending" : "invoice-mapping-new-version")}
       busy={busy} advanced={creating || explicit} onCancel={() => setReview(undefined)}>
       {creating ? <InvoiceTemplateMappingEditor

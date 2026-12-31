@@ -20,12 +20,39 @@ test("creators can resume new drafts but cannot reopen administrator edits or sh
   const session = { isCurrent: () => true };
   const local = templateDrafts(session, "books", "creator");
   const admin = templateDrafts(session, "books", "admin");
-  const library = templateDrafts(session, "books");
   const own = local.save({ ...textDraft(layout), name: "Receipt" });
-  assert.deepEqual(library.list(), []);
+  assert.deepEqual(admin.list(), []);
   admin.save({ ...textDraft(layout), name: "Statement", base: { active: "42", published: null } });
-  library.save({ ...textDraft(layout), name: "Invoice" });
+  admin.save({ ...textDraft(layout), name: "Invoice" });
   assert.deepEqual(templateDrafts(session, "books", "creator").list(), [own]);
+  assert.equal(own?.profileLocal, true);
+});
+
+test("administrators keep drafts for both places in one list and resume each with its own", () => {
+  const session = { isCurrent: () => true };
+  const drafts = templateDrafts(session, "books", "admin");
+  const local = drafts.save({ ...textDraft(layout), name: "Statement", profileLocal: true })!;
+  const shared = drafts.save({ ...textDraft(layout), name: "Invoice", createTable: "Invoices" })!;
+  assert.deepEqual(templateDrafts(session, "books").list().map(draft => [draft.name, !!draft.profileLocal]), [["Statement", true], ["Invoice", false]]);
+  // Changing the place of a saved draft replaces it.
+  drafts.save({ ...shared, profileLocal: true, createTable: null });
+  drafts.save({ ...local, profileLocal: undefined });
+  assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal, draft.createTable]), [[local.id, false, null], [shared.id, true, null]]);
+});
+
+test("opening or copying a template starts in the place it came from", () => {
+  const item = { format: "text", input_table_name: "Orders", source_code: "saved" };
+  const [local, shared] = invoiceTemplatesFromResponse({ templates: [
+    { ...item, id: "1", template_name: "Local", profile_local: true }, { ...item, id: "2", template_name: "Shared" },
+  ] });
+  assert.equal(textDraft(layout, local).profileLocal, true);
+  assert.equal(copyTextDraft(textDraft(layout, local), [local, shared]).profileLocal, true);
+  assert.ok(!textDraft(layout, shared).profileLocal);
+  assert.ok(!copyTextDraft(textDraft(layout, shared), [local, shared]).profileLocal);
+  assert.ok(!textDraft(layout).profileLocal);
+  // A copy avoids the names of both places, because it can still move.
+  const taken = { ...local, templateName: "Shared_copy" };
+  assert.equal(copyTextDraft(textDraft(layout, shared), [shared, taken]).name, "Shared_copy_2");
 });
 
 test("document drafts protect file, details, source, layout and manual sample changes", () => {
