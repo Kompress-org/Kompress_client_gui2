@@ -96,7 +96,7 @@ postman-attachment-name = Vyberte súbor s platným názvom.
 postman-attachment-type = Vyberte súbor PDF, PNG, JPEG, CSV, XLSX alebo ODS.
 postman-attachment-description = Popis (nepovinný)
 postman-attachment-size = Vyberte neprázdny súbor, ktorý sa dá celý prečítať.
-postman-attachment-added = Súbor { $name } bol priložený. Skontrolujte aktualizovanú faktúru.
+postman-attachment-added = Súbor { $name } bol priložený. V zázname prílohy vyplňte pole { $column } a potom skontrolujte faktúru.
 
 postman-money = { $amount } { $currency }
 postman-currency-missing = { $amount } (iPoštár neuviedol menu)

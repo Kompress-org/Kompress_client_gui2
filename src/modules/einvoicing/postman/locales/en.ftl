@@ -96,7 +96,7 @@ postman-attachment-name = Choose a file with a valid name.
 postman-attachment-type = Choose a PDF, PNG, JPEG, CSV, XLSX or ODS file.
 postman-attachment-description = Description (optional)
 postman-attachment-size = Choose a non-empty file that can be read in full.
-postman-attachment-added = Attached { $name }. Review the updated invoice.
+postman-attachment-added = Attached { $name }. Fill in { $column } on the attachment, then review the invoice.
 
 postman-money = { $amount } { $currency }
 postman-currency-missing = { $amount } (iPoštár did not state the currency)

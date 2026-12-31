@@ -33,7 +33,7 @@ export function DraftInvoice({ profile, table, record, attachment, openTemplates
           if (result === "postman-attachment-added") {
             added = true;
             useWorkspace.getState().bumpRecordDataRevision();
-            toast.success(tr(result, { name: file.name }));
+            toast.success(tr(result, { name: file.name, column: attachment.document }));
           } else if (result) setError(tr(result));
         }));
         return added;

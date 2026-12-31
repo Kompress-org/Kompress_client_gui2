@@ -96,7 +96,7 @@ postman-attachment-name = Válasszon érvényes nevű fájlt.
 postman-attachment-type = Válasszon PDF, PNG, JPEG, CSV, XLSX vagy ODS fájlt.
 postman-attachment-description = Leírás (nem kötelező)
 postman-attachment-size = Válasszon egy teljesen olvasható, nem üres fájlt.
-postman-attachment-added = A(z) { $name } fájl csatolva. Ellenőrizze a frissített számlát.
+postman-attachment-added = A(z) { $name } fájl csatolva. A melléklet rekordjában töltse ki a(z) { $column } mezőt, majd ellenőrizze a számlát.
 
 postman-money = { $amount } { $currency }
 postman-currency-missing = { $amount } (az iPoštár nem adta meg a pénznemet)

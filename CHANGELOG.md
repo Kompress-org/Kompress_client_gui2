@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   follows the language of the program.
 - **Rejecting an invoice tells the supplier only when it is ticked** — the tick in
   the dialog starts empty, as it does when approving.
+- **An attachment starts without a document ID** — it is no longer filled in with
+  the file name. The message after attaching names the field to fill in.
 
 ### Removed
 

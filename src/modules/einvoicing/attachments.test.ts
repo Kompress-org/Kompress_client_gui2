@@ -18,7 +18,7 @@ const mapping: XmlMapping = {
   ],
 };
 
-test("attachments link to the selected saved mapping's source record and preserve bytes", async () => {
+test("attachments link to the selected saved mapping's source record, preserve bytes and leave the document ID blank", async () => {
   const data = Uint8Array.from({ length: 65537 }, (_, i) => i % 256);
   const file = { name: "Príloha.PdF", type: "", size: data.length, arrayBuffer: async () => data.buffer };
   for (const [table, column] of [["Files", "Document"], ["Prílohy", "Faktúra"]]) {
@@ -29,7 +29,7 @@ test("attachments link to the selected saved mapping's source record and preserv
       async (target, row) => writes.push({ target, row }));
     assert.equal(result, "postman-attachment-added");
     assert.deepEqual(writes, [{ target: table, row: {
-      [column]: "42", "Document ID": file.name, "File name": file.name, "MIME type": "application/pdf",
+      [column]: "42", "Document ID": "", "File name": file.name, "MIME type": "application/pdf",
       Content: Buffer.from(data).toString("base64"), Description: "Delivery note",
     } }]);
   }

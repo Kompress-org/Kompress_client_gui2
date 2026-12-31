@@ -106,7 +106,8 @@ export async function attachDocument(
   if (bytes.length !== file.size) return "postman-attachment-size";
   await insert(target.table, {
     [target.parent]: String(record),
-    [target.document]: file.name,
+    // The person fills it in on the attachment. A file name is no reference.
+    [target.document]: "",
     [target.filename]: file.name,
     [target.mime]: mime,
     [target.content]: base64(bytes),
