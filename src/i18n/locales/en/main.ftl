@@ -6257,6 +6257,9 @@ documents-workspace-edit = Edit template
 documents-workspace-recipient = Electronic address
 documents-workspace-working = Open working version
 documents-workspace-print-text = Print plain text
+documents-choose-profile-title = Documents belong to a specific profile
+documents-choose-profile-help = Choose a profile to see its documents. Documents made from Global records are listed there too.
+documents-choose-profile-templates = Choose a profile to manage its document templates.
 
 version-history = Named versions
 version-name = Version name

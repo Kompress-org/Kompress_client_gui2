@@ -5952,6 +5952,9 @@ documents-workspace-edit = Sablon szerkesztése
 documents-workspace-recipient = Elektronikus cím
 documents-workspace-working = Munkaverzió megnyitása
 documents-workspace-print-text = Egyszerű szöveg nyomtatása
+documents-choose-profile-title = A dokumentumok egy adott profilhoz tartoznak
+documents-choose-profile-help = Válassza ki a profilt, amelynek dokumentumait látni szeretné. Ott a globális rekordokból készült dokumentumok is megjelennek.
+documents-choose-profile-templates = Válassza ki a profilt, amelynek dokumentumsablonjait kezelni szeretné.
 
 version-history = Elnevezett verziók
 version-name = A verzió neve

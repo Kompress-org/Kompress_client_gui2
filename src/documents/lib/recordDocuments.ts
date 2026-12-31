@@ -4,12 +4,29 @@ import { canonicalTableName } from "../../tables/lib/tableNames.ts";
 import { workspaceProfileNames, workspaceSharedProfile, workspaceTableName, type ProfileTree, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import type { DocumentSnapshot } from "./documentSnapshot.ts";
 
+function documentsEnabled(tree: ProfileTree, profile: string) {
+  const enabled = tree.enabled_modules;
+  return !!enabled && Object.hasOwn(enabled, profile) && enabled[profile].module_ids.includes("documents");
+}
+
+/** The profiles that can own documents, for a person who works in global or in a profile without them. */
+export function selectableDocumentProfiles(tree: ProfileTree | undefined): string[] {
+  if (!tree) return [];
+  const shared = workspaceSharedProfile(tree) || "global";
+  return workspaceProfileNames(tree).filter(name => name !== shared && documentsEnabled(tree, name));
+}
+
+/** Whether the document was made from a shared record. Shared records it only links to do not count. */
+export function hasSharedSource(document: Pick<DocumentSnapshot, "source_records">, shared: string) {
+  return !!shared && document.source_records[0]?.profile_name === shared;
+}
+
 // Documents belong to the profile that enabled a template. A shared record keeps its own identity,
 // and its documents are those of the selected profile. In global there is none to choose without a switch.
 export function documentProfiles(tree: ProfileTree | undefined, source: string, active: string) {
   const shared = workspaceSharedProfile(tree) || "global";
   const owns = !!tree && active !== shared && workspaceProfileNames(tree).includes(active)
-    && !!tree.enabled_modules?.[active]?.module_ids.includes("documents");
+    && documentsEnabled(tree, active);
   const profile = source && source !== shared ? source === active ? source : "" : owns ? active : "";
   return { shared, profile };
 }

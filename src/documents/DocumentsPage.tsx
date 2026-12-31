@@ -7,6 +7,7 @@ import { AddTemplateDialog } from "@/documents/add_template/AddTemplateDialog";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
+import { DocumentProfilePicker } from "@/documents/components/DocumentProfilePicker";
 import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
@@ -38,6 +39,7 @@ import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onForm: (template?: InvoiceTemplateSummary) => void }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
+  const tree = useModuleTree(profile);
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
   const access = admin ? "admin" : "creator";
   const [params, setParams] = useSearchParams();
@@ -51,7 +53,13 @@ function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onF
     next.delete("editTemplate");
     setParams(next, { replace: true });
   }, [params, setParams]);
-  if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
+  // The server refuses to list the templates of global, so none are asked for until a profile is chosen.
+  if (!session || !documentProfiles(tree, profile, profile).profile) return (
+    <div className="space-y-4">
+      <PageHeaderRow><PageHeader icon={<FileText />} title={tr("nav-document-templates")} /></PageHeaderRow>
+      <DocumentProfilePicker help={tr("documents-choose-profile-templates")} />
+    </div>
+  );
   return <DocumentTemplatesSection key={JSON.stringify([connection, profile, reset, access])}
     access={access} onForm={onForm}
     beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
@@ -182,6 +190,12 @@ export default function DocumentsPage() {
   const hasTables = !!tree?.profiles?.find(item => item.name === profile)?.tables?.length;
   const sources = documentTables({ tree, profile, shared, documents: list.docs, inUse: [table, scopedTable], hidden: hiddenKinds });
 
+  function leaveTemplates(leave: () => void) {
+    // Nothing is open to be asked about while the templates wait for a profile.
+    if (beforeLeave.current) beforeLeave.current(leave);
+    else leave();
+  }
+
   function select(id = "", version?: DocumentView, targetProfile = profile) {
     const next = new URLSearchParams();
     if (targetProfile !== workspaceProfile || id) next.set("profile", targetProfile);
@@ -198,12 +212,12 @@ export default function DocumentsPage() {
         value={section}
         onSwitch={(next) => {
           const switchSection = () => setParams(next === "templates" ? { section: "templates" } : {}, { replace: true });
-          if (section === "templates") beforeLeave.current?.(switchSection);
+          if (section === "templates") leaveTemplates(switchSection);
           else switchSection();
         }}
         label={tr("nav-documents")}
         trailing={section === "templates" && returnToReview && (
-          <Button variant="outline" size="sm" onClick={() => beforeLeave.current?.(() => navigate(returnToReview))}>
+          <Button variant="outline" size="sm" onClick={() => leaveTemplates(() => navigate(returnToReview))}>
             <ArrowLeft />{tr("documents-workspace-return")}
           </Button>
         )}
@@ -214,7 +228,7 @@ export default function DocumentsPage() {
       >
         <TabsContent value="documents" className="@container/workspace space-y-3">
           <PageHeaderRow>
-            <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
+            <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint={profile ? "documents-page-description" : undefined} hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
               {hasTables && <TableKindFilter />}
               {sources.length > 0 && (
@@ -230,10 +244,10 @@ export default function DocumentsPage() {
                 </Select>
               )}
               <RefreshButton disabled={locked || !profile} loading={list.busy} onRefresh={() => setRefresh(n => n + 1)} />
-              {invoices && <Button variant="outline" disabled={locked} onClick={() => navigate(invoiceReviewRoute(profile === shared ? "" : profile))}>
+              {invoices && <Button variant="outline" disabled={locked || !profile} onClick={() => navigate(invoiceReviewRoute(profile === shared ? "" : profile))}>
                 <ReceiptText />{tr("documents-workspace-invoices")}
               </Button>}
-              <Button disabled={locked} onClick={() => {
+              <Button disabled={locked || !profile} onClick={() => {
                 const next = new URLSearchParams(params);
                 next.set("lookup", "1");
                 setParams(next, { replace: true });
@@ -241,10 +255,10 @@ export default function DocumentsPage() {
             </div>
           </PageHeaderRow>
           {list.error && <ErrorAlert>{list.error}</ErrorAlert>}
-          {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
+          {!profile ? <DocumentProfilePicker help={tr("documents-choose-profile-help")} /> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser key={profile} {...list} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={select} />
+                <DocumentBrowser key={profile} {...list} shared={shared} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={select} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
@@ -257,7 +271,7 @@ export default function DocumentsPage() {
               />}
             </div>
           )}
-          {lookup && <RecordDocumentDialog
+          {lookup && profile && <RecordDocumentDialog
             initialProfile={requestedProfile} initialTable={params.get("table") || scopedTable || table} initialRecordId={params.get("record") ?? ""}
             onClose={() => select(selected, revision)}
             onOpen={(target, id, sourceTable, view) => {

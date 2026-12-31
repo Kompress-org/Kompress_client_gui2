@@ -6276,6 +6276,9 @@ documents-workspace-edit = Upraviť šablónu
 documents-workspace-recipient = Elektronická adresa
 documents-workspace-working = Otvoriť pracovnú verziu
 documents-workspace-print-text = Vytlačiť čistý text
+documents-choose-profile-title = Dokumenty patria ku konkrétnemu profilu
+documents-choose-profile-help = Vyberte profil, ktorého dokumenty chcete zobraziť. Nájdete tam aj dokumenty vytvorené z globálnych záznamov.
+documents-choose-profile-templates = Vyberte profil, ktorého šablóny dokumentov chcete spravovať.
 
 version-history = Pomenované verzie
 version-name = Názov verzie
