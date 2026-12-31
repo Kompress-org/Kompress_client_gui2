@@ -559,7 +559,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
   const reviews = useSourceReviews(profile, table, reviewIds);
   const ownerColumn = metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column;
-  const protection = useProtection(form && targetOf(metadataProfile, table, recordId, ownerColumn, form.fields, form.values),
+  // Behind the grid the form shows nothing any more, as soon as the grid has a row of its own.
+  const shownForm = viewMode === "grid" && gridSelectedId ? null : form;
+  const protection = useProtection(shownForm && targetOf(metadataProfile, table, recordId, ownerColumn, shownForm.fields, shownForm.values),
     { revision: form?.rowRevision, epoch: recordDataRevision, active: isActive, busy });
   const lifecycle = actionId ? protection : undefined;
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
@@ -2123,7 +2125,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     recordBusy, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || ownedElsewhere(form.id)) return;
-    if (protection.guard([field.def.dataKey], () => requestPostOption(field, option))) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
       let generation = loadGenerationRef.current;

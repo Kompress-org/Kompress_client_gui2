@@ -6,8 +6,8 @@ import { sendSave, type Save } from "./retry";
 import { RecordViews } from "./views";
 
 // A session that ended closes every view. Then the time limit locks the records again.
-export const recordViews = new RecordViews(async (record, unlockId) => {
-  if (useAuth.getState().authenticated) await protectionApi.relock(record, unlockId);
+export const recordViews = new RecordViews(async unlockId => {
+  if (useAuth.getState().authenticated) await protectionApi.relock(unlockId);
 });
 
 /** Before signing out. Without a connection there is nobody to ask. */

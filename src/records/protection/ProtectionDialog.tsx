@@ -7,7 +7,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
 import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { invoke } from "@/shared/api/transport";
-import { getDateOrder, subscribeDateOrder, formatLocalDateTime } from "@/shared/temporal/temporal";
+import { getDateOrder, subscribeDateOrder, formatLocalDateTime, formatTemporal } from "@/shared/temporal/temporal";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -170,7 +170,8 @@ function ProtectionReview({ question, continues, close }: {
           <p>{tr(causeText[reason.cause])} {reason.source
             ? <button type="button" className="font-medium underline" disabled={busy} onClick={() => open(reason.source!)}>
                 <bdi>{reason.sourceLabel || reason.source.table + " #" + reason.source.id}</bdi>
-              </button> : <bdi>{reason.sourceLabel}</bdi>}</p>
+              </button> : <bdi>{reason.sourceLabel}</bdi>}
+            {reason.periodStart && tr("protection-period-dates", { start: formatTemporal(reason.periodStart), end: formatTemporal(reason.periodEnd) })}</p>
           {reason.owner && <button type="button" className="underline" disabled={busy} onClick={() => open(reason.owner!)}>
             {reason.owner.table} #{reason.owner.id}
           </button>}

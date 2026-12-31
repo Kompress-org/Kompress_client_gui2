@@ -7,7 +7,7 @@ export const unlock = { id: "71", record: order, unlockedBy: "Marta", byYou: tru
 
 export function reason(values: Partial<Reason> = {}): Reason {
   return { cause: Cause.ManualLock, outcome: Outcome.Unlock, columns: [], coversLines: true,
-    source: null, owner: null, sourceLabel: "", periodId: null, protectedAt: null, protectedBy: "",
+    source: null, owner: null, sourceLabel: "", periodId: null, periodStart: "", periodEnd: "", protectedAt: null, protectedBy: "",
     note: "", sourceReplaces: false, ...values };
 }
 

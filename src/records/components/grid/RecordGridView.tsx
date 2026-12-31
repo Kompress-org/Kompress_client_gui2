@@ -1728,7 +1728,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           }}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
           onCellEditingStarted={({ data, api, column, node }) => {
-            if (!data || !isFocused() || ownedElsewhere(data.__id) || protection.guard([column.getColId()], () => {
+            // The server lets a new state through some locks, so it decides.
+            if (!data || !isFocused() || ownedElsewhere(data.__id) || !fieldByKey.get(column.getColId())?.enumPosting && protection.guard([column.getColId()], () => {
               if (node.rowIndex === null) return;
               api.setFocusedCell(node.rowIndex, column);
               api.startEditingCell({ rowIndex: node.rowIndex, colKey: column });

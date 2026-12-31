@@ -63,6 +63,7 @@ pub(super) fn reasons(rows: Vec<wire::ProtectionReason>) -> Result<Vec<Value>, S
             "coversLines": row.covers_lines,
             "source": row.source.map(target), "sourceLabel": row.source_label,
             "periodId": row.period_id.map(|id| id.to_string()),
+            "periodStart": row.period_start, "periodEnd": row.period_end,
             "owner": row.owner.map(target), "protectedAt": at.map(|time| time.to_string()),
             "protectedBy": row.protected_by, "note": row.note, "sourceReplaces": row.source_replaces,
         }))
@@ -141,14 +142,10 @@ pub async fn unlock_record(
 #[tauri::command]
 pub async fn relock_record(
     state: State<'_, AppState>,
-    record: Record,
     unlock_id: String,
 ) -> Result<(), String> {
     let client = connection(&state)?;
-    let args = wire::RelockRecordRequest {
-        record: Some(record.wire()?),
-        unlock_id: parse_record_id(&unlock_id)?,
-    };
+    let args = wire::RelockRecordRequest { unlock_id: parse_record_id(&unlock_id)? };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     TablesDataClient::new(client.channel)
         .relock_record(request)

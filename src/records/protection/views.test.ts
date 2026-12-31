@@ -104,8 +104,8 @@ test("record actions wait while the status and the form show different revisions
 });
 
 function windowViews() {
-  const locked: [string, typeof order][] = [];
-  const views = new RecordViews(async (record, id) => { locked.push([id, record]); });
+  const locked: string[] = [];
+  const views = new RecordViews(async id => { locked.push(id); });
   return { views, locked };
 }
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -127,7 +127,7 @@ test("two tabs, a pane and a nested grid keep the same unlock until the last vie
   assert.deepEqual(locked, []);
   closeGrid();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("going from order to line and back waits for ownership", async () => {
@@ -147,7 +147,7 @@ test("going from order to line and back waits for ownership", async () => {
   back();
   views.show({ ...view({ ...order, profile: "2027" }), loading: true });
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("leaving waits for a running save and locks only what this window unlocked", async () => {
@@ -167,7 +167,7 @@ test("leaving waits for a running save and locks only what this window unlocked"
   finish();
   await saving;
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("a later unlock of the same record is left to whoever made it", async () => {
@@ -177,7 +177,7 @@ test("a later unlock of the same record is left to whoever made it", async () =>
   views.receive(order, status({ unlock: { ...unlock, id: "72" } }));
   close();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("leaving asks once, also for a deleted record and when the request fails", async () => {
@@ -203,7 +203,7 @@ test("a deleted line leaves through the record that owned it", async () => {
   views.unlocked(line, status({ unlock }));
   close();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("signing out finishes the running request and locks each record once, open tabs included", async () => {
@@ -220,7 +220,7 @@ test("signing out finishes the running request and locks each record once, open 
   await leaving;
   close();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, root]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("signing out never waits for a question", async () => {
@@ -229,16 +229,16 @@ test("signing out never waits for a question", async () => {
   views.unlocked(order, status({ unlock }));
   views.hold();
   await views.leaveAll();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
-test("an undisclosed owner can be locked again through the reviewed line", async () => {
+test("an unlock whose owner is not disclosed still ends when its line is left", async () => {
   const { views, locked } = windowViews();
   const close = views.show(view(line));
   views.unlocked(line, status({ unlock: { ...unlock, record: null } }));
   close();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, line]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("a view can hand its record to a loading one without a gap", async () => {
@@ -255,7 +255,7 @@ test("a view can hand its record to a loading one without a gap", async () => {
   assert.deepEqual(locked, []);
   leave();
   await settled();
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
 });
 
 test("Lock again refreshes every view of the same tree and reports its failure", async () => {
@@ -267,7 +267,7 @@ test("Lock again refreshes every view of the same tree and reports its failure",
   views.receive(order, status({ unlock }));
   views.receive(line, status({ unlock }));
   await views.lock(unlock.id, order);
-  assert.deepEqual(locked, [[unlock.id, order]]);
+  assert.deepEqual(locked, [unlock.id]);
   assert.equal(refreshed, 2);
   const failing = new RecordViews(async () => { throw { kind: "grpc" }; });
   await assert.rejects(failing.lock(unlock.id, order), { kind: "grpc" });

@@ -11,6 +11,7 @@ protection-invoice = Ezt a számlát már kiállították.
 protection-delivery = A kézbesítés még folyamatban van. Várja meg a szolgáltató visszajelzését.
 protection-period = A könyvelési időszak le van zárva. A módosítás előtt nyissa meg újra.
 protection-single = Az egyszeres könyvvitel időszaka le van zárva. Előbb nyissa meg újra.
+protection-period-dates = { $start } és { $end } között.
 protection-match = A rekord egy banki tranzakcióhoz van párosítva. Előbb bontsa fel a párosítást.
 protection-inventory = A készletértékelés már felhasználta ezt az eredményt.
 protection-approved = Ezt a profilt már jóváhagyták.

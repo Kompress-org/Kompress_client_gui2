@@ -11,6 +11,7 @@ protection-invoice = This invoice has already been issued.
 protection-delivery = Delivery is still pending. Wait for the provider to confirm the result.
 protection-period = The accounting period is closed. Reopen it before making a change.
 protection-single = The period in single entry accounting is closed. Reopen it first.
+protection-period-dates = From { $start } to { $end }.
 protection-match = This record is matched to a bank transaction. Undo the match first.
 protection-inventory = A stock valuation has already used this result.
 protection-approved = This profile has been approved.

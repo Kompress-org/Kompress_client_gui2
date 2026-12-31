@@ -11,6 +11,7 @@ protection-invoice = Tato faktura už byla vystavena.
 protection-delivery = Doručení zatím není potvrzené. Počkejte na výsledek od poskytovatele.
 protection-period = Účetní období je uzavřené. Před úpravou ho znovu otevřete.
 protection-single = Období v jednoduchém účetnictví je uzavřené. Nejprve ho znovu otevřete.
+protection-period-dates = Od { $start } do { $end }.
 protection-match = Záznam je spárovaný s bankovní transakcí. Nejprve zrušte párování.
 protection-inventory = Tento výsledek už byl použit při ocenění zásob.
 protection-approved = Tento profil už byl schválen.

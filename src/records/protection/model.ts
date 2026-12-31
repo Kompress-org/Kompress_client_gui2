@@ -18,6 +18,8 @@ export type Reason = {
   source: ProtectedRecord | null;
   sourceLabel: string;
   periodId: string | null;
+  periodStart: string;
+  periodEnd: string;
   owner: ProtectedRecord | null;
   protectedAt: string | null;
   protectedBy: string;

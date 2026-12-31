@@ -62,8 +62,6 @@ const MAY_LEAVE_SCOPE: &[&str] = &[
     "get_document_template",
     "get_document_output",
     "preview_document_pdf",
-    // Ends the person's own unlock of a record in the year they just left.
-    "relock_record",
     // The developer guide only publishes which screen is shown.
     "ui_guide_publish",
 ];
