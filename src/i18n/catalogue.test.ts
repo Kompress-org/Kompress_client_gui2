@@ -251,6 +251,27 @@ test("only the calculated field tip offers to keep its value as manual", () => {
   }
 });
 
+test("a stale copied value is offered in every language with both of its values", () => {
+  for (const language of languages) {
+    const bundle = new FluentBundle(language, { useIsolating: false });
+    bundle.addResource(new FluentResource(readFileSync(resolve(root, language, "main.ftl"), "utf8")));
+    const format = (key: string) => {
+      const pattern = bundle.getMessage(key)?.value;
+      assert.ok(pattern, key);
+      const errors: Error[] = [];
+      const value = bundle.formatPattern(pattern, { saved: "12.00 EUR", latest: "15.00 EUR" }, errors);
+      assert.deepEqual(errors, [], key);
+      assert.doesNotMatch(value, /[;–—]/, `${language} ${key}`);
+      return value;
+    };
+    assert.ok(format("stale-copy-changed").includes("15.00 EUR"), language);
+    assert.ok(format("stale-copy-refresh-to").includes("15.00 EUR"), language);
+    assert.ok(format("stale-copy-keep").includes("12.00 EUR"), language);
+    format("stale-copy-unsaved");
+    assert.notEqual(format("copied-fields-unchanged"), format("record-keep-manual"), language);
+  }
+});
+
 test("blueprint review localizes both COPIED recommendations with the server's source and link", () => {
   for (const language of languages) {
     const bundle = new FluentBundle(language, { useIsolating: false });

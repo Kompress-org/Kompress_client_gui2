@@ -7,7 +7,7 @@ import { SnapshotGraph } from "@/records/history/versions/SnapshotGraph";
 import { copiedSource } from "@/records/history/versions/sources";
 import type { VersionMember } from "@/records/history/versions/versionGraph";
 import { isCompanyTable } from "@/records/lib/companies";
-import { canApplyCopiedFields, chooseCopiedField, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
+import { canApplyCopiedFields, chooseCopiedField, isStaleCopy, type CopiedChoice, type CopiedField, type CopiedPreview, type CopiedSelection } from "@/records/lib/copiedFields";
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { copiedResets } from "@/records/lib/overrideResets";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
@@ -21,23 +21,27 @@ import { useWorkspace } from "@/workspace/store";
 import { RecordChanges, sourcePosition, ValueChanges } from "./LedgerChanges";
 
 const overrideChoices: CopiedChoice[] = ["keep", "refresh", "reset_override", "refresh_replace_override"];
+const staleChoices: CopiedChoice[] = ["keep", "refresh", "keep_as_manual"];
 
 function choiceLabel(choice: CopiedChoice, manual: boolean) {
   switch (choice) {
-    case "keep": return tr("registry-keep");
+    case "keep": return tr(manual ? "registry-keep" : "copied-fields-unchanged");
     case "refresh": return tr(manual ? "copied-fields-refresh-keep" : "gui-refresh");
     case "reset_override": return tr("copied-fields-reset");
     case "refresh_replace_override": return tr("copied-fields-replace");
+    case "keep_as_manual": return tr("record-keep-manual");
   }
 }
 
-function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
+/** One copied field with its values, and the choices it allows. */
+export function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   field: CopiedField; choice: CopiedChoice; reviewing: boolean; saving: boolean;
   onSelect?: (choice: CopiedChoice) => void; onOpen?: () => void;
 }) {
   const manual = field.manual != null;
   const company = isCompanyTable(field.source_table);
-  const choices = company ? overrideChoices.filter(action => action === "keep" || action === "reset_override") : overrideChoices;
+  const choices = company ? overrideChoices.filter(action => action === "keep" || action === "reset_override")
+    : manual ? overrideChoices : isStaleCopy(field) ? staleChoices : null;
   const showLatest = !reviewing || choice !== "reset_override";
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
@@ -64,11 +68,11 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
       </div>}
     </dl>
     {!onSelect || (company && !manual) ? null : reviewing ? <p className="border-t pt-2">{choiceLabel(choice, manual)}</p>
-      : manual ? <div className="space-y-1.5 border-t pt-2">
+      : choices ? <div className="space-y-1.5 border-t pt-2">
         {choices.map(action => <label key={action} className="flex items-start gap-2">
           <input type="radio" className="mt-1 shrink-0 accent-primary" name={field.column} checked={choice === action}
             onChange={() => onSelect(action)} />
-          {choiceLabel(action, true)}
+          {choiceLabel(action, manual)}
         </label>)}
       </div> : <label className="flex items-center gap-2">
         <Checkbox checked={choice === "refresh"} disabled={saving}
@@ -78,14 +82,16 @@ function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen }: {
   </fieldset>;
 }
 
-export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision, readOnly, onBusy, onClose, onChange }: {
+export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision, readOnly, start, onBusy, onClose, onChange }: {
   profile: string; ownerProfile: string; table: string; id: string; revision: string; readOnly: boolean;
+  /** Opens at the preview of this choice, made on the field itself. */
+  start?: CopiedSelection;
   onBusy: (busy: boolean) => void; onClose: () => void; onChange: (id?: string) => Promise<void>;
 }) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [fields, setFields] = useState<CopiedField[]>();
   const [source, setSource] = useState<{ member: VersionMember; title: string }>();
-  const [selections, setSelections] = useState<CopiedSelection[]>([]);
+  const [selections, setSelections] = useState<CopiedSelection[]>(() => start ? [start] : []);
   const [review, setReview] = useState<CopiedPreview>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +99,7 @@ export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision,
   const buffers = useWorkspace(state => state.recordBuffers);
   const affected = [{ table_name: table, id, profile: ownerProfile }, ...(review?.ledgers ?? []).map(row => ({ ...row, profile }))];
   const draft = affected.find(row => hasRecordDraft(buffers, row.profile, row.table_name, row.id));
-  const canSubmit = !readOnly && !draft && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
+  const canSubmit = !readOnly && !draft && !!fields && (review ? canApplyCopiedFields(review, selections) : selections.length > 0);
   const discard = useDraftAction([profile, table, id, revision, selections, review, saving]);
   function cancel() {
     if (running.current) return;
@@ -107,11 +113,22 @@ export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision,
 
   useEffect(() => {
     let active = true;
-    invoke<CopiedPreview>("copied_fields", { profile, table, id, revision, selections: [], confirmation: null })
-      .then(result => { if (active) setFields(result.fields); })
-      .catch(cause => { if (active) setError(translateError(cause)); });
+    const load = async (selections: CopiedSelection[]) => {
+      const result = await invoke<CopiedPreview>("copied_fields", { profile, table, id, revision, selections, confirmation: null });
+      if (!active) return;
+      setFields(result.fields);
+      if (selections.length) setReview(result);
+    };
+    load(start ? [start] : []).catch(cause => {
+      if (!active) return;
+      setError(translateError(cause));
+      if (!start) return;
+      // The choice is no longer possible. The reason stays above the fields as they are now.
+      setSelections([]);
+      load([]).catch(() => {});
+    });
     return () => { active = false; };
-  }, [profile, table, id, revision]);
+  }, [profile, table, id, revision, start]);
 
   async function reviewOrApply() {
     if (running.current || !canSubmit || affected.some(row =>

@@ -179,8 +179,8 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
     const index = state.fields.indexOf(field);
     if (!link?.saved || !link.newer || isSuspendedLookupLink(state, index)) return [];
     const status = normalizeLinkStatus(link.status);
-    const notify = status === "superseded";
-    if (!notify && (purpose !== "review" || status !== "current")) return [];
+    const superseded = status === "superseded";
+    if (!superseded && (purpose !== "review" || status !== "current")) return [];
     // The form hydrates from the visible row. Review always starts at the accepted value.
     const baseline = acceptedLinkValues(link, state.values[index]);
     const revision = normalizeRecordId(link.newer.revision);
@@ -219,6 +219,11 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
         if (!projected.has(column) && canPinLinkedColumn("", column, {}) && baseline.data[column] !== latest) compare(column);
       }
     }
+    // Each copied field can accept its source on its own. Once all of them did, nothing is left to announce.
+    const settled = changed.length > 0 && changed.every((column) => projected.has(column))
+      && [...values.values()].every((value) => value.saved === value.latest);
+    const notify = superseded && !settled;
+    if (!notify && purpose !== "review") return [];
     return [{
       notify,
       linkColumn: field.dataKey,

@@ -13,6 +13,7 @@ enum Action {
     Refresh,
     ResetOverride,
     RefreshReplaceOverride,
+    KeepAsManual,
 }
 
 #[derive(serde::Deserialize)]
@@ -27,6 +28,7 @@ impl From<Selection> for wire::CopiedFieldSelection {
             Action::Refresh => wire::CopiedFieldAction::Refresh,
             Action::ResetOverride => wire::CopiedFieldAction::ResetOverride,
             Action::RefreshReplaceOverride => wire::CopiedFieldAction::RefreshReplaceOverride,
+            Action::KeepAsManual => wire::CopiedFieldAction::KeepAsManual,
         };
         Self { column: selection.column, action: action.into() }
     }
@@ -46,6 +48,7 @@ fn field_json(field: wire::CopiedField) -> Result<Value, String> {
         "manual": super::cell_json(field.manual.as_ref()),
         "latest": super::cell_json(field.latest.as_ref()),
         "after": super::cell_json(field.after.as_ref()),
+        "overridable": field.overridable,
     }))
 }
 
@@ -109,5 +112,21 @@ mod tests {
         assert_eq!(result["latest_entry_id"], (i64::MAX - 1).to_string());
         assert_eq!(result["manual"]["Text"], "");
         assert!(result["copied"].is_null());
+        assert_eq!(result["overridable"], false);
+    }
+
+    #[test]
+    fn every_choice_of_the_dialog_reaches_the_server_as_its_own_action() {
+        for (name, action) in [
+            ("refresh", wire::CopiedFieldAction::Refresh),
+            ("reset_override", wire::CopiedFieldAction::ResetOverride),
+            ("refresh_replace_override", wire::CopiedFieldAction::RefreshReplaceOverride),
+            ("keep_as_manual", wire::CopiedFieldAction::KeepAsManual),
+        ] {
+            let selection: Selection = serde_json::from_value(json!({ "column": "Cena", "action": name })).unwrap();
+            let sent = wire::CopiedFieldSelection::from(selection);
+            assert_eq!(sent.column, "Cena");
+            assert_eq!(sent.action(), action);
+        }
     }
 }

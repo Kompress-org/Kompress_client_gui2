@@ -37,7 +37,8 @@ function currencyOf(row: OverrideRow, field: FieldDefinition): string {
   return index < 0 ? "" : row.values[index]?.trim().toUpperCase() ?? "";
 }
 
-function valueText(row: OverrideRow, field: FieldDefinition, value: string, options: DisplayOptions): string {
+/** A canonical value of the field as it is shown, an amount with its currency. */
+export function valueText(row: OverrideRow, field: FieldDefinition, value: string, options: DisplayOptions = {}): string {
   if (value === "") return tr("record-lookup-unset");
   if (field.dataType.toLowerCase().includes("bool")) return value === "true" ? tr("common-yes") : value === "false" ? tr("common-no") : value;
   if (field.isLink) return `#${value}`;

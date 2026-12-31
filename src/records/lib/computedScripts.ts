@@ -29,10 +29,14 @@ export function hasManualValue(entry: ValueOverrideEntry | undefined): boolean {
   return entry?.intent === "manual" || (entry?.intent === "omitted" && entry.baseline === "manual");
 }
 
-/** Whether a copied field holds exactly what it copies. Only amounts may differ in their trailing zeros. */
+/** Whether two values of the field are the same. Only amounts may differ in their trailing zeros. */
+export function sameFieldValue(field: FieldDefinition, a: string, b: string): boolean {
+  return ["numeric", "money"].includes(field.dataType.trim().toLowerCase()) ? sameAmount(a, b) : a === b;
+}
+
+/** Whether a copied field holds exactly what it copies. */
 function sameAsCopy(field: FieldDefinition, copied: string, value: string): boolean {
-  if (!field.linkedValue?.overridable) return false;
-  return ["numeric", "money"].includes(field.dataType.trim().toLowerCase()) ? sameAmount(value, copied) : value === copied;
+  return !!field.linkedValue?.overridable && sameFieldValue(field, value, copied);
 }
 
 /** Whether the field is shown as overridden. A copied field holding the same value as its source is not. */
@@ -163,7 +167,7 @@ function setManualValue(form: OverrideFields, index: number): void {
 }
 
 /** Whether two amounts are the same, however many zeros they end with. */
-function sameAmount(a: string, b: string) {
+export function sameAmount(a: string, b: string) {
   const plain = (value: string) => /^-?\d+\.\d+$/.test(value) ? value.replace(/\.?0+$/, "") : value;
   return plain(a) === plain(b);
 }

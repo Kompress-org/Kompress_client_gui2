@@ -102,6 +102,8 @@ import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/
 import { resetFields } from "@/records/lib/overrideResets";
 import { overrideResetReview, overrideResetTarget } from "@/records/overrideReset/overrideReset";
 import { useOverrideReset } from "@/records/overrideReset/useOverrideReset";
+import { currentCopies as currentCopiesOf, staleCopies as staleCopiesOf, type StaleCopyAction } from "@/records/staleCopies/staleCopies";
+import type { CopiedSelection } from "@/records/lib/copiedFields";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -427,7 +429,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const [postingReviewOpen, setPostingReviewOpen] = useState(false);
   const postingReviewRef = useRef(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
-  const [copiedRecord, setCopiedRecord] = useState<string>();
+  const [copiedRecord, setCopiedRecord] = useState<{ key: string; start?: CopiedSelection }>();
   // Phones: the field whose details and problems the bottom sheet shows, in place of the desktop hint box.
   const [fieldInfo, setFieldInfo] = useState<number | null>(null);
   // Each pane starts with its inspector collapsed. Single-tab mode keeps the shared preference.
@@ -570,12 +572,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const copiedKey = actionId && lifecycle?.row?.dynamic
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([metadataProfile, table, actionId, lifecycle.row.revision]) : undefined;
-  const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
+  const copiedOpen = !!copiedKey && copiedKey === copiedRecord?.key;
   const confirmRecordChanges = useConfirmRecordChanges(metadataProfile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const requestOverrideReset = useOverrideReset([profile, table, buffer.key, canvasRowId, isActive, viewMode, editedElsewhere]);
-  const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
+  const openCopies = copiedKey ? () => setCopiedRecord({ key: copiedKey }) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !editedElsewhere,
@@ -3150,6 +3152,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setConflictReady(false);
     });
   };
+  /** Refreshes a copied field, or keeps its old value as manual, through the preview of the copied values. */
+  const settleStaleCopy = copiedKey ? (column: string, action: StaleCopyAction) => {
+    if (busy || dirty || mutationGuard || !recordAccess.canUpdate || !focused() || ownedElsewhere(recordId)) return;
+    // An open editor without changes holds nothing back.
+    if (editing) leaveEditMode();
+    setCopiedRecord({ key: copiedKey, start: { column, action } });
+  } : undefined;
   const commandField = fieldViews[active];
   const commands = buildRecordCommands({
     viewMode,
@@ -3478,13 +3487,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     canDelete: Boolean(recordId) && recordAccess.canDelete,
   } : undefined;
   const activeField = fieldViews[active];
+  const currentCopies = currentCopiesOf(form);
   const summaryFor = (field: FieldView) => {
     const override = form.valueOverrides?.[field.def.dataKey];
     const linkColumn = field.def.isLink ? field.def.dataKey : field.def.linkedValue?.linkColumn;
     return fieldSummaryInfo(field.def, {
       override: showsOverride(field.def, override, form.values[field.index]) ? override : null,
       resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
-      hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
+      hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn) && !currentCopies.has(field.def.dataKey),
       filterLocked: field.filterLocked,
     });
   };
@@ -3502,6 +3512,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const fieldValuesByKey = Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""]));
   const fieldLinkDisplayByKey = Object.fromEntries(fieldViews.flatMap((f) => f.linkDisplay === undefined ? [] : [[f.def.dataKey, f.linkDisplay]]));
   const modifiedFieldKeys = new Set(fieldViews.filter((f) => f.modified).map((f) => f.def.dataKey));
+  const staleCopies = staleCopiesOf(form);
   const newerLinksByColumn = Object.fromEntries(newerLinks.map((link) => [link.linkColumn, link]));
   const rawUiHelper = recordFormatting.uiHelper(form.tableName)
     ?? metadataRef.current?.details?.tables?.find((item: any) => item?.name === form.tableName)?.ui_helper;
@@ -3596,6 +3607,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       fieldLinkDisplayByKey={fieldLinkDisplayByKey}
       modifiedFieldKeys={modifiedFieldKeys}
       newerLinksByColumn={newerLinksByColumn}
+      currentCopies={currentCopies}
       canResetOverride={canResetOverride}
       onResetOverride={resetFieldOverride}
       onSelectField={selectFieldAt}
@@ -3622,6 +3634,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       fieldInfo={fieldInfo}
       showActiveDiagnostic={visitedFields.has(active)}
       newerLinksByColumn={newerLinksByColumn}
+      currentCopies={currentCopies}
       fieldValuesByKey={fieldValuesByKey}
       fieldLinkDisplayByKey={fieldLinkDisplayByKey}
       modifiedFieldKeys={modifiedFieldKeys}
@@ -3767,6 +3780,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                 multilineEditor={multilineEditor}
                 canResetOverride={canResetOverride}
                 onResetOverride={resetFieldOverride}
+                staleCopies={staleCopies}
+                dirty={dirty}
+                onStaleCopy={settleStaleCopy}
                 onSetActive={setActive}
                 onSetStatusHint={setStatusHint}
                 onOpenFieldInfo={openFieldInfo}
@@ -3907,7 +3923,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
       {isActive && copiedOpen && lifecycle?.row && <CopiedFieldsDialog
         key={copiedKey} profile={metadataProfile} ownerProfile={ownerProfile} table={table} id={actionId} revision={lifecycle.row.revision}
-        readOnly={!recordAccess.canUpdate}
+        readOnly={!recordAccess.canUpdate} start={copiedRecord?.start}
         onBusy={setActionBusy} onChange={reloadAfterAction} onClose={() => setCopiedRecord(undefined)}
       />}
       <RecordModals

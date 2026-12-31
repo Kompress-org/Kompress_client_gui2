@@ -278,6 +278,27 @@ test("COPIED refresh follows the server status", () => {
   assert.equal(newerLinkedValues(state).length, 1);
 });
 
+test("a source is no longer announced once every copied field accepted it on its own", () => {
+  const state = form();
+  const link = state.resolvedLinks!["primary.link"];
+  link.baseline!.data = { name: "Card", price: "12.00", batch: "B1" };
+  link.newer = { revision: "3", data: { name: "Card", price: "15.00", batch: "B2" }, row_display_values: ["Card"], changed_fields: ["batch", "price"] };
+  state.fields = [state.fields[0], ...["Cena", "Sarza"].map((dataKey) => ({
+    dataKey, linkedValue: { linkColumn: "primary.link", sourceColumn: dataKey === "Cena" ? "price" : "batch", mode: 1, overridable: true },
+  } as unknown as FieldDefinition))];
+  state.values = ["42", "12.00", "B1"];
+  state.baselineValues = [...state.values];
+  assert.equal(newerLinkedValues(state).length, 1);
+  // The price was kept as manual, so its copy underneath is the latest one.
+  state.valueOverrides = { Cena: { intent: "omitted", baseline: "manual", expected: "15.00", savedExpected: "15.00" } };
+  assert.equal(newerLinkedValues(state).length, 1);
+  state.values[2] = state.baselineValues[2] = "B2";
+  assert.deepEqual(newerLinkedValues(state), []);
+  assert.equal(newerLinkedValues(state, "review")[0].notify, false);
+  link.newer.changed_fields!.push("weight");
+  assert.equal(newerLinkedValues(state).length, 1);
+});
+
 test("a linked value that is itself a link shows the row display value its source link resolves to", () => {
   const state = {
     fields: [

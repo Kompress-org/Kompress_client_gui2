@@ -135,6 +135,7 @@ export type RecordTopBarProps = {
   fieldLinkDisplayByKey: Record<string, string>;
   modifiedFieldKeys: Set<string>;
   newerLinksByColumn: Record<string, NewerLinkedValues>;
+  currentCopies: ReadonlySet<string>;
   canResetOverride: (field: FieldView) => boolean;
   onResetOverride: (index: number) => void;
   onSelectField: (index: number) => void;
@@ -188,6 +189,7 @@ export function RecordTopBar({
   fieldLinkDisplayByKey,
   modifiedFieldKeys,
   newerLinksByColumn,
+  currentCopies,
   canResetOverride,
   onResetOverride,
   onSelectField,
@@ -292,6 +294,7 @@ export function RecordTopBar({
                 modifiedKeys={modifiedFieldKeys}
                 resolvedLinks={form.resolvedLinks}
                 newerLinksByColumn={newerLinksByColumn}
+                currentCopies={currentCopies}
                 valueOverrides={form.valueOverrides}
                 carry={form.carry}
                 factsByKey={factsByKey}
@@ -360,6 +363,7 @@ export function RecordTopBar({
             modifiedKeys={modifiedFieldKeys}
             resolvedLinks={form.resolvedLinks}
             newerLinksByColumn={newerLinksByColumn}
+            currentCopies={currentCopies}
             valueOverrides={form.valueOverrides}
             carry={form.carry}
             factsByKey={factsByKey}

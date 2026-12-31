@@ -12,5 +12,5 @@ export function multipleResets(fields: readonly string[]) {
 }
 
 export function copiedResets(selections: readonly CopiedSelection[]) {
-  return multipleResets(selections.filter(item => item.action !== "refresh").map(item => item.column));
+  return multipleResets(selections.filter(item => item.action === "reset_override" || item.action === "refresh_replace_override").map(item => item.column));
 }
