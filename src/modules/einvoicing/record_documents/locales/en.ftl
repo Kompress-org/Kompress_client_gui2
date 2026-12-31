@@ -1,0 +1,14 @@
+record-docs-invoice = Invoice
+record-docs-delivery-note = Delivery note
+record-docs-proforma = Proforma invoice
+record-docs-original = Issued invoice
+record-docs-choose = Choose template…
+record-docs-own = My templates
+record-docs-document = Document
+record-docs-issue = Issue invoice…
+record-docs-open-invoice = Open invoice data
+record-docs-other = Other documents of this record…
+record-docs-none = This record has no draft invoice yet.
+record-docs-needs = It is created when the record has:
+record-docs-filled = { $column } is filled in
+record-docs-not-followed = No invoices are made from this table.

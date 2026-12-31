@@ -28,11 +28,11 @@ export type IssuedInvoiceFiles = {
 
 export type IssueRequest = {
   profileName: string; recordId: string; template: InvoiceTemplate | null; reviewSha256: string;
-  confirmMissingFile: boolean; acceptValidationErrors: boolean;
+  confirmMissingFile: boolean; acceptValidationErrors: boolean; standardLanguage?: number;
 };
 
 // Tauri sends a single JSON line and the original PDF as a binary tail.
-function decodeFiles<T extends OutgoingInvoicePreview | IssuedInvoiceFiles>(response: ArrayBuffer): T {
+export function decodeFiles<T extends { pdf: Uint8Array<ArrayBuffer> }>(response: ArrayBuffer): T {
   const bytes = new Uint8Array(response);
   const end = bytes.indexOf(10);
   if (end < 1) throw new Error(tr("outgoing-files-changed"));
@@ -41,8 +41,9 @@ function decodeFiles<T extends OutgoingInvoicePreview | IssuedInvoiceFiles>(resp
 }
 
 export const outgoingApi = {
-  preview: (profileName: string, recordId: string, template?: InvoiceTemplate) =>
-    invoke<ArrayBuffer>("einvoicing_preview_outgoing", { profileName, recordId, template: template ?? null }).then(decodeFiles<OutgoingInvoicePreview>),
+  /** `standardLanguage` prints the standard invoice in that language instead of a template. */
+  preview: (profileName: string, recordId: string, template?: InvoiceTemplate, standardLanguage?: number) =>
+    invoke<ArrayBuffer>("einvoicing_preview_outgoing", { profileName, recordId, template: template ?? null, ...(standardLanguage && { standardLanguage }) }).then(decodeFiles<OutgoingInvoicePreview>),
   issue: (request: IssueRequest) => invoke<IssuedInvoice>("einvoicing_issue_outgoing", request),
   issued: (profileName: string, beforeId: string) =>
     invoke<InvoicePage<IssuedInvoice>>("einvoicing_list_issued", { profileName, beforeId }),

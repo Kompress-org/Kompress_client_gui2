@@ -1,0 +1,14 @@
+record-docs-invoice = Számla
+record-docs-delivery-note = Szállítólevél
+record-docs-proforma = Díjbekérő
+record-docs-original = Kiállított számla
+record-docs-choose = Sablon kiválasztása…
+record-docs-own = Saját sablonok
+record-docs-document = Dokumentum
+record-docs-issue = Számla kiállítása…
+record-docs-open-invoice = Számla adatainak megnyitása
+record-docs-other = A rekord egyéb dokumentumai…
+record-docs-none = Ehhez a rekordhoz még nincs számlapiszkozat.
+record-docs-needs = Akkor jön létre, amikor a rekordban ez szerepel:
+record-docs-filled = { $column } ki van töltve
+record-docs-not-followed = Ebből a táblából nem készülnek számlák.

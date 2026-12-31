@@ -48,6 +48,9 @@ import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
 import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
+import { RecordDocumentsMenu, type RecordDocumentsHandle } from "@/modules/einvoicing/record_documents/RecordDocumentsMenu";
+import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
+import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Files, FileText, Plus, Search } from "lucide-react";
@@ -117,7 +120,7 @@ import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfigu
 import { parseRecordCommandError } from "@/records/lib/recordCommandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
-import { tableCapabilities } from "@/auth/authz";
+import { canManage, STRUCT_TABLE, tableCapabilities } from "@/auth/authz";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { fetchTableMetadata, loadOrJoinTableOpen, peekPrefetchedTableOpen, type RecordMetadata } from "@/records/lib/recordPrefetch";
 import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
@@ -514,6 +517,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
   const sidePanelRef = useRef<HTMLElement>(null);
   const inspectorRef = useRef<RecordInspectorHandle>(null);
+  const documentsMenu = useRef<RecordDocumentsHandle>(null);
   const versionsRef = useRef<RecordVersionsHandle>(null);
   // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
   const androidBackRef = useRef<() => boolean>(() => false);
@@ -2872,6 +2876,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     void leaveRecord(recordDocumentRoute(profile, table, id));
   }
 
+  function openDocuments() {
+    if (documentsMenu.current) documentsMenu.current.open(); else openRecordDocument();
+  }
+
   async function leaveRecord(path: string | number | (() => void)) {
     if (!await confirmDiscardUnsavedChanges()) return;
     if (typeof path === "function") return path();
@@ -3146,7 +3154,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     actions: {
       onFind,
       onFindTables,
-      onPrint: openRecordDocument,
+      onPrint: openDocuments,
       onNextTab: () => ws.switchRecordBuffer(true),
       onPreviousTab: () => ws.switchRecordBuffer(false),
       onCloseTab: closeCurrentTab,
@@ -3194,7 +3202,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       case "revert": runCommand("discard"); return;
       case "revert_and_previous_entry": runCommand("discardPrevious"); return;
       case "delete_entry": runCommand("delete"); return;
-      case "print": openRecordDocument(); return;
+      case "print": openDocuments(); return;
       case "keybindings": void leaveRecord("/diagnostics/keybindings"); return;
       case "toggle_filter": runCommand("filter"); return;
       case "next_buffer": ws.switchRecordBuffer(true); return;
@@ -3271,12 +3279,28 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     onChange={reloadAfterAction}
   />;
   const hasDocuments = !!moduleTree && !!documentOwners.profile && enabledModulesInTree(moduleTree, documentOwners.profile).includes("documents");
-  const documentsButton = hasDocuments && (
+  // The shared profile holds the invoices that follow the records of every year.
+  const invoiceProfile = workspaceSharedProfile(moduleTree);
+  const hasInvoices = !!moduleTree && !!invoiceProfile && enabledModulesInTree(moduleTree, invoiceProfile).includes("einvoicing");
+  const documentsId = viewMode === "grid" ? gridSelectedId : recordId;
+  const documentsDisabled = busy || !documentsId || (viewMode === "grid" ? gridDirty : dirty);
+  const documentsButton = hasInvoices ? <RecordDocumentsMenu
+    key={JSON.stringify([profile, table, documentsId])} ref={documentsMenu} profile={invoiceProfile} source={{ profile, table, record: documentsId }}
+    phone={isPhone} disabled={documentsDisabled} onOther={hasDocuments ? openRecordDocument : undefined}
+    openTemplates={canManage(auth.permissions, STRUCT_TABLE) ? year => void leaveRecord(async () => {
+      if (!year || await switchProfile(year)) nav("/documents?section=templates");
+    }) : undefined}
+    onOpenInvoice={(invoiceTable, id) => void leaveRecord(() => {
+      if (ws.openExactRecord(invoiceProfile, invoiceTable, id)) nav("/record?view=form");
+      else setError(tr("msg-cannot-open-the-selected-record"));
+    })}
+    onIssued={() => void reloadAfterAction(documentsId)}
+  /> : hasDocuments && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
       className={isPhone ? "size-10 shrink-0" : "h-7"}
       title={tr("nav-documents")} aria-label={tr("nav-documents")}
-      disabled={busy || (viewMode === "grid" ? !gridSelectedId || gridDirty : !recordId || dirty)}
+      disabled={documentsDisabled}
       onClick={openRecordDocument}
     >
       <Files />

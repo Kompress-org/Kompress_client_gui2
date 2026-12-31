@@ -1,0 +1,14 @@
+record-docs-invoice = Faktúra
+record-docs-delivery-note = Dodací list
+record-docs-proforma = Proforma faktúra
+record-docs-original = Vystavená faktúra
+record-docs-choose = Vybrať šablónu…
+record-docs-own = Moje šablóny
+record-docs-document = Dokument
+record-docs-issue = Vystaviť faktúru…
+record-docs-open-invoice = Otvoriť údaje faktúry
+record-docs-other = Iné dokumenty tohto záznamu…
+record-docs-none = Tento záznam ešte nemá koncept faktúry.
+record-docs-needs = Vznikne, keď bude v zázname:
+record-docs-filled = { $column } má hodnotu
+record-docs-not-followed = Z tejto tabuľky nevznikajú faktúry.

@@ -48,7 +48,7 @@ export function ReviewedDate({ review, busy, onEdit }: { review: Review; busy: b
   </div>;
 }
 
-function IssueDialog({ profile, invoice, review, busy, error, retryPreview, onClose, onIssue, onEdit }: {
+export function IssueDialog({ profile, invoice, review, busy, error, retryPreview, onClose, onIssue, onEdit }: {
   profile: string; invoice: PreparedInvoice; review: Review; busy: boolean;
   error: string; retryPreview?: () => void;
   onClose: () => void; onIssue: (request: IssueRequest) => void; onEdit?: () => void;

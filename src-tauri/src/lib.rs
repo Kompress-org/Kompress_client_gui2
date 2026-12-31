@@ -439,6 +439,8 @@ pub fn run() {
             commands::einvoicing::einvoicing_mark_sent,
             commands::einvoicing::einvoicing_list_deliveries,
             commands::einvoicing::printed::einvoicing_list_printed,
+            commands::einvoicing::record_documents::einvoicing_list_record_invoices,
+            commands::einvoicing::record_documents::einvoicing_render_document,
             commands::einvoicing::postman::einvoicing_get_delivery_evidence,
             commands::einvoicing::postman::einvoicing_pdf,
             commands::einvoicing::postman::einvoicing_open_file,
