@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Named versions moved into the record actions** — they open from Actions, or
   from all commands on phones, instead of a bar of their own under the record
   header. Creating a version by name starts in the same dialog.
+- **Review references** now opens from Actions beside Named versions, or from
+  all commands on phones.
 
 ### Fixed
 
