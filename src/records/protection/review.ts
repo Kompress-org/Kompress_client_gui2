@@ -32,7 +32,7 @@ export async function reviewProtection(prompt: Prompt, api: Pick<typeof protecti
         continue;
       }
       const hiddenInvoice = outcome === Outcome.CreateCopy && !invoice && status.state !== "sealed"
-        && (status.inherited || !!issue?.columns.length);
+        && (status.inherited || !issue?.wholeRecord);
       return { record, status: { ...status, protections: review.reasons }, revision: status.revision,
         review, outcome, reasons, stale, hiddenInvoice, other };
     } catch (error) {

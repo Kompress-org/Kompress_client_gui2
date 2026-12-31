@@ -559,9 +559,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
   const reviews = useSourceReviews(profile, table, reviewIds);
   const ownerColumn = metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column;
-  // Behind the grid the form shows nothing any more, as soon as the grid has a row of its own.
-  const shownForm = viewMode === "grid" && gridSelectedId ? null : form;
-  const protection = useProtection(shownForm && targetOf(metadataProfile, table, recordId, ownerColumn, shownForm.fields, shownForm.values),
+  // Behind the grid the form shows nothing any more, once the grid had a row of its own.
+  const gridShows = useRef(false);
+  gridShows.current = viewMode === "grid" && (gridShows.current || !!gridSelectedId);
+  const protection = useProtection(form && !gridShows.current ? targetOf(metadataProfile, table, recordId, ownerColumn, form.fields, form.values) : null,
     { revision: form?.rowRevision, epoch: recordDataRevision, active: isActive, busy });
   const lifecycle = actionId ? protection : undefined;
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;

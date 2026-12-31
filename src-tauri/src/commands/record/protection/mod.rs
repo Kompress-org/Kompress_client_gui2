@@ -60,7 +60,7 @@ pub(super) fn reasons(rows: Vec<wire::ProtectionReason>) -> Result<Vec<Value>, S
         let at = row.protected_at.map(wire::record_instant).transpose()?;
         Ok(json!({
             "cause": cause as i32, "outcome": outcome(row.outcome)?, "columns": row.columns,
-            "coversLines": row.covers_lines,
+            "coversLines": row.covers_lines, "wholeRecord": row.whole_record,
             "source": row.source.map(target), "sourceLabel": row.source_label,
             "periodId": row.period_id.map(|id| id.to_string()),
             "periodStart": row.period_start, "periodEnd": row.period_end,

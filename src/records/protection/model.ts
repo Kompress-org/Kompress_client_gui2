@@ -15,6 +15,7 @@ export type Reason = {
   outcome: Outcome;
   columns: string[];
   coversLines: boolean;
+  wholeRecord: boolean;
   source: ProtectedRecord | null;
   sourceLabel: string;
   periodId: string | null;
@@ -39,8 +40,8 @@ export function applies(reason: Reason, intent: Intent) {
   switch (intent.kind) {
     case "insert": return reason.coversLines;
     // Column locks can still refuse the delete. The server knows which ones do.
-    case "delete": return !reason.columns.length;
-    case "update": return !intent.columns.length || !reason.columns.length ||
+    case "delete": return reason.wholeRecord;
+    case "update": return !intent.columns.length || reason.wholeRecord ||
       reason.columns.some(column => intent.columns.includes(column));
   }
 }

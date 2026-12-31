@@ -6,7 +6,7 @@ export const line = { ...order, table: "Lines", id: "2" };
 export const unlock = { id: "71", record: order, unlockedBy: "Marta", byYou: true, locksAt: "2026-03-01T10:00:00Z" };
 
 export function reason(values: Partial<Reason> = {}): Reason {
-  return { cause: Cause.ManualLock, outcome: Outcome.Unlock, columns: [], coversLines: true,
+  return { cause: Cause.ManualLock, outcome: Outcome.Unlock, columns: [], coversLines: true, wholeRecord: !values.columns,
     source: null, owner: null, sourceLabel: "", periodId: null, periodStart: "", periodEnd: "", protectedAt: null, protectedBy: "",
     note: "", sourceReplaces: false, ...values };
 }

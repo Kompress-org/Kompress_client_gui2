@@ -266,9 +266,9 @@ test("Lock again refreshes every view of the same tree and reports its failure",
   views.show({ ...view(line), refresh });
   views.receive(order, status({ unlock }));
   views.receive(line, status({ unlock }));
-  await views.lock(unlock.id, order);
+  await views.lock(unlock.id);
   assert.deepEqual(locked, [unlock.id]);
   assert.equal(refreshed, 2);
   const failing = new RecordViews(async () => { throw { kind: "grpc" }; });
-  await assert.rejects(failing.lock(unlock.id, order), { kind: "grpc" });
+  await assert.rejects(failing.lock(unlock.id), { kind: "grpc" });
 });

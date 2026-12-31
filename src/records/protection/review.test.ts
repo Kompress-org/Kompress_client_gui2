@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Cause, Outcome, matchesCode } from "./model.ts";
+import { Cause, Outcome, applies, matchesCode, type Intent } from "./model.ts";
 import { reviewProtection } from "./review.ts";
 import { line, order, reason, status, unlock } from "./fixtures.ts";
 
@@ -67,6 +67,17 @@ test("a refused save shows the lock of a calculated column", async () => {
   const result = await reviewProtection({ ...prompt, refused: true }, {
     status: async () => status(),
     review: async () => ({ reasons: [reason({ columns: ["total"] })], confirmation }),
+  });
+  assert.equal(result.outcome, Outcome.Unlock);
+});
+
+test("a lock that names no field asks for nothing and still opens after a refused line", async () => {
+  const issued = reason({ cause: Cause.ConnectedDocumentIssued, columns: [], coversLines: false });
+  const intents: Intent[] = [{ kind: "insert" }, { kind: "delete" }, { kind: "update", columns: ["note"] }];
+  for (const intent of intents) assert.equal(applies(issued, intent), false);
+  const result = await reviewProtection({ record: order, intent: { kind: "insert" }, refused: true }, {
+    status: async () => status(),
+    review: async () => ({ reasons: [issued], confirmation }),
   });
   assert.equal(result.outcome, Outcome.Unlock);
 });
