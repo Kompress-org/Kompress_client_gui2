@@ -243,15 +243,15 @@ pub async fn copy_carry_accounts_closing_rules(
     state: State<'_, AppState>,
     target_period_id: String,
 ) -> Result<(), String> {
-    let client = crate::state::lock_state(&state.grpc, "connection")?
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
+    let target_period_id = positive(&target_period_id)?;
+    super::accounting::check_period_profile(&state, &mut client, target_period_id).await?;
     let request = kompress_app::transport::authenticated_request(
         client.auth_token.as_deref(),
-        proto::CopyCarryAccountsClosingRulesRequest {
-            target_period_id: positive(&target_period_id)?,
-        },
+        proto::CopyCarryAccountsClosingRulesRequest { target_period_id },
     )
     .map_err(super::command_error)?;
     AccountingClient::new(client.channel)

@@ -14,6 +14,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { amountOf } from "@/shared/utils/money";
+import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { einvoicingApi, type Channel, type DraftKind, type PreparedInvoice, type XmlMappingSummary } from "../api";
 import { sharedAttachmentTarget } from "../attachments";
@@ -130,8 +131,8 @@ export function OutgoingInvoices({ active, profile, setup, channels, mappings, o
   const visible = requested ? rows.filter(row => row.record_id === recordId) : matchingInvoices(rows, year, query);
   const loading = prepared.loading || issued.loading;
   const older = prepared.older !== "0" || issued.older !== "0";
-  const openTemplates = mayAttach ? (year: string) => {
-    if (year) useWorkspace.getState().setSelectedProfile(year);
+  const openTemplates = mayAttach ? async (year: string) => {
+    if (year && !await switchProfile(year)) return;
     navigate("/documents?section=templates");
   } : undefined;
   function choose(id: string) {

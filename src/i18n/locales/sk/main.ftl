@@ -629,7 +629,6 @@ gui-open-tables = Otvoriť tabuľky
 gui-continue-working = Pokračovať v práci
 gui-next-browse = Ďalej: prehliadajte
 gui-on-tables-then-open-a-record = v časti Tabuľky a potom otvorte záznam.
-gui-choose-a-workspace = Vybrať pracovný priestor
 gui-port-of-the-slint-builder-shared-global-new-profile-and = Verzia tvorcu zo Slint — zdieľané/globálne tabuľky, nový profil a validované stĺpce.
 gui-shared-globally = Zdieľané globálne
 gui-create-a-new-profile = Vytvoriť nový profil
@@ -684,7 +683,6 @@ gui-no-rows-in-this-table = Táto tabuľka nemá žiadne riadky.
 gui-destination = Cieľ
 gui-directory = Priečinok
 gui-filename = Názov súboru
-gui-e-g-default = napr. default
 gui-e-g-invoices-or-a-b = napr. invoices alebo a,b
 gui-export-directory-empty-downloads-kompress-exports = Priečinok exportu… (prázdne = Stiahnuté/kompress_exports)
 gui-export-csv = export.csv
@@ -2801,7 +2799,6 @@ record-buffer-close = Zavrieť { $record }
 print-invoice-title = Otvoriť faktúru
 print-invoice-source-heading = Zdroj faktúry
 print-invoice-profile = Profil
-print-invoice-profile-placeholder = Vyberte profil
 print-invoice-table = Fakturačná tabuľka
 print-invoice-table-placeholder = Vyberte fakturačnú tabuľku
 print-invoice-template = Povolená šablóna
@@ -3445,6 +3442,12 @@ builder-inherit-profile-currency = Použiť menu profilu
 builder-inherit-table-currency = Použiť predvolenú menu tabuľky
 
 profile-create = Vytvoriť profil
+profile-switch-title = Prepnúť na { $profile }?
+profile-switch-help = Pracujete v profile { $current }. Ak budete pokračovať, celý program sa prepne na { $profile }.
+profile-switch-confirm = Prepnúť profil
+profile-missing = Profil { $profile } už nie je dostupný. Vyberte iný profil.
+profile-scope-outside = Profil { $profile } nepatrí k profilu, v ktorom pracujete ({ $active }). Najprv sa doň prepnite.
+profile-scope-none = Pred prácou s profilom { $profile } si vyberte profil.
 
 
 blueprint-review-import = Skontrolovať plán importu

@@ -10,6 +10,6 @@ export const scriptsApi = {
     invoke<ReferenceCompletion | null>("complete_logic_references", { source, cursor, context }),
   expandLogicReferences: (script: string) =>
     invoke<string>("expand_logic_references", { script }),
-  postTableScript: (payload: { table_definition_id: number; target_column: string; script: string; description: string; display_equation?: string; enforcement?: ScriptEnforcement }) =>
-    invoke<any>("post_table_script", { payload }),
+  postTableScript: (profileName: string, payload: { table_definition_id: number; target_column: string; script: string; description: string; display_equation?: string; enforcement?: ScriptEnforcement }) =>
+    invoke<any>("post_table_script", { profileName, payload }),
 };

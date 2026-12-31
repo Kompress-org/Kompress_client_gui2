@@ -31,6 +31,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/shared/ui/skeleton";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { cn } from "@/shared/utils/utils";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
@@ -262,12 +263,12 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
     }
   }
 
-  function openCurrentSource(record: DocumentSource) {
-    if (!ws.openExactRecord(record.profile_name, record.table_name, record.record_id)) {
+  async function openCurrentSource({ profile_name: owner, table_name: table, record_id: record }: DocumentSource) {
+    if (!canOpenRecord(owner, table, record)) {
       setError(tr("documents-source-record-invalid"));
       return;
     }
-    nav("/record");
+    if (await openInProfile(owner, () => ws.openExactRecord(owner, table, record))) nav("/record");
   }
 
   return (
@@ -328,7 +329,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
                   </DropdownMenuItem>
                 )}
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
-                {source && <DropdownMenuItem onSelect={() => openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
+                {source && <DropdownMenuItem onSelect={() => void openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
                 {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
                 {actions.archive && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
               </DropdownMenuContent>

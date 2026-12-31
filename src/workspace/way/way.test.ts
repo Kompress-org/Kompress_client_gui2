@@ -49,7 +49,7 @@ test("revisiting a new entry keeps the form and its prefilled values in place", 
   const snapshot = { buffers: [{ key: 1, profile, table, kept: [] }], tabs: [], active: 1 };
   t.mock.method(buffersApi, "openTable", async () => snapshot);
   t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
-  useWorkspace.setState({ recordBuffers: [{ ...record, id: undefined, newRecord: true, way: undefined }] });
+  useWorkspace.setState({ selectedProfile: profile, recordBuffers: [{ ...record, id: undefined, newRecord: true, way: undefined }] });
   useWorkspace.getState().openRecordBuffer(profile, table, true, undefined, undefined, invoice);
   await recordBuffersSettled();
   const { recordBuffers } = useWorkspace.getState();
@@ -65,7 +65,7 @@ test("opening the same record or table from somewhere else removes its way", asy
   t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
   const ws = useWorkspace.getState();
   for (const open of [() => ws.openExactRecord(profile, table, id), () => ws.openRecordBuffer(profile, table)]) {
-    useWorkspace.setState({ recordBuffers: [record] });
+    useWorkspace.setState({ selectedProfile: profile, recordBuffers: [record] });
     open();
     await recordBuffersSettled();
     assert.equal(useWorkspace.getState().recordBuffers[0].way, undefined);

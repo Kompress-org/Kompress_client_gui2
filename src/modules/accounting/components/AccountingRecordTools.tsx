@@ -9,6 +9,9 @@ import { accountingLocation, isBalanced, journalSources, periodLabel, profilePer
 import { openAccountingRecords } from "@/modules/accounting/lib/accountingNavigation";
 import { journalDifference, journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/modules/accounting/lib/journalPreview";
 import { useAuth } from "@/auth/store";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
+import { useWorkspace } from "@/workspace/store";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -42,6 +45,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   const [refresh, setRefresh] = useState(0);
   const [action, setAction] = useState<Action | null>(null);
   const hasRole = !!role;
+  const inScope = useWorkspace((state) => inActiveProfile(profile, state.selectedProfile));
   const currentProfileData = hasRole && profileData?.profile === profile ? profileData : null;
   const periodState = currentProfileData?.periodState ?? null;
   const approval = currentProfileData?.approval;
@@ -60,6 +64,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   }, [profile, table, hasRole, periodState, onProfilePeriod]);
   useEffect(() => {
     if (!hasRole) { setProfileData(null); setLoading(false); setError(""); return; }
+    // Hidden with its record after a switch. Loaded again when the person returns to this profile.
+    if (!inScope) return;
     let cancelled = false;
     setProfileData((current) => current?.profile === profile ? current : null);
     setLoading(true); setError("");
@@ -69,10 +75,11 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       setProfileData({ profile, periodState: profilePeriod(response.periods ?? []), approval: nextApproval });
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, hasRole, refresh, refreshKey]);
+  }, [profile, hasRole, inScope, refresh, refreshKey]);
 
   useEffect(() => {
     if (!journalId) { setJournalResult(null); return; }
+    if (!inScope) return;
     let cancelled = false;
     setJournalResult((current) => current?.key === journalKey ? current : null);
     void accountingApi.getJournal(profile, journalId).then((response) => {
@@ -83,7 +90,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       }));
     });
     return () => { cancelled = true; };
-  }, [profile, journalId, journalKey, rowRevision, refresh, refreshKey]);
+  }, [profile, journalId, journalKey, inScope, rowRevision, refresh, refreshKey]);
 
   async function perform() {
     if (!action || disabled) return;
@@ -96,10 +103,10 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       setAction(null); setRefresh((value) => value + 1);
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
   }
-  function openSource(source: { table: string; id: string }) {
-    if (!journal || !permitsTable(auth.permissions, profile, source.table, "read")) return;
+  async function openSource(source: { table: string; id: string }) {
+    if (!journal || !canOpenRecord(profile, source.table, source.id)) return;
     const nextContext: AccountingRecordContext = { kind: "journal", returnProfile: context?.returnProfile ?? profile, periodId: periodId || context?.periodId || "", view: "journal", account: context?.account, closing: context?.closing, journalId: journal.id, sources: journalSources(journal.lines) };
-    if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
+    if (await openInProfile(profile, () => openAccountingRecords(profile, source.table, nextContext, source.id))) navigate("/record?view=form");
   }
   // The period above is still loaded for save checks; the strip is only for rows opened from Accounting.
   if (!context) return null;
@@ -135,7 +142,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
               </li>)}
             </ul>
           </details>}
-          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
+          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => void openSource(source)}>{source.table} · {source.id}</Button>)}
           {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" className="[@media(pointer:coarse)]:min-h-11" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}

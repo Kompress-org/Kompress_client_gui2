@@ -6,6 +6,7 @@ import { accountingApi } from "@/modules/accounting/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useTranslation, translateError } from "@/i18n";
 import { useAuth } from "@/auth/store";
+import { canOpenRecord, chooseProfile, openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { permitsTable } from "@/auth/authz";
 import { formatTemporal } from "@/shared/temporal/temporal";
@@ -137,11 +138,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     if (!value) return "—";
     const table = tables.find(table => table.id === value.table_id);
     if (!table) return `${value.table_id} / ${value.record_id} · ${t("single-entry-revision")} ${value.revision}`;
+    const label = `${table.name} / ${value.record_id} · ${t("single-entry-revision")} ${value.revision}`;
+    if (!canOpenRecord(profile, table.name, value.record_id)) return label;
     return <Button type="button" variant="link" className="h-auto p-0" onClick={() => {
-      void confirmDiscardUnsavedChanges().then(proceed => {
-        if (proceed && useWorkspace.getState().openExactRecord(profile, table.name, value.record_id)) navigate("/record");
-      });
-    }}>{table.name} / {value.record_id} · {t("single-entry-revision")} {value.revision}</Button>;
+      void openInProfile(profile, () => useWorkspace.getState().openExactRecord(profile, table.name, value.record_id), confirmDiscardUnsavedChanges)
+        .then(opened => { if (opened) navigate("/record"); });
+    }}>{label}</Button>;
   }
   function item(line: book.PostingLine) {
     switch (line.target) {
@@ -228,7 +230,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   return <PageLayout>
     <PageHeader title={t("single-entry-title")} hint="single-entry-workspace-help" />
     <fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1 text-sm">{t("single-entry-profile")}<select className={selectClass} value={profile} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) navigate(`/accounting?profile=${encodeURIComponent(value)}`); }); }}>{profiles.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="grid gap-1 text-sm">{t("single-entry-profile")}<select className={selectClass} value={profile} onChange={event => { const value = event.target.value; void chooseProfile(value).then(chosen => { if (chosen) navigate("/accounting", { replace: true }); }); }}>{profiles.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
       <label className="grid gap-1 text-sm">{t("single-entry-period")}<select className={selectClass} value={period?.id ?? periodId} onChange={event => { const value = event.target.value; void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setPeriodId(value); } }); }}><option value="" disabled>{t("single-entry-select")}</option>{loadedProfile?.workspace.periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)} · {t(`single-entry-period-state-${value.state}`)}</option>)}</select></label>
       <RefreshButton loading={pending} onRefresh={async () => {
         if (!await confirmDiscardUnsavedChanges()) return;

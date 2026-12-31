@@ -81,20 +81,18 @@ export default function ValidationPage() {
     setBusy(true);
     try {
       // Real lists via validation service — profile-scoped; empty profile lists global
-      const [tree, ruleNames, setNames] = await Promise.all([
-        session.profileTree.fetch(),
+      const shown = ws.selectedProfile || "global";
+      const [details, ruleNames, setNames] = await Promise.all([
+        session.profileDetails(shown).fetch(),
         validationApi.listValidationRules("").then((r) => (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort()).catch(() => []),
         validationApi.listValidationSets("").then((s) => ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()]).catch(() => [""]),
       ]);
       if (!isCurrent()) return;
-      const tableLists = await Promise.all((tree.profiles ?? []).map(async (p) => {
-        const details = await session.profileDetails(p.name).fetch();
-        const tables: { name: string; profile_name?: string; catalog_features?: number[] }[] = details.tables ?? [];
-        return tables.filter((table) => supportsCatalogFeature(table, CatalogFeature.Validation)).map((table) => `${table.profile_name || p.name}.${table.name}`);
-      }));
-      if (isCurrent()) setBuilder({ session, tables: Array.from(new Set(tableLists.flat())).sort(), rules: ruleNames, sets: setNames });
+      const listed: { name: string; profile_name?: string; catalog_features?: number[] }[] = details.tables ?? [];
+      const names = listed.filter((table) => supportsCatalogFeature(table, CatalogFeature.Validation)).map((table) => `${table.profile_name || shown}.${table.name}`);
+      if (isCurrent()) setBuilder({ session, tables: Array.from(new Set(names)).sort(), rules: ruleNames, sets: setNames });
     } catch (e: any) { if (isCurrent()) setError(translateError(e)); } finally { if (isCurrent()) setBusy(false); }
-  }, [session]);
+  }, [session, ws.selectedProfile]);
 
   useEffect(() => {
     setError(""); setOk("");

@@ -1,5 +1,7 @@
 import { translate as tr, translateError } from "@/i18n";
 import { isRendererBusy } from "@/documents/lib/documentOutput";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
+import type { PreparedInvoice } from "../api";
 import { DocumentFormat, type InvoiceTemplate } from "../printed/model";
 import { ManualInvoiceState, outgoingApi, type IssuedInvoice, type IssueRequest, type OutgoingInvoicePreview } from "./api";
 
@@ -59,6 +61,13 @@ export function issueRequest(profileName: string, recordId: string, review: Revi
     confirmMissingFile: missing && confirm.missingFile,
     acceptValidationErrors: preview.requires_validation_override && confirm.validationErrors,
   };
+}
+
+/** The list shows the invoices of every year, but one is only issued while the person works in its year. False when they decline. */
+export async function enterInvoiceYear({ source_profile }: Pick<PreparedInvoice, "source_profile">, template?: InvoiceTemplate): Promise<boolean> {
+  // An invoice written by hand has no year. Its template can still belong to one.
+  const year = source_profile || template?.profile_name;
+  return !year || switchRecordProfile(year);
 }
 
 /** A busy renderer stops before issuance. Keep the review and never replay the write. */

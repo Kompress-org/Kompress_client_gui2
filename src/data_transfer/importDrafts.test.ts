@@ -71,3 +71,45 @@ test("import setups are separate for each server and user", () => {
   assert.equal(drafts[otherUser].csvData, "other user's file");
   assert.equal(drafts[otherServer].csvData, "other server's file");
 });
+
+test("what was prepared in one profile waits there while another one is selected", () => {
+  const { setField, takeFile } = useImportDrafts.getState();
+  const [year2025, year2026] = ["2025", "2026"].map(profile => JSON.stringify(["server", "switching-user", profile]));
+  setField(year2025, "table", "Bills");
+  setField(year2025, "csvData", "Date,Amount");
+  setField(year2025, "mapping", { amount: 2 });
+  takeFile(year2025, year2026);
+  setField(year2026, "table", "Orders");
+
+  const { drafts } = useImportDrafts.getState();
+  assert.deepEqual([drafts[year2025].table, drafts[year2025].csvData, drafts[year2025].mapping], ["Bills", "Date,Amount", { amount: 2 }]);
+  assert.deepEqual([drafts[year2026].csvData, drafts[year2026].mapping], ["", {}]);
+});
+
+test("a file chosen before any table goes along to the next profile, but never over another file", () => {
+  const { setField, takeFile } = useImportDrafts.getState();
+  const [first, second, third] = ["2025", "2026", "2027"].map(profile => JSON.stringify(["server", "early-user", profile]));
+  setField(first, "csvData", "Date,Amount");
+  setField(first, "fileName", "bank.csv");
+  setField(third, "csvData", "other file");
+  takeFile(first, second);
+  takeFile(first, third);
+  const { drafts } = useImportDrafts.getState();
+  assert.deepEqual([drafts[second].csvData, drafts[second].fileName], ["Date,Amount", "bank.csv"]);
+  assert.equal(drafts[third].csvData, "other file");
+});
+
+test("a finished import clears only the draft it was started from and keeps its table", () => {
+  const { setField, clearFile } = useImportDrafts.getState();
+  const [started, shown] = ["2025", "2026"].map(profile => JSON.stringify(["server", "finishing-user", profile]));
+  for (const scope of [started, shown]) {
+    setField(scope, "table", "Bills");
+    setField(scope, "csvData", "Date,Amount");
+    setField(scope, "mapping", { amount: 2 });
+  }
+  clearFile(started);
+  clearFile("");
+  const { drafts } = useImportDrafts.getState();
+  assert.deepEqual([drafts[started].table, drafts[started].csvData, drafts[started].mapping], ["Bills", "", {}]);
+  assert.deepEqual([drafts[shown].csvData, drafts[shown].mapping], ["Date,Amount", { amount: 2 }]);
+});

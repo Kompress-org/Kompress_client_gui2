@@ -9,7 +9,7 @@ const transport = loadSource("shared/api/transport") as typeof import("../../../
 const { isReadCommand, retryReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const { outgoingApi, ManualInvoiceState } = loadSource("modules/einvoicing/outgoing/api") as typeof import("./api");
 const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("../printed/model");
-const { issueRequest, reusableReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
+const { enterInvoiceYear, issueRequest, reusableReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
   loadSource("modules/einvoicing/outgoing/files") as typeof import("./files");
 const { FileActions } = loadSource("modules/einvoicing/outgoing/FileActions") as typeof import("./FileActions");
 const { IssuedDetails } = loadSource("modules/einvoicing/outgoing/IssuedDetails") as typeof import("./IssuedDetails");
@@ -241,4 +241,29 @@ test("a stale source invalidates the review and never triggers a background chec
   }, approvals)!;
   await assert.rejects(submitReview(request, () => calls.push("invalidate")), error => error === changed);
   assert.deepEqual(calls, ["einvoicing_issue_outgoing", "invalidate"]);
+});
+
+test("issuing an invoice of another year asks to switch first and stops when declined", async t => {
+  const confirm = loadSource("shared/utils/confirmService") as typeof import("../../../shared/utils/confirmService");
+  const { activeProfileApi } = loadSource("workspace/profile_switch/activeProfile") as typeof import("../../../workspace/profile_switch/activeProfile");
+  const { useWorkspace } = loadSource("workspace/store") as typeof import("../../../workspace/store");
+  const selected = () => useWorkspace.getState().selectedProfile;
+  t.after(() => useWorkspace.setState(useWorkspace.getInitialState(), true));
+  useWorkspace.setState({ selectedProfile: "2026" });
+  t.mock.method(activeProfileApi, "select", async () => {});
+  let approve = false;
+  const asked = t.mock.method(confirm, "requestConfirm", async () => approve);
+
+  // Its own year, a shared template and an invoice without a year need no question.
+  assert.equal(await enterInvoiceYear({ source_profile: "2026" }, { ...template, profile_name: "2026" }), true);
+  assert.equal(await enterInvoiceYear({ source_profile: "" }, { ...template, profile_name: "global" }), true);
+  assert.equal(await enterInvoiceYear({ source_profile: "" }), true);
+  assert.equal(asked.mock.callCount(), 0);
+
+  assert.equal(await enterInvoiceYear({ source_profile: "2025" }), false, "also without a template");
+  assert.equal(await enterInvoiceYear({ source_profile: "" }, { ...template, profile_name: "2025" }), false);
+  assert.deepEqual([asked.mock.callCount(), selected()], [2, "2026"]);
+  approve = true;
+  assert.equal(await enterInvoiceYear({ source_profile: "2025" }, { ...template, profile_name: "2025" }), true);
+  assert.equal(selected(), "2025");
 });

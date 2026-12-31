@@ -13,7 +13,6 @@ import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 
 const table = "transfer_settings";
@@ -38,19 +37,12 @@ const flag = "unrestricted_transfers";
 export function AccountingTransferSettings() {
   const auth = useAuth();
   const endpoint = useConnection((state) => state.endpoint);
-  const workspace = useWorkspace();
-  const [profile, setProfile] = useState(workspace.selectedProfile === "global" ? "" : workspace.selectedProfile);
+  const selected = useWorkspace((state) => state.selectedProfile);
+  const profile = selected === "global" ? "" : selected;
   useTranslation();
   return <div className="space-y-4">
-    <div className="max-w-sm space-y-2">
-      <Label htmlFor="transfer-policy-profile">{tr("transfer-policy-profile")}</Label>
-      <Select value={profile} onValueChange={async (value) => {
-        if (await confirmDiscardUnsavedChanges()) setProfile(value);
-      }}>
-        <SelectTrigger id="transfer-policy-profile"><SelectValue placeholder={tr("transfer-policy-choose-profile")} /></SelectTrigger>
-        <SelectContent>{workspace.profiles.filter((name) => name !== "global").map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
-      </Select>
-    </div>
+    {profile ? <p className="text-sm">{tr("transfer-policy-profile")}: <span className="font-medium">{profile}</span></p>
+      : <FeedbackAlert tone="info">{tr("transfer-policy-choose-profile")}</FeedbackAlert>}
     {profile && auth.authenticated && <PolicyForm key={JSON.stringify([profile, auth.serverId, auth.userId, auth.role, endpoint])} profile={profile} editable={auth.role === "superadmin"} />}
   </div>;
 }

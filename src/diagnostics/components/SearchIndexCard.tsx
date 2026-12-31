@@ -26,7 +26,6 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
   const ws = useWorkspace();
   const session = useWorkspaceSession();
   const [profiles, setProfiles] = useState<ProfileTables[]>([]);
-  const [profile, setProfile] = useState("");
   const [table, setTable] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"rows" | "table" | "profile" | null>(null);
@@ -34,13 +33,14 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
   const [recordPickerOpen, setRecordPickerOpen] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
+  // Only the selected profile is rebuilt, never another one picked here.
+  const profile = profiles.find((item) => item.name === ws.selectedProfile)?.name ?? "";
   const tables = profiles.find((item) => item.name === profile)?.tables ?? [];
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
   const listed = tables.filter((item) => isTableKindVisible(item.tableKind, hiddenKinds, item.name === table));
 
   useEffect(() => {
     setProfiles([]);
-    setProfile("");
     setLoadError("");
     if (!session) return;
     let cancelled = false;
@@ -52,11 +52,8 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
           .map((entry: any) => [entry.name, { name: entry.name, global: !!entry.global, tableKind: tableKindOf(entry) }])).values()),
       }));
       setProfiles(loaded);
-      const remembered = ws.selectedProfileForTable || ws.selectedProfile;
-      setProfile(loaded.some((item) => item.name === remembered) ? remembered : "");
     }).catch((cause) => { if (!cancelled && session.isCurrent()) setLoadError(translateError(cause)); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   useEffect(() => {
@@ -115,17 +112,7 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
       </CardHeader>
       <CardContent className="space-y-4">
         {loadError && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{loadError}</ErrorAlert>}
-        <div className="space-y-2 max-w-sm">
-          <Label>{tr("admin-reindex-profile")}</Label>
-          <Select value={profile} onValueChange={setProfile} disabled={busy !== null}>
-            <SelectTrigger><SelectValue placeholder={tr("gui-choose-a-workspace")} /></SelectTrigger>
-            <SelectContent>
-              {profiles.map((item) => (
-                <SelectItem key={item.name} value={item.name}>{item.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {profile && <p className="text-sm">{tr("admin-reindex-profile")}: <span className="font-medium">{profile}</span></p>}
         {!profile ? (<FeedbackAlert tone="info">{tr("admin-reindex-select-profile")}</FeedbackAlert>
         ) : (
           <>

@@ -25,6 +25,7 @@ pub struct ImportJobs {
 }
 
 struct ImportJob {
+    profile_name: String,
     table_name: String,
     total_rows: usize,
     staged_rows: usize,
@@ -104,6 +105,7 @@ struct FailedImportValue {
 #[serde(rename_all = "camelCase")]
 pub struct ImportProgress {
     id: String,
+    profile_name: String,
     table_name: String,
     total_rows: usize,
     staged_rows: usize,
@@ -146,7 +148,7 @@ impl ImportJobs {
         });
     }
 
-    fn start(&self, table_name: String, total_rows: usize) -> Result<String, String> {
+    fn start(&self, profile_name: String, table_name: String, total_rows: usize) -> Result<String, String> {
         let mut jobs = self
             .inner
             .lock()
@@ -164,6 +166,7 @@ impl ImportJobs {
         jobs.insert(
             id.clone(),
             ImportJob {
+                profile_name,
                 table_name,
                 total_rows,
                 staged_rows: 0,
@@ -267,6 +270,7 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
     };
     ImportProgress {
         id: id.to_string(),
+        profile_name: job.profile_name.clone(),
         table_name: job.table_name.clone(),
         total_rows: job.total_rows,
         staged_rows: job.staged_rows,
@@ -576,7 +580,7 @@ pub async fn start_import_csv(
         Ok(converted) => converted,
         Err(validation) => {
             let jobs = state.imports.clone();
-            let id = jobs.start(prepared.table_name.clone(), prepared.rows.len())?;
+            let id = jobs.start(profile_name, prepared.table_name.clone(), prepared.rows.len())?;
             jobs.fail(
                 &id,
                 validation.problem,
@@ -597,7 +601,7 @@ pub async fn start_import_csv(
         ..
     } = prepared;
     let jobs = state.imports.clone();
-    let id = jobs.start(table_name.clone(), converted.len())?;
+    let id = jobs.start(profile_name.clone(), table_name.clone(), converted.len())?;
     let snapshot = jobs
         .snapshot(&id)
         .ok_or("Could not start import progress tracking")?;
@@ -1505,6 +1509,7 @@ mod tests {
     fn completed_import_duration_stops_at_completion() {
         let finished = Instant::now() - Duration::from_secs(30);
         let job = ImportJob {
+            profile_name: "y2026".into(),
             table_name: "items".into(),
             total_rows: 10,
             staged_rows: 10,
@@ -1515,6 +1520,7 @@ mod tests {
         };
         let progress = progress_snapshot("completed", &job);
         assert_eq!(progress.status, "succeeded");
+        assert_eq!(progress.profile_name, "y2026");
         assert_eq!(progress.elapsed_seconds, 5);
         assert_eq!(progress.rows_per_second, Some(2));
     }
@@ -1522,7 +1528,7 @@ mod tests {
     #[test]
     fn latest_import_result_remains_available_until_the_next_import() {
         let jobs = ImportJobs::default();
-        let id = jobs.start("items".into(), 3).unwrap();
+        let id = jobs.start("y2026".into(), "items".into(), 3).unwrap();
         jobs.succeed(&id, 3);
         jobs.inner.lock().unwrap().get_mut(&id).unwrap().finished =
             Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
@@ -1530,7 +1536,7 @@ mod tests {
         assert_eq!(current.id, id);
         assert_eq!(current.status, "succeeded");
         assert_eq!(current.inserted_rows, 3);
-        let next = jobs.start("other".into(), 1).unwrap();
+        let next = jobs.start("y2026".into(), "other".into(), 1).unwrap();
         assert_eq!(jobs.current().unwrap().id, next);
         assert!(jobs.snapshot(&id).is_none());
     }
@@ -1538,7 +1544,7 @@ mod tests {
     #[test]
     fn a_shown_import_result_is_forgotten() {
         let jobs = ImportJobs::default();
-        let running = jobs.start("items".into(), 3).unwrap();
+        let running = jobs.start("y2026".into(), "items".into(), 3).unwrap();
         jobs.dismiss(&running);
         assert_eq!(jobs.current().unwrap().id, running);
         jobs.succeed(&running, 3);

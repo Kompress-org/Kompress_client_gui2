@@ -33,7 +33,9 @@ import { authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type Auth
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useUi } from "@/app/uiStore";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { CurrentAddress } from "@/workspace/profile_switch/CurrentAddress";
+import { stepHistory } from "@/workspace/profile_switch/historyStep";
+import { useWorkspace } from "@/workspace/store";
 import { useNavigationHistory } from "@/workspace/useNavigationHistory";
 import type { NavigationHistoryEntry } from "@/workspace/navigationHistory";
 import { GuideReporter } from "@/app/GuideReporter";
@@ -62,7 +64,7 @@ import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { configProblemCount, isKeyIssue } from "@/diagnostics/settings/configIssues";
 import { setLanguage, useTranslation } from "@/i18n";
-import { confirmDiscardUnsavedChanges, hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
+import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/shared/utils/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/shared/utils/errorDialog";
 import { uiText } from "@/shared/utils/uiText";
 import { MessageDialog } from "@/shared/layout/MessageDialog";
@@ -226,28 +228,6 @@ function HistoryNavButtons() {
     return entry.recordId ? `${entry.table} #${entry.recordId}` : entry.table;
   }
 
-  async function stepHistory(direction: "back" | "forward") {
-    if (direction === "back" ? !history.canBack : !history.canForward) return;
-    if (!await confirmDiscardUnsavedChanges()) return;
-    const target = direction === "back" ? history.back() : history.forward();
-    if (!target) return;
-    if ("route" in target) return nav(target.route, { state: { way: target.way } });
-    const workspace = useWorkspace.getState();
-    const fromPage = "route" in history.entries[history.index];
-    if ((fromPage || target.way) && target.profile !== "global" && target.profile !== workspace.selectedProfile) {
-      workspace.setSelectedProfile(target.profile);
-    }
-    history.withoutRecording(() => {
-      if (target.recordId) {
-        workspace.openExactRecord(target.profile, target.table, target.recordId, undefined, target.way);
-      } else {
-        workspace.openRecordBuffer(target.profile, target.table, !!target.way, undefined, undefined, target.way);
-      }
-    });
-    await recordBuffersSettled();
-    nav("/record");
-  }
-
   const backTitle = history.previousEntry
     ? t("nav-history-back-to", { target: entryLabel(history.previousEntry) })
     : t("nav-history-back");
@@ -264,7 +244,7 @@ function HistoryNavButtons() {
         disabled={!history.canBack}
         aria-label={backTitle}
         title={backTitle}
-        onClick={() => { void stepHistory("back"); }}
+        onClick={() => { void stepHistory("back", nav); }}
       >
         <ArrowLeft className="size-4" />
       </Button>
@@ -275,7 +255,7 @@ function HistoryNavButtons() {
         disabled={!history.canForward}
         aria-label={forwardTitle}
         title={forwardTitle}
-        onClick={() => { void stepHistory("forward"); }}
+        onClick={() => { void stepHistory("forward", nav); }}
       >
         <ArrowRight className="size-4" />
       </Button>
@@ -391,7 +371,8 @@ export default function App() {
     const workspace = useWorkspace.getState();
     const current = useAuth.getState();
     const resuming = current.authenticated && current.serverId === session.server_id && current.userId === session.user_id;
-    workspace.resumeRecordBuffers(session.server_id, session.user_id);
+    await workspace.resumeRecordBuffers(session.server_id, session.user_id);
+    if (!isCurrentGeneration(generation)) return;
     if (!resuming) {
       workspace.setProfiles([]);
       workspace.setTables([]);
@@ -687,6 +668,7 @@ export default function App() {
           <PageViewport flush={fillsViewport}>
               {breadcrumbBar}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
+              <CurrentAddress>
               <Routes>
                 <Route path="/home" element={<Protected allowWhileSecurityPending><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
@@ -725,6 +707,7 @@ export default function App() {
                 <Route path="/server" element={<Protected allowWhileSecurityPending><ServerPage directory={companyUpdates.directory} /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
+              </CurrentAddress>
               </Suspense>
           </PageViewport>
           )}

@@ -626,7 +626,6 @@ gui-open-tables = Open Tables
 gui-continue-working = Continue working
 gui-next-browse = Next: browse
 gui-on-tables-then-open-a-record = on Tables, then open a record.
-gui-choose-a-workspace = Choose a workspace
 gui-port-of-the-slint-builder-shared-global-new-profile-and = Port of the Slint builder – shared/global, new profile, and validated columns.
 gui-shared-globally = Shared globally
 gui-create-a-new-profile = Create a new profile
@@ -684,7 +683,6 @@ gui-no-rows-in-this-table = No rows in this table.
 gui-destination = Destination
 gui-directory = Directory
 gui-filename = Filename
-gui-e-g-default = e.g. default
 gui-e-g-invoices-or-a-b = e.g. invoices or a,b
 gui-export-directory-empty-downloads-kompress-exports = Export directory… (empty = Downloads/kompress_exports)
 gui-export-csv = export.csv
@@ -2785,7 +2783,6 @@ record-buffer-close = Close { $record }
 print-invoice-title = Open invoice
 print-invoice-source-heading = Invoice source
 print-invoice-profile = Profile
-print-invoice-profile-placeholder = Select a profile
 print-invoice-table = Invoice table
 print-invoice-table-placeholder = Select an invoice table
 print-invoice-template = Enabled template
@@ -3429,6 +3426,12 @@ builder-inherit-profile-currency = Use profile currency
 builder-inherit-table-currency = Use table default currency
 
 profile-create = Create profile
+profile-switch-title = Switch to { $profile }?
+profile-switch-help = You are working in { $current }. If you continue, the whole program switches to { $profile }.
+profile-switch-confirm = Switch profile
+profile-missing = Profile { $profile } is no longer available. Choose another profile.
+profile-scope-outside = Profile { $profile } is outside the profile you are working in ({ $active }). Switch to it first.
+profile-scope-none = Choose a profile before working with { $profile }.
 
 
 blueprint-review-import = Review import plan
