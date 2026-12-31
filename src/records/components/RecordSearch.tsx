@@ -12,7 +12,7 @@ import { useWorkspace } from "@/workspace/store";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { revealOption } from "@/shared/ui/option_reveal/optionReveal";
+import { revealHighlighted } from "@/shared/ui/option_reveal/optionReveal";
 import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal";
 import { Badge } from "@/shared/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
@@ -359,7 +359,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const activeIndex = mode === "tables" ? tableCurrent : current;
   const activeOption = open && activeIndex !== null ? `${resultsId}-${mode === "tables" ? "table" : "result"}-${activeIndex}` : null;
   // Hover updates the preview without pulling a partially visible row under the pointer.
-  const pointAtOption = useOptionReveal(activeOption, (id) => revealOption(document.getElementById(id)));
+  const optionList = useOptionReveal(activeOption);
 
   function changeMode(next: SearchMode) {
     if (next === mode) return;
@@ -525,6 +525,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       if (results.length === 0) return;
       event.preventDefault();
       if (waiting) return;
+      revealHighlighted(event.currentTarget);
       const next = nextPickerIndex(current, results.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1);
       movedByKey.current = true;
       setHighlightedIndex(next);
@@ -558,6 +559,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (action === "move_next" || action === "move_previous" || action === "command_autocomplete" || action === "command_autocomplete_previous") {
       if (!visibleTables.length) return;
       event.preventDefault();
+      revealHighlighted(event.currentTarget);
       setTableHighlight(nextPickerIndex(tableCurrent, visibleTables.length, action === "move_next" || action === "command_autocomplete" ? 1 : -1));
     } else if (action === "select") {
       event.preventDefault();
@@ -656,6 +658,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               role="listbox"
               aria-label={tr("record-search-tables")}
               aria-busy={tableLoading}
+              onWheel={optionList.release}
               className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
             >
               {!tableLoading && visibleTables.map((table, index) => (
@@ -664,10 +667,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                   id={`${resultsId}-table-${index}`}
                   role="option"
                   aria-selected={tableCurrent === index}
-                  onMouseEnter={(event) => {
-                    pointAtOption(event.currentTarget.id);
-                    setTableHighlight(index);
-                  }}
+                  onMouseMove={(event) => { if (optionList.point(event.currentTarget, event)) setTableHighlight(index); }}
                   onClick={(event) => openTable(table, event.altKey && canOpenBeside ? "beside" : "current")}
                   className={`flex min-w-0 cursor-pointer items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:flex-col max-md:items-stretch max-md:justify-center max-md:gap-0.5 max-md:py-2.5 max-md:active:bg-accent ${tableCurrent === index ? "bg-accent text-accent-foreground" : ""}`}
                 >
@@ -894,6 +894,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
               role="listbox"
               aria-label={tr("gui-search-results")}
               aria-busy={loading || waiting}
+              onWheel={optionList.release}
               className="max-h-[min(60dvh,560px)] overflow-y-auto overscroll-contain rounded-md border max-md:max-h-none max-md:min-h-0 max-md:flex-1"
               onScroll={(event) => {
                 const list = event.currentTarget;
@@ -919,10 +920,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
                     role="option"
                     aria-selected={current === index}
                     aria-disabled={unavailable || undefined}
-                    onMouseEnter={(event) => {
-                      if (!waiting) pointAtOption(event.currentTarget.id);
-                      setHighlightedIndex(index);
-                    }}
+                    onMouseMove={(event) => { if (optionList.point(waiting ? null : event.currentTarget, event)) setHighlightedIndex(index); }}
                     onClick={(event) => { if (!unavailable) void openResult(r, event.altKey && canOpenBeside ? "beside" : "current"); }}
                     className={`flex min-w-0 ${unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-baseline gap-3 px-3 py-1.5 text-sm max-md:min-h-12 max-md:items-center max-md:border-b max-md:py-2.5 max-md:last:border-b-0 max-md:active:bg-accent ${current === index ? "bg-accent text-accent-foreground" : ""}`}
                   >

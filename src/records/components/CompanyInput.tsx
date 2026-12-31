@@ -1,5 +1,6 @@
 import { actionIn, listAction } from "@/shared/keybindings/keybindings";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { revealHighlighted } from "@/shared/ui/option_reveal/optionReveal";
 import { WrappingInput } from "@/shared/ui/wrapping-input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
@@ -97,6 +98,7 @@ export function CompanyInput({ profile, active, picking = false, directory, valu
         if (!open || !suggestions.length || verifying) return;
         if (action === "move_next" || action === "move_previous") {
           event.preventDefault(); event.stopPropagation();
+          revealHighlighted(event.currentTarget);
           search.move(action === "move_next" ? 1 : -1);
         } else if (current < 0) {
           // Enter on the recent companies leaves the field, as nothing was searched.

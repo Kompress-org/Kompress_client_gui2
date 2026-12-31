@@ -1,34 +1,54 @@
-type Scrollable = Pick<Element, "scrollIntoView">;
+import { scrollOptionStep } from "./optionStep.ts";
 
-/** Scrolls the list only as far as the option needs to be fully shown. */
-export function revealOption(option: Scrollable | null | undefined) {
-  option?.scrollIntoView({ block: "nearest" });
+type PointerPosition = Pick<MouseEvent, "clientX" | "clientY">;
+export type OptionReveal = ReturnType<typeof createOptionReveal>;
+
+/** The cmdk item with this value. */
+export function commandOption(root: ParentNode | null, value: string): Element | undefined {
+  return Array.from(root?.querySelectorAll("[cmdk-item]") ?? []).find((item) => item.getAttribute("data-value") === value);
 }
 
-/** Shows the cmdk item with this value, with its group's heading when it is the first one there, like cmdk itself does. */
-export function revealCommandOption(root: ParentNode | null, value: string) {
-  const item = Array.from(root?.querySelectorAll("[cmdk-item]") ?? [])
-    .find((candidate) => candidate.getAttribute("data-value") === value.trim());
-  if (!item) return;
-  if (item.parentElement?.firstElementChild === item) {
-    revealOption(item.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]"));
-  }
-  revealOption(item);
+/**
+ * Brings the highlighted option back after the wheel took it out of view. For every move key pressed in the list's
+ * input, because at the end of the list the highlight does not change and nothing else would scroll to it.
+ */
+export function revealHighlighted(input: Element) {
+  const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
+  scrollOptionStep(null, list?.querySelector('[role="option"][aria-selected="true"]'));
 }
 
-/** Decides when a list follows its highlighted option: always, except when the pointer highlighted it. */
+/** Scrolls a list along with its highlight, and tells a moving pointer from one that only rests over the list. */
 export function createOptionReveal() {
-  let pointed: string | null = null;
+  let pointed: Element | null = null;
+  let pointer: PointerPosition | null = null;
+  // Browsers report a pointer move also when the list scrolls or changes under a pointer lying still.
+  let resting = false;
   return {
-    /** The pointer is about to highlight this option, so a partly shown row must not move under it. */
-    point(option: string | null | undefined) {
-      pointed = option ?? null;
+    /**
+     * The pointer is over this option and about to highlight it, so the list must not move under it.
+     * False when the pointer has not moved since something else set the highlight, and must not take it back.
+     */
+    point(option: Element | null, { clientX, clientY }: PointerPosition): boolean {
+      if (resting) {
+        pointer ??= { clientX, clientY };
+        if (Math.abs(clientX - pointer.clientX) < 1 && Math.abs(clientY - pointer.clientY) < 1) return false;
+      }
+      pointer = { clientX, clientY };
+      resting = false;
+      pointed = option;
+      return true;
     },
-    /** The highlight moved to this option. */
-    follow(option: string | null | undefined, reveal: (option: string) => void) {
-      const byPointer = option === pointed;
+    /** The wheel was turned or a button pressed, so the option under the pointer is the pointer's again. */
+    release() {
+      resting = false;
+    },
+    /** The highlight went from one option to the other. */
+    follow(from: Element | null | undefined, to: Element | null | undefined) {
+      const byPointer = to === pointed;
       pointed = null;
-      if (option && !byPointer) reveal(option);
+      if (!to || byPointer) return;
+      resting = true;
+      scrollOptionStep(from, to);
     },
   };
 }

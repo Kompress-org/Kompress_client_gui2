@@ -1,12 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Command as CommandPrimitive } from "cmdk"
+import { Command as CommandPrimitive, useCommandState } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
 import { listKey, type KeymapMode } from "@/shared/keybindings/keybindings"
-import { revealCommandOption } from "@/shared/ui/option_reveal/optionReveal"
-import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal"
+import { commandOption, createOptionReveal, revealHighlighted, type OptionReveal } from "@/shared/ui/option_reveal/optionReveal"
+import { useOptionFollow } from "@/shared/ui/option_reveal/useOptionReveal"
 import { cn } from "@/shared/utils/utils"
 import { translate as tr } from "@/i18n"
 import {
@@ -17,23 +17,48 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog"
 
+/**
+ * Reads the highlighted item from cmdk itself, which knows it for controlled and uncontrolled lists alike. Goes after
+ * the items, so they have their values by then, and inside cmdk, so the list has scrolled a whole row before cmdk makes
+ * sure the item is in view and finds nothing left to scroll.
+ */
+function CommandHighlight({ list, rootRef }: { list: OptionReveal; rootRef: React.RefObject<HTMLDivElement | null> }) {
+  const value = useCommandState((state) => state.value)
+  useOptionFollow(list, value, (option) => commandOption(rootRef.current, option))
+  return null
+}
+
+const itemUnder = ({ target }: React.PointerEvent) => target instanceof Element ? target.closest("[cmdk-item]") : null
+
 function Command({
   className,
   ref,
+  children,
   onPointerMoveCapture,
+  onPointerDownCapture,
+  onWheelCapture,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => rootRef.current!, [])
-  // With a controlled value cmdk scrolls to the row selected before, or not at all when the value was set from outside.
-  const pointAtOption = useOptionReveal(props.value, (value) => revealCommandOption(rootRef.current, value))
+  const [list] = React.useState(createOptionReveal)
   return (
     <CommandPrimitive
       ref={rootRef}
       onPointerMoveCapture={(event) => {
         onPointerMoveCapture?.(event)
-        const item = event.target instanceof Element ? event.target.closest("[cmdk-item]") : null
-        pointAtOption(item?.getAttribute("data-value"))
+        // cmdk would highlight whichever item came to a resting pointer.
+        if (!list.point(itemUnder(event), event)) event.stopPropagation()
+      }}
+      onPointerDownCapture={(event) => {
+        onPointerDownCapture?.(event)
+        // cmdk highlights the pressed item, also when the pointer rested on it.
+        list.release()
+        list.point(itemUnder(event), event)
+      }}
+      onWheelCapture={(event) => {
+        onWheelCapture?.(event)
+        list.release()
       }}
       data-slot="command"
       vimBindings={false}
@@ -42,7 +67,10 @@ function Command({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+      <CommandHighlight list={list} rootRef={rootRef} />
+    </CommandPrimitive>
   )
 }
 
@@ -109,7 +137,11 @@ function CommandInput({
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
           const key = listKey(event, listMode)
-          if (!key) return
+          if (!key) {
+            // Mapped keys come here as arrows too.
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") revealHighlighted(event.currentTarget)
+            return
+          }
           event.preventDefault()
           event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
         }}
