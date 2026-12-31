@@ -7,7 +7,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { PreparedInvoice } from "../api";
 import type { InvoiceTemplate } from "./model";
 
-const { DocumentFormat, templateToUse } = loadSource("modules/einvoicing/printed/model") as typeof import("./model");
+const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("./model");
 const { TemplateChoice, templateLabel } = loadSource("modules/einvoicing/printed/TemplateChoice") as typeof import("./TemplateChoice");
 const { PrintedLine } = loadSource("modules/einvoicing/printed/PrintedInvoices") as typeof import("./PrintedInvoices");
 const { initialTab } = loadSource("modules/einvoicing/EinvoicingPage") as typeof import("../EinvoicingPage");
@@ -27,21 +27,18 @@ const channel = {
   account: { id: "7", environment: ProviderEnvironment.Production, first_document: "", until: "", sent: null, received: null,
     may_read_account: false, activated: false },
 };
-test("one template is used and named, several wait for the person, none says where to attach one", () => {
+test("every template waits for the person, also the only one, and none says where to attach one", () => {
   const [first, second, closed] = [template("Faktúra"), template("Faktúra do EÚ"), template("Tajná", false)];
-  assert.equal(templateToUse([first, closed]), first);
-  assert.equal(templateToUse([first, second]), undefined);
-  assert.equal(templateToUse([first, second], { ...second }), second);
-  // A newer version of the template has to be picked and checked again.
-  assert.equal(templateToUse([first, second], { ...second, template_version_id: "2" }), undefined);
-  assert.equal(templateToUse([closed], closed), undefined);
-  const choice = (templates: InvoiceTemplate[], openTemplates?: () => void) => renderToStaticMarkup(createElement(TemplateChoice, {
-    templates, year: "rok_2027", onChoose() {}, openTemplates, chosen: templateToUse(templates),
+  const choice = (templates: InvoiceTemplate[], openTemplates?: () => void, chosen?: InvoiceTemplate) => renderToStaticMarkup(createElement(TemplateChoice, {
+    templates, year: "rok_2027", onChoose() {}, openTemplates, chosen,
   }));
+  const waits = /<option value="" disabled="" selected="">/;
   const one = choice([first, closed]);
   assert.ok(one.includes("Faktúra") && one.includes(translate("printed-template-blocked", { name: templateLabel(closed, false) })));
-  assert.doesNotMatch(one, /<select/);
-  assert.match(choice([first, second]), /<option value="" disabled="" selected="">/);
+  assert.match(one, waits);
+  assert.match(choice([first, second]), waits);
+  assert.doesNotMatch(choice([first, second], undefined, second), waits);
+  assert.doesNotMatch(choice([closed]), /<select/);
   assert.ok(choice([first, template("Faktúra", true, "rok_2028")]).includes("rok_2028 · Faktúra"));
   const none = choice([], () => {});
   assert.ok(none.includes(translate("printed-no-template-year", { year: "rok_2027" })) && none.includes(translate("printed-open-templates")));
@@ -52,15 +49,11 @@ test("text and Typst choices share one invoice picker and retain the selected re
   const text = template("Domestic");
   const typst = { ...template("Export"), template_version_id: "72", format: DocumentFormat.Typst };
   const templates = [text, typst];
-  assert.equal(templateToUse(templates), undefined);
-  assert.equal(templateToUse(templates, typst), typst);
-  assert.equal(templateToUse(templates, text), text);
-  assert.equal(templateToUse(templates, { ...typst, template_version_id: "old" }), undefined);
   const html = renderToStaticMarkup(createElement(TemplateChoice, {
     templates, onChoose() {}, openTemplates: undefined, chosen: typst,
   }));
   assert.ok(html.includes("Domestic · " + translate("text-template-title")));
-  assert.ok(html.includes("Export · Typst"));
+  assert.match(html, /selected="">Export · Typst<\/option>/);
 });
 
 test("a previous PDF remains available as a copy with manual correction actions", () => {

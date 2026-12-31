@@ -36,11 +36,13 @@ export async function issuedFiles(profile: string, id: string, template?: Invoic
   if ((issued.pdf_sha256 && files.derived_pdf) || (issued.xml_sha256 && files.derived_xml)) {
     throw new Error(tr("outgoing-files-changed"));
   }
+  // A PDF the archive misses is only printed with the template the person picked, also when there is just one.
+  const unasked = files.derived_pdf && !template;
   return {
-    pdf: files.pdf, xml: files.xml,
+    pdf: unasked ? new Uint8Array() : files.pdf, xml: files.xml,
     pdfUnavailable: files.pdf_unavailable && translateError(files.pdf_unavailable),
     xmlUnavailable: files.xml_unavailable && translateError(files.xml_unavailable),
-    derivedXml: files.derived_xml, derivedPdf: files.derived_pdf,
+    derivedXml: files.derived_xml, derivedPdf: files.derived_pdf && !unasked,
     templates: issued.pdf_sha256 ? undefined : files.templates,
   };
 }

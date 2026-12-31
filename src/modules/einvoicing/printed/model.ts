@@ -20,9 +20,3 @@ export function templateKey({ profile_name, template_name, template_version_id, 
 export function usableTemplates(templates: InvoiceTemplate[]) {
   return templates.filter(template => template.may_use);
 }
-
-/** The template the person picked, or the only one there is. Never one of several. */
-export function templateToUse(templates: InvoiceTemplate[], picked?: InvoiceTemplate) {
-  const usable = usableTemplates(templates);
-  return usable.length === 1 ? usable[0] : usable.find(template => picked && templateKey(template) === templateKey(picked));
-}

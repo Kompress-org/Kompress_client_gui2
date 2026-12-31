@@ -61,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Actions and the side panel also list the record's own templates and the
   documents already made of it, next to its invoice. The outgoing invoices use the
   same menu.
+- **The person picks what is printed and archived** — the documents of an invoice
+  list every template by its name beside the standard ones. Issuing waits until
+  the standard invoice or a template is chosen, also when there is only one. A
+  standard document shows its language, which starts as Slovak and no longer
+  follows the language of the program.
 
 ### Removed
 

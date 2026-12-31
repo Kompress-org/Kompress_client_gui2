@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
+import { BlockedTemplates } from "../printed/TemplateChoice";
 import type { RecordInvoice } from "./api";
 import { invoiceActionLabel, invoiceActions, invoiceTitle, type InvoiceAction } from "./model";
 import { NoInvoice } from "./NoInvoice";
@@ -22,12 +23,14 @@ export function InvoiceCard({ record, mayIssue, disabled, onPick }: {
       <bdi className="block truncate text-xs text-muted-foreground">{invoiceSummary(record.invoice)}</bdi>
     </div>
     <div className="flex flex-wrap gap-1.5">
-      {invoiceActions(record, mayIssue).map(action => <Button key={invoiceActionLabel(action)} type="button" size="sm"
-        variant={action.kind === "issue" ? "default" : "outline"} className="h-7 text-xs [@media(pointer:coarse)]:h-10"
+      {invoiceActions(record, mayIssue).map(action => <Button key={JSON.stringify(action)} type="button" size="sm"
+        variant={action.kind === "issue" ? "default" : "outline"} className="h-7 max-w-full text-xs [@media(pointer:coarse)]:h-10"
         disabled={disabled} onClick={() => onPick(action)}>
-        {action.kind === "issue" ? <ReceiptText /> : <FileText />}{invoiceActionLabel(action)}
+        {action.kind === "issue" ? <ReceiptText /> : <FileText />}
+        <bdi className="min-w-0 truncate">{invoiceActionLabel(action, record.invoice.templates)}</bdi>
       </Button>)}
     </div>
+    <BlockedTemplates templates={record.invoice.templates} className="text-xs" />
     {record.open && !mayIssue && <p className="text-xs text-muted-foreground">{tr("printed-no-right-issue")}</p>}
   </div>;
 }

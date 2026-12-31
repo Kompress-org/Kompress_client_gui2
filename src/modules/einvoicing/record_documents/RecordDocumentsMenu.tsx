@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { canonicalTableName } from "@/tables/lib/tableNames";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
+import { BlockedTemplates } from "../printed/TemplateChoice";
 import type { RecordInvoice } from "./api";
 import { invoiceActionLabel, invoiceActions, invoiceTitle, type InvoiceAction } from "./model";
 import { NoInvoice } from "./NoInvoice";
@@ -25,12 +26,14 @@ export function InvoiceItems({ record, mayIssue, onPick }: {
       <span className="block truncate"><bdi>{invoiceTitle(record)}</bdi></span>
       <bdi className="block truncate text-xs font-normal text-muted-foreground">{invoiceSummary(record.invoice)}</bdi>
     </DropdownMenuLabel>
-    {invoiceActions(record, mayIssue).map(action => <Fragment key={invoiceActionLabel(action)}>
+    {invoiceActions(record, mayIssue).map(action => <Fragment key={JSON.stringify(action)}>
       {action.kind === "issue" && <DropdownMenuSeparator />}
       <DropdownMenuItem onSelect={() => onPick(action)}>
-        {action.kind !== "issue" && <FileText />}{invoiceActionLabel(action)}
+        {action.kind !== "issue" && <FileText />}
+        <bdi className="min-w-0 max-w-64 [overflow-wrap:anywhere]">{invoiceActionLabel(action, record.invoice.templates)}</bdi>
       </DropdownMenuItem>
     </Fragment>)}
+    <BlockedTemplates templates={record.invoice.templates} className="max-w-72 p-2 text-sm" />
     {record.open && !mayIssue && <p className="max-w-72 p-2 text-sm text-muted-foreground">{tr("printed-no-right-issue")}</p>}
   </>;
 }

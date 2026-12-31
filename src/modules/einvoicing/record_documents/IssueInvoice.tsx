@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PdfRetry } from "@/documents/components/PdfRetry";
-import { translate as tr, useTranslation } from "@/i18n";
+import { translate as tr, type Language } from "@/i18n";
 import { lockedByHint } from "@/records/lib/fieldInfo";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -15,9 +15,10 @@ import type { IssueRequest } from "../outgoing/api";
 import { download, FilePreview } from "../outgoing/FilePreview";
 import { enterInvoiceYear, issueRequest, missingFile, reviewInvoice, submitReview, type FileKind, type Review } from "../outgoing/files";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
-import { templateToUse, usableTemplates } from "../printed/model";
-import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
-import { StandardDocument, standardLayout, type RecordInvoice } from "./api";
+import type { OpenTemplates } from "../printed/TemplateChoice";
+import { layoutOf, type PrintChoice, type RecordInvoice } from "./api";
+import { IssueChoice } from "./DocumentPicker";
+import { startLanguage } from "./model";
 import { useFiles } from "./useFiles";
 
 /** The date is changed where it is written: on the invoice, or on the record that fills it in.
@@ -77,22 +78,21 @@ function Reviewed({ profile, record: { invoice }, openedFrom, review, busy, bloc
   </>;
 }
 
-/** The final step. One template of the person's own prints the issued PDF, several wait for a choice,
- * and without any the standard invoice is archived. */
+/** The final step. The person picks what is archived, and nothing is reviewed or issued before that. */
 export function IssueInvoice({ profile, record, openedFrom, openTemplates, onOpenInvoice, onClose, onIssued }: {
   profile: string; record: RecordInvoice; openedFrom: string; openTemplates: OpenTemplates;
   onOpenInvoice: () => void; onClose: () => void; onIssued: () => void;
 }) {
   const { invoice } = record;
-  const { language } = useTranslation();
-  const [template, setTemplate] = useState(() => templateToUse(invoice.templates));
-  const own = usableTemplates(invoice.templates).length > 0;
+  const [picked, setPicked] = useState<PrintChoice>();
+  const [language, setLanguage] = useState<Language>(startLanguage);
+  const template = picked?.kind === "template" ? picked.template : undefined;
   const { files: review, setFiles: setReview, again, busy, run, error, retryPreview } = useFiles(async isCurrent => {
-    if (own && !template) return;
+    if (!picked) return;
     if (!await enterInvoiceYear(invoice, template)) { if (isCurrent()) onClose(); return; }
-    return reviewInvoice(profile, invoice.record_id, template ? { Template: template } : standardLayout(StandardDocument.Invoice, language));
-  }, [profile, invoice, template, language]);
-  const guard = useGuardedAction(profile, invoice, template);
+    return reviewInvoice(profile, invoice.record_id, layoutOf(picked, language));
+  }, [profile, invoice, picked, language]);
+  const guard = useGuardedAction(profile, invoice, picked, language);
 
   function issue(request: IssueRequest) {
     if (busy || !review) return;
@@ -112,7 +112,8 @@ export function IssueInvoice({ profile, record, openedFrom, openTemplates, onOpe
         <DialogTitle>{tr("record-docs-issue")} <bdi>{invoice.number || "#" + invoice.record_id}</bdi></DialogTitle>
         <DialogDescription>{invoiceSummary(invoice)}</DialogDescription>
       </DialogHeader>
-      {own && <TemplateChoice templates={invoice.templates} chosen={template} disabled={busy} onChoose={setTemplate} openTemplates={openTemplates} />}
+      <IssueChoice templates={invoice.templates} year={invoice.source_profile} chosen={picked} language={language} disabled={busy}
+        onChoose={setPicked} onLanguage={setLanguage} openTemplates={openTemplates} />
       {busy && <LoadingStatus label={tr("common-loading")} />}
       {retryPreview && <PdfRetry onRetry={retryPreview} />}
       {error && <>

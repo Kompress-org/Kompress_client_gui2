@@ -1,23 +1,28 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { Language } from "../../../i18n";
 import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { InvoiceTemplate } from "../printed/model";
-import type { RecordInvoice, RecordInvoices } from "./api";
+import type { DocumentChoice, PrintChoice, RecordInvoice, RecordInvoices } from "./api";
 
 const { isReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
 const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("../printed/model");
 const { recordDocumentsApi, StandardDocument } = loadSource("modules/einvoicing/record_documents/api") as typeof import("./api");
-const { conditionText, documentFilePrefix, invoiceActionLabel, invoiceActions, invoiceState } =
+const { conditionText, documentFilePrefix, invoiceActionLabel, invoiceActions, invoiceState, issueChoices, languageNames, startLanguage } =
   loadSource("modules/einvoicing/record_documents/model") as typeof import("./model");
+const { templateLabel } = loadSource("modules/einvoicing/printed/TemplateChoice") as typeof import("../printed/TemplateChoice");
+const { IssueChoice } = loadSource("modules/einvoicing/record_documents/DocumentPicker") as typeof import("./DocumentPicker");
 const { InvoiceItems } =
   loadSource("modules/einvoicing/record_documents/RecordDocumentsMenu") as typeof import("./RecordDocumentsMenu");
 const { InvoiceCard } =
   loadSource("modules/einvoicing/record_documents/RecordDocumentsSection") as typeof import("./RecordDocumentsSection");
 const { NoInvoice } = loadSource("modules/einvoicing/record_documents/NoInvoice") as typeof import("./NoInvoice");
-const { translate } = loadSource("i18n") as typeof import("../../../i18n");
+const i18n = loadSource("i18n") as typeof import("../../../i18n");
+const { translate } = i18n;
 
 const template = (template_name: string, may_use = true, format: InvoiceTemplate["format"] = DocumentFormat.PlainText): InvoiceTemplate =>
   ({ profile_name: "rok_2027", template_name, template_version_id: "9007199254740997", may_use, format });
@@ -30,18 +35,97 @@ const record: RecordInvoice = {
 };
 const issued: RecordInvoice = { ...record, open: false, issue_id: "7" };
 const labels = (...keys: string[]) => keys.map(key => translate(key));
+const actionLabels = (from: RecordInvoice, mayIssue: boolean) => invoiceActions(from, mayIssue).map(action => invoiceActionLabel(action, from.invoice.templates));
+const standardInvoice = { kind: "standard", document: StandardDocument.Invoice } as const;
 
 test("a draft offers every document, an issued invoice its archived files and one at a provider only prints", () => {
-  const names = (from: RecordInvoice) => invoiceActions(from, false).map(invoiceActionLabel);
-  const [shared, choose, xml] = [["record-docs-delivery-note", "record-docs-proforma"], "record-docs-choose", "outgoing-preview-xml"];
-  assert.deepEqual(names(record), labels("record-docs-invoice", ...shared, choose, xml));
-  assert.deepEqual(names(issued), labels("record-docs-original", ...shared, choose, xml));
-  assert.deepEqual(names({ ...record, open: false }), labels("record-docs-invoice", ...shared, choose));
+  const names = (from: RecordInvoice) => actionLabels(from, false);
+  const [cmr, xml] = [templateLabel(template("CMR"), false), translate("outgoing-preview-xml")];
+  const documents = (first: string) => [...labels(first, "record-docs-delivery-note", "record-docs-proforma"), cmr];
+  assert.deepEqual(names(record), [...documents("record-docs-invoice"), xml]);
+  assert.deepEqual(names(issued), [...documents("record-docs-original"), xml]);
+  assert.deepEqual(names({ ...record, open: false }), documents("record-docs-invoice"));
   assert.equal(invoiceState(record), translate("outgoing-draft"));
   assert.equal(invoiceState(issued), translate("outgoing-issued"));
   assert.equal(invoiceState({ open: false, issue_id: "0" }), "");
   assert.equal(documentFilePrefix({ kind: "standard", document: StandardDocument.DeliveryNote }), "delivery-note");
-  assert.equal(documentFilePrefix({ kind: "template" }, "CMR"), "CMR");
+  assert.equal(documentFilePrefix({ kind: "template", template: template("CMR") }), "CMR");
+});
+
+test("every usable template stands in the list by its own name beside the standard documents", () => {
+  const offered = (templates: InvoiceTemplate[]) => actionLabels({ ...record, open: false, invoice: { ...record.invoice, templates } }, false);
+  const standard = labels("record-docs-invoice", "record-docs-delivery-note", "record-docs-proforma");
+  assert.deepEqual(offered([]), standard);
+  const [cmr, typst] = [template("CMR"), template("CMR", true, DocumentFormat.Typst)];
+  // One of the person's own neither hides the standard ones nor takes their place.
+  assert.deepEqual(offered([cmr]), [...standard, templateLabel(cmr, false)]);
+  assert.deepEqual(offered([cmr, typst, template("Tajná", false)]), [...standard, templateLabel(cmr, false), templateLabel(typst, false)]);
+  const later = { ...cmr, profile_name: "rok_2028" };
+  assert.deepEqual(offered([cmr, later]), [...standard, templateLabel(cmr), templateLabel(later)]);
+  // One the person may not use says why instead of missing without a word.
+  const html = renderToStaticMarkup(createElement(InvoiceCard, { record, mayIssue: false, disabled: false, onPick() {} }));
+  assert.ok(html.includes(translate("printed-template-blocked", { name: templateLabel(template("Tajná", false), false) })));
+});
+
+test("at issue every document waits in one list, also the only one, and a standard one says its language", () => {
+  const html = (templates: InvoiceTemplate[], chosen?: PrintChoice, language = startLanguage) => renderToStaticMarkup(createElement(IssueChoice, {
+    templates, year: "rok_2027", chosen, language, onChoose() {}, onLanguage() {}, openTemplates: undefined,
+  }));
+  const count = (text: string, tag: string) => text.split(tag).length - 1;
+  const [cmr, typst] = [template("CMR"), template("Export", true, DocumentFormat.Typst)];
+  for (const templates of [[], [cmr], [cmr, typst]]) {
+    assert.deepEqual(issueChoices([...templates, template("Tajná", false)]), [standardInvoice, ...templates.map(item => ({ kind: "template", template: item }))]);
+    const waiting = html(templates);
+    assert.match(waiting, /<option value="" disabled="" selected="">/);
+    for (const label of [translate("record-docs-standard", { name: translate("record-docs-invoice") }), ...templates.map(item => templateLabel(item, false))]) {
+      assert.ok(waiting.includes(`>${label}</option>`), label);
+    }
+    assert.deepEqual([count(waiting, "<select"), count(waiting, "<option")], [1, templates.length + 2]);
+  }
+  assert.deepEqual(Object.keys(languageNames), ["sk", "cs", "hu", "en"]);
+  const standard = html([cmr], standardInvoice);
+  assert.ok(standard.includes(translate("record-docs-language")) && standard.includes('<option value="sk" selected="">'));
+  assert.ok(html([cmr], standardInvoice, "cs").includes('<option value="cs" selected="">'));
+  // A template is written in its own language.
+  assert.equal(count(html([cmr], { kind: "template", template: cmr }), "<select"), 1);
+});
+
+test("neither the only template nor the language of the program decides what a window prints", t => {
+  const dialog = loadSource("shared/ui/dialog") as typeof import("../../../shared/ui/dialog");
+  for (const part of ["Dialog", "DialogContent", "DialogHeader", "DialogTitle", "DialogDescription"] as const) {
+    t.mock.method(dialog, part, ({ children }: { children?: ReactNode }) => createElement("div", {}, children));
+  }
+  const { DocumentWindow } = loadSource("modules/einvoicing/record_documents/DocumentWindow") as typeof import("./DocumentWindow");
+  const { IssueInvoice } = loadSource("modules/einvoicing/record_documents/IssueInvoice") as typeof import("./IssueInvoice");
+  const props = { profile: "global", record, openTemplates: undefined, onOpenInvoice() {}, onClose() {} };
+  const page = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const language = i18n.getLanguage();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {} } });
+  try {
+    for (const locale of ["hu", "en"]) {
+      i18n.initializeLanguage(locale);
+      const issue = renderToStaticMarkup(createElement(IssueInvoice, { ...props, openedFrom: "Zakazky", onIssued() {} }));
+      assert.match(issue, /<option value="" disabled="" selected="">/, "the only usable template still waits");
+      const shown = (choice: DocumentChoice) => renderToStaticMarkup(createElement(DocumentWindow, { ...props, choice }));
+      const note = shown({ kind: "standard", document: StandardDocument.DeliveryNote });
+      assert.ok(note.includes(translate("record-docs-language")) && note.includes('<option value="sk" selected="">'), locale);
+      assert.ok(!shown({ kind: "template", template: template("CMR") }).includes("<select"));
+    }
+  } finally {
+    i18n.initializeLanguage(language);
+    if (page) Object.defineProperty(globalThis, "document", page);
+    else Reflect.deleteProperty(globalThis, "document");
+  }
+});
+
+test("the texts of the record documents stand in four languages without semicolons and dashes", () => {
+  const read = (locale: string) => {
+    const text = readFileSync(new URL(`./locales/${locale}.ftl`, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /[;—–]/, locale);
+    return [...text.matchAll(/^([a-z-]+) = (.+)$/gm)].map(([, key, value]) => [key, value.match(/\$[a-z]+/g) ?? []]);
+  };
+  const english = read("en");
+  for (const locale of ["sk", "cs", "hu"]) assert.deepEqual(read(locale), english, locale);
 });
 
 test("a record without anything to print says what it needs", () => {
@@ -64,25 +148,28 @@ test("printing names the invoice row and the chosen layout, and never writes", a
     calls.push({ command, args });
     return Uint8Array.from([...new TextEncoder().encode('{"pages":2,"warnings":["Chýba objednávka"],"issue":{"id":"7","pdf_sha256":"kept"},"pdf_unavailable":""}\n'), ...pdf]).buffer;
   });
-  const files = (choice: Parameters<typeof recordDocumentsApi.files>[2], template?: InvoiceTemplate, from = record) =>
-    recordDocumentsApi.files("global", from, choice, "sk", template);
+  const files = (choice: DocumentChoice, from = record, language: Language = "sk") => recordDocumentsApi.files("global", from, choice, language);
   assert.deepEqual(await files({ kind: "standard", document: StandardDocument.DeliveryNote }),
     { pdf, xml: "", pages: undefined, pdfUnavailable: "", xmlUnavailable: "", warnings: ["Chýba objednávka"] });
-  assert.equal(await files({ kind: "template" }), undefined, "nothing is read before a template is picked");
   // A text template is made for one page, so its page count is a warning. Typst flows over pages by design.
   const [text, typst] = [template("CMR"), template("CMR", true, DocumentFormat.Typst)];
-  assert.equal((await files({ kind: "template" }, text))?.pages, 2);
-  assert.equal((await files({ kind: "template" }, typst))?.pages, undefined);
+  assert.equal((await files({ kind: "template", template: text })).pages, 2);
+  assert.equal((await files({ kind: "template", template: typst })).pages, undefined);
   await files({ kind: "xml" });
-  await files({ kind: "original" }, undefined, issued);
-  await files({ kind: "xml" }, undefined, issued);
+  await files({ kind: "original" }, issued);
+  await files({ kind: "xml" }, issued);
   assert.deepEqual(calls.map(call => call.command), ["einvoicing_render_document", "einvoicing_render_document", "einvoicing_render_document",
     "einvoicing_preview_outgoing", "einvoicing_get_issued", "einvoicing_get_issued"]);
-  const standard = (document: number) => ({ profileName: "global", recordId: record.invoice.record_id, layout: { Standard: { document, language: 2 } } });
+  const standard = (document: number, language = 2) => ({ profileName: "global", recordId: record.invoice.record_id, layout: { Standard: { document, language } } });
   assert.deepEqual(calls[0].args, standard(2));
   assert.deepEqual(calls[1].args.layout, { Template: text });
   assert.deepEqual(calls[3].args, standard(1));
   assert.equal(calls[4].args.issueId, "7");
+  // The picked language goes to the server as it is.
+  for (const [language, number] of [["en", 1], ["sk", 2], ["cs", 3], ["hu", 4]] as const) {
+    await files(standardInvoice, record, language);
+    assert.deepEqual(calls.at(-1)?.args, standard(1, number), language);
+  }
   for (const { command } of calls) assert.ok(isReadCommand(command), command);
   assert.ok(isReadCommand("einvoicing_list_record_invoices"));
 });
@@ -126,14 +213,14 @@ test("the toolbar menu and the side panel offer the same actions of an invoice",
         (onSelect ?? onClick)?.();
         visit(children);
       };
-      visit(view({ record: from, mayIssue, disabled: false, onPick: action => found.push(invoiceActionLabel(action)) }));
+      visit(view({ record: from, mayIssue, disabled: false, onPick: action => found.push(invoiceActionLabel(action, from.invoice.templates)) }));
       return found;
     };
-    const expected = invoiceActions(from, mayIssue);
-    assert.deepEqual(picked(InvoiceItems), expected.map(invoiceActionLabel));
-    assert.deepEqual(picked(InvoiceCard), expected.map(invoiceActionLabel));
+    const expected = actionLabels(from, mayIssue);
+    assert.deepEqual(picked(InvoiceItems), expected);
+    assert.deepEqual(picked(InvoiceCard), expected);
     const html = renderToStaticMarkup(createElement(InvoiceCard, { record: from, mayIssue, disabled: false, onPick() {} }));
-    for (const action of expected) assert.ok(html.includes(invoiceActionLabel(action)), action.kind);
+    for (const label of expected) assert.ok(html.includes(label), label);
   }
 });
 

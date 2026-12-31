@@ -26,8 +26,15 @@ export type InvoiceCondition = { column: string; values: string[]; filled: boole
 export type RecordInvoices = {
   table_name: string; invoices: RecordInvoice[]; may_issue: boolean; followed: boolean; conditions: InvoiceCondition[];
 };
+/** What an invoice can be printed with: a standard document, or a template that a year attached. */
+export type PrintChoice = { kind: "standard"; document: StandardDocument } | { kind: "template"; template: InvoiceTemplate };
 /** What a person picks in the menu. The original is the file archived at issue. */
-export type DocumentChoice = { kind: "standard"; document: StandardDocument } | { kind: "template" | "original" | "xml" };
+export type DocumentChoice = PrintChoice | { kind: "original" } | { kind: "xml" };
+
+/** The language only counts for a standard document. A template is written in its own. */
+export function layoutOf(choice: PrintChoice, language: Language): DocumentLayout {
+  return choice.kind === "template" ? { Template: choice.template } : standardLayout(choice.document, language);
+}
 
 export const recordDocumentsApi = {
   list: (profileName: string, { profile, table, record }: RecordSource) =>
@@ -48,15 +55,16 @@ export const recordDocumentsApi = {
     const { document } = await documentsApi.getRecordDocument(owner, templateName, templateVersionId, record);
     return document?.document_id;
   },
-  /** An issued invoice comes from its archive. Everything else prints the invoice as it is now. */
+  /** An issued invoice comes from its archive, and `template` prints the PDF it misses. Everything else prints the invoice as it is now. */
   async files(profileName: string, { invoice: { record_id: recordId }, issue_id }: RecordInvoice, choice: DocumentChoice, language: Language,
-    template?: InvoiceTemplate): Promise<Files | Review | Archived | undefined> {
+    template?: InvoiceTemplate): Promise<Files | Review | Archived> {
     if (choice.kind === "original" || choice.kind === "xml") return issue_id !== "0" ? issuedFiles(profileName, issue_id, template)
       : reviewInvoice(profileName, recordId, standardLayout(StandardDocument.Invoice, language));
-    const layout = choice.kind === "standard" ? standardLayout(choice.document, language) : template && { Template: template };
-    if (!layout) return;
     const { pdf, pages, warnings } = decodeFiles<{ pdf: Files["pdf"]; pages: number; warnings: string[] }>(
-      await invoke<ArrayBuffer>("einvoicing_render_document", { profileName, recordId, layout }));
-    return { pdf, xml: "", pages: template?.format === DocumentFormat.PlainText ? pages : undefined, pdfUnavailable: "", xmlUnavailable: "", warnings };
+      await invoke<ArrayBuffer>("einvoicing_render_document", { profileName, recordId, layout: layoutOf(choice, language) }));
+    return {
+      pdf, xml: "", pages: choice.kind === "template" && choice.template.format === DocumentFormat.PlainText ? pages : undefined,
+      pdfUnavailable: "", xmlUnavailable: "", warnings,
+    };
   },
 };

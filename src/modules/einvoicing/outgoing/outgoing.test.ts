@@ -213,6 +213,15 @@ test("a missing PDF uses the chosen Typst template and frozen issue data for a l
   assert.equal(files.xml, xml);
 });
 
+test("a missing PDF is never printed with the only template before the person picks it", async t => {
+  const dataOnly = { ...issued, pdf_sha256: "", xml_sha256: "" };
+  t.mock.method(transport, "invoke", async () => response(dataOnly, pdf, true));
+  const files = await issuedFiles("global", id);
+  assert.ok(!files.pdf.length && !isCopy(files, "pdf"));
+  assert.deepEqual(files.templates, [template]);
+  assert.ok(files.xml === xml && isCopy(files, "xml"), "the XML needs no template");
+});
+
 test("manual sending records the issue ID once and keeps the archived files available after marking", async t => {
   const sent = { ...issued, state: ManualInvoiceState.MarkedSent, sent_at: "2027-01-06T15:00:00Z", sent_by: "Peter" };
   assert.ok(mayMarkSent(issued, true));
