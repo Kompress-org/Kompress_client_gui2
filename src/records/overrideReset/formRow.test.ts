@@ -20,14 +20,18 @@ const price: FieldDefinition = {
   } as unknown as ColumnInfo,
 };
 
-type RowOptions = { manual?: boolean; active?: boolean; editing?: boolean; isPhone?: boolean; canReset?: boolean };
+const total: FieldDefinition = {
+  dataKey: "Total", displayName: "Total", originalDisplayName: "Total", dataType: "text", isLink: false, isComputed: false, overridableScript: true,
+};
+
+type RowOptions = { def?: FieldDefinition; copy?: string; manual?: boolean; active?: boolean; editing?: boolean; isPhone?: boolean; canReset?: boolean };
 
 /** The label column and the value column of the only row. */
-function row({ manual = true, active = false, editing = false, isPhone = false, canReset = true }: RowOptions) {
-  const form = createEmptyFormState("firm", "orders", [price]);
+function row({ def = price, copy = "10", manual = true, active = false, editing = false, isPhone = false, canReset = true }: RowOptions) {
+  const form = createEmptyFormState("firm", "orders", [def]);
   form.id = "5";
   form.values = ["15"];
-  form.valueOverrides = { Price: { intent: manual ? "manual" : "omitted", baseline: "automatic", expected: manual ? "10" : "15" } };
+  form.valueOverrides = { [def.dataKey]: { intent: manual ? "manual" : "omitted", baseline: "automatic", expected: manual ? copy : "15" } };
   const html = renderToStaticMarkup(createElement(RecordFormFields, {
     tabActive: true, profile: "firm", bufferKey: "orders", authServerId: "", authUserId: "", isPhone, touch: isPhone,
     coarsePointer: () => isPhone, busy: false, editing, recordAccess: { canInsert: true, canUpdate: true }, form,
@@ -81,12 +85,19 @@ test("desktop keeps room for the button on every row, phones only on the focused
 });
 
 test("keeping the automatic value while editing is one compact button after the editor", () => {
-  const { label, value } = row({ manual: false, active: true, editing: true });
+  const { label, value } = row({ def: total, manual: false, active: true, editing: true });
   assert.doesNotMatch(label, /<button/);
   assert.ok(value.includes(`aria-label="${tr("record-keep-manual")}"`));
   assert.ok(value.includes(`<span>${tr("record-keep-manual-short")}</span>`));
   assert.doesNotMatch(value, /record-override-state/);
-  assert.doesNotMatch(row({ manual: false, active: true }).value, /record-override|data-override/);
+  assert.doesNotMatch(row({ def: total, manual: false, active: true }).value, /record-override|data-override/);
+});
+
+test("a copied field holding its copied value shows no override, no reset and no offer to keep it", () => {
+  for (const manual of [true, false]) {
+    const { value } = row({ copy: "15", manual, active: true, editing: true });
+    assert.doesNotMatch(value, /record-override|data-override/);
+  }
 });
 
 test("the reset button appears on the active or hovered row, finger sized on touch, and its text folds when narrow", () => {

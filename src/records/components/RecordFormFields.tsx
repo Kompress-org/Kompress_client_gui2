@@ -27,7 +27,7 @@ import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
-import { acceptsOverride, hasManualValue, valueOverridesFromResponse } from "@/records/lib/computedScripts";
+import { acceptsOverride, hasManualValue, showsOverride, valueOverridesFromResponse } from "@/records/lib/computedScripts";
 import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
@@ -205,7 +205,8 @@ export function RecordFormFields({
             const fieldReadOnly = editedElsewhere || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
-            const offersKeepManual = !manual && editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def);
+            const offersKeepManual = !manual && editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
+              && !f.def.linkedValue?.overridable;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
               ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
@@ -756,7 +757,7 @@ export function RecordFieldDetails({
               valuesByKey={fieldValuesByKey}
               linkDisplayByKey={fieldLinkDisplayByKey}
               modifiedKeys={modifiedFieldKeys}
-              override={hasManualValue(activeOverride) ? activeOverride : null}
+              override={showsOverride(activeField.def, activeOverride, form.values[activeField.index]) ? activeOverride : null}
               resolvedLink={activeField.def.isLink ? form.resolvedLinks?.[activeField.def.dataKey] ?? null : null}
               linkedRow={activeLinkedRow}
               dataMenu={dataMenu}
@@ -817,7 +818,7 @@ export function RecordFieldDetails({
                 valuesByKey={fieldValuesByKey}
                 linkDisplayByKey={fieldLinkDisplayByKey}
                 modifiedKeys={modifiedFieldKeys}
-                override={hasManualValue(infoOverride) ? infoOverride : null}
+                override={showsOverride(infoField.def, infoOverride, form.values[infoField.index]) ? infoOverride : null}
                 resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
                 newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
                 filterLocked={infoField.filterLocked}

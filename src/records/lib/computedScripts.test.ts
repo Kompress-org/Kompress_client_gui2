@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
-import { applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs } from "./computedScripts.ts";
+import { applyCopiedValue, applyScriptPreview, hasManualValue, initializeValueOverrides, keepCleanAfterPreview, markManualValue, resetValueOverride, ComputedScriptRunner, SCRIPT_RECOMPUTE_DELAY, pendingValueModes, valueOverridesFromResponse, scriptPreviewInput, overrideWriteData, recordSaveInputs, showsOverride } from "./computedScripts.ts";
 
 import { loadSource } from "../../shared/test/loadSource.ts";
 import { ScriptEnforcement } from "../../scripts/lib/scriptEnforcement.ts";
@@ -561,30 +561,85 @@ test("resetting a manual copy equal to the saved value still removes the overrid
   assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
 });
 
-test("a copied price can be kept manually without changing a digit on existing and autofilled rows", () => {
+test("typing the copied value back leaves nothing overridden and nothing to save", () => {
   for (const id of ["42", ""]) {
     const state = copiedForm();
     state.id = id;
+    initializeValueOverrides(state, [], { value_overrides: [] });
     state.baselineValues = [...state.values];
     state.autofilledValues = [...state.values];
-    if (id) initializeValueOverrides(state, [], { value_overrides: [] });
-    recomputeUnsavedChanges(state);
-    assert.equal(state.hasUnsavedChanges, false);
-    assert.deepEqual(overrideWriteData({ total: "2" }, state), id ? {} : { total: { mode: "automatic" } });
+    setFieldValue(state, 1, "29", true);
     markManualValue(state, 1);
     recomputeUnsavedChanges(state);
+    assert.ok(showsOverride(state.fields[1], state.valueOverrides?.total));
     assert.ok(hasUserEdits(state));
-    assert.ok(hasUnsavedChangesBeyondFilterLock(state));
-    assert.deepEqual(pendingValueModes(state.fields, state.valueOverrides!), [
-      { column: "total", before: "copied", after: "manual" },
-    ]);
-    assert.deepEqual(overrideWriteData({}, state), { total: { mode: "manual", value: "2" } });
-    assert.equal(applyCopiedValue(state, 1, "3"), true);
-    assert.equal(state.values[1], "2");
-    resetValueOverride(state, 1);
-    assert.equal(state.values[1], "3");
+    setFieldValue(state, 1, "2", true);
+    markManualValue(state, 1);
+    recomputeUnsavedChanges(state);
+    assert.equal(hasManualValue(state.valueOverrides?.total), false);
+    assert.equal(state.hasUnsavedChanges, false);
+    assert.deepEqual(pendingValueModes(state.fields, state.valueOverrides!), []);
     assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
+    assert.equal(applyCopiedValue(state, 1, "3"), false);
   }
+});
+
+test("typing the copied value over a stored override releases it", () => {
+  const state = copiedForm();
+  state.values[1] = "5";
+  state.baselineValues = [...state.values];
+  initializeValueOverrides(state, [], { value_overrides: [{ column: "total", expected_value: "2", actual_value: "5", overridden_at: "", source: 2 }] });
+  setFieldValue(state, 1, "2", true);
+  markManualValue(state, 1);
+  recomputeUnsavedChanges(state);
+  assert.equal(state.valueOverrides?.total.intent, "reset");
+  assert.equal(state.hasUnsavedChanges, true);
+  assert.deepEqual(overrideWriteData({}, state), { total: { mode: "automatic" } });
+  setFieldValue(state, 1, "5", true);
+  markManualValue(state, 1);
+  recomputeUnsavedChanges(state);
+  assert.ok(showsOverride(state.fields[1], state.valueOverrides?.total));
+  assert.equal(state.hasUnsavedChanges, false);
+});
+
+test("a copied value is compared by its type and calculated values keep their manual choice", () => {
+  const typed = (dataType: string, copied: string, value: string) => {
+    const state = copiedForm();
+    state.fields[1].dataType = dataType;
+    state.values[1] = copied;
+    initializeValueOverrides(state, [], { value_overrides: [] });
+    state.values[1] = value;
+    markManualValue(state, 1);
+    assert.equal(state.values[1], value);
+    return hasManualValue(state.valueOverrides?.total);
+  };
+  for (const [dataType, copied, same, other] of [
+    ["NUMERIC", "10.50", "10.5", "10.55"], ["NUMERIC", "10", "10.00", "100"], ["TEXT", "1.10", "1.10", "1.1"],
+    ["TEXT", "sarza", "sarza", "Sarza"], ["TEXT", "", "", "sarza"], ["TEXT", "sarza", "sarza", ""],
+    ["BOOLEAN", "false", "false", ""], ["DATE", "2026-12-31", "2026-12-31", "2026-12-30"], ["BIGINT", "7", "7", "70"],
+  ]) {
+    assert.equal(typed(dataType, copied, same), false, `${dataType} ${same}`);
+    assert.equal(typed(dataType, copied, other), true, `${dataType} ${other}`);
+  }
+  const calculated = overridableForm();
+  calculated.valueOverrides = { total: { intent: "omitted", baseline: "automatic", expected: "2", liveExpected: "2" } };
+  calculated.values[1] = "2";
+  markManualValue(calculated, 1);
+  assert.ok(showsOverride(calculated.fields[1], calculated.valueOverrides.total));
+});
+
+test("a manual value that a new source happens to match is not shown as overridden but is kept", () => {
+  const state = copiedForm();
+  state.values[1] = "5";
+  state.baselineValues = [...state.values];
+  initializeValueOverrides(state, [], { value_overrides: [{ column: "total", expected_value: "2", actual_value: "5", overridden_at: "", source: 2 }] });
+  const shown = () => showsOverride(state.fields[1], state.valueOverrides?.total);
+  assert.equal(shown(), true);
+  assert.equal(applyCopiedValue(state, 1, "5"), true);
+  assert.equal(shown(), false);
+  applyCopiedValue(state, 1, "6");
+  assert.equal(shown(), true);
+  assert.equal(state.values[1], "5");
 });
 
 test("a manual clear stays empty across copied source changes until reset", () => {

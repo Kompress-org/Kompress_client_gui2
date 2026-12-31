@@ -232,7 +232,7 @@ test("JSX presentation text is routed through Fluent", () => {
   assert.deepEqual(violations, [], "hardcoded JSX presentation text bypasses Fluent");
 });
 
-test("copied and calculated field tips name the localized manual action", () => {
+test("only the calculated field tip offers to keep its value as manual", () => {
   for (const language of languages) {
     const bundle = new FluentBundle(language, { useIsolating: false });
     bundle.addResource(new FluentResource(readFileSync(resolve(root, language, "main.ftl"), "utf8")));
@@ -246,7 +246,7 @@ test("copied and calculated field tips name the localized manual action", () => 
     };
     const manual = format("record-keep-manual");
     assert.ok(format("field-tag-auto-editable-title").includes(manual), language);
-    assert.ok(format("field-tag-from-overridable-title").includes(manual), language);
+    assert.ok(!format("field-tag-from-overridable-title").includes(manual), language);
     assert.notEqual(format("record-copied-reset"), manual, language);
   }
 });

@@ -11,7 +11,7 @@ import { FieldInspectorCard, type NewerLinkInfo } from "@/records/components/Fie
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { fieldFilterCategory, fieldSummaryInfo, fieldTagInfo, linkedFieldSource, type FieldFilterCategory } from "@/records/lib/fieldInfo";
 import type { EffectiveCarryRules } from "@/tables/lib/carryMappings";
-import { hasManualValue, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { showsOverride, type ValueOverrideState } from "@/records/lib/computedScripts";
 import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
 
@@ -347,7 +347,7 @@ export function RecordColumnsMenu({
               const isExpanded = expanded === key;
               const isHighlighted = showHighlight && shownIndex === clampedHighlight;
               const override = valueOverrides?.[key];
-              const overridden = hasManualValue(override);
+              const overridden = showsOverride(field, override);
               const linkColumn = field.isLink ? key : linkedFieldSource(field)?.linkColumn;
               const newerLink = linkColumn ? newerLinksByColumn?.[linkColumn] ?? null : null;
               const tag = fieldTagInfo(field, { overridden, stale: !!newerLink });

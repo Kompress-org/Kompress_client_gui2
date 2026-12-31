@@ -29,6 +29,17 @@ export function hasManualValue(entry: ValueOverrideEntry | undefined): boolean {
   return entry?.intent === "manual" || (entry?.intent === "omitted" && entry.baseline === "manual");
 }
 
+/** Whether a copied field holds exactly what it copies. Only amounts may differ in their trailing zeros. */
+function sameAsCopy(field: FieldDefinition, copied: string, value: string): boolean {
+  if (!field.linkedValue?.overridable) return false;
+  return ["numeric", "money"].includes(field.dataType.trim().toLowerCase()) ? sameAmount(value, copied) : value === copied;
+}
+
+/** Whether the field is shown as overridden. A copied field holding the same value as its source is not. */
+export function showsOverride(field: FieldDefinition, entry: ValueOverrideEntry | undefined, value = entry?.actual): boolean {
+  return !!entry && hasManualValue(entry) && !(value !== undefined && sameAsCopy(field, automaticValue(entry), value));
+}
+
 export function acceptsScriptOverride(field: FieldDefinition): boolean {
   return !!field.overridableScript || field.columnInfo?.origin === "script_overridable";
 }
@@ -72,8 +83,9 @@ export function pendingValueModes(fields: readonly FieldDefinition[], overrides:
     const entry = overrides[field.dataKey];
     if (!overrideModeChanged(entry)) continue;
     const automatic = field.linkedValue?.overridable ? "copied" : "calculated";
-    changes.push({ column: field.displayName || field.dataKey,
-      before: entry.baseline === "manual" ? "manual" : automatic, after: hasManualValue(entry) ? "manual" : automatic });
+    const before = entry.baseline === "manual" ? "manual" : automatic;
+    const after = showsOverride(field, entry) ? "manual" : automatic;
+    if (before !== after) changes.push({ column: field.displayName || field.dataKey, before, after });
   }
   return changes;
 }
@@ -122,9 +134,26 @@ export function overrideWriteData(
   return writes;
 }
 
+/** Records what the person entered. Entering the copied value again follows the copy instead of overriding it. */
 export function markManualValue(form: OverrideFields, index: number): void {
   const field = form.fields[index];
   if (!acceptsOverride(field)) return;
+  const previous = form.valueOverrides?.[field.dataKey];
+  const copied = previous ? automaticValue(previous) : "";
+  if (!sameAsCopy(field, copied, form.values[index] ?? "")) {
+    setManualValue(form, index);
+    return;
+  }
+  const baseline = previous?.baseline ?? "automatic";
+  // The text stays as typed, so that "10.5" can still become "10.55" over a copied "10.50".
+  form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
+    ...previous, baseline, intent: baseline === "manual" ? "reset" : "automatic",
+    expected: copied, actual: undefined, overriddenAt: undefined, overriddenBy: undefined, given: undefined,
+  } };
+}
+
+function setManualValue(form: OverrideFields, index: number): void {
+  const field = form.fields[index];
   const previous = form.valueOverrides?.[field.dataKey];
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: {
     ...previous, baseline: previous?.baseline ?? "automatic", intent: "manual",
@@ -144,7 +173,7 @@ export function applyMappedIntent(form: OverrideFields, index: number): void {
   const field = form.fields[index];
   if (!acceptsOverride(field)) return;
   if (form.values[index]?.trim()) {
-    markManualValue(form, index);
+    setManualValue(form, index);
     return;
   }
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: { intent: "automatic", baseline: "automatic" } };

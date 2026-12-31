@@ -42,7 +42,7 @@ import { usePricingCatalog } from "@/modules/pricing/hooks/usePricingCatalog";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { fetchTableMetadata } from "@/records/lib/recordPrefetch";
 import { clearDependentScriptFields, type FormTableScript } from "@/records/lib/scripts";
-import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, type ValueOverrideState } from "@/records/lib/computedScripts";
+import { applyScriptUpdates, ComputedScriptRunner, acceptsOverride, isExchangeRateField, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, scriptPreviewInput, overrideWriteData, recordSaveInputs, showsOverride, type ValueOverrideState } from "@/records/lib/computedScripts";
 import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
@@ -858,7 +858,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           if (!params.data) return "";
           const override = gridValueOverrides(params.data)[field.dataKey];
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
-            ?? (hasManualValue(override) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
+            ?? (showsOverride(field, override, params.data[field.dataKey]) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
             ?? (ownedElsewhere(params.data.__id) ? tr("record-pane-editing-elsewhere") : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
@@ -1219,8 +1219,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
+  const focusedOverridden = !!focusedField && showsOverride(focusedField, focusedOverride, selectedRow?.[focusedField.dataKey]);
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
-    override: hasManualValue(focusedOverride) ? focusedOverride : null,
+    override: focusedOverridden ? focusedOverride : null,
   });
   const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
   const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
@@ -1763,20 +1764,20 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           <>
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
-            {selectedRow && !selectedOwner && acceptsOverride(focusedField)
+            {selectedRow && !selectedOwner && (focusedOverridden || acceptsOverride(focusedField) && !focusedField.linkedValue?.overridable)
               && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
-                onClick={() => hasManualValue(focusedOverride)
+                onClick={() => focusedOverridden
                   ? resetGridOverride(selectedRow, focusedFieldIndex)
                   : applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey])}>
-                {hasManualValue(focusedOverride) ? resetActionLabel(overrideResetTarget(focusedField)) : tr("record-keep-manual")}
+                {focusedOverridden ? resetActionLabel(overrideResetTarget(focusedField)) : tr("record-keep-manual")}
               </Button>
             )}
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
-              override={hasManualValue(focusedOverride) ? focusedOverride : null}
+              override={focusedOverridden ? focusedOverride : null}
               onJumpToField={focusGridColumn} />
           </>
         )}
