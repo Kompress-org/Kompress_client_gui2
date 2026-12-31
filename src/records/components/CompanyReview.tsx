@@ -7,7 +7,7 @@ import { hasRecordDraft } from "@/records/lib/rowKey";
 import { RecordEditor } from "@/records/RecordEditor";
 import { RecordValueComparison } from "@/records/components/RecordModals";
 import { OwnerMoveReview } from "@/records/components/OwnerMoveReview";
-import { CompanyAttribution } from "@/records/components/CompanyInput";
+import { CompanyAttribution } from "@/records/companyPicker/CompanyAttribution";
 import { CompanySource, CompanyStatus } from "@/records/lib/companies";
 import {
   ApplyOutcome, CheckOutcome, canApprove, prepareCompanyApprovals,

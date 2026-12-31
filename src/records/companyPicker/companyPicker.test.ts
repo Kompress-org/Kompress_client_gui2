@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement, type ComponentProps } from "react";
+import { Children, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../shared/test/loadSource.ts";
+import type { CompanySelection } from "../lib/companies.ts";
 import type { FieldDefinition, FormStateShape } from "../lib/state.ts";
 
 const { translate } = loadSource("i18n") as typeof import("../../i18n");
-const { COMPANY_DIRECTORY_TABLE, CompanyDirectory, CompanySource } = loadSource("records/lib/companies") as typeof import("../lib/companies.ts");
+const { COMPANY_DIRECTORY_TABLE, CompanyDirectory } = loadSource("records/lib/companies") as typeof import("../lib/companies.ts");
 const { mergeHydratedLinks } = loadSource("records/lib/linkVersions") as typeof import("../lib/linkVersions.ts");
 const { createEmptyFormState, pendingLinkHydrations, setFieldValue } = loadSource("records/lib/state") as typeof import("../lib/state.ts");
-const { linkScope } = loadSource("records/linkScope/linkScope") as typeof import("../linkScope/linkScope.ts");
 const { RecordFormFields } = loadSource("records/components/RecordFormFields") as typeof import("../components/RecordFormFields");
+const { RecordModals } = loadSource("records/components/RecordModals") as typeof import("../components/RecordModals");
+const { RecordPickDialog } = loadSource("records/components/RecordPickDialog") as typeof import("../components/RecordPickDialog");
+const { CompanyPickDialog, CompanyPickPanel } = loadSource("records/companyPicker/CompanyPickDialog") as typeof import("./CompanyPickDialog");
 const { RecordFilterFields } = loadSource("records/components/RecordFilterFields") as typeof import("../components/RecordFilterFields");
 
 const field = (dataKey: string, extra: Partial<FieldDefinition> = {}): FieldDefinition => ({
@@ -59,26 +62,56 @@ test("filtering by a company offers the rows of the directory like any other lin
   assert.match(html(COMPANY_DIRECTORY_TABLE), /role="combobox"/);
 });
 
-test("the picker offers only companies of the register chosen beside the link", () => {
-  const form = createEmptyFormState("firm", "orders", [
+/** The picker the record page shows for a link, with what it was given. */
+function shownPicker(form: FormStateShape, target: string, onSelectLink: (...args: unknown[]) => void = () => {}) {
+  const page = RecordModals({
+    isActive: true, isPhone: false, editing: true, dirty: false, busy: false, canUpdate: true, form,
+    linkPickerOpen: true, linkPickerProfile: "firm", linkPickerField: "Buyer", linkPickerTarget: target, linkPickerQuery: "kompre",
+    currencyNotice: null, conflictState: null, noticesOpen: false, linkReview: [], onLinkPickerOpenChange() {}, onSelectLink, onOpenCompanyCreate() {},
+  } as unknown as ComponentProps<typeof RecordModals>) as ReactElement<{ children: ReactNode }>;
+  const pickers = (Children.toArray(page.props.children) as ReactElement[]).filter(({ type }) => type === CompanyPickDialog || type === RecordPickDialog);
+  assert.equal(pickers.length, 1);
+  return pickers[0];
+}
+
+test("Pick on a company link searches the register chosen beside it, and hands on the verified company", () => {
+  const form = createEmptyFormState("global", "adresar", [
     link("Buyer", COMPANY_DIRECTORY_TABLE),
     field("Origin", { companySource: { linkColumn: "Buyer", options: [
-      { value: "Local registry", directory: CompanyDirectory.Sk },
-      { value: "Own records", directory: CompanyDirectory.Manual },
-      { value: "World", directory: CompanyDirectory.International },
-      { value: "Czech registry", directory: CompanyDirectory.Cz },
+      { value: "Slovakia (RPO)", directory: CompanyDirectory.Sk }, { value: "World", directory: CompanyDirectory.International },
     ] } }),
-    link("Seller", COMPANY_DIRECTORY_TABLE),
   ]);
-  assert.deepEqual(linkScope(form, "Buyer"), []);
-  for (const [register, source] of [
-    ["Local registry", CompanySource.SlovakRpo], ["Own records", CompanySource.Manual],
-    ["World", CompanySource.Gleif], ["Czech registry", CompanySource.CzechAres],
-  ] as const) {
+  const props = (onSelect?: (...args: unknown[]) => void) => {
+    const picker = shownPicker(form, COMPANY_DIRECTORY_TABLE, onSelect);
+    assert.equal(picker.type, CompanyPickDialog);
+    return picker.props as ComponentProps<typeof CompanyPickDialog>;
+  };
+  assert.equal(props().directory, undefined);
+  for (const [register, directory] of [["Slovakia (RPO)", CompanyDirectory.Sk], ["World", CompanyDirectory.International]] as const) {
     setFieldValue(form, 1, register, true);
-    assert.deepEqual(linkScope(form, "Buyer"), [{ kind: "column", column: "source", value: String(source), exact: true, display: register }]);
+    const { profile, directory: searched, register: shown, initialQuery } = props();
+    assert.deepEqual([profile, searched, shown, initialQuery], ["global", directory, register, "kompre"]);
   }
-  assert.deepEqual(linkScope(form, "Seller"), []);
+  const picked: unknown[][] = [];
+  const company = { id: "8", version: "3", preview_changed: false, details: { name: "Kompress" } } as CompanySelection;
+  props((...args) => picked.push(args)).onSelect(company);
+  assert.deepEqual(picked, [["8", [], company]]);
+});
+
+test("Pick on any other link keeps choosing from its rows", () => {
+  const picker = shownPicker(createEmptyFormState("firm", "orders", [link("Buyer", "customers")]), "customers");
+  assert.equal(picker.type, RecordPickDialog);
+  assert.equal((picker.props as ComponentProps<typeof RecordPickDialog>).targetTable, "customers");
+});
+
+test("the company picker starts from the typed text and names the register", () => {
+  const html = renderToStaticMarkup(createElement(CompanyPickPanel, {
+    profile: "global", fieldName: "Firma", directory: CompanyDirectory.Sk, register: "Slovakia (RPO)", initialQuery: "kompre",
+    touch: false, onSelect() {}, onCreate() {},
+  }));
+  assert.match(html, /<input[^>]*value="kompre"/);
+  assert.match(html, /Slovakia \(RPO\)/);
+  assert.ok(html.includes(translate("companies-create-manual")));
 });
 
 function savedOrder(): FormStateShape {

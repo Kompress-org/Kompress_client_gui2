@@ -1,8 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
 import { translate as tr } from "@/i18n";
 import { CurrencySourceNotice } from "@/modules/exchange_rates/components/CurrencySourceNotice";
+import { CompanyPickDialog } from "@/records/companyPicker/CompanyPickDialog";
 import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { modeLabel } from "@/records/components/LedgerChanges";
+import { companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
 import { hasManualValue } from "@/records/lib/computedScripts";
 import { conflictClassificationLabel } from "@/records/lib/hydrateRecord";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
@@ -81,7 +83,8 @@ export type RecordModalsProps = {
   linkPickerField: string;
   linkPickerTarget: string;
   linkPickerQuery: string;
-  onSelectLink: (id: string, displayValues: string[]) => void;
+  onSelectLink: (id: string, displayValues: string[], company?: CompanySelection) => void;
+  onOpenCompanyCreate: () => void;
   conflictState: ConflictState | null;
   onSetConflictState: Dispatch<SetStateAction<ConflictState | null>>;
   onDiscardConflict: () => void;
@@ -116,6 +119,7 @@ export function RecordModals({
   linkPickerTarget,
   linkPickerQuery,
   onSelectLink,
+  onOpenCompanyCreate,
   conflictState,
   onSetConflictState,
   onDiscardConflict,
@@ -171,7 +175,18 @@ export function RecordModals({
         </DialogContent>
       </Dialog>
 
-      <RecordPickDialog
+      {isCompanyTable(linkPickerTarget) ? <CompanyPickDialog
+        open={isActive && editing && linkPickerOpen}
+        onOpenChange={onLinkPickerOpenChange}
+        profile={form.ownerProfile}
+        fieldName={linkPickerField}
+        directory={companyFieldDirectory(form, linkPickerField)}
+        register={form.values[form.fields.findIndex((field) => field.companySource?.linkColumn === linkPickerField)]}
+        initialQuery={linkPickerQuery}
+        isPhone={isPhone}
+        onSelect={(company) => onSelectLink(company.id, [], company)}
+        onCreate={onOpenCompanyCreate}
+      /> : <RecordPickDialog
         open={isActive && editing && linkPickerOpen}
         onOpenChange={onLinkPickerOpenChange}
         profile={linkPickerProfile}
@@ -181,7 +196,7 @@ export function RecordModals({
         initialQuery={linkPickerQuery}
         isPhone={isPhone}
         onChoose={onSelectLink}
-      />
+      />}
 
       <Dialog
         open={isActive && conflictState !== null}
