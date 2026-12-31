@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, History as HistoryIcon } from "lucide-react";
 import { toast } from "sonner";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
@@ -18,8 +18,7 @@ import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { einvoicingApi, type Channel, type DraftKind, type PreparedInvoice, type XmlMappingSummary } from "../api";
 import { sharedAttachmentTarget } from "../attachments";
-import { useInvoicePages, usePreparedInvoices } from "../prepared/PreparedInvoices";
-import { matchingInvoices, reviewTarget, reviewTemplate } from "../prepared/review";
+import { matchingInvoices, useInvoicePages, usePreparedInvoices } from "../prepared/PreparedInvoices";
 import type { InvoiceTarget } from "../printed/model";
 import { ManualInvoiceState, outgoingApi, type IssuedInvoice } from "./api";
 import { DraftInvoice } from "./DraftInvoice";
@@ -74,16 +73,12 @@ function useAttachment(profile: string, setup?: Channel, table?: string) {
 export function OutgoingInvoices({ active, profile, setup, channels, mappings, openPostman }: {
   active: boolean; openPostman: () => void; setup?: Channel; profile: string; channels: Channel[]; mappings: XmlMappingSummary[];
 }) {
-  const [params] = useSearchParams();
-  const [requested, setRequested] = useState(() => params.get("review") === "1" && params.has("reviewInvoice"));
-  const [year, setYear] = useState(() => requested ? "" : params.get("year") ?? "");
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState("");
   const [history, setHistory] = useState(false);
   const [filter, setFilter] = useState("");
   useEffect(() => { if (!active) setHistory(false); }, [active]);
   const sourceTable = mappings.find(item => item.name === setup?.mapping)?.table_name;
-  const recordId = requested ? reviewTarget(params, profile, sourceTable) : selection;
   const attachment = useAttachment(profile, setup, sourceTable);
   const mayAttach = useAuth(state => canManage(state.permissions, STRUCT_TABLE));
   const navigate = useNavigate();
@@ -91,6 +86,11 @@ export function OutgoingInvoices({ active, profile, setup, channels, mappings, o
   const creatingDraft = useRef(new Set<string>());
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  function openInvoice(table: string, record: string) {
+    if (!useWorkspace.getState().openExactRecord(profile, table, record)) throw new Error(tr("msg-cannot-open-the-selected-record"));
+    navigate("/record?view=form");
+  }
 
   async function createDraft(target: InvoiceTarget, route: Channel | undefined, kind: DraftKind) {
     const table = mappings.find(item => item.name === route?.mapping)?.table_name;
@@ -104,11 +104,8 @@ export function OutgoingInvoices({ active, profile, setup, channels, mappings, o
       draftKeys.current.set(key, operation);
       const draft = await einvoicingApi.createDraft(profile, target, kind, operation);
       if (!alive.current) return;
-      if (!useWorkspace.getState().openExactRecord(profile, table, draft.record_id)) {
-        throw new Error(tr("msg-cannot-open-the-selected-record"));
-      }
+      openInvoice(table, draft.record_id);
       draftKeys.current.delete(key);
-      navigate("/record?view=form");
     } finally { creatingDraft.current.delete(source); }
   }
 
@@ -128,17 +125,13 @@ export function OutgoingInvoices({ active, profile, setup, channels, mappings, o
     ...prepared.invoices.filter(invoice => !byRecord.has(invoice.record_id)),
     ...issued.invoices.flatMap(issue => issue.invoice ? [issue.invoice] : []),
   ];
-  const visible = requested ? rows.filter(row => row.record_id === recordId) : matchingInvoices(rows, year, query);
+  const visible = matchingInvoices(rows, query);
   const loading = prepared.loading || issued.loading;
   const older = prepared.older !== "0" || issued.older !== "0";
   const openTemplates = mayAttach ? async (year: string) => {
     if (year && !await switchProfile(year)) return;
     navigate("/documents?section=templates");
   } : undefined;
-  function choose(id: string) {
-    setRequested(false);
-    setSelection(id);
-  }
 
   return <section className="@container grid min-w-0 grid-cols-1 gap-3 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
@@ -153,40 +146,27 @@ export function OutgoingInvoices({ active, profile, setup, channels, mappings, o
       <p className="text-sm text-muted-foreground">{tr("outgoing-intro")}</p>
       {prepared.error && <ErrorAlert>{prepared.error}</ErrorAlert>}
       {issued.error && <ErrorAlert>{issued.error}</ErrorAlert>}
-      {requested ? <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => choose("")}>{tr("outgoing-back")}</Button>
-        {!visible.length && !loading && <p className="text-sm text-muted-foreground">
-          {tr(recordId && older ? "documents-workspace-older" : "documents-workspace-gone")}
-        </p>}
-      </div> : <div className="flex flex-wrap items-center gap-2">
-        <Input className="max-w-sm" type="search" value={query} aria-label={tr("documents-workspace-search")}
-          placeholder={tr("documents-workspace-search")} onChange={event => { setQuery(event.target.value); choose(""); }} />
-        {year && <>
-          <span className="text-sm">{tr("documents-workspace-choose-year", { year })}</span>
-          <Button size="sm" variant="outline" onClick={() => { setYear(""); choose(""); }}>{tr("gui-clear-filter")}</Button>
-        </>}
-      </div>}
+      <Input className="max-w-sm" type="search" value={query} aria-label={tr("documents-workspace-search")}
+        placeholder={tr("documents-workspace-search")} onChange={event => { setQuery(event.target.value); setSelection(""); }} />
       {loading && <LoadingStatus label={tr("common-loading")} />}
-      {!requested && !loading && !visible.length && !prepared.error && !issued.error &&
+      {!loading && !visible.length && !prepared.error && !issued.error &&
         <p className="text-sm text-muted-foreground">{tr(rows.length ? "msg-no-documents-match-the-filter" : "outgoing-empty")}</p>}
       {!!visible.length && <div className="grid min-w-0 divide-y rounded-lg border">
         {visible.map(invoice => {
           const issue = byRecord.get(invoice.record_id);
-          const open = recordId === invoice.record_id;
+          const open = selection === invoice.record_id;
           return <InvoiceLine key={invoice.record_id} invoice={invoice} issue={issue} open={open}
-            onChoose={() => choose(open ? "" : invoice.record_id)}>
+            onChoose={() => setSelection(open ? "" : invoice.record_id)}>
             {!loading && (issue
               ? <IssuedDetails profile={profile} invoice={invoice} issue={issue} mayMark={issued.mayMarkSent && !issued.error}
                 openTemplates={openTemplates} createDraft={kind => createDraft({ Record: invoice.record_id }, setup, kind)}
                 onMarked={() => { toast.success(tr("outgoing-marked")); void refresh(); }} />
-              : !prepared.error && <DraftInvoice profile={profile} table={sourceTable} invoice={invoice}
-                initialTemplate={requested && params.has("reviewTemplate") ? reviewTemplate(params, invoice) : undefined}
-                attachment={attachment} mayIssue={prepared.mayIssue} openTemplates={openTemplates}
-                onIssued={() => { toast.success(tr("outgoing-issued")); void refresh(); }} />)}
+              : !prepared.error && sourceTable && <DraftInvoice profile={profile} table={sourceTable} record={invoice.record_id}
+                attachment={attachment} openTemplates={openTemplates} onOpen={openInvoice} onIssued={() => void refresh()} />)}
           </InvoiceLine>;
         })}
       </div>}
-      {older && (!requested || !visible.length) && <Button size="sm" variant="outline" className="justify-self-start" disabled={loading}
+      {older && <Button size="sm" variant="outline" className="justify-self-start" disabled={loading}
         onClick={() => {
           if (prepared.older !== "0") void loadPrepared(prepared.older);
           if (issued.older !== "0") void loadIssued(issued.older);

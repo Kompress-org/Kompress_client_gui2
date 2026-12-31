@@ -1,8 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { BookOpen, ChevronDown, ChevronUp, FileText, Maximize2, Minimize2, Wrench, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
-import { RecordDocumentsPanel } from "@/documents/components/RecordDocumentsPanel";
-import type { RecordInvoicesTarget } from "@/modules/einvoicing/record_documents/useRecordInvoices";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { PostingTemplateDialog } from "@/modules/accounting/components/PostingTemplateDialog";
 import type { AccountingRecordContext, AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
@@ -66,12 +64,8 @@ export type RecordInspectorPanelProps = {
   onSalesBusyChange: (saving: boolean) => void;
   onSalesReload: () => Promise<void>;
   onPostingApplied: (id?: string) => Promise<void>;
-  /** The same target, documents and state as the Documents button of the toolbar. */
-  invoices?: RecordInvoicesTarget;
-  documentsRevision: number;
-  documentsDisabled: boolean;
-  onCreateDocument?: () => void;
-  onOpenRoute: (path: string) => void;
+  /** The same documents as the Documents button of the toolbar. Mounted only while its tab is open. */
+  documents: ReactNode;
 };
 
 export function RecordInspectorPanel({
@@ -113,11 +107,7 @@ export function RecordInspectorPanel({
   onSalesBusyChange,
   onSalesReload,
   onPostingApplied,
-  invoices,
-  documentsRevision,
-  documentsDisabled,
-  onCreateDocument,
-  onOpenRoute,
+  documents,
 }: RecordInspectorPanelProps) {
   const enabledModules = useEnabledModules(profile);
   const salesEnabled = enabledModules.includes("sales");
@@ -314,19 +304,7 @@ export function RecordInspectorPanel({
           </aside>
         )}
 
-        {effectiveTab === "documents" && (
-          <RecordDocumentsPanel
-            key={form.id}
-            profile={profile}
-            table={table}
-            recordId={form.id}
-            revision={`${form.rowRevision}:${documentsRevision}`}
-            invoices={invoices}
-            onCreate={onCreateDocument}
-            disabled={documentsDisabled}
-            onOpenRoute={onOpenRoute}
-          />
-        )}
+        {effectiveTab === "documents" && documents}
       </aside>
       {/* Phones only, and only while the panel has something to show: switches between the fields and the panel. */}
       <div className="record-side-bar hidden">

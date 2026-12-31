@@ -9,15 +9,16 @@ const transport = loadSource("shared/api/transport") as typeof import("../../../
 const { isReadCommand, retryReadCommand } = loadSource("connection_management/recovery") as typeof import("../../../connection_management/recovery");
 const { outgoingApi, ManualInvoiceState } = loadSource("modules/einvoicing/outgoing/api") as typeof import("./api");
 const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("../printed/model");
-const { enterInvoiceYear, issueRequest, reusableReview, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
+const { enterInvoiceYear, issueRequest, reviewInvoice, submitReview, issuedFiles, mayMarkSent, missingFile } =
   loadSource("modules/einvoicing/outgoing/files") as typeof import("./files");
-const { FileActions } = loadSource("modules/einvoicing/outgoing/FileActions") as typeof import("./FileActions");
+const { isCopy } = loadSource("modules/einvoicing/outgoing/FilePreview") as typeof import("./FilePreview");
 const { IssuedDetails } = loadSource("modules/einvoicing/outgoing/IssuedDetails") as typeof import("./IssuedDetails");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
 const id = "9007199254740993";
 const record = "9007199254740995";
 const template = { profile_name: "year", template_name: "Invoice", template_version_id: "9007199254740997", may_use: true, format: DocumentFormat.PlainText };
+const layout = { Template: template };
 const pdf = new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n");
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";
 const preview: OutgoingInvoicePreview = {
@@ -39,11 +40,11 @@ function binaryResponse({ pdf, ...metadata }: { pdf: Uint8Array; [key: string]: 
 }
 
 test("issue confirmation shows the reviewed date without XML and offers invoice editing without setting a default", async () => {
-  const { ReviewedDate } = loadSource("modules/einvoicing/outgoing/DraftInvoice") as typeof import("./DraftInvoice");
+  const { ReviewedDate } = loadSource("modules/einvoicing/record_documents/IssueInvoice") as typeof import("../record_documents/IssueInvoice");
   const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
   const previous = getDateOrder();
   const empty = new Uint8Array();
-  const review = { preview: { ...preview, xml: "", pdf: empty }, xml: "", pdf: empty, pdfUnavailable: "", xmlUnavailable: "" };
+  const review = { layout, preview: { ...preview, xml: "", pdf: empty }, xml: "", pdf: empty, pdfUnavailable: "", xmlUnavailable: "" };
   const render = () => renderToStaticMarkup(createElement(ReviewedDate, { review, busy: false, onEdit() {} }));
   try {
     configureDateOrder("day-month-year");
@@ -70,16 +71,16 @@ test("text and Typst use the reviewed server PDF and issue by review hash withou
   for (const format of [DocumentFormat.PlainText, DocumentFormat.Typst]) {
     const chosen = { ...template, format };
     selected = { ...preview, template: chosen, review_sha256: "version-" + format };
-    const review = await reviewInvoice("global", record, chosen);
+    const review = await reviewInvoice("global", record, { Template: chosen });
     assert.deepEqual(review.pdf, pdf);
     assert.equal(review.pdf.buffer.byteLength, pdf.length);
     assert.equal(review.xml, xml);
     assert.equal(review.pages, format === DocumentFormat.PlainText ? 2 : undefined);
     await outgoingApi.issue(issueRequest("global", record, review, approvals)!);
     assert.deepEqual(calls.splice(0), [
-      ["einvoicing_preview_outgoing", { profileName: "global", recordId: record, template: chosen }],
+      ["einvoicing_preview_outgoing", { profileName: "global", recordId: record, layout: { Template: chosen } }],
       ["einvoicing_issue_outgoing", {
-        profileName: "global", recordId: record, template: chosen, reviewSha256: selected.review_sha256,
+        profileName: "global", recordId: record, layout: { Template: chosen }, reviewSha256: selected.review_sha256,
         acceptValidationErrors: false, confirmMissingFile: false,
       }],
     ]);
@@ -91,7 +92,7 @@ test("data alone and each single-file issue require missing-file consent separat
     [false, false, "outgoing-data-only"], [false, true, "outgoing-without-pdf"],
     [true, false, "outgoing-without-xml"], [true, true, undefined],
   ] as const) {
-    const review = { preview: { ...preview, requires_validation_override: true }, pdf: hasPdf ? pdf : new Uint8Array(),
+    const review = { layout, preview: { ...preview, requires_validation_override: true }, pdf: hasPdf ? pdf : new Uint8Array(),
       xml: hasXml ? xml : "", pdfUnavailable: "", xmlUnavailable: "" };
     assert.equal(missingFile(review), warning);
     const request = (missingFile: boolean, validationErrors: boolean) =>
@@ -115,12 +116,9 @@ test("a failed server render keeps XML available and requires explicit issue wit
     assert.equal(command, "einvoicing_preview_outgoing");
     return binaryResponse({ ...preview, pdf: new Uint8Array(), pdf_unavailable: "Missing font" });
   });
-  const review = await reviewInvoice("global", record, template);
+  const review = await reviewInvoice("global", record, layout);
   assert.equal(review.xml, xml);
   assert.equal(review.pdf.length, 0);
-  assert.equal(reusableReview(review, "pdf"), undefined);
-  assert.equal(reusableReview(review, "xml"), review);
-  assert.equal(reusableReview(review), review);
   assert.equal(missingFile(review), "outgoing-without-pdf");
   assert.equal(issueRequest("global", record, review, approvals), undefined);
   const request = issueRequest("global", record, review, { ...approvals, missingFile: true })!;
@@ -132,7 +130,7 @@ test("busy PDF generation offers a manual retry without reconnecting or acceptin
   const busy = JSON.stringify({ kind: "document-renderer-busy", code: 8 });
   let calls = 0;
   t.mock.method(transport, "invoke", async () => { calls++; throw busy; });
-  await assert.rejects(retryReadCommand("einvoicing_preview_outgoing", () => reviewInvoice("global", record, template), {
+  await assert.rejects(retryReadCommand("einvoicing_preview_outgoing", () => reviewInvoice("global", record, layout), {
     checkCurrent() {},
     wait: async () => assert.fail("busy renderer triggered a connection retry"),
   }), cause => cause === busy);
@@ -152,8 +150,7 @@ test("busy issuance retains the review and never repeats the issue request", asy
     if (command === "einvoicing_preview_outgoing") return binaryResponse(preview);
     throw busy;
   });
-  const review = await reviewInvoice("global", record, template);
-  assert.equal(reusableReview(review, "pdf"), review);
+  const review = await reviewInvoice("global", record, layout);
   const request = issueRequest("global", record, review, approvals)!;
   await assert.rejects(submitReview(request, () => calls.push("invalidate")), cause => cause === busy);
   assert.deepEqual(calls, ["einvoicing_preview_outgoing", "einvoicing_issue_outgoing"]);
@@ -171,20 +168,17 @@ test("archived originals retain binary PDF and XML line endings without a render
     assert.deepEqual(args, { profileName: "global", issueId: id, template: null });
     return response(issued, original, false);
   });
-  const files = await issuedFiles("global", issued, template);
+  const files = await issuedFiles("global", id);
   assert.deepEqual(files.pdf, original);
   assert.equal(files.pdf.buffer.byteLength, original.length);
   assert.equal(files.xml, xml);
-  assert.ok(!files.derivedPdf && !files.derivedXml);
-  assert.deepEqual(files.templates, []);
-  const html = renderToStaticMarkup(createElement(FileActions, { files, busy: false, onFile() {} }));
-  assert.ok(html.includes(translate("outgoing-original")));
-  assert.ok(!html.includes(translate("outgoing-copy")));
+  assert.ok(!isCopy(files, "pdf") && !isCopy(files, "xml"));
+  assert.equal(files.templates, undefined, "an archived PDF needs no template");
 });
 
 test("a derived PDF cannot replace the original archived invoice", async t => {
   t.mock.method(transport, "invoke", async () => response(issued, pdf, true));
-  await assert.rejects(issuedFiles("global", issued), { message: translate("outgoing-files-changed") });
+  await assert.rejects(issuedFiles("global", id), { message: translate("outgoing-files-changed") });
 });
 
 test("a missing PDF uses the chosen Typst template and frozen issue data for a labelled server copy", async t => {
@@ -195,16 +189,14 @@ test("a missing PDF uses the chosen Typst template and frozen issue data for a l
     assert.deepEqual(args, { profileName: "global", issueId: id, template: typst });
     return response(dataOnly, pdf, true);
   });
-  const files = await issuedFiles("global", dataOnly, typst);
-  assert.ok(files.derivedPdf && files.derivedXml);
+  const files = await issuedFiles("global", id, typst);
+  assert.ok(isCopy(files, "pdf") && isCopy(files, "xml"));
+  assert.deepEqual(files.templates, [template]);
   assert.deepEqual(files.pdf, pdf);
   assert.equal(files.xml, xml);
-  const html = renderToStaticMarkup(createElement(FileActions, { files, busy: false, onFile() {} }));
-  assert.ok(html.includes(translate("outgoing-copy")));
-  assert.ok(!html.includes(translate("outgoing-original")));
 });
 
-test("manual sending records the issue ID once and keeps download actions available after marking", async t => {
+test("manual sending records the issue ID once and keeps the archived files available after marking", async t => {
   const sent = { ...issued, state: ManualInvoiceState.MarkedSent, sent_at: "2027-01-06T15:00:00Z", sent_by: "Peter" };
   assert.ok(mayMarkSent(issued, true));
   assert.ok(!mayMarkSent(issued, false) && !mayMarkSent(sent, true));
@@ -214,8 +206,7 @@ test("manual sending records the issue ID once and keeps download actions availa
   }));
   assert.ok(html(issued).includes(translate("outgoing-mark")));
   const done = html(sent);
-  for (const text of ["Eva", "Peter", ...["outgoing-manual", "outgoing-download-pdf", "outgoing-download-xml",
-    "outgoing-preview-pdf", "outgoing-preview-xml", "einvoicing-new-credit", "einvoicing-new-correction"].map(key => translate(key))]) {
+  for (const text of ["Eva", "Peter", ...["outgoing-manual", "record-docs-original", "outgoing-preview-xml", "einvoicing-new-credit", "einvoicing-new-correction"].map(key => translate(key))]) {
     assert.ok(done.includes(text), text);
   }
   assert.ok(!done.includes(">" + translate("outgoing-mark") + "<"));
@@ -237,7 +228,7 @@ test("a stale source invalidates the review and never triggers a background chec
     throw changed;
   });
   const request = issueRequest("global", record, {
-    preview, pdf, xml, pdfUnavailable: "", xmlUnavailable: "",
+    layout, preview, pdf, xml, pdfUnavailable: "", xmlUnavailable: "",
   }, approvals)!;
   await assert.rejects(submitReview(request, () => calls.push("invalidate")), error => error === changed);
   assert.deepEqual(calls, ["einvoicing_issue_outgoing", "invalidate"]);

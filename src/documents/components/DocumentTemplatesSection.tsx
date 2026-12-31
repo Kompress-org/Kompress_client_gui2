@@ -8,7 +8,7 @@ import { translate as tr, translateError, translateRefusal } from "@/i18n";
 import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { invoiceTemplatesFromResponse, profileTemplateActions, templateAccess, templateHandoff, templatesInScope, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, profileTemplateActions, templateAccess, templatesInScope, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { isSwitching } from "@/connection_management/context";
 import { saveTemplate } from "../add_template/saveTemplate";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
@@ -20,16 +20,14 @@ import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirm
 
 export type TemplateLeaveRef = RefObject<((leave: () => void) => void) | null>;
 
-export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm }: {
+export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
   beforeLeave: TemplateLeaveRef;
-  handoff?: URLSearchParams;
   access: ProfileTemplateAccess;
   /** Opens the form, with a template for its settings. */
   onForm: (template?: InvoiceTemplateSummary) => void;
 }) {
-  const [text, setText] = useState<{ template?: InvoiceTemplateSummary; handoff?: URLSearchParams }>();
+  const [text, setText] = useState<{ template?: InvoiceTemplateSummary }>();
   const textLeave = useRef<TemplateLeaveRef["current"]>(null);
-  const handoffUsed = useRef(false);
   const [catalogueReady, setCatalogueReady] = useState(false);
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
@@ -44,7 +42,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
   const [installed, setInstalled] = useState<InvoiceTemplateSummary[]>([]);
-  const enabledTemplates = useMemo(() => templatesInScope(installed, creator), [installed, creator]);
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const page = useMemo(() => ({ active: true }), [session, profile, documentsEnabled]);
   useEffect(() => {
@@ -64,18 +61,9 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
     setText(undefined); setError(""); setOk("");
   }
 
-  function openText(template?: InvoiceTemplateSummary, handoff?: URLSearchParams) {
-    setError(""); setOk(""); setText({ template, handoff });
+  function openText(template?: InvoiceTemplateSummary) {
+    setError(""); setOk(""); setText({ template });
   }
-
-  useEffect(() => {
-    if (handoffUsed.current || !handoff?.has("editTemplate") || !catalogueReady || !session?.isCurrent()) return;
-    handoffUsed.current = true;
-    const template = templateHandoff(handoff, profile, enabledTemplates);
-    if (template?.format === "text") openText(template, handoff);
-    else if (template) onForm(template);
-    else setError(tr("template-workspace-handoff-error"));
-  }, [handoff, catalogueReady, session, profile, enabledTemplates]);
 
   async function loadInvoiceCatalogue() {
     setCatalogueReady(false);
@@ -229,7 +217,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, documentsEnabled, session, page]);
 
-  if (text && session) return <TextTemplateWorkspace template={text.template} handoff={text.handoff} profile={profile} session={session}
+  if (text && session) return <TextTemplateWorkspace template={text.template} profile={profile} session={session}
     beforeLeave={textLeave} onClose={backToLibrary} onSaved={published} />;
 
   return (

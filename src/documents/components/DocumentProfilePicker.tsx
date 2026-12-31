@@ -10,7 +10,7 @@ import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree } from "@/workspace/useModuleConfiguration";
 
-/** Stands in for documents or templates while no profile that could own them is selected, and offers those that can. */
+/** Stands in for documents or templates while no profile is selected or global is, and offers the profiles that can own them. */
 export function DocumentProfilePicker({ help }: { help: string }) {
   const selectedProfile = useWorkspace((ws) => ws.selectedProfile);
   const tree = useModuleTree(selectedProfile || "global");

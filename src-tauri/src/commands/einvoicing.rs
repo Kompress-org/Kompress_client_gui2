@@ -135,15 +135,9 @@ pub async fn einvoicing_preview_outgoing(
     state: State<'_, AppState>,
     profile_name: String,
     record_id: String,
-    template: Option<printed::TemplateChoice>,
-    standard_language: Option<i32>,
+    layout: record_documents::DocumentLayout,
 ) -> Result<tauri::ipc::Response, String> {
-    let payload = api::PreviewOutgoingInvoiceRequest {
-        profile_name,
-        record_id: positive_id(&record_id)?,
-        template: template.map(printed::TemplateChoice::proto).transpose()?,
-        standard_language: record_documents::standard_language(standard_language)?.into(),
-    };
+    let payload = layout.request(profile_name, &record_id)?;
     let (service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -162,17 +156,13 @@ pub async fn einvoicing_issue_outgoing(
     state: State<'_, AppState>,
     profile_name: String,
     record_id: String,
-    template: Option<printed::TemplateChoice>,
-    standard_language: Option<i32>,
+    layout: record_documents::DocumentLayout,
     review_sha256: String,
     confirm_missing_file: bool,
     accept_validation_errors: bool,
 ) -> Result<serde_json::Value, String> {
     let payload = api::IssueOutgoingInvoiceRequest {
-        profile_name,
-        record_id: positive_id(&record_id)?,
-        template: template.map(printed::TemplateChoice::proto).transpose()?,
-        standard_language: record_documents::standard_language(standard_language)?.into(),
+        document: Some(layout.request(profile_name, &record_id)?),
         review_sha256,
         confirm_missing_file,
         accept_validation_errors,
