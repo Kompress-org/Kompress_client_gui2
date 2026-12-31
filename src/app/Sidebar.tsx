@@ -531,7 +531,6 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
   const onClose = useCallback(() => setOpenMobile(false), [setOpenMobile]);
   const ws = useWorkspace(useShallow((state) => ({
     selectedProfile: state.selectedProfile,
-    setSelectedProfile: state.setSelectedProfile,
     setSelectedTable: state.setSelectedTable,
     setTables: state.setTables,
   })));
@@ -687,7 +686,6 @@ export function Sidebar({ pendingCompanies }: { pendingCompanies?: number }) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => void signOut(() => {
-                    ws.setSelectedProfile("");
                     ws.setSelectedTable("", "");
                     ws.setTables([]);
                     nav("/login");

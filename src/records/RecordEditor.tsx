@@ -44,6 +44,7 @@ import { recordEditOwner, rememberSplitField } from "@/records/panes/editing";
 import { EditingElsewhere } from "@/records/panes/EditingElsewhere";
 import type { KeptEdits, RowDraft } from "@/records/buffers";
 import { useCustomEshopAvailability } from "@/modules/eshop/useCustomEshopAvailability";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer, type RecordBufferRequest } from "@/workspace/store";
 import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
@@ -548,7 +549,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const reviewIds = useMemo(() => isActive && actionId && !filterEntry ? [actionId] : [],
     [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
   const reviews = useSourceReviews(profile, table, reviewIds);
-  const lifecycle = useRecordStatus(profile, table, actionId, form?.rowRevision ?? "0", recordDataRevision);
+  // An editor of a profile the person left stays open but hidden. Tauri refuses its requests, so it asks again on return.
+  const lifecycle = useRecordStatus(inActiveProfile(profile, ws.selectedProfile) ? profile : "", table, actionId, form?.rowRevision ?? "0", recordDataRevision);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);

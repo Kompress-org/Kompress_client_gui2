@@ -52,6 +52,3 @@ checklist-replace-confirm = Replace the link
 checklist-unfinished = There is an unfinished new record in { $table }
 checklist-unfinished-help = Save it or discard it first. Then you can create another one from the invoice.
 checklist-unfinished-open = Open it
-checklist-other-year = This record is in { $year }
-checklist-other-year-help = The whole program switches to { $year }.
-checklist-switch-year = Switch to { $year }

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { defaultFilter } from "cmdk";
 import { useAuth } from "@/auth/store";
+import { openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { recordTabLayout } from "@/records/panes/recordTabs";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -279,9 +280,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const openRecent = async (profileName: string, tableName: string, id: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.openExactRecord(profileName, tableName, id);
-    await recordBuffersSettled();
-    nav("/record");
+    if (await openInProfile(profileName, () => ws.openExactRecord(profileName, tableName, id))) nav("/record");
   };
 
   return (

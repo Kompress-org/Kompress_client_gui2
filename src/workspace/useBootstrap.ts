@@ -22,7 +22,7 @@ export function useBootstrap() {
 
     authApi.restoreSession().then((sess) => {
       if (sess) {
-        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
+        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id, sess.active_profile);
         auth.setAuthenticated(true);
         auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
       }

@@ -28,6 +28,7 @@ import { cn } from "@/shared/utils/utils";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
 import { useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
@@ -150,8 +151,11 @@ export default function DocumentsPage() {
   const [params, setParams] = useSearchParams();
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
   const beforeLeave = useRef<TemplateLeaveRef["current"]>(null);
-  const workspaceProfile = ws.selectedProfile || ws.selectedProfileForTable;
-  const requestedProfile = params.get("profile") || workspaceProfile;
+  const workspaceProfile = ws.selectedProfile;
+  const address = params.get("profile");
+  // An address of another profile shows this one's documents. Its document would be a different one here.
+  const outside = !!address && !inActiveProfile(address, workspaceProfile);
+  const requestedProfile = outside ? workspaceProfile : address || workspaceProfile;
   const tree = useModuleTree(requestedProfile);
   const profile = documentProfiles(tree, requestedProfile, workspaceProfile).profile;
   const shared = workspaceSharedProfile(tree);
@@ -163,13 +167,13 @@ export default function DocumentsPage() {
   const scope = scopedTable ? `${profile}/${scopedTable}` : profile;
   const [refresh, setRefresh] = useState(0);
   const [locked, setLocked] = useState(false);
-  const selected = params.get("document") ?? "";
+  const selected = outside ? "" : params.get("document") ?? "";
   const revision = useMemo<DocumentView | undefined>(() => {
     if (params.has("issue")) return { issue: Number(params.get("issue")) };
     if (params.has("draft")) return "draft";
     return Number(params.get("revision")) || undefined;
   }, [params]);
-  const lookup = params.has("lookup");
+  const lookup = !outside && params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
   const hiddenKinds = useTableKindFilter(state => state.hidden);
   const hasTables = !!tree?.profiles?.find(item => item.name === profile)?.tables?.length;

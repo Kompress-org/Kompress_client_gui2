@@ -52,6 +52,11 @@ pub fn config_file() -> Result<PathBuf> {
     Ok(state_dir()?.join("config.toml"))
 }
 
+/// The last profile each person chose, by server.
+pub fn active_profiles_file() -> Result<PathBuf> {
+    Ok(state_dir()?.join("active_profiles.json"))
+}
+
 pub fn shared_config_dir() -> Result<PathBuf> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {

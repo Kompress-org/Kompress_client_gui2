@@ -12,6 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useEnabledModules } from "@/workspace/useModuleConfiguration";
 import { AttachFile } from "../AttachFile";
@@ -160,8 +161,8 @@ export function DraftInvoice({ profile, table, invoice, initialTemplate, attachm
       <TemplateChoice templates={invoice.templates} year={invoice.source_profile} chosen={template} disabled={busy}
         onChoose={next => { setPicked(next); setReview(undefined); setKind(undefined); setError(""); }}
         openTemplates={openTemplates} />
-      {editable && template && table && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-        useWorkspace.getState().setSelectedProfile(template.profile_name);
+      {editable && template && table && <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
+        if (!await switchProfile(template.profile_name)) return;
         navigate(invoiceTemplateRoute({ profile, table, record: recordId }, template));
       }}><FilePenLine />{tr("documents-workspace-edit")}</Button>}
     </div>

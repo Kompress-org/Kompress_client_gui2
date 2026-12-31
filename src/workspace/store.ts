@@ -9,6 +9,7 @@ import {
   protectedRecordBuffers, recordBeside, recordPaneSelection, selectRecordPane, showsRecord, splitRecordSeed,
   type RecordPaneDirection, type RecordPanes, type RecordPaneTarget,
 } from "@/records/panes/workspace";
+import { translateError } from "@/i18n";
 import { showErrorDialog } from "@/shared/utils/errorDialog";
 import type { CarryFields, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 import type { FormFilter } from "@/records/lib/state";
@@ -16,6 +17,7 @@ import type { RecordOrigin } from "@/records/recordOrigin/origin";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/records/lib/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/records/lib/recentRecords";
 import { navigationHistoryStore } from "@/workspace/navigationHistory";
+import { activeProfileApi, inActiveProfile } from "./profile_switch/activeProfile";
 import { wayOf, type RecordWay, type Way } from "./way/way";
 
 export type CarryRulesUpdate = {
@@ -49,8 +51,12 @@ export type WorkspaceState = {
   schemaRevision: number;
   bumpSchemaRevision: () => void;
   setProfiles: (p: string[]) => void;
-  setSelectedProfile: (p: string) => void;
+  /** Only for a profile the person chose. Shows it once Tauri has made it the active one. */
+  setSelectedProfile: (p: string) => Promise<void>;
+  /** Shows the profile Tauri has active, after something other than a choice changed it. */
+  followActiveProfile: () => Promise<void>;
   setTables: (t: any[]) => void;
+  /** A table outside the selected and the shared profile is not selected, and opening one returns false. */
   setSelectedTable: (t: string, profile: string) => void;
   openExactRecord: (profile: string, table: string, id: unknown, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
   openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext, way?: Way) => boolean;
@@ -69,7 +75,7 @@ export type WorkspaceState = {
   closeRecordTab: (keys: string[], reason: RecordCloseReason) => void;
   releaseUnusedViews: () => void;
   clearRecordBuffers: () => void;
-  resumeRecordBuffers: (serverId: string, username: string) => void;
+  resumeRecordBuffers: (serverId: string, username: string, activeProfile: string | null) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, label?: string) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
@@ -173,7 +179,7 @@ function changeBuffers(call: BufferCall, patch?: BufferPatch, pending?: PendingC
     if (pending) pendingChanges.delete(pending);
     useWorkspace.setState((state) => adoptSnapshot(state, snapshot, profile === profileGeneration, patch));
   }).catch((error) => {
-    if (owner === ownerGeneration) showErrorDialog(String(error));
+    if (owner === ownerGeneration) showErrorDialog(translateError(error));
   }).finally(() => {
     if (pending) pendingChanges.delete(pending);
     useWorkspace.setState((state) => ({ buffersPending: state.buffersPending - 1 }));
@@ -189,6 +195,36 @@ function changePane(call: BufferCall, patch?: BufferPatch, pending?: PendingChan
 /** Resolves once every buffer change asked for so far is shown. */
 export function recordBuffersSettled(): Promise<void> {
   return buffersQueue;
+}
+
+let profileQueue: Promise<void> = Promise.resolve();
+
+/** One change at a time, so the profile shown last is the one Tauri has active. */
+function changeProfile(call: () => Promise<string | null>): Promise<void> {
+  const owner = ownerGeneration;
+  const change = profileQueue.then(async () => {
+    // What was asked for in the old profile must reach Tauri before it is left.
+    await buffersQueue;
+    if (owner !== ownerGeneration) return;
+    const active = await call();
+    if (owner === ownerGeneration) showProfile(active ?? "");
+  });
+  profileQueue = change.catch(() => {});
+  return change;
+}
+
+function showProfile(selectedProfile: string) {
+  const state = useWorkspace.getState();
+  if (selectedProfile === state.selectedProfile) return;
+  profileGeneration++;
+  for (const change of pendingChanges) if ("focus" in change) pendingChanges.delete(change);
+  const active = state.recordBuffers.find((buffer) => buffer.key === state.activeRecordBufferKey);
+  const activeRecordBufferKey = active && inActiveProfile(active.profile, selectedProfile) ? active.key : "";
+  useWorkspace.setState({ selectedProfile, activeRecordBufferKey, recordPanes: null, pendingExactRecord: null });
+  // A table of the profile left behind must not stay the target of the table tools.
+  const owner = state.selectedProfileForTable || state.selectedTable && state.selectedProfile;
+  if (owner && !inActiveProfile(owner, selectedProfile)) state.setSelectedTable("", "");
+  if (state.recordPanes || state.buffersPending) changeBuffers(() => buffersApi.pane({ kind: "reset" }));
 }
 
 function resetBuffers() {
@@ -211,7 +247,6 @@ function persistRecordBufferSelection(buffer: RecordBuffer) {
   wsPersist(WS_TABLE_PROFILE_KEY, buffer.profile);
 }
 
-const WS_PROFILE_KEY = "workspace:selectedProfile";
 const WS_TABLE_KEY = "workspace:selectedTable";
 const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
 const WS_RECORD_KEY = "workspace:lastRecord";
@@ -267,7 +302,7 @@ function wsPersistRecentRecords(targets: ExactRecordTarget[]) {
 
 export const useWorkspace = create<WorkspaceState>((set, get) => ({
   profiles: [],
-  selectedProfile: wsStored(WS_PROFILE_KEY),
+  selectedProfile: "",
   tables: [],
   selectedTable: wsStored(WS_TABLE_KEY),
   selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY),
@@ -286,19 +321,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   schemaRevision: 0,
   bumpSchemaRevision: () => set((state) => ({ schemaRevision: state.schemaRevision + 1 })),
   setProfiles: (profiles) => set({ profiles }),
-  setSelectedProfile: (selectedProfile) => {
-    wsPersist(WS_PROFILE_KEY, selectedProfile);
-    const state = get();
-    if (selectedProfile === state.selectedProfile) return;
-    profileGeneration++;
-    for (const change of pendingChanges) if ("focus" in change) pendingChanges.delete(change);
-    const active = state.recordBuffers.find((buffer) => buffer.key === state.activeRecordBufferKey);
-    const activeRecordBufferKey = active && (active.profile === selectedProfile || active.profile === "global") ? active.key : "";
-    set({ selectedProfile, activeRecordBufferKey, recordPanes: null, pendingExactRecord: null });
-    if (state.recordPanes || state.buffersPending) changeBuffers(() => buffersApi.pane({ kind: "reset" }));
-  },
+  setSelectedProfile: (profile) => changeProfile(() => activeProfileApi.select(profile)),
+  followActiveProfile: () => changeProfile(activeProfileApi.current),
   setTables: (tables) => set({ tables }),
   setSelectedTable: (selectedTable, selectedProfileForTable) => {
+    if (selectedTable && !inActiveProfile(selectedProfileForTable, get().selectedProfile)) return;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     wsPersistRecord(null);
@@ -306,7 +333,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   openExactRecord: (selectedProfileForTable, selectedTable, id, accountingContext, way) => {
     const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id);
-    if (!pendingExactRecord) return false;
+    if (!pendingExactRecord || !inActiveProfile(selectedProfileForTable, get().selectedProfile)) return false;
     navigationHistoryStore.getState().push({
       profile: selectedProfileForTable,
       table: selectedTable,
@@ -333,7 +360,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     return true;
   },
   openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext, way) => {
-    if (!selectedProfileForTable || !selectedTable) return false;
+    if (!selectedTable || !inActiveProfile(selectedProfileForTable, get().selectedProfile)) return false;
     // The invoice checklist can resume a new entry in another pane or a hidden tab.
     if (newRecord && !initialCarry) {
       const { recordBuffers } = get();
@@ -375,7 +402,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   activateRecordBuffer: (key) => {
     const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
-    if (!buffer) return;
+    if (!buffer || !inActiveProfile(buffer.profile, get().selectedProfile)) return;
     navigationHistoryStore.getState().push({
       profile: buffer.profile,
       table: buffer.table,
@@ -388,7 +415,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   splitRecordPane: (direction) => {
     changePane((source) => {
-      if (!source || (source.profile !== get().selectedProfile && source.profile !== "global")) return null;
+      if (!source || !inActiveProfile(source.profile, get().selectedProfile)) return null;
       return buffersApi.pane({ kind: "split", direction });
     }, (_, created, source) => created && source ? splitRecordSeed(source) : {});
   },
@@ -417,7 +444,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
         way: entry && wayOf(entry),
       });
       set({ pendingExactRecord: null });
-      if (!source || (source.profile !== selectedProfile && source.profile !== "global")) {
+      if (!source || !inActiveProfile(source.profile, selectedProfile)) {
         return destination.kind === "buffer" ? buffersApi.activate(destination.key)
           : buffersApi.openTable(destination.profile, destination.table, recordBuffers.map((buffer) => Number(buffer.key)));
       }
@@ -432,13 +459,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     );
   },
   switchRecordBuffer: (forward) => {
-    const profile = get().selectedProfile;
     const scope = useRecordLayout.getState().tabScope;
     let open: RowKey | null = null;
     changeBuffers(async (source) => {
       const state = get();
       const { shared } = recordTabLayout({ ...state, activeRecordBufferKey: source?.key ?? "" });
-      const result = await buffersApi.switch(forward, [profile, "global"], scope, shared);
+      const result = await buffersApi.switch(forward, scope, shared);
       open = result.open;
       return result.snapshot;
     }, (buffer) => {
@@ -474,7 +500,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   openKeptRow: (key, row) => {
     const buffer = get().recordBuffers.find((candidate) => candidate.key === key);
-    if (!buffer) return;
+    if (!buffer || !inActiveProfile(buffer.profile, get().selectedProfile)) return;
     set(selectBuffer(get(), buffer));
     changeBuffers(() => buffersApi.activate(Number(key), row), (active) => {
       const request = keptRowRequest(active, row);
@@ -484,9 +510,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
   updateRecordBuffer: (key, update) => set((state) => patchRecordBuffer(state, key, update)),
   closeRecordTab: (keys, reason) => {
-    const profile = get().selectedProfile;
     set({ pendingExactRecord: null });
-    changeBuffers(() => buffersApi.close(keys.map(Number), [profile, "global"], reason));
+    changeBuffers(() => buffersApi.close(keys.map(Number), reason));
   },
   releaseUnusedViews: () => {
     changeBuffers(() => {
@@ -494,27 +519,33 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       // may have become the only copy of a saved record in the meantime.
       const state = get();
       const { unused, shared } = recordTabLayout(state);
-      return unused.length ? buffersApi.close(unused, [state.selectedProfile, "global"], { unusedView: shared }) : null;
+      return unused.length ? buffersApi.close(unused, { unusedView: shared }) : null;
     });
   },
   clearRecordBuffers: () => {
     navigationHistoryStore.getState().reset();
-    set({ recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", pendingExactRecord: null,
+    // Signing out ended the active profile in Tauri too.
+    set({ selectedProfile: "", recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", pendingExactRecord: null,
       recordBufferServerId: "", recordBufferUsername: "" });
     resetBuffers();
   },
-  resumeRecordBuffers: (recordBufferServerId, recordBufferUsername) => set((state) => {
-    const sameOwner = state.recordBufferServerId === recordBufferServerId
-      && state.recordBufferUsername === recordBufferUsername;
-    if (sameOwner) return { recordBufferServerId, recordBufferUsername };
+  resumeRecordBuffers: (recordBufferServerId, recordBufferUsername, activeProfile) => {
+    const state = get();
+    if (state.recordBufferServerId === recordBufferServerId && state.recordBufferUsername === recordBufferUsername) {
+      // The answer to this sign-in may be older than a choice made since, so ask again.
+      if (state.selectedProfile !== (activeProfile ?? "")) void state.followActiveProfile().catch((error) => showErrorDialog(translateError(error)));
+      return;
+    }
     resetBuffers();
     navigationHistoryStore.getState().reset();
     workspaceOwner = workspaceOwnerKey(recordBufferServerId, recordBufferUsername);
-    return { recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
-      profiles: [], tables: [], selectedProfile: wsStored(WS_PROFILE_KEY), selectedTable: wsStored(WS_TABLE_KEY),
-      selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY), pendingExactRecord: null,
-      lastRecord: wsStoredRecord(), recentRecords: wsStoredRecentRecords() };
-  }),
+    const selectedProfile = activeProfile ?? "";
+    const table = inActiveProfile(wsStored(WS_TABLE_PROFILE_KEY), selectedProfile);
+    set({ recordBuffers: [], recordPlaces: [], recordPanes: null, activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
+      profiles: [], tables: [], selectedProfile, selectedTable: table ? wsStored(WS_TABLE_KEY) : "",
+      selectedProfileForTable: table ? wsStored(WS_TABLE_PROFILE_KEY) : "", pendingExactRecord: null,
+      lastRecord: wsStoredRecord(), recentRecords: wsStoredRecentRecords() });
+  },
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;
     set((state) => {

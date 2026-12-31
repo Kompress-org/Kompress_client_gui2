@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
-import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -99,9 +99,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     let active = true;
-    void session.profileTree.fetch({ force: true }).then((tree) => {
-      if (active && session.isCurrent() && session.profileTree.get() === tree) reconcileWorkspaceProfile(tree);
-    }).catch((cause) => {
+    void session.profileTree.fetch({ force: true }).catch((cause) => {
       if (active && session.isCurrent() && !session.profileTree.get()) setError(translateError(cause));
     });
     return () => { active = false; };

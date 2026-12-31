@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Validation errors stay in their place** — a field's error is no longer
   repeated inside the suggestions of company, link and account number fields.
   The suggestions only lie over whatever is below the field.
+- **The profile changes only when you change it** — nothing switches the
+  profile you work in any more. An action that needs another profile asks first,
+  and declining leaves the page, the profile and unsaved work as they were.
+  The app refuses to change records of any profile other than the selected one
+  and the shared one, and working in Global reaches Global only. Everyone
+  chooses their profile once after this update; it is then remembered for each
+  person and server.
 
 ### Known limitations
 

@@ -19,7 +19,7 @@ import { activeDraft, documentProfiles, documentSourceProfile, recordDocumentFor
 import { canonicalTableName } from "@/tables/lib/tableNames";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 
 export function RecordDocumentDialog({ initialProfile, initialTable, initialRecordId, onClose, onOpen }: {
   initialProfile: string;
@@ -31,9 +31,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
   const activeProfile = useWorkspace(ws => ws.selectedProfile);
   const session = useWorkspaceSession();
   const tree = useWorkspaceResource(session?.profileTree);
-  const { owners: profiles, profile: initialOwner, shared } = documentProfiles(tree, initialProfile, activeProfile);
-  const [chosen, setProfile] = useState("");
-  const profile = chosen || initialOwner;
+  const { profile, shared } = documentProfiles(tree, initialProfile, activeProfile);
   const [table, setTable] = useState(initialTable);
   const [input, setInput] = useState(initialRecordId);
   const [record, setRecord] = useState(initialRecordId);
@@ -115,28 +113,16 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
         <DialogDescription>{direct ? `${initialProfile} / ${table} · #${record}` : tr("documents-workspace-record-hint")}</DialogDescription>
       </DialogHeader>
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {(!direct || initialProfile === shared) &&
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="invoice-profile">{tr("template-workspace-attachment-profile")}</Label>
-            <Select value={profile} disabled={opening || !profiles.length} onValueChange={value => {
-              setProfile(value); setTemplates([]); setError("");
-              if (!direct) { setTable(""); setRecord(""); setInput(""); }
-            }}>
-              <SelectTrigger className="w-full" id="invoice-profile"><SelectValue placeholder={tr("print-invoice-profile-placeholder")} /></SelectTrigger>
-              <SelectContent>{profiles.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          {!direct && <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="invoice-table">{tr("documents-workspace-table")}</Label>
-            <Select value={table} disabled={opening || loadingTemplates || !tables.length} onValueChange={value => {
-              setTable(value); setRecord(""); setInput(""); setError("");
-            }}>
-              <SelectTrigger className="w-full" id="invoice-table"><SelectValue placeholder={tr("documents-workspace-table")} /></SelectTrigger>
-              <SelectContent>{tables.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>}
-        </div>}
+      {tree && !profile && <FeedbackAlert tone="info">{tr("msg-choose-a-profile")}</FeedbackAlert>}
+      {!direct && profile && <div className="min-w-0 space-y-1.5">
+        <Label htmlFor="invoice-table">{tr("documents-workspace-table")}</Label>
+        <Select value={table} disabled={opening || loadingTemplates || !tables.length} onValueChange={value => {
+          setTable(value); setRecord(""); setInput(""); setError("");
+        }}>
+          <SelectTrigger className="w-full" id="invoice-table"><SelectValue placeholder={tr("documents-workspace-table")} /></SelectTrigger>
+          <SelectContent>{tables.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>}
       {profile && table && !loadingTemplates && !source && compatible.length > 0 && <ErrorAlert>{tr("print-invoice-table-identity-missing")}</ErrorAlert>}
       {!direct && <>
         <form className="flex flex-wrap gap-2" onSubmit={event => {
@@ -159,7 +145,7 @@ export function RecordDocumentDialog({ initialProfile, initialTable, initialReco
         <RefreshButton loading={loadingTemplates} disabled={opening || !profile} onRefresh={() => setReload(n => n + 1)} />
       </div>
       {(loadingTemplates || record && !ready && !error && source) && <p role="status">{tr("msg-loading")}</p>}
-      {!loadingTemplates && !error && (profile || tree && !profiles.length) && (!tables.length || table && !compatible.length) &&
+      {!loadingTemplates && !error && profile && (!tables.length || table && !compatible.length) &&
         <p className="text-sm text-muted-foreground">{tr("record-documents-no-templates")}</p>}
       {ready && compatible.map(template => {
         const match = recordDocumentForTemplate(ready.docs, source, table, record, template.templateVersionId);

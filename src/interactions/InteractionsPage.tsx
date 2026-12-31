@@ -133,23 +133,21 @@ export default function InteractionsPage() {
   const loadTables = useCallback(async () => {
     if (!session?.isCurrent()) return;
     try {
-      const tree = await session.profileTree.fetch();
-      if (!session.isCurrent()) return;
-      const lists = await Promise.all((tree.profiles ?? []).map(async (profile) => {
-        const details = await session.profileDetails(profile.name).fetch();
+      const shown = ws.selectedProfile || "global";
+      const isCurrent = () => session.isCurrent() && (useWorkspace.getState().selectedProfile || "global") === shown;
+      const details = await session.profileDetails(shown).fetch();
+      if (isCurrent()) {
         const tables: { name: string; profile_name?: string; table_kind?: number; catalog_features?: number[] }[] = details.tables ?? [];
-        return tables
+        const byName = new Map(tables
           .filter((table) => supportsCatalogFeature(table, CatalogFeature.WriteRows))
-          .map((table) => ({ name: `${table.profile_name || profile.name}.${table.name}`, kind: tableKindOf(table) }));
-      }));
-      if (session.isCurrent()) {
-        const byName = new Map(lists.flat().map((table) => [table.name, table]));
+          .map((table) => ({ name: `${table.profile_name || shown}.${table.name}`, kind: tableKindOf(table) }))
+          .map((table) => [table.name, table]));
         setAvailableTables([...byName.keys()].sort().map((name) => byName.get(name)!));
       }
     } catch (err) {
       if (session.isCurrent()) setError(translateError(err));
     }
-  }, [session]);
+  }, [session, ws.selectedProfile]);
 
   useEffect(() => {
     setError("");

@@ -88,6 +88,8 @@ pub struct AuthResponse {
     pub phone_country: String,
     pub server_id: String,
     pub requires_security_setup: bool,
+    /// The profile the person works in. None until they choose one.
+    pub active_profile: Option<String>,
 }
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -191,7 +193,7 @@ pub async fn connect_saved(
             Ok(()) => {
                 return Ok(ConnectReply::Authenticated {
                     connection,
-                    session: response(session).map_err(error)?,
+                    session: response(&state, session).map_err(error)?,
                 });
             }
             Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
@@ -327,9 +329,10 @@ pub(crate) fn accept_login(
         }
     }
 }
-fn response(session: &ManagedSession) -> Result<AuthResponse> {
+fn response(state: &AppState, session: &ManagedSession) -> Result<AuthResponse> {
     let view = session.view()?;
     Ok(AuthResponse {
+        active_profile: state.active_profile.scope().active().map(str::to_owned),
         user_id: view.user_id,
         role: view.role,
         username: view.username,
@@ -345,7 +348,7 @@ pub(crate) fn activate(
     manager: &mut Manager,
     session: Arc<ManagedSession>,
 ) -> Result<AuthResponse> {
-    let result = response(&session)?;
+    let view = session.view()?;
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
     grpc.auth_token = Some(session.handle.clone());
     let mut grpc_state = lock_state(&state.grpc, "grpc").map_err(anyhow::Error::msg)?;
@@ -355,6 +358,11 @@ pub(crate) fn activate(
     *auth_token = Some(session.handle.clone());
     *auth_server_id = Some(session.server.to_string());
     state.table_structures.clear();
+    state.active_profile.signed_in(profile_scope::Owner {
+        server_id: view.server_id,
+        user_id: view.user_id,
+    });
+    let result = response(state, &session)?;
     manager.session = Some(session);
     Ok(result)
 }
@@ -655,7 +663,7 @@ pub async fn restore_session(
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
         session.renew(refresh).await.map_err(error)?;
-        return Ok(Some(response(session).map_err(error)?));
+        return Ok(Some(response(&state, session).map_err(error)?));
     }
     let id = manager.selected(&state).map_err(error)?;
     let verified = match manager.verified.take() {
@@ -674,7 +682,7 @@ pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthRe
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
         match session.renew(true).await {
-            Ok(()) => return Ok(Some(response(session).map_err(error)?)),
+            Ok(()) => return Ok(Some(response(&state, session).map_err(error)?)),
             Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
                 return Err(error(failure));
             }
@@ -693,7 +701,7 @@ pub async fn reconnect_session(state: State<'_, AppState>) -> Result<Option<Auth
             Err(failure) => Err(failure),
         };
         match renewed {
-            Ok(()) => return Ok(Some(response(session).map_err(error)?)),
+            Ok(()) => return Ok(Some(response(&state, session).map_err(error)?)),
             Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
                 return Err(error(failure));
             }
@@ -710,6 +718,8 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
         Some(session) => session.logout().await.map_err(error),
         None => Ok(()),
     };
+    // A session that only expired keeps its profile for the same person signing in again.
+    state.active_profile.signed_out();
     clear(&state, &mut manager).await?;
     result
 }

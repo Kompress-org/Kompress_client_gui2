@@ -20,6 +20,17 @@ pub async fn create_table(
     let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     validate_column_link_modes(&req.columns)?;
+    let scope = state.active_profile.scope();
+    if !scope.contains(&req.profile_name) {
+        let mut profiles = crate::grpc::GrpcClient::from_channel(channel.clone())
+            .map_err(crate::commands::command_error)?;
+        profiles.auth_token = token.clone();
+        let tree = profiles
+            .get_profile_tree()
+            .await
+            .map_err(crate::commands::command_error)?;
+        super::active_profile::check_new_table(&scope, &tree, &req.profile_name)?;
+    }
     let resp = if owner_link_column.is_some() || !nonnegative_ledger_columns.is_empty() {
         let configured = CreateOwnedTableRequest {
             definition: Some(req),

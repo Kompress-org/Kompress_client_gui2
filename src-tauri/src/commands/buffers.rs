@@ -4,11 +4,13 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use profile_scope::Scope;
 use serde::{Deserialize, Serialize};
+use tauri::State;
 use tui_pages::{BufferState, FocusWrap, PaneId, PaneSplit};
 
 use crate::commands::record::SaveOperation;
-use crate::state::lock_state;
+use crate::state::{AppState, lock_state};
 
 /// One record buffer: a table of a profile. `key` tells apart two buffers of
 /// the same table.
@@ -249,6 +251,8 @@ struct Workspace {
     at: Option<u64>,
     /// Buffer keys, most recently visited last, for closing as helix does.
     visited: Vec<u64>,
+    /// The sign-in these buffers belong to. Another person never sees them.
+    sign_in: u64,
 }
 
 /// Retiring a duplicate editor leaves its tab open. If both editors were
@@ -271,11 +275,44 @@ impl Default for Workspace {
             kept: Vec::new(),
             at: None,
             visited: Vec::new(),
+            sign_in: 0,
         }
     }
 }
 
 impl Workspace {
+    /// Keys keep counting, so a new buffer never takes an old one's editor state.
+    fn clear(&mut self) {
+        self.buffers = BufferState::new_with_pane_state(GuiView::Start, Vec::new());
+        self.kept.clear();
+        self.at = None;
+        self.visited.clear();
+    }
+
+    /// Drops the buffers of whoever was signed in before.
+    fn belong_to(&mut self, scope: &Scope) {
+        if self.sign_in != scope.sign_in() {
+            self.clear();
+            self.sign_in = scope.sign_in();
+        }
+    }
+
+    /// A buffer of a profile the person left stays open but hidden. Only its own profile may show it.
+    fn check_shown(&self, key: u64, scope: &Scope) -> Result<(), String> {
+        let record = self.record(key).ok_or_else(|| format!("No record buffer {key}"))?;
+        Ok(scope.check(&record.profile)?)
+    }
+
+    /// What `pane` would open or show must belong to the scope.
+    fn check_pane(&self, action: &PaneAction, scope: &Scope) -> Result<(), String> {
+        match action {
+            PaneAction::Split { .. } => self.active_key().map_or(Ok(()), |key| self.check_shown(key, scope)),
+            PaneAction::Beside { target: PaneTarget::Buffer { key } } => self.check_shown(*key, scope),
+            PaneAction::Beside { target: PaneTarget::Table { profile, .. } } => Ok(scope.check(profile.trim())?),
+            PaneAction::Focus { .. } | PaneAction::Close | PaneAction::Reset => Ok(()),
+        }
+    }
+
     fn snapshot(&self) -> BuffersSnapshot {
         let record = |view: &GuiView| match view {
             GuiView::Record(record) => Some(record.clone()),
@@ -750,10 +787,13 @@ pub struct RecordBuffers(Mutex<Workspace>);
 
 fn with_workspace(
     buffers: &RecordBuffers,
-    change: impl FnOnce(&mut Workspace) -> Result<(), String>,
+    state: &AppState,
+    change: impl FnOnce(&mut Workspace, &Scope) -> Result<(), String>,
 ) -> Result<BuffersSnapshot, String> {
+    let scope = state.active_profile.scope();
     let mut workspace = lock_state(&buffers.0, "record buffers")?;
-    change(&mut workspace)?;
+    workspace.belong_to(&scope);
+    change(&mut workspace, &scope)?;
     Ok(workspace.snapshot())
 }
 
@@ -767,21 +807,23 @@ fn required(value: String, label: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub fn buffers_snapshot(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |_| Ok(()))
+    with_workspace(&buffers, &state, |_, _| Ok(()))
 }
 
 #[tauri::command]
 pub fn buffers_open_table(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     profile: String,
     table: String,
     protected: Vec<u64>,
 ) -> Result<BuffersSnapshot, String> {
     let profile = required(profile, "profile")?;
     let table = required(table, "table")?;
-    with_workspace(&buffers, |workspace| {
+    with_workspace(&buffers, &state, |workspace, _| {
         workspace.open_table(&profile, &table, &protected);
         Ok(())
     })
@@ -789,32 +831,42 @@ pub fn buffers_open_table(
 
 #[tauri::command]
 pub fn buffers_pane(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     action: PaneAction,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| workspace.pane(action))
+    with_workspace(&buffers, &state, |workspace, scope| {
+        workspace.check_pane(&action, scope)?;
+        workspace.pane(action)
+    })
 }
 
 #[tauri::command]
 pub fn buffers_activate(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     key: u64,
     row: Option<RowKey>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| workspace.activate(key, row.as_ref()))
+    with_workspace(&buffers, &state, |workspace, scope| {
+        workspace.check_shown(key, scope)?;
+        workspace.activate(key, row.as_ref())
+    })
 }
 
-/// `profiles` are the profiles whose buffers are shown; the others are skipped.
+/// Buffers of profiles outside the active one are hidden, so they are skipped.
 #[tauri::command]
 pub fn buffers_switch(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     forward: bool,
-    profiles: Vec<String>,
     scope: TabScope,
     shared: Vec<SharedTab>,
 ) -> Result<BufferSwitch, String> {
+    let active = state.active_profile.scope();
     let mut workspace = lock_state(&buffers.0, "record buffers")?;
-    let open = workspace.switch(forward, scope, &shared, |record| profiles.contains(&record.profile));
+    workspace.belong_to(&active);
+    let open = workspace.switch(forward, scope, &shared, |record| active.contains(&record.profile));
     Ok(BufferSwitch {
         snapshot: workspace.snapshot(),
         open,
@@ -823,11 +875,12 @@ pub fn buffers_switch(
 
 #[tauri::command]
 pub fn buffers_keep_row(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     key: u64,
     edits: KeptEdits,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| {
+    with_workspace(&buffers, &state, |workspace, _| {
         workspace.keep(key, edits);
         Ok(())
     })
@@ -835,11 +888,12 @@ pub fn buffers_keep_row(
 
 #[tauri::command]
 pub fn buffers_release_row(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     key: u64,
     row: RowKey,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| {
+    with_workspace(&buffers, &state, |workspace, _| {
         workspace.release(key, &row);
         Ok(())
     })
@@ -847,10 +901,11 @@ pub fn buffers_release_row(
 
 #[tauri::command]
 pub fn buffers_forget_shown(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     key: u64,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| {
+    with_workspace(&buffers, &state, |workspace, _| {
         workspace.forget_shown(key);
         Ok(())
     })
@@ -859,9 +914,10 @@ pub fn buffers_forget_shown(
 /// Throwing away the whole workspace's unsaved work drops every kept row.
 #[tauri::command]
 pub fn buffers_drop_kept(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| {
+    with_workspace(&buffers, &state, |workspace, _| {
         workspace.kept.clear();
         workspace.at = workspace.active_key();
         Ok(())
@@ -870,30 +926,23 @@ pub fn buffers_drop_kept(
 
 #[tauri::command]
 pub fn buffers_close(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
     keys: Vec<u64>,
     reason: CloseReason,
-    profiles: Option<Vec<String>>,
 ) -> Result<BuffersSnapshot, String> {
-    with_workspace(&buffers, |workspace| {
-        workspace.close_views(&keys, reason, |record| {
-            profiles
-                .as_ref()
-                .is_none_or(|profiles| profiles.contains(&record.profile))
-        })
+    with_workspace(&buffers, &state, |workspace, scope| {
+        workspace.close_views(&keys, reason, |record| scope.contains(&record.profile))
     })
 }
 
 #[tauri::command]
 pub fn buffers_clear(
-    buffers: tauri::State<'_, RecordBuffers>,
+    buffers: State<'_, RecordBuffers>,
+    state: State<'_, AppState>,
 ) -> Result<BuffersSnapshot, String> {
-    // Keys keep counting, so a new buffer never takes an old one's editor state.
-    with_workspace(&buffers, |workspace| {
-        workspace.buffers = BufferState::new_with_pane_state(GuiView::Start, Vec::new());
-        workspace.kept.clear();
-        workspace.at = None;
-        workspace.visited.clear();
+    with_workspace(&buffers, &state, |workspace, _| {
+        workspace.clear();
         Ok(())
     })
 }
@@ -1358,5 +1407,52 @@ mod tests {
         assert_eq!(serde_json::to_string(&row).unwrap(), r#"{"kind":"record","id":"9007199254740993"}"#);
         assert!(serde_json::from_str::<RowKey>(r#"{"kind":"record","id":"abc"}"#).is_err());
         assert!(serde_json::from_str::<RowKey>(r#"{"kind":"record","id":"0"}"#).is_err());
+    }
+
+    fn signed_in(active: &profile_scope::ActiveProfile, user_id: &str) -> Scope {
+        active.signed_in(profile_scope::Owner { server_id: "server".into(), user_id: user_id.into() })
+    }
+
+    #[test]
+    fn a_buffer_of_a_left_profile_stays_open_but_cannot_be_shown() {
+        let active = profile_scope::ActiveProfile::default();
+        signed_in(&active, "ana");
+        let mut workspace = Workspace::default();
+        workspace.open_table("y2025", "bills", &[]);
+        workspace.open_table("global", "units", &[]);
+        let scope = active.select("y2026").unwrap();
+        workspace.belong_to(&scope);
+        assert_eq!(keys(&workspace).0, Vec::<u64>::new(), "buffers of nobody are dropped at sign-in");
+
+        workspace.open_table("y2025", "bills", &[]);
+        workspace.open_table("global", "units", &[]);
+        assert!(workspace.check_shown(3, &scope).is_err());
+        assert!(workspace.check_shown(4, &scope).is_ok());
+        assert!(workspace.check_pane(&PaneAction::Beside { target: PaneTarget::Buffer { key: 3 } }, &scope).is_err());
+        let other = PaneTarget::Table { profile: "y2025".into(), table: "bills".into() };
+        assert!(workspace.check_pane(&PaneAction::Beside { target: other }, &scope).is_err());
+        assert!(workspace.check_pane(&PaneAction::Split { direction: PaneDirection::Vertical }, &scope).is_ok());
+
+        let back = active.select("y2025").unwrap();
+        workspace.belong_to(&back);
+        assert!(workspace.check_shown(3, &back).is_ok(), "a switch keeps the buffers");
+        assert!(workspace.check_shown(3, &active.select("global").unwrap()).is_err());
+    }
+
+    #[test]
+    fn another_person_starts_without_buffers_and_the_same_one_keeps_them() {
+        let active = profile_scope::ActiveProfile::default();
+        let mut workspace = Workspace::default();
+        workspace.belong_to(&signed_in(&active, "ana"));
+        workspace.open_table("global", "units", &[]);
+        workspace.belong_to(&signed_in(&active, "ana"));
+        assert_eq!(keys(&workspace).0, vec![1]);
+        workspace.belong_to(&signed_in(&active, "ben"));
+        assert_eq!(keys(&workspace).0, Vec::<u64>::new());
+        workspace.open_table("global", "units", &[]);
+        assert_eq!(keys(&workspace).0, vec![2], "a key is never used twice");
+        active.signed_out();
+        workspace.belong_to(&active.scope());
+        assert_eq!(keys(&workspace).0, Vec::<u64>::new());
     }
 }

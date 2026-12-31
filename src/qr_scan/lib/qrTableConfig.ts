@@ -119,11 +119,9 @@ export function serverQrMappingRecord(config: TableQrInputConfig | null | undefi
 
 /** Resolves the catalog profile to query on `/qr-scan` from URL query + workspace state. */
 export function resolveQrScanProfile(requestedProfile: string, selectedProfile: string): string {
-  const requested = requestedProfile.trim();
+  // An address never leads out of the selected profile. Without one only shared tables are left.
   const selected = selectedProfile.trim();
-  if (requested && requested !== "global") return requested;
-  if (selected) return selected;
-  return requested;
+  return selected || (requestedProfile.trim() === "global" ? "global" : "");
 }
 
 /**

@@ -5,17 +5,18 @@ import { translate as tr } from "@/i18n";
 import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { Button } from "@/shared/ui/button";
-import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
+import { canOpenRecord, openInProfile } from "@/workspace/profile_switch/profileSwitch";
+import { useWorkspace } from "@/workspace/store";
 import type { Way } from "@/workspace/way/way";
 import type { Table } from "../api";
 
 export async function openRecord(profile: string, table: Table, row: number | string, navigate: (route: string) => void, way?: Way) {
-  if (!useWorkspace.getState().openExactRecord(table.global ? "global" : profile, table.name, row, undefined, way)) {
+  const owner = table.global ? "global" : profile;
+  if (!canOpenRecord(owner, table.name, row)) {
     toast.error(tr("msg-cannot-open-the-selected-record"));
     return;
   }
-  if (way) await recordBuffersSettled();
-  navigate("/record?view=form");
+  if (await openInProfile(owner, () => useWorkspace.getState().openExactRecord(owner, table.name, row, undefined, way))) navigate("/record?view=form");
 }
 
 export function RecordButton({ profile, table, row, label }: {

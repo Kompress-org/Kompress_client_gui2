@@ -178,6 +178,12 @@ pub async fn post_table_script(
     let req: common::proto::kompress::table_script::PostTableScriptRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     ScriptEnforcement::try_from(req.enforcement).map_err(crate::commands::command_error)?;
+    let scope = state.active_profile.scope();
+    let visible = client
+        .get_profile_details(scope.active().unwrap_or(profile_scope::SHARED_PROFILE).to_owned())
+        .await
+        .map_err(crate::commands::command_error)?;
+    super::active_profile::check_script_table(&scope, &visible, req.table_definition_id)?;
     let resp = client
         .post_table_script(req)
         .await

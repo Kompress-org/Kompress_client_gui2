@@ -3,11 +3,12 @@ import { create } from "zustand";
 import { workspaceApi } from "@/workspace/api";
 import { tablesApi } from "@/tables/api";
 import { recordsApi } from "@/records/api";
-import { translateError } from "@/i18n";
+import { toast } from "sonner";
+import { translate as tr, translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/auth/authz";
 import { clearRecordPrefetch } from "@/records/lib/recordPrefetch";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/modules/shared/modules";
-import { createWorkspaceCache, workspaceProfileNames, workspaceSharedProfile, type ProfileTree, type WorkspaceResource } from "@/workspace/workspaceCache";
+import { availableProfiles, createWorkspaceCache, workspaceProfileNames, type WorkspaceResource } from "@/workspace/workspaceCache";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
@@ -34,13 +35,18 @@ function syncWorkspaceSession() {
   clearRecordPrefetch();
   workspaceCache.resetWorkspaceCacheIfScopeChanged(scope);
   const session = workspaceCache.getSession();
+  let missing = "";
   unsubscribeProfileTree = session?.profileTree.subscribe(() => {
     const tree = session.profileTree.get();
     if (!tree) return;
     const workspace = useWorkspace.getState();
-    const profiles = workspaceProfileNames(tree);
-    workspace.setProfiles(profiles);
-    if (!workspace.selectedProfile) workspace.setSelectedProfile(profiles[0] ?? workspaceSharedProfile(tree));
+    workspace.setProfiles(workspaceProfileNames(tree));
+    // Nothing is ever selected here, not even when none is. A missing profile stays selected until the person
+    // chooses another. Each one is reported once.
+    const { selectedProfile } = useWorkspace.getState();
+    const gone = selectedProfile && !availableProfiles(tree).has(selectedProfile) ? selectedProfile : "";
+    if (gone && gone !== missing) toast.warning(tr("profile-missing", { profile: gone }), { id: "profile-missing" });
+    missing = gone;
   });
 }
 
@@ -57,15 +63,6 @@ const getNothing = () => undefined;
 
 export function useWorkspaceResource<T>(resource: WorkspaceResource<T> | undefined): T | undefined {
   return useSyncExternalStore(resource?.subscribe ?? subscribeToNothing, resource?.get ?? getNothing);
-}
-
-export function reconcileWorkspaceProfile(tree: ProfileTree): Set<string> {
-  const profiles = workspaceProfileNames(tree);
-  const shared = workspaceSharedProfile(tree);
-  const available = new Set([shared, ...profiles].filter(Boolean));
-  const workspace = useWorkspace.getState();
-  if (!available.has(workspace.selectedProfile)) workspace.setSelectedProfile(profiles[0] ?? shared);
-  return available;
 }
 
 const useModuleRevision = create<{ revision: number; invalidate: () => void }>((set) => ({

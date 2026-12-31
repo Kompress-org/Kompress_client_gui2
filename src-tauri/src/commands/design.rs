@@ -437,12 +437,17 @@ pub async fn delete_profile(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::kompress::table_definition::DeleteProfileRequest { profile_name };
+    let req = common::proto::kompress::table_definition::DeleteProfileRequest {
+        profile_name: profile_name.clone(),
+    };
     let resp = client
         .delete_profile(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
+    if resp.success {
+        state.active_profile.deleted(&profile_name);
+    }
     serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
