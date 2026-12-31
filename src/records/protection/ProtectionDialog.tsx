@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
 import { unlockWithReview } from "../components/OwnerMoveReview";
+import { recordViews } from "./views";
 import { protectionApi } from "./api";
 import { parseRecordCommandError } from "../lib/recordCommandError";
 import { recordSearchProfile } from "../lib/searchProfile";
@@ -56,6 +57,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     setError("");
     void reviewProtection(question, protectionApi, attempt > 0).then(result => {
       if (!active) return;
+      recordViews.receive(result.record, result.status);
       if (!result.other && !result.outcome && !question.explainOnly) {
         close({ record: result.record, before: result.revision, status: result.status });
       } else setShown(result);
@@ -138,6 +140,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     setError("");
     try {
       const status = await protectionApi.unlock(result.record, result.revision, { ...result.review.confirmation, code: input.toUpperCase() });
+      recordViews.receive(result.record, status, result.revision);
       close({ record: result.record, before: result.revision, status });
     } catch (cause) {
       if (parseRecordCommandError(cause)?.kind === "protection-stale") setAttempt(value => value + 1);

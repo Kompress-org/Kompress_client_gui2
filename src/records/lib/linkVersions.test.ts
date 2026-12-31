@@ -146,8 +146,6 @@ test("suspension protects the saved label, projections and empty values while CO
     id: "42", status: 0, saved: { revision: "2", data: live.data, row_display_values: ["Saved name"] },
   } };
   hydrateSavedLinks(state);
-  setFieldValue(state, 0, "43", true);
-  setFieldValue(state, 6, "suppliers", true);
   setFieldValue(state, 3, "8", true);
   setFieldValue(state, 5, "Edited", true);
   assert.deepEqual(pendingLinkHydrations(state).map(({ fieldIndex }) => fieldIndex), [3]);

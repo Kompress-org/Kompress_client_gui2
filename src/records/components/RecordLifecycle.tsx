@@ -1,5 +1,4 @@
-import type { RowRevision } from "@/records/lib/rowRevision";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, LockKeyhole, ArchiveRestore } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
@@ -16,25 +15,6 @@ import { availableActions, deliveryInfo, RecordDelivery, restricted, type Record
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
-
-export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number) {
-  const key = JSON.stringify([profile, table, id, revision, epoch]);
-  const [result, setResult] = useState<{ key: string; row?: RecordStatus; error?: string }>();
-  useEffect(() => {
-    if (!profile || !table || !id) return;
-    let active = true;
-    void invoke<RecordStatus>("record_status", { profile, table, id }).then(row => {
-      if (!active) return;
-      const stale = row.supported && revision !== "0" && row.revision !== revision;
-      // Settlement can advance the revision before the form reloads. Show the
-      // delivery lock without changing the revision used to save a draft.
-      const deliveryLock = restricted(row) && row.deliveryState !== RecordDelivery.None;
-      setResult(stale && !deliveryLock ? { key, error: tr("row-status-stale") } : { key, row });
-    }).catch(error => { if (active) setResult({ key, error: translateError(error) }); });
-    return () => { active = false; };
-  }, [profile, table, id, revision, key]);
-  return result?.key === key ? result : undefined;
-}
 
 function actionName(action: RecordAction) {
   switch (action) {

@@ -16,7 +16,7 @@ test("choosing a new link on a protected row refreshes only that link", () => {
   state.lookupsSuspended = true;
   state.values = ["2", "Old product", "3", "Saved customer"];
   state.baselineValues = [...state.values];
-  setFieldValue(state, 0, "4", true, true);
+  setFieldValue(state, 0, "4", true);
   assert.deepEqual(pendingLinkHydrations(state).map(link => link.id), ["4"]);
   assert.ok(applyHydratedLinkResponse(state, 0, "4", { data: { name: "Replacement" } }));
   assert.equal(applyHydratedLinkResponse(state, 2, "3", { data: { name: "Today" } }), false);

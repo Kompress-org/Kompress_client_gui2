@@ -39,8 +39,9 @@ export function recordReviewToken(response: any): string | undefined {
 
 function frozenProjection(state: FormStateShape, index: number) {
   const source = state.fields[index].linkedValue;
-  return state.lookupsSuspended && source && !source.overridable
-    && (source.mode ?? LinkMode.Lookup) === LinkMode.Lookup;
+  if (!state.lookupsSuspended || !source || source.overridable || source.mode === LinkMode.Copied) return false;
+  const link = state.fields.findIndex(field => field.dataKey === source.linkColumn);
+  return link < 0 || state.values[link] === state.baselineValues[link];
 }
 
 export function applyLinkedSourceValues(state: FormStateShape, linkColumn: string, data: Record<string, string>, refreshCopies = false): void {

@@ -217,7 +217,6 @@ export function isSuspendedLookupLink(state: FormStateShape, index: number): boo
 }
 
 export function setFieldValue(state: FormStateShape, index: number, value: string, markUnsaved: boolean): void {
-  if (isSuspendedLookupLink(state, index)) return;
   // filter-locked values are immutable
   if (isFilterLockedField(state, index) && state.activeFilter?.lockedValues[state.fields[index].dataKey] !== value) {
     return;
@@ -259,7 +258,7 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
         const source = field.linkedValue;
         const override = source?.overridable ? state.valueOverrides?.[field.dataKey] : undefined;
         const original = !!state.id && state.values[index] === state.baselineValues[index]
-          && (source?.mode === LinkMode.Copied || source?.overridable);
+          && (state.lookupsSuspended || source?.mode === LinkMode.Copied || source?.overridable);
         const saved = override?.savedExpected ?? state.baselineValues[fieldIndex] ?? "";
         if (!hasManualValue(override)) state.values[fieldIndex] = original ? saved : "";
         if (override) {
@@ -432,7 +431,8 @@ export function applyKnownValues(state: FormStateShape, values: Record<string, s
 
 export function canHydrateLiveLink(state: FormStateShape, index: number) {
   const field = state.fields[index];
-  if (!field?.isLink || index in state.linkDisplayMap || isSuspendedLookupLink(state, index)) return false;
+  if (!field?.isLink || index in state.linkDisplayMap) return false;
+  if (isSuspendedLookupLink(state, index) && state.values[index] === state.baselineValues[index]) return false;
   const id = state.values[index];
   if (String(state.resolvedLinks?.[field.dataKey]?.id) === id) return false;
   // A missing stored copy must never fall back to today's row. New selections still need their display.
