@@ -189,7 +189,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       const resolution = tableProfile(table, selectedProfile);
       if (resolution.conflict || resolution.malformed) continue;
       const inUse = name === ws.selectedTable && resolution.profile === ws.selectedProfileForTable;
-      if (!isTableKindVisible(tableKindOf(table), hiddenKinds, inUse)) continue;
+      if (!isTableKindVisible(tableKindOf(table), !!table.global, hiddenKinds, inUse)) continue;
       seen.add(name);
       list.push({ name, profile: resolution.profile, table });
     }

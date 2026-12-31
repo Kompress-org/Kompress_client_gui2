@@ -43,7 +43,7 @@ import { uiText } from "@/shared/utils/uiText";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { Hint } from "@/shared/ui/hint";
 
-type Scope = { name: string; label: string; tables: string[]; kinds: Partial<Record<string, ManagedTableKind>> };
+type Scope = { name: string; label: string; global: boolean; tables: string[]; kinds: Partial<Record<string, ManagedTableKind>> };
 type MappingState = Record<string, number | null>;
 type LinkMatchState = Record<string, ImportLinkMatch>;
 type ImportColumnBehavior = { company_source_options?: { value: string }[]; option_value_aliases?: { value: string }[] };
@@ -135,7 +135,7 @@ export default function ImportPage() {
   const previewRequest = useRef(0);
   const scope = scopes.find((scope) => scope.name === profile);
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
-  const tables = (scope?.tables ?? []).filter((name) => isTableKindVisible(scope?.kinds[name], hiddenKinds, name === table));
+  const tables = (scope?.tables ?? []).filter((name) => name === table || isTableKindVisible(scope?.kinds[name], !!scope?.global, hiddenKinds));
   const sources = inspection?.sources ?? [];
   const destinations = inspection?.destinations ?? [];
   const suggested = useMemo(() => mapSourcesByNameThenPosition(destinations, sources, false), [inspection]);
@@ -183,7 +183,7 @@ export default function ImportPage() {
       const byScope = new Map<string, Scope>();
       const add = (scopeName: string, label: string, candidate: string, kind?: ManagedTableKind) => {
         if (!candidate || !inActiveProfile(scopeName, workspace.selectedProfile) || !permitsTable(auth.permissions, scopeName, candidate, "import")) return;
-        const scope = byScope.get(scopeName) ?? { name: scopeName, label, tables: [], kinds: {} };
+        const scope: Scope = byScope.get(scopeName) ?? { name: scopeName, label, global: scopeName === shared, tables: [], kinds: {} };
         if (!scope.tables.includes(candidate)) scope.tables.push(candidate);
         if (kind !== undefined) scope.kinds[candidate] = kind;
         byScope.set(scopeName, scope);

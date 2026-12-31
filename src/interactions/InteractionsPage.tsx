@@ -107,9 +107,9 @@ export default function InteractionsPage() {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-  const [availableTables, setAvailableTables] = useState<{ name: string; kind: ManagedTableKind }[]>([]);
+  const [availableTables, setAvailableTables] = useState<{ name: string; kind: ManagedTableKind; global: boolean }[]>([]);
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
-  const listedTables = availableTables.filter((item) => isTableKindVisible(item.kind, hiddenKinds, item.name === selectedTable));
+  const listedTables = availableTables.filter((item) => item.name === selectedTable || isTableKindVisible(item.kind, item.global, hiddenKinds));
   const [columns, setColumns] = useState<InteractionColumn[]>([]);
   const [rules, setRules] = useState<TableInteractionRule[]>([]);
   const [baseline, setBaseline] = useState({ table: "", rules: [] as TableInteractionRule[] });
@@ -137,10 +137,10 @@ export default function InteractionsPage() {
       const isCurrent = () => session.isCurrent() && (useWorkspace.getState().selectedProfile || "global") === shown;
       const details = await session.profileDetails(shown).fetch();
       if (isCurrent()) {
-        const tables: { name: string; profile_name?: string; table_kind?: number; catalog_features?: number[] }[] = details.tables ?? [];
+        const tables: { name: string; profile_name?: string; table_kind?: number; global?: boolean; catalog_features?: number[] }[] = details.tables ?? [];
         const byName = new Map(tables
           .filter((table) => supportsCatalogFeature(table, CatalogFeature.WriteRows))
-          .map((table) => ({ name: `${table.profile_name || shown}.${table.name}`, kind: tableKindOf(table) }))
+          .map((table) => ({ name: `${table.profile_name || shown}.${table.name}`, kind: tableKindOf(table), global: !!table.global }))
           .map((table) => [table.name, table]));
         setAvailableTables([...byName.keys()].sort().map((name) => byName.get(name)!));
       }

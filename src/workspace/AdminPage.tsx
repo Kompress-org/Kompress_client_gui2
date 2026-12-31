@@ -372,7 +372,7 @@ export default function AdminPage() {
   const visibleTables = [...tables]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
     .filter((table) => table.name.toLocaleLowerCase().includes(tableQueryText))
-    .filter((table) => isTableKindVisible(table.tableKind, hiddenKinds, table.name === selectedTable));
+    .filter((table) => isTableKindVisible(table.tableKind, table.global, hiddenKinds, table.name === selectedTable));
 
   // A link names only a table: it means the profile's own table of that name,
   // otherwise the shared one.

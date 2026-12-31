@@ -17,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selection.
 - **Resizable sidebar** — dragging the border of the open sidebar changes its
   width, which is remembered; clicking the border no longer collapses it.
-- **Table kind filter** — the User / System / Locked toggles choose which tables
-  are offered wherever tables are listed or selected, and the choice is shared
-  and remembered. Locked tables are hidden by default.
+- **Table kind filter** — the Own / Global / System / Locked toggles choose which
+  tables are offered wherever tables are listed or selected, and the choice is
+  shared and remembered. Turning Global off hides every table shared by all
+  profiles, whatever its kind. Locked tables are hidden by default.
 - **Pick a company from the full list** — company link fields have the same Pick
   button as every other link. It searches the company registers, limited to the
   one chosen beside the link, and offers the recent companies until something is

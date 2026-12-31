@@ -23,7 +23,7 @@ import { isTableKindVisible, tableKindOf, useTableKindFilter } from "@/tables/ta
 import { uiText } from "@/shared/utils/uiText";
 import { ScriptDetails } from "./ScriptDetails";
 
-type ScriptTarget = ProfileScriptTable & { kind: ManagedTableKind };
+type ScriptTarget = ProfileScriptTable & { kind: ManagedTableKind; global: boolean };
 
 type Props = {
   profile: string;
@@ -63,7 +63,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
       if (!isCurrent()) return;
       const seen = new Set<string>();
       const targets: ScriptTarget[] = [];
-      const detailTables: { name: string; table_kind?: number; catalog_features?: number[] }[] = details.tables ?? [];
+      const detailTables: { name: string; table_kind?: number; global?: boolean; catalog_features?: number[] }[] = details.tables ?? [];
       for (const table of detailTables) {
         if (!supportsCatalogFeature(table, CatalogFeature.Scripts)) continue;
         const resolution = tableProfile(table, profile);
@@ -71,7 +71,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
         const key = JSON.stringify([resolution.profile, table.name]);
         if (seen.has(key)) continue;
         seen.add(key);
-        targets.push({ profile: resolution.profile, table: table.name, kind: tableKindOf(table) });
+        targets.push({ profile: resolution.profile, table: table.name, kind: tableKindOf(table), global: !!table.global });
       }
       targets.sort(byTable);
       if (!force) setTables(targets);
@@ -108,7 +108,7 @@ export function ProfileScriptBrowser({ profile, onEdit, onCreate }: Props) {
 
   const visible = useMemo(() => filterProfileScriptGroups(groups, search), [groups, search]);
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
-  const listedTables = tables.filter((table) => isTableKindVisible(table.kind, hiddenKinds, tableKey(table) === createTable));
+  const listedTables = tables.filter((table) => tableKey(table) === createTable || isTableKindVisible(table.kind, table.global, hiddenKinds));
   const count = groups.reduce((sum, group) => sum + group.scripts.length, 0);
 
   return <Card>
