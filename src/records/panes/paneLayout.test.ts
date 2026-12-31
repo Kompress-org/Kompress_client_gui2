@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, resizeKey } from "./paneLayout.ts";
+import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, pressPaneButton, resizeKey } from "./paneLayout.ts";
 
 test("returning to a pane resumes the live field and falls back to the panel in read mode", () => {
   const calls: string[] = [];
@@ -52,6 +52,25 @@ test("single and compact record layouts offer only usable pane shortcuts", () =>
   assert.deepEqual(Object.keys(paneBindings(actions, paneLimits(80, 30), false)), ["split_vertical"]);
   assert.deepEqual(Object.keys(paneBindings(actions, paneLimits(48, 65), false)), ["split_horizontal"]);
   assert.deepEqual(Object.keys(paneBindings(actions, paneLimits(80, 65), false)), ["split_vertical", "split_horizontal"]);
+});
+
+test("the pressed split button closes the split and the other one turns it", () => {
+  const calls: string[] = [];
+  const actions = {
+    splitRecordPane: (direction: string) => { calls.push(direction); },
+    unsplitRecordPanes: () => { calls.push("unsplit"); },
+  };
+  const press = (button: "vertical" | "horizontal", shown?: "vertical" | "horizontal") => {
+    calls.length = 0;
+    pressPaneButton(actions, button, shown);
+    return calls.join();
+  };
+  assert.equal(press("vertical"), "vertical");
+  assert.equal(press("horizontal"), "horizontal");
+  assert.equal(press("horizontal", "vertical"), "horizontal");
+  assert.equal(press("vertical", "horizontal"), "vertical");
+  assert.equal(press("vertical", "vertical"), "unsplit");
+  assert.equal(press("horizontal", "horizontal"), "unsplit");
 });
 
 test("modified pane shortcuts stay out of editors, pickers and dialogs", () => {

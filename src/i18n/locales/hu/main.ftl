@@ -5642,6 +5642,7 @@ tables-new-record = Új
 
 record-tab-open-table = Tábla megnyitása
 record-pane-open-beside = Megnyitás mellette
+record-pane-close-split = Felosztás megszüntetése
 record-pane-other-row = A másik panelen is látható
 record-pane-editing-elsewhere = Ezt a rekordot már szerkeszti egy másik lapon.
 record-pane-focus-editor = Ugrás a szerkesztőhöz
