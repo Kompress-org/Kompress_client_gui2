@@ -1,12 +1,16 @@
+import { useAuth } from "@/auth/store";
 import { connectionOutage } from "@/shared/api/transport";
 import { protectionApi } from "./api";
 import { askProtection } from "./questions";
 import { sendSave, type Save } from "./retry";
 import { RecordViews } from "./views";
 
-export const recordViews = new RecordViews(protectionApi.relock);
+// A session that ended closes every view. Then the time limit locks the records again.
+export const recordViews = new RecordViews(async (record, unlockId) => {
+  if (useAuth.getState().authenticated) await protectionApi.relock(record, unlockId);
+});
 
-/** Before signing out. Without a connection the time limit locks the records again. */
+/** Before signing out. Without a connection there is nobody to ask. */
 export async function leaveRecords() {
   if (!connectionOutage.active()) await recordViews.leaveAll();
 }
