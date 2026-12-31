@@ -4,6 +4,8 @@ import { Select as SelectPrimitive } from "radix-ui"
 
 import { listAction, listKey } from "@/shared/keybindings/keybindings"
 import { FieldPopupClassName } from "@/shared/ui/field-popup"
+import { createOptionReveal } from "@/shared/ui/option_reveal/optionReveal"
+import { nextOption } from "@/shared/ui/option_reveal/optionStep"
 import { cn } from "@/shared/utils/utils"
 
 function Select({
@@ -56,9 +58,13 @@ function SelectContent({
   position = "popper",
   align = "start",
   onKeyDown,
+  onPointerMoveCapture,
+  onPointerOutCapture,
+  onWheelCapture,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   const fieldClassName = React.useContext(FieldPopupClassName)
+  const [list] = React.useState(createOptionReveal)
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -73,12 +79,35 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        // Radix focuses the option that came to a resting pointer, and drops the focus of the one that scrolled away from it.
+        onPointerMoveCapture={(event) => {
+          onPointerMoveCapture?.(event)
+          if (!list.point(null, event)) event.stopPropagation()
+        }}
+        onPointerOutCapture={(event) => {
+          onPointerOutCapture?.(event)
+          if (!list.point(null, event)) event.stopPropagation()
+        }}
+        onWheelCapture={(event) => {
+          onWheelCapture?.(event)
+          list.release()
+        }}
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
           // Like the TUI's lists, completion takes the selected row instead of moving past it.
-          const key = listAction(event, "picker") === "command_autocomplete" ? "Enter" : listKey(event, "picker")
-          if (!key) return
+          const key = listAction(event, "picker") === "command_autocomplete" ? "Enter" : listKey(event, "picker") ?? event.key
+          if (key === "ArrowDown" || key === "ArrowUp") {
+            event.preventDefault()
+            // The focused option is the highlighted one. Focusing it must not scroll the list once more.
+            const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([data-disabled])'))
+            const current = options.find((option) => option === document.activeElement)
+            const next = nextOption(options, current, key === "ArrowDown" ? 1 : -1)
+            list.follow(current, next)
+            next?.focus({ preventScroll: true })
+            return
+          }
+          if (key === event.key) return
           event.preventDefault()
           event.target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
         }}
@@ -86,7 +115,7 @@ function SelectContent({
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
           className={cn(
-            "p-1",
+            "scroll-py-1 p-1",
             position === "popper" &&
               "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1"
           )}

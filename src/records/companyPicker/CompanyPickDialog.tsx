@@ -10,6 +10,7 @@ import { COMPANY_DIRECTORY_MODULE, type CompanyDirectory, type CompanySelection 
 import { listAction } from "@/shared/keybindings/keybindings";
 import { Badge } from "@/shared/ui/badge";
 import { Input } from "@/shared/ui/input";
+import { revealHighlighted } from "@/shared/ui/option_reveal/optionReveal";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
 type CompanyPickPanelProps = {
@@ -41,6 +42,7 @@ export function CompanyPickPanel({ profile, fieldName, directory, register, init
       event.preventDefault();
       if (search.busy || search.verifying) return;
       movedByKey.current = true;
+      revealHighlighted(event.currentTarget);
       search.move(action === "move_next" ? 1 : -1);
     } else if (action === "select") {
       event.preventDefault();

@@ -1,89 +1,92 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextPickerIndex } from "../../../records/lib/pickerNavigation.ts";
-import { createOptionReveal, revealCommandOption, revealOption } from "./optionReveal.ts";
+import { commandOption, createOptionReveal, revealHighlighted } from "./optionReveal.ts";
+import { dropdown, equalRows } from "./simulatedDropdown.ts";
 
-const ROW = 20;
+const at = (clientX: number, clientY: number) => ({ clientX, clientY });
 
-/** A list showing three of its rows, scrolled the way browsers do for `block: "nearest"`. */
-function list(count: number) {
-  const view = { top: 0, height: 3 * ROW };
-  const rows = Array.from({ length: count }, (_, index) => ({
-    scrollIntoView(options?: boolean | ScrollIntoViewOptions) {
-      assert.deepEqual(options, { block: "nearest" });
-      const top = index * ROW;
-      if (top < view.top) view.top = top;
-      else if (top + ROW > view.top + view.height) view.top = top + ROW - view.height;
-    },
-  }));
-  const shows = (index: number) => index * ROW >= view.top && (index + 1) * ROW <= view.top + view.height;
-  return { view, rows, shows };
-}
-
-test("moving through a list by key keeps the highlighted option shown both ways", () => {
-  const { view, rows, shows } = list(8);
+test("an option highlighted by the pointer stays where it is, the next one by key scrolls the list", () => {
+  const { list, options } = dropdown(equalRows(8), { height: 60 });
   const state = createOptionReveal();
-  let current: number | null = null;
-  const move = (direction: 1 | -1) => {
-    current = nextPickerIndex(current, rows.length, direction);
-    state.follow(String(current), (option) => revealOption(rows[Number(option)]));
-    assert.ok(shows(current!), `option ${current} is shown`);
-  };
-  for (let step = 0; step < rows.length; step += 1) move(1);
-  assert.equal(current, 7);
-  assert.equal(view.top, 5 * ROW);
-  for (let step = 0; step < rows.length; step += 1) move(-1);
-  assert.equal(current, 0);
-  assert.equal(view.top, 0);
+  assert.equal(state.point(options[2], at(10, 50)), true);
+  state.follow(options[0], options[2]);
+  assert.equal(list.scrollTop, 0);
+  state.follow(options[2], options[3]);
+  assert.equal(list.scrollTop, 20);
 });
 
-test("an option highlighted by the pointer does not move, the next one by key does", () => {
+test("a pointer moving over the highlighted option does not stop the keys from scrolling", () => {
+  const { list, options } = dropdown(equalRows(8), { height: 60 });
   const state = createOptionReveal();
-  const revealed: string[] = [];
-  const follow = (option: string | null) => state.follow(option, (value) => revealed.push(value));
-  state.point("3");
-  follow("3");
-  assert.deepEqual(revealed, []);
-  follow("4");
-  follow("3");
-  assert.deepEqual(revealed, ["4", "3"]);
+  state.point(options[1], at(10, 30));
+  state.follow(options[1], options[2]);
+  assert.equal(list.scrollTop, 20);
+  state.follow(options[2], options[1]);
+  assert.equal(list.scrollTop, 0);
 });
 
-test("a pointer resting on the highlighted option does not stop the keys from scrolling", () => {
+test("a pointer resting where the keys scrolled the list does not take the highlight back until it moves", () => {
+  const { list, options } = dropdown(equalRows(8), { height: 60 });
   const state = createOptionReveal();
-  const revealed: string[] = [];
-  state.follow("1", (value) => revealed.push(value));
-  state.point("1");
-  state.follow("2", (value) => revealed.push(value));
-  state.follow("1", (value) => revealed.push(value));
-  assert.deepEqual(revealed, ["1", "2", "1"]);
+  assert.equal(state.point(options[0], at(10, 10)), true);
+  for (const next of [1, 2, 3]) {
+    state.follow(options[next - 1], options[next]);
+    // The list brings the very row to the pointer that a key goes to next.
+    assert.equal(state.point(options[next + 1], at(10, 10)), false);
+    assert.equal(state.point(options[next + 1], at(10.6, 10)), false);
+    assert.equal(list.scrollTop, next * 20);
+  }
+  assert.equal(state.point(options[5], at(11.2, 10)), true);
+  assert.equal(state.point(options[5], at(11.2, 10)), true);
 });
 
-test("a list without a highlighted option stays where it is", () => {
+test("a pointer not seen before the highlight was set has to move as well", () => {
+  const { options } = dropdown(equalRows(8), { height: 60 });
   const state = createOptionReveal();
-  for (const option of [null, undefined, ""]) state.follow(option, () => assert.fail("nothing to reveal"));
-  revealOption(null);
-  revealCommandOption(null, "0");
+  state.follow(null, options[0]);
+  assert.equal(state.point(options[2], at(10, 50)), false);
+  assert.equal(state.point(options[2], at(10, 50)), false);
+  assert.equal(state.point(options[2], at(14, 50)), true);
 });
 
-test("a command list shows the item with the highlighted value, and the heading above a group's first one", () => {
-  const revealed: string[] = [];
-  const heading = { scrollIntoView: () => revealed.push("heading") };
-  const group = { querySelector: (selector: string) => selector === "[cmdk-group-heading]" ? heading : null };
-  const parent: { firstElementChild?: unknown } = {};
-  const items = ["orders", 'quoted "name"'].map((value) => ({
-    getAttribute: (name: string) => name === "data-value" ? value : null,
-    closest: (selector: string) => selector === "[cmdk-group]" ? group : null,
-    scrollIntoView: () => revealed.push(value),
-    parentElement: parent,
-  }));
-  parent.firstElementChild = items[0];
+test("the wheel gives the highlight back to a resting pointer", () => {
+  const { options } = dropdown(equalRows(8), { height: 60 });
+  const state = createOptionReveal();
+  state.point(options[0], at(10, 10));
+  state.follow(options[0], options[1]);
+  assert.equal(state.point(options[1], at(10, 10)), false);
+  state.release();
+  assert.equal(state.point(options[4], at(10, 10)), true);
+});
+
+test("a list without a highlighted option stays where it is and leaves the pointer alone", () => {
+  const { list, options } = dropdown(equalRows(8), { height: 60 });
+  list.scrollTop = 40;
+  const state = createOptionReveal();
+  state.follow(options[0], null);
+  state.follow(null, undefined);
+  assert.equal(list.scrollTop, 40);
+  assert.equal(state.point(options[2], at(10, 10)), true);
+});
+
+test("a move key brings the highlighted option back, also when it is the last one and the wheel took it away", () => {
+  const view = dropdown(equalRows(8), { height: 60 });
+  Object.assign(globalThis, { document: { getElementById: (id: string) => id === "list" ? view.list : null } });
+  const input = (controls: string | null) => ({ getAttribute: (name: string) => name === "aria-controls" ? controls : null }) as unknown as Element;
+  view.selected = 7;
+  revealHighlighted(input(null));
+  assert.equal(view.list.scrollTop, 0);
+  revealHighlighted(input("list"));
+  assert.equal(view.list.scrollTop, 100);
+  view.selected = -1;
+  revealHighlighted(input("list"));
+  assert.equal(view.list.scrollTop, 100);
+});
+
+test("a command list finds the item with the highlighted value", () => {
+  const items = ["orders", 'quoted "name"'].map((value) => ({ getAttribute: (name: string) => name === "data-value" ? value : null }));
   const root = { querySelectorAll: (selector: string) => selector === "[cmdk-item]" ? items : [] } as unknown as ParentNode;
-
-  revealCommandOption(root, 'quoted "name" ');
-  assert.deepEqual(revealed, ['quoted "name"']);
-  revealCommandOption(root, "none");
-  assert.deepEqual(revealed, ['quoted "name"']);
-  revealCommandOption(root, "orders");
-  assert.deepEqual(revealed, ['quoted "name"', "heading", "orders"]);
+  assert.equal(commandOption(root, 'quoted "name"'), items[1]);
+  assert.equal(commandOption(root, "none"), undefined);
+  assert.equal(commandOption(null, "orders"), undefined);
 });

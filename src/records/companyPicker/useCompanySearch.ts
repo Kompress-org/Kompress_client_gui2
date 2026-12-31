@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import { initialCompanyHighlight, rankCompanySuggestions, type CompanyDirectory, type CompanySelection, type CompanySuggestion } from "@/records/lib/companies";
+import { nextPickerIndex, type PickerDirection } from "@/records/lib/pickerNavigation";
 import { recentCompanies, visitedCompanyIds } from "@/records/recentCompanies/recentCompanies";
 import { useWorkspace } from "@/workspace/store";
 
@@ -124,11 +125,9 @@ export function useCompanySearch({ profile, directory, query, value = "", active
     verifying,
     message,
     highlight: setHighlighted,
-    /** Moves the highlight one company on or back, round the ends of the list. */
-    move(direction: 1 | -1) {
-      const count = suggestions.length;
-      if (!count) return;
-      setHighlighted((index) => direction === 1 ? (index + 1) % count : index <= 0 ? count - 1 : index - 1);
+    /** Moves the highlight one company on or back, stopping at the ends of the list. */
+    move(direction: PickerDirection) {
+      setHighlighted((index) => nextPickerIndex(index, suggestions.length, direction) ?? -1);
     },
     choose,
     searchNow: () => waitingSearch.current?.(),

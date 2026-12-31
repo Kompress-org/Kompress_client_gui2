@@ -5,7 +5,6 @@ import { companyIdentity, companyLabel, CompanySource } from "@/records/lib/comp
 import { keepInputFocusOnTouch } from "@/records/lib/pickerNavigation";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Button } from "@/shared/ui/button";
-import { revealOption } from "@/shared/ui/option_reveal/optionReveal";
 import { useOptionReveal } from "@/shared/ui/option_reveal/useOptionReveal";
 import { cn } from "@/shared/utils/utils";
 
@@ -23,11 +22,11 @@ export function highlightedCompanyId(listId: string, { suggestions, current }: C
 /** The found or recent companies. The highlighted one stays scrolled into view. */
 export function CompanyOptions({ id, search, className }: { id: string; search: CompanySearchState; className?: string }) {
   const { searching, suggestions, current, busy, verifying } = search;
-  const pointAtOption = useOptionReveal(highlightedCompanyId(id, search), (option) => revealOption(document.getElementById(option)));
+  const list = useOptionReveal(highlightedCompanyId(id, search));
   if (!suggestions.length) return null;
   return <>
     {!searching && <div className="px-2 text-xs font-medium text-muted-foreground">{tr("companies-recent")}</div>}
-    <div id={id} role="listbox" aria-label={tr(searching ? "modules-company-directory" : "companies-recent")} aria-busy={busy} className={cn("company-suggestions min-h-0 overflow-y-scroll", className)}>
+    <div id={id} role="listbox" aria-label={tr(searching ? "modules-company-directory" : "companies-recent")} aria-busy={busy} className={cn("company-suggestions min-h-0 overflow-y-scroll", className)} onWheel={list.release}>
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${id}-${index}`}
@@ -40,10 +39,7 @@ export function CompanyOptions({ id, search, className }: { id: string; search: 
         title={companyLabel(company.details)}
         className={`block w-full rounded-sm px-2 py-1 text-left text-sm max-md:py-2 [@media(pointer:coarse)]:min-h-11 ${busy ? "opacity-60" : current === index ? "bg-accent" : ""}`}
         onPointerDown={keepInputFocusOnTouch}
-        onMouseMove={(event) => {
-          if (!busy) pointAtOption(event.currentTarget.id);
-          search.highlight(index);
-        }}
+        onMouseMove={(event) => { if (list.point(busy ? null : event.currentTarget, event)) search.highlight(index); }}
         onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void search.choose(company); }}
       >
         <span className="flex min-w-0 items-baseline justify-between gap-3">

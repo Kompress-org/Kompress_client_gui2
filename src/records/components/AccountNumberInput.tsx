@@ -12,6 +12,7 @@ import {
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/records/lib/accountSuggestions";
 import { keepInputFocusOnTouch, nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { PickerInput } from "@/records/components/PickerInput";
+import { revealHighlighted } from "@/shared/ui/option_reveal/optionReveal";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 
 export function AccountNumberInput({
@@ -121,6 +122,7 @@ export function AccountNumberInput({
       if (suggestions.length === 0) return;
       event.preventDefault();
       setDismissed(false);
+      revealHighlighted(event.currentTarget);
       setHighlighted(nextPickerIndex(current, suggestions.length, action === "move_next" ? 1 : -1));
       return;
     }
@@ -204,7 +206,8 @@ export function AccountNumberInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
+        <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}
+          onValueChange={(value) => { if (value) setHighlighted(Number(value)); }}>
           <CommandList className="max-h-64 max-md:max-h-[min(16rem,40dvh)]">
           {suggestions.map((suggestion, index) => (
             <CommandItem
@@ -213,7 +216,6 @@ export function AccountNumberInput({
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="gap-3 max-md:min-h-11"
               onPointerDown={keepInputFocusOnTouch}
-              onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
               <span className="min-w-0 flex-1 truncate font-medium">{suggestion.display}</span>

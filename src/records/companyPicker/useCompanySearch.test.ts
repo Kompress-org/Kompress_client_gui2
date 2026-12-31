@@ -97,15 +97,24 @@ test("typing waits for a pause unless the search is asked for at once", async (t
   assert.deepEqual(view.names(), ["Kompress", "Komplet"]);
 });
 
-test("the keys move through the companies and round the ends", async (t) => {
+test("the keys move through the companies and stop at the ends", async (t) => {
   answer({ found: [company("Komp A"), company("Komp B"), company("Komp C")] });
   const view = mount(t, { query: "komp", immediateQuery: "komp" });
   await until(() => view.search.suggestions.length === 3 && !view.search.busy);
-  const moved = [1, 1, 1, 1, -1, -1].map((direction) => {
+  const moved = [1, 1, 1, 1, -1, -1, -1].map((direction) => {
     flushSync(() => view.search.move(direction as 1 | -1));
     return view.search.current;
   });
-  assert.deepEqual(moved, [0, 1, 2, 0, 2, 1]);
+  assert.deepEqual(moved, [0, 1, 2, 2, 1, 0, 0]);
+});
+
+test("with no company offered there is none to move to", (t) => {
+  answer({});
+  const view = mount(t, {});
+  for (const direction of [1, -1] as const) {
+    flushSync(() => view.search.move(direction));
+    assert.equal(view.search.current, -1);
+  }
 });
 
 test("a verification under way is dropped when the full picker opens over the field", async (t) => {

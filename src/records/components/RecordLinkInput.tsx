@@ -10,6 +10,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { linkSelectedValue, linkSuggestionsFromResponse, type LinkSuggestion } from "@/records/lib/linkSuggestions";
 import { keepInputFocusOnTouch, linkPickerIndex, nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { PickerInput } from "@/records/components/PickerInput";
+import { revealHighlighted } from "@/shared/ui/option_reveal/optionReveal";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 import { useIsMobile } from "@/shared/utils/use-mobile";
 import { Search } from "lucide-react";
@@ -160,6 +161,7 @@ export function RecordLinkInput({
     if (action === "move_next" || action === "move_previous") {
       event.preventDefault();
       setDismissed(false);
+      revealHighlighted(event.currentTarget);
       setHighlighted(nextPickerIndex(current, suggestions.length + 1, action === "move_next" ? 1 : -1));
       return;
     }
@@ -234,12 +236,14 @@ export function RecordLinkInput({
             {scope.map((field) => `${field.kind === "child" ? field.table : field.column}: ${field.display ?? field.value}`).join(" · ")}
           </div>
         )}
-        <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}>
+        <Command ref={menuRef} shouldFilter={false} value={current === null ? "none" : String(current)}
+          onValueChange={(value) => { if (value) setHighlighted(Number(value)); }}>
           {/* The scroll padding keeps the highlighted row clear of the sticky column names. */}
           <CommandList className={`max-h-72 overflow-auto max-md:max-h-[min(18rem,40dvh)] max-md:overscroll-contain ${stacked ? "" : "scroll-pt-9"}`}>
           {!stacked && columns.length > 0 && suggestions.length > 0 && (
             <div
-              className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+              data-option-header
+              className="sticky top-0 z-10 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}
             >
               {columns.map((column) => (
@@ -259,7 +263,6 @@ export function RecordLinkInput({
                 onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
                 className="flex min-h-11 w-full flex-col items-stretch gap-0.5 px-3 py-2 text-left"
                 onPointerDown={keepInputFocusOnTouch}
-                onPointerMove={() => setHighlighted(index)}
                 tabIndex={-1}
               >
                 <span className="truncate font-medium">{values[0] || "—"}</span>
@@ -276,7 +279,6 @@ export function RecordLinkInput({
               className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
               onPointerDown={keepInputFocusOnTouch}
-              onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
               {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
@@ -300,7 +302,6 @@ export function RecordLinkInput({
             onSelect={openPicker}
             className="flex min-h-9 w-full items-center gap-2 border-t px-3 py-2 text-primary max-md:min-h-11"
             onPointerDown={keepInputFocusOnTouch}
-            onPointerMove={() => setHighlighted(pickerIndex)}
             tabIndex={-1}
           >
             <Search className="size-4 shrink-0" />
