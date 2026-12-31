@@ -63,7 +63,7 @@ export function prepareApproval(item: ReceivedDocument, view: Answers | undefine
 }
 
 export type Rejecting = { tell: boolean; subject?: Subject; text: string };
-/** Rejecting tells the supplier unless the person says no. `words` are what the supplier reads, and they stay with the decision either way. */
+/** Rejecting tells the supplier only when the person wants it. `words` are what the supplier reads, and they stay with the decision either way. */
 export function prepareRejection(item: ReceivedDocument, view: Answers | undefined, account: AccountChange | null, input: Rejecting) {
   const silence = silenceOf(item, view, Status.Rejected);
   const told = !silence && input.tell;

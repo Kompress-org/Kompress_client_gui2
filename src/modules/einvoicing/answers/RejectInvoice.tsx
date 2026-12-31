@@ -23,18 +23,19 @@ function SubjectField({ value, onChange }: { value: Subject | null; onChange: (s
 
 export function RejectInvoice(props: AnswerDialogProps) {
   const { item, view, facts } = props;
-  const [tell, setTell] = useState(true);
+  const already = isRejected(item);
+  // Once it is rejected only the message is left. Whoever chose that on the page needs no tick for it.
+  const [toTell] = useState(already);
+  const onlyTells = toTell && already;
+  const [tell, setTell] = useState(false);
   const [chosen, setChosen] = useState<Subject>();
   const [text, setText] = useState("");
   const about = wordsOf(item);
-  const { silence, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell, subject: chosen, text });
-  const already = isRejected(item);
-  // Then only the message is left. The person chose it on the page, so it needs no tick.
-  const [toTell] = useState(already);
+  const { silence, told, subject, words, request, missing } = prepareRejection(item, view, facts.account, { tell: onlyTells || tell, subject: chosen, text });
   return <AnswerFrame {...props} title={tr("answer-reject-title", titleArgs(item))} help={tr("answer-reject-help", about)}
     label={already ? tr("answer-tell", about) : isApproved(item) ? tr("answer-change-rejected", about) : tr("postman-reject")} request={request} missing={missing} pointless={already && !told}>
     <PresentDecision item={item} approval={ProviderApproval.Rejected} />
-    {silence ? <p>{silenceText(silence, about)}</p> : !toTell && <Tick checked={told} onChange={setTell}>{tr("answer-tell", about)}</Tick>}
+    {silence ? <p>{silenceText(silence, about)}</p> : !onlyTells && <Tick checked={told} onChange={setTell}>{tr("answer-tell", about)}</Tick>}
     <SubjectField value={subject} onChange={setChosen} />
     <TextField label={tr("answer-explanation")} value={text} onChange={setText} />
     {told ? <>

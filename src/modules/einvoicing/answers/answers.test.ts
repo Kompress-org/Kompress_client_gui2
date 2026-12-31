@@ -75,7 +75,7 @@ test("a rejection asks for what the kind and the reason need, in one readable me
   assert.equal(sentences(" Agreed was 10 EUR ", "", "Why twice?"), "Agreed was 10 EUR. Why twice?");
 });
 
-test("a rejection tells the supplier by default, needs a reason and shows exactly what they read", () => {
+test("a rejection told to the supplier needs a reason and shows exactly what they read", () => {
   const start = { tell: true, text: "" };
   const empty = prepareRejection(receipt(), undefined, null, start);
   assert.ok(empty.told && empty.subject === null && empty.missing === tr("answer-missing-reason") && empty.words === "");
@@ -315,7 +315,20 @@ test("the two dialogs hold only what the decision needs", t => {
   assert.doesNotMatch(approve, /<textarea|role="combobox"|data-state="checked"/);
   const reject = dialog(t, "RejectInvoice").html;
   assert.deepEqual([reject.match(/<textarea/g)!.length, reject.match(/role="combobox"/g)!.length], [1, 1]);
-  assert.match(reject, /data-state="checked"/);
+  assert.doesNotMatch(reject, /data-state="checked"/);
+});
+
+test("rejecting tells nobody by itself, and telling of a rejection that is already there needs no other click", t => {
+  const open = (item: ReturnType<typeof receipt>) => {
+    const { html, shown } = dialog(t, "RejectInvoice", item);
+    return [html.includes('role="checkbox"'), html.includes('data-state="checked"'), !!shown.request.tellSupplier, shown.pointless, shown.label];
+  };
+  assert.deepEqual(open(receipt()), [true, false, false, false, "Reject"]);
+  assert.ok(dialog(t, "RejectInvoice").html.includes(tr("answer-reject-silent", { side: "supplier" })));
+  // A rejection that changes an approval is silent too.
+  assert.deepEqual(open(receipt({ checklist: checklist(4, 4, 2) })), [true, false, false, false, "Change to rejected"]);
+  // The person chose the message on the page, so there is nothing left to tick.
+  assert.deepEqual(open(receipt({ checklist: checklist(4, 4, 3) })), [false, false, true, false, "Tell the supplier"]);
 });
 
 test("approving with open things asks first, rejecting does not", t => {
