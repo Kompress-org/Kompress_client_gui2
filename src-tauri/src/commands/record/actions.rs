@@ -56,7 +56,7 @@ pub(super) fn status_json(row: wire::RecordStatus) -> Result<Value, String> {
         "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
         "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
-        "ownerRetired": row.owner_retired, "ownerLinkColumn": row.owner_link_column,
+        "ownerRetired": row.owner_retired,
         "protections": super::protection::reasons(row.protections)?,
         "unlock": row.unlock.map(super::protection::unlock_json).transpose()?,
         "revision": row.row_revision.to_string(),

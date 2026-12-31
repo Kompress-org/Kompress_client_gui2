@@ -10,8 +10,7 @@ import { firstEmptyField, originOf, type RecordOrigin } from "@/records/recordOr
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
-import { lineOwner, Outcome } from "./protection/model";
-import { useOwnerColumn } from "./protection/useOwnerColumn";
+import { lineOwner } from "./protection/model";
 import { UnlockNotice } from "./protection/UnlockNotice";
 import { useProtection } from "./protection/useProtection";
 import { DeliveryNotice, RecordLifecycle, statusLabel } from "@/records/components/RecordLifecycle";
@@ -304,7 +303,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [inSplit, nav, setSharedView]);
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
-  const [gridSelectedId, setGridSelectedId] = useState<string>();
+  const [gridSelectedId, setGridSelectedId] = useState("");
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
@@ -476,8 +475,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
-  const recordActions = useRef({ requestPostOption, acceptLinkedVersion });
-  recordActions.current = { requestPostOption, acceptLinkedVersion };
   const updateFieldRef = useRef(updateField);
   updateFieldRef.current = updateField;
   const updateFieldsRef = useRef(updateFields);
@@ -558,15 +555,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const reviewIds = useMemo(() => isActive && actionId && !filterEntry ? [actionId] : [],
     [isActive, actionId, filterEntry, recordDataRevision, form?.rowRevision]);
   const reviews = useSourceReviews(profile, table, reviewIds);
-  const ownerColumn = useOwnerColumn(metadataProfile, table,
-    metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column);
-  const newOwner = form && !recordId && !form.duplicateSource && viewMode !== "grid"
-    ? lineOwner(metadataProfile, ownerColumn, form.fields, form.values) : null;
-  const filterOwner = form?.activeFilter && !newOwner
-    ? lineOwner(metadataProfile, ownerColumn, form.fields, form.activeFilter.lockedValues) : null;
-  useProtection(filterOwner, "0", recordDataRevision, isActive);
-  const shownId = gridSelectedId === undefined ? recordId : actionId;
-  const protection = useProtection(shownId ? { profile: metadataProfile, table, id: shownId } : newOwner,
+  const ownerColumn = metadataRef.current?.details?.tables?.find((item: { name: string }) => item.name === table)?.owner_link_column;
+  const newOwner = form && !recordId ? lineOwner(metadataProfile, ownerColumn, form.fields, form.values) : null;
+  const protection = useProtection(recordId ? { profile: metadataProfile, table, id: recordId } : newOwner,
     form?.rowRevision ?? "0", recordDataRevision, isActive, newOwner ? 300 : 0, busy);
   const lifecycle = actionId ? protection : undefined;
   function guardFields(columns: string[], resume: () => void) {
@@ -2133,7 +2124,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     recordBusy, profile, table, form?.id, form?.rowRevision, form?.fields);
   function requestPostOption(field: FieldView, option: string | null) {
     if (!isActive || !form?.id || busy || ownedElsewhere(form.id)) return;
-    if (guardFields([field.def.dataKey], () => recordActions.current.requestPostOption(field, option))) return;
+    if (guardFields([field.def.dataKey], () => requestPostOption(field, option))) return;
     void guardPosting(async isCurrent => {
       const { def, index, value } = field;
       let generation = loadGenerationRef.current;
@@ -2158,7 +2149,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!focused() || !form?.id || busy || editing || form.hasUnsavedChanges || mutationGuard || !recordAccess.canUpdate || ownedElsewhere(form.id)) return;
-    if (guardFields([linkColumn], () => void recordActions.current.acceptLinkedVersion(linkColumn, id, version))) return;
+    if (guardFields([linkColumn], () => void acceptLinkedVersion(linkColumn, id, version))) return;
     if (!newerLinkedValues(form, "review").some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
@@ -2896,7 +2887,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
 
   function openRecordDocument() {
-    const id = viewMode === "grid" ? gridSelectedId ?? "" : recordId;
+    const id = viewMode === "grid" ? gridSelectedId : recordId;
     void leaveRecord(recordDocumentRoute(profile, table, id));
   }
 
@@ -2963,8 +2954,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       return;
     }
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
-    if (lifecycle.row.protections.some(reason => reason.outcome === Outcome.CreateCopy)
-      && protection.intercept({ kind: "update", columns: [] }, () => void handleDuplicate())) return;
     if (buffer.kept.some((kept) => kept.row.kind === "new")) {
       setError(tr("record-duplicate-new-draft"));
       return;
@@ -3093,7 +3082,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       return;
     }
     if (field?.childReference && form.id) {
-      if (protection.intercept({ kind: "insert" }, () => handleGoToDefinition(view))) return;
       const child = field.childReference;
       const mappings = carryFieldsFor(form.carry.effective, { kind: "child", table: child.table, link_column: child.column });
       try {
@@ -3357,11 +3345,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             onDirtyChange={setGridDirty}
             onSaveStateChange={handleSaveStateChange}
             ownerColumn={ownerColumn}
-            lockedValues={form?.activeFilter?.lockedValues}
-            canDelete={recordAccess.canDelete && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
-            closedPeriod={recordAccess.canUpdate && accountingTable?.kind === "posting" && !!accountingPeriod && accountingPeriod.status !== PERIOD_OPEN}
             canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
-            canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+            canUpdate={recordAccess.canUpdate && !busy}
             checkingAccess={checkingGridAccess}
             bufferKey={buffer.key}
             isActive={isActive}

@@ -42,7 +42,6 @@ export type RecordStatus = {
   ownerTable: string | null;
   ownerId: string | null;
   ownerRetired: boolean;
-  ownerLinkColumn: string | null;
   protections: Reason[];
   unlock: RecordUnlock | null;
   revision: string;

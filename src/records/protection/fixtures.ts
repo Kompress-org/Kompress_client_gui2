@@ -13,6 +13,6 @@ export function reason(values: Partial<Reason> = {}): Reason {
 
 export function status(values: Partial<RecordStatus> = {}): RecordStatus {
   return { supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
-    ownerTable: null, ownerId: null, ownerLinkColumn: null, protections: [], ownerRetired: false,
+    ownerTable: null, ownerId: null, protections: [], ownerRetired: false,
     unlock: null, deliveryState: RecordDelivery.None, deliveryReason: "", revision: "5", ...values };
 }

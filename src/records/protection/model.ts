@@ -36,7 +36,8 @@ export type Intent = { kind: "update"; columns: string[] } | { kind: "insert" } 
 export function applies(reason: Reason, intent: Intent) {
   switch (intent.kind) {
     case "insert": return reason.coversLines;
-    case "delete": return true;
+    // Column locks can still refuse the delete. The server knows which ones do.
+    case "delete": return !reason.columns.length;
     case "update": return !intent.columns.length || !reason.columns.length ||
       reason.columns.some(column => intent.columns.includes(column));
   }

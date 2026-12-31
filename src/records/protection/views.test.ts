@@ -41,6 +41,11 @@ test("new lines follow the declared owner and only reasons covering lines", () =
   }
 });
 
+test("only a lock on the whole record asks before deleting", () => {
+  assert.ok(protectedFor(status({ protections: [reason()] }), { kind: "delete" }));
+  assert.ok(!protectedFor(status({ protections: [reason({ columns: ["bank"] })] }), { kind: "delete" }));
+});
+
 test("unlock continues the field, add or delete once", async () => {
   for (const intent of [field, { kind: "insert" }, { kind: "delete" }] as const) {
     const views = new RecordViews(async () => assert.fail(), error => assert.fail(String(error)));
