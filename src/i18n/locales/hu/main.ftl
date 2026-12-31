@@ -5848,7 +5848,6 @@ data-menu-jump-to-link = Ugrás ide: { $column }
 
 row-options = Rekordműveletek
 row-lock = Zárolás
-row-unlock = Feloldás
 row-retire = Kivonás
 row-restore = Rekord visszaállítása
 row-locked = Zárolva

@@ -6150,7 +6150,6 @@ data-menu-jump-to-link = Go to { $column }
 
 row-options = Record actions
 row-lock = Lock
-row-unlock = Unlock
 row-retire = Retire
 row-restore = Restore record
 row-locked = Locked

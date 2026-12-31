@@ -150,7 +150,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         </DialogHeader>
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {choice ? <>
-          <p className="text-sm">{choice.action === "restore" || choice.action === "unlock" ? tr("row-keep-frozen")
+          <p className="text-sm">{choice.action === "restore" ? tr("row-keep-frozen") : choice.action === "unlock" ? tr("protection-remove-detail")
             : choice.action === "retire" ? tr("row-retire-detail") : tr("row-lock-detail")}</p>
           <label className="space-y-1 text-sm">{tr("row-reason")}
             <Input value={reason} onChange={event => setReason(event.target.value)} />

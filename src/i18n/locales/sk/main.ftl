@@ -6168,7 +6168,6 @@ data-menu-jump-to-link = Prejsť na { $column }
 
 row-options = Akcie záznamu
 row-lock = Zamknúť
-row-unlock = Odomknúť
 row-retire = Vyradiť
 row-restore = Obnoviť záznam
 row-locked = Zamknutý
