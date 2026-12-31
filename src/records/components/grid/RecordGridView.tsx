@@ -1,6 +1,6 @@
 import { UnlockNotice } from "../../protection/UnlockNotice";
 import { useProtection } from "../../protection/useProtection";
-import { targetOf } from "../../protection/model";
+import { targetOf, type Target } from "../../protection/model";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
 import { saveRecordWithReview } from "@/records/components/OwnerMoveReview";
 import { canEditPosting, postingMenu, postingProtection, saveEnumPosting } from "@/records/enumPosting/save";
@@ -1195,6 +1195,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
     if (saved.size > 0) {
       setRows((previous) => previous.map((row) => saved.get(row.__key) ?? row));
+      setSelectedKey((key) => saved.get(key)?.__key ?? key);
       for (const [oldKey, committed] of saved) {
         baselineRef.current.delete(oldKey);
         baselineRef.current.set(committed.__key, { ...committed });
@@ -1212,8 +1213,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const lineOf = (row: GridRow) => targetOf(workspaceProfile, table, row.__id, ownerColumn, fields, row);
+  // A blank new line or a refresh selects nothing. The grid stays with the last line until another one is chosen.
+  const lastLine = useRef<Target | null>(null);
   const inspected = heldRow ?? selectedRow;
-  const protection = useProtection(inspected ? lineOf(inspected) : null, { epoch: recordDataRevision, active: isActive, busy: loading || saving, delay: 300 });
+  lastLine.current = (inspected && lineOf(inspected)) ?? lastLine.current;
+  const protection = useProtection(lastLine.current, { epoch: recordDataRevision, active: isActive, busy: loading || saving, delay: 300 });
   const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
