@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Connection } from "../../connect_tables/api";
 import type { PreparedInvoice } from "../api";
-import { followsToInvoices, invoiceReviewRoute, invoiceTemplateRoute, matchingInvoices, reviewReturnRoute, reviewTarget, reviewTemplate } from "./review.ts";
+import { invoiceReviewRoute, invoiceTemplateRoute, matchingInvoices, reviewReturnRoute, reviewTarget, reviewTemplate } from "./review.ts";
 
 const source = { profile: "global", table: "outgoing", record: "9007199254740993" };
 const template = { profile_name: "year", template_name: "Invoice & VAT", template_version_id: "71", may_use: true, format: 1 as const };
@@ -12,16 +11,7 @@ const invoice: PreparedInvoice = {
 };
 const parse = (path: string) => new URL(path, "https://example.test");
 
-test("a follow connection offers the year and never infers an invoice from the order number", () => {
-  const follow = {
-    profile: "year", source: { name: "Zakazka", global: false }, follow: true,
-    groups: [{ targets: [{ table: { name: "outgoing", global: true } }] }],
-  } as Connection;
-  assert.ok(followsToInvoices([follow], "year", "Zakazka", "outgoing"));
-  assert.equal(followsToInvoices([follow], "other", "Zakazka", "outgoing"), false);
-  assert.equal(followsToInvoices([{ ...follow, follow: false }], "year", "Zakazka", "outgoing"), false);
-  assert.equal(followsToInvoices([follow], "year", "items", "outgoing"), false);
-  assert.equal(followsToInvoices([follow], "year", "Zakazka", "incoming"), false);
+test("a review of a year searches its invoices by number and customer, never by record ID", () => {
   const route = parse(invoiceReviewRoute("year"));
   assert.deepEqual(Object.fromEntries(route.searchParams), { review: "1", year: "year" });
   const rows = [invoice, { ...invoice, record_id: "1001", source_profile: "other" }, { ...invoice, record_id: "42" }];

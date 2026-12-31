@@ -10,10 +10,13 @@ const { isReadCommand } = loadSource("connection_management/recovery") as typeof
 const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
 const { DocumentFormat } = loadSource("modules/einvoicing/printed/model") as typeof import("../printed/model");
 const { recordDocumentsApi, StandardDocument } = loadSource("modules/einvoicing/record_documents/api") as typeof import("./api");
-const { conditionText, documentKey, documentLabel, invoiceState, ownDocuments, readyDocuments } =
+const { conditionText, documentKey, documentLabel, invoiceActionKey, invoiceActionLabel, invoiceActions, invoicesApply, invoiceState, ownDocuments, readyDocuments } =
   loadSource("modules/einvoicing/record_documents/model") as typeof import("./model");
-const { InvoiceItems, NoInvoice } =
+const { InvoiceItems } =
   loadSource("modules/einvoicing/record_documents/RecordDocumentsMenu") as typeof import("./RecordDocumentsMenu");
+const { InvoiceCard } =
+  loadSource("modules/einvoicing/record_documents/RecordInvoicesSection") as typeof import("./RecordInvoicesSection");
+const { NoInvoice } = loadSource("modules/einvoicing/record_documents/NoInvoice") as typeof import("./NoInvoice");
 const { DropdownMenu, DropdownMenuContent } = loadSource("shared/ui/dropdown-menu") as typeof import("../../../shared/ui/dropdown-menu");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
@@ -78,7 +81,7 @@ test("only an open invoice with the right to issue has the final step", () => {
       if (typeof node === "string") { found.push(node); return; }
       if (node && typeof node === "object" && "props" in node) visit((node.props as { children?: ReactNode }).children);
     };
-    visit(InvoiceItems({ record: from, mayIssue, onPrint() {}, onIssue() {} }));
+    visit(InvoiceItems({ record: from, mayIssue, onPick() {} }));
     return found;
   };
   const issue = translate("record-docs-issue");
@@ -87,4 +90,36 @@ test("only an open invoice with the right to issue has the final step", () => {
   assert.ok(items(issued, true).includes(translate("record-docs-original")));
   assert.ok(items(record, false).includes(translate("record-docs-choose")));
   assert.equal(typeof DropdownMenu, typeof DropdownMenuContent);
+});
+
+test("the toolbar menu and the side panel offer the same actions of an invoice", () => {
+  type Node = { props: { children?: ReactNode; onSelect?: () => void; onClick?: () => void } };
+  for (const from of [record, issued]) for (const mayIssue of [true, false]) {
+    // Runs every item of the menu and every button of the panel, and collects what was picked.
+    const picked = (view: typeof InvoiceItems | typeof InvoiceCard) => {
+      const found: string[] = [];
+      const visit = (node: ReactNode): void => {
+        if (Array.isArray(node)) return node.forEach(visit);
+        if (!node || typeof node !== "object" || !("props" in node)) return;
+        const { children, onSelect, onClick } = (node as Node).props;
+        (onSelect ?? onClick)?.();
+        visit(children);
+      };
+      visit(view({ record: from, mayIssue, disabled: false, onPick: action => found.push(invoiceActionKey(action)) }));
+      return found;
+    };
+    const expected = invoiceActions(from, mayIssue);
+    assert.deepEqual(picked(InvoiceItems), expected.map(invoiceActionKey));
+    assert.deepEqual(picked(InvoiceCard), expected.map(invoiceActionKey));
+    const html = renderToStaticMarkup(createElement(InvoiceCard, { record: from, mayIssue, disabled: false, onPick() {} }));
+    for (const action of expected) assert.ok(html.includes(invoiceActionLabel(action)), invoiceActionKey(action));
+  }
+  assert.deepEqual(invoiceActions(record, true).map(invoiceActionKey), ["standard:1", "standard:2", "standard:3", "choose", "issue"]);
+  assert.deepEqual(invoiceActions(issued, true).map(invoiceActionKey), ["original", "standard:2", "standard:3", "choose"]);
+});
+
+test("a table without invoices leaves room for its other documents", () => {
+  assert.ok(!invoicesApply({ followed: false }, true));
+  assert.ok(invoicesApply({ followed: false }, false));
+  assert.ok(invoicesApply({ followed: true }, true));
 });

@@ -1,4 +1,3 @@
-import type { Connection } from "../../connect_tables/api";
 import type { PreparedInvoice } from "../api";
 import type { InvoiceTemplate } from "../printed/model.ts";
 import { normalizeRecordId } from "../../../records/lib/openExactRecord.ts";
@@ -13,13 +12,6 @@ export function invoiceReviewRoute(year = "", source?: InvoiceSource) {
     params.set("reviewInvoice", source.record);
   } else if (year) params.set("year", year);
   return `/einvoicing?${params}`;
-}
-
-// A follow connection identifies the source table and year, never a particular invoice.
-export function followsToInvoices(connections: Connection[], profile: string, table: string, invoiceTable: string) {
-  return connections.some(item => item.follow && item.profile === profile && !item.source.global
-    && item.source.name === table && item.groups.some(group => group.targets.some(target =>
-      target.table.global && target.table.name === invoiceTable)));
 }
 
 export function reviewSource(params: URLSearchParams) {

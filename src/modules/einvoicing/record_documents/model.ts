@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { templateKey, usableTemplates } from "../printed/model";
-import { StandardDocument, type DocumentChoice, type InvoiceCondition, type RecordInvoice } from "./api";
+import { StandardDocument, type DocumentChoice, type InvoiceCondition, type RecordInvoice, type RecordInvoices } from "./api";
 
 const names: Record<StandardDocument, string> = {
   [StandardDocument.Invoice]: "record-docs-invoice",
@@ -29,6 +29,37 @@ export function ownDocuments({ invoice }: Pick<RecordInvoice, "invoice">): Docum
 /** An invoice at a provider is neither a draft nor issued by hand. */
 export function invoiceState({ open, issue_id }: Pick<RecordInvoice, "open" | "issue_id">) {
   return open ? tr("outgoing-draft") : issue_id !== "0" ? tr("outgoing-issued") : "";
+}
+
+/** What can be done with an invoice of a record. Printing without a choice asks for a template. */
+export type InvoiceAction = { kind: "print"; choice?: DocumentChoice } | { kind: "issue" };
+
+/** Every place that shows the documents of a record offers exactly these. */
+export function invoiceActions(record: RecordInvoice, mayIssue: boolean): InvoiceAction[] {
+  return [
+    ...readyDocuments(record).map((choice): InvoiceAction => ({ kind: "print", choice })),
+    { kind: "print" },
+    ...(record.open && mayIssue ? [{ kind: "issue" } as const] : []),
+  ];
+}
+
+export function invoiceActionKey(action: InvoiceAction) {
+  if (action.kind === "issue") return "issue";
+  return action.choice ? documentKey(action.choice) : "choose";
+}
+
+export function invoiceActionLabel(action: InvoiceAction) {
+  if (action.kind === "issue") return tr("record-docs-issue");
+  return action.choice ? documentLabel(action.choice) : tr("record-docs-choose");
+}
+
+export function invoiceTitle(record: RecordInvoice) {
+  return [record.invoice.number || tr("postman-no-number"), invoiceState(record)].filter(Boolean).join(" · ");
+}
+
+/** A table that makes no invoices has only its other documents, if there are any. */
+export function invoicesApply({ followed }: Pick<RecordInvoices, "followed">, hasOther: boolean) {
+  return followed || !hasOther;
 }
 
 export function documentKey(choice: DocumentChoice) {

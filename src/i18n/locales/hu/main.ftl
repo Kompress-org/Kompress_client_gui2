@@ -6043,7 +6043,6 @@ documents-workspace-limit = A keresés a nézet legutóbbi 500 bizonylatára ter
 documents-workspace-record-hint = Válassza ki a forrástáblát, majd keresse meg a mentett rekordot, vagy adja meg az azonosítóját. A meglévő piszkozatot is folytathatja.
 documents-workspace-table = Forrástábla
 documents-workspace-pick = Rekord keresése
-documents-workspace-review-invoice = Számla ellenőrzése
 documents-workspace-prepare = Piszkozat megnyitása vagy létrehozása
 documents-workspace-continue = Piszkozat folytatása
 documents-workspace-older = A számla nincs a betöltött oldalakon. A keresés folytatásához töltse be a régebbi számlákat.

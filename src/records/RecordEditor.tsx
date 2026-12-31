@@ -49,6 +49,7 @@ import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer
 import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { RecordDocumentsMenu, type RecordDocumentsHandle } from "@/modules/einvoicing/record_documents/RecordDocumentsMenu";
+import type { RecordInvoicesTarget } from "@/modules/einvoicing/record_documents/useRecordInvoices";
 import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
@@ -518,6 +519,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const sidePanelRef = useRef<HTMLElement>(null);
   const inspectorRef = useRef<RecordInspectorHandle>(null);
   const documentsMenu = useRef<RecordDocumentsHandle>(null);
+  const [documentsRevision, setDocumentsRevision] = useState(0);
   const versionsRef = useRef<RecordVersionsHandle>(null);
   // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
   const androidBackRef = useRef<() => boolean>(() => false);
@@ -3284,17 +3286,22 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const hasInvoices = !!moduleTree && !!invoiceProfile && enabledModulesInTree(moduleTree, invoiceProfile).includes("einvoicing");
   const documentsId = viewMode === "grid" ? gridSelectedId : recordId;
   const documentsDisabled = busy || !documentsId || (viewMode === "grid" ? gridDirty : dirty);
-  const documentsButton = hasInvoices ? <RecordDocumentsMenu
-    key={JSON.stringify([profile, table, documentsId])} ref={documentsMenu} profile={invoiceProfile} source={{ profile, table, record: documentsId }}
-    phone={isPhone} disabled={documentsDisabled} onOther={hasDocuments ? openRecordDocument : undefined}
-    openTemplates={canManage(auth.permissions, STRUCT_TABLE) ? year => void leaveRecord(async () => {
+  const openOtherDocuments = hasDocuments ? openRecordDocument : undefined;
+  // The toolbar menu and the Documents tab of the side panel work with the same invoices.
+  const recordInvoices: RecordInvoicesTarget | undefined = hasInvoices ? {
+    profile: invoiceProfile, source: { profile, table, record: documentsId },
+    openTemplates: canManage(auth.permissions, STRUCT_TABLE) ? year => void leaveRecord(async () => {
       if (!year || await switchProfile(year)) nav("/documents?section=templates");
-    }) : undefined}
-    onOpenInvoice={(invoiceTable, id) => void leaveRecord(() => {
+    }) : undefined,
+    onOpenInvoice: (invoiceTable, id) => void leaveRecord(() => {
       if (ws.openExactRecord(invoiceProfile, invoiceTable, id)) nav("/record?view=form");
       else setError(tr("msg-cannot-open-the-selected-record"));
-    })}
-    onIssued={() => void reloadAfterAction(documentsId)}
+    }),
+    onIssued: () => { setDocumentsRevision(count => count + 1); void reloadAfterAction(documentsId); },
+  } : undefined;
+  const documentsButton = recordInvoices ? <RecordDocumentsMenu
+    key={JSON.stringify([profile, table, documentsId])} ref={documentsMenu} target={recordInvoices}
+    phone={isPhone} disabled={documentsDisabled} onOther={openOtherDocuments}
   /> : hasDocuments && (
     <Button
       type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
@@ -3547,8 +3554,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const displayedFields = fieldViews.filter((field) => !hiddenPhoneExtension(form.fields, form.values, field.index, active, semanticKindFor));
   const fieldPosition = displayedFields.findIndex((field) => field.index === active) + 1;
 
-  function openInspector(tab: "ledger" | "documents") {
-    inspectorRef.current?.selectTab(tab);
+  function openLedger() {
+    inspectorRef.current?.selectTab("ledger");
     setPanelOpen(true);
   }
 
@@ -3566,8 +3573,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       commands={commands}
       onOpenCommands={() => setCommandsOpen(true)}
       onOpenDataMenu={() => setDataMenuOpen(true)}
-      onOpenDocuments={() => openInspector("documents")}
-      onPreviewLedger={tableHasLedger ? () => openInspector("ledger") : undefined}
+      onOpenDocuments={documentsButton ? openDocuments : undefined}
+      documentsDisabled={documentsDisabled}
+      onPreviewLedger={tableHasLedger ? openLedger : undefined}
       isPhone={isPhone}
       viewMode={viewMode}
       tabSwitcher={tabSwitcher}
@@ -3843,6 +3851,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
+          invoices={recordInvoices}
+          documentsRevision={documentsRevision}
+          documentsDisabled={documentsDisabled}
+          onCreateDocument={openOtherDocuments}
           onOpenRoute={(path) => { void leaveRecord(path); }}
         />
       </div>

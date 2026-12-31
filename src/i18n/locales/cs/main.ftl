@@ -6368,7 +6368,6 @@ documents-workspace-limit = Hledá se v posledních 500 dokladech v tomto zobraz
 documents-workspace-record-hint = Vyberte zdrojovou tabulku a vyhledejte uložený záznam nebo zadejte jeho ID. Můžete pokračovat ve stávajícím návrhu.
 documents-workspace-table = Zdrojová tabulka
 documents-workspace-pick = Najít záznam
-documents-workspace-review-invoice = Zkontrolovat fakturu
 documents-workspace-prepare = Otevřít nebo vytvořit návrh
 documents-workspace-continue = Pokračovat v návrhu
 documents-workspace-older = Na načtených stránkách tato faktura není. Načtěte starší faktury a pokračujte v hledání.

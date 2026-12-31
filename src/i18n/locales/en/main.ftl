@@ -6348,7 +6348,6 @@ documents-workspace-limit = Search covers the latest 500 documents in this view.
 documents-workspace-record-hint = Choose a source table, then search for a saved record or enter its ID. You can continue an existing draft.
 documents-workspace-table = Source table
 documents-workspace-pick = Find record
-documents-workspace-review-invoice = Review invoice
 documents-workspace-prepare = Open or create draft
 documents-workspace-continue = Continue draft
 documents-workspace-older = This invoice is not on the loaded pages. Load older invoices to continue looking.
