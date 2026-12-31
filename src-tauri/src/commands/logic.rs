@@ -160,8 +160,11 @@ pub async fn get_table_scripts(
 #[tauri::command]
 pub async fn post_table_script(
     state: State<'_, AppState>,
+    profile_name: String,
     mut payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    // The request names its table only by number, so the caller says whose table it is.
+    state.active_profile.check(&profile_name)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;

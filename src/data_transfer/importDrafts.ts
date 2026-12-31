@@ -19,16 +19,15 @@ type ImportDraft = {
   selectionAnchor: number | null;
   preview: (ImportPreview & { existingRows: number }) | null;
   progress: ImportProgress | null;
+  /** The draft the running import was started from. */
+  startedFrom: string;
   csvOpen: boolean;
   preparedCsvOpen: boolean;
 };
 
-const emptyDraft: ImportDraft = {
-  profile: "",
-  table: "",
+const noFile = {
   csvData: "",
   fileName: "",
-  dateFormat: "yyyy-mm-dd",
   rowOrder: { kind: "file" },
   inspection: null,
   mapping: {},
@@ -36,10 +35,18 @@ const emptyDraft: ImportDraft = {
   defaults: {},
   defaultChoices: {},
   linkMatches: {},
-  selectedSources: new Set(),
+  selectedSources: new Set<number>(),
   selectionAnchor: null,
   preview: null,
+} satisfies Partial<ImportDraft>;
+
+const emptyDraft: ImportDraft = {
+  profile: "",
+  table: "",
+  dateFormat: "yyyy-mm-dd",
+  ...noFile,
   progress: null,
+  startedFrom: "",
   csvOpen: false,
   preparedCsvOpen: false,
 };
@@ -47,12 +54,25 @@ const emptyDraft: ImportDraft = {
 export const useImportDrafts = create<{
   drafts: Record<string, ImportDraft>;
   setField: <K extends keyof ImportDraft>(scope: string, field: K, value: SetStateAction<ImportDraft[K]>) => void;
+  /** After the file was imported. The chosen table stays. */
+  clearFile: (scope: string) => void;
+  /** A file chosen before any table is not tied to a profile yet, so it goes along to the next one. */
+  takeFile: (from: string, to: string) => void;
 }>((set) => ({
   drafts: {},
   setField: (scope, field, value) => set((state) => {
     const draft = state.drafts[scope] ?? emptyDraft;
     const next = typeof value === "function" ? value(draft[field]) : value;
     return { drafts: { ...state.drafts, [scope]: { ...draft, [field]: next } } };
+  }),
+  clearFile: (scope) => set((state) => state.drafts[scope]
+    ? { drafts: { ...state.drafts, [scope]: { ...state.drafts[scope], ...noFile } } } : state),
+  takeFile: (from, to) => set((state) => {
+    const source = state.drafts[from];
+    const target = state.drafts[to] ?? emptyDraft;
+    if (!source?.csvData || source.table || target.csvData || target.table) return state;
+    const { csvData, fileName, dateFormat } = source;
+    return { drafts: { ...state.drafts, [to]: { ...target, csvData, fileName, dateFormat } } };
   }),
 }));
 

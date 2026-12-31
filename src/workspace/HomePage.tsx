@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { recordsApi } from "@/records/api";
 import { useAuth } from "@/auth/store";
+import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
-import { reconcileWorkspaceProfile, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Hint } from "@/shared/ui/hint";
@@ -20,7 +21,7 @@ import { recordTabLayout } from "@/records/panes/recordTabs";
 import type { ExactRecordTarget } from "@/records/lib/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { tableProfile } from "@/tables/lib/tableTarget";
-import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
+import { availableProfiles, workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { Database, Table2, ArrowRight, Layers, History, Star, Plus, CircleAlert, LoaderCircle, FileText } from "lucide-react";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
@@ -53,11 +54,11 @@ export default function HomePage() {
     try {
       const tree = await session.profileTree.fetch({ force });
       if (!isCurrent() || session.profileTree.get() !== tree) return;
-      const availableProfiles = reconcileWorkspaceProfile(tree);
+      const profileNames = availableProfiles(tree);
       const recentProfiles = Array.from(new Set(
         useWorkspace.getState().recentRecords
           .map((target) => target.profile)
-          .filter((profile) => availableProfiles.has(profile)),
+          .filter((profile) => profileNames.has(profile)),
       ));
       const catalogs = await Promise.allSettled(recentProfiles.map((profile) => session.tableCatalog(profile).fetch({ force })));
       if (!isCurrent() || session.profileTree.get() !== tree) return;
@@ -67,7 +68,7 @@ export default function HomePage() {
         const names = result.value.map(workspaceTableName).filter(Boolean);
         availableTablesByProfile.set(recentProfiles[index], new Set(names));
       });
-      useWorkspace.getState().reconcileRecentRecords(availableProfiles, availableTablesByProfile);
+      useWorkspace.getState().reconcileRecentRecords(profileNames, availableTablesByProfile);
     } catch (cause) {
       if (isCurrent() && (force || !session.profileTree.get())) setFailure({ session, error: translateError(cause) });
     }
@@ -115,13 +116,6 @@ export default function HomePage() {
   const error = failure && failure.session === session ? failure.error : "";
   const loading = !!session && !tree && profileOptions.length === 0 && !error;
   const empty = !loading && profileOptions.length === 0;
-
-  async function selectProfile(profile: string) {
-    if (profile === ws.selectedProfile) return;
-    if (!await confirmDiscardUnsavedChanges() || !session?.isCurrent()) return;
-    ws.setSelectedProfile(profile);
-    ws.setSelectedTable("", "");
-  }
 
   async function openPinnedTable(tableName: string, newRecord = false) {
     if (!ws.selectedProfile) return;
@@ -232,7 +226,7 @@ export default function HomePage() {
                     type="button"
                     aria-pressed={active}
                     onMouseEnter={() => prefetchProfileMetadata(session, profile)}
-                    onClick={() => void selectProfile(profile)}
+                    onClick={() => void chooseProfile(profile)}
                     className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring ${active ? "border-ring bg-muted" : "bg-card hover:bg-accent hover:text-accent-foreground"}`}
                   >
                     <Database className={`size-4 shrink-0 ${active ? "text-primary-text" : "text-muted-foreground"}`} />

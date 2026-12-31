@@ -54,12 +54,7 @@ export function ProtectionHistory({ profile, ownerProfile, table, id, epoch, clo
 
   function link(target: ProtectedRecord) {
     return <button type="button" className="underline" onClick={() => {
-      if (!openRecord(target)) {
-        setError(tr("msg-cannot-open-the-selected-record"));
-        return;
-      }
-      close();
-      nav("/record?view=form");
+      void openRecord(target, () => { close(); nav("/record?view=form"); }).catch(cause => setError(translateError(cause)));
     }}>{target.table} #{target.id}</button>;
   }
 

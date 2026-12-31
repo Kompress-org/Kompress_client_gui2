@@ -287,7 +287,7 @@ export default function LogicPage() {
         );
         if (!isCurrent() || !currentDraft() || decision === "cancel") return;
         if (decision === "stale") { setError(tr("impact-script-stale")); return; }
-        const response: any = await scriptsApi.postTableScript({
+        const response: any = await scriptsApi.postTableScript(parts.profile, {
           table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
           target_column: column,
           script: expanded,
@@ -339,7 +339,6 @@ export default function LogicPage() {
         />
         {selectedTable && <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => {
-            if (!ws.selectedProfile && parts) ws.setSelectedProfile(parts.profile);
             setSearchParams({});
             ws.setSelectedTable("", "");
           }}>{tr("logic-all-profile-scripts")}</Button>
@@ -574,7 +573,7 @@ export default function LogicPage() {
       </Card>
       </> : <ProfileScriptBrowser
         key={JSON.stringify([scope, ws.selectedProfile])}
-        profile={ws.selectedProfile}
+        profile={ws.selectedProfile || "global"}
         onEdit={(table, item) => {
           appliedScriptLink.current = "";
           ws.setSelectedTable(table.table, table.profile);

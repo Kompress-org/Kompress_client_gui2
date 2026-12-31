@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Camera, History } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { ArrowLeft, Camera } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -11,7 +11,10 @@ import { ProtectionHistory } from "../../protection/ProtectionHistory";
 import { SnapshotGraph } from "./SnapshotGraph";
 import { versionActions, versionTitle, type VersionInfo, type VersionList, type VersionMember, type VersionTarget } from "./versionGraph";
 
+export type RecordVersionsHandle = { open: () => void };
+
 type Props = VersionTarget & {
+  ref?: Ref<RecordVersionsHandle>;
   ownerProfile: string;
   disabled: boolean; epoch: number; revision?: string; versionReviewToken?: string;
   onBusy: (busy: boolean) => void; onSaved: (id: string) => Promise<void>;
@@ -72,7 +75,8 @@ function VersionView({ target, selected, versions, back }: {
   );
 }
 
-export function RecordVersions({ profile, ownerProfile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
+/** The dialog, opened from the record commands, and the version buttons the table configures. */
+export function RecordVersions({ ref, profile, ownerProfile, table, id, revision, versionReviewToken, disabled, epoch, onBusy, onSaved }: Props) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string>();
@@ -108,6 +112,8 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
     setSaveError("");
     setOpen(true);
   }
+
+  useImperativeHandle(ref, () => ({ open: () => show(false) }));
 
   async function create(label: string) {
     const title = label.trim();
@@ -145,13 +151,7 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => show(false)}>
-        <History />{tr("nav-history")}
-      </Button>
       {canCreate && <>
-        {actions.manual && <Button type="button" variant="outline" size="sm" disabled={disabled || saving} onClick={() => show(true)}>
-          <Camera />{tr("version-create")}
-        </Button>}
         {actions.buttons.map((label) => <Button key={label} type="button" variant="outline" size="sm"
           className="max-w-full" title={label} disabled={disabled || saving} onClick={() => void create(label)}>
           <Camera /><span className="truncate">{label}</span>
@@ -172,6 +172,10 @@ export function RecordVersions({ profile, ownerProfile, table, id, revision, ver
           {selected ? <VersionView target={{ profile, table, id }} selected={selected} versions={list?.versions ?? []}
             back={() => setSelected(undefined)} /> : <>
             {stale && <ErrorAlert>{tr("row-status-stale")}</ErrorAlert>}
+            {actions.manual && (!creating || stale) && <Button type="button" variant="outline" size="sm" className="justify-self-start"
+              disabled={disabled || saving} onClick={() => show(true)}>
+              <Camera />{tr("version-create")}
+            </Button>}
             {!stale && actions.manual && creating && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
               event.preventDefault();
               void create(name);

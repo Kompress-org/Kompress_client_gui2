@@ -51,6 +51,3 @@ checklist-replace-confirm = Kapcsolat cseréje
 checklist-unfinished = A(z) { $table } táblában van egy befejezetlen új rekord
 checklist-unfinished-help = Előbb mentse el vagy vesse el. Utána a számláról létrehozhat egy másikat.
 checklist-unfinished-open = Megnyitás
-checklist-other-year = Ez a rekord a(z) { $year } évben van
-checklist-other-year-help = Az egész program átvált erre: { $year }.
-checklist-switch-year = Váltás erre: { $year }

@@ -57,7 +57,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(commands::active_profile::guarded(tauri::generate_handler![
             commands::ui_guide::ui_guide_enabled,
             commands::availability::accounting_availability,
             commands::availability::nav_availability,
@@ -154,6 +154,7 @@ pub fn run() {
             commands::backup::list_server_database_dumps,
             commands::backup::copy_local_dump_to_server_directory,
             commands::backup::restore_server_database,
+            commands::active_profile::select_active_profile,
             commands::profile::list_profiles,
             commands::profile::create_profile,
             commands::profile::get_profile_tree,
@@ -510,7 +511,7 @@ pub fn run() {
             commands::text_template::text_template_outline,
             commands::text_template::text_template_preview,
             commands::text_template::text_template_sample,
-        ])
+        ]))
         .run(tauri::generate_context!())
     {
         tracing::error!(%error, "error while running tauri application");

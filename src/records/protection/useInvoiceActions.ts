@@ -43,7 +43,7 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
         const draft = await einvoicingApi.createDraft(shared, choice.credit, DraftKind.CreditNote, operation.current);
         if (!session.isCurrent()) return;
         useWorkspace.getState().bumpRecordDataRevision();
-        open({ ...record, profile: shared, id: draft.record_id });
+        await open({ ...record, profile: shared, id: draft.record_id });
       } else if (review.confirmation) {
         const details = session.profileDetails(record.profile).get()?.tables?.find(table => table.name === record.table);
         const table = details ?? (await session.tableCatalog(record.profile).fetch()).find(item => workspaceTableName(item) === record.table);
@@ -54,7 +54,7 @@ export function useInvoiceActions(shown: Reviewed | undefined, open: OpenRecord,
         if (!session.isCurrent()) return;
         useWorkspace.getState().bumpRecordDataRevision();
         for (const omitted of draft.omitted) toast.info(tr("protection-omitted", omitted));
-        open({ ...record, profile: owner.profile, id: draft.id });
+        await open({ ...record, profile: owner.profile, id: draft.id });
       }
     } catch (error) {
       if (parseRecordCommandError(error)?.kind === "protection-stale") retry();

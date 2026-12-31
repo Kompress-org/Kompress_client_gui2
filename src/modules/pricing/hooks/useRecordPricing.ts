@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { pricingApi } from "@/modules/pricing/api";
 import { useAuth } from "@/auth/store";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
+import { useWorkspace } from "@/workspace/store";
 import { useConnection } from "@/connection_management/store";
 import { translateError } from "@/i18n";
 import { PricingChoiceKind, PricingOutcome, type PricePreview, type PricingBinding, type PricingDecision, type PricingSetup } from "@/modules/pricing/lib/pricing";
@@ -15,6 +17,9 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
   const connection = useConnection();
   const scope = JSON.stringify([auth.serverId, auth.userId, connection.endpoint, connection.status, profile, table, enabled]);
   const recordKey = JSON.stringify([scope, recordId, revision]);
+  // The record of a profile the person left stays open but hidden. Tauri refuses its requests, so it asks again on return.
+  // Not part of the scope above, because the prices the person chose must still be there then.
+  const inScope = useWorkspace((state) => inActiveProfile(profile, state.selectedProfile));
   const [setupState, setSetup] = useState<{ scope: string; value: PricingSetup | null; error: string }>({ scope: "", value: null, error: "" });
   const [refresh, setRefresh] = useState(0);
   const [previewState, setPreview] = useState<{ key: string; prices: PricePreview[]; error: string }>({ key: "", prices: [], error: "" });
@@ -37,7 +42,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
   const previewLoading = enabled && editing && bindings.length > 0 && previewState.key !== previewKey;
 
   useEffect(() => {
-    if (!enabled || !profile || !table) return;
+    if (!enabled || !inScope || !table) return;
     let cancelled = false;
     void pricingApi.getPricingSetup(profile, table).then((value) => {
       if (!cancelled) setSetup({ scope, value, error: "" });
@@ -45,10 +50,10 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
       if (!cancelled) setSetup({ scope, value: null, error: translateError(error) });
     });
     return () => { cancelled = true; };
-  }, [scope, refresh]);
+  }, [scope, refresh, inScope]);
 
   useEffect(() => {
-    if (!enabled || !editing || !bindings.length) return;
+    if (!enabled || !inScope || !editing || !bindings.length) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void pricingApi.previewPricing(profile, table, inputs, recordId || null, recordId ? revision : null).then((prices) => {
@@ -58,11 +63,11 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
       });
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [previewKey, enabled, bindings.length]);
+  }, [previewKey, enabled, inScope, bindings.length]);
 
   useEffect(() => {
     const request = ++historySequence.current;
-    if (!enabled || !recordId || !setup?.enabled) return;
+    if (!enabled || !inScope || !recordId || !setup?.enabled) return;
     let cancelled = false;
     setHistoryBusy(true);
     void pricingApi.getPricingHistory(profile, table, recordId, null, revision).then((result) => {
@@ -71,7 +76,7 @@ export function useRecordPricing({ profile, table, recordId, revision, row, base
       if (!cancelled) setHistory({ key: recordKey, decisions: [], more: false, error: translateError(error) });
     }).finally(() => { if (!cancelled) setHistoryBusy(false); });
     return () => { cancelled = true; };
-  }, [recordKey, setup?.enabled, refresh]);
+  }, [recordKey, setup?.enabled, refresh, inScope]);
 
   async function loadMoreHistory() {
     if (historyBusy || history.key !== recordKey || !history.more || !history.decisions.length) return;

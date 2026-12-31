@@ -2,6 +2,7 @@ import { PageLayout } from "@/shared/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { dataTransferApi } from "@/data_transfer/api";
+import { profilesInScope } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -19,9 +20,16 @@ import { FileOutput, Download, Eye, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { Hint } from "@/shared/ui/hint";
 
+/** Starts over with each profile, so nothing chosen in the old one is exported from the new one. */
 export default function ExportPage() {
+  const profile = useWorkspace((state) => state.selectedProfile);
+  return <ExportForm key={profile} />;
+}
+
+function ExportForm() {
   const ws = useWorkspace();
-  const defaultProfile = ws.selectedProfileForTable || ws.selectedProfile || "";
+  const profiles = profilesInScope(ws.selectedProfile);
+  const defaultProfile = ws.selectedProfileForTable || profiles[0];
   const defaultTable = ws.selectedTable || "";
   const [profileName, setProfileName] = useState(defaultProfile);
   const [tableName, setTableName] = useState(defaultTable);
@@ -101,17 +109,11 @@ export default function ExportPage() {
                   <SelectValue placeholder={tr("analytics-profile")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {ws.profiles.map((p) => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  {profiles.map((p) => (
+                    <SelectItem key={p} value={p}>{p === "global" ? tr("admin-global-label") : p}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Input
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value)}
-                placeholder={tr("gui-e-g-default")}
-                className="mt-1 font-mono text-xs"
-              />
             </div>
             <div className="space-y-1">
               <Label className="flex items-center gap-1.5">{tr("gui-table-s")}<Hint id="gui-comma-separated-for-multi-table-export-table-header-row" /></Label>

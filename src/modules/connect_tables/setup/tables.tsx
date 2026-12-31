@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { tablesApi } from "@/tables/api";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { GLOBAL_TABLES, isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
@@ -123,7 +123,9 @@ export function useColumns(table?: Table | null, through?: Column[]) {
 }
 
 // Locked tables can be read, never written to.
-const WRITABLE_KINDS = [ManagedTableKind.Dynamic, ManagedTableKind.SystemEditable];
+const WRITABLE_FILTERS = [ManagedTableKind.Dynamic, GLOBAL_TABLES, ManagedTableKind.SystemEditable] as const;
+// A list of the profile's own tables offers no global ones.
+const OWN_FILTERS = [ManagedTableKind.Dynamic, ManagedTableKind.SystemEditable] as const;
 
 export function TablePicker({ label, table, own, sources, onPick }: {
   label: string; table: Table; own?: boolean; sources?: Table[]; onPick: (table: Table, fields: Field[]) => void;
@@ -133,13 +135,13 @@ export function TablePicker({ label, table, own, sources, onPick }: {
   const [query, setQuery] = useState("");
   const hiddenKinds = useTableKindFilter(state => state.hidden);
   const writable = !!sources || !!own;
-  const kinds = writable ? WRITABLE_KINDS : undefined;
+  const filters = own ? OWN_FILTERS : writable ? WRITABLE_FILTERS : undefined;
   const options = useMemo(() => entries.filter(entry => {
     if (own && entry.ref.global) return false;
     if (sources?.some(source => sameTable(source, entry.ref))) return false;
     const kind = tableKindOf(entry.table);
     if (writable && kind === ManagedTableKind.SystemLocked) return false;
-    return isTableKindVisible(kind, hiddenKinds, sameTable(entry.ref, table));
+    return isTableKindVisible(kind, entry.ref.global, hiddenKinds, sameTable(entry.ref, table));
   }), [entries, own, sources, writable, hiddenKinds, table]);
   const { rows, searching, toggle } = useTableFinder("selector", options, query);
   return <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
@@ -152,8 +154,8 @@ export function TablePicker({ label, table, own, sources, onPick }: {
     <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-0">
       <Command shouldFilter={false}>
         <CommandInput listMode="picker" placeholder={tr("nav-sidebar-filter-tables")} value={query} onValueChange={setQuery}
-          onKeyDown={event => { toggleTableKindByKey(event, kinds); }} />
-        <TableKindFilter shortcuts kinds={kinds} className="border-b p-1.5" />
+          onKeyDown={event => { toggleTableKindByKey(event, filters); }} />
+        <TableKindFilter shortcuts filters={filters} className="border-b p-1.5" />
         <CommandList className="max-h-[min(26rem,60vh)] p-1">
           <CommandEmpty>{tr("gui-no-tables-match")}</CommandEmpty>
           {rows.map(row => {

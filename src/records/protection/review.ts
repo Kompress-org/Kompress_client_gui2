@@ -61,4 +61,4 @@ export const causeText: Record<Cause, string> = {
 };
 
 export type Reviewed = Awaited<ReturnType<typeof reviewProtection>>;
-export type OpenRecord = (record: ProtectedRecord) => void;
+export type OpenRecord = (record: ProtectedRecord) => Promise<void>;

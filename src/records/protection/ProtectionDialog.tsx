@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
+import { switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { invoke } from "@/shared/api/transport";
 import { getDateOrder, subscribeDateOrder, formatLocalDateTime } from "@/shared/temporal/temporal";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -89,12 +90,13 @@ function ProtectionReview({ question, continues, close }: {
   const confirmation = edit || (invoice.copy && !shown?.hiddenInvoice && !question.explainOnly) ? review?.confirmation ?? null : null;
   const matches = matchesCode(input, confirmation);
   function open(target: ProtectedRecord) {
-    if (!openRecord(target)) {
-      setError(tr("msg-cannot-open-the-selected-record"));
-      return;
-    }
+    return openRecord(target, () => { close(false); nav("/record?view=form"); })
+      .catch(cause => setError(translateError(cause)));
+  }
+  async function resolveIn(path: string, state?: { protectedRecord: ProtectedRecord }) {
+    if (!await switchRecordProfile(year)) return;
     close(false);
-    nav("/record?view=form");
+    nav(path, { state });
   }
 
   async function restore() {
@@ -121,21 +123,12 @@ function ProtectionReview({ question, continues, close }: {
       case Cause.PeriodClosed:
       case Cause.SingleEntryPeriodClosed:
         if (!periodId) return null;
-        return <Button onClick={() => {
-          close(false);
-          nav(accountingLocation(year, periodId, "periods"));
-        }}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
-      case Cause.BankMatch: {
-        const held = deciding.owner ?? record;
-        const protectedRecord = { ...held, profile: year };
-        return <Button onClick={() => {
-          close(false);
-          if (protectedRecord.profile !== "global") useWorkspace.getState().setSelectedProfile(protectedRecord.profile);
-          nav("/bank-reconciliation", { state: { protectedRecord } });
-        }}>{tr("bank-undo")}</Button>;
-      }
+        return <Button onClick={() => void resolveIn(accountingLocation(year, periodId, "periods"))}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
+      case Cause.BankMatch:
+        return <Button onClick={() => void resolveIn("/bank-reconciliation", { protectedRecord: { ...deciding.owner ?? record, profile: year } })}>
+          {tr("bank-undo")}</Button>;
       case Cause.FilledFromRecord:
-        return source && <Button onClick={() => open(source)}>{tr("protection-original")}</Button>;
+        return source && <Button onClick={() => void open(source)}>{tr("protection-original")}</Button>;
       case Cause.Retired:
         return <Button disabled={busy} onClick={() => restoring ? void restore() : setRestoring(true)}>{tr("row-restore")}</Button>;
       default: return null;

@@ -32,6 +32,7 @@ import { HiddenChip } from "@/shared/layout/HiddenChip";
 import type { AccountingSectionId } from "@/modules/accounting/api";
 import type { Availability } from "@/shared/api/transport";
 import { useAuth } from "@/auth/store";
+import { canOpenRecord, openInProfile, switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -82,10 +83,9 @@ export default function AccountingPage() {
   const { t } = useTranslation();
   const auth = useAuth();
   const ws = useWorkspace();
-  const [params] = useSearchParams();
   const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => (canReadJournal(auth.permissions, candidate) || canReadSingleEntry(auth.permissions, candidate))), [auth.permissions, ws.profiles]);
-  const requestedProfile = params.get("profile") || ws.selectedProfile;
-  const profile = readableProfiles.includes(requestedProfile) ? requestedProfile : "";
+  // The books of the selected profile only. Another one in the address needs a switch first.
+  const profile = readableProfiles.includes(ws.selectedProfile) ? ws.selectedProfile : "";
   if (!profile) return <PageLayout><Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert></PageLayout>;
   return <AccountingEngineWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} />;
 }
@@ -118,7 +118,6 @@ function AccountingEngineWorkspace({ profile, readableProfiles }: { profile: str
 function AccountingWorkspace({ profile, readableProfiles }: { profile: string; readableProfiles: string[] }) {
   const { t, language } = useTranslation();
   const auth = useAuth();
-  const ws = useWorkspace();
   const session = useWorkspaceSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -197,7 +196,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const periodFormValid = periodEndPreview !== null;
 
   const guard = useDraftAction([session, profile, selectedPeriodId, activeTab]);
-  function leaveOpening(action: () => void) {
+  function leaveOpening(action: () => void | Promise<void>) {
     void guard(activeTab === "opening" ? () => confirmLeaveUnsavedChanges() : null, action);
   }
 
@@ -322,8 +321,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     } catch (cause) { setError(accountingError(cause)); } finally { setBusy(false); }
   }
   function openRecords(table: string, context: AccountingRecordContext, id?: string) {
-    if (!permitsTable(auth.permissions, profile, table, "read")) return;
-    leaveOpening(() => { if (openAccountingRecords(profile, table, context, id)) navigate("/record?view=form"); });
+    if (!canOpenRecord(profile, table, id)) return;
+    leaveOpening(async () => { if (await openInProfile(profile, () => openAccountingRecords(profile, table, context, id))) navigate("/record?view=form"); });
   }
   function openJournalRecords(journalId: string, sources: AccountingSourceRecord[], selected?: AccountingSourceRecord) {
     const target = selected ?? sources[0];
@@ -426,7 +425,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           <FinancialReports key={JSON.stringify([profile, selectedPeriodId, selectedPeriod.status, modules.revision])} revision={revision} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
             onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
             initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
-            onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
+            onSettings={async () => { if (await switchProfile(profile)) navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} onOpenPostings={posting ? () => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "journal" }) : undefined} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">
@@ -441,7 +440,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
           {carryMode && yearClosingReady && <div className="border-t pt-4">
             <YearClosing key={yearClosingKey(profile, selectedPeriod)} revision={`${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} mode={carryMode}
               canEdit={!approval.approved && ["carry_account_settings", "carry_account_rules", "carry_account_closing_rules"].every((table) => ["insert", "update", "delete"].every((action) => permitsTable(auth.permissions, profile, table, action)))}
-              onJournal={(journalProfile, periodId, journalId) => leaveOpening(() => { navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId)); })} />
+              onJournal={(journalProfile, periodId, journalId) => leaveOpening(async () => { if (await switchProfile(journalProfile)) navigate(accountingLocation(journalProfile, periodId, "journal", "", false, journalId)); })} />
           </div>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import type { RecordStatus } from "../lib/lifecycle";
 import { protectionApi } from "./api";
@@ -18,7 +19,8 @@ export function useProtection(target: Target | null, { revision = "0", epoch, ac
   const record = target?.record;
   const [result, setResult] = useState<{ view: View; row?: RecordStatus; error?: string }>();
   const [refresh, reload] = useState(0);
-  const inProfile = useWorkspace(state => record?.profile === "global" || record?.profile === state.selectedProfile);
+  // An editor of a profile the person left stays open but hidden. Tauri refuses its requests, so it asks again on return.
+  const inProfile = useWorkspace(state => !!record && inActiveProfile(record.profile, state.selectedProfile));
   const view = useMemo<View | null>(() => {
     if (!record || !inProfile) return null;
     const shown: View = {

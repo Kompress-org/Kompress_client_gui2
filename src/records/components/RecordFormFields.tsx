@@ -37,7 +37,7 @@ import type { DataMenuLayout } from "@/records/lib/dataMenu";
 import type { NewerLinkedValues } from "@/records/lib/linkVersions";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
 import { recordCanvasSegments, type FieldView } from "@/records/lib/recordEditorHelpers";
-import { semanticKindFor } from "@/records/lib/semantics";
+import { semanticKindFor, storeAccountNumberProblem } from "@/records/lib/semantics";
 import type { FormStateShape } from "@/records/lib/state";
 import { linkScope } from "@/records/linkScope/linkScope";
 import type { FieldValidation } from "@/records/lib/validation";
@@ -114,6 +114,8 @@ export type RecordFormFieldsProps = {
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
   onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) => void;
   onOpenCompanyCreate: () => void;
+  /** The picker opened by `onOpenLinkPicker` is shown. */
+  linkPickerOpen: boolean;
   onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
   onEnterEditAtField?: (index: number) => void;
@@ -167,6 +169,7 @@ export function RecordFormFields({
   onUpdateCompanyQuery,
   onUpdateLinkField,
   onOpenCompanyCreate,
+  linkPickerOpen,
   onOpenLinkPicker,
   onGoToDefinition,
   onEnterEditAtField,
@@ -230,7 +233,6 @@ export function RecordFormFields({
               : isRequired
                 ? tr("field-rule-required")
                 : undefined;
-            const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
             const isEmptyEditableOnPhone = isPhone && !fieldReadOnly && !f.value && !f.linkDisplay && !form.companyQueries?.[f.def.dataKey];
             // Amounts and dates are never cut, since a hidden digit reads as a different value. They wrap instead.
             const numberValue = isNumberDataType(f.def.dataType);
@@ -441,7 +443,7 @@ export function RecordFormFields({
                         onChange={(value) => onUpdateField(f.def.dataKey, value)}
                         placeholder={f.def.originalDisplayName}
                         autoFocus={tabActive}
-                        problem={problem}
+                        onProblem={storeAccountNumberProblem}
                       />
                     </div>
                   ) : editingField && f.def.isLink ? (
@@ -451,8 +453,8 @@ export function RecordFormFields({
                           key={`${authServerId}:${authUserId}:${bufferKey}:${form.id}:${f.def.dataKey}`}
                           // A hidden tab asks for nothing. Coming back asks again, as companies may have changed meanwhile.
                           active={isFieldActive && tabActive}
+                          picking={linkPickerOpen}
                           directory={companyFieldDirectory(form, f.def.dataKey)}
-                          problem={problem}
                           profile={form.ownerProfile}
                           value={f.value}
                           query={form.companyQueries?.[f.def.dataKey]}
@@ -475,7 +477,6 @@ export function RecordFormFields({
                           onQueryChange={(text) => { typedLinkQueries.current[f.def.dataKey] = text; }}
                           placeholder={f.def.originalDisplayName}
                           autoFocus={tabActive}
-                          problem={problem}
                           isPhone={isPhone}
                           onOpenPicker={(query) => onOpenLinkPicker(f.def.dataKey, f.def.linkTargetTable!, query)}
                         />
@@ -670,8 +671,9 @@ export function RecordFormFields({
                   )}
                 </div>
                 {/* Phones list every visited field's problem so the whole form can be checked at a glance.
-                    Desktop shows the active field's problem in the field hint, so no row opens below it. */}
-                {isPhone && problem}
+                    Desktop shows the active field's problem in the field hint, so no row opens below it.
+                    Suggestion lists never show it: they only lie over it. */}
+                {isPhone && shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>}
               </div>
             );
           })}

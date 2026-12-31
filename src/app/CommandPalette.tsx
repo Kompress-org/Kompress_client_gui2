@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { defaultFilter } from "cmdk";
 import { useAuth } from "@/auth/store";
+import { openInProfile } from "@/workspace/profile_switch/profileSwitch";
 import { recordBuffersSettled, useWorkspace } from "@/workspace/store";
 import { recordTabLayout } from "@/records/panes/recordTabs";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -188,7 +189,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       const resolution = tableProfile(table, selectedProfile);
       if (resolution.conflict || resolution.malformed) continue;
       const inUse = name === ws.selectedTable && resolution.profile === ws.selectedProfileForTable;
-      if (!isTableKindVisible(tableKindOf(table), hiddenKinds, inUse)) continue;
+      if (!isTableKindVisible(tableKindOf(table), !!table.global, hiddenKinds, inUse)) continue;
       seen.add(name);
       list.push({ name, profile: resolution.profile, table });
     }
@@ -279,9 +280,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const openRecent = async (profileName: string, tableName: string, id: string) => {
     if (location.pathname !== "/record" && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
-    ws.openExactRecord(profileName, tableName, id);
-    await recordBuffersSettled();
-    nav("/record");
+    if (await openInProfile(profileName, () => ws.openExactRecord(profileName, tableName, id))) nav("/record");
   };
 
   return (

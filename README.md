@@ -168,6 +168,8 @@ company and its copied values.
 Type a name or registration number (or LEI for the international source).
 Select with the mouse, Enter, Tab, or Right at the end of the input. The server
 verifies selections; changed details must be reviewed and selected again.
+**Pick…** opens the same register search in a large panel, starting from the text
+already typed.
 Unaccepted search text is retained in drafts and must be selected or cleared
 before saving. **Create manual company** opens a new `company_directory`
 record. Save it, return, and choose Manual to find it. Registry snapshots and

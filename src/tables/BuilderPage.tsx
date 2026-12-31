@@ -8,6 +8,8 @@ import { UniqueGroups, type UniqueGroup } from "./components/UniqueGroups";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { builderTarget } from "@/tables/lib/builderTarget";
+import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import type { BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { confirmDiscardUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
@@ -78,10 +80,10 @@ function isAutomaticallyIndexedFieldType(fieldType: unknown) {
 
 export default function BuilderPage() {
   const location = useLocation();
-  return <TableBuilder key={location.key} initialSource={location.state?.blueprintSource} tableIndex={location.state?.blueprintTableIndex} />;
+  return <TableBuilder key={location.key} initialSource={location.state?.blueprintSource} tableIndex={location.state?.blueprintTableIndex} requestedProfile={location.state?.profile} />;
 }
 
-function TableBuilder({ initialSource, tableIndex }: { initialSource?: BlueprintSource; tableIndex?: number }) {
+function TableBuilder({ initialSource, tableIndex, requestedProfile }: { initialSource?: BlueprintSource; tableIndex?: number; requestedProfile?: string }) {
   const ws = useWorkspace();
   const session = useWorkspaceSession();
   const navigate = useNavigate();
@@ -90,8 +92,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [uniqueGroups, setUniqueGroups] = useState<UniqueGroup[]>([]);
   const [generatedIndexes, setGeneratedIndexes] = useState<string[]>([]);
   const [tableName, setTableName] = useState("");
-  const [profile, setProfile] = useState(ws.selectedProfile || "");
-  const [global, setGlobal] = useState(false);
+  const [initialTarget] = useState(() => builderTarget(requestedProfile, ws.selectedProfile));
+  const [profile, setProfile] = useState(initialTarget.profile);
+  const [global, setGlobal] = useState(initialTarget.global);
   const [newProfile, setNewProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
   const targetModuleScope = moduleScope(global ? "global" : newProfile ? newProfileName : profile);
@@ -142,7 +145,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [ledgerTargetTables, setLedgerTargetTables] = useState<LedgerTargetTable[]>([]);
   const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
-  const [profiles, setProfiles] = useState<string[]>([]);
   const [sharedProfileName, setSharedProfileName] = useState("");
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
   const removeDraftColumn = useDraftAction([session, profile, global, newProfile, newProfileName, tableName, columns, ownerLink,
@@ -154,11 +156,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   }, [session]);
 
   useEffect(() => {
-    if (ws.selectedProfile && !profile && !global && !newProfile) {
-      if (ws.selectedProfile === "global") setGlobal(true);
-      else setProfile(ws.selectedProfile);
-    }
-  }, [ws.selectedProfile]);
+    if (newProfile || global) return;
+    // A table that is neither shared nor starts a new profile belongs to the selected one. In global that is a shared one.
+    const target = builderTarget(undefined, ws.selectedProfile);
+    setGlobal(target.global);
+    setProfile(target.profile);
+  }, [ws.selectedProfile, newProfile, global]);
 
   useEffect(() => {
     if (!global) return;
@@ -253,13 +256,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         return leftIndex - rightIndex;
       }));
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
-      setProfiles(profs);
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
-      if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       if (initialSource && tableIndex !== undefined) {
         const draft = await workspaceApi.blueprintTableDraft(initialSource.filePath, tableIndex);
         if (!session.isCurrent()) return;
-        const target = initialSource.target || ws.selectedProfile || profs[0] || "";
+        const { selectedProfile } = useWorkspace.getState();
+        const target = initialSource.target || selectedProfile;
+        if (!draft.global && profs.includes(target) && !inActiveProfile(target, selectedProfile)) {
+          throw { i18n_key: "profile-scope-outside", args: { profile: target, active: selectedProfile } };
+        }
         setTableName(draft.tableName);
         setGlobal(draft.global);
         setProfile(target === "global" ? "" : target);
@@ -608,16 +613,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             {!global && !newProfile && (
               <div className="space-y-2">
                 <Label>{tr("analytics-profile")}</Label>
-                <Select value={profile} onValueChange={setProfile}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder={tr("analytics-profile")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {profiles.map((p) => (
-                      <SelectItem key={p} value={p}>{p}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <p className="flex min-h-9 items-center text-sm font-medium">{profile || tr("msg-choose-a-profile")}</p>
               </div>
             )}
             {!global && newProfile && (

@@ -44,10 +44,11 @@ test("shared invoice documents use a template profile and keep the original invo
     },
   };
   const selection = documentProfiles(tree, "global", "2026");
-  assert.deepEqual(selection.owners, ["2026", "2027"]);
   assert.equal(selection.profile, "2026");
   assert.equal(documentProfiles(tree, "global", "Stock").profile, "");
-  assert.equal(documentProfiles(tree, "2026", "2027").profile, "2026");
+  assert.equal(documentProfiles(tree, "2026", "2026").profile, "2026");
+  assert.equal(documentProfiles(tree, "2026", "2027").profile, "", "another profile needs a switch first");
+  assert.equal(documentProfiles(tree, "global", "global").profile, "", "global never picks a year");
   const invoices = { name: "einvoices", profile_name: "global", global: true };
   const local = { name: "einvoices", profile_name: "2027", global: false };
   const source = documentSourceProfile([invoices], selection.profile, selection.shared, invoices.name, "global");

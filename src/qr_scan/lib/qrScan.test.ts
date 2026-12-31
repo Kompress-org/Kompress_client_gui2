@@ -167,10 +167,12 @@ test("table column mapper auto-matches multilingual columns by type and name, re
 });
 
 test("QR scan page profile and target table resolution honor query params without snapping back", () => {
-  assert.equal(resolveQrScanProfile("acme", "other"), "acme");
+  assert.equal(resolveQrScanProfile("acme", "other"), "other");
   assert.equal(resolveQrScanProfile("global", "other"), "other");
   assert.equal(resolveQrScanProfile("global", ""), "global");
   assert.equal(resolveQrScanProfile("", "selected"), "selected");
+  assert.equal(resolveQrScanProfile("acme", "global"), "global");
+  assert.equal(resolveQrScanProfile("acme", ""), "");
 
   const tables = ["expenses", "invoices", "receipts"];
   // Initial pending query param selects requested table.

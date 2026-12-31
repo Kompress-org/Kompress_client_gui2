@@ -22,7 +22,7 @@ import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExac
 import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
-import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
+import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter, type TableFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { tableProfile, profileMetadataError } from "@/tables/lib/tableTarget";
 import { formatFieldValue } from "@/shared/temporal/temporal";
 import { workspaceTableName } from "@/workspace/workspaceCache";
@@ -33,7 +33,7 @@ export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "more";
 type Destination = "current" | "beside";
 export type SearchOpenKind = "table" | "record";
-type TableResult = { name: string; profile: string; kind: ManagedTableKind; error: string; linksTo: string[] };
+type TableResult = { name: string; profile: string; kind: ManagedTableKind; global: boolean; error: string; linksTo: string[] };
 // Newest rows shown for the selected table, so a table is recognised by what it holds.
 const TABLE_SAMPLE_ROWS = 8;
 // On phones a result's second line also shows this many filled columns beyond its display values.
@@ -118,6 +118,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     if (modeRequest) setMode(modeRequest);
   }
   const [tableQuery, setTableQuery] = useState("");
+  const [followedLink, setFollowedLink] = useState<{ table: string; hidden: readonly TableFilter[] }>();
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
   const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
@@ -253,7 +254,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
 
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
   const tables = useMemo(() => mode === "data" ? [...new Set((catalogTables ?? [])
-    .filter((table) => isTableKindVisible(tableKindOf(table), hiddenKinds, workspaceTableName(table) === initialTable))
+    .filter((table) => isTableKindVisible(tableKindOf(table), !!table.global, hiddenKinds, workspaceTableName(table) === initialTable))
     .map(workspaceTableName).filter(Boolean))].sort() : [], [mode, catalogTables, hiddenKinds, initialTable]);
   const tableResults = useMemo(() => (mode === "tables" ? catalogTables ?? [] : []).map((table): TableResult => {
     const name = workspaceTableName(table);
@@ -262,6 +263,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       name,
       profile: resolution.profile,
       kind: tableKindOf(table),
+      global: !!table.global,
       error: resolution.conflict || resolution.malformed ? profileMetadataError(name, resolution) : "",
       linksTo: [...new Set((table.depends_on ?? table.dependsOn ?? []).map((dependency) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? "").filter(Boolean))],
     };
@@ -269,12 +271,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const tableMessage = tableError || catalogError || (!catalogProfile ? tr("msg-choose-a-workspace-first-home-workspace") : "");
 
   const typedTable = tableQuery.trim().toLocaleLowerCase();
+  // Holds until the filter changes, so turning a toggle off always takes effect.
+  const followed = followedLink?.hidden === hiddenKinds ? followedLink.table : "";
   // The table named exactly as typed comes first, then names starting with it, then the rest that contain it.
   const tableRank = (name: string) => name === typedTable ? 0 : name.startsWith(typedTable) ? 1 : 2;
   const visibleTables = tableResults
     .filter((table) => table.name.toLocaleLowerCase().includes(typedTable))
-    // A table named exactly is asked for, whatever its kind: a linked table is opened that way.
-    .filter((table) => isTableKindVisible(table.kind, hiddenKinds,
+    .filter((table) => table.name === followed || isTableKindVisible(table.kind, table.global, hiddenKinds,
       table.name.toLocaleLowerCase() === typedTable || (table.name === initialTable && table.profile === profile)))
     .sort((a, b) => tableRank(a.name.toLocaleLowerCase()) - tableRank(b.name.toLocaleLowerCase()));
   // Like the TUI's lists, a non-empty list always has a row selected, and that row is the one Enter opens.
@@ -333,6 +336,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   // A linked table is one step away: picking it puts its name in the filter, which selects it.
   function showTable(name: string) {
     setTableQuery(name);
+    setFollowedLink({ table: name, hidden: hiddenKinds });
     setTableHighlight(null);
     tableInputRef.current?.focus();
   }
@@ -624,7 +628,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
             <Input
               ref={tableInputRef}
               value={tableQuery}
-              onChange={(event) => { setTableQuery(event.target.value); setTableHighlight(null); }}
+              onChange={(event) => { setTableQuery(event.target.value); setFollowedLink(undefined); setTableHighlight(null); }}
               onKeyDown={handleTableKeyDown}
               placeholder={tr("gui-filter-tables")}
               aria-label={tr("record-search-tables")}

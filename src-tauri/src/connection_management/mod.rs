@@ -710,6 +710,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
         Some(session) => session.logout().await.map_err(error),
         None => Ok(()),
     };
+    state.active_profile.clear();
     clear(&state, &mut manager).await?;
     result
 }

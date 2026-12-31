@@ -23,6 +23,7 @@ export type BuildRecordCommandsArgs = {
   editedElsewhere?: boolean;
   previousRecordDisabled: boolean;
   nextRecordDisabled: boolean;
+  hasVersions: boolean;
   hasSidePanel: boolean;
   panelOpen: boolean;
   activeField: FieldView | undefined;
@@ -55,6 +56,7 @@ export type BuildRecordCommandsArgs = {
     onFirst: () => void;
     onLast: () => void;
     onMoveField: (direction: -1 | 1) => void;
+    onShowVersions: () => void;
     onTogglePanel: () => void;
     onDelete: () => void;
   };
@@ -65,7 +67,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     viewMode, gridDirty, dirty, userDirty, filterDirty, editing, busy, isPhone,
     conflictReady, recordId, form, filterEntry, recordFilter,
     recordAccess, previousRecordDisabled, nextRecordDisabled,
-    hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
+    hasVersions, hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
   } = args;
 
   const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
@@ -120,6 +122,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     // One tap away on phones in read mode; the wide bar stays as it was.
     { id: "new", label: tr("record-command-new"), icon: newIcon, inBar: isPhone && !editing && !dirty && recordAccess.canInsert,
       blocked: newBlock, group: "record", run: actions.onNew },
+    ...(hasVersions ? [{ id: "versions", label: tr("nav-history"), blocked: working, group: "record" as const, run: actions.onShowVersions }] : []),
     find,
     findTables,
     { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),

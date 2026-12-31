@@ -16,10 +16,20 @@ pub async fn create_table(
     use common::proto::kompress::table_definition::{CreateOwnedTableRequest, table_definition_client::TableDefinitionClient};
     use kompress_app::transport::authenticated_request;
 
-    let mut client = TableDefinitionClient::new(channel);
     let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
         serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     validate_column_link_modes(&req.columns)?;
+    if state.active_profile.check(&req.profile_name).is_err() {
+        let mut profiles = crate::grpc::GrpcClient::from_channel(channel.clone())
+            .map_err(crate::commands::command_error)?;
+        profiles.auth_token = token.clone();
+        let tree = profiles
+            .get_profile_tree()
+            .await
+            .map_err(crate::commands::command_error)?;
+        state.active_profile.check_new_table(&tree, &req.profile_name)?;
+    }
+    let mut client = TableDefinitionClient::new(channel);
     let resp = if owner_link_column.is_some() || !nonnegative_ledger_columns.is_empty() {
         let configured = CreateOwnedTableRequest {
             definition: Some(req),
