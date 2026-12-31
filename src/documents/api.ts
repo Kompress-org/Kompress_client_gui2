@@ -137,8 +137,6 @@ export const documentsApi = {
     }).then(readDocumentFile),
   renderTextPdf: (profileName: string, text: string, layout: TextPdfLayout | null) =>
     invoke<ArrayBuffer>("render_text_pdf", { profileName, text, layout }).then(readDocumentFile),
-  renderInvoicePdf: (profileName: string, templateSource: string, dataJson: string) =>
-    invoke<ArrayBuffer>("render_invoice_pdf", { profileName, templateSource, dataJson }).then(readDocumentFile),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>
     invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
   textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) =>

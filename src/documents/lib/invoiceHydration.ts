@@ -45,24 +45,6 @@ export function fieldScope(fieldPath: string): string {
   return collectionScopes(fieldPath).at(-1) ?? "";
 }
 
-// Give the imported layout one example row per list, without fetching business data.
-export function profileTypstSample(fields: string[]) {
-  const sample: Record<string, unknown> = Object.create(null);
-  for (const field of fields) {
-    let current = sample;
-    const parts = pathSegments(field);
-    for (const part of parts.slice(0, -1)) {
-      const list = part.endsWith("[]");
-      const key = list ? part.slice(0, -2) : part;
-      const node = current[key] ??= list ? [Object.create(null)] : Object.create(null);
-      current = Array.isArray(node) ? node[0] : node;
-    }
-    const leaf = parts.at(-1)!;
-    current[leaf] = leaf;
-  }
-  return JSON.stringify(sample, null, 2);
-}
-
 export function parentScope(scope: string): string | null {
   if (!scope) return null;
   return collectionScopes(scope.slice(0, -2)).at(-1) ?? "";
