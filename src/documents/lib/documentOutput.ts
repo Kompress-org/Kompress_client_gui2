@@ -13,7 +13,7 @@ export function readDocumentFile(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
   const end = bytes.indexOf(10);
   if (end < 0) throw new Error("Missing document metadata");
-  const metadata: { text: string | null; pages: number; compiler_version: string } =
+  const metadata: { text: string | null; pages: number; compiler_version: string; warnings: string[] } =
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)));
   const pdf = bytes.slice(end + 1);
   if (metadata.text === null && !pdf.length) throw new Error("Missing document PDF");
@@ -39,6 +39,6 @@ export async function loadDocumentOutput(
     const text = await api.renderTextInvoice(template.source_code, document.data_json);
     return { kind: "text", text, printable: undefined } as const;
   }
-  const { pdf } = await api.previewDocumentPdf(profile, document);
-  return { kind: "draft", pdf } as const;
+  const { pdf, warnings } = await api.previewDocumentPdf(profile, document);
+  return { kind: "draft", pdf, warnings } as const;
 }

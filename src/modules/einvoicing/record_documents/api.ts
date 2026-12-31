@@ -55,8 +55,8 @@ export const recordDocumentsApi = {
       : reviewInvoice(profileName, recordId, standardLayout(StandardDocument.Invoice, language));
     const layout = choice.kind === "standard" ? standardLayout(choice.document, language) : template && { Template: template };
     if (!layout) return;
-    const { pdf, pages } = decodeFiles<{ pdf: Files["pdf"]; pages: number }>(
+    const { pdf, pages, warnings } = decodeFiles<{ pdf: Files["pdf"]; pages: number; warnings: string[] }>(
       await invoke<ArrayBuffer>("einvoicing_render_document", { profileName, recordId, layout }));
-    return { pdf, xml: "", pages: template?.format === DocumentFormat.PlainText ? pages : undefined, pdfUnavailable: "", xmlUnavailable: "" };
+    return { pdf, xml: "", pages: template?.format === DocumentFormat.PlainText ? pages : undefined, pdfUnavailable: "", xmlUnavailable: "", warnings };
   },
 };

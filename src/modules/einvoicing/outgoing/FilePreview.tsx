@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
+import { TemplateWarnings } from "@/documents/components/TemplateWarnings";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -38,6 +39,7 @@ export function FilePreview({ files, kind, onDownload }: {
   if (kind === "xml" && files.xml) return <pre className="max-h-[55dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-2 text-xs">{files.xml}</pre>;
   if (kind !== "pdf" || !files.pdf.length) return null;
   return <>
+    {files.warnings && <TemplateWarnings warnings={files.warnings} />}
     {files.pages !== undefined && files.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(files.pages) })}</FeedbackAlert>}
     <Pdf bytes={files.pdf} onDownload={onDownload} />
   </>;
