@@ -73,7 +73,7 @@ export function TableSelector() {
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
-  const listed = useMemo(() => options.filter((table) => isTableKindVisible(table.kind, hiddenKinds,
+  const listed = useMemo(() => options.filter((table) => isTableKindVisible(table.kind, !!table.table.global, hiddenKinds,
     table.name === selectedTable && table.profile === selectedProfile)), [options, hiddenKinds, selectedTable, selectedProfile]);
   const { rows, searching, toggle } = useTableFinder("selector", listed, query);
   const selected = options.find((table) => table.name === selectedTable && table.profile === selectedProfile);

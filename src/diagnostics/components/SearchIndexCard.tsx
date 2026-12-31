@@ -37,7 +37,7 @@ export function SearchIndexCard({ canRebuildTables, canRebuildProfiles }: { canR
   const profile = profiles.find((item) => item.name === ws.selectedProfile)?.name ?? "";
   const tables = profiles.find((item) => item.name === profile)?.tables ?? [];
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
-  const listed = tables.filter((item) => isTableKindVisible(item.tableKind, hiddenKinds, item.name === table));
+  const listed = tables.filter((item) => item.name === table || isTableKindVisible(item.tableKind, item.global, hiddenKinds));
 
   useEffect(() => {
     setProfiles([]);
