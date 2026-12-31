@@ -13,7 +13,6 @@ import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
 import { unlockWithReview } from "../components/OwnerMoveReview";
-import { onlyLockChanged } from "./views";
 import { openRecord } from "./navigation";
 import { recordViews } from "./window";
 import { protectionApi } from "./api";
@@ -62,7 +61,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
       if (!active) return;
       recordViews.receive(result.record, result.status);
       if (!result.other && !result.outcome && !question.explainOnly) {
-        close({ record: result.record, before: result.status, status: result.status });
+        close({ record: result.record, status: result.status });
       } else setShown(result);
     }, cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
@@ -144,11 +143,10 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     try {
       const status = await recordViews.during(protectionApi.unlock(result.record, result.revision,
         { ...result.review.confirmation, code: input.toUpperCase() }).then(row => {
-          flushSync(() => recordViews.unlocked(result.record, row,
-            onlyLockChanged(result.status, row) ? result.revision : undefined));
+          flushSync(() => recordViews.unlocked(result.record, row));
           return row;
         }));
-      close({ record: result.record, before: result.status, status });
+      close({ record: result.record, status });
     } catch (cause) {
       if (parseRecordCommandError(cause)?.kind === "protection-stale") setAttempt(value => value + 1);
       else setError(translateError(cause));

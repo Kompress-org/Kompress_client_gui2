@@ -6,22 +6,11 @@ export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
   return !!row && (row.unlock?.byYou === false || row.protections.some(reason => applies(reason, intent)));
 }
 
-// The mirror writes freeze_state in its own UPDATE. A second revision would
-// mean something else changed too. Column locks do not touch the row at all.
-export function onlyLockChanged(from: RecordStatus, to: RecordStatus): boolean {
-  if (from.revision === to.revision) return true;
-  return from.retired === to.retired && BigInt(to.revision) === BigInt(from.revision) + 1n &&
-    ((from.state === "open" && to.state === "locked" && !to.unlock) ||
-     (from.state === "locked" && !from.unlock && to.state === "open" && to.unlock?.byYou === true));
-}
-
 export type View = {
   record: ProtectedRecord;
   row?: RecordStatus;
-  revision?: string;
-  baseline?: RecordStatus;
   loading?: boolean;
-  update: (status: RecordStatus, before?: string) => void;
+  update: (status: RecordStatus) => void;
   refresh: () => void;
 };
 
@@ -61,15 +50,7 @@ export class RecordViews {
     }
   }
 
-  baseline(record: ProtectedRecord, revision: string) {
-    for (const view of this.views) {
-      if (!sameRecord(view.record, record)) continue;
-      if (view.baseline?.revision === revision) return view.baseline;
-      if (view.row?.revision === revision) return view.row;
-    }
-  }
-
-  receive(record: ProtectedRecord, status: RecordStatus, before?: string) {
+  receive(record: ProtectedRecord, status: RecordStatus) {
     for (const view of this.views) {
       if (!sameRecord(record, view.record)) continue;
       const previous = view.row?.unlock;
@@ -80,26 +61,21 @@ export class RecordViews {
             (status.unlock?.record && sameRecord(entry.target, status.unlock.record)))) this.opened.delete(entry);
         }
       }
-      const locked = view.row;
-      const previousRevision = status.unlock?.byYou && locked && onlyLockChanged(locked, status)
-        ? view.baseline && onlyLockChanged(view.baseline, locked) ? view.baseline.revision : locked.revision
-        : before;
-      if (view.revision === status.revision) view.baseline = status;
       view.loading = false;
       view.row = status;
-      view.update(status, previousRevision);
+      view.update(status);
     }
     this.settle();
   }
 
-  unlocked(record: ProtectedRecord, status: RecordStatus, before?: string) {
+  unlocked(record: ProtectedRecord, status: RecordStatus) {
     const unlock = status.unlock;
     if (unlock?.byYou) {
       const target = unlock.record ?? record;
       for (const previous of this.opened) if (sameRecord(previous.target, target)) this.opened.delete(previous);
       this.opened.add({ unlock, target });
     }
-    this.receive(record, status, before);
+    this.receive(record, status);
     // Another view can be any number of levels below the unlocked record.
     for (const view of this.views) {
       if (!sameRecord(record, view.record)) {

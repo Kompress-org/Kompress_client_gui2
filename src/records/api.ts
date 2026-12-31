@@ -70,15 +70,15 @@ export const recordsApi = {
     preview_token: string; operation: SaveOperation;
   }) => invoke<{ inserted_id: string }>("record_duplicate", { profileName, tableName, source, data, options, approval }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) =>
-    recoverSave({ profile: profileName, table: tableName, id: "", revision: "0", intent: { kind: "insert" } },
+    recoverSave({ profile: profileName, table: tableName, id: "", intent: { kind: "insert" } },
       () => invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation })),
   previewOwnerMove: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null) =>
     invoke<OwnerMovePreview>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken: "" }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, unknown>, expectedRevision: RowRevision, pricingChoices: PricingChoice[] | null = null, reviewToken: string | null = null) =>
     invoke<RecordUpdate>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision: requireRowRevision(expectedRevision), pricingChoices, reviewToken }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: RowRevision) =>
-    recoverSave({ profile: profileName, table: tableName, id: wireRecordId(recordId), revision: expectedRevision, intent: { kind: "delete" } },
-      revision => invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(revision) })),
+    recoverSave({ profile: profileName, table: tableName, id: wireRecordId(recordId), intent: { kind: "delete" } },
+      () => invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision: requireRowRevision(expectedRevision) })),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, fields: SearchField[], limit?: number, offset?: number) =>
     invoke<SearchResponse>("search", { profileName, tableName, freeQuery, fields, limit, offset }),

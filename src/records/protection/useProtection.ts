@@ -9,29 +9,19 @@ import type { View } from "./views";
 import { recordViews } from "./window";
 
 export function useProtection(record: ProtectedRecord | null, revision: string, epoch: number,
-  active: boolean, onRevision?: (before: string, after: string) => void, delay = 0, transitioning = false) {
+  active: boolean, delay = 0, transitioning = false) {
   const [result, setResult] = useState<{ view: View; row?: RecordStatus; error?: string }>();
   const [refresh, reload] = useState(0);
-  const revise = useRef(onRevision);
-  revise.current = onRevision;
   const inProfile = useWorkspace(state => record?.profile === "global" || record?.profile === state.selectedProfile);
   const view = useMemo<View | null>(() => {
     if (!record || !inProfile) return null;
     const target: View = {
       record, loading: true,
-      update(row, before) {
-        if (before && before !== row.revision) revise.current?.(before, row.revision);
-        setResult({ view: target, row });
-      },
+      update: row => setResult({ view: target, row }),
       refresh: () => reload(n => n + 1),
     };
     return target;
   }, [record?.profile, record?.table, record?.id, inProfile]);
-  useLayoutEffect(() => {
-    if (!view) return;
-    view.revision = revision;
-    if (view.row?.revision === revision) view.baseline = view.row;
-  }, [view, revision]);
   useLayoutEffect(() => {
     if (transitioning && active) return recordViews.transition();
   }, [transitioning, active]);

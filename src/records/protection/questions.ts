@@ -9,7 +9,7 @@ export type Prompt = {
   refused?: boolean;
   explainOnly?: boolean;
 };
-export type Answer = { record: ProtectedRecord; before: RecordStatus; status: RecordStatus };
+export type Answer = { record: ProtectedRecord; status: RecordStatus };
 export type Question = Prompt & { finish: (answer: Answer | null) => void };
 let show: ((question: Question) => void) | undefined;
 

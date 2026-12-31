@@ -305,7 +305,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const syncedViewRevision = useRef(sharedViewRevision);
   const [gridDirty, setGridDirty] = useState(false);
   const [gridSelectedId, setGridSelectedId] = useState<string>();
-  const gridConflict = useRef<string | null>(null);
   const gridHeldRowRef = useRef<RowKey | null>(null);
   const rememberGridHeldRow = useCallback((row: RowKey | null) => { gridHeldRowRef.current = row; }, []);
   const handledSearchOpen = useRef(0);
@@ -568,10 +567,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   useProtection(filterOwner, "0", recordDataRevision, isActive);
   const shownId = gridSelectedId === undefined ? recordId : actionId;
   const protection = useProtection(shownId ? { profile: metadataProfile, table, id: shownId } : newOwner,
-    form?.rowRevision ?? "0", recordDataRevision, isActive, (before, after) => {
-      setForm(current => current?.id === actionId && actionId && current.rowRevision === before
-        ? { ...current, rowRevision: requireRowRevision(after) } : current);
-    }, newOwner ? 300 : 0, busy);
+    form?.rowRevision ?? "0", recordDataRevision, isActive, newOwner ? 300 : 0, busy);
   const lifecycle = actionId ? protection : undefined;
   function guardFields(columns: string[], resume: () => void) {
     if (newOwner && columns.every(column => column === ownerColumn)) return false;
@@ -1094,7 +1090,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
   }
 
-  async function openConflictReview(staleMessage: string, current = formRef.current) {
+  async function openConflictReview(staleMessage: string) {
+    const current = formRef.current;
     if (!current?.id || !profile || !table) {
       showSaveError(staleMessage);
       return;
@@ -2036,10 +2033,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (next.id && next.hasUnsavedChanges) ws.updateRecordBuffer(buffer.key, { editingId: next.id });
     setForm(next);
     hydrateFormLinksAsync(next);
-    if (gridConflict.current === next.id) {
-      gridConflict.current = null;
-      void openConflictReview(tr("record-changed-after-load"), next);
-    }
     return true;
   }
 
@@ -3377,7 +3370,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             onHeldRowChange={rememberGridHeldRow}
             kept={buffer.kept}
             onOpenForm={openGridRecord}
-            onConflict={id => { gridConflict.current = id; openGridRecord(id); }}
             onNewRecord={openGridNewRecord}
             initialMetadata={gridMetadata}
             isPhone={isPhone}

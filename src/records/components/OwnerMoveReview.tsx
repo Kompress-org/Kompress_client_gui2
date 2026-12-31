@@ -65,13 +65,14 @@ export function saveRecordWithReview(
   pricingChoices: PricingChoice[] | null = null,
   beforeWrite?: () => void,
 ) {
-  return recoverSave({ profile, table, id, revision, intent: { kind: "update", columns: Object.keys(data) } }, expected => saveWithReview({
+  const row = [profile, table, id, data, revision] as const;
+  return recoverSave({ profile, table, id, intent: { kind: "update", columns: Object.keys(data) } }, () => saveWithReview({
     save: token => {
       // An owner review can suspend a save before its next attempt.
       beforeWrite?.();
-      return recordsApi.updateRecord(profile, table, id, data, expected, pricingChoices, token);
+      return recordsApi.updateRecord(...row, pricingChoices, token);
     },
-    preview: () => recordsApi.previewOwnerMove(profile, table, id, data, expected, pricingChoices),
+    preview: () => recordsApi.previewOwnerMove(...row, pricingChoices),
     confirm: async preview => {
       const move: PreviewedMove = { ...preview, id };
       if (preview.owner) {
