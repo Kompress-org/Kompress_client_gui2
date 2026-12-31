@@ -78,7 +78,7 @@ pub async fn einvoicing_render_document(
         .map_err(command_error)?
         .into_inner();
     Ok(tauri::ipc::Response::new(invoice_files_response(
-        serde_json::json!({ "pages": document.pages }),
+        serde_json::json!({ "pages": document.pages, "warnings": document.warnings }),
         document.content,
     )?))
 }

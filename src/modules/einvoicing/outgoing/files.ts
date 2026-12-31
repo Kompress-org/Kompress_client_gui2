@@ -9,6 +9,8 @@ export type FileKind = "pdf" | "xml";
 export type Files = {
   xml: string; pdf: Uint8Array<ArrayBuffer>; pages?: number;
   xmlUnavailable: string; pdfUnavailable: string;
+  /** What the template warns about. A review lists it among its findings instead. */
+  warnings?: string[];
 };
 export type Review = Files & { preview: OutgoingInvoicePreview; layout: DocumentLayout };
 /** `templates` can print the PDF that the archive misses. */

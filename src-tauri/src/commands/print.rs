@@ -51,7 +51,7 @@ pub fn render_text_invoice(template_source: String, data_json: String) -> Result
 // the PDF itself as binary IPC, even for text documents with a stored PDF.
 pub(super) fn document_file(text: Option<&str>, pdf: DocumentPdf) -> Result<tauri::ipc::Response, String> {
     let mut bytes = serde_json::to_vec(&serde_json::json!({
-        "compiler_version": pdf.renderer_version, "pages": pdf.pages, "text": text,
+        "compiler_version": pdf.renderer_version, "pages": pdf.pages, "text": text, "warnings": pdf.warnings,
     })).map_err(crate::commands::command_error)?;
     bytes.push(b'\n');
     bytes.extend(pdf.content);
@@ -111,4 +111,25 @@ pub async fn render_text_pdf(
         data_json: String::new(),
         pdf_layout: layout.map(Into::into),
     }).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::{InvokeResponseBody, IpcResponse};
+
+    #[test]
+    fn a_document_file_carries_the_template_warnings_before_the_pdf() {
+        let file = document_file(None, DocumentPdf {
+            content: b"%PDF-1.7\n%%EOF".to_vec(),
+            renderer_version: "typst".into(),
+            pages: 1,
+            warnings: vec!["Chýbajú údaje: číslo faktúry\ndátum splatnosti".into()],
+        }).unwrap();
+        let InvokeResponseBody::Raw(bytes) = file.body().unwrap() else { panic!("the PDF is binary") };
+        let end = bytes.iter().position(|byte| *byte == b'\n').unwrap();
+        let metadata: serde_json::Value = serde_json::from_slice(&bytes[..end]).unwrap();
+        assert_eq!(metadata["warnings"], serde_json::json!(["Chýbajú údaje: číslo faktúry\ndátum splatnosti"]));
+        assert_eq!(&bytes[end + 1..], b"%PDF-1.7\n%%EOF");
+    }
 }

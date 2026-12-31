@@ -3,6 +3,7 @@ import { DEFAULT_TEXT_PDF_LAYOUT, documentsApi } from "@/documents/api";
 import { startTable } from "@/documents/lib/invoiceHydration";
 import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { PdfRetry } from "@/documents/components/PdfRetry";
+import { TemplateWarnings } from "@/documents/components/TemplateWarnings";
 import { readRecordPreview } from "@/documents/textEditor/recordPreview";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
@@ -14,7 +15,7 @@ import { Button } from "@/shared/ui/button";
 import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import type { TemplateSetup } from "./useTemplateSetup";
 
-type Result = { url?: string; error?: string; busy?: boolean };
+type Result = { url?: string; warnings?: string[]; error?: string; busy?: boolean };
 
 /** The PDF of a real record with the connections chosen in the form. Saving never needs it. */
 export function TemplatePreview({ setup, disabled }: { setup: TemplateSetup; disabled: boolean }) {
@@ -38,11 +39,11 @@ export function TemplatePreview({ setup, disabled }: { setup: TemplateSetup; dis
     void (async () => {
       const { data } = await readRecordPreview(recordsApi, { profile, tables, fields, format, signal }, reads, id);
       const json = JSON.stringify(data);
-      const { pdf } = format === "typst" ? await documentsApi.renderInvoicePdf(profile, source, json)
+      const { pdf, warnings } = format === "typst" ? await documentsApi.renderInvoicePdf(profile, source, json)
         : await documentsApi.renderTextPdf(profile, await documentsApi.renderTextInvoice(source, json), layout);
       if (signal.aborted) return;
       url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
-      setResult({ url });
+      setResult({ url, warnings });
     })().catch(cause => {
       if (!signal.aborted) setResult({ error: translateError(cause), busy: isRendererBusy(cause) });
     });
@@ -67,6 +68,7 @@ export function TemplatePreview({ setup, disabled }: { setup: TemplateSetup; dis
       }} />
     {id && !result && <p role="status" className="text-muted-foreground">{tr("common-loading")}</p>}
     {result?.busy ? <PdfRetry onRetry={() => setAttempt(value => value + 1)} /> : result?.error && <ErrorAlert>{result.error}</ErrorAlert>}
+    {result?.warnings && <TemplateWarnings warnings={result.warnings} />}
     {result?.url && <PdfViewer url={result.url} title={tr("gui-preview")} allowOutput={false} className="h-[60dvh] w-full" />}
     {result?.url && <p className="text-muted-foreground">{tr("text-workspace-record-note")}</p>}
   </section>;

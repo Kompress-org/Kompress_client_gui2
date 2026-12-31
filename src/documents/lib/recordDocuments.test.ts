@@ -268,12 +268,13 @@ test("a refresh failure leaves the last issue readable and does not present a st
 
 test("binary document responses preserve line breaks and arbitrary PDF bytes", () => {
   const text = "Číslo 123\r\n\n";
+  const warnings = ["Chýbajú údaje: číslo faktúry, dátum splatnosti"];
   const pdf = Uint8Array.of(37, 80, 68, 70, 10, 0, 255);
-  const header = new TextEncoder().encode(JSON.stringify({ text, pages: 2, compiler_version: "0.14" }) + "\n");
+  const header = new TextEncoder().encode(JSON.stringify({ text, pages: 2, compiler_version: "0.14", warnings }) + "\n");
   const buffer = new Uint8Array(header.length + pdf.length);
   buffer.set(header);
   buffer.set(pdf, header.length);
-  assert.deepEqual(readDocumentFile(buffer.buffer), { text, pdf, pages: 2, compiler_version: "0.14" });
+  assert.deepEqual(readDocumentFile(buffer.buffer), { text, pdf, pages: 2, compiler_version: "0.14", warnings });
   assert.throws(() => readDocumentFile(new ArrayBuffer(0)), /metadata/);
   const empty = new TextEncoder().encode('{"text":null}\n');
   assert.throws(() => readDocumentFile(empty.buffer), /PDF/);
@@ -286,9 +287,9 @@ test("issued PDF and text use the original bytes without a template or rendering
   const api = {
     async getDocumentOutput(profile: string, id: string | number, revision: number) {
       assert.deepEqual([profile, id], ["books", issue.document_id]);
-      if (revision === 7) return { text: null, pdf, pages: 0, compiler_version: "0.14" };
-      if (revision === 9) return { text, pdf, pages: 1, compiler_version: "0.14" };
-      if (revision === 10) return { text, pdf: new Uint8Array(), pages: 0, compiler_version: "" };
+      if (revision === 7) return { text: null, pdf, pages: 0, compiler_version: "0.14", warnings: [] };
+      if (revision === 9) return { text, pdf, pages: 1, compiler_version: "0.14", warnings: [] };
+      if (revision === 10) return { text, pdf: new Uint8Array(), pages: 0, compiler_version: "", warnings: [] };
       throw new Error("missing issued output");
     },
     async renderTextInvoice(): Promise<never> { throw new Error("text re-rendered"); },
@@ -312,12 +313,12 @@ test("draft previews only render the reviewed data and never fetch an issued doc
     async renderTextInvoice(source: string, data: string) { return source + data; },
     async previewDocumentPdf(profile: string, revision: { document_id: string; version_number: number }) {
       assert.deepEqual([profile, revision.document_id, revision.version_number], ["books", "9", 8]);
-      return { pdf, compiler_version: "0.14", pages: 1, text: null };
+      return { pdf, compiler_version: "0.14", pages: 1, text: null, warnings: ["Chýba kupujúci"] };
     },
   };
   assert.equal(await loadDocumentOutput(api, "books", draft), undefined);
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "typst", source_code: "layout" }),
-    { kind: "draft", pdf });
+    { kind: "draft", pdf, warnings: ["Chýba kupujúci"] });
   assert.deepEqual(await loadDocumentOutput(api, "books", draft, { format: "text", source_code: "layout" }),
     { kind: "text", text: "layout" + draft.data_json, printable: undefined });
 });

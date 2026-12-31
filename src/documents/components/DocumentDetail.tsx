@@ -10,6 +10,7 @@ import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/reco
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type DocumentAction, type TextPdfLayout } from "@/documents/api";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { PdfRetry } from "@/documents/components/PdfRetry";
+import { TemplateWarnings } from "@/documents/components/TemplateWarnings";
 import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
@@ -344,6 +345,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       {retryPreview ? <PdfRetry onRetry={retryPreview} /> : (previewError || pdfError) && <ErrorAlert>{previewError || pdfError}</ErrorAlert>}
       {preview?.kind === "text" && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
       {preview?.kind === "text" && pdf && pdf.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pdf.pages) })}</FeedbackAlert>}
+      {preview?.kind === "draft" && <TemplateWarnings warnings={preview.warnings} />}
       <div className="relative min-w-0 rounded-b-xl bg-muted" aria-busy={rendering}>
           {(!doc && !error || rendering || preview?.kind === "text" && !showText && !pdf) && <Skeleton className="h-[50dvh]" />}
           <div className={cn("max-h-[max(22rem,calc(100dvh-20rem))] space-y-3 overflow-auto p-3", !ready && "opacity-50")}>
