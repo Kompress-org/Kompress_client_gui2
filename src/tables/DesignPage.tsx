@@ -1989,11 +1989,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setBlueprintPlan(null);
       await workspaceApi.logBlueprintImportStage("reading-file");
       const filePath = attachTo?.filePath ?? selected;
-      const connectionsPath = attachTo ? selected : undefined;
-      const blueprint = await workspaceApi.readBlueprint(filePath, connectionsPath);
+      const chosenConnections = attachTo ? selected : undefined;
+      const loaded = await workspaceApi.readBlueprint(filePath, chosenConnections);
       await workspaceApi.logBlueprintImportStage("rendering-preview");
       setBlueprintKeepExisting([]);
-      setBlueprintSource({ ...attachTo, blueprint, filePath, connectionsPath, target: blueprintTarget, returnTo: location.pathname + location.search });
+      setBlueprintSource({ ...attachTo, blueprint: loaded.blueprint, filePath, connectionsPath: loaded.connectionsPath ?? chosenConnections, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
       setBlueprintImportSuccess(false);
     } catch (error: any) {

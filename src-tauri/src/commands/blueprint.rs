@@ -2,6 +2,7 @@
 //! The server checks a blueprint again when it plans or imports it.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use common::blueprint::{Blueprint, ParseError};
 use common::field_type::FieldType;
@@ -35,16 +36,61 @@ fn parse_error(error: ParseError) -> String {
     }
 }
 
+const PROFILE_SUFFIX: &str = ".kompress-profile.json";
+const CONNECTIONS_SUFFIX: &str = ".kompress-connections.json";
+
+/// A profile blueprint, and the connections file merged into it, if any.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedBlueprint {
+    blueprint: Blueprint,
+    connections_path: Option<String>,
+}
+
+/// Reads the profile at `path` with the connections at `connections_path`.
+/// Without one, the matching connections file next to the profile is used.
 #[tauri::command]
-pub fn read_blueprint(path: String, connections_path: Option<String>) -> Result<Blueprint, String> {
+pub fn read_blueprint(path: String, connections_path: Option<String>) -> Result<LoadedBlueprint, String> {
     let json = std::fs::read_to_string(&path).map_err(crate::commands::command_error)?;
-    if let Some(path) = connections_path {
-        let connections = std::fs::read_to_string(path).map_err(crate::commands::command_error)?;
-        return common::blueprint::parse_with_connections(&json, &connections).map_err(|error| match error {
-            ParseError::Invalid(_) => translated("blueprint-invalid-pair", serde_json::json!({})),
-            _ => parse_error(error),
-        });
+    if let Some(connections_path) = connections_path {
+        let connections = std::fs::read_to_string(&connections_path).map_err(crate::commands::command_error)?;
+        return with_connections(&json, &connections, connections_path);
     }
+    let blueprint = common::blueprint::parse(&json).map_err(parse_error)?;
+    let takes_connections = blueprint.modules.iter().any(|module| module == "connect_tables")
+        && !blueprint.profile.settings.contains_key("table_connections");
+    if let Some(sibling) = sibling_connections_path(&path).filter(|_| takes_connections) {
+        match std::fs::read_to_string(&sibling) {
+            Ok(connections) => return with_connections(&json, &connections, sibling),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(crate::commands::command_error(error)),
+        }
+    }
+    Ok(LoadedBlueprint { blueprint, connections_path: None })
+}
+
+fn with_connections(json: &str, connections: &str, connections_path: String) -> Result<LoadedBlueprint, String> {
+    let blueprint = common::blueprint::parse_with_connections(json, connections).map_err(|error| match error {
+        ParseError::Invalid(_) => translated("blueprint-invalid-pair", serde_json::json!({})),
+        _ => parse_error(error),
+    })?;
+    Ok(LoadedBlueprint { blueprint, connections_path: Some(connections_path) })
+}
+
+/// `dir/<stem>.kompress-connections.json` for `dir/<stem>.kompress-profile.json`.
+fn sibling_connections_path(path: &str) -> Option<String> {
+    let path = Path::new(path);
+    let stem = path.file_name()?.to_str()?.strip_suffix(PROFILE_SUFFIX)?;
+    if stem.is_empty() {
+        return None;
+    }
+    let sibling = path.with_file_name(format!("{stem}{CONNECTIONS_SUFFIX}"));
+    Some(sibling.to_str()?.to_owned())
+}
+
+/// Reads the profile file alone. A single table needs no connections.
+fn read_profile(path: &str) -> Result<Blueprint, String> {
+    let json = std::fs::read_to_string(path).map_err(crate::commands::command_error)?;
     common::blueprint::parse(&json).map_err(parse_error)
 }
 
@@ -110,7 +156,7 @@ pub async fn blueprint_table_draft(
     path: String,
     table_index: usize,
 ) -> Result<TableCreationDraft, String> {
-    let blueprint = read_blueprint(path, None)?;
+    let blueprint = read_profile(&path)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -329,5 +375,143 @@ mod tests {
         let source = blueprint(json!({ "name": "notes", "columns": [{ "name": "Note", "field_type": "text" }] }));
         assert_eq!(table_draft(&source, 0, &types()), Err(Unsupported("Note: text".into())));
         assert_eq!(table_draft(&source, 1, &types()), Err(Unsupported("table".into())));
+    }
+
+    /// A folder of blueprint files, removed when the test ends.
+    struct Folder(std::path::PathBuf);
+
+    impl Folder {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("kompress-blueprint-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        /// Writes `contents` to `name`, creating its folder, and returns the path.
+        fn write(&self, name: &str, contents: &str) -> String {
+            let path = self.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, contents).unwrap();
+            path.to_str().unwrap().to_owned()
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn profile_json(modules: Value, connections: Option<Value>) -> String {
+        let mut profile = json!({ "description": null, "is_active": true });
+        if let Some(connections) = connections {
+            profile["table_connections"] = connections;
+        }
+        json!({
+            "format": common::blueprint::FORMAT, "version": common::blueprint::VERSION,
+            "source_profile": "dev", "profile": profile,
+            "tables": [], "reports": [], "modules": modules, "module_tables": [],
+        }).to_string()
+    }
+
+    fn connections_json(name: &str) -> String {
+        json!({
+            "format": "kompress-table-connections", "version": 1, "table_connections": [{ "name": name }],
+        }).to_string()
+    }
+
+    fn connections(loaded: &LoadedBlueprint) -> Option<&Value> {
+        loaded.blueprint.profile.settings.get("table_connections")
+    }
+
+    #[test]
+    fn matching_sibling_connections_are_loaded() {
+        let folder = Folder::new();
+        let profile = folder.write("sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None));
+        let sibling = folder.write("sales.kompress-connections.json", &connections_json("Invoice"));
+        folder.write("other.kompress-connections.json", &connections_json("Other"));
+        let loaded = read_blueprint(profile, None).unwrap();
+        assert_eq!(connections(&loaded), Some(&json!([{ "name": "Invoice" }])));
+        assert_eq!(loaded.connections_path.as_deref(), Some(sibling.as_str()));
+        let sent = serde_json::to_value(&loaded).unwrap();
+        assert_eq!(sent["connectionsPath"], json!(sibling));
+        assert_eq!(sent["blueprint"]["profile"]["table_connections"], json!([{ "name": "Invoice" }]));
+    }
+
+    #[test]
+    fn missing_sibling_connections_leave_the_profile_as_it_is() {
+        let folder = Folder::new();
+        let profile = folder.write("sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None));
+        let loaded = read_blueprint(profile, None).unwrap();
+        assert_eq!(connections(&loaded), None);
+        assert_eq!(loaded.connections_path, None);
+    }
+
+    #[test]
+    fn sibling_connections_are_ignored_where_they_do_not_apply() {
+        let folder = Folder::new();
+        let embedded = json!([{ "name": "Embedded" }]);
+        let enabled = profile_json(json!(["connect_tables"]), None);
+        for (name, profile, sibling, expected) in [
+            ("embedded.kompress-profile.json", profile_json(json!(["connect_tables"]), Some(embedded.clone())),
+                "embedded.kompress-connections.json", Some(&embedded)),
+            ("disabled.kompress-profile.json", profile_json(json!([]), None), "disabled.kompress-connections.json", None),
+            ("plain.json", enabled.clone(), "plain.kompress-connections.json", None),
+            (".kompress-profile.json", enabled.clone(), ".kompress-connections.json", None),
+            ("parent.kompress-profile.json/plain.json", enabled.clone(), "parent.kompress-connections.json", None),
+            ("nested.kompress-profile.json/plain.json", enabled.clone(),
+                "nested.kompress-connections.json/plain.json", None),
+        ] {
+            let path = folder.write(name, &profile);
+            folder.write(sibling, &connections_json("Sibling"));
+            let loaded = read_blueprint(path, None).unwrap();
+            assert_eq!(connections(&loaded), expected, "{name}");
+            assert_eq!(loaded.connections_path, None, "{name}");
+        }
+    }
+
+    #[test]
+    fn only_the_file_name_is_changed_to_find_sibling_connections() {
+        let folder = Folder::new();
+        let profile = folder.write(
+            "year.kompress-profile.json/sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None),
+        );
+        let sibling = folder.write(
+            "year.kompress-profile.json/sales.kompress-connections.json", &connections_json("Invoice"),
+        );
+        assert_eq!(read_blueprint(profile, None).unwrap().connections_path, Some(sibling));
+    }
+
+    #[test]
+    fn chosen_connections_take_precedence_over_the_sibling() {
+        let folder = Folder::new();
+        let profile = folder.write("sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None));
+        folder.write("sales.kompress-connections.json", "not json");
+        let chosen = folder.write("chosen.json", &connections_json("Chosen"));
+        let loaded = read_blueprint(profile, Some(chosen.clone())).unwrap();
+        assert_eq!(connections(&loaded), Some(&json!([{ "name": "Chosen" }])));
+        assert_eq!(loaded.connections_path, Some(chosen));
+    }
+
+    #[test]
+    fn broken_sibling_connections_are_refused() {
+        let folder = Folder::new();
+        let profile = folder.write("sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None));
+        let mut newer: Value = serde_json::from_str(&connections_json("Invoice")).unwrap();
+        newer["version"] = json!(2);
+        for contents in ["not json".to_owned(), newer.to_string()] {
+            folder.write("sales.kompress-connections.json", &contents);
+            let error = read_blueprint(profile.clone(), None).unwrap_err();
+            assert_eq!(error, translated("blueprint-invalid-pair", json!({})), "{contents}");
+        }
+    }
+
+    #[test]
+    fn profile_alone_is_read_without_its_sibling_connections() {
+        let folder = Folder::new();
+        let profile = folder.write("sales.kompress-profile.json", &profile_json(json!(["connect_tables"]), None));
+        folder.write("sales.kompress-connections.json", "not json");
+        let blueprint = read_profile(&profile).unwrap();
+        assert!(!blueprint.profile.settings.contains_key("table_connections"));
     }
 }
