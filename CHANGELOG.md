@@ -51,9 +51,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   administrator also chooses every year or only this profile. Saving asks only
   when the name already exists with other contents, or when the template changed
   since it was opened.
+- **Everything printed from a record is offered in one list** — the toolbar menu,
+  Actions and the side panel also list the record's own templates and the
+  documents already made of it, next to its invoice. The outgoing invoices use the
+  same menu.
 
 ### Removed
 
+- **The separate document picker and the jumps between Documents, Templates and
+  eInvoicing** — a PDF opens over the page it was asked from.
 - **Creating tables from a template** — a template is connected to tables that
   exist. New tables are made in the table designer.
 - **The Manage page of a template** — Settings, Enable and Turn off are in the

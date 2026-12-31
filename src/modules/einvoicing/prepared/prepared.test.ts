@@ -6,6 +6,7 @@ import { loadSource } from "../../../shared/test/loadSource.ts";
 import type { PreparedInvoice } from "../api";
 
 const { InvoiceLine } = loadSource("modules/einvoicing/outgoing/OutgoingInvoices") as typeof import("../outgoing/OutgoingInvoices");
+const { matchingInvoices } = loadSource("modules/einvoicing/prepared/PreparedInvoices") as typeof import("./PreparedInvoices");
 const { CheckFindings } = loadSource("modules/einvoicing/CheckFindings") as typeof import("../CheckFindings");
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 const { formatTemporal } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
@@ -35,4 +36,12 @@ test("a finding names the problem and keeps its XML path under Advanced", () => 
   const advanced = html.indexOf(translate("postman-advanced"));
   assert.ok(html.indexOf("Northwind has no address") < advanced && html.indexOf("cbc:EndpointID") > advanced);
   assert.match(html, /aria-expanded="false"/);
+});
+
+test("the search finds an invoice by its number, customer or year, never by its hidden ID", () => {
+  const rows = [invoice, { ...invoice, record_id: "27101", number: "1001", customer: "Central", source_profile: "rok_2028" }];
+  assert.deepEqual(matchingInvoices(rows, " 27101 "), [invoice]);
+  assert.deepEqual(matchingInvoices(rows, "CENTRAL"), [rows[1]]);
+  assert.deepEqual(matchingInvoices(rows, "2028"), [rows[1]]);
+  assert.deepEqual(matchingInvoices(rows, ""), rows);
 });

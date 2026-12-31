@@ -13,7 +13,7 @@ import { LinkMode } from "@/tables/lib/linkMode";
 import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RecordVersions, type RecordVersionsHandle } from "@/records/history/versions/RecordVersions";
-import { documentProfiles, recordDocumentRoute } from "@/documents/lib/recordDocuments";
+import { documentProfile, documentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
@@ -49,12 +49,13 @@ import { useCarryRulesUpdate, useWorkspace, type InitialCarry, type RecordBuffer
 import { navigationHistoryStore, savedNewEntry } from "@/workspace/navigationHistory";
 import { useAuth } from "@/auth/store";
 import { RecordDocumentsMenu, type RecordDocumentsHandle } from "@/modules/einvoicing/record_documents/RecordDocumentsMenu";
-import type { RecordInvoicesTarget } from "@/modules/einvoicing/record_documents/useRecordInvoices";
+import { RecordDocumentsSection } from "@/modules/einvoicing/record_documents/RecordDocumentsSection";
+import type { RecordDocumentsTarget } from "@/modules/einvoicing/record_documents/useRecordDocuments";
 import { switchProfile } from "@/workspace/profile_switch/profileSwitch";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { Files, FileText, Plus, Search } from "lucide-react";
+import { FileText, Plus, Search } from "lucide-react";
 import "@/records/styles/mobile-record.css";
 import { toast } from "sonner";
 
@@ -269,7 +270,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     return activeRef.current && useWorkspace.getState().activeRecordBufferKey === buffer.key;
   }
   const moduleTree = useModuleTree(profile);
-  const documentOwners = useMemo(() => documentProfiles(moduleTree, profile, ws.selectedProfile), [moduleTree, profile, ws.selectedProfile]);
+  const documentOwner = documentProfile(moduleTree, profile, ws.selectedProfile);
   const metadataProfile = recordSearchProfile(profile, ws.selectedProfile);
   const [initial] = useState(() => {
     const request = buffer.request;
@@ -2873,13 +2874,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (!ws.openExactRecord(target.profile, target.table, target.id)) setError(tr("msg-cannot-open-the-selected-record"));
   }
 
-  function openRecordDocument() {
-    const id = viewMode === "grid" ? gridSelectedId : recordId;
-    void leaveRecord(recordDocumentRoute(profile, table, id));
-  }
-
   function openDocuments() {
-    if (documentsMenu.current) documentsMenu.current.open(); else openRecordDocument();
+    if (!documentsMenu.current?.open()) setStatusHint(tr("msg-command-not-available-here"));
   }
 
   async function leaveRecord(path: string | number | (() => void)) {
@@ -3280,40 +3276,29 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     onOpen={id => { ws.openExactRecord(profile, table, id); }}
     onChange={reloadAfterAction}
   />;
-  const hasDocuments = !!moduleTree && !!documentOwners.profile && enabledModulesInTree(moduleTree, documentOwners.profile).includes("documents");
+  const hasDocuments = !!moduleTree && !!documentOwner && enabledModulesInTree(moduleTree, documentOwner).includes("documents");
   // The shared profile holds the invoices that follow the records of every year.
   const invoiceProfile = workspaceSharedProfile(moduleTree);
   const hasInvoices = !!moduleTree && !!invoiceProfile && enabledModulesInTree(moduleTree, invoiceProfile).includes("einvoicing");
   const documentsId = viewMode === "grid" ? gridSelectedId : recordId;
   const documentsDisabled = busy || !documentsId || (viewMode === "grid" ? gridDirty : dirty);
-  const openOtherDocuments = hasDocuments ? openRecordDocument : undefined;
-  // The toolbar menu and the Documents tab of the side panel work with the same invoices.
-  const recordInvoices: RecordInvoicesTarget | undefined = hasInvoices ? {
-    profile: invoiceProfile, source: { profile, table, record: documentsId },
+  // The toolbar menu and the Documents tab of the side panel offer the same.
+  const documentsTarget: RecordDocumentsTarget = {
+    profile: hasInvoices ? invoiceProfile : "", owner: hasDocuments ? documentOwner : "", source: { profile, table, record: documentsId },
     openTemplates: canManage(auth.permissions, STRUCT_TABLE) ? year => void leaveRecord(async () => {
       if (!year || await switchProfile(year)) nav("/documents?section=templates");
     }) : undefined,
+    onOpenDocument: id => void leaveRecord(documentRoute(documentOwner, id)),
     onOpenInvoice: (invoiceTable, id) => void leaveRecord(() => {
       if (ws.openExactRecord(invoiceProfile, invoiceTable, id)) nav("/record?view=form");
       else setError(tr("msg-cannot-open-the-selected-record"));
     }),
     onIssued: () => { setDocumentsRevision(count => count + 1); void reloadAfterAction(documentsId); },
-  } : undefined;
-  const documentsButton = recordInvoices ? <RecordDocumentsMenu
-    key={JSON.stringify([profile, table, documentsId])} ref={documentsMenu} target={recordInvoices}
-    phone={isPhone} disabled={documentsDisabled} onOther={openOtherDocuments}
-  /> : hasDocuments && (
-    <Button
-      type="button" variant="ghost" size={isPhone ? "icon" : "sm"}
-      className={isPhone ? "size-10 shrink-0" : "h-7"}
-      title={tr("nav-documents")} aria-label={tr("nav-documents")}
-      disabled={documentsDisabled}
-      onClick={openRecordDocument}
-    >
-      <Files />
-      {!isPhone && tr("nav-documents")}
-    </Button>
-  );
+  };
+  const documentsButton = (hasInvoices || hasDocuments) && <RecordDocumentsMenu
+    key={JSON.stringify([profile, table, documentsId])} ref={documentsMenu} target={documentsTarget}
+    phone={isPhone} disabled={documentsDisabled}
+  />;
 
   if (viewMode === "grid") {
     // The grid starts from the metadata the form already has, when both read the same profile.
@@ -3851,11 +3836,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           onSalesBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
           onSalesReload={async () => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }}
           onPostingApplied={async (id) => { announceRecordWrite(); if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(id ?? (formRef.current?.id || undefined)); }}
-          invoices={recordInvoices}
-          documentsRevision={documentsRevision}
-          documentsDisabled={documentsDisabled}
-          onCreateDocument={openOtherDocuments}
-          onOpenRoute={(path) => { void leaveRecord(path); }}
+          documents={form.id ? <RecordDocumentsSection key={form.id} target={documentsTarget}
+            revision={`${form.rowRevision}:${documentsRevision}`} disabled={documentsDisabled} />
+            : <p className="p-3 text-xs text-muted-foreground">{tr("record-documents-save-first")}</p>}
         />
       </div>
 

@@ -12,28 +12,26 @@ pub enum DocumentLayout {
     Standard { document: i32, language: i32 },
 }
 
-fn unknown() -> String {
-    "Unknown document layout".into()
-}
-
-/// Nothing is chosen with zero, so it is as invalid here as a number from a newer client.
-fn standard_layout(document: i32, language: i32) -> Result<api::StandardLayout, String> {
-    let document = api::StandardDocument::try_from(document).map_err(|_| unknown())?;
-    let language = standard_language(Some(language))?;
-    if document == api::StandardDocument::Unspecified
-        || language == api::DocumentLanguage::Unspecified
-    {
-        return Err(unknown());
+impl DocumentLayout {
+    pub(super) fn request(
+        self,
+        profile_name: String,
+        record_id: &str,
+    ) -> Result<api::InvoiceDocumentRequest, String> {
+        use api::invoice_document_request::Layout;
+        let layout = match self {
+            Self::Template(template) => Layout::Template(template.proto()?),
+            // The server refuses a number it does not know, zero included.
+            Self::Standard { document, language } => {
+                Layout::Standard(api::StandardLayout { document, language })
+            }
+        };
+        Ok(api::InvoiceDocumentRequest {
+            profile_name,
+            record_id: positive_id(record_id)?,
+            layout: Some(layout),
+        })
     }
-    Ok(api::StandardLayout {
-        document: document.into(),
-        language: language.into(),
-    })
-}
-
-/// The language of the standard invoice, or none when a template prints it.
-pub(super) fn standard_language(language: Option<i32>) -> Result<api::DocumentLanguage, String> {
-    api::DocumentLanguage::try_from(language.unwrap_or_default()).map_err(|_| unknown())
 }
 
 #[tauri::command]
@@ -69,17 +67,7 @@ pub async fn einvoicing_render_document(
     record_id: String,
     layout: DocumentLayout,
 ) -> Result<tauri::ipc::Response, String> {
-    use api::invoice_document_request::Layout;
-    let payload = api::InvoiceDocumentRequest {
-        profile_name,
-        record_id: positive_id(&record_id)?,
-        layout: Some(match layout {
-            DocumentLayout::Template(template) => Layout::Template(template.proto()?),
-            DocumentLayout::Standard { document, language } => {
-                Layout::Standard(standard_layout(document, language)?)
-            }
-        }),
-    };
+    let payload = layout.request(profile_name, &record_id)?;
     let (service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;

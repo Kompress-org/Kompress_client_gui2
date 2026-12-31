@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { PdfRetry } from "@/documents/components/PdfRetry";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -8,35 +7,21 @@ import { Button } from "@/shared/ui/button";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { DraftKind, type PreparedInvoice } from "../api";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
-import { templateToUse, type InvoiceTemplate } from "../printed/model";
-import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
+import type { OpenTemplates } from "../printed/TemplateChoice";
+import type { DocumentChoice } from "../record_documents/api";
+import { DocumentWindow } from "../record_documents/DocumentWindow";
+import { invoiceActionLabel, originals } from "../record_documents/model";
 import { useInvoiceAction } from "../useInvoiceAction";
 import { ManualInvoiceState, outgoingApi, type IssuedInvoice } from "./api";
-import { download, FileActions, FilePreview } from "./FileActions";
-import { issuedFiles, mayMarkSent, type Archived, type FileKind } from "./files";
+import { mayMarkSent } from "./files";
 
 export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates, onMarked, createDraft }: {
   profile: string; invoice: PreparedInvoice; issue: IssuedInvoice; mayMark: boolean; openTemplates: OpenTemplates;
   onMarked: () => void; createDraft: (kind: DraftKind) => Promise<void>;
 }) {
-  const [files, setFiles] = useState<Archived>();
-  const [kind, setKind] = useState<FileKind>();
-  const [templates, setTemplates] = useState<InvoiceTemplate[]>();
-  const [picked, setPicked] = useState<InvoiceTemplate>();
-  const template = templates && templateToUse(templates, picked);
-  const { busy, run, error, setError, retryPreview } = useInvoiceAction();
-  const guard = useGuardedAction(profile, issue, mayMark, picked);
-
-  function open(file: FileKind, save: boolean) {
-    void guard(null, current => run(async () => {
-      const next = files?.[file].length ? files : await issuedFiles(profile, issue, template);
-      if (!current()) return;
-      setFiles(next);
-      setTemplates(next.templates);
-      if (!save) setKind(file);
-      else if (next[file].length) await download(invoice, next, file);
-    }, () => open(file, save)));
-  }
+  const [shown, setShown] = useState<DocumentChoice>();
+  const { busy, run, error } = useInvoiceAction();
+  const guard = useGuardedAction(profile, issue, mayMark);
 
   function mark() {
     if (busy || !mayMarkSent(issue, mayMark)) return;
@@ -60,14 +45,12 @@ export function IssuedDetails({ profile, invoice, issue, mayMark, openTemplates,
       {issue.pdf_sha256 && " + PDF"}{issue.xml_sha256 && " + XML"}
     </p>
     {(!issue.pdf_sha256 || !issue.xml_sha256) && <p className="text-muted-foreground">{tr("outgoing-later")}</p>}
-    {!issue.pdf_sha256 && templates && <TemplateChoice templates={templates} year={invoice.source_profile} chosen={template}
-      disabled={busy} openTemplates={openTemplates} onChoose={next => { setPicked(next); setFiles(undefined); setKind(undefined); setError(""); }} />}
-    <FileActions busy={busy} files={files} onFile={open} />
     {busy && <LoadingStatus label={tr("common-loading")} />}
-    {retryPreview && <PdfRetry onRetry={retryPreview} />}
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {files && <FilePreview files={files} kind={kind} onDownload={() => open("pdf", true)} />}
+    {shown && <DocumentWindow profile={profile} record={{ invoice, open: false, issue_id: issue.id }} choice={shown}
+      openTemplates={openTemplates} onClose={() => setShown(undefined)} />}
     <div className="flex flex-wrap gap-2">
+      {originals.map(choice => <Button key={choice.kind} variant="outline" onClick={() => setShown(choice)}>{invoiceActionLabel(choice)}</Button>)}
       {mayMarkSent(issue, mayMark) && <Button disabled={busy} onClick={mark}>{tr("outgoing-mark")}</Button>}
       {issue.draft_kinds.map(draft => <Button key={draft} variant="outline" disabled={busy}
         onClick={() => run(() => createDraft(draft))}>

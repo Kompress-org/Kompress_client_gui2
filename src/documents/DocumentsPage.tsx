@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Files, FileText, FolderOpen, ReceiptText } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Files, FileText } from "lucide-react";
 import { canManage, canOpenTemplates, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { AddTemplateDialog } from "@/documents/add_template/AddTemplateDialog";
@@ -8,14 +8,11 @@ import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
 import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
-import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { documentTables } from "@/documents/lib/documentTables";
 import type { InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
-import { documentProfiles, type DocumentView } from "@/documents/lib/recordDocuments";
+import { documentProfile, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
-import { invoiceReviewRoute, reviewReturnRoute } from "@/modules/einvoicing/prepared/review";
-import { enabledModulesInTree } from "@/modules/shared/modules";
 import { recordsApi } from "@/records/api";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -24,7 +21,6 @@ import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
-import { Button } from "@/shared/ui/button";
 import { TabsContent } from "@/shared/ui/tabs";
 import { cn } from "@/shared/utils/utils";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
@@ -40,21 +36,12 @@ function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onF
   const session = useWorkspaceSession();
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
   const access = admin ? "admin" : "creator";
-  const [params, setParams] = useSearchParams();
-  const [handoff] = useState(() => ({ session, profile, params: new URLSearchParams(params) }));
   const [reset, setReset] = useState(0);
   const connection = useMemo(() => crypto.randomUUID(), [session]);
   useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
-  useEffect(() => {
-    if (!params.has("editTemplate")) return;
-    const next = new URLSearchParams(params);
-    next.delete("editTemplate");
-    setParams(next, { replace: true });
-  }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
   return <DocumentTemplatesSection key={JSON.stringify([connection, profile, reset, access])}
-    access={access} onForm={onForm}
-    beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
+    access={access} onForm={onForm} beforeLeave={beforeLeave} />;
 }
 
 function useDocumentList(profile: string, table: string, refresh: number) {
@@ -146,7 +133,6 @@ function useDocumentList(profile: string, table: string, refresh: number) {
 
 export default function DocumentsPage() {
   const ws = useWorkspace();
-  const navigate = useNavigate();
   const canManageTemplates = useAuth((auth) => canOpenTemplates(auth.permissions, ws.selectedProfile));
   const [params, setParams] = useSearchParams();
   const section = canManageTemplates && params.get("section") === "templates" ? "templates" : "documents";
@@ -157,10 +143,8 @@ export default function DocumentsPage() {
   const outside = !!address && !inActiveProfile(address, workspaceProfile);
   const requestedProfile = outside ? workspaceProfile : address || workspaceProfile;
   const tree = useModuleTree(requestedProfile);
-  const profile = documentProfiles(tree, requestedProfile, workspaceProfile).profile;
+  const profile = documentProfile(tree, requestedProfile, workspaceProfile);
   const shared = workspaceSharedProfile(tree);
-  const invoices = tree && shared && enabledModulesInTree(tree, shared).includes("einvoicing");
-  const returnToReview = invoices && reviewReturnRoute(params, ws.selectedProfile, shared);
   const table = profile === (ws.selectedProfileForTable || workspaceProfile) && ws.selectedTable !== "doc_runs" ? ws.selectedTable : "";
   const [sourceFilter, setSourceFilter] = useState({ profile: "", table: "" });
   const scopedTable = sourceFilter.profile === profile ? sourceFilter.table : "";
@@ -172,22 +156,19 @@ export default function DocumentsPage() {
   const [saved, setSaved] = useState(0);
   const selected = outside ? "" : params.get("document") ?? "";
   const revision = useMemo<DocumentView | undefined>(() => {
-    if (params.has("issue")) return { issue: Number(params.get("issue")) };
     if (params.has("draft")) return "draft";
     return Number(params.get("revision")) || undefined;
   }, [params]);
-  const lookup = !outside && params.has("lookup");
   const list = useDocumentList(section === "documents" ? profile : "", scopedTable, refresh);
   const hiddenKinds = useTableKindFilter(state => state.hidden);
   const hasTables = !!tree?.profiles?.find(item => item.name === profile)?.tables?.length;
   const sources = documentTables({ tree, profile, shared, documents: list.docs, inUse: [table, scopedTable], hidden: hiddenKinds });
 
-  function select(id = "", version?: DocumentView, targetProfile = profile) {
+  function select(id = "", version?: DocumentView) {
     const next = new URLSearchParams();
-    if (targetProfile !== workspaceProfile || id) next.set("profile", targetProfile);
+    if (profile !== workspaceProfile || id) next.set("profile", profile);
     if (id) next.set("document", id);
     if (version === "draft") next.set("draft", "1");
-    else if (typeof version === "object") next.set("issue", String(version.issue));
     else if (version) next.set("revision", String(version));
     setParams(next, { replace: true });
   }
@@ -202,11 +183,6 @@ export default function DocumentsPage() {
           else switchSection();
         }}
         label={tr("nav-documents")}
-        trailing={section === "templates" && returnToReview && (
-          <Button variant="outline" size="sm" onClick={() => beforeLeave.current?.(() => navigate(returnToReview))}>
-            <ArrowLeft />{tr("documents-workspace-return")}
-          </Button>
-        )}
         sections={[
           { value: "documents", label: tr("nav-documents"), icon: <Files /> },
           { value: "templates", label: tr("nav-document-templates"), icon: <FileText />, hidden: !canManageTemplates, disabled: locked },
@@ -230,14 +206,6 @@ export default function DocumentsPage() {
                 </Select>
               )}
               <RefreshButton disabled={locked || !profile} loading={list.busy} onRefresh={() => setRefresh(n => n + 1)} />
-              {invoices && <Button variant="outline" disabled={locked} onClick={() => navigate(invoiceReviewRoute(profile === shared ? "" : profile))}>
-                <ReceiptText />{tr("documents-workspace-invoices")}
-              </Button>}
-              <Button disabled={locked} onClick={() => {
-                const next = new URLSearchParams(params);
-                next.set("lookup", "1");
-                setParams(next, { replace: true });
-              }}><FolderOpen />{tr("documents-workspace-create")}</Button>
             </div>
           </PageHeaderRow>
           {list.error && <ErrorAlert>{list.error}</ErrorAlert>}
@@ -257,15 +225,6 @@ export default function DocumentsPage() {
               />}
             </div>
           )}
-          {lookup && <RecordDocumentDialog
-            initialProfile={requestedProfile} initialTable={params.get("table") || scopedTable || table} initialRecordId={params.get("record") ?? ""}
-            onClose={() => select(selected, revision)}
-            onOpen={(target, id, sourceTable, view) => {
-              if (sourceTable !== scopedTable) setSourceFilter({ profile: target, table: "" });
-              select(id, view, target);
-              setRefresh((n) => n + 1);
-            }}
-          />}
         </TabsContent>
         {canManageTemplates && <TabsContent value="templates"><Templates key={JSON.stringify([ws.selectedProfile, saved])} beforeLeave={beforeLeave}
           onForm={template => setForm({ template })} /></TabsContent>}
