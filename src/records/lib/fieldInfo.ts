@@ -172,7 +172,18 @@ export type FieldSummaryOptions = {
   resolvedLink?: ResolvedLink | null;
   hasNewerLink?: boolean;
   filterLocked?: boolean;
+  lockedBy?: string;
 };
+
+/** Beside a value that another record fills in. A table the person may not read is not named. */
+export function lockedByText(table: string): string {
+  return table ? tr("field-locked-from", { table }) : tr("field-summary-locked");
+}
+
+/** The same with where to change it. */
+export function lockedByHint(table: string): string {
+  return table ? tr("field-locked-from-hint", { table }) : tr("field-summary-locked");
+}
 
 function isValidated(rules: ColumnValidationRules): boolean {
   return rules.min_length !== null || rules.max_length !== null || rules.has_pattern
@@ -192,10 +203,11 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
   const kind = classifyFieldOrigin(field);
   const info = field.columnInfo;
   const type = field.fieldType || field.dataType;
-  const locked = !!opts.filterLocked || !!info?.validation?.locked;
+  const locked = opts.lockedBy !== undefined ? lockedByText(opts.lockedBy)
+    : opts.filterLocked || info?.validation?.locked ? tr("field-summary-locked") : "";
   const warning = (note: string): Partial<FieldSummaryInfo> => ({ note, noteTone: "warning" });
   const muted = (note: string | undefined): Partial<FieldSummaryInfo> =>
-    locked ? { note: tr("field-summary-locked"), noteTone: "muted" } : note ? { note, noteTone: "muted" } : {};
+    locked ? { note: locked, noteTone: "muted" } : note ? { note, noteTone: "muted" } : {};
   const newer = opts.hasNewerLink ? warning(tr("field-summary-source-changed")) : null;
   const script = info?.script ?? null;
   const formula = scriptSummaryText(script);

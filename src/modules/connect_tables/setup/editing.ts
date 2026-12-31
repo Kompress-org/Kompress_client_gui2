@@ -74,8 +74,6 @@ export function connectionForSave(connection: Connection): Connection {
     ...group, targets: group.targets.map(target => ({
       ...target,
       ...(!connection.follow && (target.on_seal?.length || target.seal_date) ? { on_seal: [], seal_date: null } : {}),
-      pairs: connection.follow && target.can_create ? target.pairs
-        : target.pairs.map(pair => pair.lock_empty ? { column: pair.column, value: pair.value } : pair),
     })),
   })) };
 }

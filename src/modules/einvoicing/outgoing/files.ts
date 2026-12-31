@@ -53,7 +53,7 @@ export function missingFile({ pdf, xml }: Files) {
 export function issueRequest(profileName: string, recordId: string, review: Review, confirm: Confirmation): IssueRequest | undefined {
   const { preview } = review;
   const missing = !!missingFile(review);
-  if (!preview.can_issue || !preview.review_sha256 || (missing && !confirm.missingFile)
+  if (!preview.can_issue || !preview.issue_date || !preview.review_sha256 || (missing && !confirm.missingFile)
     || (preview.requires_validation_override && !confirm.validationErrors)) return;
   return {
     profileName, recordId, layout: review.layout, reviewSha256: preview.review_sha256,

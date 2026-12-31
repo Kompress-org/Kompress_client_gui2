@@ -1,11 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableActions, deliveryInfo, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
+import { availableActions, deliveryInfo, lockedColumns, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
 
 const row: RecordStatus = {
   supported: true, dynamic: true, state: "open", manual: false, retired: null, inherited: false,
   ownerTable: null, ownerId: null, ownerRetired: false, deliveryState: RecordDelivery.None, deliveryReason: "", revision: "5",
+  lockedColumns: [],
 };
+
+test("columns filled in by another record are locked while the record itself stays open", () => {
+  const draft = { ...row, lockedColumns: [{ column: "Issue date", table: "Zakazka" }, { column: "Seller", table: "" }] };
+  const locked = lockedColumns(draft);
+  assert.equal(locked.get("Issue date"), "Zakazka");
+  // A table the person may not read still locks its column.
+  assert.equal(locked.get("Seller"), "");
+  assert.equal(locked.get("Note"), undefined);
+  assert.equal(restricted(draft), false);
+  assert.deepEqual(availableActions(draft), availableActions(row));
+});
 
 test("a manual unlock is offered only for the record's own lock", () => {
   assert.deepEqual(availableActions(row), ["lock", "retire"]);

@@ -60,7 +60,7 @@ export function useRecordDocuments({ profile, owner, source, openTemplates, onOp
     onOpenInvoice: () => { close(); onOpenInvoice(shown.table, shown.record.invoice.record_id); },
   };
   const windows = shown && windowProps && (shown.action.kind === "issue"
-    ? <IssueInvoice {...windowProps} onIssued={() => { close(); onIssued(); }} />
+    ? <IssueInvoice {...windowProps} openedFrom={table} onIssued={() => { close(); onIssued(); }} />
     : <DocumentWindow {...windowProps} choice={shown.action} />);
   return { found, error, load, cancel, pick, use, windows };
 }

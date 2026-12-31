@@ -41,7 +41,16 @@ export type RecordStatus = {
   ownerId: string | null;
   ownerRetired: boolean;
   revision: string;
+  /** Columns that another record fills in. `table` is empty when this person may not read it. */
+  lockedColumns: { column: string; table: string }[];
 };
+
+/** By column, the table that fills it in. */
+export type LockedColumns = ReadonlyMap<string, string>;
+
+export function lockedColumns(row: RecordStatus): LockedColumns {
+  return new Map(row.lockedColumns.map(({ column, table }) => [column, table]));
+}
 
 export type RecordAction = "lock" | "unlock" | "retire" | "restore";
 

@@ -10,7 +10,7 @@ import { firstEmptyField, originOf, type RecordOrigin } from "@/records/recordOr
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
-import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
+import { DeliveryNotice, RecordLifecycle, statusLabel, useLockedColumns, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RecordVersions, type RecordVersionsHandle } from "@/records/history/versions/RecordVersions";
 import { documentProfile, documentRoute } from "@/documents/lib/recordDocuments";
@@ -563,6 +563,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const reviews = useSourceReviews(profile, table, reviewIds);
   // An editor of a profile the person left stays open but hidden. Tauri refuses its requests, so it asks again on return.
   const lifecycle = useRecordStatus(inActiveProfile(profile, ws.selectedProfile) ? profile : "", table, actionId, form?.rowRevision ?? "0", recordDataRevision);
+  const lockedColumns = useLockedColumns(JSON.stringify([profile, table, actionId]), lifecycle?.row);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);
@@ -1334,13 +1335,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
         || overrideModeChanged(form.valueOverrides?.[def.dataKey])
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
+      const lockedBy = lockedColumns.get(def.dataKey);
       return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
+        filterLocked: lockedBy !== undefined || isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
+        lockedBy,
         isComputedScript: computedSet.has(def.dataKey),
       });
     });
-  }, [form, tableScripts, presentField]);
+  }, [form, tableScripts, presentField, lockedColumns]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -3486,6 +3489,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
       hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
       filterLocked: field.filterLocked,
+      lockedBy: field.lockedBy,
     });
   };
   // Moves the cursor to a column the way clicking it does.
