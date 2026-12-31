@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachmentMapping, attachableField, changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachmentMapping, changedList, hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);
@@ -105,9 +105,6 @@ test("a name goes on after a shown link and through a module table, but does not
   assert.deepEqual(starts("items[]"), ["Tovar"]);
   assert.deepEqual(starts("added[]"), ["Tovar"]);
   assert.deepEqual(startTables(tables, "shop").map((table) => table.name), ["Zakazka", "Tovar", "Adresar"]);
-  const start = startTables(tables, "shop", attachment);
-  assert.ok(attachableField(tables, "shop", start, "Zakazka.Firma.name"));
-  for (const path of ["Zakazka.Firma", "Tovar.PocetMJ", "poznamka"]) assert.ok(!attachableField(tables, "shop", start, path));
 });
 
 test("a year attaches its text to the shared invoice tables, other shared tables stay closed", () => {
@@ -137,7 +134,7 @@ test("a year attaches its text to the shared invoice tables, other shared tables
   assert.equal(matchTextTemplateTables(["einvoices.Mine"], "other", [...tables, own]).kind, "unknown");
 });
 
-test("unrelated names and invalid linked fields keep the new tables path available", () => {
+test("unrelated names and invalid linked fields are named", () => {
   assert.deepEqual(matchTextTemplateTables([fields[0]], "shop", [orders], ["items[]"]),
     { kind: "unknown", path: "items[]" });
   assert.deepEqual(matchTextTemplateTables([fields[0], "Tovar.PocetMJ"], "shop", [orders, goods]),

@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, handoffInvoice, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, handoffInvoice, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
     { id: "9007199254740993", template_id: "9007199254740995", format: "typst", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
-    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", source_sha256: "abc", created_at: "now", field_bindings: [
+    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", field_bindings: [
       { field_path: "customer.name", collection_path: "", column_name: "customer", source_table_name: "customers", source_column_name: "name" },
     ] },
     { template_name: "", input_table_name: "broken" },
     { template_name: "unknown", format: "invalid", input_table_name: "orders" },
   ] }), [
-    { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", sourceSha256: "abc", createdAt: "now", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
-    { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", sourceSha256: "", createdAt: "", pdfLayout: null, fieldPaths: [], boundFields: [] },
+    { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
 });
 
@@ -94,7 +94,7 @@ test("an unknown renderer never falls back to Typst", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [input, { ...input, format: "pdf" }] }), []);
 });
 
-test("replacing attached text reports an update and reads both the saved tables and closing rule", () => {
+test("an enabled template is read with its saved tables and closing rule", () => {
   const existing_tables = { root_table: "Orders", lists: [] };
   const issue_closure = { state_column: "State", posting_table: "Decision", link_column: "Order",
     posting_column: "Value", when_state: "f", final_state: "fs" };
@@ -103,8 +103,6 @@ test("replacing attached text reports an update and reads both the saved tables 
   ] });
   assert.deepEqual(active.existingTables, existing_tables);
   assert.deepEqual(active.issueClosure, issue_closure);
-  assert.equal(textTemplateNotice({ candidate: true }, active), "invoice-template-updated");
-  assert.equal(textTemplateNotice({ candidate: true }), "text-template-attached");
 });
 
 test("a template that lost a column is still listed and names it", () => {

@@ -150,12 +150,6 @@ export function startTables(tables: TextSourceTable[], profile: string, attachme
   return own.filter((table) => parents.some((parent) => linksTo(table, parent).length));
 }
 
-// Whether a template attached to these tables can read this name.
-export function attachableField(tables: TextSourceTable[], profile: string, start: TextSourceTable[], relative: string): boolean {
-  return start.some((table) => table.name === pathSegments(relative)[0])
-    && matchTextTemplateTables([relative], profile, tables).kind === "existing";
-}
-
 export function textColumnCompletion(tables: TextSourceTable[], partial: string, start = tables) {
   const root = start.find((candidate) => partial.startsWith(candidate.name + "."));
   if (!root) return null;

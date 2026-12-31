@@ -60,11 +60,7 @@ export function TemplateLibrary(props: {
             <h3 className="font-medium">{current.templateName}</h3>
             <p className="text-sm text-muted-foreground">{current.inputTableName} · {versionLabel(current)} · {current.format === "text" ? tr("text-template-title") : "Typst"}</p>
           </div>
-          {!creator && current.profileLocal && <Badge variant="outline">{tr("profile-templates-title")}</Badge>}
-          {active && active.templateVersionId !== published.templateVersionId &&
-            <Badge variant="outline">{tr("template-workspace-library-version", { version: versionLabel(published) })}</Badge>}
           <Badge variant={active ? "default" : "outline"}>{tr(active ? "template-workspace-active" : "template-workspace-inactive")}</Badge>
-          {current.ownedByMe && <Badge variant="secondary">{tr("profile-templates-mine")}</Badge>}
           <div className="flex flex-wrap gap-2">
             {canEdit && current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onEdit(current)}>
               <Pencil />{tr("gui-edit")}

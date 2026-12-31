@@ -18,8 +18,6 @@ export type InvoiceTemplateSummary = {
   sourceCode: string;
   compilerVersion: string;
   pdfLayout: TextPdfLayout | null;
-  sourceSha256: string;
-  createdAt: string;
   fieldPaths: string[];
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
@@ -29,10 +27,6 @@ export type InvoiceTemplateSummary = {
   // Fields and lists whose column was removed.
   lostFields?: string[];
 };
-
-export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {
-  return target.candidate && active?.existingTables ? "invoice-template-updated" : "text-template-attached";
-}
 
 // A design may show fewer fields than the profile binds, but never an unbound one.
 export function unboundFields(fieldPaths: string[], template: InvoiceTemplateSummary): string[] {
@@ -76,8 +70,6 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       sourceCode: String(item.source_code ?? item.sourceCode ?? ""),
       pdfLayout: (item.pdf_layout ?? item.pdfLayout ?? null) as TextPdfLayout | null,
       compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
-      sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
-      createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
       ...(item.generated_tables ? { generatedTables: item.generated_tables as TextTemplateAttachment } : {}),
