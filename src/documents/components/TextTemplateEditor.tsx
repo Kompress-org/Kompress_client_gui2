@@ -36,9 +36,6 @@ type Props = {
   allowMapping?: boolean;
   layout: TextPdfLayout;
   onLayoutChange(update: (layout: TextPdfLayout) => TextPdfLayout): void;
-  onFieldsChange(fields: string[]): void;
-  onSampleChange(json: string): void;
-  onOutline(outline: TextTemplateOutline): void;
   disabled?: boolean;
 };
 
@@ -244,8 +241,6 @@ export function TextTemplateEditor(props: Props) {
         if (cancelled || !outline || viewRef.current?.state.doc.toString() !== input.source) return;
         outlineRef.current = outline;
         setParsed({ input, outline });
-        latest.current.onOutline(outline);
-        latest.current.onFieldsChange(outline.problem ? [] : outline.fields);
       });
     }, 120);
     return () => { cancelled = true; clearTimeout(timer); };
@@ -271,7 +266,6 @@ export function TextTemplateEditor(props: Props) {
 
   useLayoutEffect(() => {
     const { input, outline, record, attachmentKey } = request;
-    latest.current.onSampleChange("");
     if (!outline || outline.problem) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -292,13 +286,11 @@ export function TextTemplateEditor(props: Props) {
           data = JSON.parse(await documentsApi.textTemplateSample(input.source, examples.rows));
         }
         signal.throwIfAborted();
-        const json = JSON.stringify(data, null, 2);
-        const segments = await documentsApi.textTemplatePreview(input.source, json);
+        const segments = await documentsApi.textTemplatePreview(input.source, JSON.stringify(data));
         if (signal.aborted) return;
         const missing = segments.find(segment => segment.field?.missing);
         if (missing?.field) throw new Error(tr("text-workspace-missing", { path: missing.field.path }));
         setResponse({ request, preview: { segments, text: segments.map(segment => segment.text).join(""), placeholders, label } });
-        latest.current.onSampleChange(json);
       })().catch(cause => {
         if (!signal.aborted) setResponse({ request, error: translateError(cause) });
       });

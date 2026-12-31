@@ -125,7 +125,7 @@ export function AddTemplateDialog({ template, onClose, onSaved }: {
         {template && !file && <p className="text-sm text-muted-foreground">{tr("template-keep-file")}</p>}
         <TemplateAdvanced setup={setup} disabled={busy} />
         {tree && !profiles.length && <FeedbackAlert tone="warning">{tr("template-add-no-profile")}</FeedbackAlert>}
-        {problem && <ErrorAlert>{problem}</ErrorAlert>}
+        {problem && <ErrorAlert>{problem}{setup.failed && <Button type="button" variant="outline" size="sm" onClick={setup.retry}>{tr("common-retry")}</Button>}</ErrorAlert>}
         <DialogFooter>
           <Button type="submit" disabled={busy || !session || !profile || !name.trim() || !setup.ready}>{tr("common-save")}</Button>
         </DialogFooter>

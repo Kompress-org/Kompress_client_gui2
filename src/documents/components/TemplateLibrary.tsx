@@ -23,7 +23,6 @@ export function TemplateLibrary(props: {
   loading: boolean;
   canRefresh: boolean;
   busy: boolean;
-  deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onAdd: () => void;
@@ -70,16 +69,16 @@ export function TemplateLibrary(props: {
             {canEdit && current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onEdit(current)}>
               <Pencil />{tr("gui-edit")}
             </Button>}
-            {canEdit && active && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onSettings(active)}>
+            {canEdit && active && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onSettings(active)}>
               <Settings2 />{tr("msg-settings")}
             </Button>}
-            {!current.profileLocal && active?.templateVersionId !== published.templateVersionId && <Button size="sm" disabled={props.deleteBusy} onClick={() => props.onEnable(published)}>
+            {!current.profileLocal && active?.templateVersionId !== published.templateVersionId && <Button size="sm" disabled={props.busy} onClick={() => props.onEnable(published)}>
               {tr(active ? "invoice-use-layout" : "template-enable")}
             </Button>}
-            {canDetach && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onDetach(current)}>
+            {canDetach && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onDetach(current)}>
               {tr("text-template-detach")}
             </Button>}
-            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.deleteBusy} onClick={() => props.onDelete(published)}>
+            {canDelete && <Button size="sm" variant="ghost" className="text-destructive-text" disabled={props.busy} onClick={() => props.onDelete(published)}>
               <Trash2 />{tr("template-workspace-delete")}
             </Button>}
           </div>

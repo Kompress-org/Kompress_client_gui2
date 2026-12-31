@@ -130,15 +130,6 @@ export function namedTemplate(templates: InvoiceTemplateSummary[], name: string,
   return templates.find((item) => (!format || item.format === format) && item.templateName.toLocaleLowerCase() === key);
 }
 
-export type TemplateHeads = { published: string | null; active: string | null };
-
-export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], format?: InvoiceTemplateFormat): TemplateHeads {
-  return {
-    published: namedTemplate(catalogue, name, format)?.templateVersionId ?? null,
-    active: namedTemplate(enabled, name)?.templateVersionId ?? null,
-  };
-}
-
 // The catalogue can include tables available only for transfer. Grants on a
 // template family are keyed by its root, including when reading a child table.
 export function profileTemplateSources(profile: string, permissions: Permission[], tables: TextSourceTable[], catalog: WorkspaceTable[]) {
@@ -196,15 +187,18 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }
 
-export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[], tables: TextSourceTable[]) {
+// The template that eFaktúra asked to edit.
+export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[]) {
   const name = params.get("editTemplate");
   if (!name || !profile || params.get("section") !== "templates" || (params.has("profile") && params.get("profile") !== profile)) return;
   const matches = enabled.filter(template => template.templateName === name);
-  if (matches.length !== 1) return;
-  const template = matches[0];
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// The invoice it was opened from. Only a template of the shared main table can preview it.
+export function handoffInvoice(params: URLSearchParams, profile: string, template: InvoiceTemplateSummary, tables: TextSourceTable[]) {
   const root = startTable(tables, template.inputTableName, profile);
-  const invoice = root?.issued === "main" && root.profileName === params.get("invoiceProfile")
+  return root?.issued === "main" && root.profileName === params.get("invoiceProfile")
     && root.name === params.get("invoiceTable") && template.existingTables?.root_table === root.name
-    ? params.get("reviewInvoice") : null;
-  return { template, invoice };
+    ? normalizeRecordId(params.get("reviewInvoice")) ?? undefined : undefined;
 }

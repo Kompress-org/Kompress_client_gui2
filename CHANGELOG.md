@@ -45,9 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Enable a library template with one click** — a template whose tables the
   profile already has is enabled right away. Only others open the form with what
   is missing. A template that lost a column is repaired in its Settings.
-- **Choose where a new text template is saved** — the Shared library / Profile
-  templates choice is a setting of the text template workspace. Administrators
-  see the templates of both in one list.
+- **Writing a text template** — the page is a name, the text and Save. It saves
+  the same way as the form and has the same Advanced section, where an
+  administrator also chooses every year or only this profile. Saving asks only
+  when the name already exists with other contents, or when the template changed
+  since it was opened.
 
 ### Removed
 
@@ -55,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist. New tables are made in the table designer.
 - **The Manage page of a template** — Settings, Enable and Turn off are in the
   list of templates.
+- **The review step of a text template** — with its mapping window and the format
+  help. The connections are in Advanced.
 - **Private drafts of a text template** — the template is saved, or the page asks
   before unsaved text is lost. Saving again after a failure adds no new version.
 - **Test data of a text template** — the editor previews its own example rows or

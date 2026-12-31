@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, handoffInvoice, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -46,7 +46,6 @@ test("one catalogue keeps same-name text and Typst revisions separate", () => {
   const active = [{ ...catalogue[1], templateVersionId: "20", inputTableName: "Zakazky" }];
   assert.deepEqual(libraryTemplates(catalogue, active, "").map(row => [row.current.format, !!row.active]).sort(), [["text", true], ["typst", false]]);
   assert.equal(libraryTemplates(catalogue, active, "Zakazky")[0].published.templateVersionId, "22");
-  assert.deepEqual(templateHeads("Order", catalogue, active, "text"), { active: "20", published: "22" });
 });
 
 test("adding a field keeps the saved mapping even when a column matches the template name", () => {
@@ -157,8 +156,6 @@ test("library search edits the active layout while preserving the separately pub
   assert.equal(row.current.sourceCode, "active");
   assert.equal(row.published.templateVersionId, "11");
   assert.equal(libraryTemplates(catalogue, enabled, "RECEIPT")[0].current.templateName, "Receipt");
-  const heads = templateHeads("  invoice ", catalogue, enabled);
-  assert.deepEqual(heads, { active: "9", published: "11" });
 });
 
 test("profile creators can delete their own templates and only administrators can edit", () => {
@@ -225,8 +222,6 @@ test("a name used in the other place stays a separate row and is still found as 
   const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "9", profile_local: false }] });
   assert.equal(namedTemplate(templatesInScope(shared, false), "INVOICE")?.inputTableName, "Sales");
   assert.equal(namedTemplate(templatesInScope(shared, true), "Invoice"), undefined);
-  // A new version in the library is no change of the profile's own template.
-  assert.deepEqual(templateHeads("Invoice", [], templatesInScope(enabled, true), "text"), { active: "20", published: null });
 });
 
 test("profile templates use readable local tables and follow readable links only", () => {
@@ -257,19 +252,20 @@ test("invoice handoff accepts either active template format and previews only th
   const tables = [{ name: "Sales", profileName: "Shared", columns: [], issued: "main" as const }];
   const params = new URLSearchParams({ section: "templates", editTemplate: "Invoice", profile: "Year",
     invoiceProfile: "Shared", invoiceTable: "Sales", reviewInvoice: "9007199254740993" });
-  assert.deepEqual(templateHandoff(params, "Year", [template], tables), { template, invoice: "9007199254740993" });
-  assert.equal(templateHandoff(params, "Other", [template], tables), undefined);
-  assert.equal(templateHandoff(params, "Year", [], tables), undefined);
-  assert.equal(templateHandoff(params, "Year", [template, template], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [template]), template);
+  assert.equal(templateHandoff(params, "Other", [template]), undefined);
+  assert.equal(templateHandoff(params, "Year", []), undefined);
+  assert.equal(templateHandoff(params, "Year", [template, template]), undefined);
   const typst = { ...template, format: "typst" as const };
-  assert.deepEqual(templateHandoff(params, "Year", [typst], tables), { template: typst, invoice: "9007199254740993" });
-  assert.equal(templateHandoff(params, "Year", [typst, template], tables), undefined);
-  assert.equal(templateHandoff(params, "Year", [template], [{ ...tables[0], issued: "list" }])?.invoice, null);
-  assert.equal(templateHandoff(params, "Year", [template], [...tables, { ...tables[0], profileName: "Year", issued: undefined }])?.invoice, null);
+  assert.equal(templateHandoff(params, "Year", [typst]), typst);
+  assert.equal(templateHandoff(params, "Year", [typst, template]), undefined);
+  assert.equal(handoffInvoice(params, "Year", template, tables), "9007199254740993");
+  assert.equal(handoffInvoice(params, "Year", template, [{ ...tables[0], issued: "list" }]), undefined);
+  assert.equal(handoffInvoice(params, "Year", template, [...tables, { ...tables[0], profileName: "Year", issued: undefined }]), undefined);
   params.set("invoiceProfile", "Other");
-  assert.equal(templateHandoff(params, "Year", [template], tables)?.invoice, null);
+  assert.equal(handoffInvoice(params, "Year", template, tables), undefined);
   params.delete("editTemplate");
-  assert.equal(templateHandoff(params, "Year", [template], tables), undefined);
+  assert.equal(templateHandoff(params, "Year", [template]), undefined);
 });
 
 test("layout updates follow the saved template ID even when a name is reused", () => {

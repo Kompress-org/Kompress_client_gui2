@@ -3,7 +3,7 @@ import { changedList, type ExistingTextTables, type TableMatch } from "./invoice
 import type { InvoiceTemplateSummary } from "./invoiceTemplates";
 import type { PlanProblem } from "../add_template/plan";
 
-export function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
+function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
   return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })
     : match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
     : match.kind === "link" ? (match.use ? tr("text-template-link", { path: match.path, name: match.use }) : tr("text-template-link-unnamed", { path: match.path }))
@@ -12,7 +12,7 @@ export function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
     : tr("text-template-no-link", { list: match.scope.replaceAll("[]", ""), table: match.table, parent: match.parent });
 }
 
-export function templateConflict({ templateName: name, existingTables: saved }: InvoiceTemplateSummary, match: ExistingTextTables) {
+function templateConflict({ templateName: name, existingTables: saved }: InvoiceTemplateSummary, match: ExistingTextTables) {
   if (!saved) return tr("text-template-attach-again");
   if (match.root !== saved.root_table) return tr("text-template-root-changed", { name, saved: saved.root_table, table: match.root });
   const list = changedList(match, saved);
