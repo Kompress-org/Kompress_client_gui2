@@ -671,8 +671,84 @@ html {
   container-type: inline-size;
 }
 
+/* A value set by hand carries its mark at the right end, beside whatever shows or edits the value. */
+.record-field-value[data-override] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  container-type: inline-size;
+}
+
+.record-field-value[data-override] > :first-child {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.record-field-value > .record-override {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: --spacing(1);
+  width: auto;
+  margin-left: --spacing(2);
+  font-size: 0.8125em;
+  white-space: nowrap;
+}
+
+.record-override-state {
+  display: inline-flex;
+  align-items: center;
+  gap: --spacing(1.5);
+  color: var(--warning-text);
+  cursor: help;
+}
+
+.record-override-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: --spacing(1.5);
+  min-width: --spacing(6);
+  padding-inline: --spacing(1);
+  border-radius: 0.25rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.record-override-button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.record-override-button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.record-override-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* The button keeps its room on every row, so the value never shifts when it appears. */
+.record-override-reset {
+  visibility: hidden;
+}
+
+.record-field-row[data-active="true"] .record-override-reset {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .record-field-row:hover .record-override-reset {
+    visibility: visible;
+  }
+}
+
 @container (width < 18em) {
-  .record-calculated > span {
+  .record-calculated > span,
+  .record-override-state > span,
+  .record-override-button > span {
     display: none;
   }
 }
@@ -1124,6 +1200,11 @@ html:where([data-record-shown][data-record-ledger]) [data-sonner-toaster][data-y
   .record-field-row input,
   .record-field-row button {
     min-height: max(40px, 2.5rem);
+  }
+
+  .record-field-row .record-override-button {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .record-command {

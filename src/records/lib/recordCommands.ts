@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { keysFor } from "@/shared/keybindings/keybindings";
+import { resetActionLabel, type OverrideResetTarget } from "@/records/overrideReset/overrideReset";
 import type { RecordCommand } from "@/records/components/RecordCommandBar";
 import type { ActiveRecordFilter, FieldView, FilterSlot, RecordViewMode } from "@/records/lib/recordEditorHelpers";
 import type { FormStateShape } from "@/records/lib/state";
@@ -28,6 +29,8 @@ export type BuildRecordCommandsArgs = {
   hasSidePanel: boolean;
   panelOpen: boolean;
   activeField: FieldView | undefined;
+  /** What the active field returns to when its manual value is reset, or null when it has none to reset. */
+  activeOverride: OverrideResetTarget | null;
   refreshIcon: ReactNode;
   newIcon: ReactNode;
   actions: {
@@ -49,6 +52,7 @@ export type BuildRecordCommandsArgs = {
     onSaveNext: () => void;
     onDiscard: () => void;
     onDiscardPrevious: () => void;
+    onResetOverride: (view: FieldView) => void;
     onNew: () => void;
     onToggleFilter: () => void;
     onGoToDefinition: (view: FieldView) => void;
@@ -69,7 +73,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     viewMode, gridDirty, dirty, userDirty, filterDirty, editing, busy, isPhone,
     conflictReady, recordId, form, filterEntry, recordFilter,
     recordAccess, previousRecordDisabled, nextRecordDisabled,
-    hasVersions, linkReview, hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
+    hasVersions, linkReview, hasSidePanel, panelOpen, activeField, activeOverride, refreshIcon, newIcon, actions,
   } = args;
 
   const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
@@ -121,6 +125,8 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, group: "record", run: actions.onSaveNext },
     { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working, group: "record", run: actions.onDiscard },
     { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working, group: "record", run: actions.onDiscardPrevious },
+    ...(activeField && activeOverride ? [{ id: "resetOverride", label: `${resetActionLabel(activeOverride)} · ${activeField.def.originalDisplayName}`,
+      blocked: writeBlock, group: "record" as const, run: () => actions.onResetOverride(activeField) }] : []),
     // One tap away on phones in read mode; the wide bar stays as it was.
     { id: "new", label: tr("record-command-new"), icon: newIcon, inBar: isPhone && !editing && !dirty && recordAccess.canInsert,
       blocked: newBlock, group: "record", run: actions.onNew },

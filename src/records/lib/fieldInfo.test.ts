@@ -128,6 +128,8 @@ test("tags describe links, linked values, scripts, and system columns", () => {
     title: tr("field-tag-auto-editable-title", { script: script.script }), tone: "muted",
   });
   assert.equal(fieldTagInfo(overridable, { overridden: true }), null);
+  // The dot is kept for a changed source. A value set by hand is marked beside the value.
+  assert.equal(fieldTagInfo(linkedValue("copied"), { overridden: true })?.tone, "muted");
 
   const children = described(column({
     name: "Lines", origin: "child_reference", filter_category: "system", editability: "read_only",

@@ -1,5 +1,6 @@
 import type { ColumnCarryRule, ColumnInfo, ColumnLedgerEffectOperation, ColumnOriginKind, ColumnValidationRules, LedgerSourceInfo, LedgerTargetInfo, ScriptInputKind, SourceScriptInfo } from "@/tables/api";
 import { translate as tr } from "@/i18n";
+import { formatFieldValue } from "@/shared/temporal/temporal";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { carryFieldsFor, type EffectiveCarryRules } from "../../tables/lib/carryMappings.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
@@ -107,7 +108,8 @@ function scriptSummaryText(script: ColumnInfo["script"]): Pick<FieldSummaryInfo,
 /**
  * The compact tag shown next to a column name on the record form and grid, or
  * `null` for an ordinary editable column. An overridden overridable script has
- * no tag: the form shows its own Overridden/Reset controls instead.
+ * no tag: the form marks the override beside the value instead. A warning tone
+ * says that the source changed, never that the value was set by hand.
  */
 export function fieldTagInfo(field: FieldDefinition, opts: { overridden?: boolean; stale?: boolean } = {}): FieldTagInfo | null {
   const kind = classifyFieldOrigin(field);
@@ -129,7 +131,7 @@ export function fieldTagInfo(field: FieldDefinition, opts: { overridden?: boolea
       const titleKey = field.linkedValue?.overridable ? "field-tag-from-overridable-title"
         : linked?.mode === LinkMode.Copied ? "field-tag-from-copied-title"
         : linked?.mode === LinkMode.Lookup ? "field-tag-from-lookup-title" : "field-tag-from-title";
-      return tag(tr("field-tag-from", { link: linkColumn }), tr(titleKey, { link: linkColumn, source }), opts.overridden ? "warning" : "muted");
+      return tag(tr("field-tag-from", { link: linkColumn }), tr(titleKey, { link: linkColumn, source }));
     }
     case "script-strict": {
       const script = info?.script;
@@ -218,7 +220,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
       const key = linked?.mode === LinkMode.Copied ? "field-summary-from-copied"
         : linked?.mode === LinkMode.Lookup ? "field-summary-from-lookup" : "field-summary-from";
       const expected = field.linkedValue?.overridable ? opts.override?.expected : undefined;
-      const overridden = expected !== undefined ? warning(tr("field-summary-copied-overridden", { expected })) : null;
+      const overridden = expected !== undefined ? warning(tr("field-summary-copied-overridden", { expected: formatFieldValue(expected, field.dataType) })) : null;
       return summary(tr(key, { link, source }), { typeText: type, ...(newer ?? overridden ?? muted(undefined)) });
     }
     case "script-strict":
@@ -228,7 +230,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
       return summary(tr("field-summary-auto-editable"), {
         typeText: type,
         ...formula,
-        ...(expected !== undefined ? warning(tr("field-summary-overridden", { expected })) : muted(undefined)),
+        ...(expected !== undefined ? warning(tr("field-summary-overridden", { expected: formatFieldValue(expected, field.dataType) })) : muted(undefined)),
       });
     }
     case "child-reference":
