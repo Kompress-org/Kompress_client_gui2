@@ -53,9 +53,8 @@ test("unlock continues the field, add or delete once", async () => {
     views.receive(order, status({ protections: [reason()] }));
     let calls = 0;
     assert.ok(views.intercept({ record: order, intent }, async () => {
-      const row = status({ unlock });
-      views.receive(order, row);
-      return { record: order, status: row };
+      views.receive(order, status({ unlock }));
+      return true;
     }, () => calls++));
     await Promise.resolve();
     assert.equal(calls, 1);
@@ -76,8 +75,8 @@ test("cancelling or leaving a line during the question never resumes its edit", 
   views.receive(line, status({ protections: [reason()] }));
   const controller = new AbortController();
   const prompt = { record: line, intent: field, signal: controller.signal };
-  views.intercept(prompt, async () => null, () => assert.fail());
-  views.intercept(prompt, async () => ({ record: line, status: status({ unlock }) }), () => assert.fail());
+  views.intercept(prompt, async () => false, () => assert.fail());
+  views.intercept(prompt, async () => true, () => assert.fail());
   controller.abort();
   await Promise.resolve();
 });
@@ -179,7 +178,7 @@ test("the grid can hand its record to a loading form without a gap", async () =>
   const { views, locked } = windowViews();
   const close = views.show(view(line));
   views.unlocked(line, status({ unlock }));
-  const ready = views.transition();
+  const ready = views.hold();
   close();
   await Promise.resolve();
   const leave = views.show(view());

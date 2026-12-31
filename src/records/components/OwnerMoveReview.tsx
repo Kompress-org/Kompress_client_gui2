@@ -8,7 +8,6 @@ import { moveReviewStatus, saveWithReview, type OwnerMovePreview } from "@/recor
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { FieldDefinition } from "@/records/lib/state";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { recoverSave } from "../protection/window";
 import { requestConfirm } from "@/shared/utils/confirmService";
 
 type PreviewedMove = OwnerMovePreview & {
@@ -66,7 +65,7 @@ export function saveRecordWithReview(
   beforeWrite?: () => void,
 ) {
   const row = [profile, table, id, data, revision] as const;
-  return recoverSave({ profile, table, id, intent: { kind: "update", columns: Object.keys(data) } }, () => saveWithReview({
+  return saveWithReview({
     save: token => {
       // An owner review can suspend a save before its next attempt.
       beforeWrite?.();
@@ -86,7 +85,7 @@ export function saveRecordWithReview(
       }
       return confirmMovePreviews(table, [move]);
     },
-  }));
+  });
 }
 
 export async function confirmMovePreviews(table: string, previews: readonly PreviewedMove[]): Promise<boolean> {

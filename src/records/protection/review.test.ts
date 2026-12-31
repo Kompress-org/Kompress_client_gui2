@@ -45,6 +45,32 @@ test("a stale code gets a fresh review and another person's unlock offers no cod
   assert.equal(result.review.confirmation, null);
 });
 
+test("a refused line shows its own reason and not a match of the record that the refusal names", async () => {
+  const match = reason({ cause: Cause.BankMatch, outcome: Outcome.ResolveFirst, columns: ["paid"], coversLines: false });
+  const reviewed: string[] = [];
+  const api = (own: typeof match[]) => ({
+    status: async () => status(),
+    review: async (record: typeof line) => {
+      reviewed.push(record.table);
+      return { reasons: record.table === line.table ? own : [match, reason()], confirmation };
+    },
+  });
+  const refused = { ...prompt, refused: true, owner: order };
+  assert.equal((await reviewProtection(refused, api([match, reason({ owner: order })]))).outcome, Outcome.Unlock);
+  assert.deepEqual(reviewed, [line.table]);
+  const moved = await reviewProtection(refused, api([]));
+  assert.deepEqual(moved.record, order);
+  assert.equal(moved.outcome, Outcome.Unlock);
+});
+
+test("a refused save shows the lock of a calculated column", async () => {
+  const result = await reviewProtection({ ...prompt, refused: true }, {
+    status: async () => status(),
+    review: async () => ({ reasons: [reason({ columns: ["total"] })], confirmation }),
+  });
+  assert.equal(result.outcome, Outcome.Unlock);
+});
+
 test("an inaccessible original never becomes an invoice copy target", async () => {
   const result = await reviewProtection(prompt, {
     status: async () => status({ inherited: true }),

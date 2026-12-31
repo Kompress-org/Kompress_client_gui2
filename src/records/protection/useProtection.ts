@@ -23,7 +23,7 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
     return target;
   }, [record?.profile, record?.table, record?.id, inProfile]);
   useLayoutEffect(() => {
-    if (transitioning && active) return recordViews.transition();
+    if (transitioning && active) return recordViews.hold();
   }, [transitioning, active]);
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -53,13 +53,12 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
   function intercept(intent: Intent, resume: () => void, target = record) {
     if (!target || !active) return false;
     return recordViews.intercept({ record: target, intent }, prompt => {
-      if (pending.current) return Promise.resolve(null);
+      if (pending.current) return Promise.resolve(false);
       const controller = new AbortController();
       pending.current = controller;
-      return askProtection({ ...prompt, signal: controller.signal }).then(answer => {
-        if (controller.signal.aborted) return null;
-        pending.current = null;
-        return answer;
+      return askProtection({ ...prompt, signal: controller.signal }).then(open => {
+        if (pending.current === controller) pending.current = null;
+        return open;
       });
     }, resume);
   }

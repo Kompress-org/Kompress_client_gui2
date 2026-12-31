@@ -4,7 +4,7 @@ import { Cause, Outcome, applies, sameRecord, type ProtectedRecord } from "./mod
 import type { Prompt } from "./questions.ts";
 
 export async function reviewProtection(prompt: Prompt, api: Pick<typeof protectionApi, "status" | "review">, stale = false) {
-  let { record, intent } = prompt;
+  let { record, intent, owner } = prompt;
   const seen = new Set<string>();
   for (;;) {
     const status = await api.status(record);
@@ -12,6 +12,13 @@ export async function reviewProtection(prompt: Prompt, api: Pick<typeof protecti
       const other = status.unlock && !status.unlock.byYou ? status.unlock : null;
       const review = other ? { reasons: status.protections, confirmation: null } : await api.review(record, status.revision);
       const relevant = review.reasons.filter(reason => applies(reason, intent));
+      if (!relevant.length && !other && owner) {
+        record = owner;
+        intent = { kind: "insert" };
+        owner = undefined;
+        continue;
+      }
+      // A calculated column can be what the lock refused.
       const reasons = !relevant.length && prompt.refused ? review.reasons : relevant;
       const outcome = other ? undefined : reasons[0]?.outcome;
       const issue = reasons.find(reason => reason.cause === Cause.InvoiceIssued);

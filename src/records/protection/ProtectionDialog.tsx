@@ -28,17 +28,19 @@ export function ProtectionDialog() {
   const pending = useRef<Question | undefined>(undefined);
   useEffect(() => {
     const stop = listenForProtection(next => {
-      if (pending.current || next.signal?.aborted) { next.finish(null); return; }
+      if (pending.current || next.signal?.aborted) { next.finish(false); return; }
       pending.current = next;
       setQuestion(next);
     });
-    return () => { stop(); pending.current?.finish(null); pending.current = undefined; };
+    return () => { stop(); pending.current?.finish(false); pending.current = undefined; };
   }, []);
-  return question && <ProtectionReview question={question} close={answer => {
+  return question && <ProtectionReview question={question} close={open => {
     if (pending.current !== question) return;
     pending.current = undefined;
-    setQuestion(undefined);
-    question.finish(answer);
+    // An open dialog would take the focus back from the field the person continues in.
+    if (open) flushSync(() => setQuestion(undefined));
+    else setQuestion(undefined);
+    question.finish(open);
   }} />;
 }
 
@@ -61,13 +63,13 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
       if (!active) return;
       recordViews.receive(result.record, result.status);
       if (!result.other && !result.outcome && !question.explainOnly) {
-        close({ record: result.record, status: result.status });
+        close(true);
       } else setShown(result);
     }, cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
   }, [question, attempt]);
   useEffect(() => {
-    const cancel = () => close(null);
+    const cancel = () => close(false);
     if (question.signal?.aborted) cancel();
     question.signal?.addEventListener("abort", cancel);
     return () => question.signal?.removeEventListener("abort", cancel);
@@ -76,7 +78,8 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
   const { record = question.record, reasons = [], review, outcome, other } = shown ?? {};
   const deciding = reasons[0];
   const year = recordSearchProfile(deciding?.owner?.profile ?? record.profile, question.record.profile);
-  const edit = outcome === Outcome.Unlock && !question.explainOnly;
+  // A value filled from the record's own lines stays locked. The server gives no code for it.
+  const edit = outcome === Outcome.Unlock && !question.explainOnly && !!review?.confirmation;
   const resolve = outcome === Outcome.ResolveFirst;
   const invoice = useInvoiceActions(shown, open, () => setAttempt(value => value + 1), setBusy, setError);
   const confirmation = edit || (invoice.copy && !shown?.hiddenInvoice && !question.explainOnly) ? review?.confirmation ?? null : null;
@@ -86,7 +89,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
       setError(tr("msg-cannot-open-the-selected-record"));
       return;
     }
-    close(null);
+    close(false);
     nav("/record?view=form");
   }
 
@@ -97,7 +100,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     try {
       const { revision } = await protectionApi.status(target);
       const args = { ...target, revision, reason: input, action: "restore" };
-      close(null);
+      close(false);
       if (await unlockWithReview(target.table, target.id,
         reviewToken => invoke("change_record_status", { ...args, reviewToken }),
         () => invoke("change_record_status", { ...args, reviewToken: "" }))) {
@@ -115,14 +118,14 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
       case Cause.SingleEntryPeriodClosed:
         if (!periodId) return null;
         return <Button onClick={() => {
-          close(null);
+          close(false);
           nav(accountingLocation(year, periodId, "periods"));
         }}>{tr(cause === Cause.PeriodClosed ? "protection-reopen" : "single-entry-reopen")}</Button>;
       case Cause.BankMatch: {
         const held = deciding.owner ?? record;
         const protectedRecord = { ...held, profile: year };
         return <Button onClick={() => {
-          close(null);
+          close(false);
           if (protectedRecord.profile !== "global") useWorkspace.getState().setSelectedProfile(protectedRecord.profile);
           nav("/bank-reconciliation", { state: { protectedRecord } });
         }}>{tr("bank-undo")}</Button>;
@@ -141,12 +144,9 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     setBusy(true);
     setError("");
     try {
-      const status = await recordViews.during(protectionApi.unlock(result.record, result.revision,
-        { ...result.review.confirmation, code: input.toUpperCase() }).then(row => {
-          flushSync(() => recordViews.unlocked(result.record, row));
-          return row;
-        }));
-      close({ record: result.record, status });
+      recordViews.unlocked(result.record, await protectionApi.unlock(result.record, result.revision,
+        { ...result.review.confirmation, code: input.toUpperCase() }));
+      close(true);
     } catch (cause) {
       if (parseRecordCommandError(cause)?.kind === "protection-stale") setAttempt(value => value + 1);
       else setError(translateError(cause));
@@ -158,7 +158,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     if (invoice.copy) void invoice.create("copy");
     else if (edit && shown) void unlock(shown);
   }
-  return <Dialog open onOpenChange={open => { if (!open && !busy) close(null); }}>
+  return <Dialog open onOpenChange={open => { if (!open && !busy) close(false); }}>
     <DialogContent onCloseAutoFocus={event => event.preventDefault()} className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><LockKeyhole className="size-4" aria-hidden />
@@ -204,7 +204,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
         <Input ref={code} value={input} disabled={busy} onChange={event => setInput(event.target.value)} />
       </label>}
       <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={() => close(null)}>
+        <Button variant="outline" disabled={busy} onClick={() => close(false)}>
           {tr(confirmation || next ? "common-cancel" : "import-progress-done-close")}
         </Button>
         {next}

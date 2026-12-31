@@ -1,23 +1,34 @@
 import { parseRecordCommandError } from "../lib/recordCommandError.ts";
 import { sameRecord, type Intent } from "./model.ts";
-import type { Answer, Prompt } from "./questions.ts";
-import { protectedFor } from "./views.ts";
+import type { Prompt } from "./questions.ts";
+import type { RecordViews } from "./views.ts";
 
-export type Save = { profile: string; table: string; id: string; intent: Intent };
+/** A new line has no id yet. */
+export type Save = { profile: string; table: string; id?: string; intent: Intent };
 
-export async function retryRefusal<T>(error: unknown, save: Save, send: () => Promise<T>,
-  ask: (prompt: Prompt) => Promise<Answer | null>): Promise<T | null> {
+/** What to ask about a save that protection refused. */
+export function refusedSave(error: unknown, { profile, table, id, intent }: Save): Prompt | undefined {
   const refusal = parseRecordCommandError(error);
-  const target = refusal?.kind === "record-protected" ? refusal.record : null;
-  if (!target) throw error;
-  const own = { profile: save.profile, table: save.table, id: save.id };
-  const record = target.profile === "global" ? { ...target, profile: save.profile } : target;
-  const intent = sameRecord(own, record) || save.intent.kind === "insert" ? save.intent : { kind: "update" as const, columns: [] };
-  const answer = await ask({ record, intent, refused: true });
-  if (!answer || !sameRecord(record, answer.record) || protectedFor(answer.status, intent)) {
-    // Only saveWithReview has a cancelled result. A raw command must still reject.
-    if (save.intent.kind !== "update") throw error;
-    return null;
+  if (refusal?.kind !== "record-protected" || !refusal.record) return;
+  // Shared records are reviewed in the year of the save.
+  const named = refusal.record.profile === "global" ? { ...refusal.record, profile } : refusal.record;
+  const record = id ? { profile, table, id } : named;
+  return { record, intent, refused: true, owner: sameRecord(record, named) ? undefined : named };
+}
+
+/** After the right code the same save goes again. Otherwise the refusal stands. */
+export async function sendSave<T>(save: Save, send: () => Promise<T>,
+  views: Pick<RecordViews, "during" | "hold">, ask: (prompt: Prompt) => Promise<boolean>): Promise<T> {
+  try {
+    return await views.during(send());
+  } catch (error) {
+    const prompt = refusedSave(error, save);
+    if (!prompt) throw error;
+    // No view has to show the record that was unlocked for this save.
+    const release = views.hold();
+    try {
+      if (!await ask(prompt)) throw error;
+      return await views.during(send());
+    } finally { release(); }
   }
-  return send();
 }

@@ -1,6 +1,6 @@
 import type { RecordStatus } from "../lib/lifecycle.ts";
 import { applies, sameRecord, type Intent, type ProtectedRecord, type RecordUnlock } from "./model.ts";
-import type { Answer, Prompt } from "./questions.ts";
+import type { Prompt } from "./questions.ts";
 
 export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
   return !!row && (row.unlock?.byYou === false || row.protections.some(reason => applies(reason, intent)));
@@ -27,7 +27,7 @@ export class RecordViews {
   private closing = new Map<RecordUnlock, Promise<void>>();
   private running = new Set<Promise<unknown>>();
   private scheduled = false;
-  private transitioning = 0;
+  private held = 0;
   private relock: (record: ProtectedRecord) => Promise<RecordStatus>;
   private failed: (error: unknown) => void;
 
@@ -85,18 +85,17 @@ export class RecordViews {
     }
   }
 
-  intercept(prompt: Prompt, ask: (prompt: Prompt) => Promise<Answer | null>, resume: () => void) {
+  /** Asks before a change of a record that is known to be protected. `resume` repeats the attempt. */
+  intercept(prompt: Prompt, ask: (prompt: Prompt) => Promise<boolean>, resume: () => void) {
     if (!protectedFor(this.status(prompt.record), prompt.intent)) return false;
-    void ask(prompt).then(answer => {
-      if (!answer || prompt.signal?.aborted || !sameRecord(prompt.record, answer.record)) return;
-      if (!protectedFor(answer.status, prompt.intent)) resume();
-    });
+    void ask(prompt).then(open => { if (open && !prompt.signal?.aborted) resume(); });
     return true;
   }
 
-  transition() {
-    this.transitioning++;
-    return () => { this.transitioning--; this.settle(); };
+  /** Nothing locks again before the returned function is called, except for a sign out. */
+  hold() {
+    this.held++;
+    return () => { this.held--; this.settle(); };
   }
 
   async during<T>(work: Promise<T>) {
@@ -111,7 +110,7 @@ export class RecordViews {
     this.scheduled = true;
     queueMicrotask(() => {
       this.scheduled = false;
-      if (this.running.size || this.transitioning) return;
+      if (this.running.size || this.held) return;
       for (const entry of this.opened) {
         const shown = [...this.views].some(view =>
           (view.loading && (entry.target.profile === "global" || view.record.profile === entry.target.profile)) ||
