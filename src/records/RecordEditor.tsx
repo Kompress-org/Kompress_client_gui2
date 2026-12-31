@@ -1949,6 +1949,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     hydrateFormLinksAsync(next);
   }
 
+  function openCompanyCreate() {
+    ws.openRecordBuffer(profile, COMPANY_DIRECTORY_TABLE, true);
+  }
+
   /** Puts kept edits back on the row. Edits of columns that no longer exist are named, never dropped quietly. */
   function restoreDraft({ row, draft }: KeptEdits): boolean {
     if (row.kind === "record" && ownedElsewhere(row.id)) return false;
@@ -3753,7 +3757,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
                   });
                 }}
                 onUpdateLinkField={updateLinkField}
-                onOpenCompanyCreate={() => ws.openRecordBuffer(profile, COMPANY_DIRECTORY_TABLE, true)}
+                onOpenCompanyCreate={openCompanyCreate}
+                linkPickerOpen={linkPickerOpen}
                 onOpenLinkPicker={(dataKey, targetTable, query) => {
                   setLinkPickerField(dataKey);
                   setLinkPickerTarget(targetTable);
@@ -3895,9 +3900,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         linkPickerField={linkPickerField}
         linkPickerTarget={linkPickerTarget}
         linkPickerQuery={linkPickerQuery}
-        onSelectLink={(id, displayValues) => {
+        onOpenCompanyCreate={openCompanyCreate}
+        onSelectLink={(id, displayValues, company) => {
           const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
-          if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
+          if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues, company);
         }}
         conflictState={conflictState}
         onSetConflictState={setConflictState}

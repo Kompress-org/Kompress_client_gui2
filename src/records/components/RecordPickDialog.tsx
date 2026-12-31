@@ -1,15 +1,11 @@
-import { useMemo, type KeyboardEvent } from "react";
+import { useMemo } from "react";
 import { translate as tr } from "@/i18n";
 import type { SearchField } from "@/records/api";
+import { PickDialogFrame, usePickLayout } from "@/records/components/PickDialogFrame";
 import { RecordSearch, type SearchPick } from "@/records/components/RecordSearch";
 import { useWorkspace } from "@/workspace/store";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/shared/ui/sheet";
-import { actionIn, listAction } from "@/shared/keybindings/keybindings";
-import { useIsMobile } from "@/shared/utils/use-mobile";
 
 const ignore = () => {};
-const coarsePointer = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 /** Choosing a row for a link: the Space P data search with its scope locked to the link's table and Enter choosing the row. */
 export function RecordPickDialog({
@@ -38,13 +34,8 @@ export function RecordPickDialog({
   isPhone?: boolean;
 }) {
   const workspace = useWorkspace((state) => state.selectedProfile);
-  const compactViewport = useIsMobile();
-  const phone = isPhone ?? compactViewport;
-  // A touch keyboard would cover half the list, so touch screens open on the list and focus search on tap.
-  const touch = phone || coarsePointer();
+  const layout = usePickLayout(isPhone);
   const field = fieldName || targetTable;
-  const title = tr("record-pick-title", { field });
-  const description = tr("gui-related-record-picker-type-to-search-supports-column-da");
   // Callers work the scope out on every render; the search starts again only when it changes.
   const scopeKey = JSON.stringify(scope ?? []);
   const scopeFilter = useMemo(() => {
@@ -76,41 +67,15 @@ export function RecordPickDialog({
           onVisit(id);
         }),
         onCancel: () => onOpenChange(false),
-        touch,
+        touch: layout.touch,
       }}
     />
   ) : null;
-  const openOnList = (event: Event) => {
-    if (!touch) return;
-    event.preventDefault();
-    (event.currentTarget as HTMLElement | null)?.focus();
-  };
-  // The panel may sit over a filter entry or a form whose own cancel key would otherwise end that entry too.
-  const closeOnCancelKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (listAction(event, "picker") !== "exit" && actionIn(event.nativeEvent, "general") !== "exit"
-      && actionIn(event.nativeEvent, "form_search") !== "cancel_form_search") return;
-    event.preventDefault();
-    onOpenChange(false);
-  };
-
-  if (phone) return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="flex h-[min(42rem,90dvh)] flex-col gap-2 px-4 pt-10" onOpenAutoFocus={openOnList} onKeyDown={closeOnCancelKey}>
-        <SheetTitle className="sr-only">{title}</SheetTitle>
-        <SheetDescription className="sr-only">{description}</SheetDescription>
-        {search}
-      </SheetContent>
-    </Sheet>
-  );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[calc(min(60dvh,560px)+13rem)] content-start pt-12 [scrollbar-gutter:stable] sm:max-w-5xl" onOpenAutoFocus={openOnList} onKeyDown={closeOnCancelKey}>
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">{description}</DialogDescription>
-        {search}
-      </DialogContent>
-    </Dialog>
+    <PickDialogFrame open={open} onOpenChange={onOpenChange} layout={layout}
+      title={tr("record-pick-title", { field })} description={tr("gui-related-record-picker-type-to-search-supports-column-da")}>
+      {search}
+    </PickDialogFrame>
   );
 }

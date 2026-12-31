@@ -114,6 +114,8 @@ export type RecordFormFieldsProps = {
   onUpdateCompanyQuery: (dataKey: string, query: string) => void;
   onUpdateLinkField: (fieldIndex: number, id: string, displayValues: string[], company?: CompanySelection) => void;
   onOpenCompanyCreate: () => void;
+  /** The picker opened by `onOpenLinkPicker` is shown. */
+  linkPickerOpen: boolean;
   onOpenLinkPicker: (dataKey: string, targetTable: string, query?: string) => void;
   onGoToDefinition: (field: FieldView) => void;
   onEnterEditAtField?: (index: number) => void;
@@ -167,6 +169,7 @@ export function RecordFormFields({
   onUpdateCompanyQuery,
   onUpdateLinkField,
   onOpenCompanyCreate,
+  linkPickerOpen,
   onOpenLinkPicker,
   onGoToDefinition,
   onEnterEditAtField,
@@ -450,6 +453,7 @@ export function RecordFormFields({
                           key={`${authServerId}:${authUserId}:${bufferKey}:${form.id}:${f.def.dataKey}`}
                           // A hidden tab asks for nothing. Coming back asks again, as companies may have changed meanwhile.
                           active={isFieldActive && tabActive}
+                          picking={linkPickerOpen}
                           directory={companyFieldDirectory(form, f.def.dataKey)}
                           profile={form.ownerProfile}
                           value={f.value}
