@@ -56,7 +56,8 @@ function parsePatternRules(text: string): PbPatternRule[] {
     else if (low.startsWith("one-of=")) constraint = { kind: 5, one_of: consRaw.slice(7).split(",").map((s) => s.trim()).filter(Boolean) };
     else if (low.startsWith("regex=")) constraint = { kind: 6, regex: consRaw.slice(6) };
     else throw new Error(tr("dynamic-invalid-pattern-constraint-consraw", { consRaw: consRaw }));
-    return { position, constraint };
+    // The request needs every number and list, also those that this kind does not use.
+    return { position: { single: 0, start: 0, end: 0, positions: [], ...position }, constraint: { one_of: [], ...constraint } };
   });
 }
 

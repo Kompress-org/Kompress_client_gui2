@@ -70,6 +70,19 @@ test("a new guide keeps what the inputs cannot show exactly", () => {
   assert.deepEqual(saved.allowed_values, allowed_values);
 });
 
+test("typed pattern rules are sent in full and are shown as they were typed", () => {
+  const patternRules = "0-3 | alphabetic\n4,5 | one-of=-,+\n6+ | regex=[0-9]\n9 | exact=X";
+  const pattern = sent(undefined, { patternRules }).pattern!;
+  const place = { single: 0, start: 0, end: 0, positions: [] };
+  assert.deepEqual(pattern.rules, [
+    { position: { ...place, kind: 2, end: 3 }, constraint: { kind: 1, one_of: [] } },
+    { position: { ...place, kind: 4, positions: [4, 5] }, constraint: { kind: 5, one_of: ["-", "+"] } },
+    { position: { ...place, kind: 3, start: 6 }, constraint: { kind: 6, one_of: [], regex: "[0-9]" } },
+    { position: { ...place, kind: 1, single: 9 }, constraint: { kind: 4, one_of: [], exact: "X" } },
+  ]);
+  assert.equal(storedForm(rule({ pattern })).patternRules, patternRules);
+});
+
 test("choosing a column shows its rule without losing what was typed", () => {
   const blank = storedForm(undefined);
   assert.deepEqual(keepEdits(blank, blank, storedForm(codeList)), storedForm(codeList));
