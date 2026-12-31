@@ -1,6 +1,6 @@
 import { translate as tr } from "@/i18n";
 import type { PricingCatalogTable } from "@/modules/pricing/lib/pricing";
-import { automaticValue, hasManualValue, isExchangeRateField } from "@/records/lib/computedScripts";
+import { automaticValue, isExchangeRateField, showsOverride } from "@/records/lib/computedScripts";
 import { fieldDisplayValue } from "@/records/lib/fieldPresentation";
 import type { RecordValueMode } from "@/records/lib/recordCell";
 import type { FieldDefinition, FormStateShape } from "@/records/lib/state";
@@ -46,13 +46,13 @@ function valueText(row: OverrideRow, field: FieldDefinition, value: string, opti
   return fieldDisplayValue(field, value, options.pricingTables);
 }
 
-/** What resetting the field would change, or null when it holds no manual value. */
+/** What resetting the field would change, or null when it holds no manual value or the same one as its copy. */
 export function overrideResetReview(row: OverrideRow, index: number, options: DisplayOptions = {}): OverrideResetReview | null {
   const field = row.fields[index];
   const entry = field && row.valueOverrides?.[field.dataKey];
-  if (!entry || !hasManualValue(entry)) return null;
-  const target = overrideResetTarget(field);
   const current = row.values[index] ?? "";
+  if (!entry || !showsOverride(field, entry, current)) return null;
+  const target = overrideResetTarget(field);
   const restored = automaticValue(entry);
   // An empty calculated result counts only when a calculation or the server gave it. A copy may simply be empty.
   const known = target === "copied" || restored !== "" || entry.liveExpected !== undefined || entry.savedExpected !== undefined;

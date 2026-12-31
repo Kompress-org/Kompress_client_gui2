@@ -58,6 +58,17 @@ test("only a field holding a manual value can be reset", () => {
   assert.ok(review(copied("Name"), "Mine", { intent: "omitted", baseline: "manual", expected: "Theirs" }));
 });
 
+test("a copied field holding the value of its copy has nothing to reset", () => {
+  for (const entry of [{}, { intent: "omitted", baseline: "manual" }] as const) {
+    assert.equal(review(copied("Sarza"), "sarza", { ...entry, expected: "sarza" }), null);
+    assert.equal(review(copied("Note"), "", { ...entry, expected: "" }), null);
+    assert.equal(review(copied("Price", { dataType: "NUMERIC" }), "10.5", { ...entry, expected: "10.50" }), null);
+    assert.ok(review(copied("Code"), "1.1", { ...entry, expected: "1.10" }));
+    assert.ok(review(copied("Note"), "", { ...entry, expected: "sarza" }));
+  }
+  assert.ok(review(calculated("Total"), "7", { expected: "7", liveExpected: "7" }));
+});
+
 test("dates follow the configured order while the compared values stay canonical", () => {
   const order = getDateOrder();
   try {
@@ -85,9 +96,9 @@ test("amounts are padded to their currency, never rounded, and always name it", 
 
 test("empty, yes or no and linked values are named instead of shown raw", () => {
   const none = tr("record-lookup-unset");
-  const cleared = review(copied("Note"), "", { expected: "" })!;
+  const cleared = review(calculated("Note"), "", { expected: "", savedExpected: "" })!;
   assert.deepEqual([cleared.before.text, cleared.after?.text], [none, none]);
-  assert.equal(resetActionTitle(cleared), tr("record-copied-reset"));
+  assert.equal(resetActionTitle(cleared), tr("record-script-reset"));
   const flag = review(copied("Paid", { dataType: "boolean" }), "true", { expected: "false" })!;
   assert.deepEqual([flag.before.text, flag.after?.text], [tr("common-yes"), tr("common-no")]);
   const link = calculated("Buyer", { isLink: true, linkTargetTable: "customers" });

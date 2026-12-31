@@ -14,7 +14,7 @@ import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@
 import { restricted } from "@/records/lib/lifecycle";
 import { RecordVersions, type RecordVersionsHandle } from "@/records/history/versions/RecordVersions";
 import { documentProfile, documentRoute } from "@/documents/lib/recordDocuments";
-import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
+import { acceptsOverride, acceptsScriptOverride, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs, showsOverride } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
 import { useKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
 import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerCanvasLayer, registerKeymapBlocker, subscribeUnhandledPlainKeys, type Step } from "@/shared/keybindings/keybindings";
@@ -3122,7 +3122,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   const hasVersions = isActive && !!actionId && !filterEntry && form?.id === actionId && form.rowRevision !== "0";
   const linkReview = form && viewMode !== "grid" ? newerLinkedValues(form, "review") : [];
-  const canResetOverride = (f: FieldView) => !!form && hasManualValue(form.valueOverrides?.[f.def.dataKey])
+  const canResetOverride = (f: FieldView) => !!form && showsOverride(f.def, form.valueOverrides?.[f.def.dataKey], form.values[f.index])
     && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
   /** Every way to reset a field comes through here, so none gives up a manual value without asking. */
   const resetFieldOverride = (index: number) => {
@@ -3482,7 +3482,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const override = form.valueOverrides?.[field.def.dataKey];
     const linkColumn = field.def.isLink ? field.def.dataKey : field.def.linkedValue?.linkColumn;
     return fieldSummaryInfo(field.def, {
-      override: hasManualValue(override) ? override : null,
+      override: showsOverride(field.def, override, form.values[field.index]) ? override : null,
       resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
       hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
       filterLocked: field.filterLocked,
