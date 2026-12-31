@@ -1590,7 +1590,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
 
   function moveFieldEditor(direction: -1 | 1) {
-    const editable = fieldViews.map((field) => ({ computed: field.def.isComputed || extensionHiddenWhenActive(field.index), filterLocked: field.filterLocked }));
+    const editable = fieldViews.map((field) => ({ computed: field.def.isComputed || extensionHiddenWhenActive(field.index), filterLocked: field.filterLocked || protection.covers(field.def.dataKey) }));
     const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
     if (next === null || next === active) return;
     openedByTapRef.current = null;

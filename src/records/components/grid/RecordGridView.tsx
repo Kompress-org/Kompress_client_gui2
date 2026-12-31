@@ -776,6 +776,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const postOptionRef = useRef(postOption);
   useLayoutEffect(() => { postOptionRef.current = postOption; }, [postOption]);
 
+  const tabPasses = useRef<((row: GridRow, key: string) => boolean) | null>(null);
   const recordScale = useRecordScale((state) => state.scale);
   const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
     const rowNumber: ColDef<GridRow> = {
@@ -827,7 +828,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && postingProtection(posting, params.data[field.dataKey] ?? "") !== "closed"
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
             && (params.data?.__new === "true" ? canInsert : canUpdate))
-          && !!params.data && !isKept(params.data) && !ownedElsewhere(params.data.__id)
+          && !!params.data && !isKept(params.data) && !ownedElsewhere(params.data.__id) && !tabPasses.current?.(params.data, field.dataKey)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
         valueSetter: posting ? params => {
           const option = menu?.get(params.newValue);
@@ -1678,6 +1679,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             suppressKeyboardEvent: (params: SuppressKeyboardEventParams<GridRow>) => {
               // Like the form, a letter never starts typing into a value: editing begins with the edit keys.
               const event = params.event;
+              if (event.type === "keydown" && event.key === "Tab") {
+                // While the grid looks for the next cell, a protected one counts as calculated.
+                tabPasses.current = (row, key) => protection.covers(key, lineOf(row));
+                queueMicrotask(() => { tabPasses.current = null; });
+              }
               if (!params.editing && event.type === "keydown" && !event.repeat && isBesideKey(event) && params.data?.__id) {
                 event.preventDefault();
                 openBeside(params.data.__id);

@@ -5,7 +5,7 @@ import { RecordDelivery, restricted, type RecordStatus } from "../lib/lifecycle"
 import { protectionApi } from "./api";
 import { intentOf, type Intent, type ProtectedRecord, type Target } from "./model";
 import { askProtection } from "./questions";
-import type { View } from "./views";
+import { protectedFor, type View } from "./views";
 import { recordViews } from "./window";
 
 /** Follows the record a form or grid shows, and asks before a protected change of it. */
@@ -80,13 +80,18 @@ export function useProtection(target: Target | null, { revision = "0", epoch, ac
     const intent = line && intentOf(line, columns);
     return !!intent && ask(intent, resume, line.record);
   }
+  /** Moving through the fields passes a protected one like a calculated one. */
+  function covers(column: string, line = target) {
+    const intent = line && intentOf(line, [column]);
+    return !!intent && protectedFor(recordViews.status(line.record), intent);
+  }
 
   // Settlement can advance the revision before the form reloads. The delivery
   // lock still shows then, without changing the revision used to save a draft.
   const differs = !!status?.supported && revision !== "0" && status.revision !== revision
     && !(restricted(status) && status.deliveryState !== RecordDelivery.None);
   const error = differs ? tr("row-status-stale") : current?.error;
-  return { record, unlock: status?.unlock, row: error ? undefined : status, error, asking: !!asking, ask, guard };
+  return { record, unlock: status?.unlock, row: error ? undefined : status, error, asking: !!asking, ask, guard, covers };
 }
 
 export type Protection = ReturnType<typeof useProtection>;
