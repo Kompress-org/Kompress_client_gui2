@@ -10,7 +10,8 @@ export type TextSourceTable = {
   // The document belongs to a main table, a list only repeats inside it.
   issued?: "main" | "list";
   rowDisplay?: string[];
-  columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string } }>;
+  // `currency` belongs to a money column. The currency of a row is under its own name in the record.
+  columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string }; currency?: { code: string } | { column: string } }>;
 };
 
 export function textColumnPath(table: string, column: string): string {
@@ -111,25 +112,6 @@ function linksTo(table: TextSourceTable, parent: TextSourceTable) {
     canonicalTableName(column.linkTarget) === canonicalTableName(parent.name)).map((column) => column.name);
 }
 
-export function textTemplateAttachment(match: ExistingTextTables, choices: Record<string, string>, saved?: TextTemplateAttachment): TextTemplateAttachment | undefined {
-  if (saved && !matchesSavedTables(match, saved)) return;
-  const lists: TextTemplateAttachment["lists"] = [];
-  for (const { scope, table, links } of match.lists) {
-    const previous = saved?.lists.find((list) => list.collection_path === scope);
-    const link = previous?.parent_link ?? (links.length === 1 ? links[0] : choices[scope]);
-    if (!links.includes(link)) return;
-    lists.push({ collection_path: scope, table_name: table, parent_link: link });
-  }
-  return { root_table: match.root, lists };
-}
-
-export function matchesSavedTables(match: ExistingTextTables, saved: TextTemplateAttachment): boolean {
-  return match.root === saved.root_table && match.lists.every(({ scope, table, links }) => {
-    const previous = saved.lists.find((list) => list.collection_path === scope);
-    return !previous || (previous.table_name === table && links.includes(previous.parent_link));
-  });
-}
-
 // The first list that the new text reads from another table than the attached one.
 export function changedList(match: ExistingTextTables, saved: TextTemplateAttachment) {
   for (const { scope, table } of match.lists) {
@@ -175,7 +157,7 @@ export function textColumnCompletion(tables: TextSourceTable[], partial: string,
   }
 }
 
-function linkedTable(tables: TextSourceTable[], table: TextSourceTable, column: string) {
+export function linkedTable(tables: TextSourceTable[], table: TextSourceTable, column: string) {
   const link = table.columns.find((candidate) => candidate.name === column)?.linkTarget;
   if (!link) return;
   const targets = tables.filter((candidate) => canonicalTableName(candidate.name) === canonicalTableName(link));

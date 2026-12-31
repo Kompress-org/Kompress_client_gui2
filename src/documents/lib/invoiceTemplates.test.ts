@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closingPostings, handoffInvoice, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, unboundFields } from "./invoiceTemplates.ts";
-import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
+import { attachmentMapping, matchTextTemplateTables } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
@@ -29,9 +29,8 @@ test("a detached or second year invoice reuses the published version and the cur
     ] },
   ]);
   for (const profile of ["first", "second"]) {
-    const published = matchTextTemplateTables(template.fieldPaths, profile, tables);
-    assert.equal(published.kind, "existing");
-    assert.deepEqual(published.kind === "existing" && textTemplateAttachment(published, {}), {
+    assert.equal(matchTextTemplateTables(template.fieldPaths, profile, tables).kind, "existing");
+    assert.deepEqual(attachmentMapping(template.fieldPaths, tables, profile, {}, "").existingTables, {
       root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Goods", parent_link: profile }],
     });
   }
@@ -236,9 +235,9 @@ test("profile templates use readable local tables and follow readable links only
   ].map(item => ({ profileName: "books", ...item })), [{ name: "Lines", group: { TemplateRootTable: "Orders" } }]);
   assert.deepEqual(sources.map(t => t.name), ["Orders", "Lines", "Contacts"]);
   assert.equal(matchTextTemplateTables(["Contacts.Name"], "books", sources).kind, "unknown");
-  const match = matchTextTemplateTables(["Orders.Buyer.Name", "items[].Lines.Price"], "books", sources);
-  assert.equal(match.kind, "existing");
-  if (match.kind === "existing") assert.deepEqual(textTemplateAttachment(match, {}), {
+  const paths = ["Orders.Buyer.Name", "items[].Lines.Price"];
+  assert.equal(matchTextTemplateTables(paths, "books", sources).kind, "existing");
+  assert.deepEqual(attachmentMapping(paths, sources, "books", {}, "").existingTables, {
     root_table: "Orders", lists: [{ collection_path: "items[]", table_name: "Lines", parent_link: "Order" }],
   });
 });

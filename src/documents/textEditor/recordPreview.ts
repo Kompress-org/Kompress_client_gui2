@@ -1,14 +1,17 @@
-import type { TextTemplateAttachment, TextTemplateOutline, TextTemplateTag } from "../api";
+import type { InvoiceTemplateFormat, TextTemplateAttachment, TextTemplateOutline } from "../api";
 import type { recordsApi } from "../../records/api";
 import { normalizeRecordId, recordIdFromResponse } from "../../records/lib/openExactRecord.ts";
-import { fieldScope, matchTextTemplateTables, parentScope, pathSegments, startTable, textSourceRoute, textTemplateAttachment, type TextSourceTable } from "../lib/invoiceHydration.ts";
+import { fieldScope, linkedTable, parentScope, pathSegments, startTable, type FieldBinding, type TextSourceTable } from "../lib/invoiceHydration.ts";
 
 type Reader = Pick<typeof recordsApi, "getRecord" | "searchTableByColumn">;
 type Data = Record<string, unknown>;
+/** The tables and the picked columns of a template, as it is saved. */
+export type TemplateReads = { existingTables: TextTemplateAttachment; fieldBindings: FieldBinding[] };
 type Context = {
   profile: string;
   tables: TextSourceTable[];
-  outline: TextTemplateOutline;
+  fields: string[];
+  format: InvoiceTemplateFormat;
   signal: AbortSignal;
 };
 
@@ -52,43 +55,58 @@ function recordReader(api: Reader, { signal, profile }: Context) {
   };
 }
 
-async function fieldValue(context: Context, read: ReturnType<typeof recordReader>, data: Data, tag: TextTemplateTag) {
-  const route = textSourceRoute(context.tables, tag.relative, context.profile);
-  if (!tag.link || route?.kind === "invalid") unavailable();
-  for (const step of route?.steps ?? []) {
-    if (!Object.hasOwn(data, step.column)) unavailable();
-    const value = data[step.column];
-    if (value === "" || value === null) return "";
-    const id = normalizeRecordId(value);
+// A money column has one currency, or keeps it in the row, or shows an amount of a linked row.
+async function currencyOf(context: Context, read: ReturnType<typeof recordReader>, table: TextSourceTable, name: string, data: Data): Promise<string> {
+  const column = table.columns.find(item => item.name === name);
+  if (column?.currency) return "code" in column.currency ? column.currency.code : String(data[column.currency.column] ?? "");
+  const via = column?.linkedValue;
+  const target = via && linkedTable(context.tables, table, via.link_column);
+  const id = via && normalizeRecordId(data[via.link_column]);
+  return target && id ? currencyOf(context, read, target, via.source_column, await read(target, id)) : "";
+}
+
+// Follows the links of a name, or of the column picked for it.
+async function fieldValue(context: Context, read: ReturnType<typeof recordReader>, table: TextSourceTable, data: Data, columns: string[]) {
+  const typst = context.format === "typst";
+  for (const link of columns.slice(0, -1)) {
+    const target = linkedTable(context.tables, table, link);
+    if (!target || !Object.hasOwn(data, link)) unavailable();
+    if (data[link] === "" || data[link] === null) return typst ? null : "";
+    const id = normalizeRecordId(data[link]);
     if (!id) unavailable();
-    data = await read(step.target, id);
+    data = await read(target, id);
+    table = target;
   }
-  if (!Object.hasOwn(data, tag.link.column)) unavailable();
-  return data[tag.link.column];
+  const name = columns[columns.length - 1];
+  if (!Object.hasOwn(data, name)) unavailable();
+  // Text prints the amount alone. Typst receives it with the currency, like in an issued document.
+  if (!typst || !/^money\b/i.test(table.columns.find(item => item.name === name)?.fieldType ?? "")) return data[name];
+  if (data[name] === "" || data[name] === null) return null;
+  const currency = await currencyOf(context, read, table, name, data);
+  if (!currency) unavailable();
+  return { amount: String(data[name]), currency };
 }
 
 // Resolve the current rows, never a document or an edition.
-export async function readRecordPreview(api: Reader, context: Context, root: string, id: string, saved?: TextTemplateAttachment) {
-  const { tables, profile, outline, signal } = context;
-  const table = startTable(tables, root, profile);
-  if (!table || table.issued === "list" || normalizeRecordId(id) !== id || outline.problem) unavailable();
-  const collections = outline.tags.filter(tag => tag.kind === "open").map(tag => tag.path);
-  const match = matchTextTemplateTables(outline.fields, profile, tables, collections);
-  const attachment = match.kind === "existing" ? textTemplateAttachment(match, {}, saved) : undefined;
-  if ((outline.fields.length || collections.length) && attachment?.root_table !== root) {
-    throw { i18n_key: "text-workspace-record-bindings" };
-  }
+export async function readRecordPreview(api: Reader, context: Context, reads: TemplateReads | undefined, id: string) {
+  const { tables, profile, fields, signal } = context;
+  if (!reads) throw { i18n_key: "text-workspace-record-bindings" };
+  const { existingTables, fieldBindings } = reads;
+  const table = startTable(tables, existingTables.root_table, profile);
+  if (!table || table.issued === "list" || normalizeRecordId(id) !== id) unavailable();
 
   const read = recordReader(api, context);
-  const fields = new Map<string, TextTemplateTag>();
-  for (const tag of outline.tags) if (tag.kind === "field") fields.set(tag.path, tag);
-  async function fill(scope: string, recordId: string, data: Data): Promise<Data> {
+  async function fill(source: TextSourceTable, scope: string, recordId: string, data: Data): Promise<Data> {
     const row = object();
-    for (const tag of fields.values()) {
-      if (fieldScope(tag.path) !== scope) continue;
-      put(row, pathSegments(tag.relative), await fieldValue(context, read, data, tag));
+    for (const path of new Set(fields)) {
+      if (fieldScope(path) !== scope) continue;
+      const parts = pathSegments(scope ? path.slice(scope.length + 1) : path);
+      const picked = fieldBindings.find(binding => binding.field_path === path);
+      if (!picked && parts[0] !== source.name) unavailable();
+      put(row, parts, await fieldValue(context, read, source, data,
+        picked ? [picked.column_name, picked.source_column_name].filter(Boolean) : parts.slice(1)));
     }
-    for (const list of attachment?.lists ?? []) {
+    for (const list of existingTables.lists) {
       if (parentScope(list.collection_path) !== scope) continue;
       const child = startTable(tables, list.table_name, profile);
       if (!child) unavailable();
@@ -106,7 +124,7 @@ export async function readRecordPreview(api: Reader, context: Context, root: str
         seen.add(childId);
         const childData = await read(child, childId);
         if (normalizeRecordId(childData[list.parent_link]) !== recordId) unavailable();
-        children.push(await fill(list.collection_path, childId, childData));
+        children.push(await fill(child, list.collection_path, childId, childData));
       }
       const relative = list.collection_path.slice(scope ? scope.length + 1 : 0, -2);
       put(row, pathSegments(relative), children);
@@ -116,21 +134,20 @@ export async function readRecordPreview(api: Reader, context: Context, root: str
   const rootData = await read(table, id);
   const label = table.rowDisplay?.map(column => Object.hasOwn(rootData, column) ? rootData[column] : "")
     .filter(value => typeof value === "string" && value.trim()).join(" · ");
-  return { data: await fill("", id, rootData), label };
+  return { data: await fill(table, "", id, rootData), label };
 }
 
 // One successful read per editor and binding. Literal text, widths, tag
 // offsets, and page settings do not affect the data needed by the renderer.
 export function recordPreviewReader(api: Reader) {
   let last: { key: string; tables: TextSourceTable[]; result: Awaited<ReturnType<typeof readRecordPreview>> } | undefined;
-  return async (context: Context, root: string, id: string, saved?: TextTemplateAttachment) => {
+  return async (context: Context, reads: TemplateReads | undefined, id: string) => {
     context.signal.throwIfAborted();
-    const { tables, outline, profile } = context;
-    const lists = outline.tags.filter(tag => tag.kind === "open").map(tag => tag.path);
-    const key = JSON.stringify([profile, root, id, saved, outline.fields, lists]);
-    if (!outline.problem && last?.tables === tables && last.key === key) return last.result;
+    const { tables, fields, profile } = context;
+    const key = JSON.stringify([profile, id, reads, fields]);
+    if (last?.tables === tables && last.key === key) return last.result;
     last = undefined;
-    const result = await readRecordPreview(api, context, root, id, saved);
+    const result = await readRecordPreview(api, context, reads, id);
     context.signal.throwIfAborted();
     last = { key, tables, result };
     return result;
@@ -140,12 +157,13 @@ export function recordPreviewReader(api: Reader) {
 // Examples combine the first rows of unrelated tables. Keep this path
 // separate from the record preview and report any fallback to placeholder names.
 type ExampleReader = Reader & Pick<typeof recordsApi, "getRecordAtPosition">;
+type ExampleContext = Context & { outline: TextTemplateOutline };
 
 export function exampleRowsReader(api: ExampleReader) {
   let last: { key: string; result: Awaited<ReturnType<typeof readExampleRows>> } | undefined;
-  return async (context: Context) => {
+  return async (context: ExampleContext) => {
     context.signal.throwIfAborted();
-    const key = JSON.stringify(context.outline.fields);
+    const key = JSON.stringify(context.fields);
     if (last?.key === key) return last.result;
     last = undefined;
     const result = await readExampleRows(api, context);
@@ -155,17 +173,17 @@ export function exampleRowsReader(api: ExampleReader) {
   };
 }
 
-async function readExampleRows(api: ExampleReader, context: Context) {
+async function readExampleRows(api: ExampleReader, context: ExampleContext) {
   const { signal, profile, tables, outline } = context;
   const read = recordReader(api, context);
   const rows = new Map<string, Data>();
   let placeholders = false;
+  const start = (name: string) => startTable(tables, name, profile) ?? tables.find(item => item.name === name && !item.linkOnly);
   const names = new Set(outline.tags.flatMap(tag => tag.link ? [tag.link.table] : []));
   for (const name of names) {
     signal.throwIfAborted();
     try {
-      const table = startTable(tables, name, profile) ?? tables.find(item => item.name === name && !item.linkOnly);
-      const response = await api.getRecordAtPosition(table?.profileName ?? profile, name, 1);
+      const response = await api.getRecordAtPosition(start(name)?.profileName ?? profile, name, 1);
       const data = response?.row?.data ?? response?.data;
       if (!data) unavailable();
       rows.set(name, data);
@@ -179,8 +197,11 @@ async function readExampleRows(api: ExampleReader, context: Context) {
     const data = rows.get(tag.link.table);
     if (!data) continue;
     try {
-      const value = await fieldValue(context, read, data, tag);
-      if (pathSegments(tag.relative).length > 2) rows.set(tag.path, { [tag.link.column]: value });
+      const columns = pathSegments(tag.relative).slice(1);
+      const table = start(tag.link.table);
+      if (!table) unavailable();
+      const value = await fieldValue(context, read, table, data, columns);
+      if (columns.length > 1) rows.set(tag.path, { [tag.link.column]: value });
     } catch {
       signal.throwIfAborted();
       placeholders = true;

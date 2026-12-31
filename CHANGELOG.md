@@ -41,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already, for the columns the fields read, the place where the template is
   available and the rule that closes a record when its document is issued. It
   opens by itself only when a name does not lead to a column, and saving waits
-  until everything is chosen.
+  until everything is chosen. A real record can be picked there to see the PDF
+  before saving.
 - **Enable a library template with one click** — a template whose tables the
   profile already has is enabled right away. Only others open the form with what
   is missing. A template that lost a column is repaired in its Settings.

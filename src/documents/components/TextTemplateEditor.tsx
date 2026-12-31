@@ -16,7 +16,7 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { TextPdfPreview, TextPdfSettings } from "./TextPdfLayoutEditor";
 import { FieldPicker } from "../textEditor/FieldPicker";
 import { fieldInsertion, scopeAt, sourcesAt } from "../textEditor/fields";
-import { exampleRowsReader, recordPreviewReader } from "../textEditor/recordPreview";
+import { exampleRowsReader, recordPreviewReader, type TemplateReads } from "../textEditor/recordPreview";
 import { decorations, tokenEffect } from "../textEditor/tokens";
 import { pageFit, validLayout } from "../textEditor/pageFit";
 
@@ -29,6 +29,8 @@ type Props = {
   onChange(value: string): void;
   tables: TextSourceTable[];
   attachment?: TextTemplateAttachment;
+  /** What a real record is read by. Missing while the text does not fit the tables. */
+  reads?: TemplateReads;
   profile: string;
   rootTable?: string;
   initialRecordId?: string;
@@ -98,8 +100,8 @@ export function TextTemplateEditor(props: Props) {
     && (!selection.owner || selection.owner === root?.profileName) ? selection : undefined;
   const readRecord = useMemo(() => recordPreviewReader(recordsApi), [props.profile, props.tables, record, revision]);
   const readExamples = useMemo(() => exampleRowsReader(recordsApi), [props.profile, props.tables, record, revision]);
-  const attachmentKey = JSON.stringify(props.attachment);
-  const request = useMemo(() => ({ input, outline, record, revision, attachmentKey }), [input, outline, record, revision, attachmentKey]);
+  const readsKey = JSON.stringify(props.reads);
+  const request = useMemo(() => ({ input, outline, record, revision, readsKey }), [input, outline, record, revision, readsKey]);
   const [response, setResponse] = useState<{ request: typeof request; preview?: Preview; error?: string }>();
   const current = response?.request === request ? response : undefined;
   const preview = current?.preview;
@@ -265,18 +267,18 @@ export function TextTemplateEditor(props: Props) {
   }, [selection, record, rootName, outline, props.sampleOnly]);
 
   useLayoutEffect(() => {
-    const { input, outline, record, attachmentKey } = request;
+    const { input, outline, record, readsKey } = request;
     if (!outline || outline.problem) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const context = { ...input, outline, signal };
+    const context = { ...input, outline, fields: outline.fields, format: "text" as const, signal };
     const timer = setTimeout(() => {
       void (async () => {
         let data;
         let label: string | undefined;
         let placeholders = false;
         if (record) {
-          const result = await readRecord(context, record.table, record.id, attachmentKey ? JSON.parse(attachmentKey) : undefined);
+          const result = await readRecord(context, readsKey ? JSON.parse(readsKey) : undefined, record.id);
           data = result.data;
           label = result.label;
         } else {

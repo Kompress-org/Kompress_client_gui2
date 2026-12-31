@@ -11,6 +11,7 @@ export function templateSourceTables(details: { tables?: any[] }, profile: strin
     issued: issued && invoiceTableRole(issued, candidate.profile_name, candidate.name),
     rowDisplay: candidate.row_display_columns ?? [],
     columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
-      .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
+      .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined,
+        ...(column.row_currency ? { currency: { column: column.row_currency.column || "currency" } } : column.currency ? { currency: { code: String(column.currency) } } : {}) })),
   }));
 }

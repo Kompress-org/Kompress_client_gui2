@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -7,7 +7,7 @@ import { ClosingRule } from "./ClosingRule";
 import type { TemplateSetup } from "./useTemplateSetup";
 
 /** Everything here is filled in already. It opens by itself only when the names do not lead to every column. */
-export function TemplateAdvanced({ setup, disabled }: { setup: TemplateSetup; disabled: boolean }) {
+export function TemplateAdvanced({ setup, disabled, children }: { setup: TemplateSetup; disabled: boolean; children?: ReactNode }) {
   const { state, form } = setup;
   const plan = state?.plan;
   const needed = !!state?.open;
@@ -39,6 +39,7 @@ export function TemplateAdvanced({ setup, disabled }: { setup: TemplateSetup; di
       </fieldset>}
       {plan && state?.closing && <ClosingRule table={plan.root} choices={state.closing} disabled={disabled} onChange={setup.setClosure}
         value={form.closure === undefined ? state.active?.issueClosure : form.closure} />}
+      {children}
     </DisclosureContent>
   </Disclosure>;
 }

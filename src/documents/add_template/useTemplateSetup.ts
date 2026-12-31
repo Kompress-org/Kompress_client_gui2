@@ -52,6 +52,7 @@ export function useTemplateSetup({ format, source, profile, name, layout, templa
     ready: contract?.key === source && !!state?.ready,
     // The last tables stay for the editor while the ones of another place load.
     tables: known?.value?.tables,
+    fields: contract?.key === source ? contract.value?.fields : undefined,
     seen: { active: state?.active?.templateVersionId, published: state?.published?.templateVersionId },
     // Only a new template can choose. A saved one keeps its place.
     canPlace: !creator && !template && !!profile && profile !== "global",

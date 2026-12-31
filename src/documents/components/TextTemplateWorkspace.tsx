@@ -44,12 +44,13 @@ export function TextTemplateWorkspace({ template, handoff, profile, session, bef
   const [busy, setBusy] = useState(false);
   const setup = useTemplateSetup({ format: "text", source, profile, name, layout, template });
   const { state, tables } = setup;
+  const reads = state?.plan.reads;
   // A half written placeholder has no tables, so the suggestions go on with the last ones.
   const last = useRef(state);
   if (state) last.current = state;
   const { active, plan } = last.current ?? {};
-  // The preview follows the names. Columns picked by hand and tables the template created are not in them.
-  const mapped = !!plan?.reads?.fieldBindings.length || (!!active && !active.existingTables);
+  // The columns of a template that created its own tables stay on the server, so only examples can be shown.
+  const created = !!active && !active.existingTables;
   const guard = useGuardedAction(session, profile, name, source, layout);
   const dirty = name !== (template?.templateName ?? "") || source !== (template?.sourceCode ?? "") || setup.edited
     || layoutKeys.some(key => layout[key] !== initial[key]);
@@ -108,10 +109,10 @@ export function TextTemplateWorkspace({ template, handoff, profile, session, bef
     {setup.failed && <Button variant="outline" size="sm" disabled={busy} onClick={setup.retry}>{tr("common-retry")}</Button>}
     <p className="h-5 truncate text-sm text-warning-text" title={setup.error}>{setup.error}</p>
     {!opened.current || !tables ? !setup.error && <p className="text-sm text-muted-foreground">{tr("common-loading")}</p>
-      : <TextTemplateEditor value={source} profile={profile} tables={tables} attachment={plan?.reads?.existingTables ?? active?.existingTables}
+      : <TextTemplateEditor value={source} profile={profile} tables={tables} reads={reads} attachment={plan?.reads?.existingTables ?? active?.existingTables}
         onChange={setSource} disabled={busy} layout={layout} onLayoutChange={setLayout} rootTable={plan?.root || undefined}
         initialRecordId={handoff && template && handoffInvoice(handoff, profile, template, tables)}
-        allowMapping={!setup.form.local} sampleOnly={mapped} />}
+        allowMapping={!setup.form.local} sampleOnly={created} />}
     <TemplateAdvanced setup={setup} disabled={busy} />
   </div>;
 }
