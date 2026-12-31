@@ -5481,6 +5481,7 @@ logic-script-enforcement = Enforcement
 logic-script-strict = Strict
 logic-script-overridable = Overridable
 record-script-override = Overridden
+record-script-overridable = This value can be overridden
 record-script-override-detail = Expected { $expected }, actual { $actual }
 record-keep-manual = Keep as manual
 record-keep-manual-short = Keep

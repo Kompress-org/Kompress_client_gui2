@@ -671,7 +671,7 @@ html {
   container-type: inline-size;
 }
 
-/* A value set by hand carries its mark at the right end, beside whatever shows or edits the value. */
+/* A value set by hand, or one that may be, carries its mark at the right end, beside whatever shows or edits the value. */
 .record-field-value[data-override] {
   flex-direction: row;
   align-items: center;
@@ -702,6 +702,11 @@ html {
   gap: --spacing(1.5);
   color: var(--warning-text);
   cursor: help;
+}
+
+/* The value is still automatic, so its pencil stays as quiet as the other marks. */
+.record-override-state[data-available="true"] {
+  color: var(--muted-foreground);
 }
 
 .record-override-button {
