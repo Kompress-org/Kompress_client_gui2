@@ -58,6 +58,7 @@ const MAY_LEAVE_SCOPE: &[&str] = &[
     // The history of shared invoices opens files issued in every year. Issuing is checked.
     "einvoicing_preview_outgoing",
     "einvoicing_get_issued",
+    "einvoicing_render_document",
     "get_document_version",
     "get_document_template",
     "get_document_output",
@@ -344,7 +345,7 @@ mod tests {
             "get_profile_details", "single_entry_get_statements", "connect_list",
             "list_company_updates", "preview_company_update",
             "get_document_version", "get_document_template", "get_document_output", "preview_document_pdf",
-            "einvoicing_preview_outgoing", "einvoicing_get_issued",
+            "einvoicing_preview_outgoing", "einvoicing_get_issued", "einvoicing_render_document",
         ] {
             assert!(check_command("y2026", read, &arguments).is_ok(), "{read}");
         }

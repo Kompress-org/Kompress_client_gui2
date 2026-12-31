@@ -22,6 +22,7 @@ function source(language: typeof languages[number]) {
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/postman/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/printed/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/outgoing/locales", `${language}.ftl`), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/record_documents/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/answers/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/received/locales", `${language}.ftl`), "utf8")
     + "\n" + readFileSync(resolve(sourceRoot, "modules/einvoicing/received/page/locales", `${language}.ftl`), "utf8")

@@ -10,7 +10,7 @@ export type Files = {
   xml: string; pdf: Uint8Array<ArrayBuffer>; pages?: number;
   xmlUnavailable: string; pdfUnavailable: string;
 };
-export type Review = Files & { preview: OutgoingInvoicePreview };
+export type Review = Files & { preview: OutgoingInvoicePreview; standardLanguage?: number };
 export type Archived = Files & { templates: InvoiceTemplate[]; derivedPdf: boolean; derivedXml: boolean };
 export type Confirmation = { missingFile: boolean; validationErrors: boolean };
 
@@ -20,10 +20,10 @@ export function reusableReview(review: Review | undefined, file?: FileKind) {
 }
 
 // A single server review supplies both files and covers them with review_sha256.
-export async function reviewInvoice(profile: string, record: string, template?: InvoiceTemplate): Promise<Review> {
-  const preview = await outgoingApi.preview(profile, record, template);
+export async function reviewInvoice(profile: string, record: string, template?: InvoiceTemplate, standardLanguage?: number): Promise<Review> {
+  const preview = await outgoingApi.preview(profile, record, template, standardLanguage);
   return {
-    preview, pdf: preview.pdf, xml: preview.xml,
+    preview, standardLanguage, pdf: preview.pdf, xml: preview.xml,
     pages: preview.template?.format === DocumentFormat.PlainText ? preview.pdf_pages : undefined,
     pdfUnavailable: preview.pdf_unavailable && translateError(preview.pdf_unavailable),
     xmlUnavailable: preview.xml_unavailable && translateError(preview.xml_unavailable),
@@ -60,6 +60,7 @@ export function issueRequest(profileName: string, recordId: string, review: Revi
     profileName, recordId, template: preview.template, reviewSha256: preview.review_sha256,
     confirmMissingFile: missing && confirm.missingFile,
     acceptValidationErrors: preview.requires_validation_override && confirm.validationErrors,
+    ...(review.standardLanguage && { standardLanguage: review.standardLanguage }),
   };
 }
 

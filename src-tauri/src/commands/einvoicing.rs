@@ -5,6 +5,7 @@ pub mod checklist;
 pub mod local_validation;
 pub mod postman;
 pub mod printed;
+pub mod record_documents;
 
 use common::proto::kompress::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
@@ -135,11 +136,13 @@ pub async fn einvoicing_preview_outgoing(
     profile_name: String,
     record_id: String,
     template: Option<printed::TemplateChoice>,
+    standard_language: Option<i32>,
 ) -> Result<tauri::ipc::Response, String> {
     let payload = api::PreviewOutgoingInvoiceRequest {
         profile_name,
         record_id: positive_id(&record_id)?,
         template: template.map(printed::TemplateChoice::proto).transpose()?,
+        standard_language: record_documents::standard_language(standard_language)?.into(),
     };
     let (service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
@@ -160,6 +163,7 @@ pub async fn einvoicing_issue_outgoing(
     profile_name: String,
     record_id: String,
     template: Option<printed::TemplateChoice>,
+    standard_language: Option<i32>,
     review_sha256: String,
     confirm_missing_file: bool,
     accept_validation_errors: bool,
@@ -168,6 +172,7 @@ pub async fn einvoicing_issue_outgoing(
         profile_name,
         record_id: positive_id(&record_id)?,
         template: template.map(printed::TemplateChoice::proto).transpose()?,
+        standard_language: record_documents::standard_language(standard_language)?.into(),
         review_sha256,
         confirm_missing_file,
         accept_validation_errors,
