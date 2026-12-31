@@ -47,6 +47,18 @@ test("only a list with several links to its parent asks for one, and the names s
     lists: [lines, { collection_path: "refs[]", table_name: "einvoice_references", parent_link: "Original" }] } });
 });
 
+test("a list with an owner link to its parent attaches without asking and still lets the person switch links", () => {
+  const ownedTables = tables.map(table => table.name === "einvoice_references" ? { ...table, ownerLink: "Invoice" } : table);
+  const options = { fields: [...fields, "refs[].einvoice_references.Number"], tables: ownedTables };
+  const ready = plan(options);
+  assert.deepEqual([ready.step, ready.open, ready.problem], ["attach", false, undefined]);
+  assert.deepEqual(ready.reads, { fieldBindings: [], existingTables: { ...invoice,
+    lists: [lines, { collection_path: "refs[]", table_name: "einvoice_references", parent_link: "Invoice" }] } });
+  const switched = plan(pick(options, "einvoice_references → einvoices", "Original"));
+  assert.deepEqual([switched.step, switched.open, switched.reads], ["attach", false, { fieldBindings: [], existingTables: { ...invoice,
+    lists: [lines, { collection_path: "refs[]", table_name: "einvoice_references", parent_link: "Original" }] } }]);
+});
+
 test("a new version keeps its columns, and new fields keep the saved links", () => {
   assert.equal(plan({ active: active({}) }).step, "keep");
   // Nothing about its tables changes, so it does not matter that they can not be read now.

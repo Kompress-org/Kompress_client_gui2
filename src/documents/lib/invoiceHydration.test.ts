@@ -48,6 +48,19 @@ test("two links require a choice for each list even when both read the same tabl
   assert.deepEqual(tables("First", "Last")?.lists.map((list) => list.parent_link), ["First", "Last"]);
 });
 
+test("a list with several links to its parent defaults to the table owner link and still allows another choice", () => {
+  const lines = { ...goods, ownerLink: "First", columns: [...goods.columns, column("First", "Zakazka"), column("Last", "Zakazka")] };
+  const mapped = (choices: Record<string, string> = {}, saved?: { root_table: string; lists: { collection_path: string; table_name: string; parent_link: string }[] }) =>
+    attachmentMapping(fields, [orders, lines], "shop", choices, "", saved).existingTables;
+  assert.deepEqual(mapped()?.lists, [{ collection_path: "items[]", table_name: "Tovar", parent_link: "First" }]);
+  assert.deepEqual(mapped({ [linkKey("items[]")]: "Last" })?.lists, [{ collection_path: "items[]", table_name: "Tovar", parent_link: "Last" }]);
+  assert.deepEqual(mapped({}, { root_table: "Zakazka", lists: [{ collection_path: "items[]", table_name: "Tovar", parent_link: "Last" }] })?.lists,
+    [{ collection_path: "items[]", table_name: "Tovar", parent_link: "Last" }]);
+  // An owner link pointing to another column does not preselect a link to this parent.
+  const otherOwner = { ...lines, ownerLink: "C.Karty" };
+  assert.equal(attachmentMapping(fields, [orders, otherOwner], "shop", {}, "").existingTables, undefined);
+});
+
 test("an unknown name after a valid column is not a second table", () => {
   for (const path of ["poznamka", "Tovar.Unknown", "items[].poznamka"]) {
     assert.deepEqual(matchTextTemplateTables([...fields, path], "shop", [orders, goods]), { kind: "unknown", path });
