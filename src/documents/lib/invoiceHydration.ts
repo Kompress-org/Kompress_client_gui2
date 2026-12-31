@@ -9,6 +9,8 @@ export type TextSourceTable = {
   // A shared table that its module issues documents from, so a name can start there too.
   // The document belongs to a main table, a list only repeats inside it.
   issued?: "main" | "list";
+  // The link to the parent that owns each row, when the table declares one.
+  ownerLink?: string;
   rowDisplay?: string[];
   // `currency` belongs to a money column. The currency of a row is under its own name in the record.
   columns: Array<{ name: string; fieldType: string; linkTarget?: string; linkedValue?: { link_column: string; source_column: string }; currency?: { code: string } | { column: string } }>;
@@ -272,8 +274,9 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
     if (scope && parent) {
       const links = linksTo(table, parent);
       const kept = previous === tableName ? list?.parent_link : undefined;
+      const owned = table.ownerLink && links.includes(table.ownerLink) ? table.ownerLink : undefined;
       const link = choose({ kind: "link", key: JSON.stringify([scope, parent.name, tableName]), label: tableName + " → " + parent.name, options: names(links), saved: kept },
-        kept && links.includes(kept) ? kept : links.length === 1 ? links[0] : undefined);
+        kept && links.includes(kept) ? kept : links.length === 1 ? links[0] : owned);
       lists.push({ collection_path: scope, table_name: tableName, parent_link: link });
     }
     const columns = table.columns.flatMap(column => {
