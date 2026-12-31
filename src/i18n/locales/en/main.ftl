@@ -5947,6 +5947,7 @@ tables-new-record = New
 
 record-tab-open-table = Open table
 record-pane-open-beside = Open beside
+record-pane-close-split = Close split
 record-pane-other-row = Also shown in the other pane
 record-pane-editing-elsewhere = You are already editing this record in another tab.
 record-pane-focus-editor = Go to the editor

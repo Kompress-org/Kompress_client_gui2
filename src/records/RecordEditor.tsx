@@ -12,7 +12,7 @@ import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
 import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
-import { RecordVersions } from "@/records/history/versions/RecordVersions";
+import { RecordVersions, type RecordVersionsHandle } from "@/records/history/versions/RecordVersions";
 import { documentProfiles, recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { acceptsOverride, acceptsScriptOverride, hasManualValue, initializeValueOverrides, markManualValue, overrideModeChanged, pendingValueModes, resetValueOverride, overrideWriteData, recordSaveInputs } from "@/records/lib/computedScripts";
 import { ModeChanges } from "@/records/components/LedgerChanges";
@@ -513,6 +513,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
   const sidePanelRef = useRef<HTMLElement>(null);
   const inspectorRef = useRef<RecordInspectorHandle>(null);
+  const versionsRef = useRef<RecordVersionsHandle>(null);
   // Android Back unwinds this record's state before the app navigates; set during render like `runCommandRef`.
   const androidBackRef = useRef<() => boolean>(() => false);
   useEffect(() => {
@@ -3114,6 +3115,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     void requestCloseRecordTab(buffer.key);
   }
 
+  const hasVersions = isActive && !!actionId && !filterEntry && form?.id === actionId && form.rowRevision !== "0";
   const commands = buildRecordCommands({
     viewMode,
     gridDirty,
@@ -3132,6 +3134,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     editedElsewhere,
     previousRecordDisabled,
     nextRecordDisabled,
+    hasVersions,
     hasSidePanel: true,
     panelOpen,
     activeField: fieldViews[active],
@@ -3164,6 +3167,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       onFirst: () => void jumpToEdge("first"),
       onLast: () => void jumpToEdge("last"),
       onMoveField: moveFieldEditor,
+      onShowVersions: () => versionsRef.current?.open(),
       onTogglePanel: togglePanel,
       onDelete: () => void reviewDelete(),
     },
@@ -3661,11 +3665,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           {reviews.some(review => review.states.has(actionId)) && <div className="flex shrink-0 flex-wrap gap-2 border-b px-4 py-2">
             <ReviewButtons reviews={reviews} source={actionId} disabled={busy || editedElsewhere} onOpen={nav} onLeave={leaveRecord} />
           </div>}
-          {isActive && actionId && !filterEntry && form.id === actionId && form.rowRevision !== "0" &&
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
+          {hasVersions &&
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2 empty:hidden">
               {linkReview.length > newerLinks.length && <Button type="button" variant="outline" size="sm"
                 onClick={() => setNoticesOpen(true)}>{tr("record-review-links")}</Button>}
-              <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])}
+              <RecordVersions key={JSON.stringify([metadataProfile, table, actionId])} ref={versionsRef}
                 profile={metadataProfile} table={table} id={actionId} epoch={recordDataRevision}
                 revision={permissions.canUpdate ? form.rowRevision : undefined} onBusy={setActionBusy}
                 versionReviewToken={form.versionReviewToken} onSaved={reloadAfterAction}

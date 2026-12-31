@@ -5965,6 +5965,7 @@ tables-new-record = Nový
 
 record-tab-open-table = Otvoriť tabuľku
 record-pane-open-beside = Otvoriť vedľa
+record-pane-close-split = Zrušiť rozdelenie
 record-pane-other-row = Zobrazené aj v druhom paneli
 record-pane-editing-elsewhere = Tento záznam už upravujete na inej karte.
 record-pane-focus-editor = Prejsť na úpravu

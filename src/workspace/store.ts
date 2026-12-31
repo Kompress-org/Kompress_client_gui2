@@ -62,6 +62,8 @@ export type WorkspaceState = {
   splitRecordPane: (direction: RecordPaneDirection) => void;
   focusRecordPane: (forward: boolean) => void;
   closeRecordPane: () => void;
+  /** Back to one pane: the first stays, the second keeps its tab and edits. */
+  unsplitRecordPanes: () => void;
   openRecordBeside: (target: RecordPaneTarget, keepSource?: string) => void;
   switchRecordBuffer: (forward: boolean) => void;
   keepRecordRow: (key: string, edits: KeptEdits) => void;
@@ -427,6 +429,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   closeRecordPane: () => {
     set({ pendingExactRecord: null });
     changePane(() => buffersApi.pane({ kind: "close" }));
+  },
+  unsplitRecordPanes: () => {
+    set({ pendingExactRecord: null });
+    changePane(() => buffersApi.pane({ kind: "unsplit" }));
   },
   openRecordBeside: (target, keepSource) => {
     let seed: Partial<RecordBuffer> = {};

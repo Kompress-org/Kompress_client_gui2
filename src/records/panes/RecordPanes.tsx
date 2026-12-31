@@ -7,7 +7,7 @@ import { keybindingLabel } from "@/shared/keybindings/keybindingLabels";
 import { guideSurface, keysFor, registerActions, subscribeGuideSurface } from "@/shared/keybindings/keybindings";
 import { Button } from "@/shared/ui/button";
 import { useWorkspace, type RecordBuffer } from "@/workspace/store";
-import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, resizeKey, type PaneLimits } from "./paneLayout";
+import { acceptsPaneKeys, focusRecordPane, paneBindings, paneLimits, panePercent, pressPaneButton, resizeKey, type PaneLimits } from "./paneLayout";
 import type { RecordPaneDirection } from "./workspace";
 
 export function useRecordPanes(activeKey: string | undefined, split: RecordPaneDirection | undefined) {
@@ -61,10 +61,10 @@ function shortcutTitle(action: string) {
 }
 
 export function RecordPaneButtons({ limits, direction }: { limits: PaneLimits; direction?: RecordPaneDirection }) {
-  const split = useWorkspace((state) => state.splitRecordPane);
   return (["vertical", "horizontal"] as const).map((value) => {
     if (limits[value] === null) return null;
     const action = value === "vertical" ? "split_vertical" : "split_horizontal";
+    const pressed = direction === value;
     return (
       <Button
         key={value}
@@ -73,11 +73,11 @@ export function RecordPaneButtons({ limits, direction }: { limits: PaneLimits; d
         size="icon-sm"
         className="aria-pressed:bg-bufferline-active aria-pressed:text-bufferline-active-foreground"
         aria-label={keybindingLabel(action)}
-        title={shortcutTitle(action)}
-        aria-pressed={direction === value}
+        title={pressed ? tr("record-pane-close-split") : shortcutTitle(action)}
+        aria-pressed={pressed}
         onClick={(event) => {
           event.currentTarget.blur();
-          split(value);
+          pressPaneButton(useWorkspace.getState(), value, direction);
         }}
       >
         {value === "vertical" ? <Columns2 /> : <Rows2 />}
