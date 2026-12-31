@@ -6204,6 +6204,9 @@ documents-workspace-search = Hľadať v načítaných faktúrach podľa odberate
 documents-workspace-recipient = Elektronická adresa
 documents-workspace-working = Otvoriť pracovnú verziu
 documents-workspace-print-text = Vytlačiť čistý text
+documents-choose-profile-title = Dokumenty patria ku konkrétnemu profilu
+documents-choose-profile-help = Vyberte profil, ktorého uložené dokumenty chcete zobraziť. Dokument vytvorený z globálneho záznamu patrí profilu, v ktorom vznikol.
+documents-choose-profile-templates = Vyberte profil, ktorého šablóny dokumentov chcete spravovať.
 
 version-history = Pomenované verzie
 version-name = Názov verzie

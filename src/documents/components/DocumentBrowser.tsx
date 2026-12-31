@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { Search, SearchX, X } from "lucide-react";
 import { DocumentStatus } from "@/documents/components/DocumentStatus";
 import { documentStatus, documentTitle, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
-import { documentListStatus, listView, type DocumentView } from "@/documents/lib/recordDocuments";
+import { documentListStatus, hasSharedSource, listView, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr } from "@/i18n";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -21,9 +22,11 @@ function statusLabel(status: Status) {
   }
 }
 
-export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }: {
+export function DocumentBrowser({ docs, name, shared, selected, disabled, busy, onOpen }: {
   docs: DocumentSnapshot[];
   name: (document: DocumentSnapshot) => string;
+  /** The profile whose records every profile can use. */
+  shared: string;
   selected: string;
   disabled: boolean;
   busy: boolean;
@@ -83,7 +86,12 @@ export function DocumentBrowser({ docs, name, selected, disabled, busy, onOpen }
                         {title}
                       </button>
                     </td>
-                    <td className="truncate text-muted-foreground" title={source}>{source}</td>
+                    <td className="min-w-0 text-muted-foreground" title={source}>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate">{source}</span>
+                        {hasSharedSource(doc, shared) && <Badge variant="outline" className="shrink-0 text-muted-foreground">{tr("admin-global-label")}</Badge>}
+                      </span>
+                    </td>
                     <td>
                       <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} />
                       {states.pendingDraft && <p className="mt-1 text-xs text-warning-text">{tr("documents-pending-draft")}</p>}

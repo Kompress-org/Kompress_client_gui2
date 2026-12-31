@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Files, FileText } from "lucide-react";
+import { Files, FileText, FileUp } from "lucide-react";
 import { canManage, canOpenTemplates, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { AddTemplateDialog } from "@/documents/add_template/AddTemplateDialog";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
+import { DocumentProfilePicker } from "@/documents/components/DocumentProfilePicker";
 import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/components/DocumentTemplatesSection";
 import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { documentTables } from "@/documents/lib/documentTables";
@@ -19,6 +20,7 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { PageLayout, PageHeaderRow } from "@/shared/layout/PageLayout";
+import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { SectionSwitcher } from "@/shared/layout/SectionSwitcher";
 import { TabsContent } from "@/shared/ui/tabs";
@@ -34,12 +36,23 @@ import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onForm: (template?: InvoiceTemplateSummary) => void }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
+  const tree = useModuleTree(profile);
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
   const access = admin ? "admin" : "creator";
   const [reset, setReset] = useState(0);
   const connection = useMemo(() => crypto.randomUUID(), [session]);
   useEffect(() => registerUnsavedDiscardHandler(() => setReset((value) => value + 1)), []);
-  if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
+  // The server refuses to list the templates of global, so none are asked for until a profile is chosen.
+  if (!session || !profile || profile === (workspaceSharedProfile(tree) || "global")) return (
+    <div className="space-y-4">
+      <PageHeaderRow>
+        <PageHeader icon={<FileText />} title={tr("nav-document-templates")} />
+        {/* The form asks for the profile itself. */}
+        <Button onClick={() => onForm()}><FileUp />{tr("template-add")}</Button>
+      </PageHeaderRow>
+      <DocumentProfilePicker help={tr("documents-choose-profile-templates")} />
+    </div>
+  );
   return <DocumentTemplatesSection key={JSON.stringify([connection, profile, reset, access])}
     access={access} onForm={onForm} beforeLeave={beforeLeave} />;
 }
@@ -164,6 +177,12 @@ export default function DocumentsPage() {
   const hasTables = !!tree?.profiles?.find(item => item.name === profile)?.tables?.length;
   const sources = documentTables({ tree, profile, shared, documents: list.docs, inUse: [table, scopedTable], hidden: hiddenKinds });
 
+  function leaveTemplates(leave: () => void) {
+    // Nothing is open to be asked about while the templates wait for a profile.
+    if (beforeLeave.current) beforeLeave.current(leave);
+    else leave();
+  }
+
   function select(id = "", version?: DocumentView) {
     const next = new URLSearchParams();
     if (profile !== workspaceProfile || id) next.set("profile", profile);
@@ -179,7 +198,7 @@ export default function DocumentsPage() {
         value={section}
         onSwitch={(next) => {
           const switchSection = () => setParams(next === "templates" ? { section: "templates" } : {}, { replace: true });
-          if (section === "templates") beforeLeave.current?.(switchSection);
+          if (section === "templates") leaveTemplates(switchSection);
           else switchSection();
         }}
         label={tr("nav-documents")}
@@ -190,7 +209,7 @@ export default function DocumentsPage() {
       >
         <TabsContent value="documents" className="@container/workspace space-y-3">
           <PageHeaderRow>
-            <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint="documents-page-description" hintArgs={{ scope }} description={scope} />
+            <PageHeader icon={<Files className="size-6 text-primary-text" />} title={tr("nav-documents")} hint={profile ? "documents-page-description" : undefined} hintArgs={{ scope }} description={scope} />
             <div className="flex flex-wrap items-center gap-2">
               {hasTables && <TableKindFilter />}
               {sources.length > 0 && (
@@ -209,10 +228,10 @@ export default function DocumentsPage() {
             </div>
           </PageHeaderRow>
           {list.error && <ErrorAlert>{list.error}</ErrorAlert>}
-          {!profile ? <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p> : (
+          {!profile ? <DocumentProfilePicker help={tr("documents-choose-profile-help")} /> : (
             <div className={cn("grid min-w-0 items-start gap-3", selected && "@[51rem]/workspace:grid-cols-[17rem_minmax(0,1fr)]")}>
               <div className={cn("min-w-0", selected && "hidden @[51rem]/workspace:block")}>
-                <DocumentBrowser key={profile} {...list} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={select} />
+                <DocumentBrowser key={profile} {...list} shared={shared} busy={list.busy && !list.loaded} disabled={locked || list.busy} selected={selected} onOpen={select} />
               </div>
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}

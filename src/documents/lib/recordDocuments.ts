@@ -1,14 +1,27 @@
 import { permitsTable, type Permission } from "../../auth/authz.ts";
 import { ConnectionErrorCode, grpcErrorCode } from "../../connection_management/recovery.ts";
+import { enabledModulesInTree } from "../../modules/shared/modules.ts";
 import { workspaceProfileNames, workspaceSharedProfile, type ProfileTree } from "../../workspace/workspaceCache.ts";
 import type { DocumentSnapshot } from "./documentSnapshot.ts";
+
+/** The profiles that can own documents, for a person who works in global. */
+export function selectableDocumentProfiles(tree: ProfileTree | undefined): string[] {
+  if (!tree) return [];
+  const shared = workspaceSharedProfile(tree) || "global";
+  return workspaceProfileNames(tree).filter(name => name !== shared && enabledModulesInTree(tree, name).includes("documents"));
+}
+
+/** Whether the document was made from a shared record. Shared records it only links to do not count. */
+export function hasSharedSource(document: Pick<DocumentSnapshot, "source_records">, shared: string) {
+  return !!shared && document.source_records[0]?.profile_name === shared;
+}
 
 // Documents belong to the profile that enabled a template. A shared record keeps its own identity,
 // and its documents are those of the selected profile. In global there is none to choose without a switch.
 export function documentProfile(tree: ProfileTree | undefined, source: string, active: string) {
   const shared = workspaceSharedProfile(tree) || "global";
   const owns = !!tree && active !== shared && workspaceProfileNames(tree).includes(active)
-    && !!tree.enabled_modules?.[active]?.module_ids.includes("documents");
+    && enabledModulesInTree(tree, active).includes("documents");
   return source && source !== shared ? source === active ? source : "" : owns ? active : "";
 }
 

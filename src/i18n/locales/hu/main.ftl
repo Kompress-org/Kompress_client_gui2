@@ -5880,6 +5880,9 @@ documents-workspace-search = Keresés a betöltött számlákban vevő vagy szá
 documents-workspace-recipient = Elektronikus cím
 documents-workspace-working = Munkaverzió megnyitása
 documents-workspace-print-text = Egyszerű szöveg nyomtatása
+documents-choose-profile-title = A dokumentumok egy adott profilhoz tartoznak
+documents-choose-profile-help = Válassza ki a profilt, amelynek mentett dokumentumait látni szeretné. A globális rekordból készült dokumentum ahhoz a profilhoz tartozik, amelyben létrehozták.
+documents-choose-profile-templates = Válassza ki a profilt, amelynek dokumentumsablonjait kezelni szeretné.
 
 version-history = Elnevezett verziók
 version-name = A verzió neve

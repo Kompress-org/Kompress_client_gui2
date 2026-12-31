@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { loadSource } from "../../shared/test/loadSource.ts";
 import { isRendererBusy, loadDocumentOutput, readDocumentFile } from "./documentOutput.ts";
 import { DocumentState, documentStatus, openedListEntry, type DocumentSnapshot } from "./documentSnapshot.ts";
-import {
+
+const {
   activeDraft,
   documentActions,
   documentHistory,
   documentListStatus,
   documentProfile,
   documentRoute,
+  hasSharedSource,
   listView,
   mayEditDocument,
   openDocumentView,
-} from "./recordDocuments.ts";
+  selectableDocumentProfiles,
+} = loadSource("documents/lib/recordDocuments") as typeof import("./recordDocuments.ts");
 
 test("only the renderer busy signal offers a PDF retry", () => {
   const busy = { kind: "document-renderer-busy", code: 8 };
@@ -46,6 +50,30 @@ test("shared invoice documents use a template profile and keep the original invo
   assert.ok(mayEditDocument(invoice, [{ object: "data:global/einvoices", action: "update" }]));
   assert.ok(!mayEditDocument(invoice, [{ object: "data:2026/einvoices", action: "update" }]));
   assert.ok(!mayEditDocument(invoice, [{ object: "data:global/einvoices", action: "read" }]));
+});
+
+test("global offers only the profiles that can own documents", () => {
+  const documents = { module_ids: ["documents"] };
+  const tree = {
+    profiles: ["global", "2026", "Stock", "constructor", "2027"].map(name => ({ name })),
+    shared_profile_name: "global",
+    enabled_modules: { global: documents, "2026": documents, Stock: { module_ids: ["inventory"] }, "2027": documents },
+  };
+  assert.deepEqual(selectableDocumentProfiles(tree), ["2026", "2027"], "never global, also when it has the module");
+  for (const profile of selectableDocumentProfiles(tree)) assert.equal(documentProfile(tree, profile, profile), profile);
+  assert.deepEqual(selectableDocumentProfiles({ ...tree, shared_profile_name: undefined }), ["2026", "2027"]);
+  assert.deepEqual(selectableDocumentProfiles({ ...tree, enabled_modules: { Stock: { module_ids: ["inventory"] } } }), []);
+  assert.deepEqual(selectableDocumentProfiles({ profiles: tree.profiles }), []);
+  assert.deepEqual(selectableDocumentProfiles(undefined), []);
+});
+
+test("only a document made from a shared record is marked as global", () => {
+  const shared = { profile_name: "global", table_name: "einvoices", record_id: "1" };
+  const own = { profile_name: "2026", table_name: "orders", record_id: "2" };
+  assert.equal(hasSharedSource({ source_records: [shared, own] }, "global"), true);
+  assert.equal(hasSharedSource({ source_records: [own, shared] }, "global"), false, "a linked shared record is not the source");
+  assert.equal(hasSharedSource({ source_records: [] }, "global"), false);
+  assert.equal(hasSharedSource({ source_records: [{ ...shared, profile_name: "" }] }, ""), false, "the shared profile is not known yet");
 });
 
 test("a document of a record opens in its own year without pinning a revision", () => {
