@@ -452,7 +452,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const activeKeys = new Set<string>();
     if (!loading && !saving) for (const row of rows) {
       if (!dirtyKeys.has(row.__key)) continue;
-      const input = scriptPreviewInput(scriptForm(row), tableScripts, scriptScope);
+      const input = scriptPreviewInput(scriptForm(row), tableScripts, scriptScope, metadataRef.current?.currencySources);
       if (!input) continue;
       activeKeys.add(row.__key);
       const existing = scriptRunners.current.get(row.__key);

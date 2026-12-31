@@ -3,6 +3,7 @@ import { recordsApi } from "../api";
 import { translateError } from "../../i18n";
 import { recomputeUnsavedChanges, type FormStateShape } from "./state";
 import type { FormTableScript } from "./scripts";
+import type { CurrencySource } from "./moneyLayout";
 import { applyScriptPreview, ComputedScriptRunner, keepCleanAfterPreview, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
 
 export const recordScriptPreviewBridge: ScriptPreviewBridge = {
@@ -14,6 +15,7 @@ export function useComputedScripts(
   form: FormStateShape | null,
   scripts: readonly FormTableScript[],
   scope: string,
+  currencySources: readonly CurrencySource[],
   enabled: boolean,
   delay: number,
   setForm: Dispatch<SetStateAction<FormStateShape | null>>,
@@ -21,7 +23,7 @@ export function useComputedScripts(
   const runner = useRef<ComputedScriptRunner | null>(null);
   if (!runner.current) runner.current = new ComputedScriptRunner(recordScriptPreviewBridge);
   const [error, setError] = useState("");
-  const input = form ? scriptPreviewInput(form, scripts, scope) : null;
+  const input = form ? scriptPreviewInput(form, scripts, scope, currencySources) : null;
   const key = input?.key;
   const hydrationKey = input?.hydrationKey;
   const latestKey = useRef<string | undefined>(undefined);

@@ -1,5 +1,6 @@
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
+import type { CurrencySource } from "./moneyLayout.ts";
 import type { RecordValueMode } from "./recordCell.ts";
 
 import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
@@ -236,7 +237,9 @@ export type ScriptPreviewInput = {
   overridden: readonly string[];
 };
 
-export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
+export function scriptPreviewInput(
+  form: ScriptForm, scripts: readonly FormTableScript[], scope: string, currencySources: readonly CurrencySource[] = [],
+): ScriptPreviewInput | null {
   const active = scripts.filter((script) => script.clientEvaluable);
   if (active.length === 0) return null;
   const targets = active.map((script) => script.targetColumn);
@@ -256,9 +259,11 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
     ? sources
     : dependencies.filter((dependency) => dependency.targetTable !== form.tableName && dependency.linkColumn)
       .map((dependency) => [dependency.linkColumn, rowData[dependency.linkColumn] ?? ""]);
+  // The snapshot also holds the currency of the row's amounts, read from the row these links point at.
+  const currencyLinks = currencySources.map(({ link }) => [link, rowData[link] ?? ""]);
   return {
     key,
-    hydrationKey: JSON.stringify([identity, hydrationInputs]),
+    hydrationKey: JSON.stringify([identity, hydrationInputs, currencyLinks]),
     profileName: form.profileName,
     tableName: form.tableName,
     rowId: form.id || null,

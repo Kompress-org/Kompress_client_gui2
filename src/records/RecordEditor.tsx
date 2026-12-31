@@ -578,7 +578,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const requestOverrideReset = useOverrideReset([profile, table, buffer.key, canvasRowId, isActive, viewMode, editedElsewhere]);
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
-    form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
+    form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]), currencySources,
     !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !editedElsewhere,
     fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
   );

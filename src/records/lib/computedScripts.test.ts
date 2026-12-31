@@ -98,6 +98,25 @@ test("aggregate snapshots refresh when row inputs change", () => {
   assert.notEqual(scriptPreviewInput(form("1"), aggregate, "editor")!.hydrationKey, scriptPreviewInput(form("2"), aggregate, "editor")!.hydrationKey);
 });
 
+for (const fill of ["DefaultFromSource", "LockedToSource"] as const) {
+  test(`changing the link a currency follows refreshes the snapshot no script reads it through (${fill})`, async () => {
+    const currencySources = [{ currency: "unit", link: "customer", amounts: ["amount"], fill }];
+    const input = (state: FormStateShape) => scriptPreviewInput(state, scripts, "editor", currencySources)!;
+    const relinked = form("1"); relinked.values[2] = "9";
+    assert.equal(input(form("1")).hydrationKey, input(form("2")).hydrationKey);
+    assert.notEqual(input(form("1")).hydrationKey, input(relinked).hydrationKey);
+
+    const timer = clock();
+    let loads = 0;
+    const runner = new ComputedScriptRunner({ prepare: async () => String(++loads), calculate: async () => ({ total: "2" }) }, timer.schedule);
+    for (const [state, expected] of [[form("1"), 1], [form("2"), 1], [relinked, 2]] as const) {
+      runner.schedule(input(state), () => {}, fail);
+      timer.tick(); await settle();
+      assert.equal(loads, expected);
+    }
+  });
+}
+
 test("late calculations cannot overwrite a newer edit", async () => {
   const timer = clock();
   const old = deferred<Record<string, string>>();
