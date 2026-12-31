@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, handoffInvoice, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, handoffInvoice, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -294,4 +294,10 @@ test("only administrators can turn off issued profile templates while owners can
     const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, profile_local: false, has_issued_documents: true }] });
     assert.equal(libraryTemplates(shared, shared, "")[0].canDetach, true);
   }
+});
+
+test("text imports normalize line endings and the leading BOM without parsing or losing broken placeholders", () => {
+  assert.equal(importedText("\uFEFFHello\r\n{{ incomplete\r\n\r"), "Hello\n{{ incomplete\n\n");
+  assert.equal(importedText("\uFEFF\uFEFF{{ orders.name }}"), "\uFEFF{{ orders.name }}");
+  assert.equal(importedText(""), "");
 });

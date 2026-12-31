@@ -1,7 +1,7 @@
 import { translate as tr } from "@/i18n";
-import { changedList, type ExistingTextTables, type TableMatch } from "./invoiceHydration";
-import type { InvoiceTemplateSummary } from "./invoiceTemplates";
-import type { PlanProblem } from "../add_template/plan";
+import { changedList, type ExistingTextTables, type TableMatch } from "@/documents/lib/invoiceHydration";
+import type { InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import type { PlanProblem } from "./plan";
 
 function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
   return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })

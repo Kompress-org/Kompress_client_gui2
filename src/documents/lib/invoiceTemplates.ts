@@ -125,6 +125,10 @@ export function closingPostings(tables: { name: string; global?: boolean; column
     })));
 }
 
+export function importedText(source: string) {
+  return source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+}
+
 export function namedTemplate(templates: InvoiceTemplateSummary[], name: string, format?: InvoiceTemplateFormat) {
   const key = name.trim().toLocaleLowerCase();
   return templates.find((item) => (!format || item.format === format) && item.templateName.toLocaleLowerCase() === key);

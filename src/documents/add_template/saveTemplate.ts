@@ -2,12 +2,12 @@ import { canManage, STRUCT_TABLE, type Permission } from "@/auth/authz";
 import { DEFAULT_TEXT_PDF_LAYOUT, documentsApi, type InvoiceTemplateFormat, type IssueClosure, type TextPdfLayout } from "@/documents/api";
 import { hasInvoiceRenderFunction, startTable } from "@/documents/lib/invoiceHydration";
 import { closingPostings, invoiceTemplatesFromResponse, namedTemplate, profileTemplateSources, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
-import { planProblem } from "@/documents/lib/tableProblem";
 import { translate as tr, translateError } from "@/i18n";
 import { invoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import { templatePlan } from "./plan";
+import { planProblem } from "./planProblem";
 import { templateSourceTables } from "./sourceTables";
 
 export type TemplateForm = {
