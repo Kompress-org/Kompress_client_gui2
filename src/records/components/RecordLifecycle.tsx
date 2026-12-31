@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
-import { availableActions, deliveryInfo, RecordDelivery, restricted, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
+import { availableActions, deliveryInfo, lockedColumns, RecordDelivery, restricted, type LockedColumns, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
@@ -34,6 +34,26 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
     return () => { active = false; };
   }, [profile, table, id, revision, key]);
   return result?.key === key ? result : undefined;
+}
+
+const NOTHING_LOCKED: LockedColumns = new Map();
+
+/** What other records fill in on this one. Between two answers the last one stays, so a field does not open for a moment. */
+export function useLockedColumns(record: string, status?: RecordStatus): LockedColumns {
+  const last = useRef<{ record: string; status: RecordStatus; columns: LockedColumns } | null>(null);
+  if (status && last.current?.status !== status) last.current = { record, status, columns: lockedColumns(status) };
+  return last.current?.record === record ? last.current.columns : NOTHING_LOCKED;
+}
+
+/** The same for the row under the grid's cursor. Moving through the rows asks only about the one it stops on. */
+export function useRowLocks(profile: string, table: string, id: string, revision: RowRevision, epoch: number): LockedColumns {
+  const [rested, setRested] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRested(id), 150);
+    return () => window.clearTimeout(timer);
+  }, [id]);
+  const status = useRecordStatus(profile, table, rested === id ? id : "", revision, epoch);
+  return useLockedColumns(JSON.stringify([profile, table, id]), status?.row);
 }
 
 function actionName(action: RecordAction) {

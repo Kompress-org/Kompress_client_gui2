@@ -10,7 +10,7 @@ import { accountNumberProblem, dataFactsFor, diagnosticsFor, semanticKindFor } f
 import type { FieldDefinition } from "./state";
 import { getValidationWarning, validateFieldValue, type FieldValidation } from "./validation";
 
-type FieldState = Pick<FieldView, "modified" | "filterLocked" | "isComputedScript">;
+type FieldState = Pick<FieldView, "modified" | "filterLocked" | "lockedBy" | "isComputedScript">;
 
 type PresentationOptions = {
   fieldValidations: readonly (FieldValidation | null)[];
@@ -39,7 +39,7 @@ export function createFieldPresenter(options: PresentationOptions) {
     const cached = previous.get(def);
     const last = cached?.view;
     if (last && last.index === index && last.value === value && cached?.rawLink === rawLink
-      && last.modified === state.modified && last.filterLocked === state.filterLocked && last.isComputedScript === state.isComputedScript) {
+      && last.modified === state.modified && last.filterLocked === state.filterLocked && last.lockedBy === state.lockedBy && last.isComputedScript === state.isComputedScript) {
       return last;
     }
 
@@ -70,7 +70,7 @@ export function createFieldPresenter(options: PresentationOptions) {
     const semanticFacts = dataFactsFor(kind, value, { timezone, phoneCountry });
     const view: FieldView = {
       index, def, value, diagnostic, diagnosticLevel,
-      modified: state.modified, filterLocked: state.filterLocked, isComputedScript: state.isComputedScript,
+      modified: state.modified, filterLocked: state.filterLocked, lockedBy: state.lockedBy, isComputedScript: state.isComputedScript,
       facts: diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts,
       displayValue: fieldDisplayValue(def, value, pricingTables) || "—",
       isBoolean: def.dataType.toLowerCase().includes("bool"),

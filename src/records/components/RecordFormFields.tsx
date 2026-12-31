@@ -3,7 +3,7 @@ import { useAuth } from "@/auth/store";
 import { canEditPosting, postingProtection, type EnumPosting } from "@/records/enumPosting/save";
 import { useEffect, useState, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { CircleAlert, ExternalLink, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
+import { CircleAlert, ExternalLink, Lock, SquareFunction, TriangleAlert, Zap, type LucideIcon } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { AccountNumber } from "@/modules/accounting/components/AccountNumber";
 import { filledBy } from "@/modules/connect_tables/automatic_fields/filledBy";
@@ -28,7 +28,7 @@ import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
 import { COMPANY_DIRECTORY_TABLE, companyFieldDirectory, isCompanyTable, type CompanySelection } from "@/records/lib/companies";
 import { acceptsOverride, hasManualValue, showsOverride, valueOverridesFromResponse } from "@/records/lib/computedScripts";
-import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource } from "@/records/lib/fieldInfo";
+import { fieldSummaryInfo, fieldTagInfo, linkedFieldSource, lockedByHint, lockedByText } from "@/records/lib/fieldInfo";
 import {
   accountingPeriodForField,
   linkedRowSnapshot,
@@ -228,6 +228,8 @@ export function RecordFormFields({
             const filling = !isPhone && f.def.childReference ? filledBy(following, f.def.childReference) : [];
             const automaticMark = filling.length > 0
               && <ValueMark icon={Zap} title={tr("record-filled-by", { names: filling.join(", ") })}>{tr("record-posted-automatically")}</ValueMark>;
+            const lockedMark = !isPhone && f.lockedBy !== undefined
+              && <ValueMark icon={Lock} title={lockedByHint(f.lockedBy)}>{lockedByText(f.lockedBy)}</ValueMark>;
             const validation = fieldValidations[f.index];
             const requiredBy = validation?.required_by ?? [];
             const isRequired = Boolean(validation?.required);
@@ -286,7 +288,7 @@ export function RecordFormFields({
                   if (isPhone || editing) return;
                   if (event.target instanceof Element && event.target.closest("button, a[href]")) return;
                   if (fieldReadOnly) {
-                    onSetStatusHint(tr("record-read-only-hint"));
+                    onSetStatusHint(f.lockedBy === undefined ? tr("record-read-only-hint") : lockedByHint(f.lockedBy));
                     return;
                   }
                   if (onEnterEditAtField) onEnterEditAtField(f.index);
@@ -604,9 +606,10 @@ export function RecordFormFields({
                       )}
                       {linkedTarget && <OpenBesideButton target={linkedTarget} label={f.def.originalDisplayName} disabled={busy} tabIndex={isFieldActive && !editing ? 0 : -1} />}
                       {automaticMark}
+                      {lockedMark}
                     </div>
                   ) : (
-                    <div className={(f.def.isLink || f.def.childReference) && !automaticMark ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
+                    <div className={(f.def.isLink || f.def.childReference) && !automaticMark && !lockedMark ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                       <div
                         className="record-field-text relative min-w-0 flex-1 truncate text-sm"
                         data-never-cut={neverCut || undefined}
@@ -616,6 +619,7 @@ export function RecordFormFields({
                       </div>
                       {showCalculation && <ValueMark icon={SquareFunction} title={fieldTag.title}>{tr("record-calculated")}</ValueMark>}
                       {automaticMark}
+                      {lockedMark}
                       {(f.def.isLink || (f.def.childReference && form.id)) && (
                         <Button
                           type="button"
@@ -765,6 +769,7 @@ export function RecordFieldDetails({
               newerLink={activeNewerLinkColumn ? newerLinksByColumn[activeNewerLinkColumn] ?? null : null}
               accountingPeriod={activePeriod}
               filterLocked={activeField.filterLocked}
+              lockedBy={activeField.lockedBy}
               carry={form.carry}
               facts={activeField.facts}
               onJumpToField={onSelectFieldByKey}
@@ -823,6 +828,7 @@ export function RecordFieldDetails({
                 resolvedLink={infoField.def.isLink ? form.resolvedLinks?.[infoField.def.dataKey] ?? null : null}
                 newerLink={infoNewerLinkColumn ? newerLinksByColumn[infoNewerLinkColumn] ?? null : null}
                 filterLocked={infoField.filterLocked}
+                lockedBy={infoField.lockedBy}
                 carry={form.carry}
                 facts={infoField.facts}
                 onJumpToField={(dataKey) => { onSetFieldInfo(null); onSelectFieldByKey(dataKey); }}

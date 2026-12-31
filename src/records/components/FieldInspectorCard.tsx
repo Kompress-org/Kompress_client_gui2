@@ -11,7 +11,7 @@ import { isExchangeRateField } from "@/records/lib/computedScripts";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
-  linkedFieldSource, scriptInputEntries, validationRuleLines,
+  linkedFieldSource, lockedByHint, scriptInputEntries, validationRuleLines,
   type FieldDetails, type LedgerSourceEntry, type LedgerTargetEntry, type SourceFormula,
 } from "@/records/lib/fieldInfo";
 import { canPinField, type DataMenuLayout } from "@/records/lib/dataMenu";
@@ -37,6 +37,7 @@ export type FieldInspectorCardProps = {
   newerLink?: NewerLinkInfo | null;
   accountingPeriod?: AccountingPeriodSummary | null;
   filterLocked?: boolean;
+  lockedBy?: string;
   carry?: EffectiveCarryRules | null;
   facts?: Array<[string, string]>;
   onJumpToField?: (dataKey: string) => void;
@@ -244,7 +245,7 @@ function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField 
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
   dataMenu, newerLink, accountingPeriod,
-  filterLocked, carry, facts, onJumpToField, onResetOverride,
+  filterLocked, lockedBy, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
   const details = fieldDetails(field);
@@ -497,7 +498,7 @@ export function FieldInspectorCard({
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
   const linkedStatus = linkedRow ? linkedStatusText(linkedRow.status) : null;
-  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
+  const lockedText = lockedBy !== undefined ? lockedByHint(lockedBy) : filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText || !!accountingPeriod;
 
   return (
