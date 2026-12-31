@@ -1,4 +1,3 @@
-import { recordDocumentRoute } from "@/documents/lib/recordDocuments";
 import { registerActions, useKeymapModes } from "@/shared/keybindings/keybindings";
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +36,6 @@ import {
   Search,
   Files,
   FileText,
-  Printer,
   QrCode,
   FileInput,
   FileOutput,
@@ -207,11 +205,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
 
   const qrEnabledTables = useQrEnabledTables(selectedProfile);
 
-  const activeRecord = openTabs.find((buffer) => buffer.key === activeBuffer);
-  const printRoute = activeRecord?.id && activeRecord.table === ws.selectedTable
-    ? recordDocumentRoute(activeRecord.profile, activeRecord.table, String(activeRecord.id))
-    : "/documents?lookup=1";
-
   const core: Entry[] = [
     { label: tr("msg-home"), to: "/home", icon: House },
     { label: tr("msg-tables-3"), to: "/tables", icon: Table2 },
@@ -219,7 +212,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-search"), to: "/record?search=1", icon: Search },
     ...(qrEnabledTables.length > 0 ? [{ label: tr("nav-qr-scan"), to: "/qr-scan", icon: QrCode }] : []),
     { label: tr("msg-documents"), to: "/documents", icon: Files },
-    { label: tr("msg-print"), to: printRoute, icon: Printer },
     { label: tr("msg-settings"), to: "/settings", icon: Settings },
   ];
 
@@ -321,7 +313,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
             <CommandGroup forceMount value="typed-command">
               <CommandItem forceMount value={typedCommandValue} onSelect={() => {
                 switch (commandLine.action?.kind) {
-                  case "print": void go(printRoute); break;
                   case "keybindings": void go("/diagnostics/keybindings"); break;
                   default: commandLine.setMessage(tr("msg-command-not-available-here"));
                 }

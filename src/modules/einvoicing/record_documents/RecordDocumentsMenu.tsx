@@ -1,16 +1,20 @@
 import { Fragment, useImperativeHandle, useState, type Ref } from "react";
 import { ChevronDown, FileText, Files } from "lucide-react";
+import { DocumentStatus } from "@/documents/components/DocumentStatus";
+import { documentStatus } from "@/documents/lib/documentSnapshot";
 import { translate as tr } from "@/i18n";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { canonicalTableName } from "@/tables/lib/tableNames";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
 import type { RecordInvoice } from "./api";
-import { invoiceActionKey, invoiceActionLabel, invoiceActions, invoicesApply, invoiceTitle, type InvoiceAction } from "./model";
+import { invoiceActionLabel, invoiceActions, invoiceTitle, type InvoiceAction } from "./model";
 import { NoInvoice } from "./NoInvoice";
-import { useRecordInvoices, type RecordInvoicesTarget } from "./useRecordInvoices";
+import { useRecordDocuments, type RecordDocumentsTarget } from "./useRecordDocuments";
 
-export type RecordDocumentsHandle = { open: () => void };
+/** Opens the menu. False when there is nothing to open it for. */
+export type RecordDocumentsHandle = { open: () => boolean };
 
 /** The invoice of a record is one menu. Every document in it prints the current invoice, only the last item issues it. */
 export function InvoiceItems({ record, mayIssue, onPick }: {
@@ -21,52 +25,58 @@ export function InvoiceItems({ record, mayIssue, onPick }: {
       <span className="block truncate"><bdi>{invoiceTitle(record)}</bdi></span>
       <bdi className="block truncate text-xs font-normal text-muted-foreground">{invoiceSummary(record.invoice)}</bdi>
     </DropdownMenuLabel>
-    {invoiceActions(record, mayIssue).map(action => <Fragment key={invoiceActionKey(action)}>
+    {invoiceActions(record, mayIssue).map(action => <Fragment key={invoiceActionLabel(action)}>
       {action.kind === "issue" && <DropdownMenuSeparator />}
       <DropdownMenuItem onSelect={() => onPick(action)}>
-        {action.kind === "print" && (action.choice ? <FileText /> : <Files />)}{invoiceActionLabel(action)}
+        {action.kind !== "issue" && <FileText />}{invoiceActionLabel(action)}
       </DropdownMenuItem>
     </Fragment>)}
+    {record.open && !mayIssue && <p className="max-w-72 p-2 text-sm text-muted-foreground">{tr("printed-no-right-issue")}</p>}
   </>;
 }
 
-/** `onOther` opens the documents a table has templates of its own for. */
-export function RecordDocumentsMenu({ ref, target, phone, disabled, onOther }: {
-  ref?: Ref<RecordDocumentsHandle>; target: RecordInvoicesTarget; phone: boolean; disabled: boolean; onOther?: () => void;
+export function RecordDocumentsMenu({ ref, target, phone, outlined, disabled }: {
+  ref?: Ref<RecordDocumentsHandle>; target: RecordDocumentsTarget; phone?: boolean; outlined?: boolean; disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const { found, error, load, cancel, pick, windows } = useRecordInvoices(target);
-  const shown = found && invoicesApply(found, !!onOther) ? found : undefined;
+  const { found, error, load, cancel, pick, use, windows } = useRecordDocuments(target);
+  const { documents = [], templates = [] } = found?.own ?? {};
 
   function show(next: boolean) {
+    // A row of the documents table is the document itself.
+    if (next && canonicalTableName(target.source.table) === "doc_runs") return target.onOpenDocument(target.source.record);
     setOpen(next);
-    if (!next) { cancel(); return; }
-    void load().then(result => {
-      // A table that makes no invoices goes straight to its own documents.
-      if (result && !invoicesApply(result, !!onOther)) { setOpen(false); onOther?.(); }
-    });
+    if (next) void load(); else cancel();
   }
-  useImperativeHandle(ref, () => ({ open: () => { if (!disabled) show(true); } }));
+  useImperativeHandle(ref, () => ({ open: () => { if (!disabled) show(true); return !disabled; } }));
 
   return <>
     <DropdownMenu open={open} onOpenChange={show}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size={phone ? "icon" : "sm"} className={phone ? "size-10 shrink-0" : "h-7"}
+        <Button type="button" variant={outlined ? "outline" : "ghost"} size={phone ? "icon" : "sm"} className={phone ? "size-10 shrink-0" : outlined ? undefined : "h-7"}
           title={tr("nav-documents")} aria-label={tr("nav-documents")} disabled={disabled}>
           <Files />{!phone && <>{tr("nav-documents")}<ChevronDown /></>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {!shown && !error && <LoadingStatus className="p-2" label={tr("common-loading")} />}
+        {!found && <LoadingStatus className="p-2" label={tr("common-loading")} />}
         {error && <p className="max-w-72 p-2 text-sm text-destructive">{error}</p>}
-        {shown && !shown.invoices.length && <NoInvoice {...shown} />}
-        {shown?.invoices.map((record, index) => <div key={record.invoice.record_id}>
+        {found && !error && <NoInvoice {...found} />}
+        {found?.invoices?.invoices.map((record, index) => <div key={record.invoice.record_id}>
           {index > 0 && <DropdownMenuSeparator />}
-          <InvoiceItems record={record} mayIssue={shown.may_issue} onPick={action => pick(record, action)} />
+          <InvoiceItems record={record} mayIssue={!!found.invoices?.may_issue} onPick={action => pick(record, action)} />
         </div>)}
-        {onOther && (shown || error) && <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onOther}>{tr("record-docs-other")}</DropdownMenuItem>
+        {documents.length + templates.length > 0 && <>
+          {found?.invoices?.followed && <DropdownMenuSeparator />}
+          <DropdownMenuLabel>{tr("record-docs-own")}</DropdownMenuLabel>
+          {documents.map(({ document, label }) => <DropdownMenuItem key={document.document_id} onSelect={() => target.onOpenDocument(document.document_id)}>
+            <Files /><bdi className="min-w-0 max-w-56 truncate">{label}</bdi>
+            <DocumentStatus state={documentStatus(document)} archiveEntryId={document.archive_entry_id} />
+          </DropdownMenuItem>)}
+          {templates.map(template => <DropdownMenuItem key={template.templateVersionId}
+            onSelect={event => { event.preventDefault(); void use(template); }}>
+            <FileText /><bdi className="min-w-0 max-w-56 truncate">{template.templateName}</bdi>
+          </DropdownMenuItem>)}
         </>}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -6,7 +6,7 @@ import { einvoicingApi, type Channel, type InvoicePage, type PreparedInvoice } f
 /** Invoices newest first, page by page. Nothing is read until `read` is known. */
 export function useInvoicePages<Item>(read?: (before: string) => Promise<InvoicePage<Item>>) {
   const [invoices, setInvoices] = useState<Item[]>([]);
-  const [rights, setRights] = useState({ mayMarkSent: false, mayIssue: false });
+  const [mayMarkSent, setMayMarkSent] = useState(false);
   const [older, setOlder] = useState("0");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +25,7 @@ export function useInvoicePages<Item>(read?: (before: string) => Promise<Invoice
       do {
         const page = await read(cursor);
         if (sequence.current !== request) return;
-        setRights({ mayMarkSent: !!page.may_mark_sent, mayIssue: !!page.may_issue });
+        setMayMarkSent(!!page.may_mark_sent);
         rows.push(...page.invoices);
         cursor = page.next_before_id;
       } while (cursor !== "0" && rows.length < keep);
@@ -42,7 +42,7 @@ export function useInvoicePages<Item>(read?: (before: string) => Promise<Invoice
     void load();
     return () => { sequence.current++; };
   }, [load]);
-  return { invoices, older, loading, error, load, ...rights };
+  return { invoices, older, loading, error, load, mayMarkSent };
 }
 
 /** The invoices waiting for a person. Another `setup`, such as a new account, reads them again. */
@@ -54,4 +54,10 @@ export function usePreparedInvoices(profile: string, setup?: Channel) {
 export function invoiceSummary({ customer, total }: PreparedInvoice) {
   const amount = total && tr("postman-money", { amount: amountOf(total), currency: total.currency });
   return [customer, amount].filter(Boolean).join(" · ");
+}
+
+export function matchingInvoices(invoices: PreparedInvoice[], query: string) {
+  const term = query.trim().toLocaleLowerCase();
+  return invoices.filter(item => [item.number, item.customer, item.recipient_participant_id, item.source_profile]
+    .some(value => value.toLocaleLowerCase().includes(term)));
 }

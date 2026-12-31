@@ -2,7 +2,7 @@ import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAt
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { collectionScopes, customField, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
+import { collectionScopes, customField, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -181,20 +181,4 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
       : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: !!active };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
-}
-
-// The template that eFaktúra asked to edit.
-export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[]) {
-  const name = params.get("editTemplate");
-  if (!name || !profile || params.get("section") !== "templates" || (params.has("profile") && params.get("profile") !== profile)) return;
-  const matches = enabled.filter(template => template.templateName === name);
-  return matches.length === 1 ? matches[0] : undefined;
-}
-
-// The invoice it was opened from. Only a template of the shared main table can preview it.
-export function handoffInvoice(params: URLSearchParams, profile: string, template: InvoiceTemplateSummary, tables: TextSourceTable[]) {
-  const root = startTable(tables, template.inputTableName, profile);
-  return root?.issued === "main" && root.profileName === params.get("invoiceProfile")
-    && root.name === params.get("invoiceTable") && template.existingTables?.root_table === root.name
-    ? normalizeRecordId(params.get("reviewInvoice")) ?? undefined : undefined;
 }

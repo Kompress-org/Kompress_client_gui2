@@ -7,17 +7,11 @@ import {
   documentActions,
   documentHistory,
   documentListStatus,
-  documentMatchesRecord,
-  documentProfiles,
-  documentRevision,
-  documentSourceProfile,
-  filterDocumentsForRecord,
-  filterHistoryHitsForRecord,
+  documentProfile,
+  documentRoute,
   listView,
   mayEditDocument,
   openDocumentView,
-  recordDocumentForTemplate,
-  recordDocumentRoute,
 } from "./recordDocuments.ts";
 
 test("only the renderer busy signal offers a PDF retry", () => {
@@ -43,100 +37,21 @@ test("shared invoice documents use a template profile and keep the original invo
       Stock: { module_ids: ["inventory"] },
     },
   };
-  const selection = documentProfiles(tree, "global", "2026");
-  assert.equal(selection.profile, "2026");
-  assert.equal(documentProfiles(tree, "global", "Stock").profile, "");
-  assert.equal(documentProfiles(tree, "2026", "2026").profile, "2026");
-  assert.equal(documentProfiles(tree, "2026", "2027").profile, "", "another profile needs a switch first");
-  assert.equal(documentProfiles(tree, "global", "global").profile, "", "global never picks a year");
-  const invoices = { name: "einvoices", profile_name: "global", global: true };
-  const local = { name: "einvoices", profile_name: "2027", global: false };
-  const source = documentSourceProfile([invoices], selection.profile, selection.shared, invoices.name, "global");
-  assert.equal(source, "global");
-  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name, "global"), "");
-  assert.equal(documentSourceProfile([invoices, local], "2027", "global", invoices.name), "2027");
-  assert.equal(documentSourceProfile([{ ...invoices, profileName: "2026" }], "2026", "global", invoices.name), "");
-  const docs = [{ document_id: "14", template_version_id: "8", source_records: [
-    { profile_name: source, table_name: invoices.name, record_id: "1" },
-  ] }];
-  assert.equal(recordDocumentForTemplate(docs, source, invoices.name, "1", "8")?.id, "14");
-  assert.equal(recordDocumentForTemplate(docs, "2026", invoices.name, "1", "8"), undefined);
-  assert.ok(mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "update" }]));
-  assert.ok(!mayEditDocument(docs[0], [{ object: "data:2026/einvoices", action: "update" }]));
-  assert.ok(!mayEditDocument(docs[0], [{ object: "data:global/einvoices", action: "read" }]));
+  assert.equal(documentProfile(tree, "global", "2026"), "2026");
+  assert.equal(documentProfile(tree, "global", "Stock"), "");
+  assert.equal(documentProfile(tree, "2026", "2026"), "2026");
+  assert.equal(documentProfile(tree, "2026", "2027"), "", "another profile needs a switch first");
+  assert.equal(documentProfile(tree, "global", "global"), "", "global never picks a year");
+  const invoice = { source_records: [{ profile_name: "global", table_name: "einvoices", record_id: "1" }] };
+  assert.ok(mayEditDocument(invoice, [{ object: "data:global/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(invoice, [{ object: "data:2026/einvoices", action: "update" }]));
+  assert.ok(!mayEditDocument(invoice, [{ object: "data:global/einvoices", action: "read" }]));
 });
 
-test("the Documents button opens the selected record without pinning a revision", () => {
-  const route = new URL(recordDocumentRoute("A & B", "invoices", "9007199254740993"), "https://example.test");
+test("a document of a record opens in its own year without pinning a revision", () => {
+  const route = new URL(documentRoute("A & B", "9007199254740993"), "https://example.test");
   assert.equal(route.pathname, "/documents");
-  assert.deepEqual(Object.fromEntries(route.searchParams), {
-    lookup: "1", profile: "A & B", table: "invoices", record: "9007199254740993",
-  });
-});
-
-test("saved document links resolve the issued snapshot even after further saves and corrections", () => {
-  const history = [
-    { document_version: 1, first_revision: 1, last_revision: 3, finalized: true },
-    { document_version: 2, first_revision: 6, last_revision: 8, finalized: true },
-    { document_version: 3, first_revision: 9, last_revision: 10, finalized: false },
-  ];
-  assert.equal(recordDocumentRoute("books", "doc_runs", "42"), "/documents?profile=books&document=42");
-  assert.equal(documentRevision(history, { issue: 1 }), 3);
-  assert.equal(documentRevision(history, { issue: 2 }), 8);
-  assert.equal(documentRevision(history, { issue: 3 }), undefined);
-  assert.equal(documentRevision(history, "draft"), 10);
-  assert.equal(documentRevision(history, 2), 2);
-});
-
-test("filterDocumentsForRecord matches documents referencing the exact profile, table, and record ID", () => {
-  const docs = [
-    {
-      document_id: 101,
-      version_number: 2,
-      state: 2,
-      updated_at: "2026-03-01T10:00:00Z",
-      template_name: "invoice_sk",
-      source_records: [{ profile_name: "books", table_name: "invoices", record_id: 42 }],
-    },
-    {
-      document_id: 102,
-      version_number: 1,
-      state: 1,
-      created_at: "2026-03-02T12:00:00Z",
-      source_records: [
-        { profile_name: "books", table_name: "invoice_lines", record_id: 7 },
-        { profile_name: "books", table_name: "Invoices", record_id: "42" },
-      ],
-    },
-    {
-      document_id: 103,
-      version_number: 1,
-      state: 1,
-      source_records: [{ profile_name: "books", table_name: "invoices", record_id: 99 }],
-    },
-    {
-      document_id: 104,
-      version_number: 1,
-      state: 1,
-      source_records: [{ profile_name: "other", table_name: "invoices", record_id: 42 }],
-    },
-  ];
-
-  const matched = filterDocumentsForRecord(docs, "books", "invoices", "42");
-  assert.deepEqual(matched.map((doc) => ({ id: doc.id, version: doc.version, state: doc.state })), [
-    { id: "101", version: 2, state: "finalized" },
-    { id: "102", version: 1, state: "draft" },
-  ]);
-  assert.equal(documentMatchesRecord(docs[3], "books", "invoices", "42"), false);
-});
-
-test("filterHistoryHitsForRecord keeps only hits for the requested record ID", () => {
-  const hits = [
-    { id: "42", version: 1 },
-    { id: "420", version: 1 },
-    { record_id: 42, version: 2 },
-  ];
-  assert.deepEqual(filterHistoryHitsForRecord(hits, "42").map((hit) => hit.version), [1, 2]);
+  assert.deepEqual(Object.fromEntries(route.searchParams), { profile: "A & B", document: "9007199254740993" });
 });
 
 test("the draft filter includes pending drafts without counting an initial draft as issued", () => {
@@ -158,21 +73,6 @@ test("review opens the pending draft while issued results pin the displayed revi
   assert.equal(listView("finalized", 4, history, "draft"), "draft");
   assert.equal(listView("finalized", 4, history, "finalized"), 4);
   assert.equal(listView("finalized", 4, history, "all"), 4);
-});
-
-test("a record resumes only one exact root and template version, never a linked row or a similar title", () => {
-  const root = { profile_name: "year", table_name: "orders", record_id: "9007199254740993" };
-  const draft = { document_id: "49", template_version_id: "23", template_name: "Order", state: 1, source_records: [root] };
-  const others = [
-    { ...draft, document_id: "50", template_version_id: "22" },
-    { ...draft, document_id: "51", source_records: [{ ...root, table_name: "items" }, root] },
-    { ...draft, document_id: "52", source_records: [{ ...root, profile_name: "other" }] },
-    { ...draft, document_id: "53", source_records: [{ ...root, record_id: "9007199254740992" }] },
-  ];
-  const find = (docs: typeof draft[]) => recordDocumentForTemplate(docs, "year", "orders", root.record_id, "23");
-  assert.equal(find(others), undefined);
-  assert.equal(find([...others, draft])?.id, "49");
-  assert.equal(find([draft, { ...draft, document_id: "54" }]), undefined);
 });
 
 test("only the latest initial draft can be issued and none of its revisions can be printed or discarded", () => {
@@ -252,7 +152,6 @@ test("editors refresh only the working head while pinned and read-only views nev
   const calls: number[] = [];
   const refresh = async (version: number) => { calls.push(version); return refreshed; };
   assert.equal(await openDocumentView(undefined, read, () => false, refresh), issued);
-  assert.equal(await openDocumentView({ issue: 1 }, read, () => true, refresh), issued);
   assert.equal(await openDocumentView(4, read, () => true, refresh), draft);
   assert.equal(await openDocumentView("draft", read, () => false, refresh), draft);
   assert.deepEqual(calls, []);
@@ -300,7 +199,6 @@ test("opening the first draft refreshes once and a reverted draft returns to the
   const refresh = async (version: number) => { calls.push(version); return version === 3 ? draft : issued; };
   assert.equal(await openDocumentView(undefined, async () => draft, () => true, refresh), draft);
   assert.equal(await openDocumentView("draft", async () => pending, () => true, refresh), issued);
-  assert.equal(await openDocumentView({ issue: 99 }, async () => issued, () => true, refresh), null);
   assert.deepEqual(calls, [3, 4]);
 });
 

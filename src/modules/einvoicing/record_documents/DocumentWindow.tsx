@@ -1,101 +1,70 @@
-import { useEffect, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
+import { useState } from "react";
+import { Download } from "lucide-react";
 import { PdfRetry } from "@/documents/components/PdfRetry";
-import { isRendererBusy } from "@/documents/lib/documentOutput";
-import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
-import { translate as tr, translateError, translateRefusal, useTranslation } from "@/i18n";
+import { translate as tr, useTranslation } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { FilePreview } from "../outgoing/FileActions";
+import { CheckFindings } from "../CheckFindings";
+import { download, FilePreview, isCopy } from "../outgoing/FilePreview";
+import type { FileKind } from "../outgoing/files";
 import { invoiceSummary } from "../prepared/PreparedInvoices";
-import type { OpenTemplates } from "../printed/TemplateChoice";
-import { recordDocumentsApi, type DocumentChoice, type DocumentFile, type RecordInvoice } from "./api";
-import { documentFilePrefix, documentKey, documentLabel, invoiceState, ownDocuments, readyDocuments } from "./model";
+import { templateToUse } from "../printed/model";
+import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
+import { recordDocumentsApi, type DocumentChoice, type RecordInvoice } from "./api";
+import { documentFilePrefix, invoiceActionLabel, invoiceState } from "./model";
+import { useFiles } from "./useFiles";
 
-type Printed = { file?: DocumentFile; error?: string; busy?: boolean };
-
-/** Prints again for every choice, so the window always shows the invoice as it is now. */
-function usePrinted(profile: string, record: RecordInvoice, choice?: DocumentChoice) {
-  const { language } = useTranslation();
-  const [printed, setPrinted] = useState<Printed>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    setPrinted(undefined);
-    if (!choice) return;
-    let current = true;
-    recordDocumentsApi.print(profile, record, choice, language).then(
-      file => { if (current) setPrinted(file.unavailable ? { error: translateError(file.unavailable) } : { file }); },
-      cause => { if (current) setPrinted(isRendererBusy(cause) ? { busy: true } : { error: translateRefusal(cause) }); },
-    );
-    return () => { current = false; };
-  }, [profile, record, choice, language, attempt]);
-  return { printed, retry: () => setAttempt(count => count + 1) };
-}
-
-/** Without `initial` the person picks one of the templates attached to the invoice table. */
-export function DocumentWindow({ profile, record, initial, openTemplates, onOpenInvoice, onClose }: {
-  profile: string; record: RecordInvoice; initial?: DocumentChoice;
-  openTemplates: OpenTemplates; onOpenInvoice: () => void; onClose: () => void;
+/** One file of an invoice, read when the window opens. */
+export function DocumentWindow({ profile, record, choice, openTemplates, onOpenInvoice, onClose }: {
+  profile: string; record: RecordInvoice; choice: DocumentChoice;
+  openTemplates: OpenTemplates; onOpenInvoice?: () => void; onClose: () => void;
 }) {
   const { invoice } = record;
-  const [ready, own] = [readyDocuments(record), ownDocuments(record)];
-  const [choice, setChoice] = useState(() => initial ?? (own.length === 1 ? own[0] : undefined));
-  const [failure, setFailure] = useState("");
-  const { printed, retry } = usePrinted(profile, record, choice);
-  const file = printed?.file;
-  const year = invoice.source_profile;
+  const { language } = useTranslation();
+  const [templates, setTemplates] = useState(choice.kind === "template" ? invoice.templates : undefined);
+  const [template, setTemplate] = useState(() => templateToUse(templates ?? []));
+  const { files, busy, error, setError, retryPreview } = useFiles(async isCurrent => {
+    const next = await recordDocumentsApi.files(profile, record, choice, language, template);
+    // An invoice issued without a PDF can still be printed from its frozen data.
+    if (choice.kind === "original" && next && "templates" in next && isCurrent()) setTemplates(next.templates);
+    return next;
+  }, [profile, invoice.record_id, record.issue_id, choice, language, template]);
+  const xml = choice.kind === "xml";
+  const kind: FileKind = xml ? "xml" : "pdf";
+  const ready = !!files?.[kind].length;
   const state = invoiceState(record);
-
-  async function download() {
-    if (!choice || !file) return;
-    setFailure("");
-    try {
-      const path = await save({
-        defaultPath: `${invoiceFileStem(documentFilePrefix(choice), invoice.record_id, invoice)}.pdf`,
-        filters: [{ name: "PDF", extensions: ["pdf"] }],
-      });
-      if (path) await writeFile(path, file.pdf);
-    } catch { setFailure(tr("outgoing-download-failed")); }
-  }
-  const options = (choices: DocumentChoice[]) => choices.map(item =>
-    <option key={documentKey(item)} value={documentKey(item)}>{documentLabel(item)}</option>);
+  const save = () => files && void download(invoice, files, kind, documentFilePrefix(choice, template?.template_name))
+    .catch(() => setError(tr("outgoing-download-failed")));
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[94dvh] min-w-0 grid-cols-1 overflow-auto sm:max-w-4xl">
       <DialogHeader>
         <DialogTitle className="flex flex-wrap items-center gap-2">
-          {choice ? documentLabel(choice) : tr("record-docs-choose")}<bdi>{invoice.number || "#" + invoice.record_id}</bdi>
+          {choice.kind === "template" && template ? <bdi>{template.template_name}</bdi> : invoiceActionLabel(choice)}<bdi>{invoice.number || "#" + invoice.record_id}</bdi>
           {state && <Badge variant={record.open ? "outline" : "secondary"}>{state}</Badge>}
         </DialogTitle>
         <DialogDescription>{invoiceSummary(invoice)}</DialogDescription>
       </DialogHeader>
+      {templates && <TemplateChoice templates={templates} year={invoice.source_profile} chosen={template ?? templateToUse(templates)}
+        disabled={busy} onChoose={setTemplate} openTemplates={openTemplates} />}
       <div className="flex flex-wrap items-center gap-2">
-        <select className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm" aria-label={tr("record-docs-document")}
-          value={choice ? documentKey(choice) : ""} onChange={event => {
-            setFailure("");
-            setChoice([...ready, ...own].find(item => documentKey(item) === event.target.value));
-          }}>
-          {!choice && <option value="" disabled>{tr("printed-choose-template")}</option>}
-          {options(ready)}
-          {own.length > 0 && <optgroup label={tr("record-docs-own")}>{options(own)}</optgroup>}
-        </select>
-        <Button size="sm" variant="outline" onClick={onOpenInvoice}>{tr("record-docs-open-invoice")}</Button>
+        {ready && <Button size="sm" onClick={save}><Download />{tr(xml ? "outgoing-download-xml" : "outgoing-download-pdf")}</Button>}
+        {onOpenInvoice && <Button size="sm" variant="outline" onClick={onOpenInvoice}>{tr("record-docs-open-invoice")}</Button>}
+        {ready && files && "derivedPdf" in files && <span className="text-xs text-muted-foreground">
+          {tr(isCopy(files, kind) ? "outgoing-copy" : "outgoing-original")}
+        </span>}
       </div>
-      {!initial && !own.length && <FeedbackAlert>
-        <p>{year ? tr("printed-no-template-year", { year }) : tr("printed-no-template")}</p>
-        {openTemplates && <Button variant="link" className="h-auto px-0 text-current underline" onClick={() => openTemplates(year)}>
-          {tr("printed-open-templates")}
-        </Button>}
+      {busy && <LoadingStatus label={tr("common-loading")} />}
+      {retryPreview && <PdfRetry onRetry={retryPreview} />}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {files && !ready && <FeedbackAlert tone="warning">
+        {tr(xml ? "outgoing-no-xml" : "outgoing-no-pdf")} <bdi>{xml ? files.xmlUnavailable : files.pdfUnavailable}</bdi>
       </FeedbackAlert>}
-      {choice && !printed && <LoadingStatus label={tr("common-loading")} />}
-      {printed?.busy && <PdfRetry onRetry={retry} />}
-      {(printed?.error || failure) && <ErrorAlert>{printed?.error || failure}</ErrorAlert>}
-      {file && <FilePreview kind="pdf" onDownload={() => void download()}
-        files={{ pdf: file.pdf, pages: file.pages, xml: "", xmlUnavailable: "", pdfUnavailable: "" }} />}
+      {files && "preview" in files && <CheckFindings check={files.preview} />}
+      {files && <FilePreview files={files} kind={kind} onDownload={save} />}
     </DialogContent>
   </Dialog>;
 }

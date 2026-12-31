@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
@@ -16,10 +15,10 @@ export function templateLabel(template: InvoiceTemplate, showProfile = true) {
   }
 }
 
-/** One template is only named, several wait for the person. `children` says what is possible without any. */
-export function TemplateChoice({ templates, year = "", chosen, disabled, onChoose, openTemplates, children }: {
+/** One template is only named, several wait for the person. */
+export function TemplateChoice({ templates, year = "", chosen, disabled, onChoose, openTemplates }: {
   templates: InvoiceTemplate[]; year?: string; chosen?: InvoiceTemplate; disabled?: boolean;
-  onChoose: (template: InvoiceTemplate) => void; openTemplates: OpenTemplates; children?: ReactNode;
+  onChoose: (template: InvoiceTemplate) => void; openTemplates: OpenTemplates;
 }) {
   const usable = usableTemplates(templates);
   const several = new Set(templates.map(template => template.profile_name)).size > 1;
@@ -41,10 +40,9 @@ export function TemplateChoice({ templates, year = "", chosen, disabled, onChoos
     </p>)}
     {!templates.length && <FeedbackAlert>
       <p>{year ? tr("printed-no-template-year", { year }) : tr("printed-no-template")}</p>
-      {children}
-      {openTemplates && <Button variant="link" className="h-auto px-0 text-current underline" onClick={() => openTemplates(year)}>
-        {tr("printed-open-templates")}
-      </Button>}
     </FeedbackAlert>}
+    {openTemplates && <Button variant="link" className="h-auto justify-self-start px-0 text-current underline" onClick={() => openTemplates(chosen?.profile_name ?? year)}>
+      {tr("printed-open-templates")}
+    </Button>}
   </div>;
 }

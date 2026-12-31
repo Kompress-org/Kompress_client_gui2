@@ -87,7 +87,7 @@ test("an empty profile opens Invoice tables even when the last visit was to Digi
 test("every text exists in four languages without semicolons and dashes, and every text is used", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const sources = [...readdirSync(new URL(".", import.meta.url)).filter(name => /\.tsx?$/.test(name) && !name.endsWith(".test.ts")).map(name => `./${name}`),
-    "../outgoing/DraftInvoice.tsx", "../outgoing/History.tsx"].map(read).join("\n");
+    "../record_documents/RecordDocumentsMenu.tsx", "../outgoing/History.tsx"].map(read).join("\n");
   const used = new Set([...sources.matchAll(/"(printed-[a-z-]+)"/g)].map(match => match[1]));
   const [english, ...others] = ["en", "sk", "cs", "hu"].map(language => {
     const text = read(`./locales/${language}.ftl`);

@@ -41,7 +41,7 @@ export type PreparedInvoice = {
   source_profile: string;
 };
 /** One page, newest first. A `next_before_id` of 0 means there are no older ones. */
-export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_mark_sent?: boolean; may_issue?: boolean };
+export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_mark_sent?: boolean };
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
   billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;

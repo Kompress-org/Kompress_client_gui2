@@ -286,7 +286,7 @@ mod tests {
         for (command, arguments) in [
             (
                 "einvoicing_issue_outgoing",
-                json!({ "profileName": "global", "template": { "profile_name": "y2025", "template_name": "Invoice" } }),
+                json!({ "profileName": "global", "layout": { "Template": { "profile_name": "y2025", "template_name": "Invoice" } } }),
             ),
             (
                 "delete_document_template",

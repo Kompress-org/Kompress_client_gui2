@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, handoffInvoice, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateUpdateVersion, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateUpdateVersion, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -240,29 +240,6 @@ test("profile templates use readable local tables and follow readable links only
   assert.deepEqual(attachmentMapping(paths, sources, "books", {}, "").existingTables, {
     root_table: "Orders", lists: [{ collection_path: "items[]", table_name: "Lines", parent_link: "Order" }],
   });
-});
-
-test("invoice handoff accepts either active template format and previews only the matching shared main table", () => {
-  const [template] = invoiceTemplatesFromResponse({ templates: [{
-    id: "17", format: "text", template_name: "Invoice", input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] },
-  }] });
-  const tables = [{ name: "Sales", profileName: "Shared", columns: [], issued: "main" as const }];
-  const params = new URLSearchParams({ section: "templates", editTemplate: "Invoice", profile: "Year",
-    invoiceProfile: "Shared", invoiceTable: "Sales", reviewInvoice: "9007199254740993" });
-  assert.equal(templateHandoff(params, "Year", [template]), template);
-  assert.equal(templateHandoff(params, "Other", [template]), undefined);
-  assert.equal(templateHandoff(params, "Year", []), undefined);
-  assert.equal(templateHandoff(params, "Year", [template, template]), undefined);
-  const typst = { ...template, format: "typst" as const };
-  assert.equal(templateHandoff(params, "Year", [typst]), typst);
-  assert.equal(templateHandoff(params, "Year", [typst, template]), undefined);
-  assert.equal(handoffInvoice(params, "Year", template, tables), "9007199254740993");
-  assert.equal(handoffInvoice(params, "Year", template, [{ ...tables[0], issued: "list" }]), undefined);
-  assert.equal(handoffInvoice(params, "Year", template, [...tables, { ...tables[0], profileName: "Year", issued: undefined }]), undefined);
-  params.set("invoiceProfile", "Other");
-  assert.equal(handoffInvoice(params, "Year", template, tables), undefined);
-  params.delete("editTemplate");
-  assert.equal(templateHandoff(params, "Year", [template]), undefined);
 });
 
 test("layout updates follow the saved template ID even when a name is reused", () => {

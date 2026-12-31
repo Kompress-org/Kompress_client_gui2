@@ -30,7 +30,6 @@ outgoing-without-xml = I agree to issue with PDF and no XML.
 outgoing-data-only = I agree to issue with data alone, without PDF or XML.
 outgoing-accept-errors = I have reviewed the local validator errors and want to issue anyway.
 outgoing-blocked = Resolve the blocking issue and review the invoice again.
-outgoing-review-again = Refresh the invoice and review its current data before trying again.
 outgoing-mark = Mark as sent
 outgoing-mark-title = Mark invoice { $number } as sent?
 outgoing-mark-help = Confirm that you already sent this invoice yourself. Kompress records your name and the time. This action sends nothing and provides no proof of delivery.

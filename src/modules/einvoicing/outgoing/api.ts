@@ -3,6 +3,7 @@ import { invoke } from "@/shared/api/transport";
 import type { DraftKind, InvoicePage, Issue, PreparedInvoice } from "../api";
 import type { OfficialValidation } from "../local_validation/report";
 import type { InvoiceTemplate } from "../printed/model";
+import type { StandardDocument } from "../record_documents/api";
 
 export type OutgoingInvoicePreview = {
   xml: string; pdf: Uint8Array<ArrayBuffer>; pdf_pages: number; template: InvoiceTemplate | null;
@@ -26,9 +27,12 @@ export type IssuedInvoiceFiles = {
   xml_unavailable: string; pdf_unavailable: string; templates: InvoiceTemplate[];
 };
 
+/** A template of the invoice table, or a standard document in one language. */
+export type DocumentLayout = { Template: InvoiceTemplate } | { Standard: { document: StandardDocument; language: number } };
+
 export type IssueRequest = {
-  profileName: string; recordId: string; template: InvoiceTemplate | null; reviewSha256: string;
-  confirmMissingFile: boolean; acceptValidationErrors: boolean; standardLanguage?: number;
+  profileName: string; recordId: string; layout: DocumentLayout; reviewSha256: string;
+  confirmMissingFile: boolean; acceptValidationErrors: boolean;
 };
 
 // Tauri sends a single JSON line and the original PDF as a binary tail.
@@ -41,9 +45,8 @@ export function decodeFiles<T extends { pdf: Uint8Array<ArrayBuffer> }>(response
 }
 
 export const outgoingApi = {
-  /** `standardLanguage` prints the standard invoice in that language instead of a template. */
-  preview: (profileName: string, recordId: string, template?: InvoiceTemplate, standardLanguage?: number) =>
-    invoke<ArrayBuffer>("einvoicing_preview_outgoing", { profileName, recordId, template: template ?? null, ...(standardLanguage && { standardLanguage }) }).then(decodeFiles<OutgoingInvoicePreview>),
+  preview: (profileName: string, recordId: string, layout: DocumentLayout) =>
+    invoke<ArrayBuffer>("einvoicing_preview_outgoing", { profileName, recordId, layout }).then(decodeFiles<OutgoingInvoicePreview>),
   issue: (request: IssueRequest) => invoke<IssuedInvoice>("einvoicing_issue_outgoing", request),
   issued: (profileName: string, beforeId: string) =>
     invoke<InvoicePage<IssuedInvoice>>("einvoicing_list_issued", { profileName, beforeId }),

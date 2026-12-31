@@ -8,7 +8,7 @@ import { DEFAULT_TEXT_PDF_LAYOUT, type TextPdfLayout } from "@/documents/api";
 import { saveTemplate } from "@/documents/add_template/saveTemplate";
 import { TemplateAdvanced } from "@/documents/add_template/TemplateAdvanced";
 import { useTemplateSetup } from "@/documents/add_template/useTemplateSetup";
-import { handoffInvoice, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import type { InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { validLayout } from "@/documents/textEditor/pageFit";
 import { translate as tr, translateError } from "@/i18n";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
@@ -25,10 +25,8 @@ import { TextTemplateEditor } from "./TextTemplateEditor";
 const layoutKeys = Object.keys(DEFAULT_TEXT_PDF_LAYOUT) as (keyof TextPdfLayout)[];
 
 /** Name, text and Save. The connections of the text are in the same Advanced section as in the form. */
-export function TextTemplateWorkspace({ template, handoff, profile, session, beforeLeave, onClose, onSaved }: {
+export function TextTemplateWorkspace({ template, profile, session, beforeLeave, onClose, onSaved }: {
   template?: InvoiceTemplateSummary;
-  /** The address eFaktúra opened, with the invoice to preview. */
-  handoff?: URLSearchParams;
   profile: string;
   session: WorkspaceSession;
   beforeLeave: TemplateLeaveRef;
@@ -111,7 +109,6 @@ export function TextTemplateWorkspace({ template, handoff, profile, session, bef
     {!opened.current || !tables ? !setup.error && <p className="text-sm text-muted-foreground">{tr("common-loading")}</p>
       : <TextTemplateEditor value={source} profile={profile} tables={tables} reads={reads} attachment={plan?.reads?.existingTables ?? active?.existingTables}
         onChange={setSource} disabled={busy} layout={layout} onLayoutChange={setLayout} rootTable={plan?.root || undefined}
-        initialRecordId={handoff && template && handoffInvoice(handoff, profile, template, tables)}
         allowMapping={!setup.form.local} sampleOnly={created} />}
     <TemplateAdvanced setup={setup} disabled={busy} />
   </div>;
