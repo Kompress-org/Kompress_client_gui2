@@ -4,7 +4,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime, formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { useWorkspace } from "@/workspace/store";
+import { openRecord } from "./navigation";
 import { displayRecordCell } from "../lib/displayRecordCell";
 import type { RecordCell } from "../lib/recordCell";
 import type { ProtectedRecord, Reason } from "./model";
@@ -54,7 +54,7 @@ export function ProtectionHistory({ profile, ownerProfile, table, id, epoch, clo
 
   function link(target: ProtectedRecord) {
     return <button type="button" className="underline" onClick={() => {
-      if (!useWorkspace.getState().openExactRecord(target.profile, target.table, target.id)) {
+      if (!openRecord(target)) {
         setError(tr("msg-cannot-open-the-selected-record"));
         return;
       }

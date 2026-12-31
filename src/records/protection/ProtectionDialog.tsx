@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { LockKeyhole } from "lucide-react";
@@ -12,6 +13,8 @@ import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { accountingLocation } from "@/modules/accounting/lib/accountingWorkspace";
 import { unlockWithReview } from "../components/OwnerMoveReview";
+import { onlyLockChanged } from "./views";
+import { openRecord } from "./navigation";
 import { recordViews } from "./window";
 import { protectionApi } from "./api";
 import { parseRecordCommandError } from "../lib/recordCommandError";
@@ -59,7 +62,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
       if (!active) return;
       recordViews.receive(result.record, result.status);
       if (!result.other && !result.outcome && !question.explainOnly) {
-        close({ record: result.record, before: result.revision, status: result.status });
+        close({ record: result.record, before: result.status, status: result.status });
       } else setShown(result);
     }, cause => { if (active) setError(translateError(cause)); });
     return () => { active = false; };
@@ -80,7 +83,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
   const confirmation = edit || (invoice.copy && !shown?.hiddenInvoice && !question.explainOnly) ? review?.confirmation ?? null : null;
   const matches = matchesCode(input, confirmation);
   function open(target: ProtectedRecord) {
-    if (!useWorkspace.getState().openExactRecord(target.profile, target.table, target.id)) {
+    if (!openRecord(target)) {
       setError(tr("msg-cannot-open-the-selected-record"));
       return;
     }
@@ -140,9 +143,12 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     setError("");
     try {
       const status = await recordViews.during(protectionApi.unlock(result.record, result.revision,
-        { ...result.review.confirmation, code: input.toUpperCase() }));
-      recordViews.unlocked(result.record, status, result.revision);
-      close({ record: result.record, before: result.revision, status });
+        { ...result.review.confirmation, code: input.toUpperCase() }).then(row => {
+          flushSync(() => recordViews.unlocked(result.record, row,
+            onlyLockChanged(result.status, row) ? result.revision : undefined));
+          return row;
+        }));
+      close({ record: result.record, before: result.status, status });
     } catch (cause) {
       if (parseRecordCommandError(cause)?.kind === "protection-stale") setAttempt(value => value + 1);
       else setError(translateError(cause));

@@ -1,3 +1,4 @@
+import { explainRefusal } from "@/records/protection/questions";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { useAuth } from "@/auth/store";
 import { advanceGeneration, beginRequest, currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
@@ -106,6 +107,7 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
     try {
       return await execute();
     } catch (error) {
+      explainRefusal(command, error);
       if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
         const recovery = recoverAfterUnauthenticated().catch(() => null);
         if (isReadCommand(command)) {

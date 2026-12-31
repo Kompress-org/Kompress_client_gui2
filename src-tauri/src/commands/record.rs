@@ -809,7 +809,7 @@ pub async fn delete_record(
     let resp = tables
         .delete_table_data(request)
         .await
-        .map_err(crate::commands::command_error)?
+        .map_err(|status| record_command_error(status.into()))?
         .into_inner();
     record_response_json(resp)
 }

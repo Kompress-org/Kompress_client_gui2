@@ -26,7 +26,8 @@ export async function reviewProtection(prompt: Prompt, api: Pick<typeof protecti
       }
       const hiddenInvoice = outcome === Outcome.CreateCopy && !invoice && status.state !== "sealed"
         && (status.inherited || !!issue?.columns.length);
-      return { record, status, revision: status.revision, review, outcome, reasons, stale, hiddenInvoice, other };
+      return { record, status: { ...status, protections: review.reasons }, revision: status.revision,
+        review, outcome, reasons, stale, hiddenInvoice, other };
     } catch (error) {
       if (stale || parseRecordCommandError(error)?.kind !== "protection-stale") throw error;
       stale = true;

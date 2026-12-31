@@ -6,9 +6,20 @@ export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
   return !!row && (row.unlock?.byYou === false || row.protections.some(reason => applies(reason, intent)));
 }
 
+// The mirror writes freeze_state in its own UPDATE. A second revision would
+// mean something else changed too. Column locks do not touch the row at all.
+export function onlyLockChanged(from: RecordStatus, to: RecordStatus): boolean {
+  if (from.revision === to.revision) return true;
+  return from.retired === to.retired && BigInt(to.revision) === BigInt(from.revision) + 1n &&
+    ((from.state === "open" && to.state === "locked" && !to.unlock) ||
+     (from.state === "locked" && !from.unlock && to.state === "open" && to.unlock?.byYou === true));
+}
+
 export type View = {
   record: ProtectedRecord;
   row?: RecordStatus;
+  revision?: string;
+  baseline?: RecordStatus;
   loading?: boolean;
   update: (status: RecordStatus, before?: string) => void;
   refresh: () => void;
@@ -27,6 +38,7 @@ export class RecordViews {
   private closing = new Map<RecordUnlock, Promise<void>>();
   private running = new Set<Promise<unknown>>();
   private scheduled = false;
+  private transitioning = 0;
   private relock: (record: ProtectedRecord) => Promise<RecordStatus>;
   private failed: (error: unknown) => void;
 
@@ -49,25 +61,44 @@ export class RecordViews {
     }
   }
 
+  baseline(record: ProtectedRecord, revision: string) {
+    for (const view of this.views) {
+      if (!sameRecord(view.record, record)) continue;
+      if (view.baseline?.revision === revision) return view.baseline;
+      if (view.row?.revision === revision) return view.row;
+    }
+  }
+
   receive(record: ProtectedRecord, status: RecordStatus, before?: string) {
     for (const view of this.views) {
       if (!sameRecord(record, view.record)) continue;
       const previous = view.row?.unlock;
       if (previous && (!status.unlock || !sameUnlock(previous, status.unlock))) {
         for (const entry of this.opened) {
-          if (sameUnlock(previous, entry.unlock) && sameRecord(entry.target, record)) this.opened.delete(entry);
+          if (sameUnlock(previous, entry.unlock) && (sameRecord(entry.target, record) ||
+            (entry.target.profile === "global" && entry.target.table === record.table && entry.target.id === record.id) ||
+            (status.unlock?.record && sameRecord(entry.target, status.unlock.record)))) this.opened.delete(entry);
         }
       }
+      const locked = view.row;
+      const previousRevision = status.unlock?.byYou && locked && onlyLockChanged(locked, status)
+        ? view.baseline && onlyLockChanged(view.baseline, locked) ? view.baseline.revision : locked.revision
+        : before;
+      if (view.revision === status.revision) view.baseline = status;
       view.loading = false;
       view.row = status;
-      view.update(status, before);
+      view.update(status, previousRevision);
     }
     this.settle();
   }
 
-  unlocked(record: ProtectedRecord, status: RecordStatus, before: string) {
+  unlocked(record: ProtectedRecord, status: RecordStatus, before?: string) {
     const unlock = status.unlock;
-    if (unlock?.byYou) this.opened.add({ unlock, target: unlock.record ?? record });
+    if (unlock?.byYou) {
+      const target = unlock.record ?? record;
+      for (const previous of this.opened) if (sameRecord(previous.target, target)) this.opened.delete(previous);
+      this.opened.add({ unlock, target });
+    }
     this.receive(record, status, before);
     // Another view can be any number of levels below the unlocked record.
     for (const view of this.views) {
@@ -87,6 +118,11 @@ export class RecordViews {
     return true;
   }
 
+  transition() {
+    this.transitioning++;
+    return () => { this.transitioning--; this.settle(); };
+  }
+
   async during<T>(work: Promise<T>) {
     this.running.add(work);
     try { return await work; }
@@ -99,7 +135,7 @@ export class RecordViews {
     this.scheduled = true;
     queueMicrotask(() => {
       this.scheduled = false;
-      if (this.running.size) return;
+      if (this.running.size || this.transitioning) return;
       for (const entry of this.opened) {
         const shown = [...this.views].some(view =>
           (view.loading && (entry.target.profile === "global" || view.record.profile === entry.target.profile)) ||

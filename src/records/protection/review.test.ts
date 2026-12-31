@@ -44,3 +44,21 @@ test("a stale code gets a fresh review and another person's unlock offers no cod
   assert.equal(result.other?.unlockedBy, "Marta");
   assert.equal(result.review.confirmation, null);
 });
+
+test("an inaccessible original never becomes an invoice copy target", async () => {
+  const result = await reviewProtection(prompt, {
+    status: async () => status({ inherited: true }),
+    review: async () => ({ reasons: [reason({ cause: Cause.InvoiceIssued, outcome: Outcome.CreateCopy })], confirmation }),
+  });
+  assert.equal(result.hiddenInvoice, true);
+});
+
+test("a new line gets only the reasons that the server marked for lines", async () => {
+  const result = await reviewProtection({ record: order, intent: { kind: "insert" } }, {
+    status: async () => status(),
+    review: async () => ({ reasons: [reason({ outcome: Outcome.Final, coversLines: false }),
+      reason({ cause: Cause.SalesDocument, columns: ["state"] })], confirmation }),
+  });
+  assert.equal(result.outcome, Outcome.Unlock);
+  assert.equal(result.reasons.length, 1);
+});

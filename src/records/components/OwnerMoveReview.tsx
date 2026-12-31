@@ -8,7 +8,7 @@ import { moveReviewStatus, saveWithReview, type OwnerMovePreview } from "@/recor
 import type { RowRevision } from "@/records/lib/rowRevision";
 import type { FieldDefinition } from "@/records/lib/state";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
-import { recordViews } from "../protection/window";
+import { recoverSave } from "../protection/window";
 import { requestConfirm } from "@/shared/utils/confirmService";
 
 type PreviewedMove = OwnerMovePreview & {
@@ -65,14 +65,13 @@ export function saveRecordWithReview(
   pricingChoices: PricingChoice[] | null = null,
   beforeWrite?: () => void,
 ) {
-  const row = [profile, table, id, data, revision] as const;
-  return recordViews.during(saveWithReview({
+  return recoverSave({ profile, table, id, revision, intent: { kind: "update", columns: Object.keys(data) } }, expected => saveWithReview({
     save: token => {
       // An owner review can suspend a save before its next attempt.
       beforeWrite?.();
-      return recordsApi.updateRecord(...row, pricingChoices, token);
+      return recordsApi.updateRecord(profile, table, id, data, expected, pricingChoices, token);
     },
-    preview: () => recordsApi.previewOwnerMove(...row, pricingChoices),
+    preview: () => recordsApi.previewOwnerMove(profile, table, id, data, expected, pricingChoices),
     confirm: async preview => {
       const move: PreviewedMove = { ...preview, id };
       if (preview.owner) {

@@ -50,7 +50,7 @@ test("unlock continues the field, add or delete once with the returned revision"
     assert.ok(views.intercept({ record: order, intent }, async () => {
       const row = status({ unlock, revision: "6" });
       views.receive(order, row, "5");
-      return { record: order, before: "5", status: row };
+      return { record: order, before: status(), status: row };
     }, () => calls.push(views.status(order)!.revision)));
     await Promise.resolve();
     assert.deepEqual(calls, ["6"]);
@@ -72,7 +72,7 @@ test("cancelling or leaving a line during the question never resumes its edit", 
   const controller = new AbortController();
   const prompt = { record: line, intent: field, signal: controller.signal };
   views.intercept(prompt, async () => null, () => assert.fail());
-  views.intercept(prompt, async () => ({ record: line, before: "5", status: status({ unlock }) }), () => assert.fail());
+  views.intercept(prompt, async () => ({ record: line, before: status(), status: status({ unlock }) }), () => assert.fail());
   controller.abort();
   await Promise.resolve();
 });
@@ -168,4 +168,55 @@ test("an undisclosed root can be locked again through the reviewed line", async 
   close();
   await Promise.resolve();
   assert.deepEqual(locked, [line]);
+});
+
+test("the grid can hand its record to a loading form without a gap", async () => {
+  const { views, locked } = windowViews();
+  const close = views.show(view(line));
+  views.unlocked(line, status({ unlock }), "5");
+  const ready = views.transition();
+  close();
+  await Promise.resolve();
+  const leave = views.show(view());
+  views.receive(order, status({ unlock }));
+  ready();
+  await Promise.resolve();
+  assert.deepEqual(locked, []);
+  leave();
+  await Promise.resolve();
+  assert.deepEqual(locked, [order]);
+});
+
+test("refreshed lock state preserves the baseline of a draft until the next unlock", () => {
+  const { views } = windowViews();
+  let adopted: string | undefined;
+  views.show({ ...view(), revision: "5", update: (_, previous) => { adopted = previous; } });
+  views.receive(order, status({ unlock }));
+  views.receive(order, status({ revision: "6", state: "locked", protections: [reason()] }));
+  assert.equal(views.baseline(order, "5")?.unlock, unlock);
+  views.unlocked(order, status({ unlock, revision: "7" }), "6");
+  assert.equal(adopted, "5");
+});
+
+test("a replacement unlock by someone else is never closed by this window", async () => {
+  const { views, locked } = windowViews();
+  const close = views.show(view());
+  views.unlocked(order, status({ unlock }), "5");
+  views.receive(order, status({ unlock: { ...unlock, byYou: false, unlockedBy: "Ivan" } }));
+  close();
+  await Promise.resolve();
+  assert.deepEqual(locked, []);
+});
+
+test("Lock again on a line refreshes every view of the same tree", async () => {
+  const { views, locked } = windowViews();
+  let refreshed = 0;
+  views.show(view());
+  views.show({ ...view(line), refresh: () => { refreshed++; } });
+  views.unlocked(line, status({ unlock }), "5");
+  views.receive(order, status({ unlock }));
+  await views.lock(unlock, line);
+  assert.deepEqual(locked, [order]);
+  assert.equal(views.status(order)?.unlock, null);
+  assert.equal(refreshed, 1);
 });

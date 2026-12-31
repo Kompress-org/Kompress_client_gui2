@@ -157,6 +157,11 @@ test("suspension protects the saved label, projections and empty values while CO
   assert.equal(state.values[1], "Prague");
   assert.equal(state.values[7], "Vienna");
   state.lookupsSuspended = true;
+  setFieldValue(state, 0, "43", true);
+  assert.equal(state.values[0], "43");
+  setFieldValue(state, 6, "suppliers", true);
+  assert.equal(state.values[0], "");
+  assert.equal(state.values[6], "suppliers");
   resetToEmpty(state);
   assert.equal(state.lookupsSuspended, false);
   setFieldValue(state, 0, "43", true);

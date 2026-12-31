@@ -9,7 +9,7 @@ import type { View } from "./views";
 import { recordViews } from "./window";
 
 export function useProtection(record: ProtectedRecord | null, revision: string, epoch: number,
-  active: boolean, onRevision?: (before: string, after: string) => void, delay = 0) {
+  active: boolean, onRevision?: (before: string, after: string) => void, delay = 0, transitioning = false) {
   const [result, setResult] = useState<{ view: View; row?: RecordStatus; error?: string }>();
   const [refresh, reload] = useState(0);
   const revise = useRef(onRevision);
@@ -27,6 +27,14 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
     };
     return target;
   }, [record?.profile, record?.table, record?.id, inProfile]);
+  useLayoutEffect(() => {
+    if (!view) return;
+    view.revision = revision;
+    if (view.row?.revision === revision) view.baseline = view.row;
+  }, [view, revision]);
+  useLayoutEffect(() => {
+    if (transitioning && active) return recordViews.transition();
+  }, [transitioning, active]);
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     if (view) return recordViews.show(view);

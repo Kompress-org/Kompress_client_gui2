@@ -48,8 +48,10 @@ export function matchesCode(input: string, confirmation: Confirmation | null) {
 }
 
 export function lineOwner(profile: string, column: string | null | undefined,
-  fields: readonly { dataKey: string; linkTargetTable?: string }[], values: Record<string, unknown>): ProtectedRecord | null {
-  const table = column && fields.find(field => field.dataKey === column)?.linkTargetTable;
-  const id = column && values[column];
+  fields: readonly { dataKey: string; linkTargetTable?: string }[], values: Record<string, string> | string[]): ProtectedRecord | null {
+  if (!column) return null;
+  const index = fields.findIndex(field => field.dataKey === column);
+  const table = fields[index]?.linkTargetTable;
+  const id = Array.isArray(values) ? values[index] : values[column];
   return table && typeof id === "string" && /^[1-9]\d*$/.test(id) ? { profile, table, id } : null;
 }
