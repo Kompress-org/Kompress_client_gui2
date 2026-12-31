@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templateSetup, templatesInScope, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -29,16 +29,13 @@ test("a detached or second year invoice reuses the published version and the cur
     ] },
   ]);
   for (const profile of ["first", "second"]) {
-    const published = templateSetup(template.fieldPaths, template.inputTableName, profile, tables);
-    assert.equal(published.kind, "attach");
-    assert.deepEqual(textTemplateAttachment(published.match, {}), {
+    const published = matchTextTemplateTables(template.fieldPaths, profile, tables);
+    assert.equal(published.kind, "existing");
+    assert.deepEqual(published.kind === "existing" && textTemplateAttachment(published, {}), {
       root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Goods", parent_link: profile }],
     });
   }
-  assert.equal(templateSetup(template.fieldPaths, "Other", "first", tables).kind, "attach");
-  // The input table is here, but the list table is not. Creating Orders again would fail.
-  assert.equal(templateSetup(template.fieldPaths, "Orders", "first", [tables[0]]).kind, "map");
-  assert.equal(templateSetup(template.fieldPaths, "Orders", "third", tables).kind, "create");
+  assert.equal(matchTextTemplateTables(template.fieldPaths, "first", [tables[0]]).kind, "unknown");
 });
 
 test("one catalogue keeps same-name text and Typst revisions separate", () => {

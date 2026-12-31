@@ -166,7 +166,6 @@ pub async fn apply_invoice_template_table(
     template_version_id: String,
     existing_tables: Option<common::proto::kompress::document_data::TextTemplateAttachment>,
     detach: bool,
-    tables: serde_json::Value,
     field_bindings: serde_json::Value,
     issue_closure: Option<common::proto::kompress::document_data::IssueClosure>,
     clear_issue_closure: bool,
@@ -178,7 +177,6 @@ pub async fn apply_invoice_template_table(
     if template_version_id <= 0 {
         return Err("Template version ID must be greater than zero".into());
     }
-    let tables = serde_json::from_value(tables).map_err(crate::commands::command_error)?;
     let field_bindings =
         serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
     let (channel, token) = {
@@ -194,7 +192,8 @@ pub async fn apply_invoice_template_table(
         template_name,
         existing_tables,
         detach,
-        tables,
+        // The interface only attaches templates to tables that exist.
+        tables: Vec::new(),
         field_bindings,
         issue_closure,
         clear_issue_closure,

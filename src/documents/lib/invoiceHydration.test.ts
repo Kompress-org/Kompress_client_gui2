@@ -231,7 +231,6 @@ test("mapped templates share existing tables, nested lists and linked fields wit
     choices[control.key] = control.options.find(item => item.label === target)!.value;
   }
   const plan = attachmentMapping(paths, tables, "shop", choices, "Zakazka").mapping!;
-  assert.deepEqual(plan.tables, []);
   assert.deepEqual(plan.existingTables, { root_table: "Zakazka", lists: [
     { collection_path: "items[]", table_name: "Tovar", parent_link: "Order" },
     { collection_path: "items[].tax[]", table_name: "Tax", parent_link: "Line" },

@@ -2,7 +2,6 @@ import type { TextPdfLayout } from "../api";
 import type { ProfileTemplateAccess } from "../../auth/authz";
 import { parentScope, type ExistingTextTables } from "./invoiceHydration.ts";
 import type { InvoiceTemplateSummary, TemplateHeads } from "./invoiceTemplates";
-import type { LinkMode } from "../../tables/lib/linkMode";
 
 type DocumentDraft = {
   name: string;
@@ -71,9 +70,7 @@ export type PrivateTemplateDraft = {
   layout: TextPdfLayout;
   filename: string;
   root: string;
-  createTable: string | null;
   parentLinks: Record<string, string>;
-  linkModes: Record<string, LinkMode>;
   base?: TemplateHeads;
   registered?: { id: string; signature: string };
 };
@@ -82,7 +79,7 @@ export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSumma
   return {
     id: 0, name: template?.templateName ?? "", profileLocal: template?.profileLocal, source: template?.sourceCode ?? "",
     layout: { ...layout, ...template?.pdfLayout }, filename: "", root: template?.existingTables?.root_table ?? template?.inputTableName ?? "",
-    createTable: null, parentLinks: {}, linkModes: {}, base,
+    parentLinks: {}, base,
   };
 }
 
@@ -124,9 +121,9 @@ export function templateDrafts(session: DraftSession, profile: string, access: P
     list: () => session.isCurrent() ? [...drafts.values()] : [],
     save(draft: PrivateTemplateDraft) {
       if (!session.isCurrent()) return;
-      const { name, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered } = draft;
+      const { name, source, layout, filename, root, parentLinks, base, registered } = draft;
       const profileLocal = access === "creator" || draft.profileLocal || undefined;
-      const saved = { id: draft.id || store.nextId++, name, profileLocal, source, layout, filename, root, createTable, parentLinks, linkModes, base, registered };
+      const saved = { id: draft.id || store.nextId++, name, profileLocal, source, layout, filename, root, parentLinks, base, registered };
       drafts.set(saved.id, saved);
       return saved;
     },

@@ -7,7 +7,6 @@ export async function activateDocumentTemplate<T extends { success: boolean }>(t
   name: string;
   version: string;
   versionId: string;
-  tables: string[];
   attachment?: TextTemplateAttachment;
   replacing?: boolean;
   current: () => boolean;
@@ -27,7 +26,6 @@ export async function activateDocumentTemplate<T extends { success: boolean }>(t
     title: `${action} · ${target.name} · ${target.version}`,
     description: [
       target.publish && t("impact-report-template-library"),
-      target.tables.length > 0 && t("impact-report-template-tables", { count: target.tables.length, tables: target.tables.join(", ") }),
       target.attachment && t("impact-report-template-attach", { root: target.attachment.root_table }),
       links?.length && t("impact-report-template-links", { count: links.length, links: links.join(", ") }),
       target.replacing && t("impact-report-template-replace"),

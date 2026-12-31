@@ -43,7 +43,6 @@ export type ModuleDataAccessUpdate = {
 export const ModuleRole = { AccountingEngine: 1, YearCarry: 2 } as const;
 export type ModuleRole = typeof ModuleRole[keyof typeof ModuleRole];
 export type ModuleFieldType = { name: string; required_modules: string[] };
-export type ModuleColumnRole = { module_id: string; name: string };
 export type ModuleDescriptor = { id: string; exclusive_roles: ModuleRole[]; field_types: ModuleFieldType[];
   column_roles: Array<{ name: string; field_type: string }> };
 

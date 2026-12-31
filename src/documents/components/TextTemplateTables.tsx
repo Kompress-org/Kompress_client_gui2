@@ -3,12 +3,11 @@ import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import type { TextTemplateAttachment } from "@/documents/api";
-import { attachmentMapping, textTemplateAttachment, type ExistingTextTables, type SavedField } from "@/documents/lib/invoiceHydration";
+import { attachmentMapping, textTemplateAttachment, type ExistingTextTables, type FieldBinding, type SavedField, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 import { attachmentChoices, attachmentLinkKey } from "@/documents/lib/templateDraft";
-import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
-import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
 
-type SubmitMapping = (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
+export type TemplateMapping = { fieldBindings: FieldBinding[]; existingTables?: TextTemplateAttachment };
+type SubmitMapping = (mapping: TemplateMapping) => Promise<void>;
 
 export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, onLinkChange, onSubmit }: {
   match: ExistingTextTables;
@@ -49,7 +48,7 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
         if (!selection) return;
         setError("");
         try {
-          await onSubmit({ tables: [], fieldBindings: [], existingTables: selection });
+          await onSubmit({ fieldBindings: [], existingTables: selection });
         } catch (cause) { setError(translateError(cause)); }
       }}>{tr("template-workspace-review")}</Button>}
     </div>
@@ -59,7 +58,7 @@ export function ExistingTextTemplateTables({ match, saved, busy, parentLinks, on
 export function ExistingTemplateMapping({ fields, profile, tables, suggestedRoot, saved, savedFields, busy, onDirtyChange, submitLabel, onSubmit }: {
   fields: string[];
   profile: string;
-  tables: InvoiceSourceTable[];
+  tables: TextSourceTable[];
   suggestedRoot: string;
   saved?: TextTemplateAttachment;
   savedFields?: SavedField[];

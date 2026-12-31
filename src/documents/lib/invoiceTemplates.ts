@@ -2,7 +2,7 @@ import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAt
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { collectionScopes, customField, matchTextTemplateTables, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
+import { collectionScopes, customField, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -29,12 +29,6 @@ export type InvoiceTemplateSummary = {
   // Fields and lists whose column was removed.
   lostFields?: string[];
 };
-
-export function templateSetup(fields: string[], root: string, profile: string, tables: TextSourceTable[]) {
-  const match = matchTextTemplateTables(fields, profile, tables);
-  if (match.kind === "existing") return { kind: "attach", match } as const;
-  return { kind: startTable(tables, root, profile) ? "map" : "create", match } as const;
-}
 
 export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {
   return target.candidate && active?.existingTables ? "invoice-template-updated" : "text-template-attached";

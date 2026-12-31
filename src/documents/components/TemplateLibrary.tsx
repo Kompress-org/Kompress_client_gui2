@@ -48,7 +48,7 @@ export function TemplateLibrary(props: {
   const creator = props.access === "creator";
   const rows = libraryTemplates(props.catalogue, props.installed, filter, query, props.access);
   const drafts = filter === "drafts" || filter === "all" ? props.drafts.filter(draft =>
-    [draft.name, draft.root, draft.createTable, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
+    [draft.name, draft.root, draft.filename].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) : [];
   return <>
     <PageHeaderRow>
       <PageHeader icon={<FileText />} title={tr(creator ? "profile-templates-title" : "nav-document-templates")} description={props.profile} />
@@ -80,7 +80,7 @@ export function TemplateLibrary(props: {
       {drafts.map(draft => <div key={draft.id} className="flex flex-wrap items-center gap-3 p-3">
         <div className="min-w-0 flex-1 basis-48 break-words">
           <h3 className="font-medium">{draft.name.trim() || tr("nav-new-document-template")}</h3>
-          <p className="text-sm text-muted-foreground">{draft.createTable ?? draft.root} {draft.filename}</p>
+          <p className="text-sm text-muted-foreground">{draft.root} {draft.filename}</p>
         </div>
         {!creator && draft.profileLocal && <Badge variant="outline">{tr("profile-templates-title")}</Badge>}
         <Badge variant="secondary">{tr(draft.registered ? "template-workspace-pending" : "template-workspace-private")}</Badge>

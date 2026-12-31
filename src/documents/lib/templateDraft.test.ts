@@ -32,12 +32,12 @@ test("administrators keep drafts for both places in one list and resume each wit
   const session = { isCurrent: () => true };
   const drafts = templateDrafts(session, "books", "admin");
   const local = drafts.save({ ...textDraft(layout), name: "Statement", profileLocal: true })!;
-  const shared = drafts.save({ ...textDraft(layout), name: "Invoice", createTable: "Invoices" })!;
+  const shared = drafts.save({ ...textDraft(layout), name: "Invoice" })!;
   assert.deepEqual(templateDrafts(session, "books").list().map(draft => [draft.name, !!draft.profileLocal]), [["Statement", true], ["Invoice", false]]);
   // Changing the place of a saved draft replaces it.
-  drafts.save({ ...shared, profileLocal: true, createTable: null });
+  drafts.save({ ...shared, profileLocal: true });
   drafts.save({ ...local, profileLocal: undefined });
-  assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal, draft.createTable]), [[local.id, false, null], [shared.id, true, null]]);
+  assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal]), [[local.id, false], [shared.id, true]]);
 });
 
 test("opening or copying a template starts in the place it came from", () => {
@@ -103,7 +103,6 @@ test("text imports normalize line endings and the leading BOM without parsing or
   const draft = { ...textDraft(layout), name: importedName("Sales 2026.TXT"), source: importedText("\uFEFFHello\r\n{{ incomplete\r\n\r") };
   assert.equal(draft.name, "sales_2026");
   assert.equal(draft.source, "Hello\n{{ incomplete\n\n");
-  assert.equal(draft.createTable, null);
   assert.equal(importedText("\uFEFF\uFEFF{{ orders.name }}"), "\uFEFF{{ orders.name }}");
   assert.equal(importedText(""), "");
 });
@@ -114,19 +113,17 @@ test("private drafts keep source, layout and links in one profile and session wi
   const drafts = templateDrafts(session, "A");
   const input = {
     ...textDraft(layout), name: "One", source: "{{ Orders.Number }}", root: "Orders",
-    parentLinks: { lines: "order_no" }, linkModes: { company: 0 as const }, sample: "private customer",
+    parentLinks: { lines: "order_no" }, sample: "private customer",
     positions: { Orders: 1 }, recordId: "42", values: { address: "private address" },
   };
   const first = drafts.save(input)!;
-  const second = drafts.save({ ...textDraft(layout), name: "Two", createTable: "Payments" })!;
+  const second = drafts.save({ ...textDraft(layout), name: "Two" })!;
   assert.notEqual(first.id, second.id);
   const reopened = templateDrafts(session, "A").list();
   assert.equal(reopened[0].source, input.source);
   assert.deepEqual(reopened[0].layout, layout);
   assert.deepEqual(reopened[0].parentLinks, input.parentLinks);
-  assert.deepEqual(reopened[0].linkModes, input.linkModes);
   for (const key of ["sample", "recordId", "positions", "values"]) assert.ok(!(key in reopened[0]));
-  assert.equal(reopened[1].createTable, "Payments");
   drafts.save({ ...first, source: "updated" });
   assert.equal(drafts.list().length, 2);
   assert.equal(drafts.list()[0].source, "updated");
@@ -158,7 +155,6 @@ test("editing preserves the active layout while a copy gets its own name and no 
   assert.equal(copy.id, 0);
   assert.equal(copy.base, undefined);
   assert.equal(copy.registered, undefined);
-  assert.equal(copy.createTable, null);
 });
 
 test("publication stops if either head changed and retries only the exact registered revision", () => {

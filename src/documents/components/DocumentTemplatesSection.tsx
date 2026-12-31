@@ -6,22 +6,20 @@ import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
 import { copyTextDraft, templateDrafts, templateMappingKey, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextTemplateAttachment } from "@/documents/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
-import { tablesApi } from "@/tables/api";
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, translateRefusal } from "@/i18n";
-import { moduleAllowsFieldType, moduleScope } from "@/modules/shared/modules";
+import { moduleScope } from "@/modules/shared/modules";
 import { useEnabledModules, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { linkTargetsFromCatalog } from "@/tables/lib/linkProjections";
-import { CheckCircle2, ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
-import { matchTextTemplateTables, startTable, textTemplateAttachment } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateAccess, templateHandoff, templateHeads, templateSetup, templatesInScope, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
+import { matchTextTemplateTables, startTable, textTemplateAttachment, type TextSourceTable } from "@/documents/lib/invoiceHydration";
+import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateAccess, templateHandoff, templateHeads, templatesInScope, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
@@ -30,21 +28,10 @@ import { TemplateReview } from "./TemplateReview";
 import { deleteAfterReview, profileOutside, templateDeletionReview } from "../lib/templateDeletion";
 import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { TextTemplateWorkspace } from "./TextTemplateWorkspace";
-import { ExistingTemplateMapping, ExistingTextTemplateTables } from "./TextTemplateTables";
+import { ExistingTemplateMapping, ExistingTextTemplateTables, type TemplateMapping } from "./TextTemplateTables";
 import { templateSourceTables } from "../add_template/sourceTables";
-import { InvoiceTemplateMappingEditor } from "@/documents/components/InvoiceTemplateMappingEditor";
-import type { InvoiceSourceTable } from "@/documents/components/InvoiceTemplateMappingEditor";
-import type { ApplyInvoiceTemplateMapping } from "@/documents/lib/invoiceTemplateMapping";
 import { invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirmService";
-import { MessageDialog } from "@/shared/layout/MessageDialog";
-
-const TYPE_DISPLAY_ORDER = [
-  "text", "boolean", "money", "account", "accounting",
-  "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
-  "iban", "email_address", "credit_card", "gtin", "link", "from",
-];
-const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
 export type TemplateLeaveRef = RefObject<((leave: () => void) => void) | null>;
 
@@ -61,7 +48,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
   const handoffUsed = useRef(false);
   const [tablesReady, setTablesReady] = useState(false);
   const [catalogueReady, setCatalogueReady] = useState(false);
-  const [review, setReview] = useState<ApplyInvoiceTemplateMapping>();
+  const [review, setReview] = useState<TemplateMapping>();
   const [, refreshDrafts] = useState(0);
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
@@ -76,19 +63,12 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [postingTables, setPostingTables] = useState<Parameters<typeof closingPostings>[0]>([]);
-  const [columnTypes, setColumnTypes] = useState<string[]>([]);
-  const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
-  const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
-  const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [tableRevision, setTableRevision] = useState(0);
   const [invoiceLoadError, setInvoiceLoadError] = useState("");
-  // Names also go on through the tables of modules. New tables are mapped to the profile's own.
-  const [libraryTables, setLibraryTables] = useState<InvoiceSourceTable[]>([]);
-  const [profileTables, setProfileTables] = useState<InvoiceSourceTable[]>([]);
+  const [libraryTables, setLibraryTables] = useState<TextSourceTable[]>([]);
+  const [profileTables, setProfileTables] = useState<TextSourceTable[]>([]);
   const linkedTables = creator ? profileTables : libraryTables;
-  const invoiceSourceTables = useMemo(() => linkedTables.filter((table) => !table.linkOnly), [linkedTables]);
-  const [setup, setSetup] = useState<"create" | "attach" | "map">("create");
-  const [templateSetupSuccess, setTemplateSetupSuccess] = useState<{ name: string; table: string } | null>(null);
+  const [setup, setSetup] = useState<"attach" | "map">("map");
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
   const [selectedCatalogueTemplateId, setSelectedCatalogueTemplateId] = useState("");
@@ -97,11 +77,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string } | null>(null);
 
-  const visibleColumnTypes = useMemo(() => columnTypes.filter((type) => {
-    const members = columnTypeGroups[type] ?? [];
-    const allowed = (member: string) => moduleAllowsFieldType(modules.configuration, member);
-    return members.length ? members.some(allowed) : allowed(type);
-  }), [columnTypeGroups, columnTypes, modules.configuration]);
   const selectedCatalogueTemplate = selectedCatalogueTemplateId
     ? templateCatalogue.find(item => item.templateId === selectedCatalogueTemplateId) ?? enabledTemplates.find(item => item.templateId === selectedCatalogueTemplateId)
     : undefined;
@@ -176,7 +151,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       if (!active || unboundFields(template.fieldPaths, active).length) {
         setTemplateMapping({ fieldPaths: template.fieldPaths, templateVersionId: template.templateVersionId, versionLabel: versionLabel(template),
           templateName: template.templateName, inputTableName: template.inputTableName });
-        setSetup(active ? "map" : templateSetup(template.fieldPaths, template.inputTableName, profile, linkedTables).kind);
+        setSetup(match?.kind === "existing" ? "attach" : "map");
       }
       setMode("published");
     } else if (template.format === "text") {
@@ -231,7 +206,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     setParentLinks({}); setMappingDirty(false); setReview(undefined); setSetup(next);
   }
 
-  async function reviewMapping(mapping: ApplyInvoiceTemplateMapping) {
+  async function reviewMapping(mapping: TemplateMapping) {
     setReview(mapping);
   }
 
@@ -240,17 +215,17 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     if (activationBusy || !current()) return;
     setBusy(true); setError(""); setOk("");
     try {
-      const response = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, [], [], { existingTables });
+      const response = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { existingTables });
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
-      if (current()) await published(template.templateName, existingTables.root_table, false);
+      if (current()) await published(template.templateName);
     } catch (cause) {
       if (current()) setError(translateError(cause));
     } finally { if (page.active) setBusy(false); }
   }
 
-  async function applyTemplate(mapping: ApplyInvoiceTemplateMapping, isCurrent: () => boolean) {
+  async function applyTemplate(mapping: TemplateMapping, isCurrent: () => boolean) {
     if (!profile || !session?.isCurrent()) throw new Error(tr("error-profile-required"));
     const target = selectedCatalogueTemplate;
     if (activationBusy || !target) return;
@@ -266,7 +241,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       const response = await activateDocumentTemplate(tr, {
         profile, name: target.templateName, versionId: target.templateVersionId,
         version: versionLabel(target),
-        tables: mapping.tables.map(table => table.definition.table_name),
         attachment: mapping.existingTables ?? selectedEnabled?.existingTables,
         replacing: !!selectedEnabled,
         current, profileCurrent, sessionCurrent,
@@ -282,14 +256,11 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
           session?.invalidateAll();
           useWorkspace.getState().bumpSchemaRevision();
         },
-        apply: id => documentsApi.applyInvoiceTemplateTable(profile, target.templateName, id, mapping.tables, mapping.fieldBindings,
-          { existingTables: mapping.existingTables }),
+        apply: id => documentsApi.applyInvoiceTemplateTable(profile, target.templateName, id, mapping),
       });
       if (response === null || !current()) return;
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
-      const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
-      const rootTable = root?.table_name ?? root?.tableName ?? mapping.existingTables?.root_table ?? target.inputTableName;
-      await published(target.templateName, rootTable, mapping.tables.length > 0);
+      await published(target.templateName);
     } catch (cause: any) {
       if (current()) throw new Error(translateError(cause));
     } finally {
@@ -297,15 +268,9 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     }
   }
 
-  async function published(name: string, root: string, created: boolean, local = false) {
+  async function published(name: string, local = false) {
     backToLibrary();
-    if (created) {
-      setTemplateSetupSuccess({ name, table: root });
-      setTableRevision(value => value + 1);
-      ws.setSelectedTable(root, profile);
-    } else {
-      setOk(tr(local ? "profile-templates-saved" : "template-workspace-published", { name, profile }));
-    }
+    setOk(tr(local ? "profile-templates-saved" : "template-workspace-published", { name, profile }));
     await loadInvoiceCatalogue();
   }
 
@@ -392,7 +357,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
     try {
-      const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, [], [], { detach: true });
+      const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { detach: true });
       if (!session.isCurrent() || !isCurrent()) return;
       if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
@@ -419,8 +384,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       if (isCurrent()) setInvoiceLoadError(translateError(cause));
       return { profile: "", main: [], lists: [] };
     });
-    void Promise.all([session.profileDetails(profile).fetch({ force: tableRevision > 0 }), creator ? [] : tablesApi.listColumnTypes(),
-      session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
+    void Promise.all([session.profileDetails(profile).fetch({ force: tableRevision > 0 }),
+      session.tableCatalog(profile).fetch(), invoices]).then(([details, catalog, issued]) => {
       if (!isCurrent()) return;
       const tables = templateSourceTables(details, profile, issued);
       // Templates of the profile start only from its own tables, never from a shared invoice.
@@ -429,35 +394,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
         setTablesReady(true);
         return;
       }
-      const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
-      const typeMeta: Record<string, any> = {};
-      const typeGroups: Record<string, string[]> = {};
-      const offeredTypes = new Set<string>();
-      typeList.forEach((candidate: any) => {
-        const name = String(candidate?.name ?? candidate ?? "").trim().toLowerCase();
-        if (!name) return;
-        const meta = typeof candidate === "object" ? candidate : {};
-        typeMeta[name] = meta;
-        if (meta.declarable === false || meta.creation_only || meta.creationOnly) return;
-        const catalogGroup = String(meta.group ?? "").trim().toLowerCase();
-        const group = ACCOUNTING_TYPES.includes(name) ? "accounting" : catalogGroup;
-        offeredTypes.add(group || name);
-        if (group) typeGroups[group] = [...(typeGroups[group] ?? []), name];
-      });
-      offeredTypes.add("from");
-      if (typeGroups.accounting) typeGroups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
-      const sortedTypes = Array.from(offeredTypes).sort((left, right) => {
-        const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
-        const rightIndex = TYPE_DISPLAY_ORDER.indexOf(right);
-        if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right);
-        if (leftIndex === -1) return 1;
-        if (rightIndex === -1) return -1;
-        return leftIndex - rightIndex;
-      });
-      setColumnTypes(sortedTypes.length ? sortedTypes : ["text", "int", "numeric", "temporal", "boolean", "money", "link"]);
-      setColumnTypeMeta(typeMeta);
-      setColumnTypeGroups(typeGroups);
-      setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
       setPostingTables((details.tables ?? []).map((candidate) => ({ ...candidate, columns: candidate.columns ?? [] })));
       setLibraryTables(tables);
       setTablesReady(true);
@@ -480,10 +416,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     </Button>
   );
 
-  const moduleMapping = { modules: modules.configuration?.modules.filter(module => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta };
   if (text && session) return <TextTemplateWorkspace initial={text.draft} initialRecordId={text.recordId} beforeLeave={textLeave} access={access}
     session={session} profile={profile} libraryTables={libraryTables} profileTables={profileTables} library={templateCatalogue} installed={installed}
-    moduleMapping={moduleMapping} columnTypes={visibleColumnTypes} columnTypeGroups={columnTypeGroups} linkTargets={linkTargets}
     canPublish={!!documentsEnabled && !activationBusy} onClose={backToLibrary} onPublished={published} />;
 
   return (
@@ -532,7 +466,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
                   {tr("text-template-detach")}
                 </Button>
                 {replacement && !replacementMissing.length && <Button variant="outline" disabled={activationBusy || closingDirty}
-                  onClick={() => setReview({ tables: [], fieldBindings: [] })}>{tr("invoice-use-layout")}</Button>}
+                  onClick={() => setReview({ fieldBindings: [] })}>{tr("invoice-use-layout")}</Button>}
               </>}
             </div>
             {/* The page eFaktúra closes a shared invoice by itself. */}
@@ -543,7 +477,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
                 if (!profile || !session?.isCurrent() || isSwitching()) return;
                 setBusy(true); setError(""); setOk("");
                 try {
-                  const result = await documentsApi.applyInvoiceTemplateTable(profile, selectedEnabled.templateName, selectedEnabled.templateVersionId, [], [], { issueClosure: rule });
+                  const result = await documentsApi.applyInvoiceTemplateTable(profile, selectedEnabled.templateName, selectedEnabled.templateVersionId, { issueClosure: rule });
                   if (!session.isCurrent() || !page.active) return;
                   if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
                   session?.invalidateAll();
@@ -595,9 +529,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       </Card>}
       {templateMapping && <fieldset className="min-w-0 space-y-3" disabled={busy || closingDirty}>
         {!selectedEnabled && <div className="flex flex-wrap gap-2">
-          <Button variant={setup === "create" ? "default" : "outline"} onClick={() => void guard(current => switchSetup("create", current))}>
-            {tr("text-template-create-tables")}
-          </Button>
           {catalogueMatch?.kind === "existing" && <Button variant={setup === "attach" ? "default" : "outline"}
             onClick={() => void guard(current => switchSetup("attach", current))}>{tr("text-template-existing")}</Button>}
           <Button variant={setup === "map" ? "default" : "outline"} onClick={() => void guard(current => switchSetup("map", current))}>
@@ -609,50 +540,21 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
         </FeedbackAlert> : setup === "attach" && catalogueMatch?.kind === "existing" ? <ExistingTextTemplateTables
           parentLinks={parentLinks} onLinkChange={onLinkChange}
           match={catalogueMatch} busy={activationBusy} onSubmit={reviewMapping} />
-        : setup !== "create" ? <ExistingTemplateMapping key={templateMappingKey(templateMapping)}
+        : <ExistingTemplateMapping key={templateMappingKey(templateMapping)}
           fields={mapping.fields} tables={linkedTables} profile={profile} suggestedRoot={templateMapping.inputTableName}
           saved={selectedEnabled?.existingTables ?? selectedEnabled?.generatedTables} savedFields={selectedEnabled?.customFields}
           onDirtyChange={setMappingDirty} busy={activationBusy || closingDirty}
           submitLabel={tr("template-workspace-review")} onSubmit={reviewMapping} />
-        : <InvoiceTemplateMappingEditor
-          key={templateMappingKey(templateMapping)}
-          onDirtyChange={setMappingDirty}
-          allowRootChange
-          profileName={profile}
-          templateName={templateMapping.templateName}
-          inputTableName={templateMapping.inputTableName}
-          templateVersionLabel={templateMapping.versionLabel}
-          heading={tr("invoice-mapping-heading")}
-          fieldPaths={templateMapping.fieldPaths}
-          columnTypes={visibleColumnTypes}
-          moduleMapping={moduleMapping}
-          columnTypeGroups={columnTypeGroups}
-          linkTargets={linkTargets}
-          sourceTables={invoiceSourceTables}
-          busy={activationBusy}
-          submitLabel={tr("template-workspace-review")}
-          onSubmit={reviewMapping}
-        />}
+        }
       </fieldset>}
       {review && selectedCatalogueTemplate && <TemplateReview name={selectedCatalogueTemplate.templateName} profile={profile}
-        table={review.existingTables?.root_table ?? review.tables[0]?.definition.table_name ?? selectedEnabled?.inputTableName ?? selectedCatalogueTemplate.inputTableName} fields={selectedCatalogueTemplate.fieldPaths}
+        table={review.existingTables?.root_table ?? selectedEnabled?.inputTableName ?? selectedCatalogueTemplate.inputTableName} fields={selectedCatalogueTemplate.fieldPaths}
         layout={selectedCatalogueTemplate.format === "text" ? selectedCatalogueTemplate.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT : undefined}
         attachment={review.existingTables ?? selectedEnabled?.existingTables} version={versionLabel(selectedCatalogueTemplate)}
         publish={false} busy={busy} error={error} onCancel={() => setReview(undefined)}>
         <Button disabled={activationBusy} onClick={() => void guardActivation(null, current => applyTemplate(review, current))
           .catch(cause => setError(translateError(cause)))}>{tr("invoice-enable-for-profile")}</Button>
       </TemplateReview>}
-      <MessageDialog
-        open={templateSetupSuccess !== null}
-        onOpenChange={(open) => { if (!open) setTemplateSetupSuccess(null); }}
-        title={(
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-success-text" />
-            {tr("invoice-setup-success-title")}
-          </span>
-        )}
-        description={tr("invoice-setup-success-description", { name: templateSetupSuccess?.name ?? "", table: templateSetupSuccess?.table ?? "" })}
-      />
     </div>
   );
 }

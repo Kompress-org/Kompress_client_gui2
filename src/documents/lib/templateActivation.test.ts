@@ -7,7 +7,7 @@ afterEach(() => registerInteractionDialogHandler(null));
 const t = (key: string, args?: object) => [key, ...Object.values(args ?? {})].join(" ");
 const target = {
   name: "Receipt", profile: "Office", version: "v2", versionId: "9007199254740993",
-  tables: [], current: () => true, sessionCurrent: () => true, profileCurrent: () => true, invalidate: () => {},
+  current: () => true, sessionCurrent: () => true, profileCurrent: () => true, invalidate: () => {},
   apply: async (id: string) => ({ success: true, id }),
 };
 
@@ -16,23 +16,21 @@ test("declining template activation prevents registration and application on new
   for (const choice of ["cancel", null]) {
     registerInteractionDialogHandler(async () => choice);
     for (const publish of [undefined, unexpected]) {
-      for (const tables of [[], ["Receipts", "Items"]]) {
-        assert.equal(await activateDocumentTemplate(t, { ...target, tables, publish, apply: unexpected }), null);
-      }
+      assert.equal(await activateDocumentTemplate(t, { ...target, publish, apply: unexpected }), null);
     }
   }
 });
 
-test("publishing and activating mapped tables uses one decision before either write", async () => {
+test("publishing and activating uses one decision before either write", async () => {
   const events: string[] = [];
   registerInteractionDialogHandler(async dialog => {
     events.push("review");
     assert.equal(dialog.title, "impact-report-template-publish · Receipt · v2");
-    assert.equal(dialog.description, "impact-report-template-library impact-report-template-tables 2 Receipts, Items impact-report-template-profile Office");
+    assert.equal(dialog.description, "impact-report-template-library impact-report-template-profile Office");
     return "confirm";
   });
   await activateDocumentTemplate(t, {
-    ...target, tables: ["Receipts", "Items"], versionId: "",
+    ...target, versionId: "",
     publish: async () => { events.push("publish"); return "42"; },
     apply: async id => { events.push("apply " + id); return { success: true }; },
   });
@@ -57,7 +55,6 @@ test("attached layouts identify the existing root and selected links before publ
       registerInteractionDialogHandler(async dialog => {
         events.push("review");
         assert.match(String(dialog.description), /template-attach Receipts.*template-links 1 Items.receipt_id.*template-profile Office/);
-        assert.doesNotMatch(String(dialog.description), /template-tables/);
         assert.equal(String(dialog.description).includes("template-replace"), publishing);
         return choice;
       });

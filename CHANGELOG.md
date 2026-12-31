@@ -48,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates choice is a setting of the text template workspace. Administrators
   see the templates and drafts of both in one list.
 
+### Removed
+
+- **Creating tables from a template** — a template is connected to tables that
+  exist. New tables are made in the table designer.
+
 ### Fixed
 
 - **Keyboard navigation in dropdowns** — moving through suggestions and options

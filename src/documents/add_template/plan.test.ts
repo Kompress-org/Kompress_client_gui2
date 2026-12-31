@@ -129,7 +129,7 @@ test("a template that created its tables connects only new fields and never move
   const created = active({ existingTables: undefined, inputTableName: "Orders", boundFields: ["number"], generatedTables: { root_table: "Orders", lists: [] } });
   assert.equal(plan({ fields: ["number"], active: created }).step, "keep");
   const added = { fields: ["number", "note"], active: created };
-  assert.deepEqual(plan(pick(added, "note", "Note")).reads, { existingTables: { root_table: "Orders", lists: [] }, tables: [],
+  assert.deepEqual(plan(pick(added, "note", "Note")).reads, { existingTables: { root_table: "Orders", lists: [] },
     fieldBindings: [{ field_path: "note", collection_path: "", column_name: "Note", module_role: null, source_table_name: "", source_column_name: "" }] });
   assert.ok(plan(added).connections[0].fixed);
   assert.deepEqual(plan({ fields: ["number", "rows[].name"], active: created }).problem, { kind: "unsupported", fields: ["rows[].name"] });

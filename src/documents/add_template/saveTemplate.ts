@@ -29,7 +29,7 @@ export type TemplateForm = {
 /** The versions the person saw when the form opened. */
 export type SeenVersions = { active?: string; published?: string };
 /** `connect` asks for a look at the connections first. */
-export type SaveResult = "saved" | "stopped" | "connect";
+type SaveResult = "saved" | "stopped" | "connect";
 type Session = Pick<WorkspaceSession, "profileDetails" | "tableCatalog" | "profileTree" | "invalidateAll" | "invalidateCounts">;
 
 export async function readContract(format: InvoiceTemplateFormat, source: string) {
@@ -134,20 +134,20 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
     return String((registered.template_version ?? registered.templateVersion)?.id);
   };
   const id = kept?.templateVersionId ?? await register();
-  const apply = async (version: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[5]) => {
-    const applied = await documentsApi.applyInvoiceTemplateTable(profile, name, version, [], plan.step === "keep" || options?.detach ? [] : plan.reads!.fieldBindings, options);
+  const apply = async (version: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) => {
+    const applied = await documentsApi.applyInvoiceTemplateTable(profile, name, version, options);
     if (!applied.success) throw new Error(tr("msg-the-template-was-refused"));
   };
   if (plan.step === "keep") {
     await apply(id, {});
     if (closure !== undefined) await apply(id, { issueClosure: closure });
   } else if (plan.step === "attach") {
-    await apply(id, { existingTables: plan.reads!.existingTables, issueClosure: closure });
+    await apply(id, { ...plan.reads, issueClosure: closure });
   } else {
     await apply(active!.templateVersionId, { detach: true });
     // Detaching removes the rule too, so it goes along with the new connections.
     const rule = closure === undefined && plan.root === active!.inputTableName ? active!.issueClosure : closure;
-    await apply(id, { existingTables: plan.reads!.existingTables, issueClosure: rule }).catch(cause => {
+    await apply(id, { ...plan.reads, issueClosure: rule }).catch(cause => {
       session.invalidateAll();
       throw new Error(tr("template-connect-off", { name, error: translateError(cause) }));
     });

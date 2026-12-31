@@ -341,7 +341,7 @@ export function attachmentMapping(fields: string[], tables: TextSourceTable[], p
   const existingTables = fields.length && root && controls.every(control => control.kind === "field" || control.value)
     ? { root_table: root.name, lists } : undefined;
   const mapping = existingTables && bindings.length === fields.length
-    ? { tables: [], fieldBindings: bindings, existingTables }
+    ? { fieldBindings: bindings, existingTables }
     : undefined;
   return { controls, existingTables, mapping };
 }
