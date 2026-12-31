@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -26,6 +26,7 @@ import { causeText, reviewProtection, type Reviewed } from "./review";
 export function ProtectionDialog() {
   const [question, setQuestion] = useState<Question>();
   const pending = useRef<Question | undefined>(undefined);
+  const continues = useRef(false);
   useEffect(() => {
     const stop = listenForProtection(next => {
       if (pending.current || next.signal?.aborted) { next.finish(false); return; }
@@ -34,9 +35,10 @@ export function ProtectionDialog() {
     });
     return () => { stop(); pending.current?.finish(false); pending.current = undefined; };
   }, []);
-  return question && <ProtectionReview question={question} close={open => {
+  return question && <ProtectionReview question={question} continues={continues} close={open => {
     if (pending.current !== question) return;
     pending.current = undefined;
+    continues.current = open;
     // An open dialog would take the focus back from the field the person continues in.
     if (open) flushSync(() => setQuestion(undefined));
     else setQuestion(undefined);
@@ -44,7 +46,9 @@ export function ProtectionDialog() {
   }} />;
 }
 
-function ProtectionReview({ question, close }: { question: Question; close: Question["finish"] }) {
+function ProtectionReview({ question, continues, close }: {
+  question: Question; continues: RefObject<boolean>; close: Question["finish"];
+}) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const nav = useNavigate();
   const [shown, setShown] = useState<Reviewed>();
@@ -159,7 +163,7 @@ function ProtectionReview({ question, close }: { question: Question; close: Ques
     else if (edit && shown) void unlock(shown);
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(false); }}>
-    <DialogContent onCloseAutoFocus={event => event.preventDefault()} className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
+    <DialogContent onCloseAutoFocus={event => { if (continues.current) event.preventDefault(); }} className="max-h-[90dvh] overflow-y-auto" showCloseButton={false} onKeyDown={event => event.stopPropagation()}>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><LockKeyhole className="size-4" aria-hidden />
           {tr("protection-title")}

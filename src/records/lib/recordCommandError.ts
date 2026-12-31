@@ -3,7 +3,7 @@ import type { ProtectedRecord } from "../protection/model.ts";
 export type RecordCommandError = {
   record?: ProtectedRecord | null;
   kind?: string;
-  code?: string | number;
+  code?: string;
   message?: string;
 };
 
