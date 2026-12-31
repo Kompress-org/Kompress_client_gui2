@@ -140,8 +140,8 @@ export const documentsApi = {
     invoke<ArrayBuffer>("render_text_pdf", { profileName, text, layout }).then(readDocumentFile),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>
     invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
-  textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) =>
-    invoke<string>("text_template_sample", { source, listRows, linkedRows }),
+  textTemplateSample: (source: string, linkedRows: Record<string, Record<string, unknown>>) =>
+    invoke<string>("text_template_sample", { source, linkedRows }),
   textTemplatePreview: (source: string, dataJson: string) =>
     invoke<TextTemplatePreviewSegment[]>("text_template_preview", { source, dataJson }),
   renderTextInvoice: (templateSource: string, dataJson: string) =>

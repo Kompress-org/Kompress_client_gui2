@@ -33,7 +33,6 @@ import { TemplateScopeSetting } from "./TemplateScopeSetting";
 import { versionLabel } from "./TemplateLibrary";
 import { TextTemplateEditor } from "./TextTemplateEditor";
 import { ExistingTemplateMapping, ExistingTextTemplateTables, type TemplateMapping } from "./TextTemplateTables";
-import { TextTemplateTestData } from "./TextTemplateTestData";
 
 async function pickTextSource(current: () => boolean) {
   const path = await open({ filters: [{ name: "Text", extensions: ["txt"] }] });
@@ -76,10 +75,6 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
   const otherScope = useMemo(() => templatesInScope(installed, !profileLocal), [installed, profileLocal]);
   const [saved, setSaved] = useState(initial.id ? initial : undefined);
   const [editorKey, setEditorKey] = useState(0);
-  const [listRows, setListRows] = useState<Record<string, number>>({});
-  const [positions, setPositions] = useState<Record<string, number>>({});
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [actual, setActual] = useState(false);
   const [sample, setSample] = useState("");
   const [outline, setOutline] = useState<TextTemplateOutline>();
   const [fields, setFields] = useState<string[]>();
@@ -134,19 +129,18 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     .every(key => layout[key as keyof typeof layout] === (active.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT)[key as keyof typeof layout]);
   const ready = canPublish && canSave && !unchanged && !!name && !!root && !!source.trim() && !!sample && !!outline && !outline.problem && !!fields
     && validLayout(layout) && !blocked && !problem && (mapped || reuse || explicit || !!attachment);
-  const guard = useGuardedAction(session, profile, draft, tables, catalogue, enabled, listRows, positions, values, review, manualMapping);
+  const guard = useGuardedAction(session, profile, draft, tables, catalogue, enabled, review, manualMapping);
   const publishGuard = useGuardedAction(session, profile, profileAccess, draft, tables, catalogue, enabled, outline, fields, sample, review, canPublish);
   const title = name || tr("nav-new-document-template");
   const dirty = saved ? JSON.stringify(saved) !== JSON.stringify(draft)
     : documentTemplateEdited({
-      name: draft.name, table: draft.root, source, layout, path: filename, listRows: {}, positions: {}, values: {}, sampleEdited: false,
+      name: draft.name, table: draft.root, source, layout, path: filename,
     }, editing, DEFAULT_TEXT_PDF_LAYOUT) || !!draft.registered || Object.keys(parentLinks).length > 0;
-  const sampleEdited = Object.keys(values).length > 0 || Object.values(positions).some(n => n !== 1) || Object.values(listRows).some(n => n !== 2);
   const discard = tr("template-draft-discard", { name: title, profile });
   function leave(done: () => void) {
     if (busy) return;
     void guard(null, async current => {
-      if (await confirmUnsavedChanges(dirty || sampleEdited, discard) && current()) done();
+      if (await confirmUnsavedChanges(dirty, discard) && current()) done();
     });
   }
   useImperativeHandle(beforeLeave, () => leave);
@@ -173,11 +167,10 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     try {
       const file = await pickTextSource(current);
       if (!file || !current()) return;
-      if (!await confirmUnsavedChanges(dirty || sampleEdited, tr("template-draft-replace", { name: title, replacement: file.filename })) || !current()) return;
+      if (!await confirmUnsavedChanges(dirty, tr("template-draft-replace", { name: title, replacement: file.filename })) || !current()) return;
       changeSource(file.source);
       setDraft(previous => ({ ...previous, filename: file.filename, name: previous.name || importedName(file.filename) }));
       setInferredRoot(""); setEditorKey(value => value + 1);
-      setPositions({}); setListRows({}); setValues({}); setActual(false);
     } catch (cause) {
       if (current()) setError(translateError(cause));
     } finally { setBusy(false); }
@@ -285,7 +278,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     });
   }
 
-  return <div className="min-w-0 space-y-3" data-dirty={dirty || sampleEdited || undefined} data-unsaved-description={discard}>
+  return <div className="min-w-0 space-y-3" data-dirty={dirty || undefined} data-unsaved-description={discard}>
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => leave(onClose)}>
         <ChevronLeft />{tr("nav-document-templates")}
@@ -343,12 +336,12 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     {active?.lostFields && <FeedbackAlert tone="warning">
       {tr("text-template-lost-column", { name: active.templateName, fields: active.lostFields.join(", ").replaceAll("[]", "") })}
     </FeedbackAlert>}
-    <TextTemplateEditor key={editorKey} value={source} profile={profile} listRows={listRows} positions={positions} values={values}
+    <TextTemplateEditor key={editorKey} value={source} profile={profile}
       onOutline={setOutline} tables={tables} attachment={attachment?.root_table === root ? attachment : savedTables}
       onChange={changeSource} onFieldsChange={setFields} onSampleChange={setSample} disabled={busy}
       layout={layout} onLayoutChange={update => setDraft(current => ({ ...current, layout: update(current.layout) }))}
       rootTable={root || undefined} initialRecordId={editorKey ? undefined : initialRecordId}
-      allowMapping={!profileAccess} sampleOnly={mapped || explicit || mappedPreview} onPreviewRecordChange={setActual} />
+      allowMapping={!profileAccess} sampleOnly={mapped || explicit || mappedPreview} />
     {(problem || !explicit && !!matched?.lists.length) && <div ref={linkControls}>
       {problem ? <FeedbackAlert tone="warning">{problem}</FeedbackAlert> : matched && <Disclosure defaultOpen={needsLink} className="rounded-lg border">
         <DisclosureTrigger>{tr(needsLink ? "text-template-choose-link" : "text-template-existing")}</DisclosureTrigger>
@@ -358,13 +351,6 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
         </DisclosureContent>
       </Disclosure>}
     </div>}
-    <Disclosure className="rounded-lg border">
-      <DisclosureTrigger>{tr("template-workspace-test-data")}</DisclosureTrigger>
-      <DisclosureContent>
-        <TextTemplateTestData actual={actual} outline={outline ?? { tags: [], fields: [], problem: null }} sampleJson={sample}
-          listRows={listRows} positions={positions} values={values} setListRows={setListRows} setPositions={setPositions} setValues={setValues} disabled={busy} />
-      </DisclosureContent>
-    </Disclosure>
     <Disclosure className="rounded-lg border">
       <DisclosureTrigger>{tr("text-template-advanced")}</DisclosureTrigger>
       <DisclosureContent className="space-y-3 p-3">

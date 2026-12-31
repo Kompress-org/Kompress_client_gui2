@@ -3,7 +3,7 @@ import test from "node:test";
 import type { TextPdfLayout, TextTemplateOutline, TextTemplateTag } from "../api";
 import type { TextSourceTable } from "../lib/invoiceHydration";
 import { fieldChoices, fieldInsertion, listName, scopeAt, sourcesAt } from "./fields.ts";
-import { editExampleValues, readRecordPreview, recordPreviewReader } from "./recordPreview.ts";
+import { readRecordPreview, recordPreviewReader } from "./recordPreview.ts";
 import { equalizeMargins, pageFit, validLayout } from "./pageFit.ts";
 
 const column = (name: string, linkTarget?: string) => ({ name, linkTarget, fieldType: linkTarget ? "link" : "text" });
@@ -126,12 +126,6 @@ test("cancelling a record preview stops reads after the in-flight response", asy
     return api.getRecord(profile, table, rowId);
   } }, { ...context, signal: controller.signal }, "Invoices", id), { name: "AbortError" });
   assert.equal(reads, 1);
-});
-
-test("example edits preserve linked values and respect escaped field names", () => {
-  const sample = { rows: [{ Lines: { Name: "A" }, "free/value": "old" }] };
-  editExampleValues(sample, tags, { "rows/0/Lines/Name": "B", "rows/0/free~1value": "new" });
-  assert.deepEqual(sample.rows[0], { Lines: { Name: "A" }, "free/value": "new" });
 });
 
 const layout: TextPdfLayout = {

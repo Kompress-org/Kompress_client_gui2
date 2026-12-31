@@ -9,10 +9,6 @@ type DocumentDraft = {
   path: string;
   source: string;
   layout: TextPdfLayout;
-  listRows: Record<string, number>;
-  positions: Record<string, number>;
-  values: Record<string, string>;
-  sampleEdited: boolean;
 };
 
 export function documentTemplateEdited(
@@ -26,11 +22,7 @@ export function documentTemplateEdited(
     || draft.table !== (editing?.inputTableName ?? "")
     || draft.path !== ""
     || draft.source !== (editing?.format === "text" ? editing.sourceCode : "")
-    || Object.keys(defaultLayout).some((key) => draft.layout[key as keyof TextPdfLayout] !== layout[key as keyof TextPdfLayout])
-    || Object.values(draft.listRows).some((rows) => rows !== 2)
-    || Object.values(draft.positions).some((row) => row !== 1)
-    || Object.keys(draft.values).length > 0
-    || draft.sampleEdited;
+    || Object.keys(defaultLayout).some((key) => draft.layout[key as keyof TextPdfLayout] !== layout[key as keyof TextPdfLayout]);
 }
 
 // Editing the text temporarily removes the table match while the new outline loads.

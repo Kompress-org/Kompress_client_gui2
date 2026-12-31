@@ -224,11 +224,6 @@ export function textSourceRoute(tables: TextSourceTable[], relative: string, pro
   return { kind: "linked" as const, table: name, column: leaf, steps };
 }
 
-export function linkedParentPath(tag: { path: string; relative: string; link: { table: string } | null }): string | null {
-  if (!tag.link) return null;
-  return tag.path.slice(0, -tag.relative.length) + tag.link.table;
-}
-
 export function hasInvoiceRenderFunction(source: string): boolean {
   return /#let\s+kompress_render\s*\(/m.test(source);
 }

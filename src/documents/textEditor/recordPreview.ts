@@ -1,7 +1,7 @@
 import type { TextTemplateAttachment, TextTemplateOutline, TextTemplateTag } from "../api";
 import type { recordsApi } from "../../records/api";
 import { normalizeRecordId, recordIdFromResponse } from "../../records/lib/openExactRecord.ts";
-import { fieldScope, linkedParentPath, matchTextTemplateTables, parentScope, pathSegments, startTable, textSourceRoute, textTemplateAttachment, type TextSourceTable } from "../lib/invoiceHydration.ts";
+import { fieldScope, matchTextTemplateTables, parentScope, pathSegments, startTable, textSourceRoute, textTemplateAttachment, type TextSourceTable } from "../lib/invoiceHydration.ts";
 
 type Reader = Pick<typeof recordsApi, "getRecord" | "searchTableByColumn">;
 type Data = Record<string, unknown>;
@@ -67,7 +67,7 @@ async function fieldValue(context: Context, read: ReturnType<typeof recordReader
   return data[tag.link.column];
 }
 
-// Resolve the current rows, never a document, an edition, or the user's example values.
+// Resolve the current rows, never a document or an edition.
 export async function readRecordPreview(api: Reader, context: Context, root: string, id: string, saved?: TextTemplateAttachment) {
   const { tables, profile, outline, signal } = context;
   const table = startTable(tables, root, profile);
@@ -137,26 +137,25 @@ export function recordPreviewReader(api: Reader) {
   };
 }
 
-// Test data can deliberately combine unrelated example rows. Keep this path
+// Examples combine the first rows of unrelated tables. Keep this path
 // separate from the record preview and report any fallback to placeholder names.
 type ExampleReader = Reader & Pick<typeof recordsApi, "getRecordAtPosition">;
 
-export function exampleRowsReader(api: ExampleReader, positions: Record<string, number>) {
+export function exampleRowsReader(api: ExampleReader) {
   let last: { key: string; result: Awaited<ReturnType<typeof readExampleRows>> } | undefined;
   return async (context: Context) => {
     context.signal.throwIfAborted();
     const key = JSON.stringify(context.outline.fields);
     if (last?.key === key) return last.result;
     last = undefined;
-    const result = await readExampleRows(api, context, positions);
+    const result = await readExampleRows(api, context);
     context.signal.throwIfAborted();
     if (!result.placeholders) last = { key, result };
     return result;
   };
 }
 
-async function readExampleRows(api: ExampleReader,
-  context: Context, positions: Record<string, number>) {
+async function readExampleRows(api: ExampleReader, context: Context) {
   const { signal, profile, tables, outline } = context;
   const read = recordReader(api, context);
   const rows = new Map<string, Data>();
@@ -166,7 +165,7 @@ async function readExampleRows(api: ExampleReader,
     signal.throwIfAborted();
     try {
       const table = startTable(tables, name, profile) ?? tables.find(item => item.name === name && !item.linkOnly);
-      const response = await api.getRecordAtPosition(table?.profileName ?? profile, name, positions[name] ?? 1);
+      const response = await api.getRecordAtPosition(table?.profileName ?? profile, name, 1);
       const data = response?.row?.data ?? response?.data;
       if (!data) unavailable();
       rows.set(name, data);
@@ -188,22 +187,4 @@ async function readExampleRows(api: ExampleReader,
     }
   }
   return { rows: Object.fromEntries(rows), placeholders };
-}
-
-export function editExampleValues(sample: Data, tags: TextTemplateTag[], values: Record<string, string>) {
-  const linked = new Set(tags.map(linkedParentPath));
-  for (const [path, value] of Object.entries(values)) {
-    const parts = path.split("/").map(part => part.replace(/~1/g, "/").replace(/~0/g, "~"));
-    let schema = "";
-    let target: unknown = sample;
-    for (const [index, part] of parts.entries()) {
-      if (!target || typeof target !== "object" || !Object.hasOwn(target, part)) break;
-      schema += Array.isArray(target) ? "[]" : `${schema ? "." : ""}${part}`;
-      if (linked.has(schema)) break;
-      const row = target as Data;
-      if (index === parts.length - 1 && typeof row[part] === "string") row[part] = value;
-      target = row[part];
-    }
-  }
-  return sample;
 }

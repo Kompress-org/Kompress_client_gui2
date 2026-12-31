@@ -12,7 +12,6 @@ const layout = {
 } as const;
 const blank = {
   name: "", table: "", path: "", source: "", layout,
-  listRows: {}, positions: {}, values: {}, sampleEdited: false,
 };
 
 test("creators can resume new drafts but cannot reopen administrator edits or shared drafts", () => {
@@ -39,14 +38,12 @@ test("administrators keep drafts for both places in one list and resume each wit
   assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal]), [[local.id, false], [shared.id, true]]);
 });
 
-test("document drafts protect file, details, source, layout and manual sample changes", () => {
+test("document drafts protect file, details, source and layout changes", () => {
   assert.equal(documentTemplateEdited(blank, undefined, layout), false);
   for (const edit of [
     { path: "invoice.typ" }, { name: "invoice" }, { table: "items" }, { source: "Hello" },
-    { layout: { ...layout, margin_top_mm: 15 } }, { listRows: { items: 0 } },
-    { positions: { customer: 2 } }, { values: { amount: "" } }, { sampleEdited: true },
+    { layout: { ...layout, margin_top_mm: 15 } },
   ]) assert.equal(documentTemplateEdited({ ...blank, ...edit }, undefined, layout), true);
-  assert.equal(documentTemplateEdited({ ...blank, listRows: { items: 2 }, positions: { customer: 1 } }, undefined, layout), false);
 });
 
 test("opening and reverting a saved template is clean for text and Typst", () => {

@@ -16,7 +16,7 @@ import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { TextPdfPreview, TextPdfSettings } from "./TextPdfLayoutEditor";
 import { FieldPicker } from "../textEditor/FieldPicker";
 import { fieldInsertion, scopeAt, sourcesAt } from "../textEditor/fields";
-import { editExampleValues, exampleRowsReader, recordPreviewReader } from "../textEditor/recordPreview";
+import { exampleRowsReader, recordPreviewReader } from "../textEditor/recordPreview";
 import { decorations, tokenEffect } from "../textEditor/tokens";
 import { pageFit, validLayout } from "../textEditor/pageFit";
 
@@ -34,14 +34,10 @@ type Props = {
   initialRecordId?: string;
   sampleOnly?: boolean;
   allowMapping?: boolean;
-  onPreviewRecordChange?(selected: boolean): void;
   layout: TextPdfLayout;
   onLayoutChange(update: (layout: TextPdfLayout) => TextPdfLayout): void;
   onFieldsChange(fields: string[]): void;
   onSampleChange(json: string): void;
-  listRows: Record<string, number>;
-  positions: Record<string, number>;
-  values: Record<string, string>;
   onOutline(outline: TextTemplateOutline): void;
   disabled?: boolean;
 };
@@ -104,12 +100,9 @@ export function TextTemplateEditor(props: Props) {
   const record = selection?.profile === props.profile && selection.table === rootName
     && (!selection.owner || selection.owner === root?.profileName) ? selection : undefined;
   const readRecord = useMemo(() => recordPreviewReader(recordsApi), [props.profile, props.tables, record, revision]);
-  const readExamples = useMemo(() => exampleRowsReader(recordsApi, props.positions),
-    [props.profile, props.tables, props.positions, record, revision]);
+  const readExamples = useMemo(() => exampleRowsReader(recordsApi), [props.profile, props.tables, record, revision]);
   const attachmentKey = JSON.stringify(props.attachment);
-  const request = useMemo(() => ({
-    input, outline, record, revision, attachmentKey, values: props.values, positions: props.positions, listRows: props.listRows,
-  }), [input, outline, record, revision, attachmentKey, props.values, props.positions, props.listRows]);
+  const request = useMemo(() => ({ input, outline, record, revision, attachmentKey }), [input, outline, record, revision, attachmentKey]);
   const [response, setResponse] = useState<{ request: typeof request; preview?: Preview; error?: string }>();
   const current = response?.request === request ? response : undefined;
   const preview = current?.preview;
@@ -274,11 +267,10 @@ export function TextTemplateEditor(props: Props) {
 
   useLayoutEffect(() => {
     if (selection && !record && (props.sampleOnly || rootName || outline && !outline.problem)) setSelection(undefined);
-    latest.current.onPreviewRecordChange?.(!!record);
   }, [selection, record, rootName, outline, props.sampleOnly]);
 
   useLayoutEffect(() => {
-    const { input, outline, record, attachmentKey, listRows, values } = request;
+    const { input, outline, record, attachmentKey } = request;
     latest.current.onSampleChange("");
     if (!outline || outline.problem) return;
     const controller = new AbortController();
@@ -297,8 +289,7 @@ export function TextTemplateEditor(props: Props) {
           const examples = await readExamples(context);
           signal.throwIfAborted();
           placeholders = examples.placeholders;
-          const sample = await documentsApi.textTemplateSample(input.source, listRows, examples.rows);
-          data = editExampleValues(JSON.parse(sample), outline.tags, values);
+          data = JSON.parse(await documentsApi.textTemplateSample(input.source, examples.rows));
         }
         signal.throwIfAborted();
         const json = JSON.stringify(data, null, 2);
