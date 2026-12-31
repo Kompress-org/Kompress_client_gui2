@@ -93,6 +93,22 @@ test("posting shows the independent write, record and local day in the configure
   }
 });
 
+test("a posting dated outside the accounting period says so in the same question", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-03T10:00:00Z") });
+  const days: string[] = [];
+  const request = { ...choice, dateNote: async (day: string) => { days.push(day); return "This date is outside."; } };
+  registerInteractionDialogHandler(async dialog => {
+    assert.match(String(dialog.description), /won’t undo.* This date is outside\.$/);
+    return "confirm";
+  });
+  assert.equal(await confirmEnumPosting(request, () => true), true);
+  assert.deepEqual(days, ["2027-01-03"]);
+  registerInteractionDialogHandler(async () => assert.fail("a changed record was still asked about"));
+  let current = true;
+  await assert.rejects(confirmEnumPosting({ ...request, dateNote: async () => { current = false; return null; } }, () => current),
+    /record changed after it was loaded/);
+});
+
 test("ordinary edits, new records, unchanged values and unknown options never ask to post", async () => {
   registerInteractionDialogHandler(async () => assert.fail("unexpected posting prompt"));
   for (const change of [{ posting: undefined }, { id: "" }, { option: "Open" }, { option: "Unknown" }]) {

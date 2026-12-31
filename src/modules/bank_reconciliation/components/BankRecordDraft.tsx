@@ -8,6 +8,8 @@ import { acceptsOverride, type ValueWrite } from "@/records/lib/computedScripts"
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import { formScriptsFromResponse } from "@/records/lib/scripts";
 import type { FieldDefinition } from "@/records/lib/state";
+import { confirmDates } from "@/records/outsidePeriod/confirmDates";
+import { dateColumns, datesToSave } from "@/records/outsidePeriod/datesToSave";
 import type { BankBinding, BankEntry, BankTable, SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { temporalInputType } from "@/shared/temporal/temporal";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
@@ -73,6 +75,7 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
     if (operation.current?.data !== serialized) operation.current = { data: serialized, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setBusy(true); onBusy(true); setError("");
     try {
+      if (!await confirmDates(profile, datesToSave(data, dateColumns(fields)), () => alive.current && session?.isCurrent() !== false)) return;
       await bankReconciliationApi.bankCreateSourceRecord(profile, table.name, data, operation.current.id, operation.current.createdAt);
       if (!alive.current) return;
       setSaved(true); setDirty(false);

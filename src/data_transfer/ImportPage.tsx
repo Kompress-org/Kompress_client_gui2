@@ -25,6 +25,9 @@ import { canOpenRecord, openInProfile, switchRecordProfile } from "@/workspace/p
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
+import { requestConfirm, type ConfirmRequest } from "@/shared/utils/confirmService";
+import { confirmDates } from "@/records/outsidePeriod/confirmDates";
+import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety";
 import { useImportDraftField, useImportDrafts } from "@/data_transfer/importDrafts";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -411,14 +414,19 @@ export default function ImportPage() {
   }
   function startImport() {
     if (!preview || !inspection || !session?.isCurrent() || busy || progress?.status === "running") return;
-    void guard(importNeedsWarning(preview) ? {
+    const warning: ConfirmRequest | null = importNeedsWarning(preview) ? {
       title: tr("import-confirm-incomplete", { table, rows: preview.sourceRows }),
       description: [
         preview.missingRequired.length ? tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") }) : "",
         ignoredLabels.length ? tr("import-confirm-ignored", { columns: ignoredLabels.join(", ") }) : "",
       ].filter(Boolean).join(" "),
       tone: "warning", confirmLabel: tr("import-import-rows"),
-    } : null, submitImport);
+    } : null;
+    const { dates } = preview;
+    void guard(async (isCurrent) => {
+      if (warning && !(await requestConfirm(warning) && isCurrent())) return false;
+      return confirmDates(recordSearchProfile(profile, workspace.selectedProfile), dates, isCurrent);
+    }, submitImport).catch(showError);
   }
   async function submitImport() {
     if (!session?.isCurrent() || !inspection || !preview || useImportDrafts.getState().drafts[draftScope]?.preview !== preview) return;

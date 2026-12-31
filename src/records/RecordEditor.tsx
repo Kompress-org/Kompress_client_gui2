@@ -96,12 +96,13 @@ import { isMultilineField } from "@/records/lib/mobileInput";
 import { activeRecordFilterFromCarry, normalizeRecordFilterQuery } from "@/records/lib/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/shared/utils/unsaved";
 import { requestCloseRecordTab } from "@/records/panes/closeTab";
-import { useConfirmRecordChanges } from "@/records/components/confirmDatesOutsidePeriod";
+import { useConfirmRecordChanges } from "@/records/outsidePeriod/confirmRecordChanges";
+import { outsidePeriodNote } from "@/records/outsidePeriod/confirmDates";
+import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/datesToSave";
 import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
-import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, recordReviewToken, type HydratedLinkResult } from "@/records/lib/linkVersions";
@@ -568,7 +569,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     && form?.fields.some(field => field.linkedValue?.mode === LinkMode.Copied || field.linkedValue?.overridable)
     ? JSON.stringify([metadataProfile, table, actionId, lifecycle.row.revision]) : undefined;
   const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
-  const confirmRecordChanges = useConfirmRecordChanges(profile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
+  const confirmRecordChanges = useConfirmRecordChanges(metadataProfile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
@@ -2124,6 +2125,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       try {
         await reviewEnumPosting({
           profile, table, id: form.id, posting: def.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+          dateNote: day => outsidePeriodNote(metadataProfile, day),
           schemaRevision: lastSeenSchemaRevisionRef.current, currentSchemaRevision: () => useWorkspace.getState().schemaRevision,
         }, sameField, open => {
           if (open) generation = ++loadGenerationRef.current;
@@ -2290,38 +2292,29 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         return;
       }
     }
-    // A changed date outside the accounting period is allowed once the user confirms it.
-    // Global tables have no accounting period, and a posting date outside it is a hard error.
+    // A date outside the accounting period is allowed once the user confirms it. Shared tables are checked
+    // against the profile being worked in.
+    const data = recordSaveInputs(form, form.baselineValues, (idx) =>
+      form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx) || form.referenceDisplayFields.has(idx));
     const resets = resetFields(table, form.id, pendingValueModes(form.fields, form.valueOverrides ?? {}));
-    const checkDates = !form.isGlobal && profile !== "global";
-    if (checkDates || resets.length > 1) {
-      const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-      const dates = !checkDates ? [] : form.fields.flatMap((field, index) => {
-        const value = saveValues[index] ?? "";
-        return semanticKindFor(field.dataType) === "jiff-date" && isCanonicalDate(value) && value !== form.baselineValues[index] && !field.isComputed
-          && !field.childReference && field.dataKey !== postingDateColumn
-          && !form.referenceDisplayFields.has(index) && !form.childReferenceFields.has(index)
-          && !form.serverOwnedFields.has(index) && !form.quantityLedgerFields.has(index)
-          && (!acceptsOverride(field) || form.valueOverrides?.[field.dataKey]?.intent === "manual")
-          ? [{ index, label: field.displayName, value }]
-          : [];
-      });
-      let declined: number | "cancel" | null;
-      try {
-        declined = await confirmRecordChanges(dates, resets);
-      } catch (error) {
-        showSaveError(translateError(error));
-        return;
-      }
-      if (declined !== null) { if (declined !== "cancel") setActive(dates[declined].index); return; }
+    const dates = datesToSave(recordWrites(data, form), dateColumns(form.fields),
+      (name) => form.id ? form.baselineValues[form.fields.findIndex((field) => field.dataKey === name)] : undefined);
+    let declined: number | "cancel" | null;
+    try {
+      declined = await confirmRecordChanges(dates, resets);
+    } catch (error) {
+      showSaveError(translateError(error));
+      return;
+    }
+    if (declined !== null) {
+      if (declined !== "cancel") setActive(form.fields.findIndex((field) => field.dataKey === dates[declined].name));
+      return;
     }
     if (ownedElsewhere(form.id)) { showSaveError(tr("record-pane-editing-elsewhere")); return; }
     setError("");
     const origin = originOf(form, buffer.origin);
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const data = recordSaveInputs(form, form.baselineValues, (idx) =>
-        form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx) || form.referenceDisplayFields.has(idx));
       Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
       const pricingChoices = pricing.choicesForSave();

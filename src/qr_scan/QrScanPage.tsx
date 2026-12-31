@@ -28,6 +28,8 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { changeQrMapping, discardQrEdits, qrConfirmation } from "./lib/qrConfirmation";
 import { recordsApi } from "@/records/api";
+import { confirmDates } from "@/records/outsidePeriod/confirmDates";
+import { datesToSave } from "@/records/outsidePeriod/datesToSave";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { PageLayout } from "@/shared/layout/PageLayout";
@@ -219,7 +221,14 @@ export default function QrScanPage() {
     && Object.keys(mappedPayload).every(name => writableColumns.some(col => col.name === name)));
   const handleSend = () => {
     if (!canSend) return;
-    return guard(qrConfirmation(targetTable, issues, fieldLabel, tr("qr-scan-send")), submit);
+    const warning = qrConfirmation(targetTable, issues, fieldLabel, tr("qr-scan-send"));
+    const dates = datesToSave(qrRecordWrites(mappedPayload, writableColumns),
+      writableColumns.map((column) => ({ name: column.name, label: column.name, type: column.declared_type })));
+    setSubmitError(null);
+    return guard(async (isCurrent) => {
+      if (warning && !(await requestConfirm(warning) && isCurrent())) return false;
+      return confirmDates(recordSearchProfile(targetProfile, profile), dates, isCurrent);
+    }, submit).catch((error) => setSubmitError(translateError(error)));
   };
   async function submit() {
     if (!session?.isCurrent()) return;

@@ -1,11 +1,11 @@
-use common::field_type::FieldType;
+use common::field_type::{AccountingField, FieldType};
 use crate::state::AppState;
 use common::proto::kompress::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
 use common::proto::kompress::tables_data::{import_link_match::By, ImportLinkMatch as ProtoLinkMatch, ImportReferenceMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -387,7 +387,15 @@ struct ImportPreview {
     ignored_positions: Vec<usize>,
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
+    dates: Vec<ImportDate>,
     csv: String,
+}
+
+/// A day the import writes to a column, so the page can ask about one outside the accounting period.
+#[derive(Serialize)]
+struct ImportDate {
+    label: String,
+    value: String,
 }
 
 struct ImportSource {
@@ -534,6 +542,7 @@ pub async fn preview_import_csv(
     )
     .await?;
     let csv = canonical_import_csv(&prepared.columns, &prepared.rows);
+    let dates = import_dates(&prepared);
     let shown = preview_positions(prepared.rows.len());
     let preview = ImportPreview {
         columns: prepared.columns,
@@ -548,6 +557,7 @@ pub async fn preview_import_csv(
         ignored_positions: prepared.ignored_positions,
         empty_columns: prepared.empty_columns,
         missing_required: prepared.missing_required,
+        dates,
         csv,
     };
     serde_json::to_value(preview).map_err(crate::commands::command_error)
@@ -1120,6 +1130,35 @@ fn prepare_import_rows(
     })
 }
 
+/// Each day once per column. A posting date is left out, the server refuses one outside the period.
+fn import_dates(prepared: &PreparedImport) -> Vec<ImportDate> {
+    let mut dates = Vec::new();
+    for (index, name) in prepared.columns.iter().enumerate() {
+        let Some(field) = prepared.fields.get(name) else {
+            continue;
+        };
+        let posting = FieldType::parse(&field.generated_from) == Ok(FieldType::Accounting(AccountingField::Accounting));
+        if posting || prepared.projection_verification_columns.contains(name) {
+            continue;
+        }
+        let field_type = FieldType::parse(&field.logical_type);
+        let day = |raw: &str| match &field_type {
+            Ok(FieldType::Date) => raw.parse::<jiff::civil::Date>().ok(),
+            Ok(FieldType::RawDateTime(_) | FieldType::Instant(_)) => {
+                raw.parse::<jiff::civil::DateTime>().ok().map(|value| value.date())
+            }
+            _ => None,
+        };
+        let days = prepared
+            .rows
+            .iter()
+            .filter_map(|row| day(row[index].trim()))
+            .collect::<BTreeSet<_>>();
+        dates.extend(days.into_iter().map(|value| ImportDate { label: name.clone(), value: value.to_string() }));
+    }
+    dates
+}
+
 fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
     fn write_record(output: &mut String, fields: &[String]) {
         for (index, field) in fields.iter().enumerate() {
@@ -1472,6 +1511,38 @@ mod tests {
             Default::default(), ImportDateFormat::YyyyMmDd, &mappings, ImportRowOrder::File,
         ).unwrap();
         assert_eq!(prepared.missing_required, vec!["Amount"]);
+    }
+
+    #[test]
+    fn import_preview_names_each_day_once_for_every_date_column() {
+        let field = |id, name: &str, logical_type: &str, generated_from: &str| ImportFieldDescriptor {
+            column_id: id, name: name.into(), logical_type: logical_type.into(), generated_from: generated_from.into(),
+            writable: true, ..Default::default()
+        };
+        let fields = vec![
+            field(1, "Due", "date", ""), field(2, "Seen", "instant(3)", ""), field(3, "Loaded", "raw_datetime", ""),
+            field(4, "Posted", "date", "accounting"), field(5, "Note", "text", ""),
+        ];
+        let mappings = fields.iter().enumerate().map(|(index, field)| ImportMapping {
+            destination_key: destination_key(field), source_position: Some(index + 1), default_value: None, link_match: None,
+        }).collect::<Vec<_>>();
+        let row = |values: [&str; 5]| values.map(String::from).to_vec();
+        let prepared = prepare_import_rows(
+            ImportSource {
+                header: row(["Due", "Seen", "Loaded", "Posted", "Note"]),
+                rows: vec![
+                    row(["03-01-2027", "2027-01-01T00:30:00", "", "05-01-2027", "2027-01-09"]),
+                    row(["31-12-2026", "2027-01-01T18:00:00", "2026-05-01T08:00:00", "05-01-2027", ""]),
+                    row(["03-01-2027", "", "", "05-01-2027", ""]),
+                ],
+            },
+            GetTableImportDescriptorResponse { table_name: "items".into(), fields, ..Default::default() },
+            Default::default(), ImportDateFormat::DdMmYyyy, &mappings, ImportRowOrder::File,
+        ).unwrap();
+        let dates = import_dates(&prepared).into_iter().map(|date| (date.label, date.value)).collect::<Vec<_>>();
+        assert_eq!(dates, [
+            ("Due", "2026-12-31"), ("Due", "2027-01-03"), ("Seen", "2027-01-01"), ("Loaded", "2026-05-01"),
+        ].map(|(label, value)| (label.to_string(), value.to_string())));
     }
 
     #[test]

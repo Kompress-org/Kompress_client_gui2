@@ -44,6 +44,23 @@ hand-built display dates. `Intl.DateTimeFormat(...).formatToParts(...)` is
 appropriate for canonical timezone calculations; weekday/time-only formatting
 is also allowed. Use `Intl.NumberFormat` for localized numbers.
 
+## Dates outside the accounting period
+
+A screen that writes a record asks before it saves a date outside the accounting
+period of the profile being worked in. Use `src/records/outsidePeriod`:
+
+- `datesToSave(writes, dateColumns(fields))` picks the days out of exactly what is
+  about to be written. Pass the saved values too when the record already exists,
+  so an unchanged date is not asked about again.
+- `confirmDates(profile, dates, isCurrent)` asks, and returns whether to save.
+  The record form and the grid use `useConfirmRecordChanges` instead, which asks
+  about resets in the same dialog.
+- For a record of a shared table pass `recordSearchProfile(owner, workspace)`.
+- A dialog that already asks about one date adds `outsidePeriodNote` to its text.
+
+Rust decides which days are outside. A posting date outside the period is refused,
+not asked about, and a date nobody entered, such as a calculated one, is left alone.
+
 ## Regression tests
 
 Run `yarn test:temporal` (also the default `yarn test`). No build output or new

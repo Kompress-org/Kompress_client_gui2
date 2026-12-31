@@ -47,13 +47,13 @@ import { ModeChanges } from "../LedgerChanges";
 import { recordScriptPreviewBridge } from "@/records/lib/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/records/lib/semantics";
 import { ensureRustChecks } from "@/records/lib/fieldChecks";
-import { useConfirmRecordChanges, type DateToSave } from "@/records/components/confirmDatesOutsidePeriod";
+import { useConfirmRecordChanges } from "@/records/outsidePeriod/confirmRecordChanges";
+import { outsidePeriodNote } from "@/records/outsidePeriod/confirmDates";
+import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/datesToSave";
 import { resetFields } from "@/records/lib/overrideResets";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
-import { accountingTables } from "@/modules/accounting/lib/accountingWorkspace";
-import { isCanonicalDate } from "@/shared/temporal/temporalCalendar";
 import type { FieldDefinition } from "@/records/lib/state";
 import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/records/lib/fieldInfo";
 import { FieldSummary } from "@/records/components/FieldSummary";
@@ -323,12 +323,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     moneyCurrencies: Record<string, MoneyCurrency>;
     currencySources: CurrencySource[];
     displayColumns: string[];
-    global: boolean;
-    postingDateColumn: string | undefined;
   } | null>(null);
   const initialMetadataRef = useRef(initialMetadata);
-  // What the save's accounting-period date check skips: global tables and the posting date.
-  const periodCheckRef = useRef<{ global: boolean; postingDateColumn: string | undefined }>({ global: false, postingDateColumn: undefined });
   const interactionsRef = useRef<TableInteractionRule[]>([]);
   const moneyCurrenciesRef = useRef<Record<string, MoneyCurrency>>({});
   const savingRef = useRef(false);
@@ -422,7 +418,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   rowsRef.current = rows;
   fieldsRef.current = fields;
   const dirtyKeysRef = useRef(dirtyKeys);
-  const confirmRecordChanges = useConfirmRecordChanges(profile, bufferKey, isActive);
+  const confirmRecordChanges = useConfirmRecordChanges(workspaceProfile, bufferKey, isActive);
   dirtyKeysRef.current = dirtyKeys;
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -571,9 +567,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : field), structure);
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
         const displayColumns: string[] = tableDetail?.row_display_columns ?? tableDetail?.rowDisplayColumns ?? [];
-        const accountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
-        const postingDateColumn = accountingTable?.kind === "posting" ? accountingTable.accountingDateColumn : undefined;
-        return { profile, ownerProfile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, currencySources: currencySourcesOf(structure), displayColumns, global: Boolean(tableDetail?.global), postingDateColumn };
+        return { profile, ownerProfile, table, complete, fields: nextFields, validations: nextValidations, scripts, interactions, moneyCurrencies, currencySources: currencySourcesOf(structure), displayColumns };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -596,7 +590,6 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       baselineRef.current = nextBaselines;
       setFields(nextFields);
       setDisplayColumns(metadata.displayColumns);
-      periodCheckRef.current = { global: metadata.global, postingDateColumn: metadata.postingDateColumn };
       interactionsRef.current = metadata.interactions;
       moneyCurrenciesRef.current = metadata.moneyCurrencies;
       // A new search starts the cards from the top; a silent reload keeps how many are shown.
@@ -754,6 +747,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       try {
         await reviewEnumPosting({
           profile, table, id, posting: field.enumPosting, value, option, permissions: auth.permissions, timezone: auth.timezone,
+          dateNote: day => outsidePeriodNote(workspaceProfile, day),
           schemaRevision: lastSeenSchemaRevisionRef.current, currentSchemaRevision: () => useWorkspace.getState().schemaRevision,
         }, sameCell, open => {
           if (open) generation = ++loadGenerationRef.current;
@@ -765,7 +759,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         else toast.error(translateError(error));
       }
     });
-  }, [guardGridAction, isActive, profile, table, auth.permissions, auth.timezone, saveOption, session, ownedElsewhere, setSaveError]);
+  }, [guardGridAction, isActive, profile, workspaceProfile, table, auth.permissions, auth.timezone, saveOption, session, ownedElsewhere, setSaveError]);
 
   // AG Grid reapplies column sizes and order when definitions change. The setter
   // needs the latest active buffer without rebuilding columns on every tab switch.
@@ -1124,27 +1118,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       }
     }
 
-    // A changed date outside the accounting period is allowed once the user confirms it, once for all rows
-    // that passed their checks. Only submitted dates count; global tables have no period, and a posting
-    // date outside it is a hard server error rather than a question.
-    const { global, postingDateColumn } = periodCheckRef.current;
+    // A date outside the accounting period is allowed once the user confirms it, once for all rows that
+    // passed their checks. Shared tables are checked against the profile being worked in.
     const resets = ready.flatMap(({ row }) => row.__new === "true" ? [] : resetFields(table, row.__id, pendingValueModes(fields, gridValueOverrides(row))));
-    const checkDates = !global && profile !== "global";
-    if (checkDates || resets.length > 1) {
-      const dates: Array<DateToSave & { rowKey: string; dataKey: string }> = !checkDates ? [] : ready.flatMap(({ row, payload }) => fields.flatMap((field) => {
-        const value = acceptsOverride(field) && gridValueOverrides(row)[field.dataKey]?.intent === "manual"
-          ? row[field.dataKey] : payload[field.dataKey];
-        return value !== undefined && field.dataKey !== postingDateColumn && semanticKindFor(field.dataType) === "jiff-date"
-          && isCanonicalDate(value) && value !== baselineRef.current.get(row.__key)?.[field.dataKey]
-          ? [{ label: `${rowName(row)} · ${field.displayName}`, value, rowKey: row.__key, dataKey: field.dataKey }]
-          : [];
-      }));
-      const declined = await confirmRecordChanges(dates, resets);
-      if (declined !== null) {
-        // Nothing is saved; the rows that failed their checks still show why.
-        if (declined !== "cancel") focusGridCell(dates[declined].rowKey, dates[declined].dataKey);
-        return false;
-      }
+    const columns = dateColumns(fields);
+    const dates = ready.flatMap(({ row, payload }) => datesToSave(recordWrites(payload, scriptForm(row)), columns,
+      (name) => row.__new === "true" ? undefined : baselineRef.current.get(row.__key)?.[name],
+    ).map((date) => ({ ...date, label: `${rowName(row)} · ${date.label}`, rowKey: row.__key })));
+    const declined = await confirmRecordChanges(dates, resets);
+    if (declined !== null) {
+      // Nothing is saved; the rows that failed their checks still show why.
+      if (declined !== "cancel") focusGridCell(dates[declined].rowKey, dates[declined].name);
+      return false;
     }
 
     for (const { row, payload } of ready) {

@@ -3310,6 +3310,7 @@ record-date-outside-period = Účtovné obdobie je od { $start } do { $end }. { 
    *[other] Tieto dátumy sú mimo neho. Chcete ich napriek tomu uložiť?
   }
 record-date-outside-period-save = Napriek tomu uložiť
+record-date-outside-period-note = Tento dátum je mimo účtovného obdobia, ktoré je od { $start } do { $end }.
 
 diagnostics-lookup = Vyhľadať chybu
 permission-action-deny_read = Zakázať prístup

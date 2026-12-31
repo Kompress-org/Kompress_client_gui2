@@ -14,6 +14,8 @@ type PostingChoice = {
   option: string | null;
   permissions: Permission[];
   timezone: string;
+  /** Says when the posting's date is outside the accounting period. */
+  dateNote?: (day: string) => Promise<string | null>;
 };
 
 function requireCurrent(current: boolean) {
@@ -43,7 +45,7 @@ export async function reviewEnumPosting(
 
 /** Ordinary field edits stay in the draft. A separate posting is written immediately. */
 export async function confirmEnumPosting(
-  { profile, table, id, posting, value, option, permissions, timezone }: PostingChoice,
+  { profile, table, id, posting, value, option, permissions, timezone, dateNote }: PostingChoice,
   isCurrent: () => boolean,
 ) {
   if (!id || !posting || option === value || !isCurrent() || !canEditPosting(permissions, profile, posting)) return false;
@@ -62,9 +64,11 @@ export async function confirmEnumPosting(
     return approved && requireCurrent(isCurrent());
   }
   const day = calendarToday(timezone);
+  const note = dateNote && await dateNote(day);
+  requireCurrent(isCurrent());
   const approved = await requestConfirm({
     title: tr("record-enum-post-title", { option: decision.value || "—", date: formatTemporal(day) }),
-    description: tr("record-enum-post-description", target),
+    description: [tr("record-enum-post-description", target), note].filter(Boolean).join(" "),
     confirmLabel: tr("record-enum-post-action"),
     cancelLabel: tr("common-cancel"),
     tone: "warning",

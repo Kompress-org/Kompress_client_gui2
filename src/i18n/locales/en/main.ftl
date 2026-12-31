@@ -3294,6 +3294,7 @@ record-date-outside-period = The accounting period is from { $start } through { 
    *[other] These dates are outside it. Save them anyway?
   }
 record-date-outside-period-save = Save anyway
+record-date-outside-period-note = This date is outside the accounting period, which is from { $start } through { $end }.
 
 diagnostics-lookup = Look up error
 permission-action-deny_read = Deny lookup
