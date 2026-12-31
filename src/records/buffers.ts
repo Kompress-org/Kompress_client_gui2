@@ -39,7 +39,7 @@ export type RecordCloseReason = "tab" | "focusedBuffer";
 type PaneAction =
   | { kind: "split"; direction: RecordPaneDirection }
   | { kind: "focus"; forward: boolean }
-  | { kind: "close" | "reset" }
+  | { kind: "close" | "unsplit" | "reset" }
   | { kind: "beside"; target: PaneDestination };
 /** `open` is the kept row the switch landed on, for the active buffer to show. */
 export type BufferSwitch = { snapshot: BuffersSnapshot; open: RowKey | null };

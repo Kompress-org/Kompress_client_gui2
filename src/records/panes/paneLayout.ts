@@ -31,6 +31,15 @@ export function resizeKey(direction: RecordPaneDirection, key: string, current: 
 
 type PaneActions = Pick<WorkspaceState, "splitRecordPane" | "focusRecordPane" | "closeRecordPane">;
 
+/** The pressed split button closes the split; the other one only turns it. */
+export function pressPaneButton(
+  actions: Pick<WorkspaceState, "splitRecordPane" | "unsplitRecordPanes">,
+  button: RecordPaneDirection, shown: RecordPaneDirection | undefined,
+) {
+  if (button === shown) actions.unsplitRecordPanes();
+  else actions.splitRecordPane(button);
+}
+
 /** A mounted input keeps its caret when focus returns. Only resume the active field. */
 export function focusRecordPane(panel: HTMLElement) {
   const editor = panel.querySelector<HTMLElement>('.record-shell[data-mode="edit"] [data-active="true"] [data-record-field-editor]');

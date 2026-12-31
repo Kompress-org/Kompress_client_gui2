@@ -203,6 +203,7 @@ pub enum PaneAction {
     Split { direction: PaneDirection },
     Focus { forward: bool },
     Close,
+    Unsplit,
     Reset,
     Beside { target: PaneTarget },
 }
@@ -518,6 +519,18 @@ impl Workspace {
             }
             PaneAction::Close => {
                 if !self.buffers.close_active_pane() {
+                    return Ok(());
+                }
+            }
+            PaneAction::Unsplit => {
+                // Undo a split: the first pane stays, whichever one has focus.
+                // The second pane's tab and edits stay open.
+                let Some(second) = self.buffers.panes().get(1).map(|pane| pane.pane_id) else {
+                    return Ok(());
+                };
+                let before = self.active_key();
+                self.buffers.close_pane(second);
+                if self.active_key() == before {
                     return Ok(());
                 }
             }
@@ -1005,6 +1018,36 @@ mod tests {
         assert_eq!(workspace.panes(), None);
         assert_eq!(keys(&workspace), (vec![1, 2], Some(1)));
         assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(5, 1)]);
+    }
+
+    #[test]
+    fn unsplitting_keeps_the_first_pane_and_both_drafts_whichever_pane_has_focus() {
+        for direction in [PaneDirection::Vertical, PaneDirection::Horizontal] {
+            for focus_first in [false, true] {
+                let mut workspace = Workspace::default();
+                workspace.open_table("p", "a", &[]);
+                workspace.pane(PaneAction::Split { direction }).unwrap();
+                workspace.keep(1, kept(4, 1));
+                workspace.keep(2, kept(5, 1));
+                if focus_first {
+                    workspace.pane(PaneAction::Focus { forward: true }).unwrap();
+                }
+                workspace.pane(PaneAction::Unsplit).unwrap();
+                assert_eq!(workspace.panes(), None);
+                assert_eq!(keys(&workspace), (vec![1, 2], Some(1)));
+                assert_eq!(workspace.snapshot().buffers[0].kept, vec![kept(4, 1)]);
+                assert_eq!(workspace.snapshot().buffers[1].kept, vec![kept(5, 1)]);
+                // A second click that was already queued changes nothing.
+                workspace.pane(PaneAction::Unsplit).unwrap();
+                assert_eq!(keys(&workspace), (vec![1, 2], Some(1)));
+            }
+        }
+    }
+
+    #[test]
+    fn unsplit_is_a_known_pane_action() {
+        let action = serde_json::from_value::<PaneAction>(serde_json::json!({ "kind": "unsplit" })).unwrap();
+        assert!(matches!(action, PaneAction::Unsplit));
     }
 
     #[test]
