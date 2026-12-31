@@ -3035,6 +3035,7 @@ record-date-outside-period = A számviteli időszak { $start } és { $end } köz
    *[other] Ezek a dátumok kívül esnek rajta. Mégis menti őket?
   }
 record-date-outside-period-save = Mentés így is
+record-date-outside-period-note = Ez a dátum kívül esik a számviteli időszakon, amely { $start } és { $end } között van.
 diagnostics-lookup = Hiba keresése
 design-system-structure = · rendszertábla (kiszolgáló által kezelt szerkezet)
 design-no-catalog-settings = Ehhez a táblához nincsenek elérhető beállítások.

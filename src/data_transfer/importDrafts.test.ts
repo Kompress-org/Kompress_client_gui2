@@ -19,7 +19,7 @@ test("returning to an import retains the file, target, mapping, options and prev
   });
   store.setField(scope, "preview", {
     columns: ["Datum"], rows: [["2017-12-31"]], csvRows: [2], sourceRows: 1,
-    hiddenRows: 0, rowsBeforeHidden: 1, ignoredPositions: [], emptyColumns: [], missingRequired: [],
+    hiddenRows: 0, rowsBeforeHidden: 1, ignoredPositions: [], emptyColumns: [], missingRequired: [], dates: [],
     csv: "Datum\n2017-12-31", existingRows: 0,
   });
   store.setField(scope, "selectedSources", new Set([1]));

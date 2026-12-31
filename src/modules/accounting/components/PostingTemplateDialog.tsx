@@ -10,6 +10,8 @@ import { todayDateString } from "@/records/lib/behaviour";
 import { amountOf } from "@/shared/utils/money";
 import { buildRecordFieldDefinitions } from "@/records/lib/recordFields";
 import type { FieldDefinition } from "@/records/lib/state";
+import { confirmDates } from "@/records/outsidePeriod/confirmDates";
+import { dayOf } from "@/records/outsidePeriod/datesToSave";
 import {
   POSTING_TEMPLATES_TABLE, postingTemplateRequest, postingTemplatesFromHits,
   type PostingTemplateDescription, type PostingTemplateInput, type PostingTemplatePreview, type PostingTemplateSummary,
@@ -165,6 +167,12 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     if (operation.current?.request !== requestKey) operation.current = { request: requestKey, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     setApplying(true); setError("");
     try {
+      // The posting date itself must be inside the period, or the preview already refused it.
+      const dates = form.description.inputs.flatMap((input) => {
+        const day = input.kind === "date" ? dayOf(request.inputs[input.key] ?? "") : null;
+        return day ? [{ label: input.label, value: day }] : [];
+      });
+      if (!await confirmDates(profile, dates, () => session?.isCurrent() !== false)) return;
       const applied = await accountingApi.applyPostingTemplate(profile, templateId, request, operation.current.id, operation.current.createdAt);
       operation.current = null;
       setOpen(false);

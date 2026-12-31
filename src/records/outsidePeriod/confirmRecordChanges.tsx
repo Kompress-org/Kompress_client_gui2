@@ -1,15 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 import { currentGeneration, isSwitching } from "@/connection_management/context";
 import { reviewRecordSave } from "@/records/lib/saveReview";
-import { recordsApi } from "@/records/api";
 import { translate as tr } from "@/i18n";
-import { formatTemporal } from "@/shared/temporal/temporal";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { requestConfirm } from "@/shared/utils/confirmService";
 import { multipleResets } from "@/records/lib/overrideResets";
-
-/** A changed date about to be saved: the field's label and its `YYYY-MM-DD` value. */
-export type DateToSave = { label: string; value: string };
+import { findDatesOutsidePeriod, outsideDateItems, outsidePeriodQuestion } from "./confirmDates";
+import type { DateToSave } from "./datesToSave";
 
 /** Rust identifies dates outside the period. Review them together with any bulk reset. */
 export function useConfirmRecordChanges(profile: string, target: string, active: boolean) {
@@ -24,7 +21,7 @@ export function useConfirmRecordChanges(profile: string, target: string, active:
     const approved = await guard(current => reviewRecordSave(
       () => current() && generation === currentGeneration() && !isSwitching(),
       () => visible.current, resets.length > 0,
-      async () => dates.length ? recordsApi.datesOutsideAccountingPeriod(profile, dates.map(date => date.value)) : null,
+      () => findDatesOutsidePeriod(profile, dates),
       answer => {
         const outside = answer?.outside ?? [];
         firstDate = outside[0];
@@ -32,12 +29,12 @@ export function useConfirmRecordChanges(profile: string, target: string, active:
           title: tr(resets.length ? "record-reset-many-title" : "record-date-outside-period-title"),
           description: [
             resets.length > 0 && tr("record-reset-many-detail", { count: resets.length }),
-            answer && outside.length > 0 && tr("record-date-outside-period", { count: outside.length, start: formatTemporal(answer.period_start), end: formatTemporal(answer.period_end) }),
+            answer && outside.length > 0 && outsidePeriodQuestion(answer),
           ].filter(Boolean).join(" "),
           children: (
             <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
               {resets.map((field, index) => <li key={`reset-${index}`}>{field}</li>)}
-              {outside.map(index => <li key={index}>{dates[index].label}: {formatTemporal(dates[index].value)}</li>)}
+              {outsideDateItems(dates, outside)}
             </ul>
           ),
           confirmLabel: resets.length ? tr("record-reset-many-save", { count: resets.length }) : tr("record-date-outside-period-save"),

@@ -36,6 +36,8 @@ export type ImportPreview = {
   ignoredPositions: number[];
   emptyColumns: string[];
   missingRequired: string[];
+  /** Every day the import writes, once per column. */
+  dates: { label: string; value: string }[];
   csv: string;
 };
 export type ImportRowReference = { profileName: string; table: string; rowId: string; label: string; column: string };

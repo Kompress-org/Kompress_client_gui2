@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
+import { confirmDates } from "@/records/outsidePeriod/confirmDates";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { tablesApi } from "@/tables/api";
@@ -9,6 +10,7 @@ import { fieldsOf, type Field } from "../setup/tables";
 import { CellState, Choice, connectApi, type Answer, type Connection, type Review, type ReviewRequest, type ReviewRow, type Table } from "../api";
 import { answerFor, clearsReviewValues, hasReviewAnswers, withAnswer } from "./answers";
 import { hasNew, unchecked } from "./recheck";
+import { typedDates } from "./typedDates";
 import type { Receipt } from "./useDocuments";
 
 export type DocumentProps = {
@@ -122,6 +124,10 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
         setShown({ ...shown, review: { ...review, warnings } });
         setHeld(true);
         setSaving(false);
+        return;
+      }
+      if (!await confirmDates(profile, typedDates(request.answers, review.rows), () => alive.current && session?.isCurrent() !== false)) {
+        if (alive.current) setSaving(false);
         return;
       }
       const result = await connectApi.allow(request, review.digest);

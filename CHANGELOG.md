@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tables are offered wherever tables are listed or selected, and the choice is
   shared and remembered. Turning Global off hides every table shared by all
   profiles, whatever its kind. Locked tables are hidden by default.
+- **Every date outside the accounting period is asked about** — saving a record
+  with a date outside the period of the selected profile asks first, for every
+  table including the shared ones, for dates with a time, and for dates filled in
+  or duplicated. The same question comes before saving a QR scan, a bank record,
+  a posting template, a reviewed connection or a CSV import. The question before
+  a state change says when its date is outside.
 - **Pick a company from the full list** — company link fields have the same Pick
   button as every other link. It searches the company registers, limited to the
   one chosen beside the link, and offers the recent companies until something is
