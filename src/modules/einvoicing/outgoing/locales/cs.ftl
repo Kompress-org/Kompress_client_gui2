@@ -30,7 +30,6 @@ outgoing-without-xml = Souhlasím s vystavením s PDF bez XML.
 outgoing-data-only = Souhlasím s vystavením pouze s údaji, bez PDF a XML.
 outgoing-accept-errors = Chyby místního validátoru jsem zkontroloval a přesto chci fakturu vystavit.
 outgoing-blocked = Vyřešte problém, který brání vystavení, a fakturu znovu zkontrolujte.
-outgoing-review-again = Obnovte fakturu a před dalším pokusem zkontrolujte aktuální údaje.
 outgoing-mark = Označit jako odeslanou
 outgoing-mark-title = Označit fakturu { $number } jako odeslanou?
 outgoing-mark-help = Potvrďte, že jste fakturu již sami odeslali. Kompress zaznamená vaše jméno a čas. Tímto krokem se nic neodešle a nevznikne důkaz o doručení.

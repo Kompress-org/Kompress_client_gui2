@@ -30,7 +30,6 @@ outgoing-without-xml = Hozzájárulok a kiállításhoz PDF fájllal, XML nélk�
 outgoing-data-only = Hozzájárulok a kiállításhoz kizárólag az adatokkal, PDF és XML nélkül.
 outgoing-accept-errors = Átnéztem a helyi ellenőrzés hibáit, és ezek ellenére ki szeretném állítani a számlát.
 outgoing-blocked = Oldja meg a kiállítást akadályozó problémát, majd ellenőrizze újra a számlát.
-outgoing-review-again = Frissítse a számlát és a következő próbálkozás előtt ellenőrizze az aktuális adatokat.
 outgoing-mark = Megjelölés elküldöttként
 outgoing-mark-title = Elküldöttként jelöli meg a(z) { $number } számú számlát?
 outgoing-mark-help = Erősítse meg, hogy már elküldte a számlát. A Kompress rögzíti a nevét és az időpontot. Ez a művelet semmit sem küld el, és nem igazolja a kézbesítést.
