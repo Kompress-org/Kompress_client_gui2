@@ -1,9 +1,17 @@
-import type { RecordStatus } from "../lib/lifecycle.ts";
+import { RecordDelivery, restricted, type RecordStatus } from "../lib/lifecycle.ts";
 import { applies, sameRecord, type Intent, type ProtectedRecord } from "./model.ts";
 import type { Prompt } from "./questions.ts";
 
 export function protectedFor(row: RecordStatus | undefined, intent: Intent) {
   return !!row && (row.unlock?.byYou === false || row.protections.some(reason => applies(reason, intent)));
+}
+
+/** Record actions need the revision that is on the screen. */
+export function isStale(row: RecordStatus | undefined, revision: string) {
+  if (!row?.supported || revision === "0" || row.revision === revision) return false;
+  // Settlement can advance the revision before the form reloads. The delivery
+  // lock still shows then, without changing the revision used to save a draft.
+  return !restricted(row) || row.deliveryState === RecordDelivery.None;
 }
 
 export type View = {

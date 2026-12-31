@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
-import { RecordDelivery, restricted, type RecordStatus } from "../lib/lifecycle";
+import type { RecordStatus } from "../lib/lifecycle";
 import { protectionApi } from "./api";
 import { intentOf, type Intent, type ProtectedRecord, type Target } from "./model";
 import { askProtection } from "./questions";
-import { protectedFor, type View } from "./views";
+import { isStale, protectedFor, type View } from "./views";
 import { recordViews } from "./window";
 
 /** Follows the record a form or grid shows, and asks before a protected change of it. */
@@ -86,11 +86,7 @@ export function useProtection(target: Target | null, { revision = "0", epoch, ac
     return !!intent && protectedFor(recordViews.status(line.record), intent);
   }
 
-  // Settlement can advance the revision before the form reloads. The delivery
-  // lock still shows then, without changing the revision used to save a draft.
-  const differs = !!status?.supported && revision !== "0" && status.revision !== revision
-    && !(restricted(status) && status.deliveryState !== RecordDelivery.None);
-  const error = differs ? tr("row-status-stale") : current?.error;
+  const error = isStale(status, revision) ? tr("row-status-stale") : current?.error;
   return { record, unlock: status?.unlock, row: error ? undefined : status, error, asking: !!asking, ask, guard, covers };
 }
 

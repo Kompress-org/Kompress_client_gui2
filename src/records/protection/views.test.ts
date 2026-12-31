@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { line, order, reason, status, unlock } from "./fixtures.ts";
 import { intentOf, Outcome, targetOf, type Intent } from "./model.ts";
-import { protectedFor, RecordViews } from "./views.ts";
+import { RecordDelivery } from "../lib/lifecycle.ts";
+import { isStale, protectedFor, RecordViews } from "./views.ts";
 
 const field: Intent = { kind: "update", columns: ["note"] };
 const noop = () => {};
@@ -91,6 +92,15 @@ test("cancelling or leaving a line during the question never resumes its edit", 
   views.intercept(prompt, async () => true, () => assert.fail());
   controller.abort();
   await Promise.resolve();
+});
+
+test("record actions wait while the status and the form show different revisions", () => {
+  assert.ok(isStale(status({ revision: "6" }), "5"));
+  assert.ok(isStale(status({ revision: "6", state: "locked" }), "5"));
+  assert.ok(!isStale(status(), "5"));
+  assert.ok(!isStale(status(), "0"));
+  assert.ok(!isStale(undefined, "5"));
+  assert.ok(!isStale(status({ revision: "6", state: "locked", deliveryState: RecordDelivery.Waiting }), "5"));
 });
 
 function windowViews() {
