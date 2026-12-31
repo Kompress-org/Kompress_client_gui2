@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -161,8 +161,6 @@ test("library search edits the active layout while preserving the separately pub
   assert.deepEqual(libraryTemplates(catalogue, enabled, "drafts", ""), []);
   const heads = templateHeads("  invoice ", catalogue, enabled);
   assert.deepEqual(heads, { active: "9", published: "11" });
-  assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", catalogue, [])));
-  assert.ok(!sameTemplateHeads(heads, templateHeads("Invoice", [], enabled)));
 });
 
 test("profile creators can delete their own templates and only administrators can edit", () => {
@@ -209,7 +207,8 @@ test("administrators see both places in one list and each template keeps its own
     const [active, inactive, local] = libraryTemplates(catalogue, enabled, "all", "");
     assert.equal(active.current.templateVersionId, "11");
     assert.equal(active.published.templateVersionId, "12");
-    assert.ok(active.canEdit && active.canDelete && !active.canDetach);
+    assert.ok(active.canEdit && active.canDelete && active.canDetach);
+    assert.ok(!inactive.canDetach);
     assert.equal(inactive.canEdit, format === "text");
     assert.ok(local.canEdit && local.canDelete && local.canDetach);
     assert.deepEqual([active, inactive, local].map(row => templateAccess("admin", row.current.profileLocal)), [undefined, undefined, "admin"]);
@@ -293,7 +292,7 @@ test("layout updates follow the saved template ID even when a name is reused", (
   assert.equal(templateUpdateVersion(invoiceTemplatesFromResponse({ templates: [entry] }), { ...saved, template_id: "" }), undefined);
 });
 
-test("only administrators can detach issued profile templates while owners can still request deletion", () => {
+test("only administrators can turn off issued profile templates while owners can still request deletion", () => {
   for (const format of ["text", "typst"]) {
     const item = { id: "42", template_id: "31", format, template_name: "Invoice", input_table_name: "Orders",
       existing_tables: { root_table: "Orders", lists: [] }, profile_local: true, owned_by_me: true };
@@ -306,6 +305,6 @@ test("only administrators can detach issued profile templates while owners can s
     const [unused] = libraryTemplates([], draftOnly, "active", "", "admin");
     assert.ok(unused.canDelete && !unused.canDetach);
     const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, profile_local: false, has_issued_documents: true }] });
-    assert.equal(libraryTemplates(shared, shared, "active", "")[0].canDetach, false);
+    assert.equal(libraryTemplates(shared, shared, "active", "")[0].canDetach, true);
   }
 });

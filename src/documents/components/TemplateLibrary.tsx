@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
+import { Copy, FileText, FileUp, Pencil, Search, Settings2, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import type { ProfileTemplateAccess } from "@/auth/authz";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
@@ -37,7 +37,10 @@ export function TemplateLibrary(props: {
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onAdd: () => void;
-  onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
+  onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy") => void;
+  onSettings: (template: InvoiceTemplateSummary) => void;
+  /** Uses the version of the shared library in this profile. */
+  onEnable: (template: InvoiceTemplateSummary) => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
   onDetach: (template: InvoiceTemplateSummary) => void;
   onResume: (draft: PrivateTemplateDraft) => void;
@@ -101,14 +104,17 @@ export function TemplateLibrary(props: {
           <Badge variant={active ? "default" : "outline"}>{tr(active ? filters.active : filters.inactive)}</Badge>
           {current.ownedByMe && <Badge variant="secondary">{tr("profile-templates-mine")}</Badge>}
           <div className="flex flex-wrap gap-2">
-            {canEdit && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
-              <Pencil />{tr(current.format === "text" ? "gui-edit" : "invoice-update-layout")}
+            {canEdit && current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
+              <Pencil />{tr("gui-edit")}
+            </Button>}
+            {canEdit && active && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onSettings(active)}>
+              <Settings2 />{tr("msg-settings")}
             </Button>}
             {current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
               <Copy />{tr("template-workspace-copy")}
             </Button>}
-            {!current.profileLocal && <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onOpen(published, "manage")}>
-              {tr(active ? "template-workspace-manage" : "invoice-enable-for-profile")}
+            {!current.profileLocal && active?.templateVersionId !== published.templateVersionId && <Button size="sm" disabled={props.deleteBusy} onClick={() => props.onEnable(published)}>
+              {tr(active ? "invoice-use-layout" : "template-enable")}
             </Button>}
             {canDetach && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onDetach(current)}>
               {tr("text-template-detach")}
@@ -120,7 +126,7 @@ export function TemplateLibrary(props: {
         </div>
         {active?.lostFields && <FeedbackAlert tone="warning">
           {tr("text-template-lost-column", { name: active.templateName, fields: active.lostFields.join(", ").replaceAll("[]", "") })}
-          {active.existingTables && <>{" "}{tr("text-template-attach-again")}</>}
+          {canEdit && active.existingTables && !active.profileLocal && <>{" "}{tr("text-template-attach-again")}</>}
         </FeedbackAlert>}
       </div>)}
       {!rows.length && !drafts.length && <p className="p-5 text-center text-sm text-muted-foreground">{tr(props.loading ? "common-loading" : "template-workspace-empty")}</p>}

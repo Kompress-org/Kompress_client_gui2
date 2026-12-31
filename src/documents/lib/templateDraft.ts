@@ -33,13 +33,6 @@ export function documentTemplateEdited(
     || draft.sampleEdited;
 }
 
-type Mapping = { inputTableName: string; fieldPaths: string[]; templateVersionId: string };
-
-// Keep the mapping mounted when only the sample, layout or wording changes.
-export function templateMappingKey(mapping: Mapping) {
-  return JSON.stringify([mapping.inputTableName, mapping.fieldPaths, mapping.templateVersionId]);
-}
-
 // Editing the text temporarily removes the table match while the new outline loads.
 // Reuse a parent link only for the same list and pair of tables.
 export function attachmentLinkKey(root: string, { scope, table, parent }: ExistingTextTables["lists"][number]) {

@@ -36,7 +36,7 @@ import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfigu
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { templateDrafts } from "@/documents/lib/templateDraft";
 
-function Templates({ beforeLeave, onAdd }: { beforeLeave: TemplateLeaveRef; onAdd: (template?: InvoiceTemplateSummary) => void }) {
+function Templates({ beforeLeave, onForm }: { beforeLeave: TemplateLeaveRef; onForm: (template?: InvoiceTemplateSummary) => void }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
@@ -53,7 +53,7 @@ function Templates({ beforeLeave, onAdd }: { beforeLeave: TemplateLeaveRef; onAd
   }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
   return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, access])}
-    access={access} onAdd={onAdd}
+    access={access} onForm={onForm}
     beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }
 
@@ -168,8 +168,8 @@ export default function DocumentsPage() {
   const [refresh, setRefresh] = useState(0);
   const [locked, setLocked] = useState(false);
   // Kept here, because saving into another profile selects it and loads the templates again.
-  const [adding, setAdding] = useState<{ template?: InvoiceTemplateSummary }>();
-  const [added, setAdded] = useState(0);
+  const [form, setForm] = useState<{ template?: InvoiceTemplateSummary }>();
+  const [saved, setSaved] = useState(0);
   const selected = outside ? "" : params.get("document") ?? "";
   const revision = useMemo<DocumentView | undefined>(() => {
     if (params.has("issue")) return { issue: Number(params.get("issue")) };
@@ -267,11 +267,11 @@ export default function DocumentsPage() {
             }}
           />}
         </TabsContent>
-        {canManageTemplates && <TabsContent value="templates"><Templates key={JSON.stringify([ws.selectedProfile, added])} beforeLeave={beforeLeave}
-          onAdd={template => setAdding({ template })} /></TabsContent>}
+        {canManageTemplates && <TabsContent value="templates"><Templates key={JSON.stringify([ws.selectedProfile, saved])} beforeLeave={beforeLeave}
+          onForm={template => setForm({ template })} /></TabsContent>}
       </SectionSwitcher>
-      {adding && <AddTemplateDialog template={adding.template} onClose={() => setAdding(undefined)}
-        onSaved={() => { setAdding(undefined); setAdded(n => n + 1); }} />}
+      {form && <AddTemplateDialog template={form.template} onClose={() => setForm(undefined)}
+        onSaved={() => { setForm(undefined); setSaved(n => n + 1); }} />}
     </PageLayout>
   );
 }

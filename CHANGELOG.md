@@ -43,7 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens by itself only when a name does not lead to a column, and saving waits
   until everything is chosen.
 - **Enable a library template with one click** — a template whose tables the
-  profile already has is enabled right away. Only others open the mapping.
+  profile already has is enabled right away. Only others open the form with what
+  is missing. A template that lost a column is repaired in its Settings.
 - **Choose where a new text template is saved** — the Shared library / Profile
   templates choice is a setting of the text template workspace. Administrators
   see the templates and drafts of both in one list.
@@ -52,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Creating tables from a template** — a template is connected to tables that
   exist. New tables are made in the table designer.
+- **The Manage page of a template** — Settings, Enable and Turn off are in the
+  list of templates.
 
 ### Fixed
 

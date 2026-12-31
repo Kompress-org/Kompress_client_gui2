@@ -1,85 +1,64 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useActionGuard } from "@/shared/utils/useActionGuard";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { useAuth } from "@/auth/store";
 import type { ProfileTemplateAccess } from "@/auth/authz";
-import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
-import { copyTextDraft, templateDrafts, templateMappingKey, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
-import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextTemplateAttachment } from "@/documents/api";
+import { copyTextDraft, templateDrafts, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
+import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT } from "@/documents/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, translateRefusal } from "@/i18n";
-import { moduleScope } from "@/modules/shared/modules";
-import { useEnabledModules, useModuleConfiguration, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { ChevronLeft } from "lucide-react";
-import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
-import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import { enabledModulesInTree } from "@/modules/shared/modules";
+import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { Badge } from "@/shared/ui/badge";
-import { matchTextTemplateTables, startTable, textTemplateAttachment, type TextSourceTable } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateAccess, templateHandoff, templateHeads, templatesInScope, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
-import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
-import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
+import type { TextSourceTable } from "@/documents/lib/invoiceHydration";
+import { invoiceTemplatesFromResponse, namedTemplate, profileTemplateActions, profileTemplateSources, templateAccess, templateHandoff, templateHeads, templatesInScope, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { isSwitching } from "@/connection_management/context";
+import { saveTemplate } from "../add_template/saveTemplate";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TemplateLibrary, versionLabel } from "./TemplateLibrary";
-import { TemplateReview } from "./TemplateReview";
 import { deleteAfterReview, profileOutside, templateDeletionReview } from "../lib/templateDeletion";
 import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { TextTemplateWorkspace } from "./TextTemplateWorkspace";
-import { ExistingTemplateMapping, ExistingTextTemplateTables, type TemplateMapping } from "./TextTemplateTables";
 import { templateSourceTables } from "../add_template/sourceTables";
 import { invoiceTables, type InvoiceTables } from "@/modules/einvoicing/printed/tables";
 import { requestConfirm, requestInteractionDialog } from "@/shared/utils/confirmService";
 
 export type TemplateLeaveRef = RefObject<((leave: () => void) => void) | null>;
 
-export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }: {
+export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm }: {
   beforeLeave: TemplateLeaveRef;
   handoff?: URLSearchParams;
   access: ProfileTemplateAccess;
-  /** Opens the form for a file, with a template for a new version of it. */
-  onAdd: (template?: InvoiceTemplateSummary) => void;
+  /** Opens the form, with a template for its settings. */
+  onForm: (template?: InvoiceTemplateSummary) => void;
 }) {
-  const [mode, setMode] = useState<"library" | "published">("library");
   const [text, setText] = useState<{ draft: PrivateTemplateDraft; recordId?: string }>();
   const textLeave = useRef<TemplateLeaveRef["current"]>(null);
   const handoffUsed = useRef(false);
   const [tablesReady, setTablesReady] = useState(false);
   const [catalogueReady, setCatalogueReady] = useState(false);
-  const [review, setReview] = useState<TemplateMapping>();
   const [, refreshDrafts] = useState(0);
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
   const permissions = useAuth(auth => auth.permissions);
   const creator = access === "creator";
   const session = useWorkspaceSession();
-  const modules = useModuleConfiguration(moduleScope(profile));
-  const enabledModules = useEnabledModules(profile);
-  // Not everyone who manages tables can read the module configuration.
-  const documentsEnabled = (creator || !modules.canInspect ? enabledModules : modules.configuration?.effective_modules)?.includes("documents");
+  const tree = useModuleTree(profile);
+  const documentsEnabled = !!tree && enabledModulesInTree(tree, profile).includes("documents");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
-  const [postingTables, setPostingTables] = useState<Parameters<typeof closingPostings>[0]>([]);
   const [tableRevision, setTableRevision] = useState(0);
   const [invoiceLoadError, setInvoiceLoadError] = useState("");
   const [libraryTables, setLibraryTables] = useState<TextSourceTable[]>([]);
   const [profileTables, setProfileTables] = useState<TextSourceTable[]>([]);
   const linkedTables = creator ? profileTables : libraryTables;
-  const [setup, setSetup] = useState<"attach" | "map">("map");
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
-  const [selectedCatalogueTemplateId, setSelectedCatalogueTemplateId] = useState("");
   const [installed, setInstalled] = useState<InvoiceTemplateSummary[]>([]);
   const enabledTemplates = useMemo(() => templatesInScope(installed, creator), [installed, creator]);
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
-  const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string } | null>(null);
-
-  const selectedCatalogueTemplate = selectedCatalogueTemplateId
-    ? templateCatalogue.find(item => item.templateId === selectedCatalogueTemplateId) ?? enabledTemplates.find(item => item.templateId === selectedCatalogueTemplateId)
-    : undefined;
   const page = useMemo(() => ({ active: true }), [session, profile, documentsEnabled]);
   useEffect(() => {
     page.active = true;
@@ -87,50 +66,22 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
   }, [page]);
   const activationBusy = busy || templateCatalogueLoading || !catalogueReady || !tablesReady;
   const deleteBusy = busy || templateCatalogueLoading || !catalogueReady || !session || !documentsEnabled;
-  const selectedEnabled = selectedCatalogueTemplate && enabledTemplates.find(item => item.templateId === selectedCatalogueTemplate.templateId);
-  const replacement = selectedEnabled && selectedCatalogueTemplate?.templateVersionId !== selectedEnabled.templateVersionId
-    ? selectedCatalogueTemplate : undefined;
-  const replacementMissing = selectedEnabled && replacement ? unboundFields(replacement.fieldPaths, selectedEnabled) : [];
-  const catalogueMatch = useMemo(() => templateMapping
-    ? matchTextTemplateTables(templateMapping.fieldPaths, profile, linkedTables) : null,
-    [templateMapping, profile, linkedTables]);
-  const mapping = mappingFields(templateMapping?.fieldPaths ?? [], selectedEnabled);
-  const [mappingDirty, setMappingDirty] = useState(false);
-  const [parentLinks, setParentLinks] = useState<Record<string, string>>({});
-  const [closingDirty, setClosingDirty] = useState(false);
-  const tablesDirty = mappingDirty || Object.keys(parentLinks).length > 0;
-  const dirty = tablesDirty || closingDirty;
-  const draftName = selectedCatalogueTemplate?.templateName || tr("nav-new-document-template");
-  const discardDescription = dirty ? tr("template-draft-discard", { name: draftName, profile }) : undefined;
-  const guard = useActionGuard(session, profile, mode, documentsEnabled, selectedCatalogueTemplate, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled);
-  const guardRemoval = useGuardedAction(session, profile, access, ws.schemaRevision, mode, text, documentsEnabled, templateCatalogue, installed, templateCatalogueLoading);
-  const guardActivation = useGuardedAction(
-    session, profile, mode, documentsEnabled, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
-    templateCatalogueLoading, setup, catalogueMatch, parentLinks, review, closingDirty, access,
-  );
+  const guard = useGuardedAction(session, profile, access, ws.schemaRevision, text, documentsEnabled, templateCatalogue, installed, templateCatalogueLoading);
 
   function leaveDraft(leave: () => void) {
     if (text) return textLeave.current?.(leave);
-    if (busy) return;
-    void guard(async (isCurrent) => {
-      if (await confirmUnsavedChanges(dirty, discardDescription) && isCurrent()) leave();
-    });
+    if (!busy) leave();
   }
   useImperativeHandle(beforeLeave, () => leaveDraft);
 
   function backToLibrary() {
-    setText(undefined); setMode("library"); setSelectedCatalogueTemplateId("");
-    setTemplateMapping(null); setMappingDirty(false); setParentLinks({}); setReview(undefined);
-    setError(""); setOk("");
+    setText(undefined); setError(""); setOk("");
   }
 
-  function openTemplate(template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage", recordId?: string) {
+  function openTemplate(template: InvoiceTemplateSummary, action: "edit" | "copy", recordId?: string) {
     const local = !!template.profileLocal;
     const own = templateAccess(access, local);
-    if (own) {
-      if (action === "manage" || (action === "copy" && template.format !== "text")) return;
-      if (action === "edit" && !profileTemplateActions(own, template).canEdit) return;
-    }
+    if (own && action === "edit" && !profileTemplateActions(own, template).canEdit) return;
     setError(""); setOk("");
     const enabled = templatesInScope(installed, local);
     const active = namedTemplate(enabled, template.templateName);
@@ -139,25 +90,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       setError(tr("text-template-name-used", { name: template.templateName, table: conflict.inputTableName }));
       return;
     }
-    if (action === "manage") {
-      // The names in the template say which tables it reads, so there is nothing to fill in.
-      const match = active ? undefined : matchTextTemplateTables(template.fieldPaths, profile, linkedTables);
-      const tables = match?.kind === "existing" ? textTemplateAttachment(match, {}) : undefined;
-      if (tables) {
-        void guardActivation(null, isCurrent => enableTemplate(template, tables, isCurrent));
-        return;
-      }
-      setSelectedCatalogueTemplateId(template.templateId);
-      if (!active || unboundFields(template.fieldPaths, active).length) {
-        setTemplateMapping({ fieldPaths: template.fieldPaths, templateVersionId: template.templateVersionId, versionLabel: versionLabel(template),
-          templateName: template.templateName, inputTableName: template.inputTableName });
-        setSetup(match?.kind === "existing" ? "attach" : "map");
-      }
-      setMode("published");
-    } else if (template.format === "text") {
+    if (template.format === "text") {
       const draft = textDraft(DEFAULT_TEXT_PDF_LAYOUT, template, templateHeads(template.templateName, local ? [] : templateCatalogue, enabled, template.format));
       setText({ draft: action === "copy" ? copyTextDraft(draft, [...templateCatalogue, ...installed], template.existingTables) : draft, recordId });
-    } else onAdd(template);
+    } else onForm(template);
   }
 
   useEffect(() => {
@@ -167,10 +103,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     if (target) openTemplate(target.template, "edit", normalizeRecordId(target.invoice) ?? undefined);
     else setError(tr("template-workspace-handoff-error"));
   }, [handoff, tablesReady, catalogueReady, session, profile, enabledTemplates, linkedTables]);
-
-  function onLinkChange(key: string, link: string) {
-    setParentLinks(current => ({ ...current, [key]: link }));
-  }
 
   async function loadInvoiceCatalogue() {
     setCatalogueReady(false);
@@ -201,71 +133,22 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     }
   }
 
-  async function switchSetup(next: typeof setup, current: () => boolean) {
-    if (next === setup || !await confirmUnsavedChanges(tablesDirty, discardDescription) || !current()) return;
-    setParentLinks({}); setMappingDirty(false); setReview(undefined); setSetup(next);
-  }
-
-  async function reviewMapping(mapping: TemplateMapping) {
-    setReview(mapping);
-  }
-
-  async function enableTemplate(template: InvoiceTemplateSummary, existingTables: TextTemplateAttachment, isCurrent: () => boolean) {
+  /** One click, when the names in the template say which tables it reads. Otherwise the form shows what is missing. */
+  async function enableTemplate(template: InvoiceTemplateSummary, isCurrent: () => boolean) {
     const current = () => isCurrent() && !!session?.isCurrent() && useWorkspace.getState().selectedProfile === profile;
-    if (activationBusy || !current()) return;
+    if (deleteBusy || !session || !current()) return;
     setBusy(true); setError(""); setOk("");
     try {
-      const response = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { existingTables });
-      if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
-      session?.invalidateAll();
+      const result = await saveTemplate({
+        format: template.format, source: template.sourceCode, profile, name: template.templateName, local: false, choices: {}, template,
+      }, { session, permissions, isCurrent: current });
+      if (result === "stopped" || !current()) return;
+      if (result === "connect") return onForm(template);
       useWorkspace.getState().bumpSchemaRevision();
-      if (current()) await published(template.templateName);
+      await published(template.templateName);
     } catch (cause) {
       if (current()) setError(translateError(cause));
     } finally { if (page.active) setBusy(false); }
-  }
-
-  async function applyTemplate(mapping: TemplateMapping, isCurrent: () => boolean) {
-    if (!profile || !session?.isCurrent()) throw new Error(tr("error-profile-required"));
-    const target = selectedCatalogueTemplate;
-    if (activationBusy || !target) return;
-    const generation = currentGeneration();
-    const sessionCurrent = () => session?.isCurrent() === true && isCurrentGeneration(generation);
-    const profileCurrent = () => sessionCurrent() && !isSwitching() && useWorkspace.getState().selectedProfile === profile;
-    const current = () => isCurrent() && profileCurrent();
-    if (!current()) return;
-    if (templateMapping && templateMapping.templateVersionId !== target.templateVersionId) throw new Error(tr("template-workspace-review-again"));
-    const base = templateHeads(target.templateName, templateCatalogue, enabledTemplates, target.format);
-    setBusy(true); setError(""); setOk("");
-    try {
-      const response = await activateDocumentTemplate(tr, {
-        profile, name: target.templateName, versionId: target.templateVersionId,
-        version: versionLabel(target),
-        attachment: mapping.existingTables ?? selectedEnabled?.existingTables,
-        replacing: !!selectedEnabled,
-        current, profileCurrent, sessionCurrent,
-        verify: async () => {
-          const [library, inProfile] = await Promise.all([
-            documentsApi.listDocumentTemplates(target.format, target.templateName),
-            documentsApi.listEnabledDocumentTemplates(profile),
-          ]);
-          const latest = templateHeads(target.templateName, invoiceTemplatesFromResponse(library), invoiceTemplatesFromResponse(inProfile));
-          if (!sameTemplateHeads(base, latest)) throw new Error(tr("template-workspace-stale"));
-        },
-        invalidate: () => {
-          session?.invalidateAll();
-          useWorkspace.getState().bumpSchemaRevision();
-        },
-        apply: id => documentsApi.applyInvoiceTemplateTable(profile, target.templateName, id, mapping),
-      });
-      if (response === null || !current()) return;
-      if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
-      await published(target.templateName);
-    } catch (cause: any) {
-      if (current()) throw new Error(translateError(cause));
-    } finally {
-      if (page.active) setBusy(false);
-    }
   }
 
   async function published(name: string, local = false) {
@@ -283,7 +166,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     if (own ? active !== template || !profileTemplateActions(own, template).canDelete
       : !templateCatalogue.includes(template) && active !== template) return;
     const reviewProfile = local ? profile : undefined;
-    void guardRemoval(null, async isCurrent => {
+    void guard(null, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
       setBusy(true); setError(""); setOk("");
@@ -351,8 +234,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     const title = tr("text-template-detach");
     const description = local ? tr("profile-templates-detach-confirm", { name: template.templateName, profile })
       : tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
-        + (template.issueClosure ? " " + tr("text-template-detach-closing") : "")
-        + (closingDirty ? " " + discardDescription : "");
+        + (template.issueClosure ? " " + tr("text-template-detach-closing") : "");
     if (!await requestConfirm({ title, description, confirmLabel: title, cancelLabel: local ? tr("template-workspace-keep") : undefined })
       || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
@@ -368,7 +250,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
         setTableRevision(value => value + 1);
       }
       await loadInvoiceCatalogue();
-      if (page.active) setOk(tr("text-template-detached", { name: template.templateName, table: template.inputTableName }));
+      if (page.active) setOk(tr("text-template-detached", { name: template.templateName }));
     } catch (cause) {
       if (session.isCurrent() && isCurrent()) setError(translateRefusal(cause));
     } finally { if (page.active) setBusy(false); }
@@ -394,7 +276,6 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
         setTablesReady(true);
         return;
       }
-      setPostingTables((details.tables ?? []).map((candidate) => ({ ...candidate, columns: candidate.columns ?? [] })));
       setLibraryTables(tables);
       setTablesReady(true);
     }).catch((cause: any) => {
@@ -421,7 +302,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
     canPublish={!!documentsEnabled && !activationBusy} onClose={backToLibrary} onPublished={published} />;
 
   return (
-    <div className="space-y-4" data-dirty={dirty || undefined} data-unsaved-description={discardDescription}>
+    <div className="space-y-4">
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
@@ -435,180 +316,24 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
         <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{ok}</FeedbackAlert>
       )}
       {templateCatalogueError && <ErrorAlert>{templateCatalogueError}</ErrorAlert>}
-      {!documentsEnabled && !modules.loading && <FeedbackAlert tone="warning">{modules.error || tr("invoice-document-module-required")}</FeedbackAlert>}
+      {tree && !documentsEnabled && <FeedbackAlert tone="warning">{tr("invoice-document-module-required")}</FeedbackAlert>}
       {!tablesReady && !busy && retryTables}
-      {mode === "library" ? <TemplateLibrary profile={profile} catalogue={templateCatalogue} installed={installed} access={access}
+      <TemplateLibrary profile={profile} catalogue={templateCatalogue} installed={installed} access={access}
         drafts={session && documentsEnabled ? templateDrafts(session, profile, access).list() : []}
-        busy={activationBusy || !session || !documentsEnabled} loading={templateCatalogueLoading || modules.loading}
+        busy={activationBusy || !session || !documentsEnabled} loading={templateCatalogueLoading || !tree}
         canRefresh={!busy && !!session && !!documentsEnabled} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
-        onDetach={template => void guardRemoval(null, current => detachTemplate(template, current))}
+        onEnable={template => void guard(null, current => enableTemplate(template, current))} onSettings={onForm}
+        onDetach={template => void guard(null, current => detachTemplate(template, current))}
         onNew={() => setText({ draft: textDraft(DEFAULT_TEXT_PDF_LAYOUT) })}
-        onAdd={() => onAdd()}
+        onAdd={() => onForm()}
         onResume={draft => setText({ draft })}
-        onDiscard={draft => void guard(async current => {
+        onDiscard={draft => void guard(null, async current => {
           if (!await requestConfirm({ title: tr("template-workspace-discard"), description: draft.name || tr("nav-new-document-template"),
             confirmLabel: tr("common-discard"), destructive: true }) || !current() || !session?.isCurrent()) return;
           templateDrafts(session, profile, access).discard(draft.id);
           refreshDrafts(value => value + 1);
-        })} /> : <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{selectedCatalogueTemplate?.templateName}</CardTitle>
-            <Button variant="outline" disabled={busy} onClick={() => leaveDraft(backToLibrary)}><ChevronLeft />{tr("nav-document-templates")}</Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <section className="space-y-3 rounded-lg border bg-muted p-4 max-sm:p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedEnabled && <>
-                <Button variant="outline" disabled={busy} onClick={() => void guard(isCurrent => detachTemplate(selectedEnabled, isCurrent))}>
-                  {tr("text-template-detach")}
-                </Button>
-                {replacement && !replacementMissing.length && <Button variant="outline" disabled={activationBusy || closingDirty}
-                  onClick={() => setReview({ fieldBindings: [] })}>{tr("invoice-use-layout")}</Button>}
-              </>}
-            </div>
-            {/* The page eFaktúra closes a shared invoice by itself. */}
-            {selectedEnabled && !startTable(linkedTables, selectedEnabled.inputTableName, profile)?.issued && <ClosingRule key={JSON.stringify([profile, selectedEnabled.templateName, selectedEnabled.inputTableName, selectedEnabled.issueClosure, postingTables.length])}
-              onDirtyChange={setClosingDirty}
-              template={selectedEnabled} busy={busy} choices={closingPostings(postingTables, selectedEnabled.inputTableName)}
-              save={async rule => {
-                if (!profile || !session?.isCurrent() || isSwitching()) return;
-                setBusy(true); setError(""); setOk("");
-                try {
-                  const result = await documentsApi.applyInvoiceTemplateTable(profile, selectedEnabled.templateName, selectedEnabled.templateVersionId, { issueClosure: rule });
-                  if (!session.isCurrent() || !page.active) return;
-                  if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
-                  session?.invalidateAll();
-                  useWorkspace.getState().bumpSchemaRevision();
-                  await loadInvoiceCatalogue();
-                  setOk(tr("documents-close-saved"));
-                } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
-              }} />}
-            {selectedCatalogueTemplate && (
-              <div className="flex flex-wrap gap-1.5 text-xs">
-                <Badge variant={selectedEnabled ? "default" : "outline"}>
-                  {selectedEnabled ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}
-                </Badge>
-                <Badge variant="outline">
-                  {selectedCatalogueTemplate.compilerVersion || tr("invoice-compiler-unspecified")}
-                </Badge>
-                {selectedCatalogueTemplate.sourceSha256 && (
-                  <Badge variant="outline">
-                    {"SHA-256 "}
-                    {selectedCatalogueTemplate.sourceSha256.slice(0, 12)}
-                    …
-                  </Badge>
-                )}
-                {selectedCatalogueTemplate.createdAt && (
-                  <span className="self-center text-muted-foreground">
-                    {formatLocalDateTime(selectedCatalogueTemplate.createdAt, "minute")}
-                  </span>
-                )}
-              </div>
-            )}
-            {replacement && selectedEnabled && <Disclosure className="rounded-md border bg-background p-2 text-xs">
-              <DisclosureTrigger>{tr("template-workspace-active")} · {versionLabel(selectedEnabled)}</DisclosureTrigger>
-              <DisclosureContent>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words"><code>{selectedEnabled.sourceCode}</code></pre>
-              </DisclosureContent>
-            </Disclosure>}
-            {selectedCatalogueTemplate && (
-              <Disclosure className="rounded-md border bg-background p-2 text-xs">
-                <DisclosureTrigger className="cursor-pointer font-medium">
-                  {tr("invoice-current-published-source", { version: versionLabel(selectedCatalogueTemplate) })}
-                </DisclosureTrigger><DisclosureContent>
-                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
-                  <code>{selectedCatalogueTemplate.sourceCode}</code>
-                </pre>
-              </DisclosureContent></Disclosure>
-            )}
-          </section>
-        </CardContent>
-      </Card>}
-      {templateMapping && <fieldset className="min-w-0 space-y-3" disabled={busy || closingDirty}>
-        {!selectedEnabled && <div className="flex flex-wrap gap-2">
-          {catalogueMatch?.kind === "existing" && <Button variant={setup === "attach" ? "default" : "outline"}
-            onClick={() => void guard(current => switchSetup("attach", current))}>{tr("text-template-existing")}</Button>}
-          <Button variant={setup === "map" ? "default" : "outline"} onClick={() => void guard(current => switchSetup("map", current))}>
-            {tr(catalogueMatch?.kind === "existing" ? "documents-map-fields" : "text-template-existing")}
-          </Button>
-        </div>}
-        {mapping.unsupported.length ? <FeedbackAlert tone="warning">
-          {tr("invoice-template-fields-unbound", { fields: mapping.unsupported.join(", ") })}
-        </FeedbackAlert> : setup === "attach" && catalogueMatch?.kind === "existing" ? <ExistingTextTemplateTables
-          parentLinks={parentLinks} onLinkChange={onLinkChange}
-          match={catalogueMatch} busy={activationBusy} onSubmit={reviewMapping} />
-        : <ExistingTemplateMapping key={templateMappingKey(templateMapping)}
-          fields={mapping.fields} tables={linkedTables} profile={profile} suggestedRoot={templateMapping.inputTableName}
-          saved={selectedEnabled?.existingTables ?? selectedEnabled?.generatedTables} savedFields={selectedEnabled?.customFields}
-          onDirtyChange={setMappingDirty} busy={activationBusy || closingDirty}
-          submitLabel={tr("template-workspace-review")} onSubmit={reviewMapping} />
-        }
-      </fieldset>}
-      {review && selectedCatalogueTemplate && <TemplateReview name={selectedCatalogueTemplate.templateName} profile={profile}
-        table={review.existingTables?.root_table ?? selectedEnabled?.inputTableName ?? selectedCatalogueTemplate.inputTableName} fields={selectedCatalogueTemplate.fieldPaths}
-        layout={selectedCatalogueTemplate.format === "text" ? selectedCatalogueTemplate.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT : undefined}
-        attachment={review.existingTables ?? selectedEnabled?.existingTables} version={versionLabel(selectedCatalogueTemplate)}
-        publish={false} busy={busy} error={error} onCancel={() => setReview(undefined)}>
-        <Button disabled={activationBusy} onClick={() => void guardActivation(null, current => applyTemplate(review, current))
-          .catch(cause => setError(translateError(cause)))}>{tr("invoice-enable-for-profile")}</Button>
-      </TemplateReview>}
+        })} />
     </div>
   );
-}
-
-function ClosingRule({ template, choices, busy, save, onDirtyChange }: {
-  template: InvoiceTemplateSummary; choices: PostingChoice[]; busy: boolean;
-  onDirtyChange: (dirty: boolean) => void;
-  save: (rule: NonNullable<InvoiceTemplateSummary["issueClosure"]> | null) => Promise<void>;
-}) {
-  const saved = template.issueClosure;
-  const initial = saved ? String(choices.findIndex(c =>
-    c.state_column === saved.state_column && c.posting_table === saved.posting_table &&
-    c.posting_column === saved.posting_column && c.link_column === saved.link_column)) : "";
-  const [selected, setSelected] = useState(initial);
-  const [when, setWhen] = useState(saved?.when_state ?? "");
-  const [final, setFinal] = useState(saved?.final_state ?? "");
-  const dirty = selected !== initial || when !== (saved?.when_state ?? "") || final !== (saved?.final_state ?? "");
-  useLayoutEffect(() => {
-    onDirtyChange(dirty);
-    return () => onDirtyChange(false);
-  }, [dirty, onDirtyChange]);
-  const posting = selected === "" ? undefined : choices[Number(selected)];
-  const valid = posting?.states.includes(when) && posting.finals.includes(final);
-  return <fieldset disabled={busy} className="flex flex-wrap items-end gap-3 rounded-md border p-3 text-sm">
-    <legend>{tr("documents-close-rule")}</legend>
-    <label className="grid gap-1">{tr("documents-close-posting")}
-      <select className="rounded border bg-background p-2" value={selected} onChange={event => {
-        setSelected(event.target.value); setWhen(""); setFinal("");
-      }}>
-        <option value="">{tr("documents-close-none")}</option>
-        {selected === "-1" && saved && <option value="-1" disabled>{saved.posting_table}.{saved.posting_column}</option>}
-        {choices.map((choice, i) => <option key={i} value={String(i)}>
-          {choice.posting_table}.{choice.posting_column} ({choice.link_column}) → {template.inputTableName}.{choice.state_column}
-        </option>)}
-      </select>
-    </label>
-    {posting && <>
-      <label className="grid gap-1">{tr("documents-close-when")}
-        <select className="rounded border bg-background p-2" value={when} onChange={event => setWhen(event.target.value)}>
-          <option value="" disabled>…</option>
-          {posting.states.map(value => <option key={value} value={value}>{posting.labels?.[value] ?? value}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1">{tr("documents-close-final")}
-        <select className="rounded border bg-background p-2" value={final} onChange={event => setFinal(event.target.value)}>
-          <option value="" disabled>…</option>
-          {posting.finals.map(value => <option key={value} value={value}>{posting.labels?.[value] ?? value}</option>)}
-        </select>
-      </label>
-    </>}
-    {choices.length === 0 && <p className="text-muted-foreground">{tr("documents-close-needs-posting", { table: template.inputTableName })}</p>}
-    <Button size="sm" disabled={selected === "" ? !saved : !valid} onClick={() => void save(posting ? {
-      posting_table: posting.posting_table, posting_column: posting.posting_column, link_column: posting.link_column,
-      state_column: posting.state_column, when_state: when, final_state: final,
-    } : null)}>{tr("common-save")}</Button>
-  </fieldset>;
 }

@@ -139,10 +139,6 @@ export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[],
   };
 }
 
-export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
-  return base.published === current.published && base.active === current.active;
-}
-
 export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
 
 // The catalogue can include tables available only for transfer. Grants on a
@@ -198,7 +194,7 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
     const actions = published.profileLocal ? profileTemplateActions(access, current)
-      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: false };
+      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: !!active };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }

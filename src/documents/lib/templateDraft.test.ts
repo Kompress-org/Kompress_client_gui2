@@ -4,7 +4,7 @@ import { invoiceTemplatesFromResponse } from "./invoiceTemplates.ts";
 import { textTemplateAttachment } from "./invoiceHydration.ts";
 import {
   attachmentChoices, attachmentLinkKey, copyTextDraft, documentTemplateEdited, draftPublication,
-  draftRegistrationSignature, importedName, importedText, templateDrafts, templateMappingKey, textDraft,
+  draftRegistrationSignature, importedName, importedText, templateDrafts, textDraft,
 } from "./templateDraft.ts";
 
 const layout = {
@@ -72,15 +72,6 @@ test("opening and reverting a saved template is clean for text and Typst", () =>
   assert.equal(documentTemplateEdited({ ...opened, source: "" }, text, layout), true);
   assert.equal(documentTemplateEdited({ ...opened, layout }, text, layout), true);
   assert.equal(documentTemplateEdited({ ...opened, source: "" }, { ...text, format: "typst" }, layout), false);
-});
-
-test("a new preview retains mapping edits only for the same table, fields and version", () => {
-  const previous = { inputTableName: "rows", fieldPaths: ["name", "price"], templateVersionId: "" };
-  const key = templateMappingKey(previous);
-  assert.equal(templateMappingKey({ ...previous, fieldPaths: ["name", "price"] }), key);
-  assert.notEqual(templateMappingKey({ ...previous, fieldPaths: ["name|price"] }), key);
-  assert.notEqual(templateMappingKey({ ...previous, inputTableName: "sales" }), key);
-  assert.notEqual(templateMappingKey({ ...previous, templateVersionId: "2" }), key);
 });
 
 test("attachment drafts restore parent links only for the same list, tables and available link", () => {
