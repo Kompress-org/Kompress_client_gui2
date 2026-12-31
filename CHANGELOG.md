@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   invoice tables, so there is no sample data, table name or mapping to fill in.
   The form asks for a link only when a list has more than one. Saving into
   another profile selects it.
+- **Enable a library template with one click** — a template whose tables the
+  profile already has is enabled right away. Only others open the mapping.
 - **Choose where a new text template is saved** — the Shared library / Profile
   templates choice is a setting of the text template workspace. Administrators
   see the templates and drafts of both in one list.

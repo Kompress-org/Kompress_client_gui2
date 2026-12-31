@@ -4,7 +4,7 @@ import { useAuth } from "@/auth/store";
 import type { ProfileTemplateAccess } from "@/auth/authz";
 import { confirmUnsavedChanges } from "@/shared/utils/unsaved";
 import { copyTextDraft, templateDrafts, templateMappingKey, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
-import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT } from "@/documents/api";
+import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT, type TextTemplateAttachment } from "@/documents/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { tablesApi } from "@/tables/api";
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
@@ -20,7 +20,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
-import { matchTextTemplateTables, startTable } from "@/documents/lib/invoiceHydration";
+import { matchTextTemplateTables, startTable, textTemplateAttachment } from "@/documents/lib/invoiceHydration";
 import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateAccess, templateHandoff, templateHeads, templateSetup, templatesInScope, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
@@ -165,6 +165,13 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
       return;
     }
     if (action === "manage") {
+      // The names in the template say which tables it reads, so there is nothing to fill in.
+      const match = active ? undefined : matchTextTemplateTables(template.fieldPaths, profile, linkedTables);
+      const tables = match?.kind === "existing" ? textTemplateAttachment(match, {}) : undefined;
+      if (tables) {
+        void guardActivation(null, isCurrent => enableTemplate(template, tables, isCurrent));
+        return;
+      }
       setSelectedCatalogueTemplateId(template.templateId);
       if (!active || unboundFields(template.fieldPaths, active).length) {
         setTemplateMapping({ fieldPaths: template.fieldPaths, templateVersionId: template.templateVersionId, versionLabel: versionLabel(template),
@@ -226,6 +233,21 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onAdd }
 
   async function reviewMapping(mapping: ApplyInvoiceTemplateMapping) {
     setReview(mapping);
+  }
+
+  async function enableTemplate(template: InvoiceTemplateSummary, existingTables: TextTemplateAttachment, isCurrent: () => boolean) {
+    const current = () => isCurrent() && !!session?.isCurrent() && useWorkspace.getState().selectedProfile === profile;
+    if (activationBusy || !current()) return;
+    setBusy(true); setError(""); setOk("");
+    try {
+      const response = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, [], [], { existingTables });
+      if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
+      session?.invalidateAll();
+      useWorkspace.getState().bumpSchemaRevision();
+      if (current()) await published(template.templateName, existingTables.root_table, false);
+    } catch (cause) {
+      if (current()) setError(translateError(cause));
+    } finally { if (page.active) setBusy(false); }
   }
 
   async function applyTemplate(mapping: ApplyInvoiceTemplateMapping, isCurrent: () => boolean) {
