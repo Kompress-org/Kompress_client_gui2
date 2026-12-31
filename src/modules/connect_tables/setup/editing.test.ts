@@ -205,15 +205,6 @@ test("editing another question preserves every value kind, conditions and rememb
   assert.equal(questions(original).find(q => q.key === "number")?.label, "Number");
 });
 
-test("only a followed mapping keeps the empty source lock", () => {
-  const source = pair({ kind: { Source: named(record, "Date") } }, "Date");
-  const target = { ...row("entry"), pairs: [{ ...source, lock_empty: true }] };
-  const draft: Connection = { name: "Dates", revision: 1, profile: "Year", source: record,
-    year_dates: [], follow: true, conditions: [], groups: [group("dates", [target])] };
-  assert.deepEqual(connectionForSave({ ...draft, follow: false }).groups[0].targets[0].pairs, [source]);
-  assert.deepEqual(connectionForSave(draft).groups[0].targets[0].pairs, target.pairs);
-});
-
 test("remaining quantity is offered only for the single created main row of a direct follow", () => {
   const target = row("entry");
   const source = { ...record, global: false };

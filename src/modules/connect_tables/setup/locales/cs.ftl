@@ -117,5 +117,4 @@ connect-setup-mapping = Přiřazení sloupců
 connect-setup-remove-discount = Odstranit slevu
 connect-setup-remove-rule = Odstranit pravidlo
 connect-setup-empty-omits = Pokud zůstane výběr prázdný, položka se příště vynechá.
-connect-setup-lock-empty = Když je zdroj prázdný, pole vymazat a zamknout
 connect-setup-button = Toto propojení se spouští tlačítkem „{ $label }“ na uloženém záznamu. Řádky zapíše najednou a bez kontroly člověkem.
