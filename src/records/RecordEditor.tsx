@@ -66,6 +66,7 @@ import {
   recomputeUnsavedChanges,
   setFieldValue,
   beginNewRow,
+  nextRowFromCommitted,
   applyCarryMappings,
   applyKnownValues,
   hasUserEdits,
@@ -2545,7 +2546,10 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
 
   function startNewRecord() {
-    if (!form || !keepDraftBeforeLeaving()) return;
+    if (!form) return;
+    const next = targetOf(metadataProfile, table, "", ownerColumn, form.fields, nextRowFromCommitted(form).values);
+    if (next && protection.ask({ kind: "insert" }, startNewRecord, next.record)) return;
+    if (!keepDraftBeforeLeaving()) return;
     startNewRow(form);
   }
 
