@@ -5179,6 +5179,7 @@ logic-script-enforcement = Érvényesítés
 logic-script-strict = Szigorú
 logic-script-overridable = Felülírható
 record-script-override = Felülírva
+record-script-overridable = Ez az érték felülírható
 record-script-override-detail = Várt érték: { $expected }, tényleges érték: { $actual }
 record-keep-manual = Megtartás kézi értékként
 record-keep-manual-short = Megtartás

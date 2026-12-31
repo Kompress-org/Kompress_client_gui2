@@ -44,6 +44,18 @@ export function OverrideMark({ review, active, busy, onReset }: {
   );
 }
 
+/** Says at the right end of an automatic value that it may be set by hand. */
+export function OverridableMark() {
+  const label = tr("record-script-overridable");
+  return (
+    <span className="record-override">
+      <span className="record-override-state" data-available="true" role="img" aria-label={label} title={label}>
+        <Pencil className="size-3.5 shrink-0" aria-hidden />
+      </span>
+    </span>
+  );
+}
+
 /** Keeps the value the program filled in as a manual one, offered while the field is edited. */
 export function KeepManualMark({ busy, onKeep }: { busy: boolean; onKeep: () => void }) {
   const label = tr("record-keep-manual");

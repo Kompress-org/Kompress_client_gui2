@@ -62,12 +62,12 @@ test("printing names the invoice row and the chosen layout, and never writes", a
   const pdf = new TextEncoder().encode("%PDF-1.7\nŽilina\n%%EOF\n");
   t.mock.method(transport, "invoke", async (command: string, args: unknown) => {
     calls.push({ command, args });
-    return Uint8Array.from([...new TextEncoder().encode('{"pages":2,"issue":{"id":"7","pdf_sha256":"kept"},"pdf_unavailable":""}\n'), ...pdf]).buffer;
+    return Uint8Array.from([...new TextEncoder().encode('{"pages":2,"warnings":["Chýba objednávka"],"issue":{"id":"7","pdf_sha256":"kept"},"pdf_unavailable":""}\n'), ...pdf]).buffer;
   });
   const files = (choice: Parameters<typeof recordDocumentsApi.files>[2], template?: InvoiceTemplate, from = record) =>
     recordDocumentsApi.files("global", from, choice, "sk", template);
   assert.deepEqual(await files({ kind: "standard", document: StandardDocument.DeliveryNote }),
-    { pdf, xml: "", pages: undefined, pdfUnavailable: "", xmlUnavailable: "" });
+    { pdf, xml: "", pages: undefined, pdfUnavailable: "", xmlUnavailable: "", warnings: ["Chýba objednávka"] });
   assert.equal(await files({ kind: "template" }), undefined, "nothing is read before a template is picked");
   // A text template is made for one page, so its page count is a warning. Typst flows over pages by design.
   const [text, typst] = [template("CMR"), template("CMR", true, DocumentFormat.Typst)];
@@ -85,6 +85,14 @@ test("printing names the invoice row and the chosen layout, and never writes", a
   assert.equal(calls[4].args.issueId, "7");
   for (const { command } of calls) assert.ok(isReadCommand(command), command);
   assert.ok(isReadCommand("einvoicing_list_record_invoices"));
+});
+
+test("a warning of the template stands above its PDF, never above the XML", () => {
+  const { FilePreview } = loadSource("modules/einvoicing/outgoing/FilePreview") as typeof import("../outgoing/FilePreview");
+  const files = { pdf: new TextEncoder().encode("%PDF-1.7"), xml: "<Invoice/>", pdfUnavailable: "", xmlUnavailable: "", warnings: ["Chýba objednávka"] };
+  const html = (kind: "pdf" | "xml") => renderToStaticMarkup(createElement(FilePreview, { files, kind, onDownload() {} }));
+  assert.ok(html("pdf").includes("Chýba objednávka") && html("pdf").includes("bg-warning-surface"));
+  assert.ok(!html("xml").includes("Chýba objednávka"));
 });
 
 test("only an open invoice with the right to issue has the final step", () => {

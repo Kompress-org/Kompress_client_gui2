@@ -24,20 +24,23 @@ const total: FieldDefinition = {
   dataKey: "Total", displayName: "Total", originalDisplayName: "Total", dataType: "text", isLink: false, isComputed: false, overridableScript: true,
 };
 
-type RowOptions = { def?: FieldDefinition; copy?: string; manual?: boolean; active?: boolean; editing?: boolean; isPhone?: boolean; canReset?: boolean };
+type RowOptions = {
+  manual?: boolean; active?: boolean; editing?: boolean; isPhone?: boolean; canReset?: boolean;
+  field?: FieldDefinition; copy?: string; canUpdate?: boolean; filterLocked?: boolean;
+};
 
 /** The label column and the value column of the only row. */
-function row({ def = price, copy = "10", manual = true, active = false, editing = false, isPhone = false, canReset = true }: RowOptions) {
-  const form = createEmptyFormState("firm", "orders", [def]);
+function row({ manual = true, active = false, editing = false, isPhone = false, canReset = true, field = price, copy = "10", canUpdate = true, filterLocked = false }: RowOptions) {
+  const form = createEmptyFormState("firm", "orders", [field]);
   form.id = "5";
   form.values = ["15"];
-  form.valueOverrides = { [def.dataKey]: { intent: manual ? "manual" : "omitted", baseline: "automatic", expected: manual ? copy : "15" } };
+  form.valueOverrides = { [field.dataKey]: { intent: manual ? "manual" : "omitted", baseline: "automatic", expected: manual ? copy : "15" } };
   const html = renderToStaticMarkup(createElement(RecordFormFields, {
     tabActive: true, profile: "firm", bufferKey: "orders", authServerId: "", authUserId: "", isPhone, touch: isPhone,
-    coarsePointer: () => isPhone, busy: false, editing, recordAccess: { canInsert: true, canUpdate: true }, form,
+    coarsePointer: () => isPhone, busy: false, editing, recordAccess: { canInsert: true, canUpdate }, form,
     fieldViews: [{
       index: 0, def: form.fields[0], value: "15", displayValue: "15", diagnostic: "", diagnosticLevel: "", facts: [],
-      modified: false, isBoolean: false, filterLocked: false, isComputedScript: false, choices: null,
+      modified: false, isBoolean: false, filterLocked, isComputedScript: false, choices: null,
     }],
     wide: false, fieldValidations: [], visitedFields: new Set(), active: active ? 0 : -1, fieldEditing: editing ? 0 : null, staleLinkColumns: new Set(),
     selection: null, cursor: 0, firstSelectedField: 0, lastSelectedField: 0, firstSelectedCursor: 0, lastSelectedCursor: 0,
@@ -85,18 +88,47 @@ test("desktop keeps room for the button on every row, phones only on the focused
 });
 
 test("keeping the automatic value while editing is one compact button after the editor", () => {
-  const { label, value } = row({ def: total, manual: false, active: true, editing: true });
+  const { label, value } = row({ field: total, manual: false, active: true, editing: true });
   assert.doesNotMatch(label, /<button/);
   assert.ok(value.includes(`aria-label="${tr("record-keep-manual")}"`));
   assert.ok(value.includes(`<span>${tr("record-keep-manual-short")}</span>`));
   assert.doesNotMatch(value, /record-override-state/);
-  assert.doesNotMatch(row({ def: total, manual: false, active: true }).value, /record-override|data-override/);
+  assert.doesNotMatch(value, /data-available/);
+  assert.doesNotMatch(row({ field: total, manual: false, active: true }).value, /record-override-button/);
 });
 
 test("a copied field holding its copied value shows no override, no reset and no offer to keep it", () => {
   for (const manual of [true, false]) {
-    const { value } = row({ copy: "15", manual, active: true, editing: true });
-    assert.doesNotMatch(value, /record-override|data-override/);
+    for (const editing of [true, false]) {
+      const { value } = row({ copy: "15", manual, active: true, editing });
+      assert.match(value, /record-override-state" data-available="true"/, "only the quiet pencil is left");
+      assert.doesNotMatch(value, /record-override-state"(?! data-available="true")/);
+      assert.ok(!value.includes(tr("record-script-override")));
+      assert.doesNotMatch(value, /record-override-button/, "neither the reset nor the keep button");
+    }
+  }
+});
+
+test("an automatic value that may be overridden shows only a quiet pencil", () => {
+  const calculated: FieldDefinition = { ...price, linkedValue: undefined, columnInfo: undefined, overridableScript: true };
+  for (const options of [{}, { active: true }, { editing: true }, { isPhone: true }, { field: calculated }]) {
+    const { value } = row({ manual: false, ...options });
+    const title = tr("record-script-overridable");
+    assert.match(value, /^ data-override="true"/);
+    assert.match(value, /record-override-state" data-available="true"/);
+    assert.ok(value.includes(`aria-label="${title}" title="${title}"`));
+    assert.ok(value.indexOf("15") < value.indexOf("record-override-state"), "the pencil follows the value");
+    assert.ok(!value.includes(tr("record-script-override")));
+    assert.doesNotMatch(value, /record-override-button/);
+  }
+  assert.doesNotMatch(row({}).value, /data-available/);
+});
+
+test("a value that may not be overridden here shows no pencil", () => {
+  const strict: FieldDefinition = { ...price, isComputed: true, linkedValue: { linkColumn: "Item", sourceColumn: "Price" } };
+  const plain: FieldDefinition = { ...price, linkedValue: undefined, columnInfo: undefined };
+  for (const options of [{ field: strict }, { field: plain }, { canUpdate: false }, { filterLocked: true }]) {
+    assert.doesNotMatch(row({ manual: false, ...options }).value, /record-override|data-override/);
   }
 });
 

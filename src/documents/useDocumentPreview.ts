@@ -8,7 +8,7 @@ import { translate as tr, translateError } from "@/i18n";
 export type Template = { id: string; template_id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
   | { kind: "text"; text: string; bytes?: Uint8Array; printable?: TextPdfFile }
-  | { kind: "draft"; url: string }
+  | { kind: "draft"; url: string; warnings: string[] }
   | ({ kind: "pdf" } & TextPdfFile);
 
 export function useDocumentPreview(profile: string, document: DocumentSnapshot | null) {
@@ -53,7 +53,7 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
           const file = output.printable;
           setPreview({ ...output, printable: file && { ...file, url: objectUrl(file.bytes) } });
         } else if (output.kind === "draft") {
-          setPreview({ kind: "draft", url: objectUrl(output.pdf) });
+          setPreview({ kind: "draft", url: objectUrl(output.pdf), warnings: output.warnings });
         } else {
           setPreview({ ...output, url: objectUrl(output.bytes) });
         }

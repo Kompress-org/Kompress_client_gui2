@@ -21,7 +21,7 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
-import { KeepManualMark, OverrideMark } from "@/records/overrideReset/OverrideMark";
+import { KeepManualMark, OverridableMark, OverrideMark } from "@/records/overrideReset/OverrideMark";
 import { overrideResetReview } from "@/records/overrideReset/overrideReset";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
@@ -205,8 +205,8 @@ export function RecordFormFields({
             const fieldReadOnly = editedElsewhere || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
-            const offersKeepManual = !manual && editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
-              && !f.def.linkedValue?.overridable;
+            const overridable = !manual && !fieldReadOnly && acceptsOverride(f.def);
+            const offersKeepManual = overridable && editing && isFieldActive && !f.def.linkedValue?.overridable;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
               ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
@@ -342,7 +342,7 @@ export function RecordFormFields({
                   )}
                 </div>
 
-                <div className="record-field-value" data-override={!!manual || offersKeepManual || undefined}>
+                <div className="record-field-value" data-override={!!manual || overridable || undefined}>
                   {editingField && f.def.catalogReference ? (
                     <div data-record-field-editor>
                       <CatalogReferenceInput
@@ -646,6 +646,7 @@ export function RecordFormFields({
                     />
                   )}
                   {offersKeepManual && <KeepManualMark busy={busy} onKeep={() => onUpdateField(f.def.dataKey, f.value, true)} />}
+                  {overridable && !offersKeepManual && <OverridableMark />}
                   {isPhone && shownDiagnostic && (
                     <span className="record-field-problem-icon" aria-hidden="true">
                       {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4" /> : <CircleAlert className="size-4" />}
