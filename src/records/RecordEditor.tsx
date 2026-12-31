@@ -2851,7 +2851,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function reviewDelete() {
     if (!recordId || busy || editing || dirty || mutationGuard || !recordAccess.canDelete) return;
-    if (protection.ask({ kind: "delete" }, () => void reviewDelete())) return;
     const generation = loadGenerationRef.current;
     setBusy(true);
     try {
