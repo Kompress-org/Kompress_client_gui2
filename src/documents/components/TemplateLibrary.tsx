@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, FileText, FileUp, Pencil, Search, Settings2, Trash2 } from "lucide-react";
+import { FileText, FileUp, Pencil, Search, Settings2, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import type { ProfileTemplateAccess } from "@/auth/authz";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
@@ -37,7 +37,7 @@ export function TemplateLibrary(props: {
   onRefresh: () => Promise<void>;
   onNew: () => void;
   onAdd: () => void;
-  onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy") => void;
+  onEdit: (template: InvoiceTemplateSummary) => void;
   onSettings: (template: InvoiceTemplateSummary) => void;
   /** Uses the version of the shared library in this profile. */
   onEnable: (template: InvoiceTemplateSummary) => void;
@@ -104,14 +104,11 @@ export function TemplateLibrary(props: {
           <Badge variant={active ? "default" : "outline"}>{tr(active ? filters.active : filters.inactive)}</Badge>
           {current.ownedByMe && <Badge variant="secondary">{tr("profile-templates-mine")}</Badge>}
           <div className="flex flex-wrap gap-2">
-            {canEdit && current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "edit")}>
+            {canEdit && current.format === "text" && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onEdit(current)}>
               <Pencil />{tr("gui-edit")}
             </Button>}
             {canEdit && active && <Button size="sm" variant="outline" disabled={props.deleteBusy} onClick={() => props.onSettings(active)}>
               <Settings2 />{tr("msg-settings")}
-            </Button>}
-            {current.format === "text" && current.sourceCode && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onOpen(current, "copy")}>
-              <Copy />{tr("template-workspace-copy")}
             </Button>}
             {!current.profileLocal && active?.templateVersionId !== published.templateVersionId && <Button size="sm" disabled={props.deleteBusy} onClick={() => props.onEnable(published)}>
               {tr(active ? "invoice-use-layout" : "template-enable")}

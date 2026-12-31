@@ -1,6 +1,6 @@
 import type { TextPdfLayout } from "../api";
 import type { ProfileTemplateAccess } from "../../auth/authz";
-import { parentScope, type ExistingTextTables } from "./invoiceHydration.ts";
+import type { ExistingTextTables } from "./invoiceHydration.ts";
 import type { InvoiceTemplateSummary, TemplateHeads } from "./invoiceTemplates";
 
 type DocumentDraft = {
@@ -74,25 +74,6 @@ export function textDraft(layout: TextPdfLayout, template?: InvoiceTemplateSumma
     layout: { ...layout, ...template?.pdfLayout }, filename: "", root: template?.existingTables?.root_table ?? template?.inputTableName ?? "",
     parentLinks: {}, base,
   };
-}
-
-export function copyTextDraft(draft: PrivateTemplateDraft, catalogue: InvoiceTemplateSummary[], attachment?: InvoiceTemplateSummary["existingTables"]) {
-  const base = draft.name.trim() || "template";
-  let name = base + "_copy";
-  let index = 2;
-  while (catalogue.some(template => template.templateName.toLocaleLowerCase() === name.toLocaleLowerCase())) name = base + "_copy_" + index++;
-  const parentLinks = { ...draft.parentLinks };
-  if (attachment && attachment.root_table === draft.root) {
-    for (const list of attachment.lists) {
-      const scope = list.collection_path;
-      const parentPath = parentScope(scope);
-      const parent = parentPath ? attachment.lists.find(item => item.collection_path === parentPath)?.table_name : attachment.root_table;
-      if (!parent) continue;
-      const key = attachmentLinkKey(attachment.root_table, { scope, parent, table: list.table_name, links: [] });
-      parentLinks[key] ??= list.parent_link;
-    }
-  }
-  return { ...draft, id: 0, name, parentLinks, base: undefined, registered: undefined };
 }
 
 // The workspace replaces its session object on logout or a server, endpoint or user change.

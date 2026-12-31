@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invoiceTemplatesFromResponse } from "./invoiceTemplates.ts";
 import { textTemplateAttachment } from "./invoiceHydration.ts";
 import {
-  attachmentChoices, attachmentLinkKey, copyTextDraft, documentTemplateEdited, draftPublication,
+  attachmentChoices, attachmentLinkKey, documentTemplateEdited, draftPublication,
   draftRegistrationSignature, importedName, importedText, templateDrafts, textDraft,
 } from "./templateDraft.ts";
 
@@ -38,21 +37,6 @@ test("administrators keep drafts for both places in one list and resume each wit
   drafts.save({ ...shared, profileLocal: true });
   drafts.save({ ...local, profileLocal: undefined });
   assert.deepEqual(drafts.list().map(draft => [draft.id, !!draft.profileLocal]), [[local.id, false], [shared.id, true]]);
-});
-
-test("opening or copying a template starts in the place it came from", () => {
-  const item = { format: "text", input_table_name: "Orders", source_code: "saved" };
-  const [local, shared] = invoiceTemplatesFromResponse({ templates: [
-    { ...item, id: "1", template_name: "Local", profile_local: true }, { ...item, id: "2", template_name: "Shared" },
-  ] });
-  assert.equal(textDraft(layout, local).profileLocal, true);
-  assert.equal(copyTextDraft(textDraft(layout, local), [local, shared]).profileLocal, true);
-  assert.ok(!textDraft(layout, shared).profileLocal);
-  assert.ok(!copyTextDraft(textDraft(layout, shared), [local, shared]).profileLocal);
-  assert.ok(!textDraft(layout).profileLocal);
-  // A copy avoids the names of both places, because it can still move.
-  const taken = { ...local, templateName: "Shared_copy" };
-  assert.equal(copyTextDraft(textDraft(layout, shared), [shared, taken]).name, "Shared_copy_2");
 });
 
 test("document drafts protect file, details, source, layout and manual sample changes", () => {
@@ -125,27 +109,6 @@ test("private drafts keep source, layout and links in one profile and session wi
   assert.deepEqual(drafts.list(), []);
   assert.equal(drafts.save(input), undefined);
   assert.deepEqual(templateDrafts({ isCurrent: () => true }, "A").list(), []);
-});
-
-test("editing preserves the active layout while a copy gets its own name and no publication target", () => {
-  const templates = invoiceTemplatesFromResponse({ templates: [
-    { id: "1", format: "text", template_name: "Invoice", input_table_name: "Orders", source_code: "saved", pdf_layout: { ...layout, margin_left_mm: 12 } },
-    { id: "2", format: "text", template_name: "Invoice_copy", input_table_name: "Orders" },
-  ] });
-  const original = textDraft(layout, templates[0], { active: "1", published: "2" });
-  const copy = copyTextDraft({ ...original, id: 8, registered: { id: "4", signature: "pending" } }, templates, {
-    root_table: "Orders", lists: [{ collection_path: "lines[]", table_name: "Items", parent_link: "Special" }],
-  });
-  const match = { kind: "existing" as const, root: "Orders", lists: [{ scope: "lines[]", table: "Items", parent: "Orders", links: ["First", "Special"] }] };
-  assert.equal(attachmentChoices(match, copy.parentLinks)["lines[]"], "Special");
-  assert.equal(original.layout.margin_left_mm, 12);
-  assert.equal(copy.layout.margin_left_mm, 12);
-  assert.equal(copy.source, "saved");
-  assert.equal(copy.root, "Orders");
-  assert.equal(copy.name, "Invoice_copy_2");
-  assert.equal(copy.id, 0);
-  assert.equal(copy.base, undefined);
-  assert.equal(copy.registered, undefined);
 });
 
 test("publication stops if either head changed and retries only the exact registered revision", () => {

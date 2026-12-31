@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist. New tables are made in the table designer.
 - **The Manage page of a template** — Settings, Enable and Turn off are in the
   list of templates.
+- **The copy of a template** — save its text and add it under another name.
 
 ### Fixed
 

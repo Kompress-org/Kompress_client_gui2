@@ -11,7 +11,7 @@ import { invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemp
 import { tableProblem, templateConflict } from "@/documents/lib/tableProblem";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import {
-  attachmentChoices, copyTextDraft, documentTemplateEdited, draftPublication, draftRegistrationSignature,
+  attachmentChoices, documentTemplateEdited, draftPublication, draftRegistrationSignature,
   importedName, importedText, templateDrafts, type PrivateTemplateDraft,
 } from "@/documents/lib/templateDraft";
 import { validLayout } from "@/documents/textEditor/pageFit";
@@ -195,11 +195,6 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     }
   }
 
-  function makeCopy() {
-    setDraft(copyTextDraft(draft, [...library, ...installed], savedTables));
-    setStale(false); setSaved(undefined); setError(""); setReview(undefined);
-  }
-
   function saveDraft() {
     if (!session.isCurrent() || profile !== useWorkspace.getState().selectedProfile) return;
     const snapshot = store.save(draft);
@@ -342,8 +337,7 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
     {profileLocal && !canChooseScope && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile })}</p>}
     {error && !stale && <ErrorAlert>{error}</ErrorAlert>}
     {blocked && <FeedbackAlert tone="warning">
-      {tr("template-workspace-stale")}{" "}
-      <Button size="sm" variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>
+      {tr("template-workspace-stale")}
     </FeedbackAlert>}
     {draft.registered && !blocked && <FeedbackAlert tone="warning">{tr("template-workspace-retry")}</FeedbackAlert>}
     {active?.lostFields && <FeedbackAlert tone="warning">
@@ -375,7 +369,6 @@ export function TextTemplateWorkspace({ initial, initialRecordId, profile, acces
       <DisclosureTrigger>{tr("text-template-advanced")}</DisclosureTrigger>
       <DisclosureContent className="space-y-3 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          {editing && <Button variant="outline" disabled={busy} onClick={makeCopy}>{tr("template-workspace-copy")}</Button>}
           <Button variant="outline" disabled={busy || !source} onClick={() => void guard(null, exportSource)}>
             <FileDown />{tr("template-workspace-export")}
           </Button>

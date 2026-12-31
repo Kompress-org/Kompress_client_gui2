@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { useAuth } from "@/auth/store";
 import type { ProfileTemplateAccess } from "@/auth/authz";
-import { copyTextDraft, templateDrafts, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
+import { templateDrafts, textDraft, type PrivateTemplateDraft } from "@/documents/lib/templateDraft";
 import { documentsApi, DEFAULT_TEXT_PDF_LAYOUT } from "@/documents/api";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { inActiveProfile } from "@/workspace/profile_switch/activeProfile";
@@ -78,21 +78,21 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
     setText(undefined); setError(""); setOk("");
   }
 
-  function openTemplate(template: InvoiceTemplateSummary, action: "edit" | "copy", recordId?: string) {
+  function openTemplate(template: InvoiceTemplateSummary, recordId?: string) {
     const local = !!template.profileLocal;
     const own = templateAccess(access, local);
-    if (own && action === "edit" && !profileTemplateActions(own, template).canEdit) return;
+    if (own && !profileTemplateActions(own, template).canEdit) return;
     setError(""); setOk("");
     const enabled = templatesInScope(installed, local);
     const active = namedTemplate(enabled, template.templateName);
     const conflict = namedTemplate(templatesInScope(installed, !local), template.templateName) ?? (active?.templateId !== template.templateId ? active : undefined);
-    if (action !== "copy" && conflict) {
+    if (conflict) {
       setError(tr("text-template-name-used", { name: template.templateName, table: conflict.inputTableName }));
       return;
     }
     if (template.format === "text") {
       const draft = textDraft(DEFAULT_TEXT_PDF_LAYOUT, template, templateHeads(template.templateName, local ? [] : templateCatalogue, enabled, template.format));
-      setText({ draft: action === "copy" ? copyTextDraft(draft, [...templateCatalogue, ...installed], template.existingTables) : draft, recordId });
+      setText({ draft, recordId });
     } else onForm(template);
   }
 
@@ -100,7 +100,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
     if (handoffUsed.current || !handoff?.has("editTemplate") || !tablesReady || !catalogueReady || !session?.isCurrent()) return;
     handoffUsed.current = true;
     const target = templateHandoff(handoff, profile, enabledTemplates, linkedTables);
-    if (target) openTemplate(target.template, "edit", normalizeRecordId(target.invoice) ?? undefined);
+    if (target) openTemplate(target.template, normalizeRecordId(target.invoice) ?? undefined);
     else setError(tr("template-workspace-handoff-error"));
   }, [handoff, tablesReady, catalogueReady, session, profile, enabledTemplates, linkedTables]);
 
@@ -321,7 +321,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, access, onForm 
       <TemplateLibrary profile={profile} catalogue={templateCatalogue} installed={installed} access={access}
         drafts={session && documentsEnabled ? templateDrafts(session, profile, access).list() : []}
         busy={activationBusy || !session || !documentsEnabled} loading={templateCatalogueLoading || !tree}
-        canRefresh={!busy && !!session && !!documentsEnabled} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
+        canRefresh={!busy && !!session && !!documentsEnabled} onRefresh={loadInvoiceCatalogue} onEdit={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
         onEnable={template => void guard(null, current => enableTemplate(template, current))} onSettings={onForm}
         onDetach={template => void guard(null, current => detachTemplate(template, current))}
