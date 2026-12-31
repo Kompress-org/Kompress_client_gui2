@@ -24,6 +24,7 @@ export type BuildRecordCommandsArgs = {
   previousRecordDisabled: boolean;
   nextRecordDisabled: boolean;
   hasVersions: boolean;
+  linkReview: readonly { notify: boolean }[];
   hasSidePanel: boolean;
   panelOpen: boolean;
   activeField: FieldView | undefined;
@@ -57,6 +58,7 @@ export type BuildRecordCommandsArgs = {
     onLast: () => void;
     onMoveField: (direction: -1 | 1) => void;
     onShowVersions: () => void;
+    onReviewLinks: () => void;
     onTogglePanel: () => void;
     onDelete: () => void;
   };
@@ -67,7 +69,7 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     viewMode, gridDirty, dirty, userDirty, filterDirty, editing, busy, isPhone,
     conflictReady, recordId, form, filterEntry, recordFilter,
     recordAccess, previousRecordDisabled, nextRecordDisabled,
-    hasVersions, hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
+    hasVersions, linkReview, hasSidePanel, panelOpen, activeField, refreshIcon, newIcon, actions,
   } = args;
 
   const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
@@ -123,6 +125,8 @@ export function buildRecordCommands(args: BuildRecordCommandsArgs): RecordComman
     { id: "new", label: tr("record-command-new"), icon: newIcon, inBar: isPhone && !editing && !dirty && recordAccess.canInsert,
       blocked: newBlock, group: "record", run: actions.onNew },
     ...(hasVersions ? [{ id: "versions", label: tr("version-history"), blocked: working, group: "record" as const, run: actions.onShowVersions }] : []),
+    ...(hasVersions && linkReview.some(link => !link.notify)
+      ? [{ id: "reviewLinks", label: tr("record-review-links"), group: "record" as const, run: actions.onReviewLinks }] : []),
     find,
     findTables,
     { id: "filter", label: recordFilter || form.activeFilter ? tr("record-filter-off") : tr("record-filter-on"), keys: keysFor("toggle_filter"),
