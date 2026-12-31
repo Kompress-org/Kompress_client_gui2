@@ -25,13 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button as every other link. It searches the company registers, limited to the
   one chosen beside the link, and offers the recent companies until something is
   typed. Filters by a company suggest the saved rows.
+- **Unlock a locked record** — the first attempt to change a locked record says
+  why it is locked and what can be done. A four character code unlocks it for the
+  person who typed it, and it is edited and saved like any other record until they
+  lock it again, leave it, or the time runs out. An issued invoice stays as it is
+  and offers an editable copy or a credit note.
 
 ### Changed
 
 - **Named versions moved into the record actions** — they open from Actions, or
   from all commands on phones, instead of a bar of their own under the record
   header. Creating a version by name starts in the same dialog.
-- **Review references** now opens from Actions beside Named versions, or from
+- **History** in the record actions shows the named versions together with who
+  unlocked the record and what they changed.
+- **Review references** now opens from Actions beside History, or from
   all commands on phones.
 
 ### Fixed
