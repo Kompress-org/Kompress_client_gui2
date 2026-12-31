@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRecordChange, affectsRecord, gridCanRefresh, missingOnRefresh, recordRefreshDecision, type PendingRows, type RecordRefreshState,
+  addRecordChange, affectsRecord, gridCanRefresh, missingOnRefresh, placeAmongMatches, recordRefreshDecision, type PendingRows, type RecordRefreshState,
 } from "./recordRefresh.ts";
 
 test("a missing record clears only an unchanged sibling and never blanks it for a network failure", () => {
@@ -59,4 +59,44 @@ test("the grid reloads only with no edited, saving or loading rows", () => {
   assert.equal(gridCanRefresh({ ...quiet, editingCells: 1 }), false);
   assert.equal(gridCanRefresh({ ...quiet, saving: true }), false);
   assert.equal(gridCanRefresh({ ...quiet, loading: true }), false);
+});
+
+function matches(ids: string[]) {
+  const reads: (number | "first")[] = [];
+  return {
+    reads,
+    at: async (offset: number) => {
+      reads.push(offset);
+      return offset < ids.length ? { id: ids[offset], total: ids.length } : null;
+    },
+    first: async () => { reads.push("first"); return ids.slice(0, 200); },
+  };
+}
+
+test("a filtered form finds its row again once the index holds the save", async () => {
+  // While the edited row is missing from the index, the next match takes its place.
+  assert.deepEqual(await placeAmongMatches("7", 2, matches(["5", "8", "9"])), { current: 0, total: 3 });
+  assert.deepEqual(await placeAmongMatches("7", 0, matches(["5", "8", "9", "7"])), { current: 4, total: 4 });
+  assert.deepEqual(await placeAmongMatches("7", 2, matches(["5", "7", "8", "9"])), { current: 2, total: 4 });
+  assert.deepEqual(await placeAmongMatches("7", 0, matches(["5", "8", "7", "9"])), { current: 3, total: 4 });
+  assert.deepEqual(await placeAmongMatches("7", 4, matches(["7"])), { current: 1, total: 1 });
+});
+
+test("a row at its old place or at the end needs no longer search", async () => {
+  const kept = matches(["5", "7", "8", "9"]);
+  await placeAmongMatches("7", 2, kept);
+  assert.deepEqual(kept.reads, [0, 1]);
+  const last = matches(["5", "8", "9", "7"]);
+  await placeAmongMatches("7", 2, last);
+  assert.deepEqual(last.reads, [0, 1, 3]);
+});
+
+test("a row that left the filter, or a filter without matches, has no place", async () => {
+  assert.deepEqual(await placeAmongMatches("7", 1, matches(["5"])), { current: 0, total: 1 });
+  assert.deepEqual(await placeAmongMatches("7", 1, matches([])), { current: 0, total: 0 });
+});
+
+test("a failed search does not report the row as outside the matches", async () => {
+  const failing = { ...matches(["5", "8"]), first: async () => { throw new Error("unavailable"); } };
+  await assert.rejects(placeAmongMatches("7", 1, failing));
 });
