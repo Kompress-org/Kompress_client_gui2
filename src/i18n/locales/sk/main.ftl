@@ -5495,6 +5495,7 @@ logic-script-enforcement = Režim vynútenia
 logic-script-strict = Prísny
 logic-script-overridable = S možnosťou prepísania
 record-script-override = Prepísané
+record-script-overridable = Túto hodnotu je možné prepísať
 record-script-override-detail = Očakávaná hodnota { $expected }, skutočná hodnota { $actual }
 record-keep-manual = Ponechať ako ručnú hodnotu
 record-keep-manual-short = Ponechať
