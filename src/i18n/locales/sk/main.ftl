@@ -6324,6 +6324,7 @@ template-workspace-copy = Vytvoriť kópiu
 template-workspace-manage = Spravovať
 profile-templates-title = Šablóny profilu
 profile-templates-library = Zdieľaná knižnica
+profile-templates-save-to = Kam uložiť šablónu
 profile-templates-mine = Moja šablóna
 profile-templates-scope = Tieto šablóny používajú existujúce tabuľky. Sú dostupné iba v profile { $profile } používateľom, ktorí môžu čítať zdrojové údaje.
 permission-action-create_delete = Vytvárať a vymazávať šablóny

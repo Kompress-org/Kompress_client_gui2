@@ -6305,6 +6305,7 @@ template-workspace-copy = Make a copy
 template-workspace-manage = Manage
 profile-templates-title = Profile templates
 profile-templates-library = Shared library
+profile-templates-save-to = Where to save the template
 profile-templates-mine = Created by me
 profile-templates-scope = These templates use existing tables and are available only in { $profile } to people who can read the source data.
 permission-action-create_delete = Create and delete templates

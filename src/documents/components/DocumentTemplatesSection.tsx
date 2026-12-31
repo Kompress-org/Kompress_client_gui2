@@ -29,12 +29,13 @@ import { Textarea } from "@/shared/ui/textarea";
 import { Label } from "@/shared/ui/label";
 import { Hint } from "@/shared/ui/hint";
 import { hasInvoiceRenderFunction, matchesSavedTables, matchTextTemplateTables, profileTypstSample, startTable } from "@/documents/lib/invoiceHydration";
-import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateHandoff, templateHeads, templateSetup, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
+import { closingPostings, invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, profileTemplateSources, sameTemplateHeads, templateAccess, templateHandoff, templateHeads, templateSetup, templatesInScope, unboundFields, type InvoiceTemplateSummary, type PostingChoice } from "@/documents/lib/invoiceTemplates";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { TemplateLibrary, versionLabel } from "./TemplateLibrary";
 import { TemplateReview } from "./TemplateReview";
+import { TemplateScopeSetting } from "./TemplateScopeSetting";
 import { deleteAfterReview, profileOutside, templateDeletionReview } from "../lib/templateDeletion";
 import { TemplateDeletionDetails } from "./TemplateDeletionReview";
 import { pickTextSource, tableProblem, TextTemplateWorkspace } from "./TextTemplateWorkspace";
@@ -55,13 +56,14 @@ const TYPE_DISPLAY_ORDER = [
 ];
 const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
+const DEFAULT_SAMPLE = '{\n  "number": "INV-2026-001",\n  "issued_at": "2026-08-30",\n  "customer_name": "Example customer",\n  "items": []\n}';
+
 export type TemplateLeaveRef = RefObject<((leave: () => void) => void) | null>;
 
-export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, onSwitchScope }: {
+export function DocumentTemplatesSection({ beforeLeave, handoff, access }: {
   beforeLeave: TemplateLeaveRef;
   handoff?: URLSearchParams;
-  profileAccess?: ProfileTemplateAccess;
-  onSwitchScope?: () => void;
+  access: ProfileTemplateAccess;
 }) {
   const [mode, setMode] = useState<"library" | "published" | "import">("library");
   const [text, setText] = useState<{ draft: PrivateTemplateDraft; recordId?: string }>();
@@ -75,11 +77,17 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const ws = useWorkspace();
   const profile = ws.selectedProfile;
   const permissions = useAuth(auth => auth.permissions);
-  const profileLocal = !!profileAccess;
+  const creator = access === "creator";
+  // Only a new template can choose. A saved one keeps its place.
+  const canChooseScope = !creator && profile !== "global" && !editing;
+  const [importLocal, setImportLocal] = useState(false);
+  const profileLocal = creator || (mode === "import" && (editing ? !!editing.profileLocal : canChooseScope && importLocal));
+  const profileAccess = templateAccess(access, profileLocal);
   const session = useWorkspaceSession();
   const modules = useModuleConfiguration(moduleScope(profile));
   const enabledModules = useEnabledModules(profile);
-  const documentsEnabled = (profileLocal ? enabledModules : modules.configuration?.effective_modules)?.includes("documents");
+  // Not everyone who manages tables can read the module configuration.
+  const documentsEnabled = (creator || !modules.canInspect ? enabledModules : modules.configuration?.effective_modules)?.includes("documents");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,19 +99,23 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const [tableRevision, setTableRevision] = useState(0);
   const [invoiceLoadError, setInvoiceLoadError] = useState("");
   // Names also go on through the tables of modules. New tables are mapped to the profile's own.
-  const [linkedTables, setLinkedTables] = useState<InvoiceSourceTable[]>([]);
+  const [libraryTables, setLibraryTables] = useState<InvoiceSourceTable[]>([]);
+  const [profileTables, setProfileTables] = useState<InvoiceSourceTable[]>([]);
+  const linkedTables = profileLocal ? profileTables : libraryTables;
   const invoiceSourceTables = useMemo(() => linkedTables.filter((table) => !table.linkOnly), [linkedTables]);
   const [setup, setSetup] = useState<"create" | "attach" | "map">("create");
   const [templateSetupSuccess, setTemplateSetupSuccess] = useState<{ name: string; table: string } | null>(null);
   const [templateName, setTemplateName] = useState("");
-  const [templateTable, setTemplateTable] = useState("");
+  const [enteredTable, setEnteredTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
   const [templateSource, setTemplateSource] = useState("");
   const [importedTemplateFields, setImportedTemplateFields] = useState<string[]>([]);
   const [templateCompilerVersion, setTemplateCompilerVersion] = useState("");
   const [typstStatus, setTypstStatus] = useState<{ available: boolean; version: string; error: string } | null>(null);
-  const [templateSampleJson, setTemplateSampleJson] = useState('{\n  "number": "INV-2026-001",\n  "issued_at": "2026-08-30",\n  "customer_name": "Example customer",\n  "items": []\n}');
-  const [defaultSample] = useState(templateSampleJson);
+  const [editedSample, setEditedSample] = useState<string | null>(null);
+  const suggestedSample = useMemo(() => profileLocal && importedTemplateFields.length ? profileTypstSample(importedTemplateFields) : DEFAULT_SAMPLE,
+    [profileLocal, importedTemplateFields]);
+  const templateSampleJson = editedSample ?? suggestedSample;
   const [templatePreviewUrl, setTemplatePreviewUrl] = useState("");
   const [previewUnavailable, setPreviewUnavailable] = useState(false);
   const [templatePreviewCompiler, setTemplatePreviewCompiler] = useState("");
@@ -112,8 +124,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
   const [selectedCatalogueTemplateId, setSelectedCatalogueTemplateId] = useState("");
   const [installed, setInstalled] = useState<InvoiceTemplateSummary[]>([]);
-  const enabledTemplates = useMemo(() => installed.filter(template => !!template.profileLocal === profileLocal), [installed, profileLocal]);
-  const otherScope = useMemo(() => installed.filter(template => !!template.profileLocal !== profileLocal), [installed, profileLocal]);
+  const enabledTemplates = useMemo(() => templatesInScope(installed, profileLocal), [installed, profileLocal]);
+  const otherScope = useMemo(() => templatesInScope(installed, !profileLocal), [installed, profileLocal]);
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
@@ -127,7 +139,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     : undefined;
   const documentFormat: InvoiceTemplateFormat | null = !documentsEnabled ? null
     : mode === "import" ? "typst" : selectedCatalogueTemplate?.format ?? "text";
-  const page = useMemo(() => ({ active: true }), [session, profile, documentsEnabled, profileLocal]);
+  const page = useMemo(() => ({ active: true }), [session, profile, documentsEnabled]);
   useEffect(() => {
     page.active = true;
     return () => { page.active = false; };
@@ -146,23 +158,26 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   const installation = updating || selectedEnabled;
   const mapping = mappingFields(templateMapping?.fieldPaths ?? [], installation);
   const needsBindings = updating && templateMapping && unboundFields(templateMapping.fieldPaths, updating).length > 0;
-  const profileMatch = useMemo(() => profileLocal && templateMapping?.candidate
-    ? matchTextTemplateTables(templateMapping.fieldPaths, profile, linkedTables) : null,
-    [profileLocal, templateMapping, profile, linkedTables]);
+  // A template of the profile reads the tables that its file names.
+  const importMatch = useMemo(() => profileLocal && templateSource
+    ? matchTextTemplateTables(importedTemplateFields, profile, profileTables) : null,
+    [profileLocal, templateSource, importedTemplateFields, profile, profileTables]);
+  const profileMatch = templateMapping?.candidate ? importMatch : null;
+  const templateTable = profileLocal && !editing ? (importMatch?.kind === "existing" ? importMatch.root : "") : enteredTable;
   const [mappingDirty, setMappingDirty] = useState(false);
   const [parentLinks, setParentLinks] = useState<Record<string, string>>({});
   const [closingDirty, setClosingDirty] = useState(false);
   const tablesDirty = mappingDirty || Object.keys(parentLinks).length > 0;
   const dirty = tablesDirty || closingDirty || (mode === "import" && documentTemplateEdited({
-    name: templateName, table: templateTable, path: templatePath, source: templateSource,
+    name: templateName, table: enteredTable, path: templatePath, source: templateSource,
     layout: DEFAULT_TEXT_PDF_LAYOUT, listRows: {}, positions: {}, values: {},
-    sampleEdited: documentFormat === "typst" && templateSampleJson !== defaultSample,
+    sampleEdited: documentFormat === "typst" && editedSample !== null,
   }, editing, DEFAULT_TEXT_PDF_LAYOUT));
   const draftName = (mode === "published" ? selectedCatalogueTemplate?.templateName : templateName.trim()) || tr("nav-new-document-template");
   const discardDescription = dirty ? tr("template-draft-discard", { name: draftName, profile }) : undefined;
   const guard = useActionGuard(session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, templateName, templateTable,
-    templateSource, templatePath, templateSampleJson, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled);
-  const guardRemoval = useGuardedAction(session, profile, profileAccess, ws.schemaRevision, mode, text, documentFormat, templateCatalogue, enabledTemplates, templateCatalogueLoading);
+    templateSource, templatePath, templateSampleJson, templateMapping, mappingDirty, parentLinks, closingDirty, selectedEnabled, profileLocal);
+  const guardRemoval = useGuardedAction(session, profile, access, ws.schemaRevision, mode, text, documentFormat, templateCatalogue, installed, templateCatalogueLoading);
   const guardActivation = useGuardedAction(
     session, profile, mode, documentFormat, editing, selectedCatalogueTemplate, enabledTemplates, templateMapping, linkedTables,
     templateCatalogueLoading, templateSource, templateName, templateTable, templateSampleJson, reviewedTemplateSignature,
@@ -180,20 +195,23 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
 
   function backToLibrary() {
     setText(undefined); setMode("library"); setEditing(undefined); setSelectedCatalogueTemplateId("");
-    setTemplateName(""); setTemplateTable(""); setTemplatePath(""); setTemplateSource("");
-    setTemplateSampleJson(defaultSample); setImportedTemplateFields([]); setReview(undefined);
+    setTemplateName(""); setEnteredTable(""); setTemplatePath(""); setTemplateSource("");
+    setEditedSample(null); setImportedTemplateFields([]); setReview(undefined); setImportLocal(false);
     setTemplateCompilerVersion(typstStatus?.version ?? "");
     setError(""); setOk(""); clearTemplatePreview();
   }
 
   function openTemplate(template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage", recordId?: string) {
-    if (profileAccess) {
+    const local = !!template.profileLocal;
+    const own = templateAccess(access, local);
+    if (own) {
       if (action === "manage" || (action === "copy" && template.format !== "text")) return;
-      if (action === "edit" && !profileTemplateActions(profileAccess, template).canEdit) return;
+      if (action === "edit" && !profileTemplateActions(own, template).canEdit) return;
     }
     setError(""); setOk("");
-    const active = enabledTemplate(template.templateName);
-    const conflict = namedTemplate(otherScope, template.templateName) ?? (active?.templateId !== template.templateId ? active : undefined);
+    const enabled = templatesInScope(installed, local);
+    const active = namedTemplate(enabled, template.templateName);
+    const conflict = namedTemplate(templatesInScope(installed, !local), template.templateName) ?? (active?.templateId !== template.templateId ? active : undefined);
     if (action !== "copy" && conflict) {
       setError(tr("text-template-name-used", { name: template.templateName, table: conflict.inputTableName }));
       return;
@@ -207,12 +225,12 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       }
       setMode("published");
     } else if (template.format === "text") {
-      const draft = textDraft(DEFAULT_TEXT_PDF_LAYOUT, template, templateHeads(template.templateName, templateCatalogue, enabledTemplates, template.format));
-      setText({ draft: action === "copy" ? copyTextDraft(draft, [...templateCatalogue, ...enabledTemplates], template.existingTables) : draft, recordId });
+      const draft = textDraft(DEFAULT_TEXT_PDF_LAYOUT, template, templateHeads(template.templateName, local ? [] : templateCatalogue, enabled, template.format));
+      setText({ draft: action === "copy" ? copyTextDraft(draft, [...templateCatalogue, ...installed], template.existingTables) : draft, recordId });
     } else {
       setEditing(template);
       setTemplateName(template.templateName);
-      setTemplateTable(template.inputTableName);
+      setEnteredTable(template.inputTableName);
       setTemplateCompilerVersion(template.compilerVersion);
       setMode("import");
     }
@@ -273,7 +291,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     setTemplateCatalogueError("");
     try {
       const [catalogue, enabled] = await Promise.all([
-        profileLocal ? [] : Promise.all([documentsApi.listDocumentTemplates("typst"), documentsApi.listDocumentTemplates("text")]),
+        creator ? [] : Promise.all([documentsApi.listDocumentTemplates("typst"), documentsApi.listDocumentTemplates("text")]),
         documentsApi.listEnabledDocumentTemplates(profile),
       ]);
       if (!current()) return;
@@ -294,6 +312,13 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     setParentLinks({}); setMappingDirty(false); setReview(undefined); setSetup(next);
   }
 
+  // Everything both places need is already loaded, so the picked file stays and is only matched again.
+  async function switchScope(local: boolean, current: () => boolean) {
+    if (!canChooseScope || local === profileLocal || !await confirmUnsavedChanges(tablesDirty, discardDescription) || !current()) return;
+    setError(""); setOk(""); setReview(undefined); clearTemplatePreview();
+    setImportLocal(local);
+  }
+
   async function pickInvoiceTemplate(isCurrent: () => boolean) {
     try {
       if (documentFormat !== "typst") throw new Error(tr("invoice-document-module-required"));
@@ -310,8 +335,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       const fieldPaths = await documentsApi.parseInvoiceTemplateContract(source, documentFormat);
       if (!isCurrent() || !session.isCurrent()) return;
       const match = profileLocal ? matchTextTemplateTables(fieldPaths, profile, linkedTables) : undefined;
-      if (match && match.kind !== "existing") throw new Error(tableProblem(match));
-      if (match && editing?.existingTables && !matchesSavedTables(match, editing.existingTables)) {
+      const problem = match && match.kind !== "existing" ? tableProblem(match) : "";
+      // A new file stays open when it can still go to the shared library.
+      if (problem && !canChooseScope) throw new Error(problem);
+      if (match?.kind === "existing" && editing?.existingTables && !matchesSavedTables(match, editing.existingTables)) {
         throw new Error(tr("profile-templates-keep-links"));
       }
       const suggestedName = importedName(selected.split(/[\\/]/).at(-1) ?? "invoice");
@@ -320,10 +347,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       setImportedTemplateFields(fieldPaths);
       if (!editing) setSelectedCatalogueTemplateId("");
       setTemplateName(editing?.templateName ?? suggestedName);
-      setTemplateTable(match?.root ?? editing?.inputTableName ?? suggestedName);
-      if (profileLocal) setTemplateSampleJson(profileTypstSample(fieldPaths));
-      clearTemplatePreview();
-      setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
+      setEnteredTable(editing?.inputTableName ?? suggestedName);
+      if (profileLocal) setEditedSample(null);
+      setReview(undefined); clearTemplatePreview();
+      if (!problem) setOk(tr("invoice-import-read-success", { count: String(fieldPaths.length) }));
     } catch (cause: any) {
       if (isCurrent()) setError(translateError(cause));
     } finally {
@@ -403,7 +430,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         expectedTemplateVersionId: profileAccess === "admin" ? editing?.templateVersionId : undefined,
       });
       if (session.isCurrent()) session.invalidateCounts();
-      if (current()) await published(templateMapping.templateName, templateMapping.inputTableName, false);
+      if (current()) await published(templateMapping.templateName, templateMapping.inputTableName, false, true);
     } catch (cause) {
       if (current()) setError(translateError(cause));
     } finally { if (page.active) setBusy(false); }
@@ -491,14 +518,14 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     }
   }
 
-  async function published(name: string, root: string, created: boolean) {
+  async function published(name: string, root: string, created: boolean, local = false) {
     backToLibrary();
     if (created) {
       setTemplateSetupSuccess({ name, table: root });
       setTableRevision(value => value + 1);
       ws.setSelectedTable(root, profile);
     } else {
-      setOk(tr(profileLocal ? "profile-templates-saved" : "template-workspace-published", { name, profile }));
+      setOk(tr(local ? "profile-templates-saved" : "template-workspace-published", { name, profile }));
     }
     await loadInvoiceCatalogue();
   }
@@ -506,10 +533,12 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   function deleteTemplate(template: InvoiceTemplateSummary) {
     if (deleteBusy || !session) return;
     const name = template.templateName;
-    const active = enabledTemplates.find(item => item.templateId === template.templateId);
-    if (profileAccess ? active !== template || !profileTemplateActions(profileAccess, template).canDelete
+    const local = !!template.profileLocal;
+    const own = templateAccess(access, local);
+    const active = templatesInScope(installed, local).find(item => item.templateId === template.templateId);
+    if (own ? active !== template || !profileTemplateActions(own, template).canDelete
       : !templateCatalogue.includes(template) && active !== template) return;
-    const reviewProfile = profileLocal ? profile : undefined;
+    const reviewProfile = local ? profile : undefined;
     void guardRemoval(null, async isCurrent => {
       const current = () => isCurrent() && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
       if (!current()) return;
@@ -527,7 +556,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
             const label = tr(plan.deleting.length ? "template-workspace-delete-tables" : "template-workspace-delete");
             return requestConfirm({
               title: label + " · " + versionLabel(template),
-              description: profileLocal ? tr("profile-templates-delete-confirm", { name, profile })
+              description: local ? tr("profile-templates-delete-confirm", { name, profile })
                 : tr(plan.deleting.length ? "template-workspace-delete-tables-confirm" : "template-workspace-delete-confirm", { name }),
               children: <>
                 {changed && <FeedbackAlert tone="warning">{tr("template-workspace-delete-changed")}</FeedbackAlert>}
@@ -536,7 +565,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
               cancelLabel: tr("template-workspace-keep"), confirmLabel: label, destructive: true,
             });
           },
-          plan => profileLocal ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained, plan.previewSnapshotIds)
+          plan => local ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained, plan.previewSnapshotIds)
             : documentsApi.deleteDocumentTemplate(template.templateVersionId, plan.deleting, plan.retained),
         );
         if (!approved) return;
@@ -555,8 +584,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         if (!refreshPage) return;
         if (changedTables) setTableRevision(value => value + 1);
         if (active) setInstalled(items => items.filter(item => item !== active));
-        if (!profileLocal) setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
-        setOk(profileLocal ? tr("profile-templates-deleted", { name, profile }) : tr("template-workspace-deleted", { name }));
+        if (!local) setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
+        setOk(local ? tr("profile-templates-deleted", { name, profile }) : tr("template-workspace-deleted", { name }));
       } catch (cause) {
         if (!current()) return;
         await requestInteractionDialog({
@@ -572,14 +601,15 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   }
 
   async function detachTemplate(template: InvoiceTemplateSummary, isCurrent: () => boolean) {
-    if (profileAccess && (deleteBusy || enabledTemplate(template.templateName) !== template
-      || !profileTemplateActions(profileAccess, template).canDetach)) return;
+    const local = !!template.profileLocal;
+    const own = templateAccess(access, local);
+    if (own && (deleteBusy || !installed.includes(template) || !profileTemplateActions(own, template).canDetach)) return;
     const title = tr("text-template-detach");
-    const description = profileLocal ? tr("profile-templates-detach-confirm", { name: template.templateName, profile })
+    const description = local ? tr("profile-templates-detach-confirm", { name: template.templateName, profile })
       : tr("text-template-detach-confirm", { name: template.templateName, table: template.inputTableName })
         + (template.issueClosure ? " " + tr("text-template-detach-closing") : "")
         + (closingDirty ? " " + discardDescription : "");
-    if (!await requestConfirm({ title, description, confirmLabel: title, cancelLabel: profileLocal ? tr("template-workspace-keep") : undefined })
+    if (!await requestConfirm({ title, description, confirmLabel: title, cancelLabel: local ? tr("template-workspace-keep") : undefined })
       || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
     try {
@@ -588,8 +618,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
-      if (!profileLocal) backToLibrary();
-      if (profileLocal) {
+      if (!local) backToLibrary();
+      else {
         setInstalled(items => items.filter(item => item !== template));
         setTableRevision(value => value + 1);
       }
@@ -606,11 +636,11 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
     const isCurrent = () => !cancelled && session.isCurrent();
     setTablesReady(false); setBusy(true); setError(""); setInvoiceLoadError("");
     // Other tables stay available without the invoices.
-    const invoices = profileLocal ? undefined : session.profileTree.fetch({ force: tableRevision > 0 }).then(invoiceTables).catch((cause): InvoiceTables => {
+    const invoices = creator ? undefined : session.profileTree.fetch({ force: tableRevision > 0 }).then(invoiceTables).catch((cause): InvoiceTables => {
       if (isCurrent()) setInvoiceLoadError(translateError(cause));
       return { profile: "", main: [], lists: [] };
     });
-    void Promise.all([session.profileDetails(profile).fetch({ force: tableRevision > 0 }), profileLocal ? [] : tablesApi.listColumnTypes(),
+    void Promise.all([session.profileDetails(profile).fetch({ force: tableRevision > 0 }), creator ? [] : tablesApi.listColumnTypes(),
       session.tableCatalog(profile).fetch(), invoices]).then(([details, types, catalog, issued]) => {
       if (!isCurrent()) return;
       const tables = (details.tables ?? []).map((candidate: any) => ({
@@ -622,8 +652,9 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         columns: (candidate.columns ?? []).filter((column: any) => !column.child_reference)
           .map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text"), linkTarget: column.link_target ?? undefined, linkedValue: column.linked_value ?? undefined })),
       }));
-      if (profileLocal) {
-        setLinkedTables(profileTemplateSources(profile, permissions, tables, catalog));
+      // Templates of the profile start only from its own tables, never from a shared invoice.
+      setProfileTables(profileTemplateSources(profile, permissions, tables.map(table => ({ ...table, issued: undefined })), catalog));
+      if (creator) {
         setTablesReady(true);
         return;
       }
@@ -657,7 +688,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       setColumnTypeGroups(typeGroups);
       setLinkTargets(linkTargetsFromCatalog(catalog, "", false));
       setPostingTables((details.tables ?? []).map((candidate) => ({ ...candidate, columns: candidate.columns ?? [] })));
-      setLinkedTables(tables);
+      setLibraryTables(tables);
       setTablesReady(true);
     }).catch((cause: any) => {
       if (isCurrent()) setError(translateError(cause));
@@ -665,7 +696,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       if (isCurrent()) setBusy(false);
     });
     return () => { cancelled = true; };
-  }, [session, profile, tableRevision, permissions, profileLocal]);
+  }, [session, profile, tableRevision, permissions, creator]);
 
   useEffect(() => {
     void loadInvoiceCatalogue();
@@ -688,8 +719,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
   );
 
   const moduleMapping = { modules: modules.configuration?.modules.filter(module => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta };
-  if (text && session) return <TextTemplateWorkspace initial={text.draft} initialRecordId={text.recordId} beforeLeave={textLeave} profileAccess={profileAccess}
-    session={session} profile={profile} tables={linkedTables} catalogue={templateCatalogue} enabled={enabledTemplates} otherScope={otherScope}
+  if (text && session) return <TextTemplateWorkspace initial={text.draft} initialRecordId={text.recordId} beforeLeave={textLeave} access={access}
+    session={session} profile={profile} libraryTables={libraryTables} profileTables={profileTables} library={templateCatalogue} installed={installed}
     moduleMapping={moduleMapping} columnTypes={visibleColumnTypes} columnTypeGroups={columnTypeGroups} linkTargets={linkTargets}
     canPublish={!!documentsEnabled && !activationBusy} onClose={backToLibrary} onPublished={published} />;
 
@@ -710,9 +741,8 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
       {templateCatalogueError && <ErrorAlert>{templateCatalogueError}</ErrorAlert>}
       {!documentFormat && !modules.loading && <FeedbackAlert tone="warning">{modules.error || tr("invoice-document-module-required")}</FeedbackAlert>}
       {!tablesReady && !busy && retryTables}
-      {mode === "library" ? <TemplateLibrary profile={profile} catalogue={templateCatalogue} enabled={enabledTemplates}
-        profileAccess={profileAccess} onSwitchScope={onSwitchScope}
-        drafts={session && documentsEnabled ? templateDrafts(session, profile, profileAccess).list() : []}
+      {mode === "library" ? <TemplateLibrary profile={profile} catalogue={templateCatalogue} installed={installed} access={access}
+        drafts={session && documentsEnabled ? templateDrafts(session, profile, access).list() : []}
         busy={activationBusy || !session || !documentFormat} loading={templateCatalogueLoading || modules.loading}
         canRefresh={!busy && !!session && !!documentFormat} onRefresh={loadInvoiceCatalogue} onOpen={openTemplate}
         onDelete={deleteTemplate} deleteBusy={deleteBusy}
@@ -723,7 +753,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
         onDiscard={draft => void guard(async current => {
           if (!await requestConfirm({ title: tr("template-workspace-discard"), description: draft.name || tr("nav-new-document-template"),
             confirmLabel: tr("common-discard"), destructive: true }) || !current() || !session?.isCurrent()) return;
-          templateDrafts(session, profile, profileAccess).discard(draft.id);
+          templateDrafts(session, profile, access).discard(draft.id);
           refreshDrafts(value => value + 1);
         })} /> : <Card>
         <CardHeader>
@@ -801,8 +831,10 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
             )}
           </section>
           ) : (<>
+          {canChooseScope && <TemplateScopeSetting profile={profile} profileLocal={profileLocal} disabled={busy}
+            onChange={local => void guard(current => switchScope(local, current))} />}
           {profileLocal && <FeedbackAlert tone="info">
-            {tr("profile-templates-scope", { profile })} {tr("profile-templates-typst")}
+            {!canChooseScope && <>{tr("profile-templates-scope", { profile })}{" "}</>}{tr("profile-templates-typst")}
           </FeedbackAlert>}
           <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-import-step-heading")}{!profileLocal && <Hint id="invoice-import-step-description" />}</h3>
@@ -828,6 +860,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
                 </div>
               </div>
             )}
+            {importMatch && importMatch.kind !== "existing" && !profileMatch && <ErrorAlert>{tableProblem(importMatch)}</ErrorAlert>}
           </section>
           <section className="space-y-3 rounded-lg border p-4 max-sm:p-3">
             <h3 className="flex items-center gap-1.5 font-semibold">{tr("invoice-details-step-heading")}{!profileLocal && <Hint id="invoice-details-step-description" />}</h3>
@@ -853,7 +886,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
                   readOnly={profileLocal || !!editing}
                   value={templateTable}
                   onChange={(e) => {
-                    setTemplateTable(e.target.value);
+                    setEnteredTable(e.target.value);
                     clearTemplatePreview(true);
                   }}
                 />
@@ -875,7 +908,7 @@ export function DocumentTemplatesSection({ beforeLeave, handoff, profileAccess, 
               disabled={busy}
               value={templateSampleJson}
               onChange={(event) => {
-                setTemplateSampleJson(event.target.value);
+                setEditedSample(event.target.value === suggestedSample ? null : event.target.value);
                 clearTemplatePreview(true);
               }}
               spellCheck={false}

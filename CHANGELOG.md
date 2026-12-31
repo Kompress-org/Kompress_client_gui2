@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header. Creating a version by name starts in the same dialog.
 - **Review references** now opens from Actions beside Named versions, or from
   all commands on phones.
+- **Choose where a template is saved while importing or creating it** — the
+  Shared library / Profile templates choice is now a setting of the Typst import
+  and the text template workspace instead of a button above the library.
+  Administrators see the templates and drafts of both in one list.
 
 ### Fixed
 

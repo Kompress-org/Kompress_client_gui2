@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, profileTemplateSources, templateSetup, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templateSetup, templatesInScope, sameTemplateHeads, templateHandoff, templateHeads, templateUpdateVersion, textTemplateNotice, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -179,13 +179,67 @@ test("profile creators can delete their own templates and only administrators ca
     assert.equal(mine.templateVersionId, "9007199254740993");
     const [row] = libraryTemplates([], enabled, "active", "", "creator");
     assert.ok(!row.canEdit && row.canDelete);
-    assert.deepEqual(libraryTemplates([], enabled, "all", "").map(item => item.current), [shared]);
+    assert.deepEqual(libraryTemplates([shared], enabled, "all", "", "creator").map(item => item.current), [mine]);
+    assert.deepEqual(libraryTemplates([], enabled, "all", "", "admin").map(item => item.current), [mine, shared]);
     const other = { ...mine, ownedByMe: false };
     const [locked] = libraryTemplates([], [other], "all", "", "creator");
     assert.ok(!locked.canEdit && !locked.canDelete);
     const [admin] = libraryTemplates([], [other], "all", "", "admin");
     assert.ok(admin.canEdit && admin.canDelete);
   }
+});
+
+test("administrators see both places in one list and each template keeps its own actions", () => {
+  for (const format of ["text", "typst"]) {
+    const base = { format, input_table_name: "Sales", existing_tables: { root_table: "Sales", lists: [] } };
+    const catalogue = invoiceTemplatesFromResponse({ templates: [
+      { ...base, id: "12", template_id: "1", template_name: "Active" },
+      { ...base, id: "20", template_id: "2", template_name: "Inactive" },
+    ] });
+    const enabled = invoiceTemplatesFromResponse({ templates: [
+      { ...base, id: "11", template_id: "1", template_name: "Active", profile_local: false },
+      { ...base, id: "30", template_id: "3", template_name: "Local", profile_local: true, has_issued_documents: true },
+    ] });
+    const names = (filter: "all" | "active" | "inactive" | "drafts", access?: "admin" | "creator") =>
+      libraryTemplates(catalogue, enabled, filter, "", access).map(row => row.current.templateName);
+    assert.deepEqual(names("all"), ["Active", "Inactive", "Local"]);
+    assert.deepEqual(names("active"), ["Active", "Local"]);
+    assert.deepEqual(names("inactive"), ["Inactive"]);
+    assert.deepEqual(names("drafts"), []);
+    for (const filter of ["all", "active"] as const) assert.deepEqual(names(filter, "creator"), ["Local"]);
+    assert.deepEqual(names("inactive", "creator"), []);
+
+    const [active, inactive, local] = libraryTemplates(catalogue, enabled, "all", "");
+    assert.equal(active.current.templateVersionId, "11");
+    assert.equal(active.published.templateVersionId, "12");
+    assert.ok(active.canEdit && active.canDelete && !active.canDetach);
+    assert.equal(inactive.canEdit, format === "text");
+    assert.ok(local.canEdit && local.canDelete && local.canDetach);
+    assert.deepEqual([active, inactive, local].map(row => templateAccess("admin", row.current.profileLocal)), [undefined, undefined, "admin"]);
+    assert.equal(templateAccess("creator", active.current.profileLocal), "creator");
+    const [own] = libraryTemplates(catalogue, enabled, "all", "", "creator");
+    assert.ok(!own.canEdit && !own.canDelete && !own.canDetach);
+  }
+});
+
+test("a name used in the other place stays a separate row and is still found as a conflict", () => {
+  const item = { format: "text", template_name: "Invoice", input_table_name: "Sales" };
+  // Without a template ID the place has to keep the two apart.
+  const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "10" }] });
+  const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "20", input_table_name: "Orders", profile_local: true }] });
+  const rows = libraryTemplates(catalogue, enabled, "all", "");
+  assert.deepEqual(rows.map(row => [row.current.templateVersionId, row.active?.templateVersionId]), [["10", undefined], ["20", "20"]]);
+  assert.equal(libraryTemplates(catalogue, enabled, "inactive", "")[0].current.templateVersionId, "10");
+
+  assert.deepEqual(templatesInScope(enabled, false), []);
+  assert.deepEqual(templatesInScope(enabled, true), enabled);
+  // Publishing to the shared library meets the profile's template, and the other way round.
+  assert.equal(namedTemplate(templatesInScope(enabled, true), " invoice ")?.inputTableName, "Orders");
+  const shared = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "9", profile_local: false }] });
+  assert.equal(namedTemplate(templatesInScope(shared, false), "INVOICE")?.inputTableName, "Sales");
+  assert.equal(namedTemplate(templatesInScope(shared, true), "Invoice"), undefined);
+  // A new version in the library is no change of the profile's own template.
+  assert.deepEqual(templateHeads("Invoice", [], templatesInScope(enabled, true), "text"), { active: "20", published: null });
 });
 
 test("profile templates use readable local tables and follow readable links only", () => {
