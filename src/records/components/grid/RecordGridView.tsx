@@ -1,4 +1,5 @@
 import { DeleteLine } from "../../protection/DeleteLine";
+import { UnlockNotice } from "../../protection/UnlockNotice";
 import { useProtection } from "../../protection/useProtection";
 import { lineOwner } from "../../protection/model";
 import { readRowRevision, type RowRevision } from "@/records/lib/rowRevision";
@@ -1214,10 +1215,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
-  const inspected = heldRow ?? selectedRow;
+  const inspected = heldRow ?? selectedRow ?? rows.find(row => row.__id === openedRecordId);
   const recordOf = (row: GridRow) => ({ profile: workspaceProfile, table, id: row.__id });
   const ownerOf = (row: Record<string, string>) => lineOwner(workspaceProfile, ownerColumn, fields, row);
-  const target = inspected?.__id ? recordOf(inspected) : ownerOf(inspected ?? lockedValues ?? {});
+  const target = inspected?.__id ? recordOf(inspected) : ownerOf(inspected ?? lockedValues ?? {})
+    ?? (!rows.length && openedRecordId ? { profile: workspaceProfile, table, id: openedRecordId } : null);
   const protection = useProtection(target, inspected?.__rowRevision ?? "0", recordDataRevision, isActive, (before, after) => {
     if (!inspected?.__id || inspected.__rowRevision !== before) return;
     inspected.__rowRevision = readRowRevision(after);
@@ -1623,6 +1625,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
+      {target && protection.row?.unlock && <UnlockNotice record={target} unlock={protection.row.unlock} canUpdate={canUpdate} />}
       {!cardsMode && selectedOwner && selectedRow && <EditingElsewhere owner={selectedOwner} id={selectedRow.__id} />}
       {!cardsMode && !checkingAccess && (!canInsert || !canUpdate) && (
         <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-surface-foreground">

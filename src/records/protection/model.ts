@@ -25,7 +25,7 @@ export type Reason = {
   sourceReplaces: boolean;
 };
 export type Confirmation = { challenge: string; code: string };
-export type RecordUnlock = { record: ProtectedRecord; unlockedBy: string; byYou: boolean; locksAt: string };
+export type RecordUnlock = { record: ProtectedRecord | null; unlockedBy: string; byYou: boolean; locksAt: string };
 export type Review = { reasons: Reason[]; confirmation: Confirmation | null };
 export function sameRecord(a: ProtectedRecord, b: ProtectedRecord) {
   return a.profile === b.profile && a.table === b.table && a.id === b.id;

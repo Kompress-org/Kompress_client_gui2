@@ -111,7 +111,7 @@ impl From<Confirmation> for wire::ProtectionConfirmation {
 pub(super) fn unlock_json(unlock: wire::RecordUnlock) -> Result<Value, String> {
     let at = wire::record_instant(unlock.locks_at.ok_or("Missing lock time")?)?;
     Ok(json!({
-        "record": target(unlock.record.ok_or("Missing unlocked record")?),
+        "record": unlock.record.map(target),
         "unlockedBy": unlock.unlocked_by, "byYou": unlock.by_you, "locksAt": at.to_string(),
     }))
 }

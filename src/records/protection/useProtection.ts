@@ -4,7 +4,9 @@ import { RecordDelivery, restricted, type RecordStatus } from "../lib/lifecycle"
 import { protectionApi } from "./api";
 import type { Intent, ProtectedRecord } from "./model";
 import { askProtection } from "./questions";
-import { recordViews, type View } from "./views";
+import { useWorkspace } from "@/workspace/store";
+import type { View } from "./views";
+import { recordViews } from "./window";
 
 export function useProtection(record: ProtectedRecord | null, revision: string, epoch: number,
   active: boolean, onRevision?: (before: string, after: string) => void, delay = 0) {
@@ -12,10 +14,11 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
   const [refresh, reload] = useState(0);
   const revise = useRef(onRevision);
   revise.current = onRevision;
+  const inProfile = useWorkspace(state => record?.profile === "global" || record?.profile === state.selectedProfile);
   const view = useMemo<View | null>(() => {
-    if (!record) return null;
+    if (!record || !inProfile) return null;
     const target: View = {
-      record,
+      record, loading: true,
       update(row, before) {
         if (before && before !== row.revision) revise.current?.(before, row.revision);
         setResult({ view: target, row });
@@ -23,7 +26,7 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
       refresh: () => reload(n => n + 1),
     };
     return target;
-  }, [record?.profile, record?.table, record?.id]);
+  }, [record?.profile, record?.table, record?.id, inProfile]);
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     if (view) return recordViews.show(view);
@@ -38,7 +41,10 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
       void protectionApi.status(view.record).then(row => {
         if (valid && previous === view.row) recordViews.receive(view.record, row);
       }, error => {
-        if (valid && previous === view.row) setResult({ view, row: previous, error: translateError(error) });
+        if (!valid || previous !== view.row) return;
+        view.loading = false;
+        recordViews.settle();
+        setResult({ view, row: previous, error: translateError(error) });
       });
     };
     const timer = delay ? window.setTimeout(load, delay) : undefined;
@@ -62,8 +68,14 @@ export function useProtection(record: ProtectedRecord | null, revision: string, 
 
   const current = result?.view === view ? result : undefined;
   const row = current?.row;
+  useEffect(() => {
+    if (!view || !row?.unlock) return;
+    const remaining = Date.parse(row.unlock.locksAt) - Date.now();
+    const timer = window.setTimeout(view.refresh, remaining > 0 ? remaining + 100 : 10000);
+    return () => window.clearTimeout(timer);
+  }, [view, row]);
   const stale = row?.supported && revision !== "0" && row.revision !== revision;
   const deliveryLock = row && restricted(row) && row.deliveryState !== RecordDelivery.None;
   const error = stale && !deliveryLock ? tr("row-status-stale") : current?.error;
-  return { row, error, intercept };
+  return { row, error, intercept, record };
 }

@@ -12,6 +12,7 @@ import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
 import { lineOwner, Outcome } from "./protection/model";
 import { useOwnerColumn } from "./protection/useOwnerColumn";
+import { UnlockNotice } from "./protection/UnlockNotice";
 import { useProtection } from "./protection/useProtection";
 import { DeliveryNotice, RecordLifecycle, statusLabel } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
@@ -3656,6 +3657,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       {isActive && blockers && blockers.id === recordId &&
         <DeletionReview profile={profile} table={table} id={recordId} initial={blockers.data}
           onClose={() => setBlockers(undefined)} onOpen={(child, id) => { ws.openExactRecord(profile, child, id); }} />}
+      {protection.record && protection.row?.unlock && !filterEntry &&
+        <UnlockNotice record={protection.record} unlock={protection.row.unlock} canUpdate={permissions.canUpdate} />}
       {form.id && form.lookupsSuspended && !lifecycle?.row?.unlock && !filterEntry && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/50 px-4 py-1 text-sm">
           <span>{tr("record-lookup-paused")}</span>

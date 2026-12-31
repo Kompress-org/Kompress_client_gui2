@@ -1,3 +1,4 @@
+import { recordViews } from "@/records/protection/window";
 import { invoke, type AuthSession, type LoginReply } from "@/shared/api/transport";
 
 export const authApi = {
@@ -7,7 +8,7 @@ export const authApi = {
     invoke<AuthSession>("register", {
       username: p.username, email: p.email, password: p.password, confirmation: p.confirmation, timezone: p.timezone, phoneCountry: p.phoneCountry,
     }),
-  logout: () => invoke<void>("logout"),
+  logout: async () => { await recordViews.leaveAll(); return invoke<void>("logout"); },
   changePassword: (current: string, replacement: string, confirmation: string) =>
     invoke<void>("change_password", { current, replacement, confirmation }),
   restoreSession: (refresh = false) => invoke<AuthSession | null>("restore_session", { refresh }),
