@@ -4,9 +4,8 @@ import { FileUp } from "lucide-react";
 import { toast } from "sonner";
 import { canOpenTemplates } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
-import type { InvoiceTemplateFormat } from "@/documents/api";
-import type { InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
-import { attachmentLinkKey } from "@/documents/lib/templateDraft";
+import { documentsApi, type InvoiceTemplateFormat } from "@/documents/api";
+import { importedText, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { translate as tr, translateError } from "@/i18n";
 import { enabledModulesInTree } from "@/modules/shared/modules";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -20,13 +19,16 @@ import { chooseProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceProfileNames } from "@/workspace/workspaceCache";
-import { saveTemplate, type SaveResult } from "./saveTemplate";
+import { saveTemplate } from "./saveTemplate";
+import { TemplateAdvanced } from "./TemplateAdvanced";
+import { TemplatePreview } from "./TemplatePreview";
+import { useTemplateSetup } from "./useTemplateSetup";
 
 const extensions = { typst: "typ", text: "txt" } as const;
 const filename = (path: string) => path.split(/[\\/]/).at(-1) ?? "";
 const stem = (path: string) => filename(path).replace(/\.(typ|txt)$/i, "");
 
-/** Type, file, profile, name. With `template` only a new file for it is picked. */
+/** Type, file, profile, name. With `template` its settings, where a new file is optional. */
 export function AddTemplateDialog({ template, onClose, onSaved }: {
   template?: InvoiceTemplateSummary;
   onClose: () => void;
@@ -37,34 +39,39 @@ export function AddTemplateDialog({ template, onClose, onSaved }: {
   const selectedProfile = useWorkspace(ws => ws.selectedProfile);
   const tree = useModuleTree(selectedProfile || "global");
   const [format, setFormat] = useState<InvoiceTemplateFormat>(template?.format ?? "typst");
-  const [path, setPath] = useState("");
+  const [file, setFile] = useState<{ path: string; source: string }>();
   const [chosen, setChosen] = useState(selectedProfile);
   const [name, setName] = useState(template?.templateName ?? "");
-  const [ambiguous, setAmbiguous] = useState<Extract<SaveResult, { kind: "links" }>>();
-  const [links, setLinks] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const guard = useGuardedAction(session, template);
   const profiles = useMemo(() => tree ? workspaceProfileNames(tree).filter(item =>
     canOpenTemplates(permissions, item) && enabledModulesInTree(tree, item).includes("documents")) : [], [tree, permissions]);
   const profile = profiles.includes(chosen) ? chosen : profiles.length === 1 ? profiles[0] : "";
-  const unlinked = ambiguous?.lists.some(list => !links[attachmentLinkKey(ambiguous.root, list)]);
+  const setup = useTemplateSetup({ format, source: file?.source ?? template?.sourceCode ?? "", profile, name, template });
+  const problem = error || setup.error;
 
   function reset() {
-    setError(""); setAmbiguous(undefined); setLinks({});
+    setError(""); setup.reset();
   }
 
   function pickType(next: InvoiceTemplateFormat) {
     if (next === format) return;
-    reset(); setFormat(next); setPath("");
+    reset(); setFormat(next); setFile(undefined);
+  }
+
+  async function readFile(path: string) {
+    const source = await documentsApi.renderTemplate(path);
+    return { path, source: format === "text" ? importedText(source) : source };
   }
 
   async function pickFile() {
     const picked = await open({ filters: [{ name: tr("gui-template-file"), extensions: [extensions[format]] }] });
     if (typeof picked !== "string") return;
-    reset(); setPath(picked);
+    const next = await readFile(picked);
+    reset(); setFile(next);
     // The file suggests a name until the person types one.
-    if (!template) setName(current => current === stem(path) ? stem(picked) : current);
+    if (!template) setName(current => current === stem(file?.path ?? "") ? stem(picked) : current);
   }
 
   async function save(isCurrent: () => boolean) {
@@ -74,23 +81,24 @@ export function AddTemplateDialog({ template, onClose, onSaved }: {
     try {
       // Only the selected profile can be changed, so the picked one gets selected.
       if (!await chooseProfile(profile) || !current()) return;
-      const form = { format, path, profile, name: name.trim(), links, template };
-      const result = await saveTemplate(form, { session, permissions, isCurrent: current });
-      if (!current()) return;
-      if (result.kind === "links") setAmbiguous(result);
-      if (result.kind !== "saved") return;
+      // The file can change while the form is open. Connections nobody saw yet are shown before it is saved.
+      const latest = file && await readFile(file.path);
+      const looked = latest?.source === file?.source;
+      if (!looked) setFile(latest);
+      const form = { ...setup.form, source: latest?.source ?? setup.form.source };
+      if (!current() || await saveTemplate(form, { session, permissions, isCurrent: current, seen: setup.seen, looked }) !== "saved" || !current()) return;
       useWorkspace.getState().bumpSchemaRevision();
       toast.success(tr("profile-templates-saved", { name: form.name, profile }));
       onSaved();
     } catch (cause) {
-      if (current()) setError(translateError(cause));
+      if (current()) { setError(translateError(cause)); setup.retry(); }
     } finally { setBusy(false); }
   }
 
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
-    <DialogContent className="max-h-[92dvh] min-w-0 overflow-auto sm:max-w-md" showCloseButton={!busy} aria-describedby={undefined}>
+    <DialogContent className="max-h-[92dvh] min-w-0 overflow-auto sm:max-w-lg" showCloseButton={!busy} aria-describedby={undefined}>
       <DialogHeader>
-        <DialogTitle className="break-words">{template ? `${tr("invoice-update-layout")} · ${template.templateName}` : tr("template-add")}</DialogTitle>
+        <DialogTitle className="break-words">{template ? `${tr("msg-settings")} · ${template.templateName}` : tr("template-add")}</DialogTitle>
       </DialogHeader>
       <form className="min-w-0 space-y-4" onSubmit={event => { event.preventDefault(); void guard(null, save); }}>
         {!template && <div className="grid grid-cols-2 gap-2" role="group" aria-label={tr("td-col-type")}>
@@ -99,7 +107,7 @@ export function AddTemplateDialog({ template, onClose, onSaved }: {
         </div>}
         <Button type="button" variant="outline" className="w-full min-w-0" disabled={busy}
           onClick={() => void pickFile().catch(cause => setError(translateError(cause)))}>
-          <FileUp /><span className="truncate">{filename(path) || tr("template-add-choose-file")}</span>
+          <FileUp /><span className="truncate">{filename(file?.path ?? "") || tr("template-add-choose-file")}</span>
         </Button>
         {!template && <>
           <div className="space-y-1.5">
@@ -114,20 +122,12 @@ export function AddTemplateDialog({ template, onClose, onSaved }: {
             <Input id="template-name" value={name} disabled={busy} onChange={event => setName(event.target.value)} />
           </div>
         </>}
-        {ambiguous?.lists.map(list => {
-          const key = attachmentLinkKey(ambiguous.root, list);
-          return <div key={key} className="space-y-1.5">
-            <Label htmlFor={key}>{tr("template-add-link", { table: list.table, parent: list.parent })}</Label>
-            <Select value={links[key] ?? ""} disabled={busy} onValueChange={link => setLinks(current => ({ ...current, [key]: link }))}>
-              <SelectTrigger id={key} className="w-full"><SelectValue placeholder={tr("text-template-choose-link")} /></SelectTrigger>
-              <SelectContent>{list.links.map(link => <SelectItem key={link} value={link}>{link}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>;
-        })}
+        {template && !file && <p className="text-sm text-muted-foreground">{tr("template-keep-file")}</p>}
+        <TemplateAdvanced setup={setup} disabled={busy}><TemplatePreview setup={setup} disabled={busy} /></TemplateAdvanced>
         {tree && !profiles.length && <FeedbackAlert tone="warning">{tr("template-add-no-profile")}</FeedbackAlert>}
-        {error && <ErrorAlert>{error}</ErrorAlert>}
+        {problem && <ErrorAlert>{problem}{setup.failed && <Button type="button" variant="outline" size="sm" onClick={setup.retry}>{tr("common-retry")}</Button>}</ErrorAlert>}
         <DialogFooter>
-          <Button type="submit" disabled={busy || !session || !path || !profile || !name.trim() || unlinked}>{tr("common-save")}</Button>
+          <Button type="submit" disabled={busy || !session || !profile || !name.trim() || !setup.ready}>{tr("common-save")}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

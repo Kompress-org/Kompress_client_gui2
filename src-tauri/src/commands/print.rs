@@ -84,6 +84,21 @@ pub async fn preview_document_pdf(
 }
 
 #[tauri::command]
+pub async fn render_invoice_pdf(
+    state: State<'_, AppState>,
+    profile_name: String,
+    template_source: String,
+    data_json: String,
+) -> Result<tauri::ipc::Response, String> {
+    preview(&state, RenderDocumentPreviewRequest {
+        profile_name,
+        source: Some(Source::TemplateSource(template_source)),
+        data_json,
+        pdf_layout: None,
+    }).await
+}
+
+#[tauri::command]
 pub async fn render_text_pdf(
     state: State<'_, AppState>,
     profile_name: String,

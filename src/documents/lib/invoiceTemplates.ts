@@ -2,7 +2,7 @@ import type { IssueClosure, InvoiceTemplateFormat, TextPdfLayout, TextTemplateAt
 import { permitsTable, type Permission, type ProfileTemplateAccess } from "../../auth/authz.ts";
 import { workspaceTableName, type WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
-import { collectionScopes, customField, matchTextTemplateTables, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
+import { collectionScopes, customField, startTable, type SavedField, type TextSourceTable } from "./invoiceHydration.ts";
 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
@@ -18,8 +18,6 @@ export type InvoiceTemplateSummary = {
   sourceCode: string;
   compilerVersion: string;
   pdfLayout: TextPdfLayout | null;
-  sourceSha256: string;
-  createdAt: string;
   fieldPaths: string[];
   // Fields the profile keeps for documents and XML, shown by the design or not.
   boundFields: string[];
@@ -29,16 +27,6 @@ export type InvoiceTemplateSummary = {
   // Fields and lists whose column was removed.
   lostFields?: string[];
 };
-
-export function templateSetup(fields: string[], root: string, profile: string, tables: TextSourceTable[]) {
-  const match = matchTextTemplateTables(fields, profile, tables);
-  if (match.kind === "existing") return { kind: "attach", match } as const;
-  return { kind: startTable(tables, root, profile) ? "map" : "create", match } as const;
-}
-
-export function textTemplateNotice(target: { candidate: boolean }, active?: InvoiceTemplateSummary) {
-  return target.candidate && active?.existingTables ? "invoice-template-updated" : "text-template-attached";
-}
 
 // A design may show fewer fields than the profile binds, but never an unbound one.
 export function unboundFields(fieldPaths: string[], template: InvoiceTemplateSummary): string[] {
@@ -82,8 +70,6 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       sourceCode: String(item.source_code ?? item.sourceCode ?? ""),
       pdfLayout: (item.pdf_layout ?? item.pdfLayout ?? null) as TextPdfLayout | null,
       compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
-      sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
-      createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
       ...(item.generated_tables ? { generatedTables: item.generated_tables as TextTemplateAttachment } : {}),
@@ -131,25 +117,14 @@ export function closingPostings(tables: { name: string; global?: boolean; column
     })));
 }
 
+export function importedText(source: string) {
+  return source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+}
+
 export function namedTemplate(templates: InvoiceTemplateSummary[], name: string, format?: InvoiceTemplateFormat) {
   const key = name.trim().toLocaleLowerCase();
   return templates.find((item) => (!format || item.format === format) && item.templateName.toLocaleLowerCase() === key);
 }
-
-export type TemplateHeads = { published: string | null; active: string | null };
-
-export function templateHeads(name: string, catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], format?: InvoiceTemplateFormat): TemplateHeads {
-  return {
-    published: namedTemplate(catalogue, name, format)?.templateVersionId ?? null,
-    active: namedTemplate(enabled, name)?.templateVersionId ?? null,
-  };
-}
-
-export function sameTemplateHeads(base: TemplateHeads, current: TemplateHeads) {
-  return base.published === current.published && base.active === current.active;
-}
-
-export type LibraryFilter = "all" | "active" | "inactive" | "drafts";
 
 // The catalogue can include tables available only for transfer. Grants on a
 // template family are keyed by its root, including when reading a child table.
@@ -188,7 +163,7 @@ export function templatesInScope(templates: InvoiceTemplateSummary[], profileLoc
 }
 
 // Administrators see the shared library and the profile's templates in one list.
-export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], filter: LibraryFilter, search: string,
+export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: InvoiceTemplateSummary[], search: string,
   access: ProfileTemplateAccess = "admin") {
   const byId = new Map<string, InvoiceTemplateSummary>();
   const installed = access === "creator" ? templatesInScope(enabled, true) : enabled;
@@ -200,24 +175,26 @@ export function libraryTemplates(catalogue: InvoiceTemplateSummary[], enabled: I
   return [...byId.values()].flatMap((published) => {
     const active = published.templateId ? installed.find(item => item.templateId === published.templateId)
       : namedTemplate(templatesInScope(installed, !!published.profileLocal), published.templateName, published.format);
-    if (filter === "drafts" || (filter === "active" && !active) || (filter === "inactive" && active)) return [];
     const current = active ?? published;
     if (![current.templateName, current.inputTableName, published.inputTableName, current.format].some(value => value.toLocaleLowerCase().includes(query))) return [];
     const actions = published.profileLocal ? profileTemplateActions(access, current)
-      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: false };
+      : { canDelete: true, canEdit: !!active || current.format === "text", canDetach: !!active };
     return [{ current, active, published, ...actions }];
   }).sort((a, b) => a.current.templateName.localeCompare(b.current.templateName));
 }
 
-export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[], tables: TextSourceTable[]) {
+// The template that eFaktúra asked to edit.
+export function templateHandoff(params: URLSearchParams, profile: string, enabled: InvoiceTemplateSummary[]) {
   const name = params.get("editTemplate");
   if (!name || !profile || params.get("section") !== "templates" || (params.has("profile") && params.get("profile") !== profile)) return;
   const matches = enabled.filter(template => template.templateName === name);
-  if (matches.length !== 1) return;
-  const template = matches[0];
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// The invoice it was opened from. Only a template of the shared main table can preview it.
+export function handoffInvoice(params: URLSearchParams, profile: string, template: InvoiceTemplateSummary, tables: TextSourceTable[]) {
   const root = startTable(tables, template.inputTableName, profile);
-  const invoice = root?.issued === "main" && root.profileName === params.get("invoiceProfile")
+  return root?.issued === "main" && root.profileName === params.get("invoiceProfile")
     && root.name === params.get("invoiceTable") && template.existingTables?.root_table === root.name
-    ? params.get("reviewInvoice") : null;
-  return { template, invoice };
+    ? normalizeRecordId(params.get("reviewInvoice")) ?? undefined : undefined;
 }

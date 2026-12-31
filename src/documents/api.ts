@@ -1,5 +1,6 @@
 import { readDocumentFile } from "./lib/documentOutput";
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
+import type { FieldBinding } from "./lib/invoiceHydration";
 import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
 export type TextTemplateAttachment = {
@@ -126,9 +127,9 @@ export const documentsApi = {
     }),
   parseInvoiceTemplateContract: (templateSource: string, format: InvoiceTemplateFormat) =>
     invoke<string[]>("parse_invoice_template_contract", { templateSource, format }),
-  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[],
-    { existingTables, detach = false, issueClosure }: { existingTables?: TextTemplateAttachment; detach?: boolean; issueClosure?: IssueClosure | null } = {}) =>
-    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
+  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId,
+    { existingTables, fieldBindings = [], detach = false, issueClosure }: { existingTables?: TextTemplateAttachment; fieldBindings?: FieldBinding[]; detach?: boolean; issueClosure?: IssueClosure | null } = {}) =>
+    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   previewDocumentPdf: (profileName: string, document: Pick<DocumentSnapshot, "document_id" | "version_number">, layout: TextPdfLayout | null = null) =>
@@ -137,10 +138,12 @@ export const documentsApi = {
     }).then(readDocumentFile),
   renderTextPdf: (profileName: string, text: string, layout: TextPdfLayout | null) =>
     invoke<ArrayBuffer>("render_text_pdf", { profileName, text, layout }).then(readDocumentFile),
+  renderInvoicePdf: (profileName: string, templateSource: string, dataJson: string) =>
+    invoke<ArrayBuffer>("render_invoice_pdf", { profileName, templateSource, dataJson }).then(readDocumentFile),
   textTemplateOutline: (source: string, tables: Array<{ name: string; columns: string[] }>) =>
     invoke<TextTemplateOutline>("text_template_outline", { source, tables }),
-  textTemplateSample: (source: string, listRows: Record<string, number>, linkedRows: Record<string, Record<string, unknown>>) =>
-    invoke<string>("text_template_sample", { source, listRows, linkedRows }),
+  textTemplateSample: (source: string, linkedRows: Record<string, Record<string, unknown>>) =>
+    invoke<string>("text_template_sample", { source, linkedRows }),
   textTemplatePreview: (source: string, dataJson: string) =>
     invoke<TextTemplatePreviewSegment[]>("text_template_preview", { source, dataJson }),
   renderTextInvoice: (templateSource: string, dataJson: string) =>

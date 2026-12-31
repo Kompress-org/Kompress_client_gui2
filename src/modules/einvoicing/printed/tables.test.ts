@@ -26,7 +26,7 @@ test("a year sees the shared invoice tables of every layout, but only with the r
 
 test("rok_2026 attaches the invoice number and nested line properties from the XML mapping definition", async t => {
   const { invoiceTableRole } = loadSource("modules/einvoicing/printed/tables") as typeof import("./tables");
-  const { matchTextTemplateTables, textTemplateAttachment } = loadSource("documents/lib/invoiceHydration") as typeof import("../../../documents/lib/invoiceHydration");
+  const { attachmentMapping, matchTextTemplateTables } = loadSource("documents/lib/invoiceHydration") as typeof import("../../../documents/lib/invoiceHydration");
   const transport = loadSource("shared/api/transport") as typeof import("../../../shared/api/transport");
   const channel = { ...emptyChannel("global"), mapping: "Peppol invoice", layouts: [] };
   const mapping = {
@@ -48,9 +48,8 @@ test("rok_2026 attaches the invoice number and nested line properties from the X
     { name: "einvoice_line_properties", columns: [field("Value"), field("Line", "einvoice_lines")] },
   ].map(table => ({ ...table, profileName: "global", issued: invoiceTableRole(issued, "global", table.name) }));
   const paths = ["einvoices.Number", "items[].einvoice_lines.Item", "items[].properties[].einvoice_line_properties.Value"];
-  const match = matchTextTemplateTables(paths, "rok_2026", tables);
-  assert.equal(match.kind, "existing");
-  assert.deepEqual(textTemplateAttachment(match, {}), { root_table: "einvoices", lists: [
+  assert.equal(matchTextTemplateTables(paths, "rok_2026", tables).kind, "existing");
+  assert.deepEqual(attachmentMapping(paths, tables, "rok_2026", {}, "").existingTables, { root_table: "einvoices", lists: [
     { collection_path: "items[]", table_name: "einvoice_lines", parent_link: "Invoice" },
     { collection_path: "items[].properties[]", table_name: "einvoice_line_properties", parent_link: "Line" },
   ] });

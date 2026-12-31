@@ -36,13 +36,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Add a template in one form** — pick Typst or text, a file, a profile and a
   name, and save. The file says which tables it reads, also for the shared
   invoice tables, so there is no sample data, table name or mapping to fill in.
-  The form asks for a link only when a list has more than one. Saving into
-  another profile selects it.
+  Saving into another profile selects it.
+- **Advanced options of a template** — the form has one closed section, filled in
+  already, for the columns the fields read, the place where the template is
+  available and the rule that closes a record when its document is issued. It
+  opens by itself only when a name does not lead to a column, and saving waits
+  until everything is chosen. A real record can be picked there to see the PDF
+  before saving.
 - **Enable a library template with one click** — a template whose tables the
-  profile already has is enabled right away. Only others open the mapping.
-- **Choose where a new text template is saved** — the Shared library / Profile
-  templates choice is a setting of the text template workspace. Administrators
-  see the templates and drafts of both in one list.
+  profile already has is enabled right away. Only others open the form with what
+  is missing. A template that lost a column is repaired in its Settings.
+- **Writing a text template** — the page is a name, the text and Save. It saves
+  the same way as the form and has the same Advanced section, where an
+  administrator also chooses every year or only this profile. Saving asks only
+  when the name already exists with other contents, or when the template changed
+  since it was opened.
+
+### Removed
+
+- **Creating tables from a template** — a template is connected to tables that
+  exist. New tables are made in the table designer.
+- **The Manage page of a template** — Settings, Enable and Turn off are in the
+  list of templates.
+- **The review step of a text template** — with its mapping window and the format
+  help. The connections are in Advanced.
+- **Private drafts of a text template** — the template is saved, or the page asks
+  before unsaved text is lost. Saving again after a failure adds no new version.
+- **Test data of a text template** — the editor previews its own example rows or
+  a real record.
+- **The copy of a template** — save its text and add it under another name.
 
 ### Fixed
 

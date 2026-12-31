@@ -502,6 +502,7 @@ pub fn run() {
             commands::print::render_template,
             commands::print::get_typst_status,
             commands::print::preview_document_pdf,
+            commands::print::render_invoice_pdf,
             commands::print::render_text_pdf,
             commands::print::render_text_invoice,
             commands::text_template::text_template_outline,
