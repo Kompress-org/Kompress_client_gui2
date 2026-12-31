@@ -130,6 +130,34 @@ test("rowCurrencySources keys entries by id, rowRevision, and currency column", 
   );
 });
 
+for (const fill of ["DefaultFromSource", "LockedToSource"] as const) {
+  const source = { link: "partner", currency: "currency", amounts: ["amount"], fill };
+  const fields = [field({ dataKey: "partner" }), field({ dataKey: "currency" }), field({ dataKey: "amount" })];
+
+  test(`rowCurrencySources leaves a prefilled link without a currency on a new row to be followed (${fill})`, () => {
+    const form = { ...minimalForm(fields, ["12", "", ""]), id: "", rowRevision: "0" as const };
+    assert.deepEqual(rowCurrencySources(form, [source]), {});
+  });
+
+  test(`rowCurrencySources keeps the currency a new row already shows (${fill})`, () => {
+    const form = { ...minimalForm(fields, ["12", "USD", ""]), id: "", rowRevision: "0" as const };
+    assert.deepEqual(rowCurrencySources(form, [source]), { ":0:currency": { link: "12", currency: "USD" } });
+  });
+
+  test(`rowCurrencySources does not follow the unchanged link of a saved row without a currency (${fill})`, () => {
+    const form = minimalForm(fields, ["12", "", ""]);
+    assert.deepEqual(rowCurrencySources(form, [source]), { "42:3:currency": { link: "12", currency: "" } });
+  });
+}
+
+test("rowCurrencySources waits for a link on a new row that has none", () => {
+  const form = { ...minimalForm([field({ dataKey: "partner" }), field({ dataKey: "currency" })], ["", ""]), id: "", rowRevision: "0" as const };
+  assert.deepEqual(
+    rowCurrencySources(form, [{ link: "partner", currency: "currency" } as any]),
+    { ":0:currency": { link: "", currency: "" } },
+  );
+});
+
 test("conflictClassificationKey maps every classification to its Fluent key", () => {
   assert.equal(conflictClassificationKey("mine-only"), "ui-only-your-draft-changed");
   assert.equal(conflictClassificationKey("server-only"), "ui-only-the-server-changed");

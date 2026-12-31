@@ -101,12 +101,17 @@ export function conflictClassificationKey(classification: StaleSaveReview["field
   }
 }
 
+/** The links whose currency the row already has. Nobody chose the blank currency of a new row,
+ * so its link is left out and still followed, as the server does when it saves the row. */
 export function rowCurrencySources(next: FormStateShape, sources: CurrencySource[]) {
   const seen: Record<string, { link: string; currency: string }> = {};
   for (const source of sources) {
     const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
     const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
-    seen[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
+    const link = next.values[linkIndex] ?? "";
+    const currency = next.values[currencyIndex] ?? "";
+    if (!next.id && link && !currency) continue;
+    seen[`${next.id}:${next.rowRevision}:${source.currency}`] = { link, currency };
   }
   return seen;
 }

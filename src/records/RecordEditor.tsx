@@ -1375,6 +1375,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           const key = `${before.id}:${before.rowRevision}:${source.currency}`;
           const seen = seenCurrencySources.current[key];
           if (seen?.link === link) break;
+          // The person chose a currency while the one of a prefilled link was still being read.
+          if (!seen && shown) { seenCurrencySources.current[key] = { link, currency: shown }; break; }
           const paired = shown || (link && seen?.currency) || "";
           const amounts = source.amounts.map((amount) => before.values[before.fields.findIndex((field) => field.dataKey === amount)] ?? "");
           const followed = await recordsApi.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountNumber,
@@ -1392,6 +1394,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             if (!latest || latest.id !== before.id || latest.rowRevision !== before.rowRevision || latest.values[linkIndex] !== link || latest.values[currencyIndex] !== shown) return latest;
             const next: FormStateShape = { ...latest, values: [...latest.values] };
             next.values[currencyIndex] = followed.currency;
+            // The currency of a link the app filled in is no edit of the person.
+            if (latest.autofilledValues?.[linkIndex] === link && !latest.autofilledValues[currencyIndex]) {
+              next.autofilledValues = [...latest.autofilledValues];
+              next.autofilledValues[currencyIndex] = followed.currency;
+            }
             if (followed.clear_amounts) {
               for (const amount of source.amounts) {
                 const index = next.fields.findIndex((field) => field.dataKey === amount);
@@ -2006,11 +2013,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (gone.length) setError(tr("record-kept-edits-columns-gone", { columns: gone.join(", ") }));
     next.id = row.kind === "new" ? "" : row.id;
     next.rowRevision = draft.rowRevision;
-    for (const source of currencySources) {
-      const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
-      const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
-      seenCurrencySources.current[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
-    }
+    seenCurrencySources.current = rowCurrencySources(next, currencySources);
     setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
