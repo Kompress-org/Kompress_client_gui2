@@ -54,18 +54,6 @@ export function attachmentChoices(match: ExistingTextTables, parentLinks: Record
   }));
 }
 
-export async function allowMappingPreview(
-  edited: Mapping | null,
-  next: Mapping,
-  usesSavedMapping: boolean,
-  confirmDiscard: () => Promise<boolean>,
-  isCurrent: () => boolean,
-) {
-  if (!isCurrent()) return false;
-  if (!edited || (!usesSavedMapping && templateMappingKey(next) === templateMappingKey(edited))) return true;
-  return await confirmDiscard() && isCurrent();
-}
-
 export function importedText(source: string) {
   return source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 }

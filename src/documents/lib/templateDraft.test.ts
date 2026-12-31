@@ -3,7 +3,7 @@ import test from "node:test";
 import { invoiceTemplatesFromResponse } from "./invoiceTemplates.ts";
 import { textTemplateAttachment } from "./invoiceHydration.ts";
 import {
-  allowMappingPreview, attachmentChoices, attachmentLinkKey, copyTextDraft, documentTemplateEdited, draftPublication,
+  attachmentChoices, attachmentLinkKey, copyTextDraft, documentTemplateEdited, draftPublication,
   draftRegistrationSignature, importedName, importedText, templateDrafts, templateMappingKey, textDraft,
 } from "./templateDraft.ts";
 
@@ -97,20 +97,6 @@ test("attachment drafts restore parent links only for the same list, tables and 
     assert.equal(textTemplateAttachment(changed, attachmentChoices(changed, links)), undefined);
   }
   assert.equal(textTemplateAttachment(match, attachmentChoices(match, links))?.lists[0].parent_link, "Replacement");
-});
-
-test("a dismissed or stale mapping replacement keeps the draft and compatible previews skip the prompt", async () => {
-  const draft = { inputTableName: "rows", fieldPaths: ["name"], templateVersionId: "" };
-  const changed = { ...draft, fieldPaths: ["price"] };
-  const unexpected = async () => assert.fail("unexpected discard prompt");
-  assert.equal(await allowMappingPreview(null, changed, false, unexpected, () => true), true);
-  assert.equal(await allowMappingPreview(draft, { ...draft }, false, unexpected, () => true), true);
-  assert.equal(await allowMappingPreview(draft, changed, false, async () => false, () => true), false);
-  assert.equal(await allowMappingPreview(draft, draft, true, async () => false, () => true), false);
-  assert.equal(await allowMappingPreview(draft, changed, false, unexpected, () => false), false);
-  let current = true;
-  assert.equal(await allowMappingPreview(draft, changed, false, async () => { current = false; return true; }, () => current), false);
-  assert.equal(await allowMappingPreview(draft, changed, false, async () => true, () => true), true);
 });
 
 test("text imports normalize line endings and the leading BOM without parsing or losing broken placeholders", () => {

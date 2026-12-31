@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, FilePlus, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
+import { Copy, FileText, FileUp, Pencil, Search, Trash2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import type { ProfileTemplateAccess } from "@/auth/authz";
 import { libraryTemplates, type InvoiceTemplateSummary, type LibraryFilter } from "@/documents/lib/invoiceTemplates";
@@ -36,7 +36,7 @@ export function TemplateLibrary(props: {
   deleteBusy: boolean;
   onRefresh: () => Promise<void>;
   onNew: () => void;
-  onImport: (format: InvoiceTemplateSummary["format"]) => void;
+  onAdd: () => void;
   onOpen: (template: InvoiceTemplateSummary, action: "edit" | "copy" | "manage") => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
   onDetach: (template: InvoiceTemplateSummary) => void;
@@ -53,9 +53,8 @@ export function TemplateLibrary(props: {
     <PageHeaderRow>
       <PageHeader icon={<FileText />} title={tr(creator ? "profile-templates-title" : "nav-document-templates")} description={props.profile} />
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("typst")}><FileUp />{tr("invoice-import-typst-file")}</Button>
-        <Button variant="outline" disabled={props.busy} onClick={() => props.onImport("text")}><FileUp />{tr("invoice-import-text-file")}</Button>
-        <Button disabled={props.busy} onClick={props.onNew}><FilePlus />{tr("nav-new-document-template")}</Button>
+        <Button variant="outline" disabled={props.busy} onClick={props.onNew}><Pencil />{tr("template-write-text")}</Button>
+        <Button onClick={props.onAdd}><FileUp />{tr("template-add")}</Button>
       </div>
     </PageHeaderRow>
     {creator && <p className="text-sm text-muted-foreground">{tr("profile-templates-scope", { profile: props.profile })}</p>}

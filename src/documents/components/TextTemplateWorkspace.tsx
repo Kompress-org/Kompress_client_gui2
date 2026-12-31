@@ -6,12 +6,10 @@ import { toast } from "sonner";
 import type { ProfileTemplateAccess } from "@/auth/authz";
 import { currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
 import { DEFAULT_TEXT_PDF_LAYOUT, documentsApi, type TextTemplateOutline } from "@/documents/api";
-import {
-  changedList, matchTextTemplateTables, matchesSavedTables, startTable, textTemplateAttachment,
-  type ExistingTextTables, type TableMatch, type TextSourceTable,
-} from "@/documents/lib/invoiceHydration";
+import { matchTextTemplateTables, matchesSavedTables, startTable, textTemplateAttachment, type TextSourceTable } from "@/documents/lib/invoiceHydration";
 import type { ApplyInvoiceTemplateMapping, TemplateModuleMapping } from "@/documents/lib/invoiceTemplateMapping";
 import { invoiceTemplatesFromResponse, mappingFields, namedTemplate, profileTemplateActions, templateAccess, templateHeads, templatesInScope, unboundFields, type InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
+import { tableProblem, templateConflict } from "@/documents/lib/tableProblem";
 import { activateDocumentTemplate } from "@/documents/lib/templateActivation";
 import {
   attachmentChoices, copyTextDraft, documentTemplateEdited, draftPublication, draftRegistrationSignature,
@@ -40,7 +38,7 @@ import { InvoiceTemplateMappingEditor } from "./InvoiceTemplateMappingEditor";
 import { ExistingTemplateMapping, ExistingTextTemplateTables } from "./TextTemplateTables";
 import { TextTemplateTestData } from "./TextTemplateTestData";
 
-export async function pickTextSource(current: () => boolean) {
+async function pickTextSource(current: () => boolean) {
   const path = await open({ filters: [{ name: "Text", extensions: ["txt"] }] });
   if (typeof path !== "string" || !current()) return;
   const filename = path.split(/[\\/]/).at(-1) || "invoice.txt";
@@ -50,23 +48,6 @@ export async function pickTextSource(current: () => boolean) {
   } catch (cause) {
     throw new Error(tr("template-workspace-import-error", { error: translateError(cause) }));
   }
-}
-
-export function tableProblem(match: Exclude<TableMatch, ExistingTextTables>) {
-  return match.kind === "shared" ? tr("text-template-shared", { table: match.table, path: match.path })
-    : match.kind === "unknown" ? tr("text-template-unknown", { path: match.path })
-    : match.kind === "link" ? (match.use ? tr("text-template-link", { path: match.path, name: match.use }) : tr("text-template-link-unnamed", { path: match.path }))
-    : match.kind === "mixed" ? tr("text-template-mixed", { path: match.path, table: match.table })
-    : match.kind === "noParent" ? tr("text-template-no-parent", { list: match.scope.replaceAll("[]", "") })
-    : tr("text-template-no-link", { list: match.scope.replaceAll("[]", ""), table: match.table, parent: match.parent });
-}
-
-function templateConflict({ templateName: name, existingTables: saved }: InvoiceTemplateSummary, match: ExistingTextTables) {
-  if (!saved) return tr("text-template-attach-again");
-  if (match.root !== saved.root_table) return tr("text-template-root-changed", { name, saved: saved.root_table, table: match.root });
-  const list = changedList(match, saved);
-  return list ? tr("text-template-list-changed", { name, list: list.scope.replaceAll("[]", ""), saved: list.saved, table: list.table })
-    : tr("text-template-attach-again");
 }
 
 const NO_LIBRARY: InvoiceTemplateSummary[] = [];

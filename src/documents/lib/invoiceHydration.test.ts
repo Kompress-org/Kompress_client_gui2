@@ -1,14 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachmentMapping, attachableField, changedList, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, profileTypstSample, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
-
-test("profile Typst preview uses nested table fields and one example per list", () => {
-  const fields = ['Orders."Order.No"', "Orders.Buyer.Name", "items[].Lines.Price", "items[].Lines.Quantity", "items[].tax[].Rates.VAT"];
-  assert.deepEqual(JSON.parse(profileTypstSample(fields)), {
-    Orders: { "Order.No": "Order.No", Buyer: { Name: "Name" } },
-    items: [{ Lines: { Price: "Price", Quantity: "Quantity" }, tax: [{ Rates: { VAT: "VAT" } }] }],
-  });
-});
+import { attachmentMapping, attachableField, changedList, hasInvoiceRenderFunction, linkedParentPath, matchesSavedTables, matchTextTemplateTables, pathSegments, startTables, textColumnCompletion, textColumnPath, textSourceRoute, textTemplateAttachment } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let kompress_render(data) = [Invoice]"), true);

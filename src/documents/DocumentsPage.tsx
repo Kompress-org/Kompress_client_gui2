@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Files, FileText, FolderOpen, ReceiptText } from "lucide-react";
 import { canManage, canOpenTemplates, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
+import { AddTemplateDialog } from "@/documents/add_template/AddTemplateDialog";
 import { documentsApi } from "@/documents/api";
 import { DocumentBrowser } from "@/documents/components/DocumentBrowser";
 import { DocumentDetail } from "@/documents/components/DocumentDetail";
@@ -10,6 +11,7 @@ import { DocumentTemplatesSection, type TemplateLeaveRef } from "@/documents/com
 import { RecordDocumentDialog } from "@/documents/components/RecordDocumentDialog";
 import { DocumentState, documentSourceKey, openedListEntry, readDocument, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { documentTables } from "@/documents/lib/documentTables";
+import type { InvoiceTemplateSummary } from "@/documents/lib/invoiceTemplates";
 import { documentProfiles, type DocumentView } from "@/documents/lib/recordDocuments";
 import { translate as tr, translateError } from "@/i18n";
 import { invoiceReviewRoute, reviewReturnRoute } from "@/modules/einvoicing/prepared/review";
@@ -34,7 +36,7 @@ import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfigu
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
 import { templateDrafts } from "@/documents/lib/templateDraft";
 
-function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
+function Templates({ beforeLeave, onAdd }: { beforeLeave: TemplateLeaveRef; onAdd: (template?: InvoiceTemplateSummary) => void }) {
   const profile = useWorkspace((ws) => ws.selectedProfile);
   const session = useWorkspaceSession();
   const admin = useAuth(auth => canManage(auth.permissions, STRUCT_TABLE));
@@ -51,7 +53,7 @@ function Templates({ beforeLeave }: { beforeLeave: TemplateLeaveRef }) {
   }, [params, setParams]);
   if (!session || !profile) return <p className="text-sm text-muted-foreground">{tr("msg-choose-a-profile")}</p>;
   return <DocumentTemplatesSection key={JSON.stringify([templateDrafts(session, profile).key, profile, reset, access])}
-    access={access}
+    access={access} onAdd={onAdd}
     beforeLeave={beforeLeave} handoff={admin && !reset && session === handoff.session && profile === handoff.profile ? handoff.params : undefined} />;
 }
 
@@ -165,6 +167,9 @@ export default function DocumentsPage() {
   const scope = scopedTable ? `${profile}/${scopedTable}` : profile;
   const [refresh, setRefresh] = useState(0);
   const [locked, setLocked] = useState(false);
+  // Kept here, because saving into another profile selects it and loads the templates again.
+  const [adding, setAdding] = useState<{ template?: InvoiceTemplateSummary }>();
+  const [added, setAdded] = useState(0);
   const selected = outside ? "" : params.get("document") ?? "";
   const revision = useMemo<DocumentView | undefined>(() => {
     if (params.has("issue")) return { issue: Number(params.get("issue")) };
@@ -262,8 +267,11 @@ export default function DocumentsPage() {
             }}
           />}
         </TabsContent>
-        {canManageTemplates && <TabsContent value="templates"><Templates key={ws.selectedProfile} beforeLeave={beforeLeave} /></TabsContent>}
+        {canManageTemplates && <TabsContent value="templates"><Templates key={JSON.stringify([ws.selectedProfile, added])} beforeLeave={beforeLeave}
+          onAdd={template => setAdding({ template })} /></TabsContent>}
       </SectionSwitcher>
+      {adding && <AddTemplateDialog template={adding.template} onClose={() => setAdding(undefined)}
+        onSaved={() => { setAdding(undefined); setAdded(n => n + 1); }} />}
     </PageLayout>
   );
 }
