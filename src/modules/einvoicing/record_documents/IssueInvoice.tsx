@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PdfRetry } from "@/documents/components/PdfRetry";
 import { translate as tr, useTranslation } from "@/i18n";
+import { lockedByHint } from "@/records/lib/fieldInfo";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
@@ -19,20 +20,26 @@ import { TemplateChoice, type OpenTemplates } from "../printed/TemplateChoice";
 import { StandardDocument, standardLayout, type RecordInvoice } from "./api";
 import { useFiles } from "./useFiles";
 
-export function ReviewedDate({ review, busy, onEdit }: { review: Review; busy: boolean; onEdit: () => void }) {
+/** The date is changed where it is written: on the invoice, or on the record that fills it in.
+ * `openedFrom` is the table of the record behind this window, so closing it leads there. */
+export function ReviewedDate({ review: { preview }, openedFrom, busy, onEdit, onClose }: {
+  review: Review; openedFrom: string; busy: boolean; onEdit: () => void; onClose: () => void;
+}) {
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const date = review.preview.issue_date;
+  const { issue_date: date, issue_date_locked: locked, issue_date_source: source } = preview;
   return <div className="flex flex-wrap items-center gap-2 text-sm">
     <strong>{tr("outgoing-issue-date")}</strong>
     {date ? <time className="tabular-nums" dateTime={date}>{formatTemporal(date)}</time>
       : <span className="text-warning-text">{tr("outgoing-date-missing")}</span>}
-    <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>{tr("outgoing-edit-date")}</Button>
+    {!locked ? <Button variant="outline" size="sm" disabled={busy} onClick={onEdit}>{tr("outgoing-edit-date")}</Button>
+      : source && source === openedFrom ? <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>{tr("outgoing-edit-date-in", { table: source })}</Button>
+      : <span className="text-muted-foreground">{lockedByHint(source)}</span>}
   </div>;
 }
 
 /** What was reviewed and what the person still has to agree to. Another review starts without any consent. */
-function Reviewed({ profile, record: { invoice }, review, busy, blocked, onEdit, onClose, onIssue }: {
-  profile: string; record: RecordInvoice; review: Review; busy: boolean; blocked: boolean;
+function Reviewed({ profile, record: { invoice }, openedFrom, review, busy, blocked, onEdit, onClose, onIssue }: {
+  profile: string; record: RecordInvoice; openedFrom: string; review: Review; busy: boolean; blocked: boolean;
   onEdit: () => void; onClose: () => void; onIssue: (request: IssueRequest) => void;
 }) {
   const [missing, setMissing] = useState(false);
@@ -42,7 +49,7 @@ function Reviewed({ profile, record: { invoice }, review, busy, blocked, onEdit,
   const request = issueRequest(profile, invoice.record_id, review, { missingFile: missing, validationErrors: override });
   const warning = missingFile(review);
   return <>
-    <ReviewedDate review={review} busy={busy} onEdit={onEdit} />
+    <ReviewedDate review={review} openedFrom={openedFrom} busy={busy} onEdit={onEdit} onClose={onClose} />
     {review.pdf.length > 0 && review.xml && <div className="flex flex-wrap gap-2">
       <Button size="sm" variant={kind === "pdf" ? "default" : "outline"} onClick={() => setKind("pdf")}>{tr("outgoing-preview-pdf")}</Button>
       <Button size="sm" variant={kind === "xml" ? "default" : "outline"} onClick={() => setKind("xml")}>{tr("outgoing-preview-xml")}</Button>
@@ -72,8 +79,8 @@ function Reviewed({ profile, record: { invoice }, review, busy, blocked, onEdit,
 
 /** The final step. One template of the person's own prints the issued PDF, several wait for a choice,
  * and without any the standard invoice is archived. */
-export function IssueInvoice({ profile, record, openTemplates, onOpenInvoice, onClose, onIssued }: {
-  profile: string; record: RecordInvoice; openTemplates: OpenTemplates;
+export function IssueInvoice({ profile, record, openedFrom, openTemplates, onOpenInvoice, onClose, onIssued }: {
+  profile: string; record: RecordInvoice; openedFrom: string; openTemplates: OpenTemplates;
   onOpenInvoice: () => void; onClose: () => void; onIssued: () => void;
 }) {
   const { invoice } = record;
@@ -112,7 +119,7 @@ export function IssueInvoice({ profile, record, openTemplates, onOpenInvoice, on
         <ErrorAlert>{error}</ErrorAlert>
         <Button className="justify-self-start" variant="outline" disabled={busy} onClick={again}>{tr("common-retry")}</Button>
       </>}
-      {review && <Reviewed key={review.preview.review_sha256} profile={profile} record={record} review={review} busy={busy}
+      {review && <Reviewed key={review.preview.review_sha256} profile={profile} record={record} openedFrom={openedFrom} review={review} busy={busy}
         blocked={!!error || !!retryPreview} onEdit={onOpenInvoice} onClose={onClose} onIssue={issue} />}
     </DialogContent>
   </Dialog>;

@@ -8,6 +8,8 @@ import type { StandardDocument } from "../record_documents/api";
 export type OutgoingInvoicePreview = {
   xml: string; pdf: Uint8Array<ArrayBuffer>; pdf_pages: number; template: InvoiceTemplate | null;
   review_sha256: string; issue_date: string; xml_unavailable: string; pdf_unavailable: string;
+  /** Another record fills in the date. Its table is empty when this person may not read it. */
+  issue_date_locked: boolean; issue_date_source: string;
   issues: Issue[]; official_validation: OfficialValidation | null; requires_validation_override: boolean; can_issue: boolean;
 };
 
