@@ -51,6 +51,8 @@ import { useConfirmRecordChanges } from "@/records/outsidePeriod/confirmRecordCh
 import { outsidePeriodNote } from "@/records/outsidePeriod/confirmDates";
 import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/datesToSave";
 import { resetFields } from "@/records/lib/overrideResets";
+import { overrideResetReview, overrideResetTarget, resetActionLabel } from "@/records/overrideReset/overrideReset";
+import { useOverrideReset } from "@/records/overrideReset/useOverrideReset";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -419,6 +421,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   fieldsRef.current = fields;
   const dirtyKeysRef = useRef(dirtyKeys);
   const confirmRecordChanges = useConfirmRecordChanges(workspaceProfile, bufferKey, isActive);
+  const requestOverrideReset = useOverrideReset([session, profile, table, bufferKey, isActive, fields]);
   dirtyKeysRef.current = dirtyKeys;
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -873,6 +876,26 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (fieldIndex === undefined) return;
     applyGridEdit(row, fieldIndex, String(event.oldValue ?? ""));
     event.api.refreshCells({ rowNodes: [event.node], force: true });
+  }
+
+  /** Asks first, as the form does, and resets the cell of the same saved row only. */
+  function resetGridOverride({ __key, __id, __rowRevision }: GridRow, fieldIndex: number) {
+    const { dataKey } = fields[fieldIndex];
+    const target = () => {
+      const row = rowsRef.current.find((candidate) => candidate.__key === __key && candidate.__id === __id && candidate.__rowRevision === __rowRevision);
+      return row && isFocused() && !savingRef.current && !loadingRef.current && !ownedElsewhere(__id) && !isKept(row)
+        && (!dirtyKeysRef.current.size || dirtyKeysRef.current.has(__key)) ? row : null;
+    };
+    void requestOverrideReset(() => {
+      const row = target();
+      if (!row) return null;
+      const baseline = baselineRef.current.get(__key);
+      const linkDisplay = baseline?.[dataKey] === row[dataKey] ? baseline?.[linkLabelKey(dataKey)] : undefined;
+      return overrideResetReview(scriptForm(row), fieldIndex, { pricingTables: pricingCatalog.tables, linkDisplay });
+    }, () => {
+      const row = target();
+      if (row) applyGridEdit({ ...row }, fieldIndex, row[dataKey], true);
+    });
   }
 
   function applyGridEdit(row: GridRow, fieldIndex: number, before: string, reset = false) {
@@ -1745,10 +1768,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
-                onClick={() => applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey], hasManualValue(focusedOverride))}>
-                {hasManualValue(focusedOverride)
-                  ? focusedField.linkedValue?.overridable ? tr("record-copied-reset") : tr("record-script-reset")
-                  : tr("record-keep-manual")}
+                onClick={() => hasManualValue(focusedOverride)
+                  ? resetGridOverride(selectedRow, focusedFieldIndex)
+                  : applyGridEdit({ ...selectedRow }, focusedFieldIndex, selectedRow[focusedField.dataKey])}>
+                {hasManualValue(focusedOverride) ? resetActionLabel(overrideResetTarget(focusedField)) : tr("record-keep-manual")}
               </Button>
             )}
             <FieldDetailsPopover field={focusedField} fields={fields}

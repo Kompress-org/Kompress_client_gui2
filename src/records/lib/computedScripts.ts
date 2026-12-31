@@ -150,6 +150,11 @@ export function applyMappedIntent(form: OverrideFields, index: number): void {
   form.valueOverrides = { ...form.valueOverrides, [field.dataKey]: { intent: "automatic", baseline: "automatic" } };
 }
 
+/** What the field holds once its manual value is reset. Empty also when it is still to be calculated. */
+export function automaticValue(entry: ValueOverrideEntry): string {
+  return entry.liveExpected ?? entry.expected ?? "";
+}
+
 export function resetValueOverride(form: OverrideFields, index: number): void {
   const column = form.fields[index].dataKey;
   const entry = form.valueOverrides?.[column];
@@ -157,7 +162,7 @@ export function resetValueOverride(form: OverrideFields, index: number): void {
   form.valueOverrides = { ...form.valueOverrides, [column]: {
     ...entry, intent: entry.baseline === "manual" ? "reset" : "automatic", actual: undefined, overriddenAt: undefined, overriddenBy: undefined,
   } };
-  form.values[index] = entry.liveExpected ?? entry.expected ?? "";
+  form.values[index] = automaticValue(entry);
 }
 
 /** Refreshing the source changes the copy underneath a manual value. */

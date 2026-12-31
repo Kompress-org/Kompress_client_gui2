@@ -100,6 +100,8 @@ import { useConfirmRecordChanges } from "@/records/outsidePeriod/confirmRecordCh
 import { outsidePeriodNote } from "@/records/outsidePeriod/confirmDates";
 import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/datesToSave";
 import { resetFields } from "@/records/lib/overrideResets";
+import { overrideResetReview, overrideResetTarget } from "@/records/overrideReset/overrideReset";
+import { useOverrideReset } from "@/records/overrideReset/useOverrideReset";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -570,6 +572,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     ? JSON.stringify([metadataProfile, table, actionId, lifecycle.row.revision]) : undefined;
   const copiedOpen = !!copiedKey && copiedKey === copiedRecord;
   const confirmRecordChanges = useConfirmRecordChanges(metadataProfile, JSON.stringify([buffer.key, table, form?.id, form?.rowRevision]), isActive);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const requestOverrideReset = useOverrideReset([profile, table, buffer.key, canvasRowId, isActive, viewMode, editedElsewhere]);
   const openCopies = copiedKey ? () => setCopiedRecord(copiedKey) : undefined;
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
@@ -3117,6 +3122,35 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   const hasVersions = isActive && !!actionId && !filterEntry && form?.id === actionId && form.rowRevision !== "0";
   const linkReview = form && viewMode !== "grid" ? newerLinkedValues(form, "review") : [];
+  const canResetOverride = (f: FieldView) => !!form && hasManualValue(form.valueOverrides?.[f.def.dataKey])
+    && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
+  /** Every way to reset a field comes through here, so none gives up a manual value without asking. */
+  const resetFieldOverride = (index: number) => {
+    const column = formRef.current?.fields[index]?.dataKey;
+    if (column === undefined) return;
+    const indexIn = (current: FormStateShape) => current.fields.findIndex((field) => field.dataKey === column);
+    void requestOverrideReset(() => {
+      const current = formRef.current;
+      if (!current || busyRef.current || !focused() || ownedElsewhere(current.id)) return null;
+      const at = indexIn(current);
+      return overrideResetReview(current, at, { pricingTables, linkDisplay: current.linkDisplayMap[at] });
+    }, () => {
+      setPricingLinks((before) => Object.hasOwn(before.values, column)
+        ? { ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== column)) } : before);
+      setForm((current) => {
+        if (!current) return current;
+        const at = indexIn(current);
+        if (at < 0) return current;
+        const next = { ...current, values: [...current.values] };
+        resetValueOverride(next, at);
+        if (next.values[at] !== current.values[at]) clearDependentScriptFields(next, at, tableScriptsRef.current);
+        recomputeUnsavedChanges(next);
+        return next;
+      });
+      setConflictReady(false);
+    });
+  };
+  const commandField = fieldViews[active];
   const commands = buildRecordCommands({
     viewMode,
     gridDirty,
@@ -3139,7 +3173,8 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     linkReview,
     hasSidePanel: true,
     panelOpen,
-    activeField: fieldViews[active],
+    activeField: commandField,
+    activeOverride: commandField && canResetOverride(commandField) ? overrideResetTarget(commandField.def) : null,
     refreshIcon: <RefreshIcon busy={busy} />,
     newIcon: <Plus className="size-4" />,
     actions: {
@@ -3161,6 +3196,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       onSaveNext: () => void saveAndNext(),
       onDiscard: () => void discardInline(),
       onDiscardPrevious: () => void discardInline(true),
+      onResetOverride: (view) => resetFieldOverride(view.index),
       onNew: startNewRecord,
       onToggleFilter: toggleRecordFilter,
       onGoToDefinition: handleGoToDefinition,
@@ -3451,24 +3487,6 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn),
       filterLocked: field.filterLocked,
     });
-  };
-  const canResetOverride = (f: FieldView) => hasManualValue(form.valueOverrides?.[f.def.dataKey])
-    && (form.id ? recordAccess.canUpdate : recordAccess.canInsert) && !f.filterLocked;
-  const resetFieldOverride = (index: number) => {
-    if (!focused() || busy || ownedElsewhere(recordId)) return;
-    const column = form.fields[index].dataKey;
-    if (pendingPricingLinks[column]) {
-      setPricingLinks(before => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== column)) }));
-    }
-    setForm((current) => {
-      if (!current) return current;
-      const next = { ...current, values: [...current.values] };
-      resetValueOverride(next, index);
-      if (next.values[index] !== current.values[index]) clearDependentScriptFields(next, index, tableScriptsRef.current);
-      recomputeUnsavedChanges(next);
-      return next;
-    });
-    setConflictReady(false);
   };
   // Moves the cursor to a column the way clicking it does.
   const selectFieldAt = (index: number) => {

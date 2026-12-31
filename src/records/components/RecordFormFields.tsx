@@ -21,6 +21,8 @@ import { FieldDetailsPopover, FieldInspectorCard } from "@/records/components/Fi
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
+import { KeepManualMark, OverrideMark } from "@/records/overrideReset/OverrideMark";
+import { overrideResetReview } from "@/records/overrideReset/overrideReset";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
@@ -43,7 +45,7 @@ import { linkScope } from "@/records/linkScope/linkScope";
 import type { FieldValidation } from "@/records/lib/validation";
 import type { RecordFormSelection } from "@/records/recordForm";
 import { Placeholder } from "@/shared/layout/Placeholder";
-import { formatFieldValue, temporalInputType } from "@/shared/temporal/temporal";
+import { temporalInputType } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
 import { DatePicker } from "@/shared/ui/date-picker";
 import { Input } from "@/shared/ui/input";
@@ -192,8 +194,8 @@ export function RecordFormFields({
           style={{ "--record-rows": Math.ceil(fieldViews.length / 2) } as CSSProperties}
         >
           {fieldViews.map((f) => {
-            const override = form.valueOverrides?.[f.def.dataKey];
             const isFieldActive = f.index === active;
+            const manual = overrideResetReview(form, f.index, { pricingTables: pricingCatalog.tables, linkDisplay: f.linkDisplay });
             const posting = form.id && !editedElsewhere && f.def.enumPosting
               && canEditPosting(permissions, profile, f.def.enumPosting) ? f.def.enumPosting : undefined;
             const choices = posting?.options ?? f.choices;
@@ -203,6 +205,7 @@ export function RecordFormFields({
             const fieldReadOnly = editedElsewhere || f.def.isComputed || f.filterLocked || !!f.def.childReference
               || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert);
             const editingField = isFieldActive && editing && fieldEditing === f.index && !fieldReadOnly;
+            const offersKeepManual = !manual && editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def);
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
               ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
@@ -219,7 +222,7 @@ export function RecordFormFields({
               )
               : null;
             const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
-            const fieldTag = fieldTagInfo(f.def, { overridden: hasManualValue(override), stale: staleLinkColumns.has(f.def.dataKey) });
+            const fieldTag = fieldTagInfo(f.def, { overridden: !!manual, stale: staleLinkColumns.has(f.def.dataKey) });
             const showCalculation = !isPhone && !f.def.isLink && !f.def.childReference && fieldTag?.kind === "script-strict";
             const filling = !isPhone && f.def.childReference ? filledBy(following, f.def.childReference) : [];
             const automaticMark = filling.length > 0
@@ -309,38 +312,6 @@ export function RecordFormFields({
                   )}
                   {/* A phone label is one line, so its notes show only on the focused field, where it wraps. */}
                   {fieldTag && !showCalculation && (!isPhone || isFieldActive) && <FieldOriginIcon tag={fieldTag} />}
-                  {hasManualValue(override) && (!isPhone || isFieldActive) && (
-                    <span className="shrink-0 text-xs text-warning-text" title={tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", f.def.dataType), actual: formatFieldValue(override!.actual ?? f.value, f.def.dataType) })}>
-                      {tr("record-script-override")}
-                    </span>
-                  )}
-                  {editing && isFieldActive && !fieldReadOnly && acceptsOverride(f.def)
-                    && !hasManualValue(override) && (
-                    <button
-                      type="button"
-                      className="shrink-0 text-xs underline"
-                      disabled={busy}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onUpdateField(f.def.dataKey, f.value, true);
-                      }}
-                    >
-                      {tr("record-keep-manual")}
-                    </button>
-                  )}
-                  {!editedElsewhere && canResetOverride(f) && (!isPhone || isFieldActive) && (
-                    <button
-                      type="button"
-                      className="shrink-0 text-xs underline"
-                      disabled={busy}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onResetOverride(f.index);
-                      }}
-                    >
-                      {f.def.linkedValue?.overridable ? tr("record-copied-reset") : tr("record-script-reset")}
-                    </button>
-                  )}
                   {/* Marks that come and go while editing sit in the label's right padding, so the label column never changes width. */}
                   {(f.modified || (shownDiagnostic && !isPhone)) && (
                     <span className="record-field-marks">
@@ -370,7 +341,7 @@ export function RecordFormFields({
                   )}
                 </div>
 
-                <div className="record-field-value">
+                <div className="record-field-value" data-override={!!manual || offersKeepManual || undefined}>
                   {editingField && f.def.catalogReference ? (
                     <div data-record-field-editor>
                       <CatalogReferenceInput
@@ -664,6 +635,16 @@ export function RecordFormFields({
                       )}
                     </div>
                   )}
+                  {/* Phones have no hover, so only the focused field makes room for the button. */}
+                  {manual && (
+                    <OverrideMark
+                      review={manual}
+                      active={isFieldActive}
+                      busy={busy}
+                      onReset={!editedElsewhere && canResetOverride(f) && (!isPhone || isFieldActive) ? () => onResetOverride(f.index) : undefined}
+                    />
+                  )}
+                  {offersKeepManual && <KeepManualMark busy={busy} onKeep={() => onUpdateField(f.def.dataKey, f.value, true)} />}
                   {isPhone && shownDiagnostic && (
                     <span className="record-field-problem-icon" aria-hidden="true">
                       {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4" /> : <CircleAlert className="size-4" />}

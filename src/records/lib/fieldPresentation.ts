@@ -22,6 +22,14 @@ type PresentationOptions = {
   currencyCodes: readonly string[];
 };
 
+/** A stored value as the user reads it, empty when there is none. */
+export function fieldDisplayValue(def: FieldDefinition, value: string, pricingTables: readonly PricingCatalogTable[] = []): string {
+  if (def.catalogReference && value) {
+    return catalogReferenceChoices(pricingTables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable");
+  }
+  return def.enumLabels?.[value] ?? formatFieldValue(value, def.dataType);
+}
+
 /** One result per field in this editor. Recreate when display settings or validation results change. */
 export function createFieldPresenter(options: PresentationOptions) {
   const { fieldValidations, timezone, phoneCountry, accountingPeriod, accountingDateColumn, pricingTables, currencyCodes } = options;
@@ -64,9 +72,7 @@ export function createFieldPresenter(options: PresentationOptions) {
       index, def, value, diagnostic, diagnosticLevel,
       modified: state.modified, filterLocked: state.filterLocked, isComputedScript: state.isComputedScript,
       facts: diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts,
-      displayValue: def.catalogReference && value
-        ? catalogReferenceChoices(pricingTables ?? [], def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
-        : def.enumLabels?.[value] ?? (formatFieldValue(value, def.dataType) || "—"),
+      displayValue: fieldDisplayValue(def, value, pricingTables) || "—",
       isBoolean: def.dataType.toLowerCase().includes("bool"),
       linkDisplay: rawLink?.split(" · ").map((part, i) => formatFieldValue(part, def.linkDisplayTypes?.[i] ?? "text")).join(" · "),
       choices: allowedFieldValues(validation)?.filter(v => !def.reservedOptions?.includes(v)) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
