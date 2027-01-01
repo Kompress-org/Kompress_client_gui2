@@ -11,7 +11,7 @@ use common::proto::kompress::einvoicing::{self as api, einvoicing_client::Einvoi
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
-use crate::wire::to_json;
+use crate::wire::{Wire, to_json};
 use super::documents::positive_id;
 
 fn service(
@@ -90,7 +90,7 @@ pub async fn einvoicing_put_channel(
     target: Option<String>,
     expected: Vec<String>,
     waiting: i32,
-) -> Result<api::put_channel_response::Outcome, String> {
+) -> Result<Wire<api::put_channel_response::Outcome>, String> {
     use api::put_channel_response::Outcome;
     let (change, waiting) = selection_options(change, waiting)?;
     let selection = api::ChannelSelection {
@@ -107,7 +107,7 @@ pub async fn einvoicing_put_channel(
         None | Some(Outcome::Saved(api::SavedChannel { channel: None, .. })) => {
             Err(serde_json::json!({ "i18n_key": "postman-changed" }).to_string())
         }
-        Some(outcome) => Ok(outcome),
+        Some(outcome) => Ok(Wire(outcome)),
     }
 }
 
@@ -264,15 +264,15 @@ pub async fn einvoicing_list_deliveries(
 #[tauri::command]
 pub async fn einvoicing_reconcile_delivery(
     state: State<'_, AppState>,
-    mut payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    let id = payload.get_mut("delivery_id").ok_or("Missing delivery ID")?;
-    *id = positive_id(id.as_str().ok_or("Expected a delivery ID string")?)?.into();
-    let payload: api::ReconcileDeliveryRequest = serde_json::from_value(payload).map_err(command_error)?;
+    payload: Wire<api::ReconcileDeliveryRequest>,
+) -> Result<Wire<api::Delivery>, String> {
+    if payload.0.delivery_id <= 0 {
+        return Err("Missing delivery ID".into());
+    }
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    to_json(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner()))
 }
 
 #[tauri::command]
@@ -294,15 +294,15 @@ pub async fn einvoicing_list_presets(
 pub async fn einvoicing_test_channel(
     state: State<'_, AppState>,
     payload: api::TestChannelRequest,
-) -> Result<api::TestChannelResponse, String> {
+) -> Result<Wire<api::TestChannelResponse>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .test_channel(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]

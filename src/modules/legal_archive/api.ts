@@ -14,7 +14,7 @@ export type VerifyChainResult = { valid: boolean; verified_count: Int64; broken_
 
 export const legalArchiveApi = {
   archiveStoreFile: (profile_name: string, file: StoreFile) => invoke<Entry>("legal_archive_store_file", { payload: {
-    profile_name, title: file.title, media_type: file.media_type, content: Array.from(file.content), source: null,
+    profile_name, title: file.title, media_type: file.media_type, content: Array.from(file.content),
     search_text: file.search_text ?? "", metadata_json: file.metadata_json ?? "", retain_until: file.retain_until ?? "" } }),
   archiveStoreXml: (profile_name: string, mapping: string, record_id: Int64, title = "") =>
     invoke<Entry>("legal_archive_store_xml", { payload: { profile_name, mapping, record_id, title } }),

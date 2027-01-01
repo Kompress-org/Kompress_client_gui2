@@ -2,6 +2,7 @@ import { translate as tr } from "@/i18n";
 import { approvalLabels, ProviderApproval, ProviderEnvironment, type PostmanProblem } from "../postman/model";
 import { ReceivedKind, type ReceivedDocument } from "../api";
 import { formatLocalDateTime } from "@/shared/temporal/temporal";
+import type { Int64 } from "@/shared/utils/int64";
 
 export const Status = { Received: 1, InProcess: 2, Disputed: 3, Conditional: 4, Rejected: 5, Accepted: 6, Paid: 7 } as const;
 export type Status = typeof Status[keyof typeof Status];
@@ -26,7 +27,7 @@ export type Decision = { approval: ProviderApproval; decided_by: string; decided
 export type Entry = {
   answer: Answer; created_at: string; delivery: Delivery; saved_decision: Decision | null;
   resolution: { finding: Finding; recorded_by: string; recorded_at: string } | null;
-  retry_after_seconds: number | null;
+  retry_after_seconds: Int64 | null;
   /** Known only from iPoštár's own list, such as one sent from its website. */
   from_postman: boolean;
   /** Only a decision saved here. No message belongs to it. */
@@ -87,7 +88,7 @@ export function resultText(entry: Entry, environment: ProviderEnvironment) {
 function waitText(entry: Entry) {
   if (entry.retry_after_seconds == null) return "";
   const minute = 60_000;
-  const until = Math.ceil((Date.parse(entry.created_at) + entry.retry_after_seconds * 1000) / minute) * minute;
+  const until = Math.ceil((Date.parse(entry.created_at) + Number(entry.retry_after_seconds) * 1000) / minute) * minute;
   return tr("postman-answer-wait", { date: formatLocalDateTime(until, "minute") });
 }
 

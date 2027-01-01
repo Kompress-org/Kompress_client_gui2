@@ -406,7 +406,7 @@ fn registry_client(state: &AppState) -> Result<(
 #[tauri::command]
 pub async fn watch_company_updates(
     state: State<'_, AppState>,
-    events: tauri::ipc::Channel<Option<common::proto::kompress::companies::CompanyUpdateSummary>>,
+    events: tauri::ipc::Channel<Option<crate::wire::Wire<common::proto::kompress::companies::CompanyUpdateSummary>>>,
 ) -> Result<u32, String> {
     use common::proto::kompress::companies::WatchCompanyUpdatesRequest;
     use crate::commands::command_error;
@@ -419,7 +419,7 @@ pub async fn watch_company_updates(
     streams.retain(|_, task| !task.is_finished());
     streams.insert(id, tokio::spawn(async move {
         while let Ok(Some(summary)) = stream.message().await {
-            if events.send(Some(summary)).is_err() {
+            if events.send(Some(crate::wire::Wire(summary))).is_err() {
                 return;
             }
         }

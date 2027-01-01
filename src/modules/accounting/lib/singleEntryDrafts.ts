@@ -1,3 +1,4 @@
+import { NO_ID } from "@/shared/utils/int64";
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { CategoryKind, ClassBook, LineSection, LineTarget, Statement, type BookClass, type Category, type Comparatives, type FormLine, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
 
@@ -184,7 +185,7 @@ export function newLine(target: LineTarget): PostingLine {
 
 export function newPosting(period: string, kind: PostingKind, lines: PostingLine[]): Posting {
   return { id: "", period_id: period, booked_on: "", document_number: "", description: "", kind, lines, exchange_rate: "", exchange_rate_evidence: "",
-    reverses_posting_id: "", closes_posting_id: "", source: null, created_at: "" };
+    reverses_posting_id: "", closes_posting_id: "", source: null, created_at: "", conversion_evidence_id: NO_ID, conversion_table_definition_id: NO_ID };
 }
 
 export function selectedChoice<T extends number>(value: string, choices: Record<string, T>): T {

@@ -6,11 +6,12 @@ import { useAuth } from "@/auth/store";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi } from "@/records/api";
 import { collectCompanyChanges, type CompanyGroup, type CompanyTarget } from "@/records/lib/companyUpdates";
+import type { Int64 } from "@/shared/utils/int64";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 
 export const registryReviewPath = "/record?registry=1";
 const notice = "company-updates";
-type Summary = { groups: { target: CompanyTarget; count: number; fingerprint: string }[] };
+type Summary = { groups: { target: CompanyTarget; count: Int64; fingerprint: string }[] };
 
 export function useCompanyUpdates() {
   const session = useWorkspaceSession();
@@ -65,7 +66,7 @@ export function useCompanyUpdates() {
     };
   }, [scope]);
 
-  const total = summary?.groups.reduce((n, group) => n + group.count, 0) ?? 0;
+  const total = summary?.groups.reduce((n, group) => n + Number(group.count), 0) ?? 0;
   useEffect(() => {
     if (!summary || !total || reviewing) { toast.dismiss(notice); return; }
     toast.warning(tr("registry-review-count", { count: total }), {

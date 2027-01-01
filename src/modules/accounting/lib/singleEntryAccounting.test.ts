@@ -11,6 +11,7 @@ const posting: SingleEntry.Posting = {
   id: "9007199254740993", period_id: "1", booked_on: "2026-10-01", document_number: "0000123", description: "Payment",
   kind: singleEntry.PostingKind.Ordinary, lines: [cash, sale], exchange_rate: "", exchange_rate_evidence: "",
   reverses_posting_id: "", closes_posting_id: "", source: null, created_at: "2026-10-01T12:00:00Z",
+  conversion_evidence_id: "9007199254740993", conversion_table_definition_id: "0",
 };
 
 test("single-entry contracts preserve exact identifiers, decimals and document references", () => {
@@ -24,6 +25,8 @@ test("single-entry contracts preserve exact identifiers, decimals and document r
   }
   assert.equal(singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: null }] }).lines[0].amount_accounting, null);
   assert.throws(() => singleEntry.parsePosting({ ...posting, id: 9007199254740993 }));
+  assert.equal(parsed.conversion_evidence_id, "9007199254740993");
+  for (const conversion_evidence_id of [9007199254740993, undefined, ""]) assert.throws(() => singleEntry.parsePosting({ ...posting, conversion_evidence_id }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: 100.01 }] }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, id: "9223372036854775808" }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: { amount: "1,5", currency: "EUR" } }] }));

@@ -21,13 +21,40 @@ fn service(
     Ok((service, client.auth_token.clone()))
 }
 
+/// A file a person picked. It belongs to no record, so no record ID crosses with its content.
+#[derive(serde::Deserialize)]
+pub struct PickedFile {
+    profile_name: String,
+    title: String,
+    media_type: String,
+    content: Vec<u8>,
+    search_text: String,
+    metadata_json: String,
+    retain_until: String,
+}
+
+impl From<PickedFile> for api::StoreFileRequest {
+    fn from(file: PickedFile) -> Self {
+        Self {
+            profile_name: file.profile_name,
+            title: file.title,
+            media_type: file.media_type,
+            content: file.content,
+            search_text: file.search_text,
+            source: None,
+            metadata_json: file.metadata_json,
+            retain_until: file.retain_until,
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn legal_archive_store_file(
     state: State<'_, AppState>,
-    payload: api::StoreFileRequest,
+    payload: PickedFile,
 ) -> Result<Wire<api::Entry>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), api::StoreFileRequest::from(payload))
         .map_err(command_error)?;
     Ok(Wire(service
         .store_file(request)

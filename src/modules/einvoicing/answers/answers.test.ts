@@ -248,7 +248,7 @@ test("a waiting answer can be closed by hand", () => {
   assert.ok(history({ history: [listed] }).includes(tr("postman-answer-listed")) && !history({}).includes(tr("postman-answer-listed")));
   assert.ok(history({ state: View.Incomplete }).includes(tr("postman-answer-incomplete")));
   // Our own pause stopped this answer. It never left.
-  const paused = history({ history: [entry(Status.Accepted, Delivery.RateLimited, { retry_after_seconds: 90 })] });
+  const paused = history({ history: [entry(Status.Accepted, Delivery.RateLimited, { retry_after_seconds: "90" })] });
   assert.ok(paused.includes(tr("postman-answer-limited")) && paused.includes(tr("postman-answer-wait", { date: formatLocalDateTime("2026-12-01T10:02:00Z", "minute") })));
 });
 

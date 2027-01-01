@@ -61,7 +61,7 @@ function requestFor(filters: Filters, page: number): ListInternalErrorsRequest {
     sort: Number(filters.sort),
     descending: filters.descending,
     limit: PAGE_SIZE,
-    offset: page * PAGE_SIZE,
+    offset: String(page * PAGE_SIZE),
   };
 }
 

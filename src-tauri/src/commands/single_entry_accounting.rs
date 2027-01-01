@@ -3,7 +3,7 @@ use common::proto::kompress::single_entry_accounting::{
 };
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState};
+use crate::{commands::command_error, state::AppState, wire::Wire};
 
 #[tauri::command]
 pub async fn single_entry_save_comparatives(
@@ -47,7 +47,7 @@ pub async fn single_entry_save_settings(
 pub async fn single_entry_get_workspace(
     state: State<'_, AppState>,
     payload: api::WorkspaceRequest,
-) -> Result<api::Workspace, String> {
+) -> Result<Wire<api::Workspace>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -57,11 +57,11 @@ pub async fn single_entry_get_workspace(
         .max_encoding_message_size(9 * 1024 * 1024);
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .get_workspace(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
@@ -193,8 +193,8 @@ pub async fn single_entry_save_revaluation_rule(
 #[tauri::command]
 pub async fn single_entry_post(
     state: State<'_, AppState>,
-    payload: api::PostRequest,
-) -> Result<api::Posting, String> {
+    payload: Wire<api::PostRequest>,
+) -> Result<Wire<api::Posting>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -202,20 +202,20 @@ pub async fn single_entry_post(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .post(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn single_entry_reverse(
     state: State<'_, AppState>,
     payload: api::ReverseRequest,
-) -> Result<api::Posting, String> {
+) -> Result<Wire<api::Posting>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -225,17 +225,17 @@ pub async fn single_entry_reverse(
         .max_encoding_message_size(9 * 1024 * 1024);
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .reverse(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn single_entry_save_obligation(
     state: State<'_, AppState>,
-    payload: api::SaveObligationRequest,
+    payload: Wire<api::SaveObligationRequest>,
 ) -> Result<api::Obligation, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -244,7 +244,7 @@ pub async fn single_entry_save_obligation(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload.0)
         .map_err(command_error)?;
     Ok(service
         .save_obligation(request)
@@ -257,7 +257,7 @@ pub async fn single_entry_save_obligation(
 pub async fn single_entry_revalue(
     state: State<'_, AppState>,
     payload: api::RevalueRequest,
-) -> Result<api::Posting, String> {
+) -> Result<Wire<api::Posting>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -267,11 +267,11 @@ pub async fn single_entry_revalue(
         .max_encoding_message_size(9 * 1024 * 1024);
     let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .revalue(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
@@ -408,8 +408,8 @@ pub async fn single_entry_save_table_workflow(
 #[tauri::command]
 pub async fn single_entry_execute_batch(
     state: State<'_, AppState>,
-    payload: api::ExecuteBatchRequest,
-) -> Result<api::ExecuteBatchResponse, String> {
+    payload: Wire<api::ExecuteBatchRequest>,
+) -> Result<Wire<api::ExecuteBatchResponse>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -417,13 +417,13 @@ pub async fn single_entry_execute_batch(
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
-    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(client.auth_token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .execute_batch(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
@@ -482,4 +482,45 @@ pub async fn single_entry_save_inventory_count(
         .await
         .map_err(command_error)?
         .into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::api;
+    use crate::wire::{from_json, to_json};
+
+    #[test]
+    fn a_posting_keeps_the_exact_ids_of_its_conversion() {
+        let posting = api::Posting {
+            id: "7".into(),
+            conversion_evidence_id: 9_007_199_254_740_993,
+            conversion_table_definition_id: i64::MAX,
+            ..Default::default()
+        };
+        let page = to_json(posting.clone()).unwrap();
+        assert_eq!(page["conversion_evidence_id"], "9007199254740993");
+        assert_eq!(page["conversion_table_definition_id"], i64::MAX.to_string());
+        let request: api::PostRequest = from_json(json!({ "profile_name": "2027", "request_key": "key", "posting": page })).unwrap();
+        assert_eq!(request.posting, Some(posting));
+    }
+
+    /// `newPosting` of the page. Every field has to be there, otherwise nothing could be posted at all.
+    #[test]
+    fn a_new_posting_of_the_page_is_understood() {
+        let mut posting = json!({
+            "id": "", "period_id": "1", "booked_on": "2027-01-31", "document_number": "4", "description": "", "kind": 1, "lines": [],
+            "exchange_rate": "", "exchange_rate_evidence": "", "reverses_posting_id": "", "closes_posting_id": "", "source": null,
+            "created_at": "", "conversion_evidence_id": "0", "conversion_table_definition_id": "0",
+        });
+        let command = |posting: &serde_json::Value| json!({ "profile_name": "2027", "request_key": "key", "commands": [
+            { "operation": { "Post": { "profile_name": "2027", "request_key": "key", "posting": posting } } },
+        ] });
+        let batch: api::ExecuteBatchRequest = from_json(command(&posting)).unwrap();
+        let Some(api::accounting_command::Operation::Post(request)) = &batch.commands[0].operation else { panic!("a posting") };
+        assert_eq!(request.posting.as_ref().unwrap().conversion_evidence_id, 0);
+        posting.as_object_mut().unwrap().remove("conversion_evidence_id");
+        assert!(from_json::<api::ExecuteBatchRequest>(command(&posting)).is_err());
+    }
 }

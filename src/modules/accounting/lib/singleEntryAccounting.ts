@@ -1,3 +1,4 @@
+import type { Int64 } from "@/shared/utils/int64";
 import type { Money } from "@/shared/utils/money";
 import { isCanonicalDate } from "@/shared/temporal/temporal";
 export const PeriodState = { Open: 1, Closed: 2 } as const;
@@ -143,6 +144,9 @@ export type Posting = {
   closes_posting_id: string;
   source: SourceRecord | null;
   created_at: string;
+  /** "0" without a converted amount. Only the server sets them. */
+  conversion_evidence_id: Int64;
+  conversion_table_definition_id: Int64;
 };
 
 export type Obligation = {
@@ -339,6 +343,7 @@ type Validator = (value: unknown) => boolean;
 const text: Validator = (value) => typeof value === "string";
 const id: Validator = (value) => typeof value === "string" && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 const optionalId: Validator = (value) => value === "" || id(value);
+const idOrZero: Validator = (value) => value === "0" || id(value);
 const decimal: Validator = (value) => typeof value === "string" && value.length <= 64 && /^-?\d+(?:\.\d{1,28})?$/.test(value);
 const optionalDecimal: Validator = (value) => value === "" || decimal(value);
 const currencyCode: Validator = (value) => typeof value === "string" && /^[A-Z]{3}$/.test(value);
@@ -393,7 +398,8 @@ const validateSourceRecord = object({ table_id: id, record_id: id, revision: id 
 export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, validateSourceRecord);
 
 const validatePostingLine = object({ target: enumeration(LineTarget), item_id: optionalId, transfer_reference: text, category_id: optionalId, amount_accounting: money, amount: money, quantity: optionalDecimal });
-const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
+const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp,
+  conversion_evidence_id: idOrZero, conversion_table_definition_id: idOrZero });
 export const parsePosting = (value: unknown): Posting => parse(value, validatePosting);
 
 const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: money, outstanding_accounting: money, source: nullable(validateSourceRecord), class_id: id, line_id: optionalId });

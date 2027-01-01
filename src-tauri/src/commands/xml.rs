@@ -114,7 +114,7 @@ pub async fn xml_import(
 pub async fn xml_create_tables(
     state: State<'_, AppState>,
     payload: api::CreateTablesFromXmlRequest,
-) -> Result<api::CreateTablesFromXmlResponse, String> {
+) -> Result<Wire<api::CreateTablesFromXmlResponse>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -123,7 +123,7 @@ pub async fn xml_create_tables(
         .await
         .map_err(command_error)?;
     state.table_structures.clear();
-    Ok(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 #[tauri::command]

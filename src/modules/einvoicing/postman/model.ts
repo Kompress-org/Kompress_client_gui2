@@ -43,7 +43,7 @@ export type Provider = {
   credential_names: string[]; capabilities: ProviderCapability[];
 };
 export type ChannelTest = {
-  token_seconds: number; inbox_readable: boolean; environment: ProviderEnvironment;
+  token_seconds: Int64; inbox_readable: boolean; environment: ProviderEnvironment;
   company_name: string; company_id: string; participant_id: string;
 };
 export type DeliveryTracking = {

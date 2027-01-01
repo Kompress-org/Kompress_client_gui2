@@ -1,5 +1,6 @@
 import { invoke } from "@/shared/api/transport";
 import { applyKeybindingSettings } from "@/shared/keybindings/keybindingSettings";
+import type { Int64 } from "@/shared/utils/int64";
 import type { SettingsPatch, SettingsResponse } from "@/diagnostics/settings/config";
 
 export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
@@ -24,10 +25,10 @@ export type ListInternalErrorsRequest = {
   sort: number;
   descending: boolean;
   limit: number;
-  offset: number;
+  offset: Int64;
 };
 
-export type ListInternalErrorsResponse = { errors: InternalError[]; total_count: number };
+export type ListInternalErrorsResponse = { errors: InternalError[]; total_count: Int64 };
 
 export const diagnosticsApi = {
   listInternalErrors: (payload: ListInternalErrorsRequest) => invoke<ListInternalErrorsResponse>("list_internal_errors", { payload }),
