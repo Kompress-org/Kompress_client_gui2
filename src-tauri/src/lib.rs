@@ -23,6 +23,9 @@ pub extern "system" fn Java_com_kompress_client_MainActivity_initKeyringContext<
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On a phone `tauri dev` loads the page through an HTTP client of its own.
+    #[cfg(mobile)]
+    common::http_client::install_provider();
     if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
