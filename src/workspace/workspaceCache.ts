@@ -1,6 +1,6 @@
-import { CancelledError, type QueryKey } from "@tanstack/react-query";
+import { CancelledError, type QueryFilters, type QueryKey } from "@tanstack/react-query";
 import type { SearchHit } from "@/records/api";
-import { invalidateReads, queryClient, type ServerRead } from "../shared/api/queryClient.ts";
+import { invalidateReads, outdateReads, queryClient, unsharedRequest, type ServerRead } from "../shared/api/queryClient.ts";
 
 type Listener = () => void;
 
@@ -103,19 +103,26 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     if (!isCurrent()) throw new Error("Workspace session changed");
   }
 
-  /** Answers from the cache while it is fresh. A request dropped on its way, by an invalidation, is asked again. */
-  async function read<T>(query: ServerRead<T>): Promise<T> {
+  /**
+   * Answers from the cache while it is fresh, and otherwise shares one request with everybody who asks. Its failure is final.
+   * Only the failure of a guess is not: a caller who still wants the answer then asks for the first time.
+   */
+  async function read<T>(query: ServerRead<T>, wanted = () => true): Promise<T> {
     while (true) {
       requireCurrent();
-      try {
-        return await queryClient.query(query);
-      } catch (error) {
-        if (!(error instanceof CancelledError)) throw error;
-      }
+      const earlier = unsharedRequest(query);
+      if (!earlier) break;
+      await earlier.catch((error) => { if (!wanted()) throw error; });
+    }
+    try {
+      return await queryClient.query(query);
+    } catch (error) {
+      requireCurrent();
+      throw error;
     }
   }
 
-  function resource<T>(name: QueryKey, loader: () => Promise<T>, staleTime = 30_000): WorkspaceResource<T> {
+  function resource<T>(name: QueryKey, loader: () => Promise<T>, staleTime = 30_000, invalidate: (filters: QueryFilters) => void = invalidateReads): WorkspaceResource<T> {
     const query: ServerRead<T> = {
       queryKey: [...workspaceKey, ...name],
       async queryFn() {
@@ -131,13 +138,22 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     return {
       query,
       get: () => isCurrent() ? queryClient.getQueryData<T>(query.queryKey) : undefined,
-      fetch: ({ force = false } = {}) => read(force ? { ...query, staleTime: 0 } : query),
+      async fetch({ force = false } = {}) {
+        while (true) {
+          try {
+            return await read(force ? { ...query, staleTime: 0 } : query);
+          } catch (error) {
+            // Dropped by an invalidation: the answer after the change is the one the caller needs.
+            if (!(error instanceof CancelledError)) throw error;
+          }
+        }
+      },
       set(value) {
         if (!isCurrent()) return;
         void queryClient.cancelQueries(filters, { silent: true });
         queryClient.setQueryData(query.queryKey, value);
       },
-      invalidate: () => invalidateReads(filters),
+      invalidate: () => invalidate(filters),
     };
   }
 
@@ -162,7 +178,7 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     /** Kept until it is invalidated, so a form built on it does not change while it is filled in. */
     tableStructure: (profile: string, table: string) => resource(["tableStructure", profile, table], () => api.getTableStructure(profile, table), Infinity),
     tableSample: (profile: string, table: string) => resource(["tableSample", profile, table], () => api.getTableSample(profile, table)),
-    recordCount: (profile: string, table: string) => resource(["recordCount", profile, table], () => api.getRecordCount(profile, table), 10_000),
+    recordCount: (profile: string, table: string) => resource(["recordCount", profile, table], () => api.getRecordCount(profile, table), 10_000, outdateReads),
     invalidateProfile(profile: string) {
       profileTree.invalidate();
       tableCatalog(profile).invalidate();
@@ -170,9 +186,8 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
       invalidateStructures(profile);
     },
     invalidateStructures,
-    // A count on its way still arrives. An import saves rows many times a second, and dropping it each time would never let one finish.
     invalidateCounts() {
-      void queryClient.invalidateQueries({ queryKey: [...workspaceKey, "recordCount"] });
+      outdateReads({ queryKey: [...workspaceKey, "recordCount"] });
     },
     invalidateAll() {
       invalidateReads({ queryKey: workspaceKey });

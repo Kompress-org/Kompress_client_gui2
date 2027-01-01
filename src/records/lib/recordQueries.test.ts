@@ -3,22 +3,23 @@ import test, { afterEach, type TestContext } from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
 import type { AdjacentAnchor, AdjacentDirection, AdjacentScope } from "./recordQueries.ts";
 
-const { adjacentRecord, dropShownRecords, holdRecord, linkedRecord, newEditor } = loadSource("records/lib/recordQueries") as typeof import("./recordQueries");
+const { adjacentRecord, holdRecord, linkedRecord, newShownRecords } = loadSource("records/lib/recordQueries") as typeof import("./recordQueries");
 const { freshAnswer, queryClient } = loadSource("shared/api/queryClient") as typeof import("../../shared/api/queryClient");
 const { createWorkspaceCache } = loadSource("workspace/workspaceCache") as typeof import("../../workspace/workspaceCache");
 const { recordsApi } = loadSource("records/api") as typeof import("../api");
 
-const editor = newEditor();
-const scope: AdjacentScope = { editor, profile: "default", table: "invoices", navigationMode: "id", dataRevision: 1 };
+const shown = newShownRecords();
+const scope: AdjacentScope = { shown, profile: "default", table: "invoices", navigationMode: "id", dataRevision: 1 };
 const anchor: AdjacentAnchor = { id: "5", position: 5 };
-const links = { editor, profile: "default", dataRevision: 1, schemaRevision: 1 };
+const links = { shown, profile: "default", dataRevision: 1, schemaRevision: 1 };
 
 afterEach(() => queryClient.clear());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((accept) => { resolve = accept; });
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+  return { promise, resolve, reject };
 }
 
 function signIn() {
@@ -88,39 +89,38 @@ test("a held neighbour outlasts any time spent on the shown row, and is forgotte
   assert.equal(requests.length, 1);
 });
 
-test("after a write no earlier row is shown, and a step waiting for one gets the row read after it", async (t) => {
-  const old = deferred<string>();
-  neighbours(t, (call) => call === 1 ? old.promise : Promise.resolve("new row 6"));
-  t.mock.method(recordsApi, "getRecord", async () => "customer");
+test("a step waiting for a neighbour whose read ahead fails asks for it once itself", async (t) => {
+  const guess = deferred<string>();
+  const requests = neighbours(t, (call) => call === 1 ? guess.promise : Promise.resolve("row 6"));
   const { session } = signIn();
   const next = adjacentRecord(session, scope, anchor, 1);
-  const customer = linkedRecord(session, links, "customers", "1");
-  await session.read(customer);
+  const release = holdRecord(next);
   const step = session.read(next);
-  dropShownRecords(session, editor);
-  assert.equal(freshAnswer(customer), undefined);
-  assert.equal(await step, "new row 6");
-  old.resolve("old row 6");
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(freshAnswer(next), "new row 6");
+  const abandoned = session.read(next, () => false);
+  guess.reject(new Error("guess failed"));
+  const [row] = await Promise.all([step, assert.rejects(abandoned, /guess failed/)]);
+  assert.equal(row, "row 6");
+  assert.equal(requests.length, 2);
+  release();
 });
 
-test("a newly opened editor reads its rows itself, and a write in one leaves the other's alone", async (t) => {
-  const requests = neighbours(t, async (call) => `row ${call}`);
+test("after a write or in a newly opened editor no earlier row is shown, and a request on its way answers its caller only", async (t) => {
+  const old = deferred<string>();
+  const requests = neighbours(t, (call) => call === 1 ? old.promise : Promise.resolve("new row 6"));
   let customers = 0;
   t.mock.method(recordsApi, "getRecord", async () => `customer ${++customers}`);
   const { session } = signIn();
-  const opened = { editor: newEditor() };
-  const next = adjacentRecord(session, scope, anchor, 1);
-  await session.read(next);
   await session.read(linkedRecord(session, links, "customers", "1"));
-  const own = adjacentRecord(session, { ...scope, ...opened }, anchor, 1);
-  assert.equal(freshAnswer(own), undefined);
-  assert.equal(await session.read(own), "row 2");
-  assert.equal(await session.read(linkedRecord(session, { ...links, ...opened }, "customers", "1")), "customer 2");
-  dropShownRecords(session, editor);
-  assert.equal(freshAnswer(next), undefined);
-  assert.equal(freshAnswer(own), "row 2");
+  const step = session.read(adjacentRecord(session, scope, anchor, 1));
+
+  const after = { shown: newShownRecords() };
+  const next = adjacentRecord(session, { ...scope, ...after }, anchor, 1);
+  assert.equal(freshAnswer(linkedRecord(session, { ...links, ...after }, "customers", "1")), undefined);
+  assert.equal(await session.read(linkedRecord(session, { ...links, ...after }, "customers", "1")), "customer 2");
+  assert.equal(await session.read(next), "new row 6");
+  old.resolve("old row 6");
+  assert.equal(await step, "old row 6");
+  assert.equal(freshAnswer(next), "new row 6");
   assert.equal(requests.length, 2);
 });
 

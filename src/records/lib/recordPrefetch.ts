@@ -40,7 +40,13 @@ export type RecordMetadata = {
 type NavigationMode = "id" | "position";
 type Session = WorkspaceSession | null | undefined;
 type Exact = { id: string };
-type FetchOptions = { force?: boolean };
+type FetchOptions = {
+  force?: boolean;
+  /** Read ahead of the person, see `ServerRead`. */
+  speculative?: boolean;
+  /** Whether the person still waits. Asked before reading again in place of a guess that failed. */
+  wanted?: () => boolean;
+};
 
 export type PrefetchedTableOpen = {
   navigationMode: NavigationMode;
@@ -62,12 +68,13 @@ function requireCurrent(session: Session): void {
   if (session && !session.isCurrent()) throw new Error("Workspace session changed");
 }
 
-function navigationQuery(session: WorkspaceSession, tablePath: string): ServerRead<NavigationMode> {
+function navigationQuery(session: WorkspaceSession, tablePath: string, { speculative }: FetchOptions): ServerRead<NavigationMode> {
   return {
     queryKey: [...session.queryKey, "recordNavigation", navigationRevision, tablePath],
     queryFn: () => tablesApi.getRecordNavigation(tablePath).then(({ effective }) => effective),
     staleTime: 60_000,
     gcTime: 60_000,
+    meta: { speculative },
   };
 }
 
@@ -77,22 +84,31 @@ function metadataQuery(session: WorkspaceSession, schemaRevision: number, profil
     queryFn: () => loadMetadata(session, profile, metadataProfile, table, options),
     staleTime: 60_000,
     gcTime: 60_000,
+    meta: { speculative: options.speculative },
   };
 }
 
-function openQuery(session: WorkspaceSession, recordDataRevision: number, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options?: FetchOptions): ServerRead<PrefetchedTableOpen> {
+function openQuery(session: WorkspaceSession, recordDataRevision: number, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options: FetchOptions = {}): ServerRead<PrefetchedTableOpen> {
   return {
     queryKey: [...session.queryKey, "tableOpen", navigationRevision, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact?.id ?? ""],
-    queryFn: () => loadTableOpen(session, schemaRevision, profile, metadataProfile, table, exact, options),
+    // Another editor may share the request, so it does not end with the first one.
+    queryFn: () => loadTableOpen(session, schemaRevision, profile, metadataProfile, table, exact, { ...options, wanted: undefined }),
     staleTime: 15_000,
     gcTime: 15_000,
+    meta: { speculative: options.speculative },
   };
 }
 
 /** `force` also replaces a request on its way, which may predate the change. Whoever waits for that one gets the new answer. */
-function readTable<T>(session: WorkspaceSession, query: ServerRead<T>, { force }: FetchOptions = {}): Promise<T> {
+function readTable<T>(session: WorkspaceSession, query: ServerRead<T>, { force, wanted }: FetchOptions): Promise<T> {
   if (force) invalidateReads({ queryKey: query.queryKey, exact: true });
-  return session.read(query);
+  return session.read(query, wanted);
+}
+
+/** Ends a guess only with the last of its requests, so none still runs when the person's own read takes over from it. */
+async function together<T extends readonly unknown[] | []>(requests: T, { speculative }: FetchOptions) {
+  if (speculative) await Promise.allSettled(requests);
+  return Promise.all(requests);
 }
 
 /** Pointing at many tables in a row reads only the first few ahead. The others are read when they are opened. */
@@ -100,12 +116,12 @@ function readAhead(session: WorkspaceSession, kind: "tableMetadata" | "tableOpen
   if (queryClient.isFetching({ queryKey: [...session.queryKey, kind] }) < limit) void queryClient.query(query).catch(() => {});
 }
 
-async function loadMetadata(session: Session, profile: string, metadataProfile: string, table: string, { force }: FetchOptions): Promise<RecordMetadata> {
+async function loadMetadata(session: Session, profile: string, metadataProfile: string, table: string, options: FetchOptions): Promise<RecordMetadata> {
   requireCurrent(session);
   let complete = true;
-  const [structure, details, scripts, validation, columnInfo, carryRules, interactions] = await Promise.all([
+  const [structure, details, scripts, validation, columnInfo, carryRules, interactions] = await together([
     tablesApi.getTableStructure(metadataProfile, table).catch(() => { complete = false; return { columns: [] }; }),
-    (session ? session.profileDetails(metadataProfile).fetch({ force }) : workspaceApi.getProfileDetails(metadataProfile))
+    (session ? session.profileDetails(metadataProfile).fetch({ force: options.force }) : workspaceApi.getProfileDetails(metadataProfile))
       .catch(() => { complete = false; return null; }),
     scriptsApi.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
     validationApi.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
@@ -113,7 +129,7 @@ async function loadMetadata(session: Session, profile: string, metadataProfile: 
     tablesApi.getCarryRules(profile, table),
     interactionsApi.getTableInteractions(profile, table).then(({ rules }) => rules)
       .catch((): TableInteractionRule[] => { complete = false; return []; }),
-  ]);
+  ], options);
   requireCurrent(session);
   const tableDetail = details?.tables?.find((candidate: { name: string }) => candidate.name === table);
   const hasLedger = (tableDetail?.columns ?? []).some((column: any) =>
@@ -164,16 +180,16 @@ async function loadSelectedRecord(session: Session, profile: string, table: stri
   return recordsApi.getLastRecord(profile, table, mode);
 }
 
-async function loadTableOpen(session: Session, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options?: FetchOptions): Promise<PrefetchedTableOpen> {
+async function loadTableOpen(session: Session, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options: FetchOptions = {}): Promise<PrefetchedTableOpen> {
   requireCurrent(session);
   const navigation = `${profile}/${table}`;
-  const mode = session ? session.read(navigationQuery(session, navigation))
+  const mode = session ? session.read(navigationQuery(session, navigation, options))
     : tablesApi.getRecordNavigation(navigation).then(({ effective }) => effective);
-  const [navigationMode, loaded, metadata] = await Promise.all([
+  const [navigationMode, loaded, metadata] = await together([
     mode,
     mode.then((navigationMode) => loadSelectedRecord(session, metadataProfile, table, navigationMode, exact)),
     fetchTableMetadata(session, schemaRevision, profile, metadataProfile, table, options),
-  ]);
+  ], options);
   requireCurrent(session);
   const linkRecords: Record<string, any> = {};
   const { structure, details, scripts, columnInfo } = metadata;
@@ -205,14 +221,14 @@ async function loadTableOpen(session: Session, schemaRevision: number, profile: 
 export function prefetchTableOpen(session: Session, profile: string, metadataProfile: string, table: string, exact?: Exact): void {
   if (!session?.isCurrent()) return;
   const { recordDataRevision, schemaRevision } = useWorkspace.getState();
-  readAhead(session, "tableOpen", 3, openQuery(session, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact));
+  readAhead(session, "tableOpen", 3, openQuery(session, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact, { speculative: true }));
 }
 
 export function peekPrefetchedTableOpen(session: Session, recordDataRevision: number, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact): PrefetchedTableOpen | undefined {
   if (session?.isCurrent()) return freshAnswer(openQuery(session, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact));
 }
 
-export function loadOrJoinTableOpen(session: Session, recordDataRevision: number, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options?: FetchOptions): Promise<PrefetchedTableOpen> {
+export function loadOrJoinTableOpen(session: Session, recordDataRevision: number, schemaRevision: number, profile: string, metadataProfile: string, table: string, exact?: Exact, options: FetchOptions = {}): Promise<PrefetchedTableOpen> {
   const pending = session?.isCurrent()
     ? readTable(session, openQuery(session, recordDataRevision, schemaRevision, profile, metadataProfile, table, exact, options), options)
     : loadTableOpen(session, schemaRevision, profile, metadataProfile, table, exact, options);
@@ -222,7 +238,7 @@ export function loadOrJoinTableOpen(session: Session, recordDataRevision: number
 export function prefetchTableMetadata(session: Session, profile: string, metadataProfile: string, table: string): void {
   if (!session?.isCurrent()) return;
   const { schemaRevision } = useWorkspace.getState();
-  readAhead(session, "tableMetadata", 4, metadataQuery(session, schemaRevision, profile, metadataProfile, table));
+  readAhead(session, "tableMetadata", 4, metadataQuery(session, schemaRevision, profile, metadataProfile, table, { speculative: true }));
 }
 
 export function prefetchProfileMetadata(session: Session, profile: string): void {

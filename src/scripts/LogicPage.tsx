@@ -168,7 +168,7 @@ export default function LogicPage() {
     setScriptsError("");
     setColumnsError("");
     const metadata = (!force && peekTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table))
-      || await fetchTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table, { force }).catch(() => undefined);
+      || await fetchTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table, { force, wanted: isCurrent }).catch(() => undefined);
     if (!isCurrent()) return;
 
     let structure = metadata?.structure;

@@ -11,17 +11,17 @@ const { queryClient } = loadSource("shared/api/queryClient") as typeof import(".
 const { createWorkspaceCache } = loadSource("workspace/workspaceCache") as typeof import("./workspaceCache");
 const { useWorkspaceQuery } = loadSource("workspace/useModuleConfiguration") as typeof import("./useModuleConfiguration");
 
-/** Shows the count of one table in a component without DOM nodes, like the company search's test. */
-function mount(t: TestContext, count: () => Promise<number>, load: boolean) {
+/** Shows one cached answer, here a number, in a component without DOM nodes, like the company search's test. */
+function mount(t: TestContext, ask: () => Promise<number>, load: boolean) {
   const view = { HTMLIFrameElement: class {}, setTimeout, clearTimeout };
   const body = { nodeName: "BODY" };
   const ownerDocument = Object.assign(new EventTarget(), { nodeType: 9, defaultView: view, body, activeElement: body });
   Object.assign(view, { document: ownerDocument });
   const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", { configurable: true, value: view });
-  const cache = createWorkspaceCache({ getRecordCount: count } as unknown as Parameters<typeof createWorkspaceCache>[0]);
+  const cache = createWorkspaceCache({ getTableStructure: ask } as unknown as Parameters<typeof createWorkspaceCache>[0]);
   cache.resetWorkspaceCacheIfScopeChanged("alice");
-  const resource = cache.getSession()!.recordCount("sales", "orders");
+  const resource = cache.getSession()!.tableStructure("sales", "orders");
   let shown!: ReturnType<typeof useWorkspaceQuery<number>>;
   function Probe() {
     shown = useWorkspaceQuery(resource, load);

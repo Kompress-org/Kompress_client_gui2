@@ -10,8 +10,9 @@ afterEach(() => queryClient.clear());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((accept) => { resolve = accept; });
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+  return { promise, resolve, reject };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -236,27 +237,108 @@ test("answers are kept as received, so callers can tell whether theirs is still 
   assert.equal(tree.get(), second);
 });
 
-test("saved rows outdate every count, leave other metadata cached and let a count on its way arrive", async () => {
-  const slow = deferred<number>();
+test("saved rows outdate every count and leave other metadata cached", async () => {
   const calls = { tree: 0, count: 0 };
   const session = signedIn({
     getProfileTree: async () => { calls.tree += 1; return {}; },
-    getRecordCount: (_profile, table) => { calls.count += 1; return table === "slow" ? slow.promise : Promise.resolve(calls.count); },
+    getRecordCount: async () => ++calls.count,
   });
   const orders = session.recordCount("sales", "orders");
   const invoices = session.recordCount("office", "invoices");
   await Promise.all([session.profileTree.fetch(), orders.fetch(), invoices.fetch()]);
-  const waiting = session.recordCount("sales", "slow").fetch();
-  assert.deepEqual(calls, { tree: 1, count: 3 });
-
-  session.invalidateCounts();
   session.invalidateCounts();
   assert.equal(orders.get(), 1);
-  slow.resolve(40);
-  assert.equal(await waiting, 40);
-  assert.equal(calls.count, 3);
-  assert.equal(await orders.fetch(), 4);
-  assert.equal(await invoices.fetch(), 5);
+  assert.equal(await orders.fetch(), 3);
+  assert.equal(await invoices.fetch(), 4);
   await session.profileTree.fetch();
-  assert.equal(calls.tree, 1);
+  assert.deepEqual(calls, { tree: 1, count: 4 });
+});
+
+/** Counts answered by hand, one deferred answer for each request. */
+function countsByHand() {
+  const requests: ReturnType<typeof deferred<number>>[] = [];
+  const session = signedIn({ getRecordCount: () => {
+    const request = deferred<number>();
+    requests.push(request);
+    return request.promise;
+  } });
+  return { requests, session, count: session.recordCount("sales", "orders") };
+}
+
+for (const save of ["every count", "this count"] as const) test(`a count on its way while rows are saved answers its caller but is never fresh, outdating ${save}`, async () => {
+  const { requests, session, count } = countsByHand();
+  const waiting = count.fetch();
+  if (save === "every count") session.invalidateCounts();
+  else count.invalidate();
+  requests[0].resolve(40);
+  assert.equal(await waiting, 40);
+  assert.equal(count.get(), 40);
+  assert.equal(requests.length, 1);
+
+  const next = count.fetch();
+  assert.equal(requests.length, 2);
+  requests[1].resolve(41);
+  assert.equal(await next, 41);
+  assert.equal(await count.fetch(), 41);
+  assert.equal(requests.length, 2);
+});
+
+test("an import that saves without a pause lets every count arrive and never has two requests for it", async () => {
+  const { requests, session, count } = countsByHand();
+  const first = count.fetch();
+  const save = () => Array.from({ length: 20 }, (_, index) => {
+    session.invalidateCounts();
+    return count.fetch({ force: index % 2 === 0 });
+  });
+  const during = save();
+  await settle();
+  assert.equal(requests.length, 1);
+  requests[0].resolve(1);
+  assert.equal(await first, 1);
+  await settle();
+  assert.equal(requests.length, 2);
+
+  const later = save();
+  await settle();
+  assert.equal(requests.length, 2);
+  requests[1].resolve(2);
+  assert.deepEqual(await Promise.all(during), Array(20).fill(2));
+  assert.equal(count.get(), 2);
+  await settle();
+  assert.equal(requests.length, 3);
+  requests[2].resolve(3);
+  assert.deepEqual(await Promise.all(later), Array(20).fill(3));
+  assert.equal(await count.fetch(), 3);
+  assert.equal(requests.length, 3);
+});
+
+test("a count that fails while rows are saved fails for its caller only", async () => {
+  const { requests, session, count } = countsByHand();
+  const waiting = count.fetch();
+  session.invalidateCounts();
+  const after = count.fetch();
+  requests[0].reject(new Error("offline"));
+  await assert.rejects(waiting, /offline/);
+  await settle();
+  assert.equal(requests.length, 2);
+  requests[1].resolve(7);
+  assert.equal(await after, 7);
+});
+
+test("nobody waiting for an outdated count asks again after the session changed", async () => {
+  let calls = 0;
+  const slow = deferred<number>();
+  const cache = cacheOf({ getRecordCount: () => { calls += 1; return slow.promise; } });
+  cache.resetWorkspaceCacheIfScopeChanged("alice");
+  const session = cache.getSession()!;
+  const count = session.recordCount("sales", "orders");
+  const waiting = [count.fetch()];
+  session.invalidateCounts();
+  waiting.push(count.fetch());
+  cache.resetWorkspaceCacheIfScopeChanged("bob");
+  await Promise.all(waiting.map((caller) => assert.rejects(caller, /Workspace session changed/)));
+  slow.resolve(40);
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(cache.getSession()!.recordCount("sales", "orders").get(), undefined);
 });

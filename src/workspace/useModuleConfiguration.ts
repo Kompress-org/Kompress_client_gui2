@@ -67,7 +67,7 @@ const NO_RESOURCE = { queryKey: ["no-resource"], queryFn: skipToken } as const;
 
 /**
  * What is cached for a resource, and the error of its last request. With `load` it is also asked for while it is missing
- * or out of date, and again after every invalidation.
+ * or out of date, and again after every invalidation. Counts are only marked as out of date, since rows are saved too often.
  */
 export function useWorkspaceQuery<T>(resource: WorkspaceResource<T> | undefined, load = false) {
   return useQuery<T>({ ...(resource?.query ?? NO_RESOURCE), enabled: load && !!resource });
