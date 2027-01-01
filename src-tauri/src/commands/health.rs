@@ -131,7 +131,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
       "ecb_status": response.ecb_status,
       "sk_companies": sk_companies,
       "cz_companies": cz_companies,
-      "backup_healthy": response.success,
+      "backup_healthy": response.backup_healthy,
       "pgbackrest_enabled": response.pgbackrest_enabled,
       "pgbackrest_settings": response.pgbackrest_settings.map(super::backup::pgbackrest_settings_json),
       "backup_output": response.output,

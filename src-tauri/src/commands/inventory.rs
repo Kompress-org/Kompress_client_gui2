@@ -70,7 +70,7 @@ inventory_command!(
     inventory_cancel,
     cancel_operation,
     api::CancelRequest,
-    api::Empty
+    common::proto::kompress::common::Empty
 );
 inventory_command!(
     inventory_position,

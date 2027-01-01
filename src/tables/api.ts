@@ -195,8 +195,6 @@ export type TablePolicyResult =
   | TablePolicy
   | { kind: "blocked"; records: string[]; more: boolean };
 
-export type CreateTableResponse = { success: boolean; sql: string };
-
 export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; table_revision: number; can_edit_defaults: boolean };
 type SavedCarryRules = { carry: CarryRulesResponse; written_table_revision: number | null };
 
@@ -211,7 +209,7 @@ export const tablesApi = {
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
   getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
   deleteTable: (profileName: string, tableName: string, expectedTableRevision: number) =>
-    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, expectedTableRevision }),
+    invoke<void>("delete_table", { profileName, tableName, expectedTableRevision }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
@@ -238,7 +236,7 @@ export const tablesApi = {
       { profileName, tableName, config, expectedTableRevision },
     ),
   createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null, nonnegativeLedgerColumns: string[]) =>
-    invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn, nonnegativeLedgerColumns }),
+    invoke<void>("create_table", { payload, ownerLinkColumn, nonnegativeLedgerColumns }),
   tablePolicy: (profileName: string, tableName: string, action: TablePolicyAction) =>
     invoke<TablePolicyResult>("table_policy", { profileName, tableName, action }),
   listColumnTypes: () => invoke<any>("list_column_types"),

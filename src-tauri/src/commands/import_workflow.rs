@@ -1380,15 +1380,9 @@ async fn run_import_job(
     }
     let result = client.commit_table_data_import(import_id.clone()).await;
     match result {
-        Ok(response) if response.success => jobs.succeed(
+        Ok(response) => jobs.succeed(
             &job_id,
             usize::try_from(response.inserted_rows).unwrap_or(staged),
-        ),
-        Ok(_) => jobs.fail(
-            &job_id,
-            ImportProblem::new("Import did not complete; no rows were saved".into()),
-            None,
-            Vec::new(),
         ),
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;

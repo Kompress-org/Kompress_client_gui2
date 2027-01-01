@@ -32,7 +32,7 @@ test("a setup that is running is not offered again on a refreshed page and still
     }
     assert.equal(command, "import_profile_blueprint");
     await new Promise<void>(done => { finish = done; });
-    return { success: true };
+    return { tables_created: 1 };
   });
   const first = open();
   const result = first.prepare("{}", () => {}, first.same);
@@ -96,7 +96,7 @@ test("Connect rechecks the chosen setup and cannot install tables after a ready 
     }
     assert.equal(command, "import_profile_blueprint");
     imports.push(args.payload);
-    return { success: true };
+    return { tables_created: 1 };
   });
   const recheck = (reviewed: "ready" | "missing") => setup.prepare(blueprint, () => {}, setup.same, reviewed);
   assert.equal((await recheck("ready"))?.kind, "conflict");

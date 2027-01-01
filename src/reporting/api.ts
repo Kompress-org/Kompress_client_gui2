@@ -20,7 +20,7 @@ export const reportingApi = {
   restoreReportDraft: (asset: Reports.AssetRef, expectedRevision: number, version: number) =>
     invoke<Reports.Asset>("restore_report_draft", { request: { asset, expected_revision: expectedRevision, version } }),
   deleteReportAsset: (asset: Reports.AssetRef, expectedRevision: number) =>
-    invoke<{ success: boolean }>("delete_report_asset", { request: { asset, expected_revision: expectedRevision } }),
+    invoke<void>("delete_report_asset", { request: { asset, expected_revision: expectedRevision } }),
   setReportArchived: (asset: Reports.AssetRef, expectedRevision: number, archived: boolean) =>
     invoke<Reports.Asset>("set_report_archived", { request: { asset, expected_revision: expectedRevision, archived } }),
   executeReportDataset: (request: Reports.ExecuteRequest) =>
@@ -30,5 +30,5 @@ export const reportingApi = {
   saveReportPersonalView: (asset: Reports.AssetRef, view: Reports.PersonalView) =>
     invoke<Reports.PersonalView>("save_report_personal_view", { request: { asset, view } }),
   deleteReportPersonalView: (asset: Reports.AssetRef, viewId: string, expectedRevision: number) =>
-    invoke<{ success: boolean }>("delete_report_personal_view", { request: { asset, view_id: viewId, expected_revision: expectedRevision } }),
+    invoke<void>("delete_report_personal_view", { request: { asset, view_id: viewId, expected_revision: expectedRevision } }),
 };

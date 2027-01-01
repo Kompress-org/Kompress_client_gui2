@@ -179,15 +179,13 @@ export async function loadCashRounding(api: CashRoundingApi, profile: string, ta
 }
 
 export async function saveCashRounding(api: CashRoundingApi, profile: string, setup: CashRoundingSetup, draft: CashRoundingDraft | null): Promise<void> {
-  let result: unknown;
   if (!draft) {
     if (!setup.record) return;
-    result = await api.deleteRecord(profile, CASH_ROUNDING_RULES, setup.record.id, setup.record.revision);
-  } else {
-    const data = roundingData(setup, draft);
-    result = setup.record
-      ? await api.updateRecord(profile, CASH_ROUNDING_RULES, setup.record.id, data, setup.record.revision)
-      : await api.createRecord(profile, CASH_ROUNDING_RULES, data);
+    const result = await api.deleteRecord(profile, CASH_ROUNDING_RULES, setup.record.id, setup.record.revision);
+    if (object(result).deleted !== true) throw new Error("cash-rounding-save-refused");
+    return;
   }
-  if (object(result).success !== true) throw new Error("cash-rounding-save-refused");
+  const data = roundingData(setup, draft);
+  if (setup.record) await api.updateRecord(profile, CASH_ROUNDING_RULES, setup.record.id, data, setup.record.revision);
+  else await api.createRecord(profile, CASH_ROUNDING_RULES, data);
 }

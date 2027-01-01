@@ -29,7 +29,7 @@ function setup(before: PricingRules) {
         if (state.failBinding) throw new Error("offline");
         state.link = data.policy_id;
       }
-      return { success: true, message: "", updated_id: "1", row_revision: "8" as const, value_overrides: [] };
+      return { updated_id: "1", row_revision: "8" as const, value_overrides: [] };
     },
   };
   const target = { id: "1", revision: "2" };

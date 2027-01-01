@@ -44,9 +44,9 @@ function fakeApi(row: ReturnType<typeof record> | null = null) {
     },
     getRecord: async (...args) => { assert.deepEqual(args, ["demo", CASH_ROUNDING_RULES, "50"]); return row; },
     getLastRecord: async (...args) => { assert.deepEqual(args, ["demo", CASH_ROUNDING_ACCOUNTS, "id"]); return { row: { data: { id: "1" } } }; },
-    createRecord: async (...args) => { writes.push(["create", ...args]); return { success: true, inserted_id: "50" }; },
-    updateRecord: async (...args) => { writes.push(["update", ...args]); return { success: true }; },
-    deleteRecord: async (...args) => { writes.push(["delete", ...args]); return { success: true }; },
+    createRecord: async (...args) => { writes.push(["create", ...args]); return { inserted_id: "50" }; },
+    updateRecord: async (...args) => { writes.push(["update", ...args]); return { updated_id: "50" }; },
+    deleteRecord: async (...args) => { writes.push(["delete", ...args]); return { deleted: true }; },
   };
   return { api, writes };
 }
@@ -169,8 +169,8 @@ test("duplicates, refused saves and revision conflicts are surfaced without retr
   api.updateRecord = async () => { attempts++; throw new Error("Revision conflict"); };
   await assert.rejects(saveCashRounding(api, "demo", setup, draft), /Revision conflict/);
   assert.equal(attempts, 1);
-  api.updateRecord = async () => ({ success: false });
-  await assert.rejects(saveCashRounding(api, "demo", setup, draft), /save-refused/);
+  api.deleteRecord = async () => ({ deleted: false });
+  await assert.rejects(saveCashRounding(api, "demo", setup, null), /save-refused/);
   api.searchTableByColumn = async () => ({ hits: [{ id: "50" }, { id: "51" }], total_count: 2 });
   await assert.rejects(loadCashRounding(api, "demo", "Payments"), /invalid-response/);
 });

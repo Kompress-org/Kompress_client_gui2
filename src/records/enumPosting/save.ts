@@ -86,7 +86,6 @@ export async function saveEnumPosting(
     ? await update(profile, posting.table, [], hit.id, data, requireRowRevision(previous.row_revision), null, displayed.beforeWrite)
     : await api.createRecord(profile, posting.table, { ...data, [posting.link]: id });
   if (!result) return;
-  if (!result.success) throw new Error(result.message);
   const record = await api.getRecord(profile, table, id);
   return { record, revision: before === shown ? requireRowRevision(record.data.row_revision) : shown };
 }

@@ -105,7 +105,7 @@ pub async fn set_report_archived(
 pub async fn delete_report_asset(
     state: State<'_, AppState>,
     request: DeleteReportAssetRequest,
-) -> Result<ReportMutationResult, String> {
+) -> Result<(), String> {
     client(&state)?
         .delete_report_asset(request)
         .await
@@ -138,7 +138,7 @@ pub async fn save_report_personal_view(
 pub async fn delete_report_personal_view(
     state: State<'_, AppState>,
     request: DeleteReportPersonalViewRequest,
-) -> Result<ReportMutationResult, String> {
+) -> Result<(), String> {
     client(&state)?
         .delete_report_personal_view(request)
         .await

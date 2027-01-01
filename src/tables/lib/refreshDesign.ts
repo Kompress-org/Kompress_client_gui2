@@ -60,8 +60,8 @@ export function refreshDesign<T extends Column>(incoming: T[], saved: Saved, dra
 }
 
 /** A committed visibility change invalidates the session even when its editor has been left. */
-export function finishVisibilitySave(success: boolean, current: () => boolean, invalidate: () => void) {
+export function finishVisibilitySave(current: () => boolean, invalidate: () => void) {
   const refreshEditor = current();
-  if (success) invalidate();
+  invalidate();
   return refreshEditor;
 }

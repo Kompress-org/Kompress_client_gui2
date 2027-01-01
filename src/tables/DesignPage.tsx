@@ -276,7 +276,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copyTargetTables, setCopyTargetTables] = useState<string[]>([]);
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
   const [copyError, setCopyError] = useState("");
-  const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
+  const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string[] } | null>(null);
   const [blueprintSource, setBlueprintSource] = useState<BlueprintSource | null>(location.state?.blueprintSource ?? null);
   const [blueprintTarget, setBlueprintTarget] = useState(blueprintSource?.target ?? "");
   const [blueprintCatalog, setBlueprintCatalog] = useState<{ target: string; tables: BlueprintCreatedTable[] } | null>(null);
@@ -1152,22 +1152,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
         const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
         if (removals.length > 0 || isRename) {
-          const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_table_revision: rowVersion, new_table_name: isRename ? effectiveNewName : table });
-          if (res.success) {
-            schemaChanged();
-            if (operation === "add") setStaged([]);
-            setOk(res.sql || tr("ui-structural-changes-applied"));
-            if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
-            load();
-          } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
+          await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_table_revision: rowVersion, new_table_name: isRename ? effectiveNewName : table });
+          schemaChanged();
+          if (operation === "add") setStaged([]);
+          setOk(tr("ui-structural-changes-applied"));
+          if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
+          load();
         } else {
-          const res: any = await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
-          if (res.success) {
-            schemaChanged();
-            setStaged([]);
-            setOk(res.sql || tr("ui-columns-added"));
-            load();
-          } else setError((res.message ? translateError(res.message) : "") || res.sql || tr("ui-add-columns-refused"));
+          await tablesApi.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, nonnegative_ledger_columns, indexes, generated_aliases: [] });
+          schemaChanged();
+          setStaged([]);
+          setOk(tr("ui-columns-added"));
+          load();
         }
       } catch (e: any) {
         setError(translateError(e));
@@ -1217,17 +1213,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError("");
       setOk("");
       try {
-        const response = await tablesApi.putTableDefinition({
+        await tablesApi.putTableDefinition({
           profile_name: profile, table_name: table, new_table_name: table,
           expected_table_revision: rowVersion, remove_column_ids: [], add_columns: [],
           add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
           nonnegative_ledger_columns: nonnegativeLedgerColumns(additions.map((row) => row.column)),
           generated_aliases: [], replacement: physicalReplacement(physicalRows),
         });
-        if (!response.success) {
-          setError(response.message ? translateError(response.message) : tr("ui-the-structural-change-was-refused"));
-          return;
-        }
         schemaChanged();
         setPhysicalDirty(false);
         setOk(tr("physical-saved"));
@@ -1289,7 +1281,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await tablesApi.setColumnPresentation({
+      await tablesApi.setColumnPresentation({
         profile_name: presentationProfile,
         table_name: table,
         columns: presentationColumns.map((column) => ({
@@ -1298,11 +1290,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         })),
         expected_table_revision: rowVersion,
       });
-      if (res.success) {
-        schemaChanged();
-        setOk(tr("msg-saved"));
-        await load("reset");
-      } else setError(res.message ? translateError(res.message) : tr("gui-presentation-save-refused"));
+      schemaChanged();
+      setOk(tr("msg-saved"));
+      await load("reset");
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -1398,15 +1388,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         row_display_columns: stagedRowDisplayColumns,
         expected_table_revision: rowVersion,
       });
-      if (res.success) {
-        schemaChanged();
-        const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
-        setRowDisplayColumns(savedColumns);
-        setStagedRowDisplayColumns(savedColumns);
-        setRowVersion(res.table_revision ?? rowVersion);
-        setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
-        setOk(tr("gui-row-display-saved"));
-      } else setError(tr("gui-row-display-save-refused"));
+      schemaChanged();
+      const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
+      setRowDisplayColumns(savedColumns);
+      setStagedRowDisplayColumns(savedColumns);
+      setRowVersion(res.table_revision ?? rowVersion);
+      setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
+      setOk(tr("gui-row-display-saved"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -1463,14 +1451,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           indexes: stagedTableIndexes,
           expected_table_revision: rowVersion,
         });
-        if (res.success) {
-          schemaChanged();
-          const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
-          setTableIndexes(savedIndexes);
-          setStagedTableIndexes(savedIndexes);
-          setRowVersion(res.table_revision ?? rowVersion);
-          setOk(tr("gui-table-indexes-saved"));
-        } else setError(tr("gui-table-indexes-save-refused"));
+        schemaChanged();
+        const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
+        setTableIndexes(savedIndexes);
+        setStagedTableIndexes(savedIndexes);
+        setRowVersion(res.table_revision ?? rowVersion);
+        setOk(tr("gui-table-indexes-saved"));
       } catch (e: any) {
         setError(translateError(e));
       } finally {
@@ -1496,16 +1482,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           unique,
           expected_table_revision: rowVersion,
         });
-        if (res.success) {
-          schemaChanged();
-          const savedUnique = !!res.unique;
-          setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
-            ? { ...candidate, unique: savedUnique }
-            : candidate));
-          setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
-          setRowVersion(res.table_revision ?? rowVersion);
-          setOk(tr("gui-column-unique-saved", { column: column.name }));
-        } else setError(tr("gui-column-unique-save-refused"));
+        schemaChanged();
+        const savedUnique = !!res.unique;
+        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+          ? { ...candidate, unique: savedUnique }
+          : candidate));
+        setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
+        setRowVersion(res.table_revision ?? rowVersion);
+        setOk(tr("gui-column-unique-saved", { column: column.name }));
       } catch (e: any) {
         setError(translateError(e));
       } finally {
@@ -1531,16 +1515,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           required,
           expected_table_revision: rowVersion,
         });
-        if (res.success) {
-          schemaChanged();
-          const savedRequired = !!res.required;
-          setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
-            ? { ...candidate, required: savedRequired }
-            : candidate));
-          setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
-          setRowVersion(res.table_revision ?? rowVersion);
-          setOk(tr("gui-column-required-saved", { column: column.name }));
-        } else setError(tr("gui-column-required-save-refused"));
+        schemaChanged();
+        const savedRequired = !!res.required;
+        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+          ? { ...candidate, required: savedRequired }
+          : candidate));
+        setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
+        setRowVersion(res.table_revision ?? rowVersion);
+        setOk(tr("gui-column-required-saved", { column: column.name }));
       } catch (e: any) {
         setError(translateError(e));
       } finally {
@@ -1701,20 +1683,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await tablesApi.setColumnOptionAliases({
+      await tablesApi.setColumnOptionAliases({
         profile_name: profile,
         table_name: table,
         column_id: Number(col.column_id),
         aliases,
         expected_table_revision: rowVersion,
       });
-      if (res.success) {
-        schemaChanged();
-        setOk(tr("option-aliases-saved"));
-        await load("reset");
-      } else {
-        setError(res.message ? translateError(res.message) : tr("option-aliases-refused"));
-      }
+      schemaChanged();
+      setOk(tr("option-aliases-saved"));
+      await load("reset");
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -1739,20 +1717,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     setError("");
     try {
-      const res: any = await tablesApi.setColumnFormVisibility({
+      await tablesApi.setColumnFormVisibility({
         profile_name: presentationProfile,
         table_name: table,
         column_id: Number(col.column_id),
         hidden_from_forms: hiddenFromForms,
         expected_table_revision: rowVersion,
       });
-      if (!finishVisibilitySave(res.success, () => currentDesign(request), schemaChanged)) return;
-      if (res.success) {
-        setOk(tr("msg-saved"));
-        await load("reset");
-      } else {
-        setError(res.message ? translateError(res.message) : tr("ui-the-visibility-change-was-refused"));
-      }
+      if (!finishVisibilitySave(() => currentDesign(request), schemaChanged)) return;
+      setOk(tr("msg-saved"));
+      await load("reset");
     } catch (e: any) {
       if (currentDesign(request)) setError(translateError(e));
     } finally {
@@ -1785,15 +1759,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
     }
     try {
-      const res = await tablesApi.deleteTable(profile, table, reviewedRevision);
-      if (res.success) {
-        schemaChanged();
-        setOk(tr("dynamic-table-table-deleted", { table: table }));
-        ws.setSelectedTable("", "");
-      } else {
-        setError(res.message ? translateError(res.message) : tr("ui-the-delete-was-refused"));
-        await reloadDeletionPlan();
-      }
+      await tablesApi.deleteTable(profile, table, reviewedRevision);
+      schemaChanged();
+      setOk(tr("dynamic-table-table-deleted", { table: table }));
+      ws.setSelectedTable("", "");
     } catch (e: any) {
       setError(translateError(e));
       await reloadDeletionPlan();
@@ -1812,26 +1781,22 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setError("");
     setOk("");
     try {
-      const res: any = await workspaceApi.deleteProfile(profile);
-      if (res.success) {
-        const deletedProfile = profile;
-        // The person chooses where to go on. Another profile is never picked for them.
-        // Cleared before the profiles are read again, so the deleted one is not reported as missing.
-        if (useWorkspace.getState().selectedProfile === deletedProfile) {
-          await ws.setSelectedProfile("");
-        }
-        schemaChanged();
-        loadRequest.current += 1;
-        const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
-        ws.setProfiles(remainingProfiles);
-        setDeleteProfileConfirmation("");
-        setError("");
-        setOk("");
-        setDeletedProfileSuccess(deletedProfile);
-        void refreshProfiles().catch(() => undefined);
-      } else {
-        setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
+      await workspaceApi.deleteProfile(profile);
+      const deletedProfile = profile;
+      // The person chooses where to go on. Another profile is never picked for them.
+      // Cleared before the profiles are read again, so the deleted one is not reported as missing.
+      if (useWorkspace.getState().selectedProfile === deletedProfile) {
+        await ws.setSelectedProfile("");
       }
+      schemaChanged();
+      loadRequest.current += 1;
+      const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
+      ws.setProfiles(remainingProfiles);
+      setDeleteProfileConfirmation("");
+      setError("");
+      setOk("");
+      setDeletedProfileSuccess(deletedProfile);
+      void refreshProfiles().catch(() => undefined);
     } catch (e: any) {
       setError(translateError(e) || tr("ui-the-profile-delete-was-refused"));
     } finally {
@@ -1868,18 +1833,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setCopyError("");
     try {
       const res: any = await workspaceApi.copyProfile({ source_profile_name: presentationProfile, target_profile_name: copyTarget, table_names: copySelectedTables });
-      if (res.success) {
-        schemaChanged();
-        const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
-        const copiedScripts = Number(res.scripts_copied ?? res.scriptsCopied ?? 0);
-        const responseMessage = String(res.message ?? "");
-        const warnings = responseMessage.match(/\. Warnings:\s*(.+)$/s)?.[1]?.trim() ?? "";
-        const success = { source: presentationProfile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
-        setCopySuccess(success);
-        void refreshProfiles().catch(() => undefined);
-      } else {
-        setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
-      }
+      schemaChanged();
+      const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
+      const copiedScripts = Number(res.scripts_copied ?? res.scriptsCopied ?? 0);
+      setCopySuccess({ source: presentationProfile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings: res.warnings ?? [] });
+      void refreshProfiles().catch(() => undefined);
     } catch (e: any) {
       setCopyError(translateError(e));
     } finally {
@@ -1936,8 +1894,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setBlueprintPlan({ session, schemaRevision: ws.schemaRevision, filePath: blueprintSource.filePath, payload, plan });
         return;
       }
-      const response = await workspaceApi.importProfileBlueprint({ ...blueprintPlan.payload, expected_plan_sha256: reviewedBlueprintPlan.plan_sha256 });
-      if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
+      await workspaceApi.importProfileBlueprint({ ...blueprintPlan.payload, expected_plan_sha256: reviewedBlueprintPlan.plan_sha256 });
       schemaChanged();
       invalidateModuleConfiguration();
       setBlueprintImportSuccess(true);
@@ -3630,19 +3587,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         )}
         description={(
           <span className="space-y-1">
-            <span className="block">{copySuccess ? tr("copy-success-description", copySuccess) : ""}</span>
-            <span className="block">{copySuccess ? tr("copy-success-scripts", copySuccess) : ""}</span>
+            <span className="block">{copySuccess ? tr("copy-success-description", { count: copySuccess.count, source: copySuccess.source, target: copySuccess.target }) : ""}</span>
+            <span className="block">{copySuccess ? tr("copy-success-scripts", { scripts: copySuccess.scripts }) : ""}</span>
           </span>
         )}
       >
-        {copySuccess?.warnings && (
+        {!!copySuccess?.warnings.length && (
             <Alert className="border-warning-text bg-warning-surface text-warning-surface-foreground">
               <ShieldAlert className="h-4 w-4 text-warning-surface-foreground" />
               <AlertDescription>
                 <span className="mb-1 block font-medium text-warning-surface-foreground">
                   {tr("copy-success-warnings-title")}
                 </span>
-                {copySuccess.warnings.split("; ").map((warning) => translateSystemMessage(warning)).join("; ")}
+                {copySuccess.warnings.map((warning) => <span key={warning} className="block">{translateSystemMessage(warning)}</span>)}
               </AlertDescription>
             </Alert>
         )}

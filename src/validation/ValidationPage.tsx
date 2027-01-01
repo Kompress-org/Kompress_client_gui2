@@ -184,15 +184,12 @@ export default function ValidationPage() {
           tone: "warning",
         }),
       }) || !current()) return;
-      const res = validation
-        ? await validationApi.updateFieldValidation(profile, table, key, validation)
-        : await validationApi.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: setName });
-      if (res.success && session.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
+      if (validation) await validationApi.updateFieldValidation(profile, table, key, validation);
+      else await validationApi.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: setName });
+      if (session.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
-      if (res.success) {
-        setSaved((previous) => ({ ...previous, field, values: validation ? values : previous.values }));
-        setOk(tr("ui-validation-saved"));
-      } else setError(res.message ? translateError(res.message) : tr("ui-the-validation-was-refused"));
+      setSaved((previous) => ({ ...previous, field, values: validation ? values : previous.values }));
+      setOk(tr("ui-validation-saved"));
     } catch (e: any) { if (current()) setError(translateError(e)); } finally {
       fieldSaving.current = false;
       if (builderIsActive()) setBusy(false);
@@ -207,11 +204,10 @@ export default function ValidationPage() {
     try { validation = formValidation("", form, storedField); } catch (e: any) { setError(translateError(e)); return; }
     setBusy(true); setError(""); setOk("");
     try {
-      const res: any = await validationApi.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
-      if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
+      await validationApi.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
+      if (session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
-      if (res.success) { setSaved((previous) => ({ ...previous, rule, values })); setOk(tr("ui-reusable-rule-saved")); await loadBuilder(); }
-      else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
+      setSaved((previous) => ({ ...previous, rule, values })); setOk(tr("ui-reusable-rule-saved")); await loadBuilder();
     } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 
@@ -222,7 +218,7 @@ export default function ValidationPage() {
     if (!name || ruleNames.length === 0) { setError(tr("msg-enter-a-set-name-and-at-least-one-reusable-rule")); return; }
     setBusy(true); setError(""); setOk("");
     try {
-      const res: any = await validationApi.upsertSet({
+      await validationApi.upsertSet({
         profile_name: "",
         set: {
           name,
@@ -230,10 +226,9 @@ export default function ValidationPage() {
           rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
         },
       });
-      if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
+      if (session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
       if (!builderIsActive()) return;
-      if (res.success) { setSaved((previous) => ({ ...previous, set })); setOk(tr("ui-validation-set-saved")); await loadBuilder(); }
-      else setError(res.message ? translateError(res.message) : tr("ui-save-failed"));
+      setSaved((previous) => ({ ...previous, set })); setOk(tr("ui-validation-set-saved")); await loadBuilder();
     } catch (e: any) { if (builderIsActive()) setError(translateError(e)); } finally { if (builderIsActive()) setBusy(false); }
   }
 

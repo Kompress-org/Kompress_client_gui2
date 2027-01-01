@@ -74,7 +74,6 @@ export async function savePricingRules({ api, profile, target, before, rules, co
     let selected = policy;
     if (!policyMatches(policy.data, next)) {
       const result = await api.updateRecord(profile, POLICIES, policyId, policySave(policy.data, next), policy.revision);
-      if (!result.success) throw result.message || { i18n_key: "pricing-invalid-response" };
       updated = true;
       // The write is committed. A closed editor must not strand its binding on the old revision.
       if (!connected()) throw { i18n_key: "row-status-stale" };
@@ -86,8 +85,7 @@ export async function savePricingRules({ api, profile, target, before, rules, co
     }
     if (!connected()) throw { i18n_key: "row-status-stale" };
     const row = bindingSave(binding.data, selected.revision);
-    const result = await api.updateRecord(profile, BINDINGS, target.id, row, binding.revision);
-    if (!result.success) throw result.message || { i18n_key: "pricing-invalid-response" };
+    await api.updateRecord(profile, BINDINGS, target.id, row, binding.revision);
     return true;
   } catch (cause) {
     if (updated) throw new PricingBindingPending(cause);

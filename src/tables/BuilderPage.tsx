@@ -485,7 +485,7 @@ function TableBuilder({ initialSource, tableIndex, requestedProfile }: { initial
       setCreatedTable(null);
       setBusy(true);
       try {
-        const res = await tablesApi.createTable({
+        await tablesApi.createTable({
           table_name: tableName.trim(),
           columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, unique: c.unique, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: c.boolean_ledger, row_currency: c.row_currency ?? undefined, exchange_rate: c.exchange_rate ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, accounting: c.accounting ?? undefined }),
           unique_groups: uniqueGroups,
@@ -498,17 +498,15 @@ function TableBuilder({ initialSource, tableIndex, requestedProfile }: { initial
           foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
           generated_aliases: aliases,
         }, ownerLink, nonnegativeLedgerColumns(columns));
-        if (res.success) {
-          if (session && !session.isCurrent()) return;
-          session?.invalidateAll();
-          useWorkspace.getState().bumpSchemaRevision();
-          const name = tableName.trim();
-          if (blueprintSource && tableIndex !== undefined) {
-            setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
-              created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
-          }
-          setCreatedTable(name);
-        } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
+        if (session && !session.isCurrent()) return;
+        session?.invalidateAll();
+        useWorkspace.getState().bumpSchemaRevision();
+        const name = tableName.trim();
+        if (blueprintSource && tableIndex !== undefined) {
+          setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
+            created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
+        }
+        setCreatedTable(name);
       } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
     });
   }

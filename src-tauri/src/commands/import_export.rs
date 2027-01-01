@@ -203,7 +203,6 @@ pub async fn import_csv(
         "tables": tables.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
         "rows_imported": rows_imported,
         "inserted_rows": committed.inserted_rows,
-        "success": committed.success,
         "import_id": import_id,
     }))
 }

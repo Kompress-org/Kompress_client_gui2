@@ -18,7 +18,7 @@ function fixture(hits: typeof hit[], before = shown) {
     },
     async createRecord(...args: unknown[]) {
       calls.push(["create", ...args]);
-      return { success: true };
+      return { inserted_id: "73" };
     },
     async getRecord(...args: unknown[]) {
       calls.push(["reload", ...args]);
@@ -27,7 +27,7 @@ function fixture(hits: typeof hit[], before = shown) {
   };
   const update: Parameters<typeof saveEnumPosting>[1] = async (...args) => {
     calls.push(["update", ...args]);
-    return { success: true, updated_id: hit.id, row_revision: "9007199254740996", message: "", value_overrides: [] };
+    return { updated_id: hit.id, row_revision: "9007199254740996", value_overrides: [] };
   };
   return { calls, api, update };
 }

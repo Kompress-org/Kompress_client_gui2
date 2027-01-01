@@ -8,7 +8,7 @@ import type { OwnerMovePreview } from "./lib/ownerMoves";
 import type { SaveOperation } from "@/records/lib/saveOperation";
 
 type RecordUpdate = {
-  success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
+  updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
 };
 
 export type ValueOverride = {

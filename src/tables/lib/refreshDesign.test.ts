@@ -61,11 +61,9 @@ test("removing a column keeps surviving drafts without applying them to same-nam
 test("a successful visibility write invalidates the owning session even after leaving the designer", () => {
   let invalidations = 0;
   const invalidate = () => { invalidations++; };
-  assert.equal(finishVisibilitySave(true, () => false, invalidate), false);
+  assert.equal(finishVisibilitySave(() => false, invalidate), false);
   assert.equal(invalidations, 1);
-  assert.equal(finishVisibilitySave(false, () => true, invalidate), true);
-  assert.equal(invalidations, 1);
-  assert.equal(finishVisibilitySave(true, () => invalidations === 1, invalidate), true);
+  assert.equal(finishVisibilitySave(() => invalidations === 1, invalidate), true);
   assert.equal(invalidations, 2);
 });
 

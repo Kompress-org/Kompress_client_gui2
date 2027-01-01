@@ -134,10 +134,8 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
     return String((registered.template_version ?? registered.templateVersion)?.id);
   };
   const id = kept?.templateVersionId ?? await register();
-  const apply = async (version: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) => {
-    const applied = await documentsApi.applyInvoiceTemplateTable(profile, name, version, options);
-    if (!applied.success) throw new Error(tr("msg-the-template-was-refused"));
-  };
+  const apply = (version: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) =>
+    documentsApi.applyInvoiceTemplateTable(profile, name, version, options);
   if (plan.step === "keep") {
     await apply(id, {});
     if (closure !== undefined) await apply(id, { issueClosure: closure });

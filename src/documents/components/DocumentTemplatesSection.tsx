@@ -199,9 +199,8 @@ export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
       || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
     try {
-      const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { detach: true });
+      await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { detach: true });
       if (!session.isCurrent() || !isCurrent()) return;
-      if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();
       useWorkspace.getState().bumpSchemaRevision();
       setInstalled(items => items.filter(item => item !== template));
