@@ -582,21 +582,15 @@ fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), Stri
     Ok(())
 }
 
-fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(
-        "{}.tmp-{}",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("config.toml"),
-        std::process::id()
-    ));
-    std::fs::write(&temporary, doc.to_string())
-        .map_err(|error| format!("Failed to write config.toml: {error}"))?;
-    if let Err(error) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!("Failed to replace config.toml: {error}"));
-    }
-    Ok(())
+// The UI translates the errors of both by their text.
+pub(super) fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    common::atomic_file::write(path, doc.to_string().as_bytes())
+        .map_err(|error| format!("Failed to write config.toml: {error}"))
+}
+
+fn write_navigation(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    common::atomic_file::write(path, doc.to_string().as_bytes())
+        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))
 }
 
 #[tauri::command]
@@ -731,8 +725,7 @@ pub fn set_record_navigation(
         }
         doc["tables"][&table_path]["unfiltered_navigation"] = toml_edit::value(mode);
     }
-    std::fs::write(&path, doc.to_string())
-        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
+    write_navigation(&path, &doc)?;
     get_record_navigation(table_path)
 }
 
@@ -751,8 +744,7 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
         .parse()
         .map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
     doc["unfiltered_navigation"] = toml_edit::value(mode);
-    std::fs::write(&path, doc.to_string())
-        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
+    write_navigation(&path, &doc)?;
     Ok(serde_json::json!({ "saved": true }))
 }
 
@@ -764,6 +756,38 @@ mod tests {
     };
     use serde_json::json;
     use toml_edit::DocumentMut;
+
+    #[test]
+    fn a_failed_write_names_the_file_in_the_text_the_ui_translates() {
+        let missing = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
+        let doc = DocumentMut::new();
+        let error = super::write_document(&missing.join("config.toml"), &doc).unwrap_err();
+        assert!(error.starts_with("Failed to write config.toml: "), "{error}");
+        let error = super::write_navigation(&missing.join("form_navigation.toml"), &doc).unwrap_err();
+        assert!(error.starts_with("Failed to write form_navigation.toml: "), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_settings_files_keep_their_links() {
+        let directory = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
+        let elsewhere = directory.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let names = ["config.toml", "form_navigation.toml"];
+        for name in names {
+            std::fs::write(elsewhere.join(name), "old = true\n").unwrap();
+            std::os::unix::fs::symlink(elsewhere.join(name), directory.join(name)).unwrap();
+        }
+        let doc: DocumentMut = "new = true\n".parse().unwrap();
+
+        super::write_document(&directory.join("config.toml"), &doc).unwrap();
+        super::write_navigation(&directory.join("form_navigation.toml"), &doc).unwrap();
+        for name in names {
+            assert!(directory.join(name).is_symlink());
+            assert_eq!(std::fs::read_to_string(elsewhere.join(name)).unwrap(), "new = true\n");
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn hungarian_language_survives_settings_save_and_reload() {

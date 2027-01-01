@@ -6,7 +6,6 @@ use kompress_app::ai_helper::{
     ConnectionTestResult, ModelInfo, TurnRequest,
 };
 use serde::Serialize;
-use std::path::Path;
 use std::sync::{Arc, RwLock};
 use tauri::Emitter;
 use tokio::sync::Mutex;
@@ -120,23 +119,6 @@ fn apply_config(doc: &mut DocumentMut, config: &AiHelperConfig) {
     table["max_tool_rounds"] = toml_edit::value(i64::from(config.max_tool_rounds));
 }
 
-fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(
-        "{}.tmp-{}",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("config.toml"),
-        uuid::Uuid::new_v4()
-    ));
-    std::fs::write(&temporary, doc.to_string())
-        .map_err(|error| format!("Failed to write config.toml: {error}"))?;
-    if let Err(error) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!("Failed to replace config.toml: {error}"));
-    }
-    Ok(())
-}
-
 fn save_config_file(config: &AiHelperConfig) -> Result<(), String> {
     let _guard = CONFIG_FILE_LOCK
         .lock()
@@ -153,7 +135,7 @@ fn save_config_file(config: &AiHelperConfig) -> Result<(), String> {
         DocumentMut::new()
     };
     apply_config(&mut doc, config);
-    write_document(&path, &doc)
+    super::settings::write_document(&path, &doc)
 }
 
 fn language(language: Option<&str>) -> Language {
