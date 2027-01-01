@@ -227,7 +227,7 @@ export default function ValidationPage() {
         set: {
           name,
           description: setDescription.trim() || undefined,
-          rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
+          rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { GlobalRuleName: ruleName } })),
         },
       });
       if (res.success && session?.isCurrent()) useWorkspace.getState().bumpSchemaRevision();
