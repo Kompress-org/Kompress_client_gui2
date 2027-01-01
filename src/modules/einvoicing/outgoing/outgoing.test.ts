@@ -22,7 +22,7 @@ const layout = { Template: template };
 const pdf = new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n");
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";
 const preview: OutgoingInvoicePreview = {
-  pdf, pdf_pages: 2, xml, review_sha256: "version", issue_date: "2027-01-19", template,
+  pdf, pdf_pages: 2, xml, review_sha256: "version", issue_date: "2027-01-19", issue_date_locked: false, issue_date_source: "", template,
   can_issue: true, requires_validation_override: false, official_validation: null, issues: [], pdf_unavailable: "", xml_unavailable: "",
 };
 const issued: IssuedInvoice = {
@@ -39,24 +39,41 @@ function binaryResponse({ pdf, ...metadata }: { pdf: Uint8Array; [key: string]: 
   return Uint8Array.from([...header, ...pdf]).buffer;
 }
 
-test("issue confirmation shows the reviewed date without XML and offers invoice editing without setting a default", async () => {
+test("issue confirmation shows the reviewed date without XML and never issues without one", async () => {
   const { ReviewedDate } = loadSource("modules/einvoicing/record_documents/IssueInvoice") as typeof import("../record_documents/IssueInvoice");
   const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../../shared/temporal/temporal");
   const previous = getDateOrder();
   const empty = new Uint8Array();
   const review = { layout, preview: { ...preview, xml: "", pdf: empty }, xml: "", pdf: empty, pdfUnavailable: "", xmlUnavailable: "" };
-  const render = () => renderToStaticMarkup(createElement(ReviewedDate, { review, busy: false, onEdit() {} }));
+  const render = () => renderToStaticMarkup(createElement(ReviewedDate, { review, openedFrom: "Zakazka", busy: false, onEdit() {}, onClose() {} }));
+  const consent = { ...approvals, missingFile: true };
   try {
     configureDateOrder("day-month-year");
     assert.ok(render().includes("19-01-2027"));
     assert.ok(render().includes(translate("outgoing-edit-date")));
     configureDateOrder("year-month-day");
     assert.ok(render().includes(">2027-01-19</time>"));
+    assert.ok(issueRequest("global", record, review, consent));
     review.preview.issue_date = "";
     assert.ok(render().includes(translate("outgoing-date-missing")));
     assert.ok(!render().includes("<time"));
-    assert.ok(issueRequest("global", record, review, { ...approvals, missingFile: true }));
+    assert.equal(issueRequest("global", record, review, consent), undefined);
   } finally { configureDateOrder(previous); }
+});
+
+test("a date that the order fills in is changed on the order and never on the invoice", () => {
+  const { ReviewedDate } = loadSource("modules/einvoicing/record_documents/IssueInvoice") as typeof import("../record_documents/IssueInvoice");
+  const render = (issue_date_source: string, openedFrom: string) => renderToStaticMarkup(createElement(ReviewedDate, {
+    review: { layout, preview: { ...preview, issue_date_locked: true, issue_date_source }, xml, pdf, pdfUnavailable: "", xmlUnavailable: "" },
+    openedFrom, busy: false, onEdit() { assert.fail(); }, onClose() {},
+  }));
+  const onOrder = render("Zakazka", "Zakazka");
+  assert.ok(onOrder.includes(translate("outgoing-edit-date-in", { table: "Zakazka" })) && onOrder.includes("<button"));
+  const elsewhere = render("Zakazka", "einvoices");
+  assert.ok(elsewhere.includes(translate("field-locked-from-hint", { table: "Zakazka" })) && !elsewhere.includes("<button"));
+  const unnamed = render("", "einvoices");
+  assert.ok(unnamed.includes(translate("field-summary-locked")) && !unnamed.includes("<button"));
+  for (const shown of [onOrder, elsewhere, unnamed]) assert.ok(!shown.includes(translate("outgoing-edit-date")));
 });
 
 test("text and Typst use the reviewed server PDF and issue by review hash without uploading files", async t => {

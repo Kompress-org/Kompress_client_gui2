@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLiveDataMenu } from "@/records/useLiveDataMenu";
 import { useRecordFeed } from "@/records/useRecordSync";
 import { ArrowDown, ArrowUp, ChevronUp, Pin, RotateCcw, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { FieldGuideMenu } from "@/records/fieldGuide/FieldGuideMenu";
+import { fieldGuides } from "@/records/fieldGuide/guide";
 import { dataMenuItems, type DataMenuItem, type DataMenuLayout } from "@/records/lib/dataMenu";
 import type { TargetTableFormatter } from "@/records/lib/linkedRowInfo";
 import type { FieldView } from "@/records/lib/recordEditorHelpers";
@@ -14,7 +16,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 
 type RecordDataMenuProps = {
   liveProfile?: string;
+  tabActive: boolean;
   form: FormStateShape;
+  /** The index of the field the cursor is on. */
+  active: number;
   fieldViews: FieldView[];
   formatter: TargetTableFormatter;
   dataMenu: DataMenuLayout;
@@ -36,14 +41,15 @@ function sourceOf({ source, field }: DataMenuItem) {
   return field.linkColumn ? `${source} · ${field.linkColumn}` : source;
 }
 
-export function RecordDataMenu({ liveProfile, form, fieldViews, formatter, dataMenu, open, onOpenChange, onSelectField }: RecordDataMenuProps) {
+export function RecordDataMenu({ liveProfile, tabActive, form, active, fieldViews, formatter, dataMenu, open, onOpenChange, onSelectField }: RecordDataMenuProps) {
   const current = useLiveDataMenu(form, dataMenu.pins, open, liveProfile);
   const disconnected = useRecordFeed(s => s.disconnected);
   const { pins, sources } = dataMenuItems(current, fieldViews, formatter, dataMenu, open);
-  if (!pins.length && !open) return null;
+  const guides = useMemo(() => fieldGuides(form.fields), [form.fields]);
+  if (!pins.length && !open && !guides.length) return null;
   return (
     <div className="flex min-w-0 shrink-0 items-center justify-end gap-4 px-4 py-2">
-      {liveProfile && disconnected && (
+      {(pins.length > 0 || open) && liveProfile && disconnected && (
         <span role="status" className="text-xs text-warning-text">{tr("data-menu-sync-paused")}</span>
       )}
       <div className="record-text flex min-w-0 flex-wrap justify-end gap-y-1 overflow-y-auto max-h-[20vh] divide-x" aria-live="polite">
@@ -64,6 +70,7 @@ export function RecordDataMenu({ liveProfile, form, fieldViews, formatter, dataM
           );
         })}
       </div>
+      {guides.length > 0 && <FieldGuideMenu guides={guides} activeKey={form.fields[active]?.dataKey} tabActive={tabActive} />}
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <Button type="button" size="sm" variant="outline">

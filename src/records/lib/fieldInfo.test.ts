@@ -216,6 +216,9 @@ test("summaries describe links, linked values, overrides, formulas, and validati
   });
   assert.deepEqual(fieldSummaryInfo(withRules({ locked: true })), { ...plainSummary, note: tr("field-summary-locked"), noteTone: "muted" });
   assert.deepEqual(fieldSummaryInfo(withRules({ required: true }), { filterLocked: true }), { ...plainSummary, note: tr("field-summary-locked"), noteTone: "muted" });
+  for (const [lockedBy, note] of [["Zakazka", tr("field-locked-from", { table: "Zakazka" })], ["", tr("field-summary-locked")]]) {
+    assert.deepEqual(fieldSummaryInfo(withRules({ required: true }), { filterLocked: true, lockedBy }), { ...plainSummary, note, noteTone: "muted" });
+  }
 });
 
 test("script inputs show live row values and kompress_app operations", () => {

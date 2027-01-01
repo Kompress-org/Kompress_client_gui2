@@ -17,6 +17,13 @@ test("validation skips empty tables and unchanged direct rules", async () => {
   assert.ok(await allowFieldChange({ ...options, validation: field, saved: async () => ({ ...field, limits: null }) }));
 });
 
+test("a guide checks no value, so writing, changing or clearing it needs no approval", async () => {
+  const guided = (description: string) => ({ ...field, pattern: { rules: [], description } });
+  for (const [saved, validation] of [[field, guided("New")], [guided("Old"), guided("New")], [guided("Old"), field]]) {
+    assert.ok(await allowFieldChange({ ...options, validation, saved: async () => saved }));
+  }
+});
+
 test("populated fields and validation sets require one explicit approval before writing", async () => {
   for (const validation of [options.validation, null]) {
     for (const approve of [false, true]) {

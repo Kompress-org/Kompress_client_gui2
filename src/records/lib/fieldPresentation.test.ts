@@ -36,6 +36,9 @@ test("unchanged text still reflects every lock, script, override and link change
     assert.equal(changed[key], true);
     assert.equal(present(def, 0, "7", undefined, clean)[key], false);
   }
+  for (const lockedBy of ["Zakazka", "", undefined]) {
+    assert.equal(present(def, 0, "7", undefined, { ...clean, filterLocked: lockedBy !== undefined, lockedBy }).lockedBy, lockedBy);
+  }
   for (const label of ["Alice", "Bob", "", undefined]) {
     assert.equal(present(def, 0, "7", label, clean).linkDisplay, label);
   }

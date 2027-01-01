@@ -14,7 +14,10 @@ export type FieldView = {
   modified: boolean;
   isBoolean: boolean;
   linkDisplay?: string;
+  /** The person cannot change it here: an active filter, a paused lookup or another record holds it. */
   filterLocked: boolean;
+  /** The table of the record that fills it in, empty when it may not be named. */
+  lockedBy?: string;
   isComputedScript: boolean;
   choices: string[] | null;
 };

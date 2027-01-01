@@ -11,7 +11,7 @@ import { isExchangeRateField } from "@/records/lib/computedScripts";
 import { formatFieldValue, formatTemporal } from "@/shared/temporal/temporal";
 import {
   carryRuleSummary, classifyFieldOrigin, coupledLinkedColumns, downstreamScriptTargets, fieldDetails, fieldTagInfo,
-  linkedFieldSource, scriptInputEntries, validationRuleLines,
+  linkedFieldSource, lockedByHint, scriptInputEntries, validationRuleLines,
   type FieldDetails, type LedgerSourceEntry, type LedgerTargetEntry, type SourceFormula,
 } from "@/records/lib/fieldInfo";
 import { canPinField, type DataMenuLayout } from "@/records/lib/dataMenu";
@@ -37,6 +37,7 @@ export type FieldInspectorCardProps = {
   newerLink?: NewerLinkInfo | null;
   accountingPeriod?: AccountingPeriodSummary | null;
   filterLocked?: boolean;
+  lockedBy?: string;
   carry?: EffectiveCarryRules | null;
   facts?: Array<[string, string]>;
   onJumpToField?: (dataKey: string) => void;
@@ -126,7 +127,7 @@ function SourceFormulaBlock({ source, resetKey }: { source: SourceFormula; reset
   return (
     <div className="space-y-1">
       <div className="text-muted-foreground">{tr("field-inspector-calculated-on", { target })}</div>
-      {source.description && <p className="text-muted-foreground">{source.description}</p>}
+      {source.description && <p className="whitespace-pre-wrap text-muted-foreground">{source.description}</p>}
       <FormulaCodeBox script={source.script} readableFormula={source.readableFormula} resetKey={`${resetKey}:${target}`} />
     </div>
   );
@@ -244,7 +245,7 @@ function PinField({ menu, field }: { menu: DataMenuLayout; field: DataMenuField 
 export function FieldInspectorCard({
   field, fields, valuesByKey, linkDisplayByKey, modifiedKeys, override, resolvedLink, linkedRow,
   dataMenu, newerLink, accountingPeriod,
-  filterLocked, carry, facts, onJumpToField, onResetOverride,
+  filterLocked, lockedBy, carry, facts, onJumpToField, onResetOverride,
 }: FieldInspectorCardProps) {
   const kind = classifyFieldOrigin(field);
   const details = fieldDetails(field);
@@ -280,7 +281,7 @@ export function FieldInspectorCard({
   if (script) {
     origin.push(
       <div key="script" className="space-y-1.5">
-        {script.description && <p>{script.description}</p>}
+        {script.description && <p className="whitespace-pre-wrap">{script.description}</p>}
         <FormulaCodeBox script={script.script} readableFormula={script.readableFormula} resetKey={field.dataKey} />
         {(script.overridable || !script.clientEvaluable) && (
           <p className="text-muted-foreground">{scriptBehaviour(script)}</p>
@@ -497,7 +498,7 @@ export function FieldInspectorCard({
   if (kind === "readonly") origin.push(<p key="readonly">{tr("field-inspector-readonly-explain")}</p>);
 
   const linkedStatus = linkedRow ? linkedStatusText(linkedRow.status) : null;
-  const lockedText = filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
+  const lockedText = lockedBy !== undefined ? lockedByHint(lockedBy) : filterLocked ? tr("field-inspector-filter-locked") : details.editability === "locked" ? tr("field-inspector-validation-locked") : "";
   const hasRules = rules.length > 0 || !!carryText || shownFacts.length > 0 || !!lockedText || !!accountingPeriod;
 
   return (
@@ -553,7 +554,7 @@ export function FieldInspectorCard({
         <Section title={tr("field-inspector-rules")}>
           <ul className="space-y-0.5">
             {lockedText && <li>{lockedText}</li>}
-            {rules.map((rule) => <li key={rule}>{rule}</li>)}
+            {rules.map((rule) => <li key={rule} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{rule}</li>)}
             {carryText && <li>{tr("field-inspector-new-row", { rule: carryText })}</li>}
           </ul>
           {(accountingPeriod || shownFacts.length > 0) && (

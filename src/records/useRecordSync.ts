@@ -12,7 +12,7 @@ import { dataMenuKey } from "./lib/recordViewPreference";
 import { invalidateRecordNavigation } from "./lib/recordPrefetch";
 import { addRecordChange, type PendingRows, type RecordInvalidation, type RowChanges } from "./lib/recordRefresh";
 
-type Change = { kind: "resync" } | RecordInvalidation | { kind: "dataMenu"; table: string };
+type Change = { kind: "resync" } | RecordInvalidation | { kind: "searchIndex"; table: string } | { kind: "dataMenu"; table: string };
 type Subscriber = (profile: string, rows: RowChanges) => boolean;
 const subscribers = new Set<Subscriber>();
 export const useRecordFeed = create<{ disconnected: boolean }>(() => ({ disconnected: false }));
@@ -77,18 +77,26 @@ export function useRecordSync() {
 
     // Batch related stock, ledger and source-row commits into one cache invalidation.
     let rows: PendingRows = new Map();
+    let indexed = new Set<string>();
     let resync = false;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     function flush() {
       flushTimer = undefined;
       if (!current()) return;
       const batch = resync ? null : rows;
+      const searched = resync ? null : indexed;
       rows = new Map();
+      indexed = new Set();
       resync = false;
+      const ws = useWorkspace.getState();
+      const open = (tables: { has(table: string): boolean } | null) =>
+        ws.recordBuffers.some(b => (b.profile === profile || b.profile === "global") && (!tables || tables.has(b.table)));
+      if (open(searched)) ws.bumpSearchIndexRevision();
+      // Stored rows were already read again when they were saved.
+      if (batch && !batch.size) return;
       invalidateRecordNavigation();
       session?.invalidateCounts();
-      const ws = useWorkspace.getState();
-      let affected = ws.recordBuffers.some(b => (b.profile === profile || b.profile === "global") && (!batch || batch.has(b.table)));
+      let affected = open(batch);
       for (const notify of subscribers) if (notify(profile, batch)) affected = true;
       if (affected) ws.bumpRecordDataRevision();
     }
@@ -121,7 +129,8 @@ export function useRecordSync() {
           for (const menu of menus.values()) void menu.refresh();
           resync = true;
         } else if (!resync) {
-          addRecordChange(rows, event);
+          if (event.kind === "searchIndex") indexed.add(event.table);
+          else addRecordChange(rows, event);
         }
         flushTimer ??= setTimeout(flush, 100);
       };

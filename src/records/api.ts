@@ -34,6 +34,8 @@ export type ReindexResponse = { row_count: number; affected_tables: number };
 
 export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };
 
+export const SEARCH_LIMIT = 200; // The server caps each full-text search at this many hits.
+
 export const recordsApi = {
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") =>
     invoke<any>("get_last_record", { profileName, tableName, navigationMode }),

@@ -62,7 +62,9 @@ import { runRecordInteractions } from "@/records/components/runRecordInteraction
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import type { FieldDefinition } from "@/records/lib/state";
-import { fieldSummaryInfo, fieldTagInfo, type FieldTagInfo } from "@/records/lib/fieldInfo";
+import { fieldSummaryInfo, fieldTagInfo, lockedByHint, type FieldTagInfo } from "@/records/lib/fieldInfo";
+import type { LockedColumns } from "@/records/lib/lifecycle";
+import { useRowLocks } from "@/records/components/RecordLifecycle";
 import { FieldSummary } from "@/records/components/FieldSummary";
 import { FieldOriginIcon } from "@/records/components/FieldOriginIcon";
 import { FieldDetailsPopover } from "@/records/components/FieldInspectorCard";
@@ -433,6 +435,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const keptRef = useRef(kept);
   keptRef.current = kept;
   const isKept = (row: GridRow) => keptRef.current.some((edits) => sameRow(edits.row, rowKeyOf(row)));
+  // Known for the selected row only. The server refuses the same columns on every row.
+  const lockedRef = useRef<{ id: string; columns?: LockedColumns }>({ id: "" });
+  const lockedBy = (row: GridRow, column: string) => lockedRef.current.id === row.__id ? lockedRef.current.columns?.get(column) : undefined;
   // As in the TUI, one row is edited at a time.
   const heldRow = rows.find((row) => {
     if (!dirtyKeys.has(row.__key)) return false;
@@ -824,6 +829,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         flex: type.includes("text") ? 1.3 : 1,
         editable: (params) => !loadingRef.current && !savingRef.current && (posting ? !!menu && !!params.data?.__id && postingProtection(posting, params.data[field.dataKey] ?? "") !== "closed"
           : !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+            && (!params.data || lockedBy(params.data, field.dataKey) === undefined)
             && (params.data?.__new === "true" ? canInsert : canUpdate))
           && !!params.data && !isKept(params.data) && !ownedElsewhere(params.data.__id)
           && (dirtyKeysRef.current.size === 0 || dirtyKeysRef.current.has(params.data.__key)),
@@ -862,9 +868,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         tooltipValueGetter: (params) => {
           if (!params.data) return "";
           const override = gridValueOverrides(params.data)[field.dataKey];
+          const source = lockedBy(params.data, field.dataKey);
           return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
             ?? (showsOverride(field, override, params.data[field.dataKey]) ? tr("record-script-override-detail", { expected: formatFieldValue(override!.expected ?? "", type), actual: formatFieldValue(override!.actual ?? params.data[field.dataKey], type) }) : undefined)
             ?? (ownedElsewhere(params.data.__id) ? tr("record-pane-editing-elsewhere") : undefined)
+            ?? (source !== undefined ? lockedByHint(source) : undefined)
             ?? (isKept(params.data) ? tr("msg-unsaved-changes-save-or-discard-first") : undefined)
             ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
         },
@@ -1221,14 +1229,23 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
   const selectedOwner = useWorkspace(state => recordEditOwner(state.recordBuffers, profile, table, selectedRow?.__id ?? "", bufferKey));
+  const lockedColumns = useRowLocks(profile, table, isActive && !cardsMode && selectedRow && selectedRow.__new !== "true" ? selectedRow.__id : "",
+    selectedRow?.__rowRevision ?? "0", recordDataRevision);
+  lockedRef.current = { id: selectedRow?.__id ?? "", columns: lockedColumns };
+  // The answer can arrive while the cell is already open.
+  useEffect(() => {
+    const api = gridRef.current?.api;
+    if (api?.getEditingCells().some((cell) => lockedColumns.has(cell.column.getColId()))) api.stopEditing(true);
+  }, [lockedColumns]);
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedOverridden = !!focusedField && showsOverride(focusedField, focusedOverride, selectedRow?.[focusedField.dataKey]);
+  const focusedLock = focusedField ? lockedColumns.get(focusedField.dataKey) : undefined;
   const mayUpdateSelected = !!selectedRow && selectedRow.__new !== "true" && !selectedOwner && !isKept(selectedRow) && canUpdate;
   const staleCopy = useStaleGridCopy(
     isActive && !cardsMode && selectedRow && mayUpdateSelected && dirtyKeys.size === 0 && !loading && !saving
-      && focusedField?.linkedValue?.overridable && !focusedOverridden && !validations[focusedFieldIndex]?.locked
+      && focusedField?.linkedValue?.overridable && focusedLock === undefined && !focusedOverridden && !validations[focusedFieldIndex]?.locked
       ? { profile: workspaceProfile, table, id: selectedRow.__id, revision: selectedRow.__rowRevision } : null,
     focusedField?.dataKey, recordDataRevision,
   );
@@ -1240,6 +1257,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: focusedOverridden ? focusedOverride : null,
+    lockedBy: focusedLock,
   });
   const selectedValuesByKey = selectedRow ? Object.fromEntries(fields.map((field) => [field.dataKey, selectedRow[field.dataKey] ?? ""])) : undefined;
   const selectedLinkLabels = selectedRow ? Object.fromEntries(fields.flatMap((field) => selectedRow[linkLabelKey(field.dataKey)] ? [[field.dataKey, selectedRow[linkLabelKey(field.dataKey)]!]] : [])) : undefined;
@@ -1783,7 +1801,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             {/* Phones keep the footer one height as cells are tapped; the details button holds the summary. */}
             {!isPhone && <FieldSummary className="flex-1 border-l pl-2 text-muted-foreground" name={focusedField.originalDisplayName} summary={focusedSummary} script={focusedField.columnInfo?.script?.script} />}
             {selectedRow && !selectedOwner && (focusedOverridden || acceptsOverride(focusedField) && !focusedField.linkedValue?.overridable)
-              && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && !isKept(selectedRow)
+              && !focusedField.isComputed && !validations[focusedFieldIndex]?.locked && focusedLock === undefined && !isKept(selectedRow)
               && (selectedRow.__new === "true" ? canInsert : canUpdate)
               && (dirtyKeys.size === 0 || dirtyKeys.has(selectedRow.__key)) && (
               <Button type="button" variant="outline" size="sm" disabled={saving || loading}
@@ -1808,6 +1826,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
               override={focusedOverridden ? focusedOverride : null}
+              filterLocked={focusedLock !== undefined} lockedBy={focusedLock}
               onJumpToField={focusGridColumn} />
           </>
         )}

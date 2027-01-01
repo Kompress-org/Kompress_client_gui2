@@ -47,13 +47,15 @@ pub async fn record_status(
     };
     let delivery = wire::RecordDelivery::try_from(row.delivery_state).map_err(command_error)?;
     let retired = row.retired_at.map(wire::record_instant).transpose()?;
+    let locked = row.locked_columns.into_iter()
+        .map(|lock| json!({ "column": lock.column_name, "table": lock.source_table })).collect::<Vec<_>>();
     Ok(json!({
         "supported": row.supported, "dynamic": row.dynamic, "state": state,
         "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
         "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
         "ownerRetired": row.owner_retired,
-        "revision": row.row_revision.to_string(),
+        "revision": row.row_revision.to_string(), "lockedColumns": locked,
     }))
 }
 

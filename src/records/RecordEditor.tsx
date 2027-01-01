@@ -10,7 +10,7 @@ import { firstEmptyField, originOf, type RecordOrigin } from "@/records/recordOr
 import { DeletionReview, deletionBlockers } from "@/records/components/DeletionReview";
 import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
 import { LinkMode } from "@/tables/lib/linkMode";
-import { DeliveryNotice, RecordLifecycle, statusLabel, useRecordStatus } from "@/records/components/RecordLifecycle";
+import { DeliveryNotice, RecordLifecycle, statusLabel, useLockedColumns, useRecordStatus } from "@/records/components/RecordLifecycle";
 import { restricted } from "@/records/lib/lifecycle";
 import { RecordVersions, type RecordVersionsHandle } from "@/records/history/versions/RecordVersions";
 import { documentProfile, documentRoute } from "@/documents/lib/recordDocuments";
@@ -34,7 +34,7 @@ import { lazy, memo, Suspense, type KeyboardEvent as ReactKeyboardEvent, useCall
 import { useShallow } from "zustand/react/shallow";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { recordsApi, type SearchField } from "@/records/api";
+import { recordsApi, SEARCH_LIMIT, type SearchField } from "@/records/api";
 import { tablesApi } from "@/tables/api";
 import { eshopApi } from "@/modules/eshop/api";
 import { accountingApi } from "@/modules/accounting/api";
@@ -118,7 +118,8 @@ import { AccountingRecordTools } from "@/modules/accounting/components/Accountin
 import type { LedgerLine } from "@/modules/accounting/components/LedgerLines";
 import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
-import { missingOnRefresh, pendingRecordRefresh, recordRefreshDecision, revisionAfterWrite } from "@/records/lib/recordRefresh";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
+import { missingOnRefresh, pendingRecordRefresh, placeAmongMatches, recordRefreshDecision, revisionAfterWrite, type FilterMatches } from "@/records/lib/recordRefresh";
 import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
 import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
@@ -248,6 +249,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const ws = useWorkspace(useShallow((state) => ({
     selectedProfile: state.selectedProfile,
     recordDataRevision: state.recordDataRevision,
+    searchIndexRevision: state.searchIndexRevision,
     schemaRevision: state.schemaRevision,
     updateRecordBuffer: state.updateRecordBuffer,
     bumpRecordDataRevision: state.bumpRecordDataRevision,
@@ -503,6 +505,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const recordDataRevision = ws.recordDataRevision;
   const lastSeenDataRevisionRef = useRef(recordDataRevision);
   const childCountRevisionRef = useRef(recordDataRevision);
+  // The search index caught up with saved rows since the matches of the filter were last read.
+  const searchIndexRevision = ws.searchIndexRevision;
+  const lastSeenSearchRevisionRef = useRef(searchIndexRevision);
   const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
   const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof recordsApi.getRecord>>>());
   useEffect(() => { linkHydrationCacheRef.current.clear(); }, [session]);
@@ -565,6 +570,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const reviews = useSourceReviews(profile, table, reviewIds);
   // An editor of a profile the person left stays open but hidden. Tauri refuses its requests, so it asks again on return.
   const lifecycle = useRecordStatus(inActiveProfile(profile, ws.selectedProfile) ? profile : "", table, actionId, form?.rowRevision ?? "0", recordDataRevision);
+  const lockedColumns = useLockedColumns(JSON.stringify([profile, table, actionId]), lifecycle?.row);
   const lifecycleGuard = lifecycle?.row && restricted(lifecycle.row) ? statusLabel(lifecycle.row) : null;
   const mutationGuard = editedElsewhere ? tr("record-pane-editing-elsewhere") : lifecycleGuard;
   const permissions = tableCapabilities(auth.permissions, profile, table);
@@ -858,18 +864,20 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   // The current row stays on screen until the next one is ready, so loading never blanks the page.
   // A reload reuses the table's metadata; only Refresh fetches it again. A silent reload
   // changes nothing on screen until its row is ready, and gives way to any edit begun meanwhile.
-  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false, options: { reloadMetadata?: boolean; silent?: boolean; afterWrite?: boolean; usePrefetch?: boolean } = {}) {
-    const { silent = false, afterWrite = false, usePrefetch = false } = options;
+  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false, options: { reloadMetadata?: boolean; silent?: boolean; findMatch?: boolean; usePrefetch?: boolean } = {}) {
+    const { silent = false, findMatch = false, usePrefetch = false } = options;
     if (!silent) setSaveConfirmation(null);
     if (!profile || !table) return;
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
     const exactRecordId = target?.id;
     const loadGeneration = ++loadGenerationRef.current;
     const revisionAtStart = useWorkspace.getState().recordDataRevision;
+    const searchRevisionAtStart = useWorkspace.getState().searchIndexRevision;
     const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
     const metadataKey = JSON.stringify([profile, metadataProfile, table]);
     const cachedMetadata = !options.reloadMetadata && metadataRef.current?.key === metadataKey ? metadataRef.current : null;
     let missing = false;
+    let matchesRead = false;
     if (!silent) {
       setMissingRow(false);
       setStatusHint("");
@@ -951,20 +959,14 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         } else {
           next.totalCount = shown?.totalCount ?? 0;
           next.currentPosition = shown?.id && shown.id === next.id ? shown.currentPosition : 0;
-          if (afterWrite && next.id) {
-            // A saved row may have entered or left the matches: count them again and
-            // look for it at its old place, or at the end where a new row lands.
+          if (findMatch && next.id) {
+            // Saved rows may have entered, left or moved among the matches.
             try {
-              const matched: any = await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, 0);
+              const place = await placeAmongMatches(next.id, next.currentPosition, filterMatches(filter));
               if (loadGeneration !== loadGenerationRef.current) return;
-              const total = navigationBounds(matched, { current: 1, total: 0 }).total;
-              const offset = next.currentPosition > 0 && next.currentPosition <= total ? next.currentPosition - 1 : total - 1;
-              const found: any = offset === 0 ? matched : offset > 0 ? await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, offset) : null;
-              if (loadGeneration !== loadGenerationRef.current) return;
-              const foundRow = found?.row ?? found;
-              const foundData = foundRow?.data ?? found?.data ?? foundRow ?? {};
-              next.totalCount = total;
-              next.currentPosition = normalizeRecordId(foundData.id ?? foundRow?.id) === next.id ? offset + 1 : 0;
+              next.currentPosition = place.current;
+              next.totalCount = place.total;
+              matchesRead = true;
             } catch {
               if (loadGeneration !== loadGenerationRef.current) return;
             }
@@ -1032,6 +1034,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setCurrencyNotice(null);
       setForm(next);
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
+      if (matchesRead) lastSeenSearchRevisionRef.current = Math.max(lastSeenSearchRevisionRef.current, searchRevisionAtStart);
       if (next.id) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       else clearCommittedRowLedger();
       const loadedLabel = deriveRecordLabel(next, loaded);
@@ -1060,12 +1063,32 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
   }
 
+  function filterMatches(filter: ActiveRecordFilter): FilterMatches {
+    return {
+      async at(offset) {
+        try {
+          const found: any = await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, offset);
+          const row = found?.row ?? found;
+          const data = row?.data ?? found?.data ?? row ?? {};
+          return { id: normalizeRecordId(data.id ?? row?.id), total: navigationBounds(found, { current: 1, total: 0 }).total };
+        } catch (cause) {
+          if (grpcErrorCode(cause) === ConnectionErrorCode.NotFound) return null;
+          throw cause;
+        }
+      },
+      async first() {
+        const { hits } = await recordsApi.search(metadataProfile, table, filter.query, filter.fields, SEARCH_LIMIT, 0);
+        return hits.map((hit) => normalizeRecordId(hit.id));
+      },
+    };
+  }
+
   /** Rows saved elsewhere move only the row count here; the shown row stays as it is. */
   async function refreshNavigationTotal() {
     const shown = formRef.current;
     if (!shown || !profile || !table) return;
     const filter = recordFilterRef.current;
-    const revision = useWorkspace.getState().recordDataRevision;
+    const { recordDataRevision: revision, searchIndexRevision: searchRevision } = useWorkspace.getState();
     const generation = loadGenerationRef.current;
     try {
       const response: any = filter
@@ -1078,6 +1101,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setForm((current) => !current || current.id !== shown.id || current.profileName !== shown.profileName || current.tableName !== shown.tableName || current.totalCount === total ? current
         : { ...current, totalCount: total, currentPosition: current.id ? current.currentPosition : total > 0 ? total + 1 : 1 });
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revision);
+      if (filter) lastSeenSearchRevisionRef.current = Math.max(lastSeenSearchRevisionRef.current, searchRevision);
     } catch {
       // The count stays as it was; the next change counts again.
     }
@@ -1239,7 +1263,9 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   useEffect(() => {
     if (!isVisible || buffer.request || postingReviewRef.current) return;
     const pending = pendingRecordRefresh(recordDataRevision, lastSeenDataRevisionRef.current, schemaRevision, lastSeenSchemaRevisionRef.current);
-    if (!pending) return;
+    // A saved row is read at once. Its place among the matches is looked up when the search index holds it.
+    const findMatch = recordFilterRef.current !== null && searchIndexRevision !== lastSeenSearchRevisionRef.current;
+    if (!pending && !findMatch) return;
     if (pending === "schema") {
       metadataRef.current = null;
       adjacentPrefetchRef.current.clear();
@@ -1254,7 +1280,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
     if (refreshDecision !== "reload") return;
     if (pending === "schema") {
-      if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { reloadMetadata: true, silent: true });
+      if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { reloadMetadata: true, silent: true, findMatch });
       else if (blankSchemaAttempt.current !== schemaRevision) {
         // A non-silent load toggles busy. Incomplete metadata must not start a retry loop.
         blankSchemaAttempt.current = schemaRevision;
@@ -1264,14 +1290,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
       return;
     }
-    const filter = recordFilterRef.current;
-    // The other pane's write can reorder the matches. Keep this pane on the same record.
-    if (filter && current.id && current.currentPosition > 0 && !inSplit) void loadFilteredRecord(filter, current.currentPosition - 1, false, { silent: true });
-    else if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true, afterWrite: inSplit && !!filter });
+    // A write can reorder the matches or take this row out of them. The form stays on the same record.
+    if (current.id) void loadRecord(exactRecordTarget(profile, table, current.id) ?? current.id, true, { silent: true, findMatch });
     // A blank new row stays; only its place among the rows moves.
     else void refreshNavigationTotal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVisible, inSplit, buffer.request, recordDataRevision, schemaRevision, refreshDecision, postingReviewOpen]);
+  }, [isVisible, buffer.request, recordDataRevision, searchIndexRevision, schemaRevision, refreshDecision, postingReviewOpen]);
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
   const adjacentScope = { profile: metadataProfile, table, navigationMode, dataRevision: recordDataRevision };
@@ -1336,13 +1360,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey]
         || overrideModeChanged(form.valueOverrides?.[def.dataKey])
         || !isDerivedFieldValue(form, idx) && value !== (form.baselineValues[idx] ?? ""));
+      const lockedBy = lockedColumns.get(def.dataKey);
       return presentField(def, idx, value, form.linkDisplayMap[idx], {
         modified,
-        filterLocked: isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
+        filterLocked: lockedBy !== undefined || isFilterLockedField(form, idx) || isSuspendedLookupLink(form, idx),
+        lockedBy,
         isComputedScript: computedSet.has(def.dataKey),
       });
     });
-  }, [form, tableScripts, presentField]);
+  }, [form, tableScripts, presentField, lockedColumns]);
 
   // A row's currency follows the source its link field points at.
   const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
@@ -2174,7 +2200,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const data = manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version);
       if (!await saveRecordWithReview(metadataProfile, table, form.fields, form.id, data, form.rowRevision)) return;
       announceRecordWrite();
-      await loadRecord(form.id, false, { afterWrite: true });
+      await loadRecord(form.id, false);
     } catch (error) {
       showSaveError(translateError(error));
     } finally {
@@ -2385,7 +2411,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
       announceRecordWrite();
       clearDraft();
-      await loadRecord(savedRecordId || undefined, true, { afterWrite: true });
+      await loadRecord(savedRecordId || undefined, true);
       setEditing(false);
       setSaveConfirmation("saved");
       toast.success(tr("gui-saved"));
@@ -2405,22 +2431,19 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
   }
 
-  async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false, { silent = false }: { silent?: boolean } = {}) {
-    if (!silent) setSaveConfirmation(null);
+  async function loadFilteredRecord(filter: ActiveRecordFilter, offset: number, entering = false) {
+    setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     const loadGeneration = ++loadGenerationRef.current;
-    const revisionAtStart = useWorkspace.getState().recordDataRevision;
-    if (!silent) {
-      setBusy(true);
-      setError("");
-    }
+    const { recordDataRevision: revisionAtStart, searchIndexRevision: searchRevisionAtStart } = useWorkspace.getState();
+    setBusy(true);
+    setError("");
     try {
       const response: any = await recordsApi.getFilteredRecord(metadataProfile, table, filter.query, filter.fields, offset);
       if (loadGeneration !== loadGenerationRef.current) return;
       const row = response?.row ?? response;
       const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
       if (!data || Object.keys(data).length === 0 || (entering && response?.row === null)) {
-        if (silent) return;
         if (entering) { setStatusHint(tr("record-filter-no-matches")); return; }
         setError(tr("dynamic-filtered-row-target-is-no-longer-available-refresh-the-", { target: offset + 1 }));
         return;
@@ -2460,34 +2483,31 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       await hydrateLinks(next);
       if (loadGeneration !== loadGenerationRef.current) return;
       recomputeUnsavedChanges(next);
-      if (silent && (editingRef.current || formRef.current?.hasUnsavedChanges || formRef.current?.id !== form.id)) return;
       currencyGeneration.current += 1;
       seenCurrencySources.current = rowCurrencySources(next, currencySources);
       setCurrencyNotice(null);
       setForm(next);
-      if (silent && form.id === target) setChildCountRefresh((count) => count + 1);
       lastSeenDataRevisionRef.current = Math.max(lastSeenDataRevisionRef.current, revisionAtStart);
+      lastSeenSearchRevisionRef.current = Math.max(lastSeenSearchRevisionRef.current, searchRevisionAtStart);
       setRecordFilter(filter);
       if (entering) { setFilterEntry(null); setStatusHint(""); }
       setCommittedRowLedger(response, next.id, next.rowRevision);
       const filteredLabel = deriveRecordLabel(next, response);
       if (focused()) {
         ws.rememberRecord(profile, table, target, filteredLabel);
-        if (!silent) navigationHistoryStore.getState().push({ profile, table, recordId: target, label: filteredLabel });
+        navigationHistoryStore.getState().push({ profile, table, recordId: target, label: filteredLabel });
       }
-      if (!silent) {
-        setActive(0);
-        setEditing(false);
-      }
+      setActive(0);
+      setEditing(false);
     } catch (e: any) {
-      if (loadGeneration === loadGenerationRef.current && !silent) {
+      if (loadGeneration === loadGenerationRef.current) {
         let cause = e;
         if (typeof cause === "string") { try { cause = JSON.parse(cause); } catch {} }
         if (entering && cause?.kind === "grpc" && cause.code === 5) setStatusHint(tr("record-filter-no-matches"));
         else setError(translateError(e));
       }
     }
-    finally { if (loadGeneration === loadGenerationRef.current && !silent) setBusy(false); }
+    finally { if (loadGeneration === loadGenerationRef.current) setBusy(false); }
   }
 
   async function saveAndNext() {
@@ -3302,7 +3322,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
   async function reloadAfterAction(id?: string) {
     announceRecordWrite();
-    await loadRecord(id, true, { afterWrite: true });
+    await loadRecord(id, true);
   }
   const lifecycleMenu = !filterEntry && <RecordLifecycle
     key={JSON.stringify([profile, table, actionId])} profile={profile} table={table} id={actionId}
@@ -3496,6 +3516,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       resolvedLink: field.def.isLink ? form.resolvedLinks?.[field.def.dataKey] : null,
       hasNewerLink: !!linkColumn && staleLinkColumns.has(linkColumn) && !currentCopies.has(field.def.dataKey),
       filterLocked: field.filterLocked,
+      lockedBy: field.lockedBy,
     });
   };
   // Moves the cursor to a column the way clicking it does.
@@ -3697,6 +3718,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             kept={buffer.kept}
             recordFilter={recordFilter}
             recordDataRevision={recordDataRevision}
+            searchIndexRevision={searchIndexRevision}
             disabled={busy}
             onSelectRow={selectRowFromRail}
           />
@@ -3869,10 +3891,12 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         />
       </div>
 
-      {desktopForm && (dataMenu.pins.length > 0 || dataMenuOpen) && (
+      {desktopForm && (
         <RecordDataMenu
           liveProfile={isActive && (!actionId || (lifecycle?.row && !lifecycleGuard)) ? metadataProfile : undefined}
+          tabActive={isActive}
           form={form}
+          active={active}
           fieldViews={fieldViews}
           formatter={targetFormatter}
           dataMenu={dataMenu}
