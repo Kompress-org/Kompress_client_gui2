@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 
-import { createWorkspaceCache, ResourceCache } from "./workspaceCache.ts";
+import { queryClient } from "../shared/api/queryClient.ts";
+import { createWorkspaceCache } from "./workspaceCache.ts";
+
+type Api = Parameters<typeof createWorkspaceCache>[0];
+
+afterEach(() => queryClient.clear());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -9,120 +14,118 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-test("concurrent callers share one request and fresh values skip the loader", async () => {
-  const cache = new ResourceCache<number>();
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function cacheOf(api: Partial<Api>) {
+  return createWorkspaceCache({
+    getProfileTree: async () => ({}),
+    getTableCatalog: async () => [],
+    getProfileDetails: async () => ({}),
+    getTableStructure: async () => ({ columns: [] }),
+    listColumnTypes: async () => ({}),
+    getRecordCount: async () => 0,
+    ...api,
+  });
+}
+
+function signedIn(api: Partial<Api>) {
+  const cache = cacheOf(api);
+  cache.resetWorkspaceCacheIfScopeChanged("alice");
+  const session = cache.getSession();
+  assert.ok(session);
+  return session;
+}
+
+test("concurrent callers share one request and a fresh answer needs none", async () => {
   const response = deferred<number>();
   let calls = 0;
-  const load = () => { calls += 1; return response.promise; };
+  const count = signedIn({ getRecordCount: () => { calls += 1; return response.promise; } }).recordCount("sales", "orders");
 
-  const first = cache.fetch("orders", load);
-  assert.equal(cache.fetch("orders", load, { force: true }), first);
-  assert.equal(cache.get("orders"), undefined);
+  const first = count.fetch();
+  const forced = count.fetch({ force: true });
+  assert.equal(count.get(), undefined);
   response.resolve(0);
-  assert.equal(await first, 0);
-  assert.equal(cache.get("orders"), 0);
-  assert.equal(await cache.fetch("orders", load), 0);
+  assert.deepEqual(await Promise.all([first, forced]), [0, 0]);
+  assert.equal(count.get(), 0);
+  assert.equal(await count.fetch(), 0);
   assert.equal(calls, 1);
 });
 
-test("stale values stay readable until refresh and subscribers are notified by key", async () => {
-  const cache = new ResourceCache<number>();
-  const seen: (number | undefined)[] = [];
-  const unsubscribe = cache.subscribe("orders", () => seen.push(cache.get("orders")));
-  cache.set("invoices", 1);
-  cache.set("orders", 5);
-
-  const response = deferred<number>();
-  const refresh = cache.fetch("orders", () => response.promise, { maxAgeMs: 0 });
-  assert.equal(cache.get("orders"), 5);
-  assert.deepEqual(seen, [5]);
-  response.resolve(6);
-  await refresh;
-  assert.deepEqual(seen, [5, 6]);
-
-  unsubscribe();
-  cache.clear();
-  assert.deepEqual(seen, [5, 6]);
+test("an outdated answer stays readable until the next one arrives", async ({ mock }) => {
+  mock.timers.enable({ apis: ["Date"], now: 0 });
+  let calls = 0;
+  const count = signedIn({ getRecordCount: async () => ++calls }).recordCount("sales", "orders");
+  await count.fetch();
+  mock.timers.tick(9_999);
+  assert.equal(await count.fetch(), 1);
+  mock.timers.tick(1);
+  const refresh = count.fetch();
+  assert.equal(count.get(), 1);
+  assert.equal(await refresh, 2);
+  assert.equal(count.get(), 2);
 });
 
-test("a failed forced refresh keeps the last value and can be retried", async () => {
-  const cache = new ResourceCache<number>();
-  cache.set("orders", 4);
-  await assert.rejects(cache.fetch("orders", async () => { throw new Error("offline"); }, { force: true }), /offline/);
-  assert.equal(cache.get("orders"), 4);
-  assert.equal(await cache.fetch("orders", async () => 7, { force: true }), 7);
-  assert.equal(cache.get("orders"), 7);
+test("a failed refresh is left to the transport to repeat, keeps the last answer and can be asked again", async () => {
+  let calls = 0;
+  const count = signedIn({ getRecordCount: async () => {
+    calls += 1;
+    if (calls === 2) throw new Error("offline");
+    return calls;
+  } }).recordCount("sales", "orders");
+  await count.fetch();
+  await assert.rejects(count.fetch({ force: true }), /offline/);
+  assert.equal(calls, 2);
+  assert.equal(count.get(), 1);
+  assert.equal(await count.fetch(), 3);
+  assert.equal(count.get(), 3);
 });
 
-test("invalidation keeps matching values visible and detaches older requests", async () => {
-  const cache = new ResourceCache<number>();
-  cache.set("catalog:sales", 4);
-  cache.set("catalog:office", 5);
-  cache.set("count:sales", 6);
+test("an invalidation drops the request on its way, and its caller gets the answer after the change", async () => {
+  const old = deferred<string[]>();
+  let calls = 0;
+  const catalog = signedIn({ getTableCatalog: () => ++calls === 1 ? old.promise : Promise.resolve(["orders", "invoices"]) }).tableCatalog("sales");
+
+  const waiting = catalog.fetch();
+  catalog.invalidate();
+  assert.deepEqual(await waiting, [{ name: "orders" }, { name: "invoices" }]);
+  old.resolve(["orders"]);
+  await settle();
+  assert.deepEqual(catalog.get(), [{ name: "orders" }, { name: "invoices" }]);
+  assert.equal(calls, 2);
+});
+
+test("a direct update outlives a request on its way", async () => {
   const old = deferred<number>();
-  const pending = cache.fetch("catalog:sales", () => old.promise, { force: true });
-
-  cache.invalidate("catalog:");
-  assert.equal(cache.get("catalog:sales"), 4);
-  assert.equal(await cache.fetch("catalog:sales", async () => 7), 7);
-  assert.equal(await cache.fetch("catalog:office", async () => 8), 8);
-  assert.equal(await cache.fetch("count:sales", async () => 9), 6);
-  cache.invalidate((key) => key === "count:sales");
-  assert.equal(await cache.fetch("count:sales", async () => 9), 9);
-
-  old.resolve(10);
-  await pending;
-  assert.equal(cache.get("catalog:sales"), 7);
-});
-
-test("clearing a key's cache state and direct updates prevent pending writes", async () => {
-  const cache = new ResourceCache<number>();
-  const seen: (number | undefined)[] = [];
-  cache.subscribe("orders", () => seen.push(cache.get("orders")));
-  cache.set("orders", 2);
-  const old = deferred<number>();
-  const pending = cache.fetch("orders", () => old.promise, { force: true });
-
-  cache.clear();
-  const current = deferred<number>();
-  const refresh = cache.fetch("orders", () => current.promise);
+  const count = signedIn({ getRecordCount: () => old.promise }).recordCount("sales", "orders");
+  const waiting = count.fetch();
+  count.set(5);
+  assert.equal(await waiting, 5);
   old.resolve(3);
-  await pending;
-  assert.equal(cache.get("orders"), undefined);
-  assert.equal(cache.fetch("orders", async () => 4), refresh);
-
-  cache.set("orders", 5);
-  current.resolve(6);
-  await refresh;
-  assert.equal(cache.get("orders"), 5);
-  assert.deepEqual(seen, [2, undefined, 5]);
+  await settle();
+  assert.equal(count.get(), 5);
 });
 
-test("workspace metadata shares keys within a session and clears on switching or logout", async () => {
+test("workspace metadata is shared within a session and gone after switching or logout", async () => {
   const oldTree = deferred<{ profiles: { name: string }[] }>();
   let treeCalls = 0;
   let typeCalls = 0;
-  const cache = createWorkspaceCache({
+  const cache = cacheOf({
     getProfileTree: () => ++treeCalls === 1 ? oldTree.promise : Promise.resolve({ profiles: [{ name: "office" }] }),
     getTableCatalog: async (profile) => ({ tables: [{ name: profile, table_kind: 1 }] }),
     getProfileDetails: async (profile) => ({ tables: [{ name: profile }] }),
     listColumnTypes: async () => { typeCalls += 1; return { currency_codes: ["EUR"] }; },
-    getRecordCount: async () => 0,
   });
   const scope = JSON.stringify(["server", "alice", "endpoint"]);
   cache.resetWorkspaceCacheIfScopeChanged(scope);
   const alice = cache.getSession();
   assert.ok(alice);
   const initial = alice.profileTree.fetch();
-  await Promise.resolve();
-  assert.equal(treeCalls, 1);
   cache.resetWorkspaceCacheIfScopeChanged(scope);
   assert.equal(cache.getSession(), alice);
-  assert.equal(alice.profileTree.fetch(), initial);
+  const joined = alice.profileTree.fetch();
+  assert.equal(treeCalls, 1);
 
-  const catalog = alice.tableCatalog("sales").fetch();
-  assert.equal(alice.tableCatalog("sales").fetch(), catalog);
-  assert.deepEqual(await catalog, [{ name: "sales", table_kind: 1 }]);
+  assert.deepEqual(await alice.tableCatalog("sales").fetch(), [{ name: "sales", table_kind: 1 }]);
   assert.equal(alice.tableCatalog("office").get(), undefined);
   assert.deepEqual(await alice.profileDetails("sales").fetch(), { tables: [{ name: "sales" }] });
   assert.equal(await alice.recordCount("sales", "orders").fetch(), 0);
@@ -132,6 +135,7 @@ test("workspace metadata shares keys within a session and clears on switching or
   assert.equal(typeCalls, 1);
 
   cache.resetWorkspaceCacheIfScopeChanged(JSON.stringify(["server", "bob", "endpoint"]));
+  await Promise.all([initial, joined].map((waiting) => assert.rejects(waiting, /Workspace session changed/)));
   const bob = cache.getSession();
   assert.ok(bob);
   assert.equal(bob.tableCatalog("sales").get(), undefined);
@@ -141,9 +145,10 @@ test("workspace metadata shares keys within a session and clears on switching or
   assert.deepEqual(await bob.profileTree.fetch(), { profiles: [{ name: "office" }] });
 
   oldTree.resolve({ profiles: [{ name: "sales" }] });
-  await assert.rejects(initial, /Workspace session changed/);
+  await settle();
   assert.equal(alice.profileTree.get(), undefined);
   assert.deepEqual(bob.profileTree.get(), { profiles: [{ name: "office" }] });
+  assert.deepEqual(queryClient.getQueryCache().findAll({ queryKey: alice.queryKey }), []);
 
   cache.resetWorkspaceCacheIfScopeChanged(null);
   assert.equal(cache.getSession(), null);
@@ -156,28 +161,16 @@ test("workspace metadata shares keys within a session and clears on switching or
 
 test("global and named catalogs have separate keys and loaders", async () => {
   const calls: (string | undefined)[] = [];
-  const cache = createWorkspaceCache({
-    getProfileTree: async () => ({}),
-    getTableCatalog: async (profile) => {
-      calls.push(profile);
-      return { tables: [profile ?? "shared"] };
-    },
-    getProfileDetails: async () => ({}),
-    listColumnTypes: async () => ({}),
-    getRecordCount: async () => 0,
-  });
-  cache.resetWorkspaceCacheIfScopeChanged("alice");
-  const session = cache.getSession();
-  assert.ok(session);
+  const session = signedIn({ getTableCatalog: async (profile) => {
+    calls.push(profile);
+    return { tables: [profile ?? "shared"] };
+  } });
 
   const global = session.tableCatalog(undefined);
   const named = session.tableCatalog("__global__");
-  const pending = global.fetch();
-  assert.equal(session.tableCatalog().fetch(), pending);
-  assert.notEqual(named.fetch(), pending);
-  assert.deepEqual(await named.fetch(), [{ name: "__global__" }]);
-  assert.deepEqual(await pending, [{ name: "shared" }]);
+  const pending = [global.fetch(), session.tableCatalog().fetch(), named.fetch()];
   assert.deepEqual(calls, [undefined, "__global__"]);
+  assert.deepEqual(await Promise.all(pending), [[{ name: "shared" }], [{ name: "shared" }], [{ name: "__global__" }]]);
 
   session.invalidateProfile("__global__");
   await global.fetch();
@@ -185,96 +178,69 @@ test("global and named catalogs have separate keys and loaders", async () => {
   assert.deepEqual(calls, [undefined, "__global__", "__global__"]);
 });
 
-test("profile details share requests by profile and revalidate on invalidation", async () => {
-  const response = deferred<{ tables: { name: string }[] }>();
-  const detailCalls: string[] = [];
-  const catalogCalls: (string | undefined)[] = [];
-  let treeCalls = 0;
-  let typeCalls = 0;
-  let countCalls = 0;
-  const cache = createWorkspaceCache({
-    getProfileTree: async () => { treeCalls += 1; return {}; },
-    getTableCatalog: async (profile) => { catalogCalls.push(profile); return []; },
-    getProfileDetails: async (profile) => {
-      detailCalls.push(profile);
-      if (detailCalls.length === 1) return response.promise;
-      return { tables: [{ name: `${profile}:${detailCalls.length}` }] };
-    },
-    listColumnTypes: async () => { typeCalls += 1; return {}; },
-    getRecordCount: async () => ++countCalls,
+test("invalidating a profile asks again for its tables only, and invalidating all asks for everything", async () => {
+  const calls: string[] = [];
+  const session = signedIn({
+    getProfileTree: async () => { calls.push("tree"); return {}; },
+    getTableCatalog: async (profile) => { calls.push(`catalog ${profile}`); return []; },
+    getProfileDetails: async (profile) => { calls.push(`details ${profile}`); return { tables: [{ name: `${profile}:${calls.length}` }] }; },
+    getTableStructure: async (profile, table) => { calls.push(`structure ${profile}/${table}`); return { columns: [] }; },
+    listColumnTypes: async () => { calls.push("types"); return {}; },
+    getRecordCount: async () => { calls.push("count"); return 1; },
   });
-  cache.resetWorkspaceCacheIfScopeChanged("alice");
-  const session = cache.getSession();
-  assert.ok(session);
+  const read = async () => {
+    calls.length = 0;
+    await Promise.all([session.profileTree, session.columnTypes, session.recordCount("sales", "orders"), ...["sales", "office"].flatMap((profile) =>
+      [session.tableCatalog(profile), session.profileDetails(profile), session.tableStructure(profile, "orders")])]
+      .map((resource) => resource.fetch()));
+    return [...calls].sort();
+  };
+  const all = ["catalog office", "catalog sales", "count", "details office", "details sales", "structure office/orders", "structure sales/orders", "tree", "types"];
+  assert.deepEqual(await read(), all);
+  assert.deepEqual(await read(), []);
 
-  const details = session.profileDetails("sales");
-  const other = session.profileDetails("office");
-  const initial = details.fetch();
-  assert.equal(session.profileDetails("sales").fetch({ force: true }), initial);
-  assert.equal(details.get(), undefined);
-  const first = { tables: [{ name: "orders" }] };
-  response.resolve(first);
-  assert.equal(await initial, first);
-  assert.equal(details.get(), first);
-  assert.equal(await details.fetch(), first);
-  const otherDetails = await other.fetch();
-  assert.deepEqual(detailCalls, ["sales", "office"]);
-  const salesCatalog = session.tableCatalog("sales");
-  const officeCatalog = session.tableCatalog("office");
-  await Promise.all([session.profileTree.fetch(), salesCatalog.fetch(), officeCatalog.fetch()]);
-
+  const first = session.profileDetails("sales").get();
+  assert.ok(first);
   session.invalidateProfile("sales");
-  assert.equal(details.get(), first);
-  await Promise.all([session.profileTree.fetch(), salesCatalog.fetch(), officeCatalog.fetch()]);
-  assert.deepEqual(await details.fetch(), { tables: [{ name: "sales:3" }] });
-  assert.equal(await other.fetch(), otherDetails);
-  assert.deepEqual(detailCalls.slice(2), ["sales"]);
-  assert.equal(treeCalls, 2);
-  assert.deepEqual(catalogCalls, ["sales", "office", "sales"]);
+  assert.equal(session.profileDetails("sales").get(), first);
+  assert.deepEqual(await read(), ["catalog sales", "details sales", "structure sales/orders", "tree"]);
 
-  const count = session.recordCount("sales", "orders");
-  await Promise.all([session.columnTypes.fetch(), count.fetch()]);
   session.invalidateAll();
-  assert.equal(count.get(), 1);
-  await Promise.all([session.profileTree.fetch(), officeCatalog.fetch(), other.fetch(), session.columnTypes.fetch(), count.fetch()]);
-  assert.equal(treeCalls, 3);
-  assert.deepEqual(catalogCalls, ["sales", "office", "sales", "office"]);
-  assert.deepEqual(detailCalls.slice(3), ["office"]);
-  assert.equal(typeCalls, 2);
-  assert.equal(count.get(), 2);
-
-  session.clear();
-  assert.equal(details.get(), undefined);
-  assert.equal(other.get(), undefined);
+  assert.equal(session.recordCount("sales", "orders").get(), 1);
+  assert.deepEqual(await read(), all);
 });
 
-test("count invalidation refetches counts and leaves other metadata cached", async () => {
-  let treeCalls = 0;
-  let catalogCalls = 0;
-  let detailCalls = 0;
-  let countCalls = 0;
-  const cache = createWorkspaceCache({
-    getProfileTree: async () => { treeCalls += 1; return {}; },
-    getTableCatalog: async () => { catalogCalls += 1; return []; },
-    getProfileDetails: async () => { detailCalls += 1; return {}; },
-    listColumnTypes: async () => ({}),
-    getRecordCount: async () => ++countCalls,
-  });
-  cache.resetWorkspaceCacheIfScopeChanged("alice");
-  const session = cache.getSession();
-  assert.ok(session);
+test("answers are kept as received, so callers can tell whether theirs is still the cached one", async () => {
+  const tree = signedIn({ getProfileTree: async () => ({ profiles: [{ name: "sales" }] }) }).profileTree;
+  const first = await tree.fetch();
+  assert.equal(tree.get(), first);
+  const second = await tree.fetch({ force: true });
+  assert.deepEqual(second, first);
+  assert.notEqual(second, first);
+  assert.equal(tree.get(), second);
+});
 
+test("saved rows outdate every count, leave other metadata cached and let a count on its way arrive", async () => {
+  const slow = deferred<number>();
+  const calls = { tree: 0, count: 0 };
+  const session = signedIn({
+    getProfileTree: async () => { calls.tree += 1; return {}; },
+    getRecordCount: (_profile, table) => { calls.count += 1; return table === "slow" ? slow.promise : Promise.resolve(calls.count); },
+  });
   const orders = session.recordCount("sales", "orders");
   const invoices = session.recordCount("office", "invoices");
-  await Promise.all([session.profileTree.fetch(), session.tableCatalog("sales").fetch(), session.profileDetails("sales").fetch(), orders.fetch(), invoices.fetch()]);
-  assert.equal(countCalls, 2);
+  await Promise.all([session.profileTree.fetch(), orders.fetch(), invoices.fetch()]);
+  const waiting = session.recordCount("sales", "slow").fetch();
+  assert.deepEqual(calls, { tree: 1, count: 3 });
 
   session.invalidateCounts();
+  session.invalidateCounts();
   assert.equal(orders.get(), 1);
-  assert.equal(await orders.fetch(), 3);
-  assert.equal(await invoices.fetch(), 4);
-  await Promise.all([session.profileTree.fetch(), session.tableCatalog("sales").fetch(), session.profileDetails("sales").fetch()]);
-  assert.equal(treeCalls, 1);
-  assert.equal(catalogCalls, 1);
-  assert.equal(detailCalls, 1);
+  slow.resolve(40);
+  assert.equal(await waiting, 40);
+  assert.equal(calls.count, 3);
+  assert.equal(await orders.fetch(), 4);
+  assert.equal(await invoices.fetch(), 5);
+  await session.profileTree.fetch();
+  assert.equal(calls.tree, 1);
 });

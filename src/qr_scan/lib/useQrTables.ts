@@ -1,9 +1,8 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { permitsTable } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { parseTableQrInputConfig, type TableQrInputConfig } from "@/qr_scan/lib/qrTableConfig";
 import { tableProfile } from "@/tables/lib/tableTarget";
-import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceTableName, type WorkspaceTable } from "@/workspace/workspaceCache";
 
@@ -21,14 +20,8 @@ export type QrEnabledTableEntry = {
 export function useQrEnabledTables(profile: string): QrEnabledTableEntry[] {
   const auth = useAuth();
   const session = useWorkspaceSession();
-  const schemaRevision = useWorkspace((state) => state.schemaRevision);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
-  const catalogTables = useWorkspaceResource(catalog);
-
-  useEffect(() => {
-    if (!catalog) return;
-    void catalog.fetch().catch(() => {});
-  }, [catalog, schemaRevision]);
+  const catalogTables = useWorkspaceResource(catalog, true);
 
   return useMemo(() => {
     if (!profile || !catalogTables) return [];
@@ -54,14 +47,8 @@ export function useQrEnabledTables(profile: string): QrEnabledTableEntry[] {
  */
 export function useTableQrInputConfig(profile: string, table: string, ownerProfile?: string): TableQrInputConfig {
   const session = useWorkspaceSession();
-  const schemaRevision = useWorkspace((state) => state.schemaRevision);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
-  const catalogTables = useWorkspaceResource(catalog);
-
-  useEffect(() => {
-    if (!catalog) return;
-    void catalog.fetch().catch(() => {});
-  }, [catalog, schemaRevision]);
+  const catalogTables = useWorkspaceResource(catalog, true);
 
   return useMemo(() => {
     if (!catalogTables || !table) return { enabled: false, field_mappings: [] };

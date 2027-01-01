@@ -1,77 +1,13 @@
+import { CancelledError, type QueryKey } from "@tanstack/react-query";
+import { invalidateReads, queryClient, type ServerRead } from "../shared/api/queryClient.ts";
+
 type Listener = () => void;
 
-type FetchOptions = { force?: boolean; maxAgeMs?: number };
-
-type CacheEntry<T> = {
-  value?: T;
-  storedAt?: number;
-  pending?: Promise<T>;
-};
-
-export class ResourceCache<T> {
-  private entries = new Map<string, CacheEntry<T>>();
-  private listeners = new Map<string, Set<Listener>>();
-
-  get(key: string): T | undefined {
-    return this.entries.get(key)?.value;
-  }
-
-  fetch(key: string, loader: () => Promise<T>, { force = false, maxAgeMs = 30_000 }: FetchOptions = {}): Promise<T> {
-    const entry = this.entries.get(key) ?? {};
-    if (entry.pending) return entry.pending;
-    if (!force && entry.value !== undefined && entry.storedAt !== undefined && Date.now() - entry.storedAt < maxAgeMs) {
-      return Promise.resolve(entry.value);
-    }
-
-    const pending = Promise.resolve().then(loader).then((value) => {
-      if (this.entries.get(key) === entry) this.set(key, value);
-      return value;
-    }).finally(() => {
-      if (this.entries.get(key) === entry) entry.pending = undefined;
-    });
-    entry.pending = pending;
-    this.entries.set(key, entry);
-    return pending;
-  }
-
-  set(key: string, value: T) {
-    this.entries.set(key, { value, storedAt: Date.now() });
-    this.notify(key);
-  }
-
-  invalidate(prefixOrPredicate: string | ((key: string) => boolean)) {
-    for (const [key, entry] of this.entries) {
-      const matches = typeof prefixOrPredicate === "string" ? key.startsWith(prefixOrPredicate) : prefixOrPredicate(key);
-      if (matches) this.entries.set(key, { value: entry.value });
-    }
-  }
-
-  clear() {
-    const keys = [...this.entries.keys()];
-    this.entries.clear();
-    for (const key of keys) this.notify(key);
-  }
-
-  subscribe(key: string, listener: Listener): () => void {
-    const listeners = this.listeners.get(key) ?? new Set<Listener>();
-    const subscription = () => listener();
-    listeners.add(subscription);
-    this.listeners.set(key, listeners);
-    return () => {
-      if (listeners.delete(subscription) && listeners.size === 0) this.listeners.delete(key);
-    };
-  }
-
-  private notify(key: string) {
-    this.listeners.get(key)?.forEach((listener) => listener());
-  }
-}
-
 export type WorkspaceResource<T> = {
+  query: ServerRead<T>;
   get: () => T | undefined;
-  fetch: (options?: FetchOptions) => Promise<T>;
+  fetch: (options?: { force?: boolean }) => Promise<T>;
   set: (value: T) => void;
-  subscribe: (listener: Listener) => () => void;
   invalidate: () => void;
 };
 
@@ -148,64 +84,91 @@ type WorkspaceMetadataApi = {
   getProfileTree: () => Promise<ProfileTree>;
   getTableCatalog: (profile?: string) => Promise<{ tables: CatalogTables } | CatalogTables>;
   getProfileDetails: (profile: string) => Promise<ProfileDetails>;
+  getTableStructure: (profile: string, table: string) => Promise<any>;
   listColumnTypes: () => Promise<ColumnTypes>;
   getRecordCount: (profile: string, table: string) => Promise<number>;
 };
 
-function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => boolean) {
-  const trees = new ResourceCache<ProfileTree>();
-  const catalogs = new ResourceCache<WorkspaceTable[]>();
-  const details = new ResourceCache<ProfileDetails>();
-  const types = new ResourceCache<ColumnTypes>();
-  const counts = new ResourceCache<number>();
+let nextSession = 0;
 
-  function resource<T>(cache: ResourceCache<T>, key: string, loader: () => Promise<T>, maxAgeMs?: number): WorkspaceResource<T> {
-    async function load() {
-      if (!isCurrent()) throw new Error("Workspace session changed");
-      const value = await loader();
-      if (!isCurrent()) throw new Error("Workspace session changed");
-      return value;
+function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => boolean) {
+  // Everything cached for a session is keyed under it, so leaving the session removes all of it at once.
+  const queryKey: QueryKey = ["session", nextSession++];
+  const workspaceKey: QueryKey = [...queryKey, "workspace"];
+
+  function requireCurrent() {
+    if (!isCurrent()) throw new Error("Workspace session changed");
+  }
+
+  /** Answers from the cache while it is fresh. A request dropped on its way, by an invalidation, is asked again. */
+  async function read<T>(query: ServerRead<T>): Promise<T> {
+    while (true) {
+      requireCurrent();
+      try {
+        return await queryClient.query(query);
+      } catch (error) {
+        if (!(error instanceof CancelledError)) throw error;
+      }
     }
+  }
+
+  function resource<T>(name: QueryKey, loader: () => Promise<T>, staleTime = 30_000): WorkspaceResource<T> {
+    const query: ServerRead<T> = {
+      queryKey: [...workspaceKey, ...name],
+      async queryFn() {
+        requireCurrent();
+        const value = await loader();
+        requireCurrent();
+        return value;
+      },
+      staleTime,
+      gcTime: Infinity,
+    };
+    const filters = { queryKey: query.queryKey, exact: true };
     return {
-      get: () => isCurrent() ? cache.get(key) : undefined,
-      fetch: (options) => isCurrent()
-        ? cache.fetch(key, load, { maxAgeMs, ...options })
-        : Promise.reject(new Error("Workspace session changed")),
-      set: (value) => { if (isCurrent()) cache.set(key, value); },
-      subscribe: (listener) => cache.subscribe(key, listener),
-      invalidate: () => cache.invalidate((entry) => entry === key),
+      query,
+      get: () => isCurrent() ? queryClient.getQueryData<T>(query.queryKey) : undefined,
+      fetch: ({ force = false } = {}) => read(force ? { ...query, staleTime: 0 } : query),
+      set(value) {
+        if (!isCurrent()) return;
+        void queryClient.cancelQueries(filters, { silent: true });
+        queryClient.setQueryData(query.queryKey, value);
+      },
+      invalidate: () => invalidateReads(filters),
     };
   }
 
-  const profileTree = resource(trees, "profileTree", api.getProfileTree);
-  const tableCatalog = (profile?: string) => resource(catalogs, JSON.stringify([profile]), async () => {
+  const profileTree = resource(["profileTree"], api.getProfileTree);
+  const tableCatalog = (profile?: string) => resource(["tableCatalog", profile ?? null], async () => {
     const catalog = await api.getTableCatalog(profile);
     const tables = Array.isArray(catalog) ? catalog : catalog?.tables;
     if (!Array.isArray(tables)) throw new Error("Invalid table catalog");
-    return tables.map((table) => typeof table === "string" ? { name: table } : table);
+    return tables.map((table): WorkspaceTable => typeof table === "string" ? { name: table } : table);
   });
-  const resources = [trees, catalogs, details, types, counts];
+  const profileDetails = (profile: string) => resource(["profileDetails", profile], () => api.getProfileDetails(profile));
 
   return {
+    queryKey,
     isCurrent,
+    read,
     profileTree,
-    columnTypes: resource(types, "columnTypes", api.listColumnTypes, Infinity),
+    columnTypes: resource(["columnTypes"], api.listColumnTypes, Infinity),
     tableCatalog,
-    profileDetails: (profile: string) => resource(details, JSON.stringify([profile]), () => api.getProfileDetails(profile)),
-    recordCount: (profile: string, table: string) => resource(counts, JSON.stringify([profile, table]), () => api.getRecordCount(profile, table), 10_000),
+    profileDetails,
+    tableStructure: (profile: string, table: string) => resource(["tableStructure", profile, table], () => api.getTableStructure(profile, table)),
+    recordCount: (profile: string, table: string) => resource(["recordCount", profile, table], () => api.getRecordCount(profile, table), 10_000),
     invalidateProfile(profile: string) {
       profileTree.invalidate();
       tableCatalog(profile).invalidate();
-      details.invalidate((key) => key === JSON.stringify([profile]));
+      profileDetails(profile).invalidate();
+      invalidateReads({ queryKey: [...workspaceKey, "tableStructure", profile] });
     },
+    // A count on its way still arrives. An import saves rows many times a second, and dropping it each time would never let one finish.
     invalidateCounts() {
-      counts.invalidate("");
+      void queryClient.invalidateQueries({ queryKey: [...workspaceKey, "recordCount"] });
     },
     invalidateAll() {
-      for (const cache of resources) cache.invalidate("");
-    },
-    clear() {
-      for (const cache of resources) cache.clear();
+      invalidateReads({ queryKey: workspaceKey });
     },
   };
 }
@@ -233,7 +196,7 @@ export function createWorkspaceCache(api: WorkspaceMetadataApi) {
         const current: WorkspaceSession = createWorkspaceSession(api, () => session === current);
         session = current;
       }
-      previous?.clear();
+      if (previous) queryClient.removeQueries({ queryKey: previous.queryKey });
       listeners.forEach((listener) => listener());
     },
   };

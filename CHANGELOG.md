@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Actions and the side panel also list the record's own templates and the
   documents already made of it, next to its invoice. The outgoing invoices use the
   same menu.
+- **Table lists follow a change at once** — after a table, a template or a module
+  changes, the sidebar, the home page and the open command palette list the
+  result without being opened again. Answers of the server are now cached by
+  TanStack Query, separately for every signed-in session.
 
 ### Removed
 

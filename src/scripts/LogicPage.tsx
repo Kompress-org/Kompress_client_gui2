@@ -108,7 +108,7 @@ export default function LogicPage() {
   const selectedTableRef = useRef(selectedTable);
   selectedTableRef.current = selectedTable;
 
-  const profileTree = useWorkspaceResource(session?.profileTree);
+  const profileTree = useWorkspaceResource(session?.profileTree, true);
   const [referenceTables, setReferenceTables] = useState<Record<string, SteelColumn[]>>({});
   const parts = tableParts(selectedTable);
   const metadataProfile = parts?.profile === "global" ? ws.selectedProfile || parts.profile : parts?.profile;
@@ -148,10 +148,6 @@ export default function LogicPage() {
 
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
   const existingTarget = useMemo(() => tableLoaded ? scripts.find((item) => item.targetColumn === targetColumn) : undefined, [tableLoaded, scripts, targetColumn]);
-
-  useEffect(() => {
-    void session?.profileTree.fetch().catch(() => {});
-  }, [session]);
 
   async function loadTable(selection: string, force = false) {
     const parts = tableParts(selection.trim());

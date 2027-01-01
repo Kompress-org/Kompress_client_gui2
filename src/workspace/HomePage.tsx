@@ -40,7 +40,7 @@ export default function HomePage() {
   const owner = workspaceOwnerKey(auth.serverId, auth.userId);
   const { pinned, toggle: togglePin, reconcile: reconcilePinned } = usePinnedTables(owner, ws.selectedProfile);
   const catalog = useMemo(() => (ws.selectedProfile ? session?.tableCatalog(ws.selectedProfile) : undefined), [session, ws.selectedProfile]);
-  const catalogTables = useWorkspaceResource(catalog);
+  const catalogTables = useWorkspaceResource(catalog, true);
   const [failure, setFailure] = useState<{ session: WorkspaceSession; error: string }>();
   const [openingRecent, setOpeningRecent] = useState("");
   const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
@@ -82,10 +82,6 @@ export default function HomePage() {
   useEffect(() => {
     if (session && ws.selectedProfile) prefetchProfileMetadata(session, ws.selectedProfile);
   }, [session, ws.selectedProfile]);
-
-  useEffect(() => {
-    if (catalog) void catalog.fetch().catch(() => {});
-  }, [catalog]);
 
   const catalogByName = useMemo(() => {
     const map = new Map<string, { name: string; profile: string }>();

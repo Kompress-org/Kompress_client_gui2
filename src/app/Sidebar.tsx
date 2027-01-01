@@ -296,7 +296,7 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
   const owner = workspaceOwnerKey(auth.serverId, auth.userId);
   const { pinned, isPinned, toggle, reconcile } = usePinnedTables(owner, profile);
   const catalog = useMemo(() => (profile ? session?.tableCatalog(profile) : undefined), [session, profile]);
-  const catalogTables = useWorkspaceResource(catalog);
+  const catalogTables = useWorkspaceResource(catalog, true);
   const [filter, setFilter] = useState("");
   const [tablesOpen, setTablesOpen] = useState(() => {
     try {
@@ -306,11 +306,6 @@ function SidebarTablesSection({ onNavigate }: { onNavigate: () => void }) {
       return true;
     }
   });
-
-  useEffect(() => {
-    if (!catalog) return;
-    void catalog.fetch().catch(() => {});
-  }, [catalog]);
 
   const hiddenKinds = useTableKindFilter((state) => state.hidden);
   // Every table, whatever the kind filter hides: pins must outlive it.

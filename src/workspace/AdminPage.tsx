@@ -23,7 +23,7 @@ import { openShownTable, openTableTool, searchShownProfile } from "@/workspace/p
 import { selectsShownTable } from "@/workspace/profile_switch/adminShown";
 import { canOpenRecord, chooseProfile, switchRecordProfile } from "@/workspace/profile_switch/profileSwitch";
 import { useWorkspace } from "@/workspace/store";
-import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceQuery, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile, workspaceTableName, type WorkspaceSession } from "@/workspace/workspaceCache";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
@@ -72,11 +72,11 @@ type TableStats = { scripts: number; columns: number };
 type AdminTab = "general" | "modules" | "invoice-validation";
 type ColumnView = { name: string; dataType: string; linkedValue: { table: string; column: string; link: string } | null; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
-function TableCounts({ session, table, stats, countError }: { session: WorkspaceSession | null; table: TableView; stats?: TableStats; countError?: string }) {
+function TableCounts({ session, table, stats }: { session: WorkspaceSession | null; table: TableView; stats?: TableStats }) {
   const { ownerProfile, name } = table;
   const resource = useMemo(() => session?.recordCount(ownerProfile, name), [session, ownerProfile, name]);
-  const count = useWorkspaceResource(resource);
-  const error = count === undefined ? countError : undefined;
+  const { data: count, error: failure } = useWorkspaceQuery(resource);
+  const error = count === undefined && failure ? translateError(failure) : undefined;
   const links = linkedTargets(table.links).length;
   return (
     <span
@@ -139,7 +139,6 @@ export default function AdminPage() {
   const [authorization, setAuthorization] = useState<{ session: WorkspaceSession; permissions: Permission[] }>();
   const [refreshing, setRefreshing] = useState(false);
   const [catalogFailure, setCatalogFailure] = useState<{ session: WorkspaceSession; error: string }>();
-  const [countFailures, setCountFailures] = useState<{ session: WorkspaceSession; errors: Record<string, string> }>();
   const catalogRequest = useRef(0);
   const tableList = useRef<HTMLDivElement>(null);
   const profileList = useRef<HTMLDivElement>(null);
@@ -263,16 +262,8 @@ export default function AdminPage() {
     const worker = async () => {
       while (isActive() && session.isCurrent() && next < tables.length) {
         const { ownerProfile, name } = tables[next++];
-        const resource = session.recordCount(ownerProfile, name);
-        try {
-          await resource.fetch({ force });
-        } catch (cause) {
-          if (isActive() && session.isCurrent() && resource.get() === undefined) {
-            const key = JSON.stringify([ownerProfile, name]);
-            const error = translateError(cause);
-            setCountFailures((current) => ({ session, errors: { ...(current?.session === session ? current.errors : {}), [key]: error } }));
-          }
-        }
+        // Its row shows a failure, which stays with the cached count.
+        await session.recordCount(ownerProfile, name).fetch({ force }).catch(() => {});
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, tables.length) }, () => worker()));
@@ -582,7 +573,6 @@ export default function AdminPage() {
                   <div ref={tableList} className="divide-y">
                     {visibleTables.map((t) => {
                       const stats = tableDetails.get(t.name)?.stats;
-                      const countError = countFailures && countFailures.session === session ? countFailures.errors[JSON.stringify([t.ownerProfile, t.name])] : undefined;
                       return (
                         <SelectionRow
                           selected={selectedTable === t.name}
@@ -599,7 +589,7 @@ export default function AdminPage() {
                               <span className="min-w-0 truncate">{tr("grants-profile-prefix")} {t.ownerProfile}</span>
                             </Badge>
                           )}
-                          <TableCounts session={session} table={t} stats={stats} countError={countError} />
+                          <TableCounts session={session} table={t} stats={stats} />
                         </SelectionRow>
                       );
                     })}

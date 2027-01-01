@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { translate as tr } from "@/i18n";
 import { PostingTemplatesAdmin } from "@/modules/accounting/components/PostingTemplatesAdmin";
 import { ModuleNotice, moduleUnavailable } from "@/modules/shared/ModuleNotice";
@@ -11,14 +10,9 @@ import { useWorkspace } from "@/workspace/store";
 
 export default function PostingTemplatesPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
-  const session = useWorkspaceSession();
-  const sharedProfile = workspaceSharedProfile(useWorkspaceResource(session?.profileTree));
+  const sharedProfile = workspaceSharedProfile(useWorkspaceResource(useWorkspaceSession()?.profileTree, true));
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, POSTING_TEMPLATES_MODULE);
-
-  useEffect(() => {
-    void session?.profileTree.fetch().catch(() => {});
-  }, [session]);
 
   return <PageLayout>
     <PageHeader title={tr("posting-templates-admin-title")} />
