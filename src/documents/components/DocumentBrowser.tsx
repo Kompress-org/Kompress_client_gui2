@@ -11,14 +11,14 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/utils/utils";
 
-const statuses = ["all", "draft", "finalized"] as const;
+const statuses = ["all", "draft", "issued"] as const;
 type Status = typeof statuses[number];
 
 function statusLabel(status: Status) {
   switch (status) {
     case "all": return tr("documents-all");
     case "draft": return tr("documents-drafts");
-    case "finalized": return tr("record-documents-state-finalized");
+    case "issued": return tr("record-documents-state-issued");
   }
 }
 
@@ -77,7 +77,7 @@ export function DocumentBrowser({ docs, name, shared, selected, disabled, busy, 
                 const id = doc.document_id;
                 const current = id === selected;
                 const source = name(doc);
-                const view = listView(documentStatus(doc), doc.version_number, doc.history, status);
+                const view = listView(documentStatus(doc), doc.revision, doc.history, status);
                 const action = view === "draft" ? tr("documents-workspace-review") : tr("gui-open");
                 return (
                   <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>

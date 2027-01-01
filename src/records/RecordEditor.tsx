@@ -109,7 +109,7 @@ import { hasInteractionRules, type TableInteractionRule } from "@/interactions/t
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/modules/accounting/lib/journalPreview";
 import type { CurrencySource } from "@/records/lib/moneyLayout";
-import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, recordReviewToken, type HydratedLinkResult } from "@/records/lib/linkVersions";
+import { acceptLinkRevisionData, applyLinkedSourceValues, hydrateSavedLinks, mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, recordReviewToken, type HydratedLinkResult } from "@/records/lib/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordPhoneNav } from "@/records/components/RecordCommandBar";
 import type { CommandLineAction } from "@/shared/keybindings/commandLine";
 import type { RecordTabSwitcher } from "@/records/components/RecordTabs";
@@ -1974,16 +1974,16 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     }
     setFieldValue(next, fieldIndex, id, true);
     if (company && linkColumn && next.values[fieldIndex] === id) {
-      const { version, details } = company;
+      const { revision, details } = company;
       const data = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value)]));
       const parts = (next.fields[fieldIndex].linkDisplayColumns ?? ["name"]).map(column => data[column] ?? "");
       next.resolvedLinks = { ...next.resolvedLinks, [linkColumn]: {
-        id, status: 0, saved: { revision: version, data, row_display_values: parts },
+        id, status: 0, saved: { revision, data, row_display_values: parts },
       } };
       next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id, data } };
       applyLinkHydration(next, fieldIndex, parts);
       applyLinkedSourceValues(next, linkColumn, data, true);
-      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
+      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version: revision } } });
     }
     markManualValue(next, fieldIndex);
     if (!id) applyLinkHydration(next, fieldIndex, displayValues);
@@ -2175,16 +2175,16 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     });
   }
 
-  async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
+  async function acceptLinkedRevision(linkColumn: string, id: string, revision: string) {
     if (!focused() || !form?.id || busy || editing || form.hasUnsavedChanges || mutationGuard || !recordAccess.canUpdate || ownedElsewhere(form.id)) return;
-    if (!newerLinkedValues(form, "review").some((link) => link.linkColumn === linkColumn && link.id === id && link.version === version)) return;
+    if (!newerLinkedValues(form, "review").some((link) => link.linkColumn === linkColumn && link.id === id && link.revision === revision)) return;
     if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
     const field = form.fields.find(candidate => candidate.dataKey === linkColumn);
     const manualLink = field && acceptsScriptOverride(field);
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
-      if (link?.newer && link.newer.revision === version) {
+      if (link?.newer && link.newer.revision === revision) {
         next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, baseline: link.newer, newer: null, status: 0 };
         next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
         applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
@@ -2192,7 +2192,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
       if (field && manualLink) markManualValue(next, form.fields.indexOf(field));
       next.hasUnsavedChanges = true;
-      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
+      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version: revision } } });
       setForm(next);
       return;
     }
@@ -2200,7 +2200,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const data = manualLink ? { [linkColumn]: { mode: "manual", value: { id, version } } } : acceptLinkVersionData(linkColumn, id, version);
+      const data = manualLink ? { [linkColumn]: { mode: "manual", value: { id, version: revision } } } : acceptLinkRevisionData(linkColumn, id, revision);
       if (!await saveRecordWithReview(metadataProfile, table, form.fields, form.id, data, form.rowRevision)) return;
       announceRecordWrite();
       await loadRecord(form.id, false);
@@ -3973,7 +3973,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         pricingLoading={pricing.setupLoading || pricing.previewLoading}
         onRefreshPricing={pricing.refresh}
         fxHelp={fxHelp}
-        onAcceptLinkedVersion={(linkColumn, id, version) => { void acceptLinkedVersion(linkColumn, id, version); }}
+        onAcceptLinkedRevision={(linkColumn, id, revision) => { void acceptLinkedRevision(linkColumn, id, revision); }}
         linkPickerOpen={linkPickerOpen}
         onLinkPickerOpenChange={setLinkPickerOpen}
         linkPickerProfile={profile}

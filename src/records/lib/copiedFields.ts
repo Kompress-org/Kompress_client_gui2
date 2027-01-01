@@ -7,8 +7,8 @@ export type CopiedField = {
   field_type: RecordFieldKind;
   source_table: string;
   source_id: string;
-  source_version: string;
-  latest_version: string;
+  source_revision: string;
+  latest_revision: string;
   source_entry_id: string | null;
   latest_entry_id: string | null;
   copied: RecordCell | null;

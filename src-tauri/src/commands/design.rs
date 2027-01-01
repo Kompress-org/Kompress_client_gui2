@@ -163,19 +163,19 @@ pub async fn apply_invoice_template_table(
     state: State<'_, AppState>,
     profile_name: String,
     template_name: String,
-    template_version_id: String,
+    template_revision_id: String,
     existing_tables: Option<common::proto::kompress::document_data::TextTemplateAttachment>,
     detach: bool,
     field_bindings: serde_json::Value,
     issue_closure: Option<common::proto::kompress::document_data::IssueClosure>,
     clear_issue_closure: bool,
 ) -> Result<serde_json::Value, String> {
-    let template_version_id = template_version_id
+    let template_revision_id = template_revision_id
         .trim()
         .parse::<i64>()
-        .map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
-    if template_version_id <= 0 {
-        return Err("Template version ID must be greater than zero".into());
+        .map_err(|_| format!("Invalid template revision ID: {template_revision_id}"))?;
+    if template_revision_id <= 0 {
+        return Err("Template revision ID must be greater than zero".into());
     }
     let field_bindings =
         serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
@@ -197,7 +197,7 @@ pub async fn apply_invoice_template_table(
         field_bindings,
         issue_closure,
         clear_issue_closure,
-        template_version_id,
+        template_revision_id,
     };
     let response = client
         .apply_invoice_template_table(request)
@@ -207,8 +207,8 @@ pub async fn apply_invoice_template_table(
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     if let Some(object) = value.as_object_mut() {
         object.insert(
-            "template_version_id".into(),
-            template_version_id.to_string().into(),
+            "template_revision_id".into(),
+            template_revision_id.to_string().into(),
         );
     }
     Ok(value)
@@ -835,7 +835,7 @@ pub async fn table_policy(
         .get_table_lifecycle_policy(authenticated_request(token.as_deref(), get).map_err(command_error)?)
         .await.map_err(command_error)?.into_inner();
     let mut policy = current.policy.ok_or("Missing lifecycle policy")?;
-    let expected_row_version = match action {
+    let expected_table_revision = match action {
         TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
             revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
         }),
@@ -853,7 +853,7 @@ pub async fn table_policy(
     };
     // Keep the editor's revision so a concurrent policy change cannot be overwritten.
     let set = SetTableLifecyclePolicyRequest {
-        profile_name, table_name, policy: Some(policy), expected_row_version,
+        profile_name, table_name, policy: Some(policy), expected_table_revision,
     };
     let saved = match client
         .set_table_lifecycle_policy(authenticated_request(token.as_deref(), set).map_err(command_error)?)
@@ -926,7 +926,7 @@ pub async fn set_table_qr_input_config(
     profile_name: String,
     table_name: String,
     config: common::qr_input_config::TableQrInputConfig,
-    expected_row_version: i64,
+    expected_table_revision: i64,
 ) -> Result<TableQrInputConfigResult, String> {
     config
         .validate_invariants()
@@ -946,7 +946,7 @@ pub async fn set_table_qr_input_config(
             profile_name,
             table_name,
             config: Some(config.to_proto()),
-            expected_row_version,
+            expected_table_revision,
         },
     )
     .map_err(crate::commands::command_error)?;

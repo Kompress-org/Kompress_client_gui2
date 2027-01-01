@@ -109,7 +109,7 @@ export function LocalValidatorSettingsPanel() {
     if (!settings || !draft || !canSave || stale || busy) return;
     void run("saving", async current => {
       const next = await localValidationApi.saveSettings({
-        enabled: draft.enabled, ordered_ids: draft.ordered_ids, expected_revision: settings.revision,
+        enabled: draft.enabled, ordered_ids: draft.ordered_ids, expected_fingerprint: settings.fingerprint,
       });
       if (!current()) return;
       if (!validValidatorSettings(next)) {

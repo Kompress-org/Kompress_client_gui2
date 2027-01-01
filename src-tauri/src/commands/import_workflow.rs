@@ -406,7 +406,7 @@ struct ImportSource {
 
 struct PreparedImport {
     table_name: String,
-    table_revision: i64,
+    import_revision: i64,
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
     csv_rows: Vec<usize>,
@@ -606,7 +606,7 @@ pub async fn start_import_csv(
     };
     let PreparedImport {
         table_name,
-        table_revision,
+        import_revision,
         columns,
         rows,
         csv_rows,
@@ -625,7 +625,7 @@ pub async fn start_import_csv(
             client,
             profile_name,
             table_name,
-            table_revision,
+            import_revision,
             columns,
             rows,
             csv_rows,
@@ -1064,7 +1064,7 @@ fn prepare_import_rows(
         .collect();
     Ok(PreparedImport {
         table_name: descriptor.table_name,
-        table_revision: descriptor.table_revision,
+        import_revision: descriptor.import_revision,
         columns,
         rows,
         csv_rows,
@@ -1275,7 +1275,7 @@ async fn run_import_job(
     mut client: crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    table_revision: i64,
+    import_revision: i64,
     columns: Vec<String>,
     source_rows: Vec<Vec<String>>,
     csv_rows: Vec<usize>,
@@ -1291,7 +1291,7 @@ async fn run_import_job(
             import_id: import_id.clone(),
             table_name: table_name.clone(),
             rows: chunk.to_vec(),
-            expected_table_revision: table_revision,
+            expected_import_revision: import_revision,
         };
         match client.stage_table_data_import(request).await {
             Ok(response) => {
@@ -1580,7 +1580,7 @@ mod tests {
         let name = "category".to_string();
         PreparedImport {
             table_name: "products".to_string(),
-            table_revision: 1,
+            import_revision: 1,
             cell_kinds: HashMap::from([(name.clone(), common::proto::kompress::common::CellKind::Link)]),
             currencies: HashMap::new(),
             money_columns: HashMap::new(),
@@ -1792,7 +1792,7 @@ mod tests {
         assert!(rows[0].link_matches.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind),
-            "Some(Link(LinkValue { id: 100, version: None }))"
+            "Some(Link(LinkValue { id: 100, revision: None }))"
         );
     }
 

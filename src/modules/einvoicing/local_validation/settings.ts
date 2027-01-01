@@ -7,9 +7,9 @@ export type LocalValidatorStatus = typeof LocalValidatorStatus[keyof typeof Loca
 export type LocalValidator = { id: string; name: string; status: LocalValidatorStatus };
 export type LocalValidatorDraft = { enabled: boolean; ordered_ids: string[] };
 export type LocalValidatorSettings = LocalValidatorDraft & {
-  validators: LocalValidator[]; rules_version: string; revision: string; using_server_defaults: boolean;
+  validators: LocalValidator[]; rules_version: string; fingerprint: string; using_server_defaults: boolean;
 };
-export type SetLocalValidatorSettingsRequest = LocalValidatorDraft & { expected_revision: string };
+export type SetLocalValidatorSettingsRequest = LocalValidatorDraft & { expected_fingerprint: string };
 export type TestLocalValidatorResponse = { id: string; status: LocalValidatorStatus; rules_version: string };
 
 export const validatorStatusMessage: Record<LocalValidatorStatus, string> = {
@@ -35,7 +35,7 @@ export function validSelection(draft: LocalValidatorDraft, validators: LocalVali
 
 export function validValidatorSettings(settings: LocalValidatorSettings) {
   return !!settings && typeof settings.rules_version === "string" && !!settings.rules_version
-    && typeof settings.revision === "string" && !!settings.revision
+    && typeof settings.fingerprint === "string" && !!settings.fingerprint
     && typeof settings.using_server_defaults === "boolean"
     && Array.isArray(settings.validators)
     && settings.validators.every(v => !!v && typeof v.id === "string" && !!v.id

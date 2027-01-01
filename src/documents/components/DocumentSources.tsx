@@ -56,18 +56,18 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
     let cancelled = false;
     setError("");
     void invoke<VersionMember[]>("read_document_sources", {
-      profile, documentId: document.document_id, revision: document.version_number,
+      profile, documentId: document.document_id, revision: document.revision,
     }).then(
       result => { if (!cancelled) setMembers(result); },
       reason => { if (!cancelled) setError(translateError(reason)); },
     );
     return () => { cancelled = true; };
-  }, [target, members, profile, document.document_id, document.version_number]);
+  }, [target, members, profile, document.document_id, document.revision]);
   const index = target && members && sourceMember(target, members);
   const sources = useMemo(() => issueSources(document), [document]);
   if (!sources) return null;
   const { root, groups, templateVersion } = sources;
-  const saved = issuedTemplate(template, document.template_version_id, templateVersion);
+  const saved = issuedTemplate(template, document.template_revision_id, templateVersion);
   const layout = saved?.pdf_layout;
   return (
     <>
@@ -143,9 +143,9 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
 
 export function DocumentSources({ disabled, ...props }: SourcesProps & { disabled: boolean }) {
   const { document, profile } = props;
-  if (document.state !== DocumentState.Finalized) return null;
+  if (document.state !== DocumentState.Issued) return null;
   return (
-    <Dialog key={JSON.stringify([profile, document.document_id, document.version_number])}>
+    <Dialog key={JSON.stringify([profile, document.document_id, document.revision])}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" disabled={disabled}><FolderTree />{tr("documents-view-sources")}</Button>
       </DialogTrigger>
@@ -155,7 +155,7 @@ export function DocumentSources({ disabled, ...props }: SourcesProps & { disable
             {documentTitle(document)} · {tr("dynamic-v-version", { version: String(document.document_version) })}
           </DialogTitle>
           <DialogDescription>
-            {document.finalized_at && <>{tr("documents-issued-at", { time: formatLocalDateTime(document.finalized_at, "minute") })} · </>}
+            {document.issued_at && <>{tr("documents-issued-at", { time: formatLocalDateTime(document.issued_at, "minute") })} · </>}
             {tr("gui-read-only")}
           </DialogDescription>
         </DialogHeader>

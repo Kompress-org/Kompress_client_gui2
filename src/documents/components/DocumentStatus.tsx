@@ -3,7 +3,7 @@ import { translate as tr } from "@/i18n";
 import { Badge } from "@/shared/ui/badge";
 
 export function DocumentStatus({ state, archiveEntryId, expanded }: {
-  state: "draft" | "finalized";
+  state: "draft" | "issued";
   archiveEntryId?: string | null;
   expanded?: boolean;
 }) {
@@ -13,7 +13,7 @@ export function DocumentStatus({ state, archiveEntryId, expanded }: {
     <span className="inline-flex shrink-0 items-center gap-1.5">
       <Badge variant="outline">
         <Icon className={draft ? "text-warning-text" : "text-success-text"} />
-        {draft ? tr("documents-state-draft") : tr("record-documents-state-finalized")}
+        {draft ? tr("documents-state-draft") : tr("record-documents-state-issued")}
       </Badge>
       {!draft && archiveEntryId && (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={tr("documents-in-archive")}>

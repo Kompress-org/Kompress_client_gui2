@@ -33,8 +33,8 @@ export function OwnerMoveReview({ table, moves }: { table: string; moves: readon
           <div className="flex flex-wrap justify-between gap-2" key={source.column}>
             <span>{source.column} · #{source.source_id}</span>
             <span className="tabular-nums">
-              <span className="text-muted-foreground">{sourcePosition(source.before_version, source.before_entry_id)} → </span>
-              <strong>{sourcePosition(source.after_version, source.after_entry_id)}</strong>
+              <span className="text-muted-foreground">{sourcePosition(source.before_revision, source.before_entry_id)} → </span>
+              <strong>{sourcePosition(source.after_revision, source.after_entry_id)}</strong>
             </span>
           </div>
         ))}

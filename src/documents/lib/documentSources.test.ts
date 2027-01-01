@@ -7,34 +7,34 @@ const root: DocumentSource = {
   profile_name: "books", table_name: "invoices", record_id: "9007199254740993", member_index: 0, table_def_id: "9223372036854775807",
 };
 const issue: DocumentSnapshot = {
-  document_id: "9", state: DocumentState.Finalized, document_version: 1, version_number: 4, draft_version: 4,
-  template_version_id: "9007199254740997", archive_entry_id: "13",
+  document_id: "9", state: DocumentState.Issued, document_version: 1, revision: 4, draft_revision: 4,
+  template_revision_id: "9007199254740997", archive_entry_id: "13",
   history: [
-    { document_version: 1, first_revision: 1, last_revision: 4, finalized: true, template_version: 2 },
-    { document_version: 2, first_revision: 5, last_revision: 6, finalized: true, template_version: 3 },
-    { document_version: 3, first_revision: 7, last_revision: 7, finalized: false },
+    { document_version: 1, first_revision: 1, last_revision: 4, issued: true, template_version: 2 },
+    { document_version: 2, first_revision: 5, last_revision: 6, issued: true, template_version: 3 },
+    { document_version: 3, first_revision: 7, last_revision: 7, issued: false },
   ],
   data_json: '{"number":"A-1"}', source_records: [root],
-  created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-03T10:00:00Z", finalized_at: "2026-12-03T10:00:00Z",
+  created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-03T10:00:00Z", issued_at: "2026-12-03T10:00:00Z",
 };
 
 test("sources follow the chosen issue even after archiving, another issue and a pending draft", () => {
   assert.equal(issueSources(issue)?.templateVersion, 2);
-  const second = { ...issue, document_version: 2, version_number: 6, source_records: [{ ...root, member_index: 1 }] };
+  const second = { ...issue, document_version: 2, revision: 6, source_records: [{ ...root, member_index: 1 }] };
   assert.equal(issueSources(second)?.templateVersion, 3);
   assert.equal(issueSources(second)?.root.member_index, 1);
-  assert.equal(issueSources({ ...issue, version_number: 7, document_version: 3, state: DocumentState.Draft }), null);
-  assert.equal(issueSources({ ...issue, version_number: 3, state: DocumentState.Draft }), null);
+  assert.equal(issueSources({ ...issue, revision: 7, document_version: 3, state: DocumentState.Draft }), null);
+  assert.equal(issueSources({ ...issue, revision: 3, state: DocumentState.Draft }), null);
 });
 
 test("the template must match both the captured revision ID and the issue’s release number", () => {
-  const template = { id: issue.template_version_id, template_id: "17", template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
+  const template = { id: issue.template_revision_id, template_id: "17", template_name: "invoice", format: "text" as const, source_code: "{{number}}", version: 2 };
   const version = issueSources(issue)?.templateVersion;
-  assert.equal(issuedTemplate(template, issue.template_version_id, version), template);
-  assert.equal(issuedTemplate({ ...template, id: "9007199254740996" }, issue.template_version_id, version), null);
-  assert.equal(issuedTemplate({ ...template, version: 3 }, issue.template_version_id, version), null);
-  assert.equal(issuedTemplate({ ...template, source_code: "" }, issue.template_version_id, version), null);
-  assert.equal(issuedTemplate(undefined, issue.template_version_id, version), null);
+  assert.equal(issuedTemplate(template, issue.template_revision_id, version), template);
+  assert.equal(issuedTemplate({ ...template, id: "9007199254740996" }, issue.template_revision_id, version), null);
+  assert.equal(issuedTemplate({ ...template, version: 3 }, issue.template_revision_id, version), null);
+  assert.equal(issuedTemplate({ ...template, source_code: "" }, issue.template_revision_id, version), null);
+  assert.equal(issuedTemplate(undefined, issue.template_revision_id, version), null);
 });
 
 test("the same source can contribute different captured values and profiles without duplicate rows", () => {

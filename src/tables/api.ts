@@ -197,8 +197,8 @@ export type TablePolicyResult =
 
 export type CreateTableResponse = { success: boolean; sql: string };
 
-export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; row_version: number; can_edit_defaults: boolean };
-type SavedCarryRules = { carry: CarryRulesResponse; written_row_version: number | null };
+export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; table_revision: number; can_edit_defaults: boolean };
+type SavedCarryRules = { carry: CarryRulesResponse; written_table_revision: number | null };
 
 export const tablesApi = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
@@ -231,11 +231,11 @@ export const tablesApi = {
     profileName: string,
     tableName: string,
     config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> },
-    expectedRowVersion: number,
+    expectedTableRevision: number,
   ) =>
     invoke<{ config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: number }>(
       "set_table_qr_input_config",
-      { profileName, tableName, config, expectedRowVersion },
+      { profileName, tableName, config, expectedTableRevision },
     ),
   createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null, nonnegativeLedgerColumns: string[]) =>
     invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn, nonnegativeLedgerColumns }),
@@ -244,8 +244,8 @@ export const tablesApi = {
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),
-  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedRowVersion: number) =>
-    invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedRowVersion }),
+  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedTableRevision: number) =>
+    invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedTableRevision }),
   resetMyCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("reset_my_carry_rules", { profile, table }),
   carryDefaultChanges: (rules: CarryRules) => invoke<CarryDefaultChange[]>("carry_default_changes", { rules }),
   carryRuleOptions: (fieldTypes: Record<string, string>) => invoke<Record<string, CarryRuleKind[]>>("carry_rule_options", { fieldTypes }),

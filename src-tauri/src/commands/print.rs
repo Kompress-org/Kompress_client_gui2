@@ -69,14 +69,14 @@ pub async fn preview_document_pdf(
     state: State<'_, AppState>,
     profile_name: String,
     document_id: String,
-    version_number: i32,
+    revision: i32,
     layout: Option<common::text_pdf::TextPdfLayout>,
 ) -> Result<tauri::ipc::Response, String> {
     preview(&state, RenderDocumentPreviewRequest {
         source: Some(Source::Revision(DocumentRevisionRequest {
             profile_name,
             document_id: super::documents::positive_id(&document_id)?,
-            expected_version_number: version_number,
+            expected_revision: revision,
         })),
         pdf_layout: layout.map(Into::into),
         ..Default::default()

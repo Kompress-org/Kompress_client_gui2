@@ -93,7 +93,7 @@ test("Pick on a company link searches the register chosen beside it, and hands o
     assert.deepEqual([profile, searched, shown, initialQuery], ["global", directory, register, "kompre"]);
   }
   const picked: unknown[][] = [];
-  const company = { id: "8", version: "3", preview_changed: false, details: { name: "Kompress" } } as CompanySelection;
+  const company = { id: "8", revision: "3", preview_changed: false, details: { name: "Kompress" } } as CompanySelection;
   props((...args) => picked.push(args)).onSelect(company);
   assert.deepEqual(picked, [["8", [], company]]);
 });

@@ -13,7 +13,7 @@ import { InvoicePdf } from "../postman/InvoicePdf";
 import { deliveryEnvironment, type PostmanProblem } from "../postman/model";
 import { OriginalDocument } from "../postman/OriginalDocument";
 import { ProblemNotice } from "../postman/ProblemNotice";
-import { DocumentPdfDialog, type PdfEdition } from "../printed/DocumentPdf";
+import { DocumentPdfDialog, type PdfVersion } from "../printed/DocumentPdf";
 import type { InvoiceTarget } from "../printed/model";
 import { PrintedInvoices, usePrintedInvoices } from "../printed/PrintedInvoices";
 import { useInvoiceAction } from "../useInvoiceAction";
@@ -26,7 +26,7 @@ type HistoryProps = HistoryFilter & {
 
 function DeliveryEntry({ profile, delivery, channel, createDraft, onRecovered, openPdf }: {
   profile: string; delivery: Delivery; channel?: Channel; createDraft: HistoryProps["createDraft"];
-  onRecovered: () => void; openPdf: (pdf: PdfEdition) => void;
+  onRecovered: () => void; openPdf: (pdf: PdfVersion) => void;
 }) {
   const [open, setOpen] = useState(false);
   const { busy, error, run } = useInvoiceAction();
@@ -54,7 +54,7 @@ function DeliveryEntry({ profile, delivery, channel, createDraft, onRecovered, o
 
 /** Only an explicit visit to history can refresh tracking with the postman. */
 export function History({ profile, setup, channels, filter, onFilter, openPostman, createDraft, onRecovered }: HistoryProps) {
-  const [pdf, setPdf] = useState<PdfEdition>();
+  const [pdf, setPdf] = useState<PdfVersion>();
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [following, setFollowing] = useState<PostmanProblem | null>(null);
   const [refreshing, setRefreshing] = useState(false);

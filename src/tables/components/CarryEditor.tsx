@@ -50,7 +50,7 @@ function transfersFor(carry: CarryRulesResponse, scope: CarryScope): CarryTransf
   return scope === "everyone" ? carry.rules.defaults : carry.effective;
 }
 
-export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: number; onSaved: (writtenRowVersion: number | null, expectedRowVersion: number) => void; onCancel: () => void }) {
+export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: number; onSaved: (writtenTableRevision: number | null, expectedTableRevision: number) => void; onCancel: () => void }) {
   const auth = useAuth();
   const confirm = useConfirm();
   const [source, setSource] = useState<FormStateShape | null>(null);
@@ -172,7 +172,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
 
   useEffect(() => {
     if (!tableRevision || viewTable !== table) return;
-    setCarry((current) => (current && current.row_version < tableRevision ? { ...current, row_version: tableRevision } : current));
+    setCarry((current) => (current && current.table_revision < tableRevision ? { ...current, table_revision: tableRevision } : current));
   }, [table, tableRevision, viewTable]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
@@ -321,8 +321,8 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     try {
       const ownerProfile = source.ownerProfile;
       const result = update
-        ? await tablesApi.saveCarryRules(ownerProfile, viewTable, update.scope, update.transfers, carry.row_version)
-        : { carry: await tablesApi.resetMyCarryRules(ownerProfile, viewTable), written_row_version: null };
+        ? await tablesApi.saveCarryRules(ownerProfile, viewTable, update.scope, update.transfers, carry.table_revision)
+        : { carry: await tablesApi.resetMyCarryRules(ownerProfile, viewTable), written_table_revision: null };
       const { effective, defaults_changed } = result.carry;
       useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table: viewTable, carry: { effective, defaults_changed } } });
       useWorkspace.getState().bumpSchemaRevision();
@@ -330,7 +330,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
       setCarry(result.carry);
       setWorking(transfersFor(result.carry, scope));
       clearSelection();
-      onSaved(viewTable === table ? result.written_row_version : null, carry.row_version);
+      onSaved(viewTable === table ? result.written_table_revision : null, carry.table_revision);
     } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
     finally { if (sourceRequest.current === request) setSaving(false); }
   }

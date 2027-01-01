@@ -17,7 +17,7 @@ export type PostingTemplateInput = {
 
 export type PostingTemplateDescription = {
   id: string;
-  version: string;
+  revision: string;
   name: string;
   tableName: string;
   currency: string;
@@ -72,7 +72,7 @@ export function parsePostingTemplateDescription(response: unknown): PostingTempl
   const value = record(response);
   return {
     id: text(value.template_id),
-    version: text(value.template_version),
+    revision: text(value.template_revision),
     name: text(value.name),
     tableName: text(value.table_name),
     currency: text(value.currency),

@@ -15,7 +15,7 @@ fn version_info(item: wire::RecordVersionInfo) -> Result<Value, String> {
     let created = wire::record_instant(item.created_at.ok_or("Missing version timestamp")?)?;
     Ok(json!({
         "number": item.number.to_string(), "name": item.name, "actor": item.actor,
-        "snapshotId": item.snapshot_id.to_string(), "rootTable": item.root_table_name,
+        "versionId": item.version_id.to_string(), "rootTable": item.root_table_name,
         "rootId": item.root_id.to_string(),
         "createdAt": created.to_string(),
     }))
@@ -102,12 +102,12 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
 
 #[tauri::command]
 pub async fn read_named_version(
-    state: State<'_, AppState>, profile: String, table: String, id: String, snapshot_id: String,
+    state: State<'_, AppState>, profile: String, table: String, id: String, version_id: String,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::GetRecordVersionRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
-        snapshot_id: parse_record_id(&snapshot_id)?,
+        version_id: parse_record_id(&version_id)?,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let graph = TablesDataClient::new(client.channel.clone())
@@ -129,7 +129,7 @@ pub async fn read_document_sources(
     };
     let client = connection(&state)?;
     let args = DocumentRevisionRequest {
-        profile_name: profile, document_id: parse_record_id(&document_id)?, expected_version_number: revision,
+        profile_name: profile, document_id: parse_record_id(&document_id)?, expected_revision: revision,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let graph = DocumentDataServiceClient::new(client.channel.clone())
@@ -144,35 +144,35 @@ fn version_graph(graph: wire::RecordVersionGraph) -> Result<Vec<Value>, String> 
     graph.members.into_iter().map(|member| version_member(member, count)).collect()
 }
 
-fn hook_payload(hook: wire::VersionHook) -> Value {
-    json!({ "revision": hook.revision.to_string(), "script": hook.script, "buttons": hook.buttons, "manual": hook.manual })
+fn version_actions_payload(actions: wire::VersionActions) -> Value {
+    json!({ "revision": actions.revision.to_string(), "script": actions.script, "buttons": actions.buttons, "manual": actions.manual })
 }
 
 #[tauri::command]
-pub async fn get_version_hook(
+pub async fn get_version_actions(
     state: State<'_, AppState>, profile: String, table: String,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
     let args = wire::GetTableDataRequest { profile_name: profile, table_name: table, id: 0 };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let hook = TablesDataClient::new(client.channel.clone()).get_version_hook(request)
+    let actions = TablesDataClient::new(client.channel.clone()).get_version_actions(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(hook_payload(hook))
+    Ok(version_actions_payload(actions))
 }
 
 #[tauri::command]
-pub async fn set_version_hook(
+pub async fn set_version_actions(
     state: State<'_, AppState>, profile: String, table: String, revision: String,
     manual: bool, buttons: Vec<String>, script: String,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
-    let args = wire::VersionHook {
+    let args = wire::VersionActions {
         profile_name: profile, table_name: table, revision: parse_record_id(&revision)?, manual, buttons, script,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let hook = TablesDataClient::new(client.channel.clone()).set_version_hook(request)
+    let actions = TablesDataClient::new(client.channel.clone()).set_version_actions(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(hook_payload(hook))
+    Ok(version_actions_payload(actions))
 }
 
 #[cfg(test)]
@@ -180,31 +180,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_hook_separates_manual_buttons_from_steel_events() {
-        let wire = wire::VersionHook {
+    fn version_actions_separate_manual_buttons_from_steel_events() {
+        let wire = wire::VersionActions {
             revision: i64::MAX,
             manual: true,
             buttons: vec!["Approved".to_owned()],
             script: r#"(when (changed-to? "Stav" "k") (create-version "Order confirmed"))"#.to_owned(),
             ..Default::default()
         };
-        let hook = hook_payload(wire.clone());
-        assert_eq!(hook["revision"], i64::MAX.to_string());
-        assert_eq!(hook["manual"], true);
-        assert_eq!(hook["buttons"], json!(["Approved"]));
-        assert_eq!(hook["script"], wire.script);
+        let actions = version_actions_payload(wire.clone());
+        assert_eq!(actions["revision"], i64::MAX.to_string());
+        assert_eq!(actions["manual"], true);
+        assert_eq!(actions["buttons"], json!(["Approved"]));
+        assert_eq!(actions["script"], wire.script);
     }
 
     #[test]
-    fn participant_history_keeps_snapshot_and_root_ids_distinct_from_local_numbers() {
+    fn participant_history_keeps_version_and_root_ids_distinct_from_local_numbers() {
         let item = wire::RecordVersionInfo {
-            number: 1, snapshot_id: i64::MAX, root_table_name: "Orders".into(), root_id: i64::MAX - 1,
+            number: 1, version_id: i64::MAX, root_table_name: "Orders".into(), root_id: i64::MAX - 1,
             created_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
             ..Default::default()
         };
         let row = version_info(item).unwrap();
         assert_eq!(row["number"], "1");
-        assert_eq!(row["snapshotId"], i64::MAX.to_string());
+        assert_eq!(row["versionId"], i64::MAX.to_string());
         assert_eq!(row["rootTable"], "Orders");
         assert_eq!(row["rootId"], (i64::MAX - 1).to_string());
     }

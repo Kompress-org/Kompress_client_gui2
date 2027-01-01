@@ -4,13 +4,13 @@ import { Severity } from "../validation.ts";
 import { OfficialLayer, validReport } from "./report.ts";
 
 test("local XML reports require a rules version and complete findings", () => {
-  const issue = { layer: OfficialLayer.Peppol, severity: Severity.Error, rule_id: "SK-R-004",
+  const problem = { layer: OfficialLayer.Peppol, severity: Severity.Error, rule_id: "SK-R-004",
     location: "/Invoice/AccountingSupplierParty", message: "Missing postal code" };
-  const report = { version: "3.1.0", issues: [issue] };
+  const report = { version: "3.1.0", issues: [problem] };
   assert.ok(validReport({ version: "3.0.22", issues: [] }));
   assert.ok(validReport(report));
-  assert.ok(validReport({ ...report, issues: [{ ...issue, severity: Severity.Warning }] }));
+  assert.ok(validReport({ ...report, issues: [{ ...problem, severity: Severity.Warning }] }));
   assert.ok(!validReport(null));
   assert.ok(!validReport({ ...report, version: "" }));
-  assert.ok(!validReport({ ...report, issues: [{ ...issue, rule_id: "" }] }));
+  assert.ok(!validReport({ ...report, issues: [{ ...problem, rule_id: "" }] }));
 });

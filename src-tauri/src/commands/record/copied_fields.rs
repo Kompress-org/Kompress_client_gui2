@@ -40,8 +40,8 @@ fn field_json(field: wire::CopiedField) -> Result<Value, String> {
         "field_type": super::field_kind(field.field_type)?,
         "source_table": field.source_table,
         "source_id": field.source_id.to_string(),
-        "source_version": field.source_version.to_string(),
-        "latest_version": field.latest_version.to_string(),
+        "source_revision": field.source_revision.to_string(),
+        "latest_revision": field.latest_revision.to_string(),
         "source_entry_id": field.source_entry_id.map(|id| id.to_string()),
         "latest_entry_id": field.latest_entry_id.map(|id| id.to_string()),
         "copied": super::cell_json(field.copied.as_ref()),
@@ -96,8 +96,8 @@ mod tests {
         let result = field_json(wire::CopiedField {
             field_type: wire::RecordFieldKind::Text.into(),
             source_id: i64::MAX,
-            source_version: i64::MAX - 1,
-            latest_version: i64::MAX,
+            source_revision: i64::MAX - 1,
+            latest_revision: i64::MAX,
             source_entry_id: Some(i64::MAX - 2),
             latest_entry_id: Some(i64::MAX - 1),
             manual: Some(common::proto::kompress::common::CellValue {
@@ -106,8 +106,8 @@ mod tests {
             ..Default::default()
         }).unwrap();
         assert_eq!(result["source_id"], i64::MAX.to_string());
-        assert_eq!(result["source_version"], (i64::MAX - 1).to_string());
-        assert_eq!(result["latest_version"], i64::MAX.to_string());
+        assert_eq!(result["source_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(result["latest_revision"], i64::MAX.to_string());
         assert_eq!(result["source_entry_id"], (i64::MAX - 2).to_string());
         assert_eq!(result["latest_entry_id"], (i64::MAX - 1).to_string());
         assert_eq!(result["manual"]["Text"], "");

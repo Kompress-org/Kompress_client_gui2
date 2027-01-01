@@ -27,7 +27,7 @@ function compareFields(left: VersionField[], right: VersionField[]) {
 }
 
 export type VersionInfo = {
-  snapshotId: string; rootTable: string; rootId: string; number: string;
+  versionId: string; rootTable: string; rootId: string; number: string;
   name: string; actor: string; createdAt: string;
 };
 

@@ -7,7 +7,7 @@ export type OwnerMovePreview = {
   owner: { table_name: string; old_id: string; new_id: string } | null;
   hidden_records: number;
   refreshed_sources: {
-    column: string; source_id: string; before_version: RowRevision; after_version: RowRevision;
+    column: string; source_id: string; before_revision: RowRevision; after_revision: RowRevision;
     before_entry_id: string | null; after_entry_id: string | null;
   }[];
 };

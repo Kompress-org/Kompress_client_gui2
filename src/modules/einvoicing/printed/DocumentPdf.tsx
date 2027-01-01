@@ -16,10 +16,10 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { PrintedInvoice } from "./model";
 
-export type PdfEdition = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "version_number">; number: string };
+export type PdfVersion = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "revision">; number: string };
 
-/** A copy of a historical text edition. Original files of manual issues are read separately. */
-function DocumentPdf({ document: { profile_name: profile, document_id: id, version_number: version }, number }: PdfEdition) {
+/** A copy of a historical text version. Original files of manual issues are read separately. */
+function DocumentPdf({ document: { profile_name: profile, document_id: id, revision }, number }: PdfVersion) {
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
@@ -30,15 +30,15 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
   useEffect(() => {
     let current = true;
     setSaved(null); setError("");
-    void documentsApi.getDocumentVersion(profile, id, version).then(({ document }) => {
-      if (!document || document.document_id !== id || document.version_number !== version) throw new Error(tr("documents-snapshot-not-found"));
-      if (document.state !== DocumentState.Finalized) {
+    void documentsApi.getDocumentRevision(profile, id, revision).then(({ document }) => {
+      if (!document || document.document_id !== id || document.revision !== revision) throw new Error(tr("documents-revision-not-found"));
+      if (document.state !== DocumentState.Issued) {
         throw new Error(tr("documents-workspace-gone"));
       }
       if (current) setSaved(readDocument(document));
     }).catch(cause => { if (current) setError(translateError(cause)); });
     return () => { current = false; };
-  }, [profile, id, version]);
+  }, [profile, id, revision]);
 
   async function download({ bytes }: TextPdfFile) {
     setError("");
@@ -53,7 +53,7 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
   }
 
   return <div className="grid min-w-0 gap-2">
-    {file && saved?.state === DocumentState.Finalized && <div className="flex flex-wrap gap-2">
+    {file && saved?.state === DocumentState.Issued && <div className="flex flex-wrap gap-2">
       <Button size="sm" onClick={() => void download(file)}><FileDown />{tr("print-invoice-save-pdf")}</Button>
       <Button size="sm" variant="outline" disabled={!printer} onClick={print}><Printer />{tr("nav-print")}</Button>
     </div>}
@@ -61,17 +61,17 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, versi
     {!url && !failed && <LoadingStatus label={tr("postman-opening-pdf")} />}
     {file && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
     {preview?.kind === "text" && file && file.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(file.pages) })}</FeedbackAlert>}
-    {url && <PdfViewer url={url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Finalized}
-      onSave={file && saved?.state === DocumentState.Finalized ? () => download(file) : undefined} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
+    {url && <PdfViewer url={url} title={tr("postman-pdf")} allowOutput={saved?.state === DocumentState.Issued}
+      onSave={file && saved?.state === DocumentState.Issued ? () => download(file) : undefined} onPrintReady={setPrinter} className="h-[60dvh] w-full" />}
   </div>;
 }
 
-export function DocumentPdfDialog({ onClose, ...edition }: PdfEdition & { onClose: () => void }) {
+export function DocumentPdfDialog({ onClose, ...pdf }: PdfVersion & { onClose: () => void }) {
   return <Dialog open onOpenChange={visible => { if (!visible) onClose(); }}>
     <DialogContent className="max-h-[94dvh] min-w-0 overflow-auto sm:max-w-4xl" aria-describedby={undefined}>
-      <DialogHeader><DialogTitle>{tr("postman-pdf")} · <bdi>{edition.number}</bdi></DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{tr("postman-pdf")} · <bdi>{pdf.number}</bdi></DialogTitle></DialogHeader>
       <p className="text-sm text-muted-foreground">{tr("outgoing-legacy")}</p>
-      <DocumentPdf {...edition} />
+      <DocumentPdf {...pdf} />
     </DialogContent>
   </Dialog>;
 }

@@ -26,7 +26,7 @@ const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"], c
   retry_after_seconds: null, from_postman: false, decision_only: false, ...changes,
 });
 const answers = (changes: Partial<Answers> = {}): Answers => ({
-  allowed: Object.values(Status), can_decide: true, revision: "a", state: View.Current, history_read: HistoryRead.Complete, can_resolve: false, problem: null,
+  allowed: Object.values(Status), can_decide: true, answer_token: "a", state: View.Current, history_read: HistoryRead.Complete, can_resolve: false, problem: null,
   decision: { approval: 1, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 const idle = (view?: Answers) => ({ view, work: "" as const, error: "", read: async () => {}, record: async () => undefined });

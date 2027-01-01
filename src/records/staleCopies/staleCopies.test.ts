@@ -12,7 +12,7 @@ const field = (dataKey: string, extra: Partial<FieldDefinition> = {}): FieldDefi
 const copy = (dataKey: string, sourceColumn: string, overridable = true, dataType = "NUMERIC") =>
   field(dataKey, { dataType, linkedValue: { linkColumn: "Karta", sourceColumn, mode: 1, overridable } });
 
-/** An issue of product 1111 that copied version 1, while the product has version 2 by now. */
+/** An issue of product 1111 that copied revision 1, while the product has revision 2 by now. */
 function issue(): FormStateShape {
   const form = createEmptyFormState("sklad", "Vydaj", [
     field("Karta", { isLink: true, linkMode: 1, linkTargetTable: "Skladova_karta" }),

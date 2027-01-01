@@ -80,9 +80,9 @@ export function statusLabel(row: RecordStatus) {
   if (row.inherited) return tr(row.ownerRetired ? "row-retired-by" : "row-locked-by", {
     owner: row.ownerTable && row.ownerId ? row.ownerTable + " #" + row.ownerId : tr("row-owner"),
   });
-  if (row.state === "sealed") return tr("row-sealed");
+  if (row.lockState === "sealed") return tr("row-sealed");
   if (row.retired) return tr("row-retired");
-  if (row.state === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
+  if (row.lockState === "locked") return tr(row.manual ? "row-locked" : "row-workflow-lock");
   return tr("row-editable");
 }
 
@@ -190,7 +190,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         </DialogHeader>
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {choice ? <>
-          <p className="text-sm">{choice.action === "restore" || choice.action === "unlock" ? tr("row-keep-frozen")
+          <p className="text-sm">{choice.action === "restore" || choice.action === "unlock" ? tr("row-unlock-detail")
             : choice.action === "retire" ? tr("row-retire-detail") : tr("row-lock-detail")}</p>
           <label className="space-y-1 text-sm">{tr("row-reason")}
             <Input value={reason} onChange={event => setReason(event.target.value)} />

@@ -44,8 +44,8 @@ export const recordDocumentsApi = {
     return ownDocuments(source, documents.map(readDocument), templates);
   },
   /** Opens what the template already made of the record, and makes it the first time. */
-  async open(owner: string, { templateName, templateVersionId }: InvoiceTemplateSummary, { record }: RecordSource) {
-    const { document } = await documentsApi.getRecordDocument(owner, templateName, templateVersionId, record);
+  async open(owner: string, { templateName, templateRevisionId }: InvoiceTemplateSummary, { record }: RecordSource) {
+    const { document } = await documentsApi.getRecordDocument(owner, templateName, templateRevisionId, record);
     return document?.document_id;
   },
   /** An issued invoice comes from its archive. Everything else prints the invoice as it is now. */

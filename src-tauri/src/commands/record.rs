@@ -289,7 +289,7 @@ fn record_values(
     }
     let mut map = kompress_app::value::convert_and_validate_data(&raw, schema)
         .map_err(crate::commands::command_error)?;
-    for (name, (id, version)) in selections {
+    for (name, (id, revision)) in selections {
         let column = schema.columns.iter().find(|column| column.name == name)
             .ok_or_else(|| format!("Unknown column '{name}'"))?;
         let field_type = common::field_type::FieldType::parse(&column.field_type)
@@ -298,7 +298,7 @@ fn record_values(
             || column.cell_kind != common::proto::kompress::common::CellKind::Link as i32 {
             return Err(format!("Column '{name}' is not a link"));
         }
-        map.insert(name, kompress_app::value::accepted_link_value(id, version)?);
+        map.insert(name, kompress_app::value::accepted_link_value(id, revision)?);
     }
     Ok(map)
 }
@@ -659,8 +659,8 @@ pub(super) fn move_preview_json(
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
             "source_id": source.source_id.to_string(),
-            "before_version": source.before_version.to_string(),
-            "after_version": source.after_version.to_string(),
+            "before_revision": source.before_revision.to_string(),
+            "after_revision": source.after_revision.to_string(),
             "before_entry_id": source.before_entry_id.map(|id| id.to_string()),
             "after_entry_id": source.after_entry_id.map(|id| id.to_string()),
         })).collect::<Vec<_>>(),
@@ -823,7 +823,7 @@ fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde
         Some(Kind::Integer(value)) => json!({ "Integer": value.to_string() }),
         Some(Kind::Link(link)) => json!({ "Link": {
             "id": link.id.to_string(),
-            "version": link.version.map(|version| version.to_string()),
+            "version": link.revision.map(|revision| revision.to_string()),
         }}),
         Some(value) => json!(value),
     }

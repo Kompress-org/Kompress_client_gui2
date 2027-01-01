@@ -11,14 +11,14 @@ export type StaleCopy = { saved: string; latest: string };
 /** What can be done with a stale copy right from the record. Both open the preview of the copied values. */
 export type StaleCopyAction = Extract<CopiedSelection["action"], "refresh" | "keep_as_manual">;
 
-/** The copy a field keeps for itself, or null when its source offers no newer version to compare with. */
+/** The copy a field keeps for itself, or null when its source offers no newer revision to compare with. */
 function ownCopy(form: FormStateShape, index: number): StaleCopy | null {
   const field = form.fields[index];
   const source = field.linkedValue;
   if (!source || (source.mode !== LinkMode.Copied && !source.overridable)) return null;
   const linkIndex = form.fields.findIndex((candidate) => candidate.dataKey === source.linkColumn);
   const link = form.resolvedLinks?.[source.linkColumn];
-  // A company is accepted as one version, never field by field.
+  // A company is accepted as one revision, never field by field.
   if (linkIndex < 0 || isCompanyTable(form.fields[linkIndex].linkTargetTable) || isSuspendedLookupLink(form, linkIndex)) return null;
   if (!link?.newer || !Object.hasOwn(link.newer.data, source.sourceColumn) || !acceptedLinkValues(link, form.values[linkIndex])) return null;
   const saved = form.valueOverrides?.[field.dataKey]?.savedExpected ?? form.baselineValues?.[index];

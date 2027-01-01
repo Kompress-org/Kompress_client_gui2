@@ -31,7 +31,7 @@ export function deliveryInfo(state: RecordDelivery): DeliveryInfo | undefined {
 export type RecordStatus = {
   supported: boolean;
   dynamic: boolean;
-  state: "open" | "locked" | "sealed" | "unknown";
+  lockState: "open" | "locked" | "sealed" | "unknown";
   manual: boolean;
   deliveryState: RecordDelivery;
   deliveryReason: string;
@@ -55,17 +55,17 @@ export function lockedColumns(row: RecordStatus): LockedColumns {
 export type RecordAction = "lock" | "unlock" | "retire" | "restore";
 
 export function availableActions(row: RecordStatus): RecordAction[] {
-  if (!row.supported || row.inherited || row.state === "sealed" || row.state === "unknown") return [];
+  if (!row.supported || row.inherited || row.lockState === "sealed" || row.lockState === "unknown") return [];
   if (row.deliveryState !== RecordDelivery.None && row.deliveryState !== RecordDelivery.Refused
     && row.deliveryState !== RecordDelivery.NotSent && row.deliveryState !== RecordDelivery.Tested) return [];
   if (row.retired) return ["restore"];
   const actions: RecordAction[] = [];
   if (row.manual) actions.push("unlock");
-  else if (row.state === "open") actions.push("lock");
+  else if (row.lockState === "open") actions.push("lock");
   actions.push("retire");
   return actions;
 }
 
 export function restricted(row?: RecordStatus) {
-  return !!row?.supported && (row.state !== "open" || row.inherited || !!row.retired);
+  return !!row?.supported && (row.lockState !== "open" || row.inherited || !!row.retired);
 }

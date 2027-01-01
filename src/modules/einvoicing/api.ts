@@ -27,7 +27,7 @@ export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord 
 export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
 export type Format = { name: string; root_element: string };
 export { Severity } from "./validation";
-export type Issue = { severity: Severity; path: string; message: string };
+export type InvoiceProblem = { severity: Severity; path: string; message: string };
 export const DraftKind = { CreditNote: 1, Correction: 2 } as const;
 export type DraftKind = typeof DraftKind[keyof typeof DraftKind];
 /** An unsent invoice. Drafts may still miss any of these. */

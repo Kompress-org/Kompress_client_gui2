@@ -1,8 +1,8 @@
 use crate::state::AppState;
 use common::proto::kompress::document_data::{
     DocumentDataChangeKind, DocumentFormat, DocumentPdf, DocumentRevisionRequest, DocumentTemplateDeletionTable,
-    DocumentTemplateRetainedTable, FinalizeDocumentRequest, GetDocumentResponse, GetDocumentTemplateVersionRequest,
-    GetDocumentVersionRequest, RefreshDocumentDraftRequest,
+    DocumentTemplateRetainedTable, GetDocumentResponse, GetDocumentRevisionRequest, GetDocumentTemplateRevisionRequest,
+    IssueDocumentRequest, RefreshDocumentDraftRequest,
 };
 use tauri::State;
 
@@ -74,8 +74,8 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                             | "snapshot_id"
                             | "archive_entry_id"
                             | "schema_id"
-                            | "template_version_id"
-                            | "applied_template_version_id"
+                            | "template_revision_id"
+                            | "applied_template_revision_id"
                             | "attachment_id"
                             | "attachment_schema_id"
                             | "parent_link_column_id"
@@ -199,7 +199,7 @@ pub struct ReviewedTemplateTable {
     profile_name: String,
     table_name: String,
     table_revision: String,
-    applied_template_version_id: String,
+    applied_template_revision_id: String,
 }
 
 impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
@@ -212,7 +212,7 @@ impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
             profile_name: table.profile_name,
             table_name: table.table_name,
             table_revision: positive_id(&table.table_revision)?,
-            applied_template_version_id: positive_id(&table.applied_template_version_id)?,
+            applied_template_revision_id: positive_id(&table.applied_template_revision_id)?,
         })
     }
 }
@@ -225,7 +225,7 @@ pub struct ReviewedRetainedTable {
     profile_name: String,
     table_name: String,
     table_revision: String,
-    applied_template_version_id: String,
+    applied_template_revision_id: String,
     attachment_id: String,
     attachment_profile_name: String,
     has_rows: bool,
@@ -244,7 +244,7 @@ impl TryFrom<ReviewedRetainedTable> for DocumentTemplateRetainedTable {
             profile_name: table.profile_name,
             table_name: table.table_name,
             table_revision: positive_id(&table.table_revision)?,
-            applied_template_version_id: positive_id(&table.applied_template_version_id)?,
+            applied_template_revision_id: positive_id(&table.applied_template_revision_id)?,
             attachment_id: positive_id(&table.attachment_id)?,
             attachment_profile_name: table.attachment_profile_name,
             has_rows: table.has_rows,
@@ -258,14 +258,14 @@ impl TryFrom<ReviewedRetainedTable> for DocumentTemplateRetainedTable {
 #[tauri::command]
 pub async fn review_document_template_deletion(
     state: State<'_, AppState>,
-    expected_template_version_id: String,
+    expected_template_revision_id: String,
     profile_name: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    let review = client.review_document_template_deletion(positive_id(&expected_template_version_id)?, profile_name)
+    let review = client.review_document_template_deletion(positive_id(&expected_template_revision_id)?, profile_name)
         .await.map_err(crate::commands::command_error)?;
     document_json(review)
 }
@@ -280,7 +280,7 @@ pub async fn save_profile_document_template(
     format: InvoiceTemplateFormat,
     existing_tables: common::proto::kompress::document_data::TextTemplateAttachment,
     pdf_layout: Option<common::text_pdf::TextPdfLayout>,
-    expected_template_version_id: Option<String>,
+    expected_template_revision_id: Option<String>,
 ) -> Result<(), String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -297,7 +297,7 @@ pub async fn save_profile_document_template(
         },
         existing_tables: Some(existing_tables),
         pdf_layout: pdf_layout.map(Into::into),
-        expected_template_version_id: expected_template_version_id.as_deref().map(positive_id).transpose()?,
+        expected_template_revision_id: expected_template_revision_id.as_deref().map(positive_id).transpose()?,
     };
     client.save_profile_document_template(request).await.map_err(crate::commands::command_error)?;
     Ok(())
@@ -307,7 +307,7 @@ pub async fn save_profile_document_template(
 pub async fn delete_profile_document_template(
     state: State<'_, AppState>,
     profile_name: String,
-    expected_template_version_id: String,
+    expected_template_revision_id: String,
     expected_retained_tables: Vec<ReviewedRetainedTable>,
     expected_preview_snapshot_ids: Vec<String>,
 ) -> Result<(), String> {
@@ -318,7 +318,7 @@ pub async fn delete_profile_document_template(
     let retained = expected_retained_tables.into_iter()
         .map(DocumentTemplateRetainedTable::try_from).collect::<Result<Vec<_>, _>>()?;
     let previews = expected_preview_snapshot_ids.iter().map(|id| positive_id(id)).collect::<Result<Vec<_>, _>>()?;
-    client.delete_profile_document_template(profile_name, positive_id(&expected_template_version_id)?, retained, previews)
+    client.delete_profile_document_template(profile_name, positive_id(&expected_template_revision_id)?, retained, previews)
         .await.map_err(crate::commands::command_error)?;
     state.table_structures.clear();
     Ok(())
@@ -327,7 +327,7 @@ pub async fn delete_profile_document_template(
 #[tauri::command]
 pub async fn delete_document_template(
     state: State<'_, AppState>,
-    expected_template_version_id: String,
+    expected_template_revision_id: String,
     expected_deletion_tables: Vec<ReviewedTemplateTable>,
     expected_retained_tables: Vec<ReviewedRetainedTable>,
 ) -> Result<(), String> {
@@ -339,7 +339,7 @@ pub async fn delete_document_template(
         .map(DocumentTemplateDeletionTable::try_from).collect::<Result<Vec<_>, _>>()?;
     let retained = expected_retained_tables.into_iter()
         .map(DocumentTemplateRetainedTable::try_from).collect::<Result<Vec<_>, _>>()?;
-    client.delete_document_template(positive_id(&expected_template_version_id)?, tables, retained)
+    client.delete_document_template(positive_id(&expected_template_revision_id)?, tables, retained)
         .await.map_err(crate::commands::command_error)?;
     state.table_structures.clear();
     Ok(())
@@ -350,7 +350,7 @@ pub async fn get_record_document(
     state: State<'_, AppState>,
     profile_name: String,
     template_name: String,
-    expected_template_version_id: String,
+    expected_template_revision_id: String,
     record_id: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
@@ -364,7 +364,7 @@ pub async fn get_record_document(
     let request = common::proto::kompress::document_data::PrepareDocumentRequest {
         profile_name,
         template_name,
-        expected_template_version_id: positive_id(&expected_template_version_id)?,
+        expected_template_revision_id: positive_id(&expected_template_revision_id)?,
         record_id: positive_id(&record_id)?,
     };
     let response = client.get_record_document(request).await.map_err(crate::commands::command_error)?;
@@ -447,11 +447,11 @@ pub async fn get_document(
 }
 
 #[tauri::command]
-pub async fn get_document_version(
+pub async fn get_document_revision(
     state: State<'_, AppState>,
     profile_name: String,
     id: String,
-    version: i32,
+    revision: i32,
 ) -> Result<serde_json::Value, String> {
     let id = id
         .trim()
@@ -465,13 +465,13 @@ pub async fn get_document_version(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = GetDocumentVersionRequest {
+    let req = GetDocumentRevisionRequest {
         document_id: id,
-        version_number: version,
+        revision,
         profile_name,
     };
     let resp = client
-        .get_document_version(req)
+        .get_document_revision(req)
         .await
         .map_err(crate::commands::command_error)?;
     document_detail(resp.document)
@@ -482,17 +482,17 @@ pub async fn get_document_template(
     state: State<'_, AppState>,
     profile_name: String,
     document_id: String,
-    template_version_id: String,
-    version_number: i32,
+    template_revision_id: String,
+    document_revision: i32,
 ) -> Result<serde_json::Value, String> {
     let document_id = document_id
         .trim()
         .parse::<i64>()
         .map_err(|_| format!("Invalid document ID: {document_id}"))?;
-    let template_version_id = template_version_id
+    let template_revision_id = template_revision_id
         .trim()
         .parse::<i64>()
-        .map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
+        .map_err(|_| format!("Invalid template revision ID: {template_revision_id}"))?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -501,14 +501,14 @@ pub async fn get_document_template(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let request = GetDocumentTemplateVersionRequest {
-        template_version_id,
+    let request = GetDocumentTemplateRevisionRequest {
+        template_revision_id,
         document_id,
         profile_name,
-        version_number,
+        document_revision,
     };
     let resp = client
-        .get_document_template_version(request)
+        .get_document_template_revision(request)
         .await
         .map_err(crate::commands::command_error)?;
     document_json(resp)
@@ -519,7 +519,7 @@ pub async fn get_document_output(
     state: State<'_, AppState>,
     profile_name: String,
     document_id: String,
-    version_number: i32,
+    revision: i32,
 ) -> Result<tauri::ipc::Response, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -528,7 +528,7 @@ pub async fn get_document_output(
     let output = client.get_document_output(DocumentRevisionRequest {
         profile_name,
         document_id: positive_id(&document_id)?,
-        expected_version_number: version_number,
+        expected_revision: revision,
     }).await.map_err(crate::commands::command_error)?;
     match output.format() {
         DocumentFormat::Typst => super::print::document_file(None, DocumentPdf {
@@ -549,7 +549,7 @@ pub async fn get_document_output(
 pub enum DocumentAction {
     RefreshDraft,
     DiscardDraft,
-    Finalize,
+    Issue,
 }
 
 #[tauri::command]
@@ -558,8 +558,8 @@ pub async fn change_document_state(
     action: DocumentAction,
     profile_name: String,
     document_id: String,
-    expected_version_number: i32,
-    apply_template_version_id: Option<String>,
+    expected_revision: i32,
+    apply_template_revision_id: Option<String>,
     expected_closure: Option<common::proto::kompress::document_data::IssueClosure>,
 ) -> Result<serde_json::Value, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
@@ -569,16 +569,16 @@ pub async fn change_document_state(
     let request = DocumentRevisionRequest {
         profile_name,
         document_id: positive_id(&document_id)?,
-        expected_version_number,
+        expected_revision,
     };
     let response = match action {
         DocumentAction::RefreshDraft => client.refresh_document_draft(RefreshDocumentDraftRequest {
             revision: Some(request),
-            apply_template_version_id: apply_template_version_id.as_deref().map(positive_id).transpose()?,
+            apply_template_revision_id: apply_template_revision_id.as_deref().map(positive_id).transpose()?,
         }).await,
         DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
-        DocumentAction::Finalize => {
-            client.finalize_document(FinalizeDocumentRequest {
+        DocumentAction::Issue => {
+            client.issue_document(IssueDocumentRequest {
                 revision: Some(request),
                 expected_closure,
             }).await.map_err(crate::commands::command_error)?;
@@ -601,7 +601,7 @@ mod tests {
             profile_name: "Year".into(),
             table_name: "Lines".into(),
             table_revision: 9_007_199_254_740_995,
-            applied_template_version_id: 9_007_199_254_740_997,
+            applied_template_revision_id: 9_007_199_254_740_997,
         };
         let mut wire = document_json(&table).unwrap();
         let reviewed: ReviewedTemplateTable = serde_json::from_value(wire.clone()).unwrap();
@@ -630,7 +630,7 @@ mod tests {
                 profile_name: "global".into(),
                 table_name: "Orders".into(),
                 table_revision: 4,
-                applied_template_version_id: 31,
+                applied_template_revision_id: 31,
                 attachment_id: 9_007_199_254_740_995,
                 attachment_profile_name: "Year".into(),
                 has_rows: parent_link_column_id.is_none(),

@@ -34,7 +34,7 @@ export type Entry = {
 };
 export type AnswerSummary = { latest: Entry | null; answer_by: string; environment: ProviderEnvironment };
 export type Answers = {
-  summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; revision: string;
+  summary: AnswerSummary; decision: Decision; history: Entry[]; allowed: Status[]; answer_token: string;
   state: View; history_read: HistoryRead; can_resolve: boolean; can_decide: boolean;
   /** Why the postman could not be asked. */
   problem: PostmanProblem | null;

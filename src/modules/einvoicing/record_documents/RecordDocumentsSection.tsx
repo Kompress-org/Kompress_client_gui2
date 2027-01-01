@@ -54,7 +54,7 @@ export function RecordDocumentsSection({ target, revision, disabled }: { target:
         <Files /><bdi className="min-w-0 truncate">{label}</bdi>
         <DocumentStatus state={documentStatus(document)} archiveEntryId={document.archive_entry_id} />
       </Button>)}
-      {templates.map(template => <Button key={template.templateVersionId} type="button" size="sm" variant="ghost" className="max-w-full"
+      {templates.map(template => <Button key={template.templateRevisionId} type="button" size="sm" variant="ghost" className="max-w-full"
         disabled={disabled} onClick={() => void use(template)}>
         <FileText /><bdi className="min-w-0 truncate">{template.templateName}</bdi>
       </Button>)}

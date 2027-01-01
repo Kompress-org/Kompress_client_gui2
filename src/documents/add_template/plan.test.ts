@@ -59,7 +59,7 @@ test("a list with an owner link to its parent attaches without asking and still 
     lists: [lines, { collection_path: "refs[]", table_name: "einvoice_references", parent_link: "Original" }] } }]);
 });
 
-test("a new version keeps its columns, and new fields keep the saved links", () => {
+test("a new revision keeps its columns, and new fields keep the saved links", () => {
   assert.equal(plan({ active: active({}) }).step, "keep");
   // Nothing about its tables changes, so it does not matter that they can not be read now.
   assert.equal(plan({ active: active({}), tables: [] }).step, "keep");
@@ -79,7 +79,7 @@ test("a picked column sends every connection, and an enabled template is attache
   assert.equal(plan({ ...pick(picked, "Orders.Number", "Number"), active: enabled }).step, "keep");
 });
 
-test("columns picked earlier stay with a new version, also where a name would fit", () => {
+test("columns picked earlier stay with a new revision, also where a name would fit", () => {
   const mapped = active({ inputTableName: "Orders", boundFields: ["Orders.Number"], existingTables: { root_table: "Orders", lists: [] },
     customFields: [{ field_path: "Orders.Number", column_name: "Note", source_table_name: "", source_column_name: "" }] });
   assert.equal(plan({ fields: ["Orders.Number"], active: mapped }).step, "keep");

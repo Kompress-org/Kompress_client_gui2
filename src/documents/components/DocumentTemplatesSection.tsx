@@ -134,7 +134,7 @@ export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
       try {
         const approved = await deleteAfterReview(current,
           async () => {
-            const plan = templateDeletionReview(await documentsApi.reviewDocumentTemplateDeletion(template.templateVersionId, reviewProfile), reviewProfile);
+            const plan = templateDeletionReview(await documentsApi.reviewDocumentTemplateDeletion(template.templateRevisionId, reviewProfile), reviewProfile);
             const active = useWorkspace.getState().selectedProfile;
             const outside = profileOutside(plan, name => inActiveProfile(name, active));
             if (outside) throw { i18n_key: active ? "profile-scope-outside" : "profile-scope-none", args: { profile: outside, active } };
@@ -153,8 +153,8 @@ export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
               cancelLabel: tr("template-workspace-keep"), confirmLabel: label, destructive: true,
             });
           },
-          plan => local ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateVersionId, plan.retained, plan.previewSnapshotIds)
-            : documentsApi.deleteDocumentTemplate(template.templateVersionId, plan.deleting, plan.retained),
+          plan => local ? documentsApi.deleteProfileDocumentTemplate(profile, template.templateRevisionId, plan.retained, plan.previewSnapshotIds)
+            : documentsApi.deleteDocumentTemplate(template.templateRevisionId, plan.deleting, plan.retained),
         );
         if (!approved) return;
         const changedTables = approved.deleting.length > 0 || approved.retained.length > 0;
@@ -171,7 +171,7 @@ export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
         }
         if (!refreshPage) return;
         if (active) setInstalled(items => items.filter(item => item !== active));
-        if (!local) setTemplateCatalogue(items => items.filter(item => item.templateVersionId !== template.templateVersionId));
+        if (!local) setTemplateCatalogue(items => items.filter(item => item.templateRevisionId !== template.templateRevisionId));
         setOk(local ? tr("profile-templates-deleted", { name, profile }) : tr("template-workspace-deleted", { name }));
       } catch (cause) {
         if (!current()) return;
@@ -199,7 +199,7 @@ export function DocumentTemplatesSection({ beforeLeave, access, onForm }: {
       || !isCurrent() || !session?.isCurrent() || isSwitching() || useWorkspace.getState().selectedProfile !== profile) return;
     setBusy(true); setError(""); setOk("");
     try {
-      const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateVersionId, { detach: true });
+      const result = await documentsApi.applyInvoiceTemplateTable(profile, template.templateName, template.templateRevisionId, { detach: true });
       if (!session.isCurrent() || !isCurrent()) return;
       if (!result.success) throw new Error(tr("msg-the-template-was-refused"));
       session?.invalidateAll();

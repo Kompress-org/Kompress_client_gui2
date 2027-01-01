@@ -16,7 +16,7 @@ const settings: LocalValidatorSettings = {
     { id: "a", name: "Primary", status: Status.Missing },
   ],
   rules_version: "3.0.20",
-  revision: "opaque",
+  fingerprint: "opaque",
   using_server_defaults: false,
 };
 
@@ -38,7 +38,7 @@ test("local validator selection preserves an ordered subset while disabled and r
   for (const ordered_ids of [[], ["a", "a"], ["/untrusted/path"]]) {
     assert.equal(validSelection({ enabled: true, ordered_ids }, settings.validators), false);
   }
-  assert.equal(validValidatorSettings({ ...settings, revision: "" }), false);
+  assert.equal(validValidatorSettings({ ...settings, fingerprint: "" }), false);
   assert.equal(validValidatorSettings({ ...settings, validators: [...settings.validators, settings.validators[0]] }), false);
   for (const status of [Status.Passed, 0, "available", 99]) {
     const validators = settings.validators.map(v => ({ ...v, status: status as Status }));

@@ -73,7 +73,7 @@ export function RecordDocumentsMenu({ ref, target, phone, outlined, disabled }: 
             <Files /><bdi className="min-w-0 max-w-56 truncate">{label}</bdi>
             <DocumentStatus state={documentStatus(document)} archiveEntryId={document.archive_entry_id} />
           </DropdownMenuItem>)}
-          {templates.map(template => <DropdownMenuItem key={template.templateVersionId}
+          {templates.map(template => <DropdownMenuItem key={template.templateRevisionId}
             onSelect={event => { event.preventDefault(); void use(template); }}>
             <FileText /><bdi className="min-w-0 max-w-56 truncate">{template.templateName}</bdi>
           </DropdownMenuItem>)}

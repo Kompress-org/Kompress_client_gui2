@@ -513,7 +513,7 @@ mod tests {
         ).unwrap();
         assert_eq!(request.issue_id, i64::MAX);
         let selected = request.template.unwrap();
-        assert_eq!(selected.template_version_id, 9_007_199_254_740_993);
+        assert_eq!(selected.template_revision_id, 9_007_199_254_740_993);
         assert_eq!(selected.format(), common::proto::kompress::document_data::DocumentFormat::Typst);
         let text = template("2", 2).proto().unwrap();
         assert_eq!(text.format(), common::proto::kompress::document_data::DocumentFormat::PlainText);
@@ -540,7 +540,7 @@ mod tests {
                 ..Default::default()
             }),
             templates: vec![api::InvoiceTemplate {
-                template_version_id: i64::MAX - 3,
+                template_revision_id: i64::MAX - 3,
                 ..Default::default()
             }],
             xml: "<Invoice>Žilina</Invoice>\r\n".into(),

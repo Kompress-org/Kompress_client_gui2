@@ -29,10 +29,10 @@ export function policyMatches(data: Record<string, unknown>, rules: PricingRules
     && flag(data.require_manual_reason) === rules.requireReason;
 }
 
-/** An unchanged bare link ID keeps its old version. Accept exactly the policy that was reviewed. */
-export function bindingSave(data: Record<string, unknown>, policyVersion: string) {
+/** An unchanged bare link ID keeps its old revision. Accept exactly the policy that was reviewed. */
+export function bindingSave(data: Record<string, unknown>, policyRevision: string) {
   const row: Record<string, string | boolean | { id: string; version: string }> = {
-    policy_id: { id: linkId(data.policy_id), version: policyVersion },
+    policy_id: { id: linkId(data.policy_id), version: policyRevision },
   };
   for (const key of PLAIN) {
     const value = data[key];

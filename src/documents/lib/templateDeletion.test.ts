@@ -6,7 +6,7 @@ import type { TemplateDeletionResponse } from "../api.ts";
 
 const root = {
   table_definition_id: "9007199254740993", schema_id: "9007199254740995", profile_name: "global", table_name: "Orders",
-  table_revision: "9007199254740997", applied_template_version_id: "41", attachment_id: "9007199254740999",
+  table_revision: "9007199254740997", applied_template_revision_id: "41", attachment_id: "9007199254740999",
   attachment_profile_name: "Year", attachment_schema_id: "9007199254741001", has_rows: false,
   collection_path: "", parent_link_column_id: null,
 };
@@ -14,7 +14,7 @@ const lines = { ...root, table_definition_id: "72", table_name: "Lines", collect
   parent_link_column_id: "9007199254741003", has_rows: true };
 const generated = {
   table_definition_id: "7", schema_id: "8", profile_name: "New", table_name: "Orders",
-  table_revision: "9", applied_template_version_id: "40",
+  table_revision: "9", applied_template_revision_id: "40",
 };
 const preview = { preview_snapshot_ids: [], deletion_tables: [generated], retained_tables: [root, lines] };
 
@@ -24,8 +24,8 @@ test("shared deletion reviews the published revision and echoes both preview lis
     const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "9007199254741005" }] });
     const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "41" }] });
     const [row] = libraryTemplates(catalogue, enabled, "");
-    assert.equal(row.current.templateVersionId, "41");
-    assert.equal(row.published.templateVersionId, "9007199254741005");
+    assert.equal(row.current.templateRevisionId, "41");
+    assert.equal(row.published.templateRevisionId, "9007199254741005");
     const calls: string[] = [];
     await deleteAfterReview(() => true, async () => {
       calls.push("review");

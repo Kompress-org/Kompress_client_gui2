@@ -231,7 +231,7 @@ async fn stage_chunk(
             import_id: import_id.to_string(),
             table_name: table.name.clone(),
             rows: table_rows,
-            expected_table_revision: table.revision,
+            expected_import_revision: table.revision,
         };
         client
             .stage_table_data_import(req)

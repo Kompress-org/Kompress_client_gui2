@@ -7,7 +7,7 @@ import { collectionScopes, customField, type SavedField, type TextSourceTable } 
 export type InvoiceTemplateSummary = {
   format: InvoiceTemplateFormat;
   templateId: string;
-  templateVersionId: string;
+  templateRevisionId: string;
   profileLocal?: boolean;
   ownedByMe?: boolean;
   hasIssuedDocuments?: boolean;
@@ -53,11 +53,11 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     if (!templateName || !inputTableName || (item.format !== "text" && item.format !== "typst")) return [];
     const customFields = item.existing_tables ? ((item.field_bindings ?? []) as SavedField[]).filter(customField) : [];
     const version = Number(item.version ?? 0);
-    const versionId = item.id ?? item.template_version_id ?? item.templateVersionId;
+    const revisionId = item.id ?? item.template_revision_id ?? item.templateRevisionId;
     return [{
       format: item.format,
       templateId: normalizeRecordId(item.template_id) ?? "",
-      templateVersionId: normalizeRecordId(versionId) ?? "",
+      templateRevisionId: normalizeRecordId(revisionId) ?? "",
       ...(item.profile_local === true ? {
         profileLocal: true,
         ownedByMe: item.owned_by_me === true,
@@ -81,10 +81,10 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
   }).sort((left, right) => left.templateName.localeCompare(right.templateName));
 }
 
-export function templateUpdateVersion(enabled: InvoiceTemplateSummary[], saved: { template_id: string; id: string }) {
+export function templateUpdateRevision(enabled: InvoiceTemplateSummary[], saved: { template_id: string; id: string }) {
   if (!saved.template_id || !saved.id) return;
   const active = enabled.find(template => template.templateId === saved.template_id);
-  if (active?.templateVersionId && active.templateVersionId !== saved.id) return active.templateVersionId;
+  if (active?.templateRevisionId && active.templateRevisionId !== saved.id) return active.templateRevisionId;
 }
 
 type Column = {

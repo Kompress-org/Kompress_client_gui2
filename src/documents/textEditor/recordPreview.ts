@@ -87,7 +87,7 @@ async function fieldValue(context: Context, read: ReturnType<typeof recordReader
   return { amount: String(data[name]), currency };
 }
 
-// Resolve the current rows, never a document or an edition.
+// Resolve the current rows, never a document or an issued version.
 export async function readRecordPreview(api: Reader, context: Context, reads: TemplateReads | undefined, id: string) {
   const { tables, profile, fields, signal } = context;
   if (!reads) throw { i18n_key: "text-workspace-record-bindings" };
