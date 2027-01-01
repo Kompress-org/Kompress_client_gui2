@@ -92,6 +92,13 @@ export class Contracts {
     this.commands.set(name, contract);
   }
 
+  /** What every command answers when it fails, as JSON in the text of its error. */
+  fail(path: string[]): string {
+    const used = uses();
+    const type: RustType = { kind: "path", segments: ["crate", ...path], args: [] };
+    return this.text(type, this.workspace.desktop.module, { direction: "out", exact: false, generics: new Map(), site: path.join("::"), owner: path.join("::"), used });
+  }
+
   /** The declarations by file, each file with what it imports. */
   files(): Map<string, { declarations: Declaration[]; used: Uses }> {
     this.nameRounded();
@@ -191,6 +198,7 @@ export class Contracts {
     const { item } = found;
     const full = `${found.module.name}::${item.name}`;
     if (full === "crate::wire::Wire") return this.text(type.args[0], module, { ...context, exact: true });
+    if (full === "crate::wire::Number") return this.enumeration(type.args[0], module, context);
     if (BY_HAND[full]) return BY_HAND[full];
     const generics = new Map(item.generics.map((name, i) => [name, this.text(type.args[i], module, context)]));
     if (item.kind === "alias") return this.text(item.type, found.module, { ...context, generics });
@@ -283,13 +291,18 @@ export class Contracts {
     // A message keeps an enum as its number.
     const enumeration = prostOf(field.attributes, "enumeration");
     if (enumeration === undefined) return this.text(field.type, module, context);
-    const found = this.workspace.resolve(module, enumeration.split("::"));
-    if (!("item" in found) || found.item.kind !== "enum") throw new Error(`${context.site}: the enum ${enumeration} is not found`);
-    const numbers = this.numbers(found.module, found.item);
-    context.used.files.add(numbers.file);
-    const text = `${alias(numbers.file)}.${numbers.name}`;
+    const text = this.enumeration({ kind: "path", segments: enumeration.split("::"), args: [] }, module, context);
     const shape = this.text(field.type, module, { ...context, used: uses() });
     return shape.replace("number", text);
+  }
+
+  /** The numbers of an enum of a message. */
+  private enumeration(type: RustType, module: Module, context: Context): string {
+    const found = type.kind === "path" && this.workspace.resolve(module, type.segments);
+    if (!found || !("item" in found) || found.item.kind !== "enum") throw new Error(`${context.site}: the enum ${typeName(type)} is not found`);
+    const numbers = this.numbers(found.module, found.item);
+    context.used.files.add(numbers.file);
+    return `${alias(numbers.file)}.${numbers.name}`;
   }
 
   private numbers(module: Module, item: Extract<TypeItem, { kind: "enum" }>): Declaration {

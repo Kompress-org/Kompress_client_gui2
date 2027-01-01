@@ -27,6 +27,12 @@ export type LinkValue = {
   id: Int64;
 };
 
+export type ModuleRecordReference = {
+  module_id: string;
+  table_name: string;
+  record_id: Int64;
+};
+
 export type Money = {
   amount: string;
   currency: string;

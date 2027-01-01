@@ -1,7 +1,8 @@
 use crate::state::AppState;
-use crate::wire::to_json;
+use crate::wire::Wire;
+use super::record::review::Reviewable;
 use common::proto::kompress::accounting::{
-    ConfigureAccountingPeriodRequest, ListUnbalancedJournalsRequest,
+    self as api, ConfigureAccountingPeriodRequest, ListUnbalancedJournalsRequest,
 };
 use tauri::State;
 
@@ -46,26 +47,26 @@ pub async fn get_journal(
     state: State<'_, AppState>,
     profile_name: String,
     journal_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::Journal>, String> {
     let journal_id = positive_id(&journal_id, "journal id")?;
     let mut client = client(&state)?;
     let response = client
         .get_journal(profile_name, journal_id)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn get_accounting_period(
     state: State<'_, AppState>,
     period_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::AccountingPeriod>, String> {
     let response = client(&state)?
         .get_accounting_period(positive_id(&period_id, "period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -73,12 +74,12 @@ pub async fn close_journal(
     state: State<'_, AppState>,
     profile_name: String,
     journal_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::Journal>, String> {
     let response = client(&state)?
         .close_journal(profile_name, positive_id(&journal_id, "journal id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -86,24 +87,24 @@ pub async fn reopen_journal(
     state: State<'_, AppState>,
     profile_name: String,
     journal_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::Journal>, String> {
     let response = client(&state)?
         .reopen_journal(profile_name, positive_id(&journal_id, "journal id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn get_accounting_status(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::AccountingStatus>, String> {
     let response = client(&state)?
         .get_accounting_status(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -113,7 +114,7 @@ pub async fn list_unbalanced_journals(
     page_size: i32,
     page_token: String,
     currency: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListUnbalancedJournalsResponse>, String> {
     let request = ListUnbalancedJournalsRequest {
         profile_name,
         page_size,
@@ -124,7 +125,7 @@ pub async fn list_unbalanced_journals(
         .list_unbalanced_journals(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -135,7 +136,7 @@ pub async fn configure_accounting_period(
     previous_period_id: Option<String>,
     period_type: i32,
     period_end: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::AccountingPeriod>, String> {
     let previous_period_id = previous_period_id
         .as_deref()
         .map(|id| positive_id(id, "previous period id"))
@@ -151,7 +152,7 @@ pub async fn configure_accounting_period(
         .configure_accounting_period(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -159,7 +160,7 @@ pub async fn close_accounting_period(
     state: State<'_, AppState>,
     period_id: String,
     revaluation_preview: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::AccountingPeriod>, String> {
     let period = positive_id(&period_id, "period id")?;
     let mut client = client(&state)?;
     check_period_profile(&state, &mut client, period).await?;
@@ -167,7 +168,7 @@ pub async fn close_accounting_period(
         .close_accounting_period(period, revaluation_preview)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -175,53 +176,53 @@ pub async fn reopen_accounting_period(
     state: State<'_, AppState>,
     period_id: String,
     review_token: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Reviewable<Wire<api::AccountingPeriod>>, String> {
     let period = positive_id(&period_id, "period id")?;
     let mut client = client(&state)?;
     check_period_profile(&state, &mut client, period).await?;
     if review_token.as_deref() == Some("") {
         let preview = client.preview_reopen_accounting_period(period).await.map_err(crate::commands::command_error)?;
-        return super::record::move_preview_json(preview);
+        return Reviewable::preview(preview);
     }
     let response = client.reopen_accounting_period(period, review_token.unwrap_or_default())
         .await.map_err(super::record::record_command_error)?;
-    to_json(response)
+    Ok(Reviewable::Done(Wire(response)))
 }
 
 #[tauri::command]
 pub async fn approve_profile(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ProfileApproval>, String> {
     let response = client(&state)?
         .approve_profile(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn get_profile_approval(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ProfileApproval>, String> {
     let response = client(&state)?
         .get_profile_approval(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn list_accounting_periods(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListAccountingPeriodsResponse>, String> {
     let response = client(&state)?
         .list_accounting_periods(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 /// The date (`YYYY-MM-DD`) a date field's `value` means when it is only a day
@@ -335,36 +336,36 @@ pub async fn list_period_balances(
     state: State<'_, AppState>,
     period_id: String,
     preview_revaluation: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListPeriodBalancesResponse>, String> {
     let response = client(&state)?
         .list_period_balances(positive_id(&period_id, "period id")?, preview_revaluation)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn get_trial_balance(
     state: State<'_, AppState>,
     period_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetTrialBalanceResponse>, String> {
     let response = client(&state)?
         .get_trial_balance(positive_id(&period_id, "period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
 pub async fn list_carry_forward(
     state: State<'_, AppState>,
     target_period_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListCarryForwardResponse>, String> {
     let response = client(&state)?
         .list_carry_forward(positive_id(&target_period_id, "target period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[derive(serde::Deserialize)]
@@ -461,26 +462,26 @@ fn financial_request<T>(
 pub async fn preview_financial_reports(
     state: State<'_, AppState>,
     request: FinancialReportInput,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::FinancialReportBundle>, String> {
     let (mut client, request) = financial_request(&state, request.into_request()?)?;
     let response = client
         .preview_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 #[tauri::command]
 pub async fn finalize_financial_reports(
     state: State<'_, AppState>,
     request: FinancialReportInput,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::SavedFinancialReport>, String> {
     let (mut client, request) = financial_request(&state, request.into_request()?)?;
     let response = client
         .finalize_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 #[tauri::command]
@@ -488,7 +489,7 @@ pub async fn get_financial_report(
     state: State<'_, AppState>,
     profile_name: String,
     report_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::SavedFinancialReport>, String> {
     let message = common::proto::kompress::accounting::GetFinancialReportRequest {
         profile_name,
         report_id: positive_id(&report_id, "report id")?,
@@ -498,7 +499,7 @@ pub async fn get_financial_report(
         .get_financial_report(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 #[tauri::command]
@@ -506,7 +507,7 @@ pub async fn list_financial_reports(
     state: State<'_, AppState>,
     profile_name: String,
     before_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListFinancialReportsResponse>, String> {
     let before_id = if before_id == "0" {
         0
     } else {
@@ -522,7 +523,7 @@ pub async fn list_financial_reports(
         .list_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 pub(crate) fn format_account_number(number: &str) -> String {

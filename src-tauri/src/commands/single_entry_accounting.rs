@@ -3,7 +3,7 @@ use common::proto::kompress::single_entry_accounting::{
 };
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState, wire::Wire};
+use crate::{commands::{command_error, record::review::Reviewable}, state::AppState, wire::Wire};
 
 #[tauri::command]
 pub async fn single_entry_save_comparatives(
@@ -342,7 +342,7 @@ pub async fn single_entry_reopen_period(
     state: State<'_, AppState>,
     payload: api::ReopenPeriodRequest,
     preview: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Reviewable<api::Period>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -354,13 +354,13 @@ pub async fn single_entry_reopen_period(
         .map_err(command_error)?;
     if preview {
         let result = service.preview_reopen_period(request).await.map_err(command_error)?;
-        return super::record::move_preview_json(result.into_inner());
+        return Reviewable::preview(result.into_inner());
     }
     let result = service
         .reopen_period(request)
         .await
         .map_err(|status| super::record::record_command_error(status.into()))?;
-    serde_json::to_value(result.into_inner()).map_err(command_error)
+    Ok(Reviewable::Done(result.into_inner()))
 }
 
 #[tauri::command]

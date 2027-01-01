@@ -1,16 +1,22 @@
-import type { RowRevision } from "./rowRevision.ts";
-import type { RecordChange, ValueChange } from "./recordCell.ts";
-import { parseRecordCommandError } from "./recordCommandError.ts";
+import type { OwnerMovePreview } from "../../shared/api/generated/types/desktop/record_review.ts";
+import { readCommandError } from "../../shared/api/commandError.ts";
 
-export type OwnerMovePreview = {
-  preview_token: string; changes: ValueChange[]; underlying_copies: ValueChange[]; records: RecordChange[];
-  owner: { table_name: string; old_id: string; new_id: string } | null;
-  hidden_records: number;
-  refreshed_sources: {
-    column: string; source_id: string; before_revision: RowRevision; after_revision: RowRevision;
-    before_entry_id: string | null; after_entry_id: string | null;
-  }[];
-};
+export type { OwnerMovePreview };
+
+// A command that is reviewed first answers in two ways. With an empty token it only previews.
+const isPreview = (answer: object): answer is OwnerMovePreview => "preview_token" in answer && "hidden_records" in answer;
+
+/** The answer to the empty token. */
+export function previewed(answer: object): OwnerMovePreview {
+  if (!isPreview(answer)) throw { message_key: "error-invalid-server-data" };
+  return answer;
+}
+
+/** The answer after the change was made. */
+export function completed<T extends object>(answer: T | OwnerMovePreview): T {
+  if (isPreview(answer)) throw { message_key: "error-invalid-server-data" };
+  return answer as T;
+}
 
 export async function saveWithReview<T>(actions: {
   save: (token: string | null) => Promise<T>;
@@ -20,7 +26,7 @@ export async function saveWithReview<T>(actions: {
   try {
     return await actions.save(null);
   } catch (error) {
-    if (parseRecordCommandError(error)?.kind !== "review-required") throw error;
+    if (readCommandError(error)?.kind !== "review-required") throw error;
   }
   const preview = await actions.preview();
   if (!await actions.confirm(preview) || !preview.preview_token) return null;

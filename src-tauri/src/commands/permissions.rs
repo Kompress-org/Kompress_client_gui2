@@ -1,8 +1,9 @@
 use crate::state::AppState;
+use common::proto::kompress::auth;
 use tauri::State;
 
 #[tauri::command]
-pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn get_authorization(state: State<'_, AppState>) -> Result<auth::AuthorizationSnapshot, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -14,15 +15,21 @@ pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json:
     let mut auth = crate::auth_client::AuthClient::with_channel(channel)
         .await
         .map_err(crate::commands::command_error)?;
-    let snap = auth
-        .get_authorization(&token)
-        .await
-        .map_err(crate::commands::command_error)?;
-    serde_json::to_value(snap).map_err(crate::commands::command_error)
+    auth.get_authorization(&token).await.map_err(crate::commands::command_error)
+}
+
+#[derive(serde::Serialize)]
+pub struct Roles {
+    roles: Vec<auth::Role>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Users {
+    users: Vec<auth::UserSummary>,
 }
 
 #[tauri::command]
-pub async fn list_roles(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn list_roles(state: State<'_, AppState>) -> Result<Roles, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -38,11 +45,11 @@ pub async fn list_roles(state: State<'_, AppState>) -> Result<serde_json::Value,
         .list_roles(&token)
         .await
         .map_err(crate::commands::command_error)?;
-    Ok(serde_json::json!({"roles": roles}))
+    Ok(Roles { roles })
 }
 
 #[tauri::command]
-pub async fn list_users(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn list_users(state: State<'_, AppState>) -> Result<Users, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -58,7 +65,7 @@ pub async fn list_users(state: State<'_, AppState>) -> Result<serde_json::Value,
         .list_users(&token)
         .await
         .map_err(crate::commands::command_error)?;
-    Ok(serde_json::json!({"users": users}))
+    Ok(Users { users })
 }
 
 #[tauri::command]

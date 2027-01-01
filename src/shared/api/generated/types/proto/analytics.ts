@@ -1,10 +1,33 @@
 // Written by `yarn contracts` from the Rust sources. Change those, never this file.
 import type { Int64 } from "../../../../utils/int64.ts";
+import type * as proto_table_definition from "../proto/table_definition.ts";
+
+export type AnalyticsCatalogColumn = {
+  name: string;
+  field_type: string;
+  is_system: boolean;
+  rounding: proto_table_definition.MoneyRounding;
+  currency: string | null;
+};
 
 export type AnalyticsResultColumn = {
   name: string;
   data_type: string;
   currency: string | null;
+};
+
+export type AnalyticsTable = {
+  table_definition_id: Int64;
+  name: string;
+  columns: AnalyticsCatalogColumn[];
+  links: AnalyticsTableLink[];
+  excluded_money_columns: string[];
+};
+
+export type AnalyticsTableLink = {
+  source_column: string;
+  linked_table: string;
+  required: boolean;
 };
 
 export type DeleteReportAssetRequestInput = {
@@ -30,6 +53,11 @@ export type ExecuteReportDatasetRequestInput = {
 };
 
 export type ExecuteReportDatasetRequestSourceInput = { DraftRevision: Int64 } | { PublishedVersion: Int64 } | { InlineDefinition: ReportDefinitionInput };
+
+export type GetAnalyticsCatalogResponse = {
+  profile_name: string;
+  tables: AnalyticsTable[];
+};
 
 export type GetReportAssetRequestInput = {
   asset?: ReportAssetRef | null;

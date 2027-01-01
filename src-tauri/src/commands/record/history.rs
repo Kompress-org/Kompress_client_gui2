@@ -1,31 +1,78 @@
-use super::{AppState, State, actions::connection, parse_record_id};
-use crate::commands::command_error;
+use super::review::{LedgerPosting, cell, each, field_kind};
+use super::{AppState, State, actions::{LedgerMovement, connection}, parse_record_id};
+use crate::{commands::command_error, wire::{Number, Wire}};
 use common::domain::{DocumentId, DocumentRevision};
+use common::proto::kompress::common::cell_value::Kind;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
-fn version_field(field: &wire::VersionField) -> Result<Value, String> {
-    Ok(json!({
-        "key": field.key.to_string(), "name": field.name, "label": field.label,
-        "value": super::cell_json(field.value.as_ref()), "fieldType": super::field_kind(field.field_type)?,
-    }))
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionField {
+    key: Wire<i64>,
+    name: String,
+    label: Option<String>,
+    value: Option<Wire<Kind>>,
+    field_type: wire::RecordFieldKind,
 }
 
-fn version_info(item: wire::RecordVersionInfo) -> Result<Value, String> {
-    let created = wire::record_instant(item.created_at.ok_or("Missing version timestamp")?)?;
-    Ok(json!({
-        "number": item.number.to_string(), "name": item.name, "actor": item.actor,
-        "versionId": item.version_id.to_string(), "rootTable": item.root_table_name,
-        "rootId": item.root_id.to_string(),
-        "createdAt": created.to_string(),
-    }))
+impl TryFrom<wire::VersionField> for VersionField {
+    type Error = String;
+
+    fn try_from(field: wire::VersionField) -> Result<Self, String> {
+        Ok(Self {
+            key: Wire(field.key),
+            name: field.name,
+            label: field.label,
+            value: cell(field.value),
+            field_type: field_kind(field.field_type)?,
+        })
+    }
+}
+
+/// A named version. `number` counts the versions of its root record, `version_id` is its identity.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo {
+    number: Wire<i64>,
+    name: String,
+    actor: String,
+    version_id: Wire<i64>,
+    root_table: String,
+    root_id: Wire<i64>,
+    created_at: String,
+}
+
+impl TryFrom<wire::RecordVersionInfo> for VersionInfo {
+    type Error = String;
+
+    fn try_from(item: wire::RecordVersionInfo) -> Result<Self, String> {
+        let created = wire::record_instant(item.created_at.ok_or("Missing version timestamp")?)?;
+        Ok(Self {
+            number: Wire(item.number),
+            name: item.name,
+            actor: item.actor,
+            version_id: Wire(item.version_id),
+            root_table: item.root_table_name,
+            root_id: Wire(item.root_id),
+            created_at: created.to_string(),
+        })
+    }
+}
+
+/// The versions of a record and how a new one can be made.
+#[derive(serde::Serialize)]
+pub struct VersionList {
+    versions: Vec<VersionInfo>,
+    buttons: Vec<String>,
+    manual: bool,
 }
 
 #[tauri::command]
 pub async fn list_record_versions(
     state: State<'_, AppState>, profile: String, table: String, id: String,
-) -> Result<Value, String> {
+) -> Result<VersionList, String> {
     let client = connection(&state)?;
     let args = wire::GetTableDataRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
@@ -33,15 +80,14 @@ pub async fn list_record_versions(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let list = TablesDataClient::new(client.channel.clone()).list_record_versions(request)
         .await.map_err(command_error)?.into_inner();
-    let versions = list.versions.into_iter().map(version_info).collect::<Result<Vec<_>, _>>()?;
-    Ok(json!({ "versions": versions, "buttons": list.buttons, "manual": list.manual }))
+    Ok(VersionList { versions: each(list.versions)?, buttons: list.buttons, manual: list.manual })
 }
 
 #[tauri::command]
 pub async fn create_record_version(
     state: State<'_, AppState>, profile: String, table: String, id: String,
     revision: String, version_review_token: String, name: String, operation_id: String,
-) -> Result<Value, String> {
+) -> Result<VersionInfo, String> {
     let client = connection(&state)?;
     let args = wire::CreateRecordVersionRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
@@ -50,10 +96,68 @@ pub async fn create_record_version(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let saved = TablesDataClient::new(client.channel.clone()).create_record_version(request)
         .await.map_err(command_error)?.into_inner();
-    version_info(saved)
+    saved.try_into()
 }
 
-fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, String> {
+#[derive(serde::Serialize)]
+pub struct VersionFieldMetadata {
+    currency: Option<String>,
+    rounding: Number<wire::VersionRounding>,
+}
+
+/// A link of a member to another one, by its place in the version.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionRelation {
+    key: Wire<Option<i64>>,
+    column: String,
+    index: u32,
+    incoming: bool,
+    baseline: bool,
+    captured_at: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct VersionOverride {
+    column: String,
+    source: Number<wire::OverrideSource>,
+    expected: String,
+    actual: String,
+    at: String,
+    by: Option<String>,
+}
+
+/// A formula and the members it read, by their place in the version.
+#[derive(serde::Serialize)]
+pub struct VersionCalculation {
+    key: Wire<Option<i64>>,
+    column: String,
+    formula: String,
+    inputs: Vec<u32>,
+}
+
+/// One record as the version keeps it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionMember {
+    table_id: Wire<i64>,
+    table: String,
+    id: Wire<i64>,
+    revision: Wire<i64>,
+    label: Vec<String>,
+    baseline: bool,
+    captured_at: Option<String>,
+    /// By the identity of the column.
+    metadata: BTreeMap<String, VersionFieldMetadata>,
+    fields: Vec<VersionField>,
+    movements: Vec<LedgerMovement>,
+    postings: Vec<LedgerPosting>,
+    overrides: Vec<VersionOverride>,
+    relations: Vec<VersionRelation>,
+    calculations: Vec<VersionCalculation>,
+}
+
+fn version_member(member: wire::VersionMember, count: usize) -> Result<VersionMember, String> {
     if member.relations.iter().any(|link| link.member_index as usize >= count)
         || member.calculations.iter().flat_map(|calc| &calc.contributor_indices)
             .any(|index| *index as usize >= count)
@@ -62,49 +166,68 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     }
     let metadata = member.field_metadata.into_iter().map(|field| {
         let rounding = wire::VersionRounding::try_from(field.rounding).map_err(command_error)?;
-        Ok((field.key.to_string(), json!({ "currency": field.currency, "rounding": rounding as i32 })))
-    }).collect::<Result<serde_json::Map<_, _>, String>>()?;
-    let fields = member.fields.iter().map(version_field).collect::<Result<Vec<_>, _>>()?;
+        Ok((field.key.to_string(), VersionFieldMetadata { currency: field.currency, rounding: Number(rounding) }))
+    }).collect::<Result<BTreeMap<_, _>, String>>()?;
     let relations = member.relations.into_iter().map(|link| {
         let captured = link.captured_at.map(wire::record_instant).transpose()?;
-        Ok(json!({
-            "key": link.key.map(|key| key.to_string()),
-            "column": link.column, "index": link.member_index, "incoming": link.incoming,
-            "baseline": link.baseline, "capturedAt": captured.map(|at| at.to_string()),
-        }))
+        Ok(VersionRelation {
+            key: Wire(link.key),
+            column: link.column,
+            index: link.member_index,
+            incoming: link.incoming,
+            baseline: link.baseline,
+            captured_at: captured.map(|at| at.to_string()),
+        })
     }).collect::<Result<Vec<_>, String>>()?;
     let captured = member.captured_at.map(wire::record_instant).transpose()?;
-    let movements = super::actions::ledger_movements(member.movements)?;
-    let postings = super::duplicate::movements_json(member.postings)?;
     let overrides = member.overrides.into_iter().map(|item| {
         let source = wire::OverrideSource::try_from(item.source).map_err(command_error)?;
         if source == wire::OverrideSource::Unspecified {
             return Err("Missing manual value source".to_owned());
         }
-        Ok(json!({
-            "column": item.column, "source": source as i32,
-            "expected": item.expected_value, "actual": item.actual_value,
-            "at": item.overridden_at, "by": item.overridden_by,
-        }))
+        Ok(VersionOverride {
+            column: item.column,
+            source: Number(source),
+            expected: item.expected_value,
+            actual: item.actual_value,
+            at: item.overridden_at,
+            by: item.overridden_by,
+        })
     }).collect::<Result<Vec<_>, String>>()?;
-    Ok(json!({
-        "tableId": member.table_id.to_string(), "table": member.table_name,
-        "id": member.row_id.to_string(),
-        "revision": member.record_revision.to_string(), "label": member.label, "baseline": member.baseline,
-        "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
-        "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
-        "relations": relations,
-        "calculations": member.calculations.iter().map(|calc| json!({
-            "key": calc.key.map(|key| key.to_string()),
-            "column": calc.column, "formula": calc.formula, "inputs": calc.contributor_indices,
-        })).collect::<Vec<_>>(),
-    }))
+    Ok(VersionMember {
+        table_id: Wire(member.table_id),
+        table: member.table_name,
+        id: Wire(member.row_id),
+        revision: Wire(member.record_revision),
+        label: member.label,
+        baseline: member.baseline,
+        captured_at: captured.map(|at| at.to_string()),
+        metadata,
+        fields: each(member.fields)?,
+        movements: each(member.movements)?,
+        postings: each(member.postings)?,
+        overrides,
+        relations,
+        calculations: member.calculations.into_iter().map(|calc| VersionCalculation {
+            key: Wire(calc.key),
+            column: calc.column,
+            formula: calc.formula,
+            inputs: calc.contributor_indices,
+        }).collect(),
+    })
+}
+
+/// A version as it was opened from one of its members. `index` is the place of that one.
+#[derive(serde::Serialize)]
+pub struct NamedVersion {
+    index: u32,
+    members: Vec<VersionMember>,
 }
 
 #[tauri::command]
 pub async fn read_named_version(
     state: State<'_, AppState>, profile: String, table: String, id: String, version_id: String,
-) -> Result<Value, String> {
+) -> Result<NamedVersion, String> {
     let client = connection(&state)?;
     let args = wire::GetRecordVersionRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
@@ -116,15 +239,13 @@ pub async fn read_named_version(
         .await.map_err(command_error)?.into_inner();
     let index = graph.member_index;
     if index as usize >= graph.members.len() { return Err("Missing version member".into()); }
-    let mut result = json!({ "index": index });
-    result["members"] = Value::Array(version_graph(graph)?);
-    Ok(result)
+    Ok(NamedVersion { index, members: version_graph(graph)? })
 }
 
 #[tauri::command]
 pub async fn read_document_sources(
     state: State<'_, AppState>, profile: String, document_id: DocumentId, document_revision: DocumentRevision,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<VersionMember>, String> {
     use common::proto::kompress::document_data::document_data_service_client::DocumentDataServiceClient;
     let client = connection(&state)?;
     let args = crate::commands::documents::revision_ref(profile, document_id, document_revision);
@@ -135,33 +256,49 @@ pub async fn read_document_sources(
     version_graph(graph)
 }
 
-fn version_graph(graph: wire::RecordVersionGraph) -> Result<Vec<Value>, String> {
+fn version_graph(graph: wire::RecordVersionGraph) -> Result<Vec<VersionMember>, String> {
     let count = graph.members.len();
     if count == 0 { return Err("Missing version root".into()); }
     graph.members.into_iter().map(|member| version_member(member, count)).collect()
 }
 
-fn version_policy_json(policy: wire::RecordVersionPolicy) -> Value {
-    json!({ "revision": policy.revision.to_string(), "script": policy.script, "buttons": policy.buttons, "manual": policy.manual })
+/// What makes a version of a record of the table. The next save names the revision it was read at.
+#[derive(serde::Serialize)]
+pub struct VersionPolicy {
+    revision: Wire<i64>,
+    script: String,
+    buttons: Vec<String>,
+    manual: bool,
+}
+
+impl From<wire::RecordVersionPolicy> for VersionPolicy {
+    fn from(policy: wire::RecordVersionPolicy) -> Self {
+        Self {
+            revision: Wire(policy.revision),
+            script: policy.script,
+            buttons: policy.buttons,
+            manual: policy.manual,
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn get_record_version_policy(
     state: State<'_, AppState>, profile: String, table: String,
-) -> Result<Value, String> {
+) -> Result<VersionPolicy, String> {
     let client = connection(&state)?;
     let args = wire::GetRecordVersionPolicyRequest { profile_name: profile, table_name: table };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let policy = TablesDataClient::new(client.channel.clone()).get_record_version_policy(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(version_policy_json(policy))
+    Ok(policy.into())
 }
 
 #[tauri::command]
 pub async fn set_record_version_policy(
     state: State<'_, AppState>, profile: String, table: String, expected_revision: String,
     manual: bool, buttons: Vec<String>, script: String,
-) -> Result<Value, String> {
+) -> Result<VersionPolicy, String> {
     let client = connection(&state)?;
     let args = wire::SetRecordVersionPolicyRequest {
         profile_name: profile, table_name: table, expected_revision: policy_revision(&expected_revision)?,
@@ -170,7 +307,7 @@ pub async fn set_record_version_policy(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let policy = TablesDataClient::new(client.channel.clone()).set_record_version_policy(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(version_policy_json(policy))
+    Ok(policy.into())
 }
 
 /// Zero is the revision of a table that has no policy yet.
@@ -182,6 +319,11 @@ fn policy_revision(value: &str) -> Result<i64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
+
+    fn version_policy_json(policy: wire::RecordVersionPolicy) -> Value {
+        serde_json::to_value(VersionPolicy::from(policy)).unwrap()
+    }
 
     #[test]
     fn a_version_policy_separates_manual_buttons_from_steel_events() {
@@ -216,7 +358,7 @@ mod tests {
             created_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
             ..Default::default()
         };
-        let row = version_info(item).unwrap();
+        let row = serde_json::to_value(VersionInfo::try_from(item).unwrap()).unwrap();
         assert_eq!(row["number"], "1");
         assert_eq!(row["versionId"], i64::MAX.to_string());
         assert_eq!(row["rootTable"], "Orders");
@@ -259,7 +401,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let row = version_member(member.clone(), 2).unwrap();
+        let row = serde_json::to_value(version_member(member.clone(), 2).unwrap()).unwrap();
         assert_eq!(row["tableId"], i64::MAX.to_string());
         assert_eq!(row["id"], (i64::MAX - 1).to_string());
         assert_eq!(row["revision"], (i64::MAX - 2).to_string());

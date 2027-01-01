@@ -1,5 +1,6 @@
 use crate::state::AppState;
-use crate::wire::{from_json, to_json};
+use crate::wire::Wire;
+use common::proto::kompress::table_validation as api;
 use tauri::State;
 
 #[tauri::command]
@@ -7,7 +8,7 @@ pub async fn get_table_validation(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::TableValidationResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -20,7 +21,7 @@ pub async fn get_table_validation(
         .get_table_validation(profile_name, table_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -29,8 +30,8 @@ pub async fn update_field_validation(
     profile_name: String,
     table_name: String,
     data_key: String,
-    validation: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    validation: Wire<api::FieldValidation>,
+) -> Result<Wire<api::UpdateFieldValidationResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -39,20 +40,19 @@ pub async fn update_field_validation(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let field_validation: common::proto::kompress::table_validation::FieldValidation =
-        from_json(validation)?;
+    let field_validation = validation.0;
     let resp = client
         .update_field_validation(profile_name, table_name, data_key, field_validation)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn upsert_rule(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<api::UpsertValidationRuleRequest>,
+) -> Result<Wire<api::UpsertValidationRuleResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -61,20 +61,19 @@ pub async fn upsert_rule(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_validation::UpsertValidationRuleRequest =
-        from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .upsert_validation_rule(req)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn upsert_set(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<api::UpsertValidationSetRequest>,
+) -> Result<Wire<api::UpsertValidationSetResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -83,20 +82,19 @@ pub async fn upsert_set(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_validation::UpsertValidationSetRequest =
-        from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .upsert_validation_set(req)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn apply_set(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<api::ApplyValidationSetRequest>,
+) -> Result<Wire<api::ApplyValidationSetResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -105,20 +103,19 @@ pub async fn apply_set(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_validation::ApplyValidationSetRequest =
-        from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .apply_validation_set(req)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn list_validation_rules(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListValidationRulesResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -131,14 +128,14 @@ pub async fn list_validation_rules(
         .list_validation_rules(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn list_validation_sets(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListValidationSetsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -151,12 +148,13 @@ pub async fn list_validation_sets(
         .list_validation_sets(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::{from_json, to_json};
     use common::proto::kompress::table_validation::{
         ListValidationRulesResponse, UpsertValidationRuleRequest, UpsertValidationSetRequest, ValidationRuleDefinition,
         ValidationSetDefinition, ValidationSetRuleItem, validation_set_rule_item::Source,

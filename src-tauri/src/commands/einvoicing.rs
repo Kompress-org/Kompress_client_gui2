@@ -49,7 +49,7 @@ pub async fn einvoicing_list_formats(
 pub async fn einvoicing_list_channels(
     state: State<'_, AppState>,
     payload: api::ListChannelsRequest,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<Vec<api::ListedChannel>>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
@@ -57,7 +57,7 @@ pub async fn einvoicing_list_channels(
     if channels.iter().any(|entry| entry.channel.is_none() || entry.account.is_none()) {
         return Err(serde_json::json!({ "i18n_key": "postman-changed" }).to_string());
     }
-    to_json(channels)
+    Ok(Wire(channels))
 }
 
 fn selection_options(change: i32, waiting: i32) -> Result<(api::ChannelChange, api::WaitingPolicy), String> {
@@ -116,7 +116,7 @@ pub async fn einvoicing_list_prepared(
     state: State<'_, AppState>,
     profile_name: String,
     before_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListPreparedInvoicesResponse>, String> {
     let payload = api::ListPreparedInvoicesRequest {
         profile_name,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
@@ -124,7 +124,7 @@ pub async fn einvoicing_list_prepared(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner()))
 }
 
 // A single reply can carry the full XML alongside the PDF.
@@ -160,7 +160,7 @@ pub async fn einvoicing_issue_outgoing(
     review_sha256: String,
     confirm_missing_file: bool,
     accept_validation_errors: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::IssuedInvoice>, String> {
     let payload = api::IssueOutgoingInvoiceRequest {
         document: Some(layout.request(profile_name, &record_id)?),
         review_sha256,
@@ -170,7 +170,7 @@ pub async fn einvoicing_issue_outgoing(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.issue_outgoing_invoice(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.issue_outgoing_invoice(request).await.map_err(command_error)?.into_inner()))
 }
 
 #[tauri::command]
@@ -178,7 +178,7 @@ pub async fn einvoicing_list_issued(
     state: State<'_, AppState>,
     profile_name: String,
     before_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListIssuedInvoicesResponse>, String> {
     let payload = api::ListIssuedInvoicesRequest {
         profile_name,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
@@ -186,7 +186,7 @@ pub async fn einvoicing_list_issued(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.list_issued_invoices(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.list_issued_invoices(request).await.map_err(command_error)?.into_inner()))
 }
 
 fn issued_invoice_request(
@@ -236,12 +236,12 @@ pub async fn einvoicing_mark_sent(
     state: State<'_, AppState>,
     profile_name: String,
     issue_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::IssuedInvoice>, String> {
     let payload = issued_invoice_request(profile_name, &issue_id, None)?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.mark_invoice_sent(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.mark_invoice_sent(request).await.map_err(command_error)?.into_inner()))
 }
 
 #[tauri::command]
@@ -250,7 +250,7 @@ pub async fn einvoicing_list_deliveries(
     profile_name: String,
     channel: String,
     before_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListDeliveriesResponse>, String> {
     let payload = api::ListDeliveriesRequest {
         profile_name, channel, record_id: 0,
         before_id: if before_id == "0" { 0 } else { positive_id(&before_id)? },
@@ -258,7 +258,7 @@ pub async fn einvoicing_list_deliveries(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.list_deliveries(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.list_deliveries(request).await.map_err(command_error)?.into_inner()))
 }
 
 #[tauri::command]
@@ -312,7 +312,7 @@ pub async fn einvoicing_create_draft(
     target: printed::InvoiceTarget,
     kind: i32,
     operation_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::InvoiceDraft>, String> {
     let (delivery_id, record_id) = match target {
         printed::InvoiceTarget::Delivery(id) => (positive_id(&id)?, 0),
         printed::InvoiceTarget::Record(id) => (0, positive_id(&id)?),
@@ -327,22 +327,22 @@ pub async fn einvoicing_create_draft(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service.create_invoice_draft(request).await.map_err(command_error)?.into_inner())
+    Ok(Wire(service.create_invoice_draft(request).await.map_err(command_error)?.into_inner()))
 }
 
 #[tauri::command]
 pub async fn einvoicing_receive(
     state: State<'_, AppState>,
     payload: api::ReceiveDocumentsRequest,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ReceiveDocumentsResponse>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service
+    Ok(Wire(service
         .receive_documents(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 /// The filter of the received list and the page of it to read.
@@ -380,16 +380,16 @@ impl ReceivedQuery {
 pub async fn einvoicing_list_received(
     state: State<'_, AppState>,
     query: ReceivedQuery,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListReceivedDocumentsResponse>, String> {
     let payload = query.proto()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service
+    Ok(Wire(service
         .list_received_documents(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[derive(serde::Deserialize)]
@@ -455,16 +455,16 @@ pub async fn einvoicing_get_received(
 pub async fn einvoicing_import_again(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ReceivedDocument>, String> {
     let payload = target.proto()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service
+    Ok(Wire(service
         .import_received_again(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 /// Asks the postman once more for late warnings. This can take up to ten seconds.
@@ -472,16 +472,16 @@ pub async fn einvoicing_import_again(
 pub async fn einvoicing_recheck_received(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ReceivedDocument>, String> {
     let payload = target.proto()?;
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(service
+    Ok(Wire(service
         .recheck_received_invoice(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]

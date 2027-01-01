@@ -1,11 +1,42 @@
 // Written by `yarn contracts` from the Rust sources. Change those, never this file.
+import type * as desktop_errors from "../desktop/errors.ts";
+import type * as desktop_import_contract from "../desktop/import_contract.ts";
 
 export type FailedImportValue = {
   column: string;
   value: string;
 };
 
+export type ImportDate = {
+  label: string;
+  value: string;
+};
+
 export type ImportDateFormat = "yyyy-mm-dd" | "dd-mm-yyyy" | "yy-mm-dd" | "dd-mm-yy";
+
+export type ImportDestinationColumn = {
+  key: string;
+  name: string;
+  logicalType: string;
+  currencyChoice: boolean;
+  sortable: boolean;
+  required: boolean;
+  requiredBy: string[];
+  link: boolean;
+  moduleReference: boolean;
+  linkTarget: string;
+  linkDisplayColumns: string[];
+  linkMatchColumns: string[];
+  verification: boolean;
+  verificationSource: string;
+};
+
+export type ImportInspection = {
+  contract: desktop_import_contract.ImportContract;
+  sources: ImportSourceColumn[];
+  destinations: ImportDestinationColumn[];
+  sourceRows: number;
+};
 
 export type ImportMappingInput = {
   destinationKey: string;
@@ -14,9 +45,23 @@ export type ImportMappingInput = {
   linkMatch?: LinkMatch | null;
 };
 
+export type ImportPreview = {
+  columns: string[];
+  rows: string[][];
+  csvRows: number[];
+  sourceRows: number;
+  hiddenRows: number;
+  rowsBeforeHidden: number;
+  ignoredPositions: number[];
+  emptyColumns: string[];
+  missingRequired: string[];
+  dates: ImportDate[];
+  csv: string;
+};
+
 export type ImportProblem = {
   title: string;
-  calculatedCheck?: unknown;
+  calculatedCheck?: desktop_errors.CommandError | null;
   emptyInputs: string[];
   column: string | null;
   received: string | null;
@@ -39,7 +84,7 @@ export type ImportProgress = {
   elapsedSeconds: number;
   rowsPerSecond: number | null;
   remainingSeconds: number | null;
-  status: string;
+  status: ImportStatus;
   problem: ImportProblem | null;
   csvRow: number | null;
   failedData: FailedImportValue[];
@@ -66,6 +111,14 @@ export type ImportScriptInput = {
   aggregate: string;
   aggregatedRows: number;
 };
+
+export type ImportSourceColumn = {
+  position: number;
+  name: string;
+  example: string;
+};
+
+export type ImportStatus = "running" | "succeeded" | "failed";
 
 export type LinkMatch = { kind: "id" } | { kind: "display" } | { kind: "key" } | {
   kind: "column";

@@ -7,6 +7,7 @@ use common::proto::kompress::table_structure::GetTableImportDescriptorResponse;
 use serde::{Deserialize, Serialize};
 
 use super::command_error;
+use super::errors::{CommandError, ErrorReason};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -38,8 +39,7 @@ impl ImportContract {
     }
 }
 
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy)]
 enum ContractChange {
     /// The same table with other fields, scripts or rules.
     Changed,
@@ -49,18 +49,11 @@ enum ContractChange {
 
 impl ContractChange {
     fn refusal(self, table: &str) -> String {
-        let (key, message) = match self {
-            Self::Changed => ("import-contract-changed", "changed after the mapping was prepared"),
-            Self::Replaced => ("import-contract-replaced", "was replaced by another table"),
+        let (reason, key, message) = match self {
+            Self::Changed => (ErrorReason::ImportContractChanged, "import-contract-changed", "changed after the mapping was prepared"),
+            Self::Replaced => (ErrorReason::ImportContractReplaced, "import-contract-replaced", "was replaced by another table"),
         };
-        serde_json::json!({
-            "kind": "import_contract",
-            "change": self,
-            "message": format!("Table '{table}' {message}"),
-            "i18n_key": key,
-            "args": { "table": table },
-        })
-        .to_string()
+        CommandError::refusal(reason, key, format!("Table '{table}' {message}"), &[("table", table)]).to_string()
     }
 }
 
@@ -107,9 +100,8 @@ mod tests {
     #[test]
     fn a_table_recreated_under_the_same_name_and_revision_is_refused() {
         let refused = refusal(reviewed(&descriptor(WIDE, 1)), &descriptor(WIDE + 1, 1));
-        assert_eq!(refused["kind"], "import_contract");
-        assert_eq!(refused["change"], "replaced");
-        assert_eq!(refused["i18n_key"], "import-contract-replaced");
+        assert_eq!(refused["reason"], "import-contract-replaced");
+        assert_eq!(refused["message_key"], "import-contract-replaced");
         assert_eq!(refused["args"], json!({ "table": "Orders" }));
     }
 
@@ -118,8 +110,8 @@ mod tests {
         // Scripts and rules advance this revision alone, an earlier one is just as wrong.
         for now in [WIDE + 1, WIDE - 1] {
             let refused = refusal(reviewed(&descriptor(7, WIDE)), &descriptor(7, now));
-            assert_eq!(refused["change"], "changed");
-            assert_eq!(refused["i18n_key"], "import-contract-changed");
+            assert_eq!(refused["reason"], "import-contract-changed");
+            assert_eq!(refused["message_key"], "import-contract-changed");
         }
     }
 

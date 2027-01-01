@@ -18,6 +18,7 @@ use tauri::{
     ipc::{Invoke, InvokeBody},
 };
 
+use super::errors::{CommandError, ErrorReason};
 use super::registry::{self, Scope};
 use crate::state::AppState;
 
@@ -128,13 +129,7 @@ fn check(active: &str, profile: &str) -> Result<(), String> {
             "profile-scope-outside",
         )
     };
-    Err(serde_json::json!({
-        "kind": "profile_scope",
-        "message": message,
-        "i18n_key": key,
-        "args": { "profile": profile, "active": active },
-    })
-    .to_string())
+    Err(CommandError::refusal(ErrorReason::ProfileScope, key, message, &[("profile", profile), ("active", active)]).to_string())
 }
 
 fn check_command(active: &str, command: &str, arguments: &Value) -> Result<(), String> {
@@ -207,11 +202,11 @@ mod tests {
     #[test]
     fn the_error_names_both_profiles_for_the_translation() {
         let outside = error("y2026", "y2025");
-        assert_eq!(outside["kind"], "profile_scope");
-        assert_eq!(outside["i18n_key"], "profile-scope-outside");
+        assert_eq!(outside["reason"], "profile-scope");
+        assert_eq!(outside["message_key"], "profile-scope-outside");
         assert_eq!(outside["args"], json!({ "profile": "y2025", "active": "y2026" }));
         assert!(check("", "global").is_ok());
-        assert_eq!(error("", "y2026")["i18n_key"], "profile-scope-none");
+        assert_eq!(error("", "y2026")["message_key"], "profile-scope-none");
     }
 
     #[test]

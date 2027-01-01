@@ -2,7 +2,7 @@
 use super::printed::TemplateChoice;
 use super::{
     AppState, INVOICE_FILES_LIMIT, State, api, command_error, invoice_files_response,
-    positive_id, service, to_json,
+    Wire, positive_id, service,
 };
 
 /// A template of the invoice table, or a standard layout in one language.
@@ -41,7 +41,7 @@ pub async fn einvoicing_list_record_invoices(
     source_profile_name: String,
     source_table_name: String,
     record_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::RecordInvoices>, String> {
     let payload = api::RecordInvoicesRequest {
         profile_name,
         source_profile_name,
@@ -51,13 +51,13 @@ pub async fn einvoicing_list_record_invoices(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         service
             .list_record_invoices(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[tauri::command]

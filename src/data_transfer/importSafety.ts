@@ -1,3 +1,4 @@
+import { readCommandError } from "../shared/api/commandError.ts";
 import type { ImportContractChange, ImportDestinationColumn, ImportLinkMatch, ImportPreview } from "./api";
 
 type Mapping = Record<string, number | null>;
@@ -8,12 +9,11 @@ export function importNeedsWarning(preview: Pick<ImportPreview, "ignoredPosition
 
 /** What happened to the table since its columns were read, or null when the import failed for another reason. */
 export function importContractChange(cause: unknown): ImportContractChange | null {
-  let error = cause;
-  if (typeof error === "string") {
-    try { error = JSON.parse(error); } catch { return null; }
+  switch (readCommandError(cause)?.reason) {
+    case "import-contract-changed": return "changed";
+    case "import-contract-replaced": return "replaced";
+    default: return null;
   }
-  if (typeof error !== "object" || error === null || !("kind" in error) || error.kind !== "import_contract" || !("change" in error)) return null;
-  return error.change === "changed" || error.change === "replaced" ? error.change : null;
 }
 
 export function replacesCustomMapping(initial: Mapping, current: Mapping, next: Mapping) {

@@ -1,11 +1,9 @@
-use super::{
-    AppState, State, actions::connection, duplicate::value_changes,
-    ledger_correction::record_changes_json, parse_record_id, refused_save_error,
-};
-use crate::commands::command_error;
+use super::review::{RecordChange, ValueChange, cell, each, field_kind};
+use super::{AppState, State, actions::connection, parse_record_id, refused_save_error};
+use crate::{commands::command_error, wire::Wire};
+use common::proto::kompress::common::cell_value::Kind;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
-use serde_json::{Value, json};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,22 +32,53 @@ impl From<Selection> for wire::CopiedFieldSelection {
     }
 }
 
-fn field_json(field: wire::CopiedField) -> Result<Value, String> {
-    Ok(json!({
-        "column": field.column,
-        "field_type": super::field_kind(field.field_type)?,
-        "source_table": field.source_table,
-        "source_id": field.source_id.to_string(),
-        "source_revision": field.source_revision.to_string(),
-        "latest_revision": field.latest_revision.to_string(),
-        "source_entry_id": field.source_entry_id.map(|id| id.to_string()),
-        "latest_entry_id": field.latest_entry_id.map(|id| id.to_string()),
-        "copied": super::cell_json(field.copied.as_ref()),
-        "manual": super::cell_json(field.manual.as_ref()),
-        "latest": super::cell_json(field.latest.as_ref()),
-        "after": super::cell_json(field.after.as_ref()),
-        "overridable": field.overridable,
-    }))
+#[derive(serde::Serialize)]
+pub struct CopiedField {
+    column: String,
+    field_type: wire::RecordFieldKind,
+    source_table: String,
+    source_id: Wire<i64>,
+    source_revision: Wire<i64>,
+    latest_revision: Wire<i64>,
+    source_entry_id: Wire<Option<i64>>,
+    latest_entry_id: Wire<Option<i64>>,
+    copied: Option<Wire<Kind>>,
+    manual: Option<Wire<Kind>>,
+    latest: Option<Wire<Kind>>,
+    after: Option<Wire<Kind>>,
+    /// The field may hold a manual value over its copy.
+    overridable: bool,
+}
+
+impl TryFrom<wire::CopiedField> for CopiedField {
+    type Error = String;
+
+    fn try_from(field: wire::CopiedField) -> Result<Self, String> {
+        Ok(Self {
+            column: field.column,
+            field_type: field_kind(field.field_type)?,
+            source_table: field.source_table,
+            source_id: Wire(field.source_id),
+            source_revision: Wire(field.source_revision),
+            latest_revision: Wire(field.latest_revision),
+            source_entry_id: Wire(field.source_entry_id),
+            latest_entry_id: Wire(field.latest_entry_id),
+            copied: cell(field.copied),
+            manual: cell(field.manual),
+            latest: cell(field.latest),
+            after: cell(field.after),
+            overridable: field.overridable,
+        })
+    }
+}
+
+/// The copied fields of a record and what the chosen ones change.
+#[derive(serde::Serialize)]
+pub struct CopiedFields {
+    fields: Vec<CopiedField>,
+    preview_token: String,
+    changes: Vec<ValueChange>,
+    ledgers: Vec<RecordChange>,
 }
 
 #[tauri::command]
@@ -61,7 +90,7 @@ pub async fn copied_fields(
     revision: String,
     selections: Vec<Selection>,
     confirmation: Option<String>,
-) -> Result<Value, String> {
+) -> Result<CopiedFields, String> {
     let client = connection(&state)?;
     let apply = confirmation.is_some();
     let args = wire::CopiedFieldsRequest {
@@ -79,21 +108,22 @@ pub async fn copied_fields(
     } else {
         tables.preview_copied_fields(request).await
     }.map_err(|status| refused_save_error(&state, &profile, &table, status))?.into_inner();
-    Ok(json!({
-        "fields": result.fields.into_iter().map(field_json).collect::<Result<Vec<_>, _>>()?,
-        "preview_token": result.preview_token,
-        "changes": value_changes(result.changes)?,
-        "ledgers": record_changes_json(result.ledgers)?,
-    }))
+    Ok(CopiedFields {
+        fields: each(result.fields)?,
+        preview_token: result.preview_token,
+        changes: each(result.changes)?,
+        ledgers: each(result.ledgers)?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn copied_fields_keep_exact_source_and_movement_ids() {
-        let result = field_json(wire::CopiedField {
+        let result = serde_json::to_value(CopiedField::try_from(wire::CopiedField {
             field_type: wire::RecordFieldKind::Text.into(),
             source_id: i64::MAX,
             source_revision: i64::MAX - 1,
@@ -104,7 +134,7 @@ mod tests {
                 kind: Some(common::proto::kompress::common::cell_value::Kind::Text(String::new())),
             }),
             ..Default::default()
-        }).unwrap();
+        }).unwrap()).unwrap();
         assert_eq!(result["source_id"], i64::MAX.to_string());
         assert_eq!(result["source_revision"], (i64::MAX - 1).to_string());
         assert_eq!(result["latest_revision"], i64::MAX.to_string());

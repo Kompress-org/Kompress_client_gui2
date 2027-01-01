@@ -38,8 +38,8 @@ test("the page calls only commands of the registry", () => {
 
 test("the contracts get no new free JSON", () => {
   // Lower these when a command gets its type. Nothing new may come without one.
-  assert.ok(untypedResults.length <= 173, "Give the result a type, for a message `Wire<api::…>`.");
-  assert.ok(untypedArguments.length <= 32, "Give the argument a type, for a message `Wire<api::…>`.");
+  assert.ok(untypedResults.length <= 48, "Give the result a type, for a message `Wire<api::…>`.");
+  assert.ok(untypedArguments.length <= 13, "Give the argument a type, for a message `Wire<api::…>`.");
 });
 
 const made: string[] = [];
@@ -85,11 +85,15 @@ function contracts(commands: string, registry: string, rounded: Record<string, s
     #[repr(i32)]
     pub enum Kind { Unspecified = 0, Draft = 1 }
   } } }`);
-  write("desktop/src-tauri/src/lib.rs", `mod wire { pub struct Wire<T>(pub T); }
+  write("desktop/src-tauri/src/lib.rs", `mod wire { pub struct Wire<T>(pub T); pub struct Number<E>(pub E); }
   mod commands {
     use common::proto::kompress::demo;
-    use crate::wire::Wire;
+    use crate::wire::{Number, Wire};
     use serde::{Deserialize, Serialize};
+    mod errors {
+        #[derive(Serialize)]
+        pub struct CommandError { message_key: Option<String> }
+    }
     ${commands}
   }`);
   write("desktop/src-tauri/src/commands/registry.rs", `registry! { ${registry} }`);
@@ -113,6 +117,25 @@ test("every 64-bit integer of a message is decimal text, smaller numbers and sta
 };
 `));
   assert.ok(messages.includes("export type RowContent = { Text: string } | { Amount: Int64 };\n"));
+});
+
+test("a type of ours keeps identities, enums and the two answers of a reviewed change apart", () => {
+  const files = contracts(`#[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Status { row_id: Wire<i64>, older_id: Wire<Option<i64>>, lock_kind: Number<demo::Kind> }
+    #[derive(Serialize)]
+    pub struct Preview { preview_token: String }
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    pub enum Reviewable<T> { Preview(Preview), Done(T) }
+    ${command("change_status() -> Result<Reviewable<Status>, String>")}`, "commands::change_status;");
+  assert.ok(files.get("commands.ts")!.includes("change_status: { args: undefined; result: desktop_root.Preview | desktop_root.Status };"));
+  assert.ok(files.get("types/desktop/root.ts")!.includes(`export type Status = {
+  rowId: Int64;
+  olderId: Int64 | null;
+  lockKind: proto_demo.Kind;
+};
+`));
 });
 
 test("a 64-bit integer outside of Wire stops the generator unless it is listed with a reason", () => {

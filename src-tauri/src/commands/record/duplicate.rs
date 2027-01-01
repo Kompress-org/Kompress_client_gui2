@@ -1,8 +1,8 @@
-use super::{AppState, SaveOperation, State, actions::connection, parse_record_id, prepare_record, refused_save_error};
-use crate::commands::command_error;
+use super::{AppState, SaveOperation, State, actions::connection, parse_record_id, prepare_record, refused_save_error, review::{RowChange, each}};
+use crate::{commands::command_error, wire::Wire};
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -32,57 +32,36 @@ pub struct Approval {
     operation: SaveOperation,
 }
 
-pub(super) fn movements_json(movements: Vec<wire::DuplicateMovement>) -> Result<Vec<Value>, String> {
-    movements.into_iter().map(|movement| {
-        let day = movement.effective_on.map(jiff::civil::Date::try_from).transpose()?;
-        Ok(json!({
-            "table_name": movement.table_name,
-            "column": movement.column,
-            "target_id": movement.target_id.map(|id| id.to_string()),
-            "value": super::cell_json(movement.value.as_ref()),
-            "effective_on": day.map(|date| date.to_string()),
-        }))
-    }).collect()
+/// Rows of a table that are not copied with the record.
+#[derive(serde::Serialize)]
+pub struct OmittedRows {
+    table_name: String,
+    count: u32,
 }
 
-fn value_mode(raw: i32) -> Result<Option<wire::RecordValueMode>, String> {
-    let mode = wire::RecordValueMode::try_from(raw).map_err(command_error)?;
-    Ok((mode != wire::RecordValueMode::Unspecified).then_some(mode))
+/// What a copy of the record holds. `inserted_id` is zero as long as it is only a preview.
+#[derive(serde::Serialize)]
+pub struct RecordDuplicate {
+    preview_token: String,
+    can_refresh_copied: bool,
+    rows: Vec<RowChange>,
+    omitted: Vec<OmittedRows>,
+    inserted_id: Wire<i64>,
 }
 
-pub(super) fn value_changes(changes: Vec<wire::DuplicateValueChange>) -> Result<Vec<Value>, String> {
-    changes.into_iter().map(|change| Ok(json!({
-        "column": change.column,
-        "field_type": super::field_kind(change.field_type)?,
-        "before": super::cell_json(change.before.as_ref()),
-        "after": super::cell_json(change.after.as_ref()),
-        "retained_manual": super::cell_json(change.retained_manual.as_ref()),
-        "mode_before": value_mode(change.mode_before)?,
-        "mode_after": value_mode(change.mode_after)?,
-    }))).collect()
-}
+impl TryFrom<wire::RecordDuplicateResponse> for RecordDuplicate {
+    type Error = String;
 
-pub(super) fn changes_json(rows: Vec<wire::DuplicateSourceRow>) -> Result<Vec<Value>, String> {
-    rows.into_iter().map(|row| Ok(json!({
-        "table_name": row.table_name,
-        "id": row.id.to_string(),
-        "movements": movements_json(row.movements)?,
-        "underlying_copies": value_changes(row.underlying_copies)?,
-        "changes": value_changes(row.changes)?,
-    }))).collect()
-}
-
-fn duplicate_response(response: wire::RecordDuplicateResponse) -> Result<Value, String> {
-    Ok(json!({
-        "preview_token": response.preview_token,
-        "can_refresh_copied": response.can_refresh_copied,
-        "rows": changes_json(response.rows)?,
-        "omitted": response.omitted.into_iter().map(|group| json!({
-            "table_name": group.table_name,
-            "count": group.count,
-        })).collect::<Vec<_>>(),
-        "inserted_id": response.new_id.to_string(),
-    }))
+    fn try_from(response: wire::RecordDuplicateResponse) -> Result<Self, String> {
+        Ok(Self {
+            preview_token: response.preview_token,
+            can_refresh_copied: response.can_refresh_copied,
+            rows: each(response.rows)?,
+            omitted: response.omitted.into_iter()
+                .map(|group| OmittedRows { table_name: group.table_name, count: group.count }).collect(),
+            inserted_id: Wire(response.new_id),
+        })
+    }
 }
 
 #[tauri::command]
@@ -94,7 +73,7 @@ pub async fn record_duplicate(
     data: Value,
     options: DuplicateOptions,
     approval: Option<Approval>,
-) -> Result<Value, String> {
+) -> Result<RecordDuplicate, String> {
     let mut client = connection(&state)?;
     // Convert editable inputs with the regular schema. The server computes
     // scripts on each insert after assigning the new owner IDs.
@@ -121,12 +100,13 @@ pub async fn record_duplicate(
     } else {
         tables.preview_record_duplicate(request).await
     }.map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-    duplicate_response(response.into_inner())
+    response.into_inner().try_into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn kept_drafts_retain_original_instants_without_a_second_override_model() {
@@ -140,7 +120,7 @@ mod tests {
 
     #[test]
     fn preview_and_insert_ids_survive_javascript_round_trip() {
-        let response = duplicate_response(wire::RecordDuplicateResponse {
+        let response = serde_json::to_value(RecordDuplicate::try_from(wire::RecordDuplicateResponse {
             new_id: i64::MAX,
             can_refresh_copied: true,
             preview_token: "tree".to_owned(),
@@ -168,7 +148,7 @@ mod tests {
                     field_type: wire::RecordFieldKind::Decimal.into(),
                 }],
             }],
-        }).unwrap();
+        }).unwrap()).unwrap();
         assert_eq!(response["rows"][0]["changes"][0]["field_type"], "decimal");
         assert_eq!(response["rows"][0]["changes"][0]["mode_before"], "manual");
         assert_eq!(response["rows"][0]["changes"][0]["mode_after"], "calculated");

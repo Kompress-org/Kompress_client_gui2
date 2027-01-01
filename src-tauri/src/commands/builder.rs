@@ -1,13 +1,15 @@
 use crate::state::AppState;
+use crate::wire::Wire;
+use common::proto::kompress::table_definition as proto;
 use tauri::State;
 
 #[tauri::command]
 pub async fn create_table(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
+    payload: proto::PostTableDefinitionRequest,
     owner_link_column: Option<String>,
     nonnegative_ledger_columns: Vec<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::TableDefinitionResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -16,8 +18,7 @@ pub async fn create_table(
     use common::proto::kompress::table_definition::{CreateOwnedTableRequest, table_definition_client::TableDefinitionClient};
     use kompress_app::transport::authenticated_request;
 
-    let req: common::proto::kompress::table_definition::PostTableDefinitionRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let req = payload;
     validate_column_link_modes(&req.columns)?;
     if state.active_profile.check(&req.profile_name).is_err() {
         let mut profiles = crate::grpc::GrpcClient::from_channel(channel.clone())
@@ -43,11 +44,11 @@ pub async fn create_table(
             .map_err(crate::commands::command_error)?).await
     }.map_err(crate::commands::command_error)?.into_inner();
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
-pub async fn list_column_types(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn list_column_types(state: State<'_, AppState>) -> Result<Wire<proto::ListColumnTypesResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -60,7 +61,7 @@ pub async fn list_column_types(state: State<'_, AppState>) -> Result<serde_json:
         .list_column_types()
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    Ok(Wire(resp))
 }
 
 pub(super) fn validate_column_link_modes(

@@ -6,7 +6,7 @@ use common::proto::kompress::posting_templates::{
 };
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState, wire::to_json};
+use crate::{commands::command_error, state::AppState, wire::Wire};
 
 fn service(
     state: &State<'_, AppState>,
@@ -64,6 +64,14 @@ impl ReviewedPosting {
     }
 }
 
+/// What the template posts, with everything that goes back to post exactly this.
+#[derive(serde::Serialize)]
+pub struct PostingPreview {
+    #[serde(flatten)]
+    preview: Wire<api::PostingTemplatePreview>,
+    reviewed: ReviewedPosting,
+}
+
 async fn normalize_inputs(
     service: &mut PostingTemplatesClient<tonic::transport::Channel>,
     token: Option<&str>,
@@ -89,7 +97,7 @@ pub async fn describe_posting_template(
     state: State<'_, AppState>,
     profile_name: String,
     template_id: PostingTemplateId,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::PostingTemplateDescription>, String> {
     let (mut service, token) = service(&state)?;
     let payload = api::DescribePostingTemplateRequest {
         profile_name,
@@ -97,13 +105,13 @@ pub async fn describe_posting_template(
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         service
             .describe_posting_template(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[tauri::command]
@@ -114,7 +122,7 @@ pub async fn preview_posting_template(
     document: String,
     date: String,
     inputs: HashMap<String, String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<PostingPreview, String> {
     let (mut service, token) = service(&state)?;
     let mut payload = api::PreviewPostingTemplateRequest {
         profile_name, template_id: template_id.get(), document, date, inputs,
@@ -128,9 +136,7 @@ pub async fn preview_posting_template(
         .map_err(command_error)?
         .into_inner();
     let reviewed = ReviewedPosting::of(payload, &preview)?;
-    let mut value = to_json(preview)?;
-    value["reviewed"] = serde_json::to_value(reviewed).map_err(command_error)?;
-    Ok(value)
+    Ok(PostingPreview { preview: Wire(preview), reviewed })
 }
 
 #[tauri::command]
@@ -140,7 +146,7 @@ pub async fn apply_posting_template(
     reviewed: ReviewedPosting,
     operation_id: String,
     operation_created_at: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ApplyPostingTemplateResponse>, String> {
     let (mut service, token) = service(&state)?;
     let payload = reviewed.apply_request(profile_name);
     let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
@@ -157,7 +163,7 @@ pub async fn apply_posting_template(
         .await
         .map_err(command_error)?
         .into_inner();
-    to_json(response)
+    Ok(Wire(response))
 }
 
 #[cfg(test)]

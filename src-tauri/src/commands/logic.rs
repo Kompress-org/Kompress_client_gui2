@@ -26,6 +26,7 @@ pub fn expand_logic_references(script: String) -> String {
 }
 
 use crate::state::AppState;
+use crate::wire::Wire;
 use common::proto::kompress::table_script::{
     ScriptDependency, ScriptDependencyKind, script_dependency::Operation,
 };
@@ -136,7 +137,7 @@ pub async fn get_table_scripts(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::table_script::GetTableScriptsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -154,7 +155,7 @@ pub async fn get_table_scripts(
             validate_script_dependency(dependency)?;
         }
     }
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -162,7 +163,7 @@ pub async fn post_table_script(
     state: State<'_, AppState>,
     profile_name: String,
     mut payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::table_script::TableScriptResponse>, String> {
     // The request names its table only by number, so the caller says whose table it is.
     state.active_profile.check(&profile_name)?;
     let (channel, token) = {
@@ -185,5 +186,5 @@ pub async fn post_table_script(
         .post_table_script(req)
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }

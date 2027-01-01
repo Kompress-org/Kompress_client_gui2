@@ -1,6 +1,17 @@
 // Written by `yarn contracts` from the Rust sources. Change those, never this file.
 import type { Int64 } from "../../../../utils/int64.ts";
 import type * as common_qr_input_config from "../common/qr_input_config.ts";
+import type * as proto_table_definition from "../proto/table_definition.ts";
+
+export type ModuleConfiguration = {
+  scope: ModuleScopeInput;
+  available_modules: string[];
+  modules: proto_table_definition.ModuleDescriptor[];
+  selected_modules: string[];
+  effective_modules: string[];
+  accounting_currency: string;
+  data_access_requests: proto_table_definition.ModuleDataAccessRequest[];
+};
 
 export type ModuleScopeInput = { kind: "defaults" } | {
   kind: "profile";

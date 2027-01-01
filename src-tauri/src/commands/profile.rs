@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::wire::Wire;
 use tauri::State;
 
 #[tauri::command]
@@ -6,7 +7,7 @@ pub async fn create_profile(
     state: State<'_, AppState>,
     profile_name: String,
     accounting_currency: Option<String>,
-) -> Result<crate::wire::Wire<common::proto::kompress::table_definition::CreateProfileResponse>, String> {
+) -> Result<Wire<common::proto::kompress::table_definition::CreateProfileResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -47,7 +48,7 @@ pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, St
 }
 
 #[tauri::command]
-pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<Wire<common::proto::kompress::table_definition::ProfileTreeResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -65,5 +66,5 @@ pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::
             super::catalog::parse_managed_table_kind(table.table_kind)?;
         }
     }
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }

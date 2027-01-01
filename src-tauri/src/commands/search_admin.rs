@@ -6,20 +6,13 @@ use common::proto::kompress::search::{
 use kompress_app::transport::authenticated_request;
 use tauri::State;
 
-fn response_json(response: ReindexResponse) -> serde_json::Value {
-    serde_json::json!({
-      "row_count": response.row_count,
-      "affected_tables": response.affected_tables,
-    })
-}
-
 #[tauri::command]
 pub async fn reindex_table_chunk(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
     row_ids: Vec<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<ReindexResponse, String> {
     let row_ids = row_ids
         .into_iter()
         .map(|row_id| {
@@ -49,7 +42,7 @@ pub async fn reindex_table_chunk(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
-    Ok(response_json(response))
+    Ok(response)
 }
 
 #[tauri::command]
@@ -57,7 +50,7 @@ pub async fn reindex_table(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<ReindexResponse, String> {
     let (channel, token) = {
         let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
@@ -78,14 +71,14 @@ pub async fn reindex_table(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
-    Ok(response_json(response))
+    Ok(response)
 }
 
 #[tauri::command]
 pub async fn reindex_profile(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<ReindexResponse, String> {
     let (channel, token) = {
         let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
@@ -100,5 +93,5 @@ pub async fn reindex_profile(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
-    Ok(response_json(response))
+    Ok(response)
 }

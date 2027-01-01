@@ -44,3 +44,13 @@ impl<'de, T: DeserializeOwned> Deserialize<'de> for Wire<T> {
         read::from_value(value).map(Self).map_err(serde::de::Error::custom)
     }
 }
+
+/// An enum of a message as its number, which is how the message itself carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Number<E>(pub E);
+
+impl<E: Copy + Into<i32>> Serialize for Number<E> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_i32(self.0.into())
+    }
+}

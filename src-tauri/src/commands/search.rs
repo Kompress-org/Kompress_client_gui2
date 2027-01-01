@@ -1,5 +1,8 @@
 use crate::state::AppState;
+use crate::wire::{Number, Wire};
+use super::record::review::OwnerMovePreview;
 use tauri::State;
+use common::proto::kompress::{accounting, companies};
 use common::proto::kompress::search::{ColumnConstraint, LinkedConstraint, ChildConstraint};
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -40,7 +43,7 @@ pub async fn search(
     fields: Vec<SearchFieldInput>,
     limit: Option<u32>,
     offset: Option<u32>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::search::SearchResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -64,7 +67,7 @@ pub async fn search(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -124,7 +127,7 @@ pub async fn search_table_by_column(
     column_name: String,
     value: String,
     limit: Option<i32>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::search2::Search2Response>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -150,7 +153,7 @@ pub async fn search_table_by_column(
         })
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -160,7 +163,7 @@ pub async fn search_journals(
     name_query: String,
     page_size: i32,
     page_token: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<accounting::SearchJournalsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -173,7 +176,7 @@ pub async fn search_journals(
         .search_journals(profile_name, name_query, page_size, page_token)
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -188,7 +191,7 @@ pub async fn search_journals_page(
     newest_first: bool,
     page_size: i32,
     page_token: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<accounting::SearchJournalsResponse>, String> {
     use common::proto::kompress::accounting::{JournalStatusFilter, SearchJournalsRequest};
     let status = match status.as_str() {
         "all" => JournalStatusFilter::Unspecified,
@@ -219,7 +222,7 @@ pub async fn search_journals_page(
         })
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -228,7 +231,7 @@ pub async fn search_companies(
     profile_name: String,
     directory: Option<i32>,
     query: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<companies::SearchCompaniesResponse, String> {
     use common::company_registry::merge_suggestions;
     use common::proto::kompress::companies::{ListCompanySourcesRequest, SearchCompaniesResponse};
     use std::time::Duration;
@@ -282,7 +285,7 @@ pub async fn search_companies(
     if let (false, Some(error)) = (any_succeeded, first_error) {
         return Err(error);
     }
-    serde_json::to_value(&merged).map_err(crate::commands::command_error)
+    Ok(merged)
 }
 
 async fn search_company_directory(
@@ -351,6 +354,15 @@ async fn search_company_directory(
     Ok(response)
 }
 
+/// The company a person chose, as the record links it. `preview_changed` asks to read the details again.
+#[derive(serde::Serialize)]
+pub struct CompanySelection {
+    id: Wire<i64>,
+    revision: Wire<i64>,
+    details: Option<companies::CompanyDetails>,
+    preview_changed: bool,
+}
+
 #[tauri::command]
 pub async fn select_company(
     state: State<'_, AppState>,
@@ -358,7 +370,7 @@ pub async fn select_company(
     source: i32,
     id: String,
     preview: common::proto::kompress::companies::CompanyDetails,
-) -> Result<serde_json::Value, String> {
+) -> Result<CompanySelection, String> {
     use common::proto::kompress::companies::{CompanyDirectory, CompanyKey, SelectCompanyRequest};
     let key = CompanyKey { source, id };
     let directory = CompanyDirectory::from_source(common::company_registry::validate_key(&key)?)
@@ -386,9 +398,12 @@ pub async fn select_company(
     if !response.preview_changed && common::domain::ReviewedLink::try_from(&response).is_err() {
         return Err("Company verification returned no saved record".into());
     }
-    Ok(
-        serde_json::json!({ "id": response.id.to_string(), "revision": response.record_revision.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
-    )
+    Ok(CompanySelection {
+        id: Wire(response.id),
+        revision: Wire(response.record_revision),
+        details: response.details,
+        preview_changed: response.preview_changed,
+    })
 }
 
 fn registry_client(state: &AppState) -> Result<(
@@ -436,12 +451,31 @@ pub fn stop_company_updates(state: State<'_, AppState>, id: u32) -> Result<(), S
     Ok(())
 }
 
+/// A row whose company changed in its directory. `proposal` goes back unread to accept it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanyUpdate {
+    row_id: Wire<i64>,
+    source: Number<companies::CompanySource>,
+    outcome: Number<companies::CompanyCheckOutcome>,
+    link: Wire<common::proto::kompress::tables_data::ResolvedTableLink>,
+    proposal: Option<String>,
+    requires_impact_review: bool,
+}
+
+/// `next` is where the next page starts, zero after the last one.
+#[derive(serde::Serialize)]
+pub struct CompanyUpdatePage {
+    updates: Vec<CompanyUpdate>,
+    next: Wire<i64>,
+}
+
 #[tauri::command]
 pub async fn list_company_updates(
     state: State<'_, AppState>,
     target: common::proto::kompress::companies::CompanyLinkTarget,
     after_row_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<CompanyUpdatePage, String> {
     use common::proto::kompress::companies::ListCompanyUpdatesRequest;
     use crate::commands::command_error;
     let (mut client, token) = registry_client(&state)?;
@@ -455,14 +489,16 @@ pub async fn list_company_updates(
     for update in page.updates {
         // Keep the entire approval token opaque so JS never rounds 64-bit IDs or revisions.
         let proposal = update.proposal.as_ref().map(serde_json::to_string).transpose().map_err(command_error)?;
-        let link = crate::wire::to_json(update.link.ok_or("Missing company link")?)?;
-        updates.push(serde_json::json!({
-            "rowId": update.row_id.to_string(), "source": update.source,
-            "outcome": update.outcome, "link": link, "proposal": proposal,
-            "requiresImpactReview": update.requires_impact_review,
-        }));
+        updates.push(CompanyUpdate {
+            row_id: Wire(update.row_id),
+            source: Number(companies::CompanySource::try_from(update.source).map_err(command_error)?),
+            outcome: Number(companies::CompanyCheckOutcome::try_from(update.outcome).map_err(command_error)?),
+            link: Wire(update.link.ok_or("Missing company link")?),
+            proposal,
+            requires_impact_review: update.requires_impact_review,
+        });
     }
-    Ok(serde_json::json!({ "updates": updates, "next": page.next_after_row_id.to_string() }))
+    Ok(CompanyUpdatePage { updates, next: Wire(page.next_after_row_id) })
 }
 
 #[tauri::command]
@@ -470,7 +506,7 @@ pub async fn preview_company_update(
     state: State<'_, AppState>,
     target: common::proto::kompress::companies::CompanyLinkTarget,
     proposal: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<OwnerMovePreview, String> {
     use common::proto::kompress::companies::PreviewCompanyUpdateRequest;
     use crate::commands::command_error;
     let (mut client, token) = registry_client(&state)?;
@@ -479,7 +515,7 @@ pub async fn preview_company_update(
         proposal: Some(serde_json::from_str(&proposal).map_err(command_error)?),
     }).map_err(command_error)?;
     let preview = client.preview_company_update(request).await.map_err(command_error)?.into_inner();
-    super::record::move_preview_json(preview)
+    preview.try_into()
 }
 
 #[derive(serde::Deserialize)]
@@ -489,13 +525,22 @@ pub struct RegistryApproval {
     preview_token: String,
 }
 
+/// What became of one row. `error` tells why it kept its link.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanyUpdateResult {
+    row_id: Wire<i64>,
+    outcome: Number<companies::CompanyApplyOutcome>,
+    error: String,
+}
+
 #[tauri::command]
 pub async fn apply_company_updates(
     state: State<'_, AppState>,
     target: common::proto::kompress::companies::CompanyLinkTarget,
     approvals: Vec<RegistryApproval>,
-) -> Result<Vec<serde_json::Value>, String> {
-    use common::proto::kompress::companies::{ApplyCompanyUpdatesRequest, CompanyUpdateApproval};
+) -> Result<Vec<CompanyUpdateResult>, String> {
+    use common::proto::kompress::companies::{ApplyCompanyUpdatesRequest, CompanyApplyOutcome, CompanyUpdateApproval};
     use crate::commands::command_error;
     let (mut client, token) = registry_client(&state)?;
     let approvals = approvals.into_iter().map(|approval| {
@@ -509,9 +554,10 @@ pub async fn apply_company_updates(
         target: Some(target), approvals,
     }).map_err(command_error)?;
     let response = client.apply_company_updates(request).await.map_err(command_error)?.into_inner();
-    Ok(response.results.into_iter().map(|result| serde_json::json!({
-        "rowId": result.row_id.to_string(), "outcome": result.outcome, "error": result.error_message,
-    })).collect())
+    response.results.into_iter().map(|result| {
+        let outcome = CompanyApplyOutcome::try_from(result.outcome).map_err(command_error)?;
+        Ok(CompanyUpdateResult { row_id: Wire(result.row_id), outcome: Number(outcome), error: result.error_message })
+    }).collect()
 }
 
 #[cfg(test)]

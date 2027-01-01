@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { translateRefusal } from "@/i18n";
 import { onRecordChanges } from "@/records/useRecordSync";
 import type { ReceivedDocument } from "../../api";
@@ -8,9 +9,7 @@ import { withWarnings } from "./state";
 
 /** `null` when there is no such document. */
 type Read = { target: ChecklistTarget; checklist: Checklist | null };
-const missing = (cause: unknown) => {
-  try { return typeof cause === "string" && JSON.parse(cause).code === 5; } catch { return false; }
-};
+const missing = (cause: unknown) => grpcErrorCode(cause) === ConnectionErrorCode.NotFound;
 /** Another person, another page or the postman can change these without this page. */
 const followed = ({ items }: Checklist) => new Set(["e_inbox", "received_invoices",
   ...items.flatMap(({ links, targets }) => [...links, ...targets].map(({ table }) => table))]);

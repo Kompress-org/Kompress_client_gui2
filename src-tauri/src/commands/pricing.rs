@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::commands::command_error;
 use crate::state::AppState;
-use crate::wire::to_json;
+use crate::wire::Wire;
 
 fn positive_id(value: &str) -> Result<i64, String> {
     value
@@ -130,7 +130,7 @@ pub async fn get_pricing_setup(
     state: State<'_, AppState>,
     profile_name: String,
     sale_table_name: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::PricingSetup>, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
     let request = kompress_app::transport::authenticated_request(
@@ -141,20 +141,20 @@ pub async fn get_pricing_setup(
         },
     )
     .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         pricing
             .get_pricing_setup(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[tauri::command]
 pub async fn create_pricing_tables(
     state: State<'_, AppState>,
     payload: CreateTablesInput,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::CreatePricingTablesResponse>, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
     let request = kompress_app::transport::authenticated_request(
@@ -178,7 +178,7 @@ pub async fn create_pricing_tables(
         .await
         .map_err(command_error)?;
     state.table_structures.clear();
-    to_json(response.into_inner())
+    Ok(Wire(response.into_inner()))
 }
 
 #[tauri::command]
@@ -190,7 +190,7 @@ pub async fn preview_pricing(
     record_id: Option<String>,
     expected_revision: Option<String>,
     conversions: Vec<ConversionInput>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::PreviewPricingResponse>, String> {
     let mut client = client(&state)?;
     let (data, accepted_links) = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data)
         .await?.into_preview();
@@ -217,13 +217,13 @@ pub async fn preview_pricing(
         },
     )
     .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         pricing
             .preview_pricing(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[tauri::command]
@@ -235,7 +235,7 @@ pub async fn get_pricing_history(
     before_decision_id: Option<String>,
     limit: i32,
     through_revision: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::PricingHistory>, String> {
     let client = client(&state)?;
     let mut pricing = PricingClient::new(client.channel.clone());
     let request = kompress_app::transport::authenticated_request(
@@ -254,18 +254,19 @@ pub async fn get_pricing_history(
         },
     )
     .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         pricing
             .get_pricing_history(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::to_json;
 
     #[test]
     fn pricing_ids_and_exact_money_cross_the_browser_boundary_without_number_loss() {

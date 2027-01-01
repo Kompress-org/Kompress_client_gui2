@@ -1,8 +1,8 @@
 use crate::state::AppState;
-use crate::wire::{from_json, to_json};
+use crate::wire::{Wire, from_json};
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
-use common::proto::kompress::exchange_rates::ListConversionEvidenceRequest;
+use common::proto::kompress::exchange_rates::{self as api, ListConversionEvidenceRequest};
 use tauri::State;
 
 fn evidence_request(payload: serde_json::Value) -> Result<ListConversionEvidenceRequest, String> {
@@ -16,6 +16,7 @@ fn evidence_request(payload: serde_json::Value) -> Result<ListConversionEvidence
 #[cfg(test)]
 mod conversion_tests {
     use super::*;
+    use crate::wire::to_json;
 
     #[test]
     fn conversion_evidence_ids_round_trip_without_javascript_number_loss() {
@@ -58,7 +59,7 @@ mod conversion_tests {
 pub async fn get_profile_rate_settings(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ProfileExchangeRateSettings>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -71,14 +72,14 @@ pub async fn get_profile_rate_settings(
         .get_profile_exchange_rate_settings(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn get_ecb_status(
     state: State<'_, AppState>,
     batch_limit: i32,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::ecb::GetEcbPipelineStatusResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -112,11 +113,11 @@ pub async fn get_ecb_status(
             }
         }
     }
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
-pub async fn list_rate_sources(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn list_rate_sources(state: State<'_, AppState>) -> Result<Wire<api::ListRateSourcesResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -129,14 +130,14 @@ pub async fn list_rate_sources(state: State<'_, AppState>) -> Result<serde_json:
         .list_rate_sources()
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn preview_conversion(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<api::PreviewDirectConversionRequest>,
+) -> Result<Wire<api::PreviewDirectConversionResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -145,21 +146,20 @@ pub async fn preview_conversion(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::exchange_rates::PreviewDirectConversionRequest =
-        from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .preview_direct_conversion(req)
         .await
         .map_err(crate::commands::command_error)?;
     MoneyRounding::try_from(resp.rounding_method).map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn list_evidence(
     state: State<'_, AppState>,
     payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListConversionEvidenceResponse>, String> {
     let req = evidence_request(payload)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -177,5 +177,5 @@ pub async fn list_evidence(
         MoneyRounding::try_from(evidence.rounding_method)
             .map_err(crate::commands::command_error)?;
     }
-    to_json(resp)
+    Ok(Wire(resp))
 }

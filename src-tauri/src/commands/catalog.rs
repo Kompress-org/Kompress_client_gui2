@@ -173,7 +173,7 @@ mod tests {
 pub async fn get_table_catalog(
     state: State<'_, AppState>,
     profile_name: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::table_definition::GetTableCatalogResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -189,7 +189,7 @@ pub async fn get_table_catalog(
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]

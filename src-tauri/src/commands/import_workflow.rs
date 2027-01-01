@@ -1,6 +1,7 @@
 use common::domain::ImportContractRef;
 use common::field_type::{AccountingField, FieldType};
 use crate::state::AppState;
+use super::errors::{CommandError, ErrorKind};
 use super::import_contract::ImportContract;
 use common::proto::kompress::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
@@ -49,10 +50,10 @@ enum ImportOutcome {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportProblem {
+pub struct ImportProblem {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    calculated_check: Option<serde_json::Value>,
+    calculated_check: Option<CommandError>,
     empty_inputs: Vec<String>,
     column: Option<String>,
     received: Option<String>,
@@ -72,7 +73,7 @@ impl ImportProblem {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportRowReference {
+pub struct ImportRowReference {
     profile_name: String,
     table: String,
     row_id: String,
@@ -88,7 +89,7 @@ impl From<common::proto::kompress::tables_data::ImportRowReference> for ImportRo
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportScriptInput {
+pub struct ImportScriptInput {
     table: String,
     column: String,
     value: String,
@@ -99,9 +100,17 @@ struct ImportScriptInput {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FailedImportValue {
+pub struct FailedImportValue {
     column: String,
     value: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportStatus {
+    Running,
+    Succeeded,
+    Failed,
 }
 
 #[derive(Clone, Serialize)]
@@ -117,7 +126,7 @@ pub struct ImportProgress {
     elapsed_seconds: u64,
     rows_per_second: Option<u64>,
     remaining_seconds: Option<u64>,
-    status: String,
+    status: ImportStatus,
     problem: Option<ImportProblem>,
     csv_row: Option<usize>,
     failed_data: Vec<FailedImportValue>,
@@ -258,14 +267,14 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         .filter(|rate| *rate > 0)
         .map(|rate| (job.total_rows.saturating_sub(job.staged_rows) as u64).div_ceil(rate));
     let (status, problem, csv_row, failed_data) = match &job.outcome {
-        None => ("running", None, None, Vec::new()),
-        Some(ImportOutcome::Succeeded) => ("succeeded", None, None, Vec::new()),
+        None => (ImportStatus::Running, None, None, Vec::new()),
+        Some(ImportOutcome::Succeeded) => (ImportStatus::Succeeded, None, None, Vec::new()),
         Some(ImportOutcome::Failed {
             problem,
             csv_row,
             failed_data,
         }) => (
-            "failed",
+            ImportStatus::Failed,
             Some(problem.clone()),
             *csv_row,
             failed_data.clone(),
@@ -286,7 +295,7 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         elapsed_seconds: elapsed.as_secs(),
         rows_per_second,
         remaining_seconds,
-        status: status.to_string(),
+        status,
         problem,
         csv_row,
         failed_data,
@@ -344,7 +353,7 @@ pub enum LinkMatch {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportSourceColumn {
+pub struct ImportSourceColumn {
     position: usize,
     name: String,
     example: String,
@@ -352,7 +361,7 @@ struct ImportSourceColumn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportDestinationColumn {
+pub struct ImportDestinationColumn {
     key: String,
     name: String,
     logical_type: String,
@@ -371,7 +380,7 @@ struct ImportDestinationColumn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportInspection {
+pub struct ImportInspection {
     contract: ImportContract,
     sources: Vec<ImportSourceColumn>,
     destinations: Vec<ImportDestinationColumn>,
@@ -380,7 +389,7 @@ struct ImportInspection {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportPreview {
+pub struct ImportPreview {
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
     csv_rows: Vec<usize>,
@@ -397,7 +406,7 @@ struct ImportPreview {
 
 /// A day the import writes to a column, so the page can ask about one outside the accounting period.
 #[derive(Serialize)]
-struct ImportDate {
+pub struct ImportDate {
     label: String,
     value: String,
 }
@@ -454,7 +463,7 @@ pub async fn inspect_import_csv(
     profile_name: String,
     table_name: String,
     csv_data: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<ImportInspection, String> {
     require_target(&profile_name, &table_name, &csv_data)?;
     let source = read_import_source(&csv_data)?;
     let mut client = get_client(&state)?;
@@ -516,13 +525,12 @@ pub async fn inspect_import_csv(
                 .unwrap_or_default(),
         })
         .collect();
-    serde_json::to_value(ImportInspection {
+    Ok(ImportInspection {
         contract: ImportContract::of(&descriptor)?,
         sources,
         destinations,
         source_rows: source.rows.len(),
     })
-    .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -535,7 +543,7 @@ pub async fn preview_import_csv(
     date_format: ImportDateFormat,
     mappings: Vec<ImportMapping>,
     row_order: ImportRowOrder,
-) -> Result<serde_json::Value, String> {
+) -> Result<ImportPreview, String> {
     let mut client = get_client(&state)?;
     let prepared = prepare_import(
         &mut client,
@@ -552,7 +560,7 @@ pub async fn preview_import_csv(
         .map_err(crate::commands::command_error)?;
     let dates = import_dates(&prepared);
     let shown = preview_positions(prepared.rows.len());
-    let preview = ImportPreview {
+    Ok(ImportPreview {
         columns: prepared.columns,
         rows: shown
             .iter()
@@ -567,8 +575,7 @@ pub async fn preview_import_csv(
         missing_required: prepared.missing_required,
         dates,
         csv,
-    };
-    serde_json::to_value(preview).map_err(crate::commands::command_error)
+    })
 }
 
 #[tauri::command]
@@ -1357,9 +1364,9 @@ fn import_row_data(columns: &[String], row: &[String]) -> Vec<FailedImportValue>
 fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
     if let Some(status) = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()) {
         if let Some(problem) = common::grpc_error::import_row_problem(status) {
-            let calculated_check = super::is_calculated_check(status).then(|| super::grpc_error(status));
+            let calculated_check = Some(CommandError::from(status)).filter(|error| error.kind == ErrorKind::CalculatedCheck);
             let empty_inputs = calculated_check.as_ref()
-                .and_then(|check| check["args"]["inputs"].as_str())
+                .and_then(|check| check.args.as_ref()?.get("inputs"))
                 .and_then(|inputs| serde_json::from_str(inputs).ok())
                 .unwrap_or_default();
             return ImportProblem {
@@ -1424,7 +1431,7 @@ mod tests {
     fn calculated_check_uses_the_same_translation_on_save_and_import() {
         let message = "Doplňte poznámku.\nNot filled in: Comment.";
         let mut status = tonic::Status::invalid_argument(message);
-        assert_eq!(super::super::grpc_error(&status)["kind"], "grpc");
+        assert_eq!(CommandError::from(&status).kind, ErrorKind::Grpc);
         status.metadata_mut().insert(common::grpc_error::ERROR_REASON_METADATA_KEY, "calculated-check".parse().unwrap());
         status.metadata_mut().insert("kompress-message-key", "server-calculated-check".parse().unwrap());
         status.metadata_mut().insert_bin("kompress-message-args-bin",
@@ -1441,7 +1448,7 @@ mod tests {
         assert_eq!(saved["args"]["detail2"], "\nNot filled in: Comment.");
         let problem = import_error_problem(&anyhow::Error::new(status));
         assert_eq!(problem.title, message);
-        assert_eq!(problem.calculated_check, Some(saved));
+        assert_eq!(serde_json::to_value(&problem.calculated_check).unwrap(), saved);
         assert_eq!(problem.empty_inputs, ["Comment"]);
         assert_eq!(problem.column.as_deref(), Some("Review"));
         assert_eq!(problem.received.as_deref(), Some("bad"));
@@ -1551,7 +1558,7 @@ mod tests {
             outcome: Some(ImportOutcome::Succeeded),
         };
         let progress = progress_snapshot("completed", &job);
-        assert_eq!(progress.status, "succeeded");
+        assert_eq!(progress.status, ImportStatus::Succeeded);
         assert_eq!(progress.profile_name, "y2026");
         assert_eq!(progress.elapsed_seconds, 5);
         assert_eq!(progress.rows_per_second, Some(2));
@@ -1566,7 +1573,7 @@ mod tests {
             Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
         let current = jobs.current().unwrap();
         assert_eq!(current.id, id);
-        assert_eq!(current.status, "succeeded");
+        assert_eq!(current.status, ImportStatus::Succeeded);
         assert_eq!(current.inserted_rows, 3);
         let next = jobs.start("y2026".into(), "other".into(), 1).unwrap();
         assert_eq!(jobs.current().unwrap().id, next);

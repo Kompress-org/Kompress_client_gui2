@@ -1,18 +1,9 @@
-use super::duplicate::{changes_json, movements_json, value_changes};
+use super::review::{LedgerPosting, RowChange, cell, each};
 use super::{AppState, State, actions::connection, parse_record_id};
-use crate::commands::command_error;
+use crate::{commands::command_error, wire::Wire};
+use common::proto::kompress::common::cell_value::Kind;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
-use serde_json::{Value, json};
-
-pub(super) fn record_changes_json(records: Vec<wire::owner_move_preview::RecordChange>) -> Result<Vec<Value>, String> {
-    records.into_iter().map(|row| Ok(json!({
-        "table_name": row.table_name,
-        "id": row.id.to_string(),
-        "changes": value_changes(row.changes)?,
-        "blocked_columns": row.blocked_columns,
-    }))).collect()
-}
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Selection {
@@ -46,10 +37,40 @@ impl TryFrom<Selection> for wire::LedgerMove {
     }
 }
 
+/// A posting that can be moved to another record, with what it puts into the ledger.
+#[derive(serde::Serialize)]
+pub struct LedgerSource {
+    source: Option<Selection>,
+    movements: Vec<LedgerPosting>,
+}
+
+#[derive(serde::Serialize)]
+pub struct LedgerSources {
+    rows: Vec<LedgerSource>,
+    more: bool,
+}
+
+/// A balance before and after. A blocked one keeps the correction from being saved.
+#[derive(serde::Serialize)]
+pub struct BalanceChange {
+    id: Wire<i64>,
+    column: String,
+    before: Option<Wire<Kind>>,
+    after: Option<Wire<Kind>>,
+    blocked: bool,
+}
+
+#[derive(serde::Serialize)]
+pub struct LedgerCorrection {
+    preview_token: String,
+    rows: Vec<RowChange>,
+    balances: Vec<BalanceChange>,
+}
+
 #[tauri::command]
 pub async fn ledger_sources(
     state: State<'_, AppState>, profile: String, table: String, id: String, offset: u32,
-) -> Result<Value, String> {
+) -> Result<LedgerSources, String> {
     let client = connection(&state)?;
     let args = wire::LedgerSourcesRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?, offset,
@@ -57,20 +78,20 @@ pub async fn ledger_sources(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let result = TablesDataClient::new(client.channel.clone()).list_ledger_sources(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(json!({
-        "rows": result.rows.into_iter().map(|row| Ok(json!({
-            "source": row.source.map(Selection::from),
-            "movements": movements_json(row.movements)?,
-        }))).collect::<Result<Vec<_>, String>>()?,
-        "more": result.more,
-    }))
+    Ok(LedgerSources {
+        rows: result.rows.into_iter().map(|row| Ok(LedgerSource {
+            source: row.source.map(Selection::from),
+            movements: each(row.movements)?,
+        })).collect::<Result<Vec<_>, String>>()?,
+        more: result.more,
+    })
 }
 
 #[tauri::command]
 pub async fn ledger_correction(
     state: State<'_, AppState>, profile: String, table: String, id: String, destination: String,
     selections: Vec<Selection>, confirmation: Option<String>,
-) -> Result<Value, String> {
+) -> Result<LedgerCorrection, String> {
     let client = connection(&state)?;
     let apply = confirmation.is_some();
     let args = wire::LedgerCorrectionRequest {
@@ -86,17 +107,17 @@ pub async fn ledger_correction(
     } else {
         tables.preview_ledger_correction(request).await
     }.map_err(command_error)?.into_inner();
-    Ok(json!({
-        "preview_token": result.preview_token,
-        "rows": changes_json(result.rows)?,
-        "balances": result.balances.into_iter().map(|entry| json!({
-            "id": entry.id.to_string(),
-            "column": entry.column,
-            "before": super::cell_json(entry.before.as_ref()),
-            "after": super::cell_json(entry.after.as_ref()),
-            "blocked": entry.blocked,
-        })).collect::<Vec<_>>(),
-    }))
+    Ok(LedgerCorrection {
+        preview_token: result.preview_token,
+        rows: each(result.rows)?,
+        balances: result.balances.into_iter().map(|entry| BalanceChange {
+            id: Wire(entry.id),
+            column: entry.column,
+            before: cell(entry.before),
+            after: cell(entry.after),
+            blocked: entry.blocked,
+        }).collect(),
+    })
 }
 
 #[cfg(test)]
@@ -114,6 +135,6 @@ mod tests {
         assert_eq!(wire::LedgerMove::try_from(parsed).unwrap(), selection);
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
         let balance = CellValue { kind: Some(Kind::Integer(i64::MAX)) };
-        assert_eq!(super::super::cell_json(Some(&balance))["Integer"], i64::MAX.to_string());
+        assert_eq!(serde_json::to_value(cell(Some(balance))).unwrap()["Integer"], i64::MAX.to_string());
     }
 }

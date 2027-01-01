@@ -18,6 +18,8 @@ export const OUTPUT = join(DESKTOP, "src/shared/api/generated");
 /** The Kompress checkout with `common` and `kompress-app`. The desktop is a submodule of it. */
 export const defaultRoot = () => resolve(process.env.KOMPRESS_ROOT ?? join(DESKTOP, ".."));
 
+/** The type of an error that says more than a text. */
+const FAILURE = ["commands", "errors", "CommandError"];
 const HEADER = "// Written by `yarn contracts` from the Rust sources. Change those, never this file.\n";
 
 export type Report = { commands: Registered[]; rounded: string[] };
@@ -35,6 +37,7 @@ export function generate(root: string, { desktop = DESKTOP, rounded = ROUNDED_NU
   for (const command of commands) {
     try { contracts.add(command.name, command.path); } catch (error) { failures.add(error instanceof RangeError ? `${command.name}: ${error.message}` : (error as Error).message); }
   }
+  const failure = contracts.fail(FAILURE);
   const unused = Object.keys(rounded).filter((owner) => !contracts.rounded.has(owner));
   if (!failures.size && unused.length) failures.add(`outside.ts lets numbers through that do not cross any more: ${unused.join(", ")}`);
   if (failures.size) throw new Error(`The contracts cannot be written:\n  ${[...failures].join("\n  ")}`);
@@ -43,7 +46,7 @@ export function generate(root: string, { desktop = DESKTOP, rounded = ROUNDED_NU
   const types = contracts.files();
   const files = new Map<string, string>([
     ["policies.ts", policies(commands)],
-    ["commands.ts", commandTypes([...contracts.commands.values()])],
+    ["commands.ts", commandTypes([...contracts.commands.values()], failure)],
     ["coverage.ts", coverage([...contracts.commands.values()])],
   ]);
   for (const [name, { declarations, used }] of types) {
@@ -81,8 +84,9 @@ export type CommandName = keyof typeof commandPolicies;
 `;
 }
 
-function commandTypes(commands: CommandContract[]) {
-  const files = new Set(commands.flatMap(({ used }) => [...used.files]));
+function commandTypes(commands: CommandContract[], failure: string) {
+  const [failureAlias] = failure.split(".");
+  const files = new Set([...commands.flatMap(({ used }) => [...used.files]), failureAlias.replace("_", "/")]);
   const line = ({ name, text, optional }: CommandContract["parameters"][number]) => `${name}${optional ? "?" : ""}: ${text}`;
   const args = ({ parameters }: CommandContract) => !parameters.length ? "undefined" : `{ ${parameters.map(line).join("; ").replace(/\n\s*/g, " ")} }`;
   return `${HEADER}${commands.some(({ used }) => used.channel) ? "import type { Channel } from \"@tauri-apps/api/core\";\n" : ""}${
@@ -90,6 +94,9 @@ function commandTypes(commands: CommandContract[]) {
 /** What the page sends with each command and what it gets back. A 64-bit integer is decimal text. */
 export type CommandContracts = {
 ${commands.map((command) => `  ${command.name}: { args: ${args(command)}; result: ${command.result.replace(/\n\s*/g, " ")} };\n`).join("")}};
+
+/** The JSON in the text of an error, when it has one. */
+export type CommandFailure = ${failure};
 `;
 }
 

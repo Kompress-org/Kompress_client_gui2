@@ -3,7 +3,7 @@ use common::proto::kompress::bank_reconciliation::{
 };
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState};
+use crate::{commands::{command_error, record::review::Reviewable}, state::AppState};
 
 #[tauri::command]
 pub async fn bank_workspace(
@@ -198,7 +198,7 @@ pub async fn bank_undo_match(
     state: State<'_, AppState>,
     payload: api::UndoMatchRequest,
     preview: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Reviewable<api::Match>, String> {
     let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
@@ -210,13 +210,13 @@ pub async fn bank_undo_match(
         .map_err(command_error)?;
     if preview {
         let result = service.preview_undo_match(request).await.map_err(command_error)?;
-        return super::record::move_preview_json(result.into_inner());
+        return Reviewable::preview(result.into_inner());
     }
     let result = service
         .undo_match(request)
         .await
         .map_err(|status| super::record::record_command_error(status.into()))?;
-    serde_json::to_value(result.into_inner()).map_err(command_error)
+    Ok(Reviewable::Done(result.into_inner()))
 }
 
 #[tauri::command]

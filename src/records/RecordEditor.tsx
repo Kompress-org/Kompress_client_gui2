@@ -125,7 +125,7 @@ import { freshAnswer } from "@/shared/api/queryClient";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
-import { parseRecordCommandError } from "@/records/lib/recordCommandError";
+import { readCommandError } from "@/shared/api/commandError";
 import { PERIOD_OPEN } from "@/modules/accounting/lib/accounting";
 import { postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/modules/accounting/lib/accountingWorkspace";
 import { canManage, STRUCT_TABLE, tableCapabilities } from "@/auth/authz";
@@ -2423,8 +2423,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       if (origin) return backToOrigin(origin);
       return true;
     } catch (e: any) {
-      const details = parseRecordCommandError(e);
-      if (details?.kind === "row-stale") {
+      if (readCommandError(e)?.kind === "row-stale") {
         ws.updateRecordBuffer(buffer.key, { saveError: tr("record-changed-after-load") });
         await openConflictReview(tr("record-changed-after-load"));
         return;
@@ -2506,9 +2505,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       setEditing(false);
     } catch (e: any) {
       if (loadGeneration === loadGenerationRef.current) {
-        let cause = e;
-        if (typeof cause === "string") { try { cause = JSON.parse(cause); } catch {} }
-        if (entering && cause?.kind === "grpc" && cause.code === 5) setStatusHint(tr("record-filter-no-matches"));
+        if (entering && grpcErrorCode(e) === ConnectionErrorCode.NotFound) setStatusHint(tr("record-filter-no-matches"));
         else setError(translateError(e));
       }
     }

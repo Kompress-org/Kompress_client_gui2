@@ -1,5 +1,8 @@
+use super::errors::{CommandError, ErrorReason};
 use crate::state::AppState;
+use crate::wire::Wire;
 use common::domain::{ReviewToken, Reviewed, TableId, TableRevision};
+use common::proto::kompress::table_definition as proto;
 use tauri::State;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -21,24 +24,38 @@ impl ModuleScopeInput {
     }
 }
 
-fn module_configuration_json(
-    response: common::proto::kompress::table_definition::ModuleConfiguration,
-) -> Result<serde_json::Value, String> {
-    use common::proto::kompress::table_definition::module_scope::Target;
-    let scope = match response.scope.and_then(|scope| scope.target) {
-        Some(Target::Defaults(_)) => ModuleScopeInput::Defaults {},
-        Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
-        None => return Err("Server omitted the module scope".into()),
-    };
-    Ok(serde_json::json!({
-      "scope": scope,
-      "available_modules": response.available_modules,
-      "modules": response.modules,
-      "selected_modules": response.selected_modules,
-      "effective_modules": response.effective_modules,
-      "accounting_currency": response.accounting_currency,
-      "data_access_requests": response.data_access_requests,
-    }))
+/// The modules of one scope: which there are, which are chosen and which that turns on.
+#[derive(serde::Serialize)]
+pub struct ModuleConfiguration {
+    scope: ModuleScopeInput,
+    available_modules: Vec<String>,
+    modules: Vec<proto::ModuleDescriptor>,
+    selected_modules: Vec<String>,
+    effective_modules: Vec<String>,
+    accounting_currency: String,
+    data_access_requests: Vec<proto::ModuleDataAccessRequest>,
+}
+
+impl TryFrom<proto::ModuleConfiguration> for ModuleConfiguration {
+    type Error = String;
+
+    fn try_from(response: proto::ModuleConfiguration) -> Result<Self, String> {
+        use proto::module_scope::Target;
+        let scope = match response.scope.and_then(|scope| scope.target) {
+            Some(Target::Defaults(_)) => ModuleScopeInput::Defaults {},
+            Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
+            None => return Err("Server omitted the module scope".into()),
+        };
+        Ok(Self {
+            scope,
+            available_modules: response.available_modules,
+            modules: response.modules,
+            selected_modules: response.selected_modules,
+            effective_modules: response.effective_modules,
+            accounting_currency: response.accounting_currency,
+            data_access_requests: response.data_access_requests,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -91,7 +108,7 @@ mod module_tests {
 pub async fn get_module_configuration(
     state: State<'_, AppState>,
     scope: ModuleScopeInput,
-) -> Result<serde_json::Value, String> {
+) -> Result<ModuleConfiguration, String> {
     let (channel, token) = {
         let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
@@ -109,7 +126,7 @@ pub async fn get_module_configuration(
         .get_module_configuration(request)
         .await
         .map_err(crate::commands::command_error)?;
-    module_configuration_json(response.into_inner())
+    response.into_inner().try_into()
 }
 
 #[tauri::command]
@@ -119,7 +136,7 @@ pub async fn set_module_configuration(
     enabled_modules: Vec<String>,
     accounting_currency: String,
     data_access_updates: Vec<common::proto::kompress::table_definition::ModuleDataAccessUpdate>,
-) -> Result<serde_json::Value, String> {
+) -> Result<ModuleConfiguration, String> {
     let (channel, token) = {
         let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
@@ -141,7 +158,7 @@ pub async fn set_module_configuration(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    module_configuration_json(response.into_inner())
+    response.into_inner().try_into()
 }
 
 #[tauri::command]
@@ -167,10 +184,10 @@ pub async fn apply_invoice_template_table(
     template_revision_id: String,
     existing_tables: Option<common::proto::kompress::document_data::TextTemplateAttachment>,
     detach: bool,
-    field_bindings: serde_json::Value,
+    field_bindings: Vec<proto::InvoiceTemplateFieldBinding>,
     issue_closure: Option<common::proto::kompress::document_data::IssueClosure>,
     clear_issue_closure: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::CreateInvoiceTemplateTableResponse>, String> {
     let template_revision_id = template_revision_id
         .trim()
         .parse::<i64>()
@@ -178,8 +195,6 @@ pub async fn apply_invoice_template_table(
     if template_revision_id <= 0 {
         return Err("Template revision ID must be greater than zero".into());
     }
-    let field_bindings =
-        serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -205,7 +220,7 @@ pub async fn apply_invoice_template_table(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(response)
+    Ok(Wire(response))
 }
 
 #[tauri::command]
@@ -213,7 +228,7 @@ pub async fn get_table_definition(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::profile_tree_response::Table>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -233,14 +248,14 @@ pub async fn get_table_definition(
         .into_iter()
         .find(|t| t.name == table_name)
         .ok_or("table not found")?;
-    crate::wire::to_json(table)
+    Ok(Wire(table))
 }
 
 #[tauri::command]
 pub async fn put_table_definition(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::PutTableDefinitionRequest>,
+) -> Result<Wire<proto::PutTableDefinitionResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -249,8 +264,7 @@ pub async fn put_table_definition(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::PutTableDefinitionRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     super::builder::validate_column_link_modes(&req.add_columns)?;
     if let Some(replacement) = &req.replacement {
         for column in &replacement.columns {
@@ -264,14 +278,14 @@ pub async fn put_table_definition(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn add_table_columns(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::AddTableColumnsRequest>,
+) -> Result<Wire<proto::TableDefinitionResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -280,15 +294,14 @@ pub async fn add_table_columns(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::AddTableColumnsRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     super::builder::validate_column_link_modes(&req.columns)?;
     let resp = client
         .add_table_columns(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[derive(serde::Serialize)]
@@ -344,9 +357,7 @@ pub struct TableDeletionPlan {
 }
 
 fn invalid_table_deletion_plan() -> String {
-    crate::commands::command_error(serde_json::json!({
-        "i18n_key": "td-delete-plan-invalid",
-    }).to_string())
+    CommandError::refusal(ErrorReason::DeletionPlanInvalid, "td-delete-plan-invalid", "The server returned an invalid deletion plan", &[]).to_string()
 }
 
 #[tauri::command]
@@ -417,7 +428,7 @@ pub async fn delete_table(
     table_name: String,
     table_id: TableId,
     review_token: ReviewToken,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::DeleteTableResponse>, String> {
     let req = Reviewed::new(table_id, review_token).delete_request(profile_name, table_name);
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -432,14 +443,14 @@ pub async fn delete_table(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn delete_profile(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::DeleteProfileResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -454,14 +465,14 @@ pub async fn delete_profile(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn copy_profile(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::CopyProfileRequest>,
+) -> Result<Wire<proto::CopyProfileResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -470,14 +481,13 @@ pub async fn copy_profile(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::CopyProfileRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .copy_profile(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -552,7 +562,7 @@ pub async fn get_column_history(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<proto::GetAliasChangeHistoryResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -591,14 +601,14 @@ pub async fn get_column_history(
         .get_alias_change_history(req)
         .await
         .map_err(crate::commands::command_error)?;
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn set_column_presentation(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnPresentationRequest>,
+) -> Result<Wire<proto::SetColumnPresentationResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -607,28 +617,26 @@ pub async fn set_column_presentation(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::SetColumnPresentationRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .set_column_presentation(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn set_row_display_columns(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetRowDisplayColumnsRequest>,
+) -> Result<Wire<proto::SetRowDisplayColumnsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetRowDisplayColumnsRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -637,21 +645,20 @@ pub async fn set_row_display_columns(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_table_indexes(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetTableIndexesRequest>,
+) -> Result<Wire<proto::SetTableIndexesResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetTableIndexesRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -660,21 +667,20 @@ pub async fn set_table_indexes(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_table_unique_groups(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetTableUniqueGroupsRequest>,
+) -> Result<Wire<proto::SetTableUniqueGroupsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetTableUniqueGroupsRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -683,21 +689,20 @@ pub async fn set_table_unique_groups(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_column_required(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnRequiredRequest>,
+) -> Result<Wire<proto::SetColumnRequiredResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetColumnRequiredRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -706,21 +711,20 @@ pub async fn set_column_required(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_column_ledger_postings(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnLedgerPostingsRequest>,
+) -> Result<Wire<proto::SetColumnLedgerPostingsResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetColumnLedgerPostingsRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -729,21 +733,20 @@ pub async fn set_column_ledger_postings(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_column_unique(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnUniqueRequest>,
+) -> Result<Wire<proto::SetColumnUniqueResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
-    let req: common::proto::kompress::table_definition::SetColumnUniqueRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -752,14 +755,14 @@ pub async fn set_column_unique(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp.into_inner())
+    Ok(Wire(resp.into_inner()))
 }
 
 #[tauri::command]
 pub async fn set_column_option_aliases(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnOptionAliasesRequest>,
+) -> Result<Wire<proto::SetColumnOptionAliasesResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -768,21 +771,20 @@ pub async fn set_column_option_aliases(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::SetColumnOptionAliasesRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .set_column_option_aliases(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
 pub async fn set_column_form_visibility(
     state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+    payload: Wire<proto::SetColumnFormVisibilityRequest>,
+) -> Result<Wire<proto::SetColumnFormVisibilityResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -791,14 +793,13 @@ pub async fn set_column_form_visibility(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::table_definition::SetColumnFormVisibilityRequest =
-        crate::wire::from_json(payload)?;
+    let req = payload.0;
     let resp = client
         .set_column_form_visibility(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[derive(serde::Deserialize)]

@@ -12,6 +12,11 @@ export type AuthenticationPolicy = {
   groups: AuthenticationGroup[];
 };
 
+export type AuthorizationSnapshot = {
+  role: string;
+  permissions: Permission[];
+};
+
 export type InternalError = {
   reference_id: string;
   user_id: string;
@@ -42,8 +47,20 @@ export type ListInternalErrorsResponse = {
   total_count: Int64;
 };
 
+export type Permission = {
+  object: string;
+  action: string;
+};
+
 export type RecoveryCodes = {
   codes: string[];
+};
+
+export type Role = {
+  name: string;
+  kind: string;
+  built_in: boolean;
+  parent: string;
 };
 
 export type SecondFactorProofInput = {
@@ -126,4 +143,11 @@ export type TwoFactorStatus = {
   recovery_codes_remaining: number;
   setup_available: boolean;
   can_replace_codes_from_recovery_session: boolean;
+};
+
+export type UserSummary = {
+  id: string;
+  username: string;
+  email: string;
+  role: string;
 };

@@ -1,8 +1,8 @@
-use super::{AppState, State, parse_record_id};
-use crate::commands::command_error;
+use super::{AppState, State, parse_record_id, review::{Reviewable, cell, each}};
+use crate::{commands::command_error, wire::{Number, Wire}};
+use common::proto::kompress::common::cell_value::Kind;
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
-use serde_json::{Value, json};
 
 pub(super) fn connection(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
     crate::state::lock_state(&state.grpc, "connection")?.as_ref().cloned()
@@ -34,7 +34,7 @@ impl TryFrom<i32> for RecordAction {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
-enum RecordState {
+pub enum RecordState {
     Open,
     Locked,
     Sealed,
@@ -44,7 +44,7 @@ enum RecordState {
 #[tauri::command]
 pub async fn record_status(
     state: State<'_, AppState>, profile: String, table: String, id: String,
-) -> Result<Value, String> {
+) -> Result<RecordStatus, String> {
     let client = connection(&state)?;
     let args = wire::GetTableDataRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
@@ -52,38 +52,112 @@ pub async fn record_status(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let row = TablesDataClient::new(client.channel.clone()).get_record_status(request)
         .await.map_err(command_error)?.into_inner();
-    status_json(row)
+    row.try_into()
+}
+
+/// A column another record fills in. `table` is empty when this person may not read it.
+#[derive(serde::Serialize)]
+pub struct LockedColumn {
+    column: String,
+    table: String,
 }
 
 /// The protection of a record in its separate parts, as it was read or as an action left it.
-fn status_json(row: wire::RecordStatus) -> Result<Value, String> {
-    let state = match wire::RecordLockState::try_from(row.lock_state).map_err(command_error)? {
-        wire::RecordLockState::Open => RecordState::Open,
-        wire::RecordLockState::Locked => RecordState::Locked,
-        wire::RecordLockState::Sealed => RecordState::Sealed,
-        wire::RecordLockState::Unspecified if !row.supported => RecordState::Unknown,
-        wire::RecordLockState::Unspecified => return Err("Missing record state".into()),
-    };
-    let delivery = wire::RecordDelivery::try_from(row.delivery_state).map_err(command_error)?;
-    let retired = row.retired_at.map(wire::record_instant).transpose()?;
-    // The server decides what this person may do. Nothing of it is worked out here again.
-    let actions = row.available_actions.into_iter().map(RecordAction::try_from).collect::<Result<Vec<_>, _>>()?;
-    let locked = row.locked_columns.into_iter()
-        .map(|lock| json!({ "column": lock.column_name, "table": lock.source_table })).collect::<Vec<_>>();
-    Ok(json!({
-        "supported": row.supported, "dynamic": row.dynamic, "lockState": state,
-        "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
-        "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
-        "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
-        "ownerRetired": row.owner_retired,
-        "revision": row.record_revision.to_string(), "lockedColumns": locked, "availableActions": actions,
-    }))
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordStatus {
+    supported: bool,
+    dynamic: bool,
+    /// The strongest lock on the record itself. An open record can still have locked columns or a locked owner.
+    lock_state: RecordState,
+    delivery_state: Number<wire::RecordDelivery>,
+    delivery_reason: String,
+    /// A person holds one of the locks. Others can protect the record without it.
+    manual: bool,
+    retired: Option<String>,
+    inherited: bool,
+    owner_table: Option<String>,
+    owner_id: Wire<Option<i64>>,
+    owner_retired: bool,
+    revision: Wire<i64>,
+    locked_columns: Vec<LockedColumn>,
+    /// What this person may do now. The server decides it from everything above.
+    available_actions: Vec<RecordAction>,
+}
+
+impl TryFrom<wire::RecordStatus> for RecordStatus {
+    type Error = String;
+
+    fn try_from(row: wire::RecordStatus) -> Result<Self, String> {
+        let lock_state = match wire::RecordLockState::try_from(row.lock_state).map_err(command_error)? {
+            wire::RecordLockState::Open => RecordState::Open,
+            wire::RecordLockState::Locked => RecordState::Locked,
+            wire::RecordLockState::Sealed => RecordState::Sealed,
+            wire::RecordLockState::Unspecified if !row.supported => RecordState::Unknown,
+            wire::RecordLockState::Unspecified => return Err("Missing record state".into()),
+        };
+        let delivery = wire::RecordDelivery::try_from(row.delivery_state).map_err(command_error)?;
+        let retired = row.retired_at.map(wire::record_instant).transpose()?;
+        let locked_columns = row.locked_columns.into_iter()
+            .map(|lock| LockedColumn { column: lock.column_name, table: lock.source_table }).collect();
+        // The server decides what this person may do. Nothing of it is worked out here again.
+        let available_actions = each(row.available_actions)?;
+        Ok(Self {
+            supported: row.supported,
+            dynamic: row.dynamic,
+            lock_state,
+            delivery_state: Number(delivery),
+            delivery_reason: row.delivery_reason,
+            manual: row.manually_locked,
+            retired: retired.map(|at| at.to_string()),
+            inherited: row.inherited,
+            owner_table: row.owner_table,
+            owner_id: Wire(row.owner_id),
+            owner_retired: row.owner_retired,
+            revision: Wire(row.record_revision),
+            locked_columns,
+            available_actions,
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetiredRecord {
+    id: Wire<i64>,
+    revision: Wire<i64>,
+    at: String,
+    label: Vec<String>,
+    sealed: bool,
+    owner_retired: bool,
+}
+
+impl TryFrom<wire::RetiredRecord> for RetiredRecord {
+    type Error = String;
+
+    fn try_from(row: wire::RetiredRecord) -> Result<Self, String> {
+        let at = wire::record_instant(row.retired_at.ok_or("Missing retirement timestamp")?)?;
+        Ok(Self {
+            id: Wire(row.id),
+            revision: Wire(row.record_revision),
+            at: at.to_string(),
+            label: row.label,
+            sealed: row.sealed,
+            owner_retired: row.owner_retired,
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct RetiredRecords {
+    rows: Vec<RetiredRecord>,
+    more: bool,
 }
 
 #[tauri::command]
 pub async fn list_retired_records(
     state: State<'_, AppState>, profile: String, table: String, after: Option<String>,
-) -> Result<Value, String> {
+) -> Result<RetiredRecords, String> {
     let client = connection(&state)?;
     let args = wire::RetiredRecordsRequest {
         profile_name: profile, table_name: table,
@@ -92,22 +166,14 @@ pub async fn list_retired_records(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let page = TablesDataClient::new(client.channel.clone()).list_retired_records(request)
         .await.map_err(command_error)?.into_inner();
-    let rows = page.rows.into_iter().map(|row| {
-        let at = wire::record_instant(row.retired_at.ok_or("Missing retirement timestamp")?)?;
-        Ok(json!({
-            "id": row.id.to_string(), "revision": row.record_revision.to_string(),
-            "at": at.to_string(), "label": row.label, "sealed": row.sealed,
-            "ownerRetired": row.owner_retired,
-        }))
-    }).collect::<Result<Vec<_>, String>>()?;
-    Ok(json!({ "rows": rows, "more": page.has_more }))
+    Ok(RetiredRecords { rows: each(page.rows)?, more: page.has_more })
 }
 
 #[tauri::command]
 pub async fn change_record_status(
     state: State<'_, AppState>, profile: String, table: String, id: String,
     revision: String, action: RecordAction, reason: String, review_token: Option<String>,
-) -> Result<Value, String> {
+) -> Result<Reviewable<RecordStatus>, String> {
     let client = connection(&state)?;
     let mut tables = TablesDataClient::new(client.channel.clone());
     let preview = review_token.as_deref() == Some("");
@@ -123,7 +189,7 @@ pub async fn change_record_status(
             RecordAction::Restore => tables.preview_restore_record(request).await,
             RecordAction::AddManualLock | RecordAction::Retire => return Err("This action has no preview".into()),
         }.map_err(command_error)?;
-        return super::move_preview_json(response.into_inner());
+        return Reviewable::preview(response.into_inner());
     }
     let status = match action {
         RecordAction::AddManualLock => tables.add_manual_lock(request).await,
@@ -131,14 +197,30 @@ pub async fn change_record_status(
         RecordAction::Retire => tables.retire_record(request).await,
         RecordAction::Restore => tables.restore_record(request).await,
     }.map_err(|status| super::record_command_error(status.into()))?;
-    status_json(status.into_inner())
+    status.into_inner().try_into().map(Reviewable::Done)
+}
+
+/// Records of one table that belong to the record, a page of them.
+#[derive(serde::Serialize)]
+pub struct BlockerGroup {
+    table: String,
+    count: i64,
+    more: bool,
+    ids: Wire<Vec<i64>>,
+}
+
+#[derive(serde::Serialize)]
+pub struct DeletionBlockers {
+    groups: Vec<BlockerGroup>,
+    /// Some of them are in a table this person may not read.
+    restricted: bool,
 }
 
 #[tauri::command]
 pub async fn list_deletion_blockers(
     state: State<'_, AppState>, profile: String, table: String, id: String,
     child: Option<String>, after: Option<String>,
-) -> Result<Value, String> {
+) -> Result<DeletionBlockers, String> {
     let client = connection(&state)?;
     let args = wire::DeletionBlockersRequest {
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
@@ -147,33 +229,56 @@ pub async fn list_deletion_blockers(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let result = TablesDataClient::new(client.channel.clone()).list_deletion_blockers(request)
         .await.map_err(command_error)?.into_inner();
-    let groups = result.groups.into_iter().map(|group| json!({
-        "table": group.table_name, "count": group.count, "more": group.has_more,
-        "ids": group.ids.iter().map(i64::to_string).collect::<Vec<_>>(),
-    })).collect::<Vec<_>>();
-    Ok(json!({ "groups": groups, "restricted": result.restricted }))
+    let groups = result.groups.into_iter().map(|group| BlockerGroup {
+        table: group.table_name, count: group.count, more: group.has_more, ids: Wire(group.ids),
+    }).collect();
+    Ok(DeletionBlockers { groups, restricted: result.restricted })
 }
 
-pub(super) fn ledger_movements(items: Vec<wire::LedgerMovement>) -> Result<Vec<Value>, String> {
-    items.into_iter().map(|movement| {
+/// The last entry of a ledger column. One without an entry has neither a day nor an identity.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerMovement {
+    column: String,
+    entry_id: Wire<Option<i64>>,
+    balance: Option<Wire<Kind>>,
+    unit: String,
+    added: Option<Wire<Kind>>,
+    subtracted: Option<Wire<Kind>>,
+    created_at: Option<String>,
+    corrects: Wire<Option<i64>>,
+}
+
+impl TryFrom<wire::LedgerMovement> for LedgerMovement {
+    type Error = String;
+
+    fn try_from(movement: wire::LedgerMovement) -> Result<Self, String> {
         let created = movement.created_at.map(wire::record_instant).transpose()?;
         if movement.entry_id.is_some() != created.is_some() {
             return Err("Invalid ledger movement timestamp".to_owned());
         }
-        Ok(json!({
-            "column": movement.column, "entryId": movement.entry_id.map(|id| id.to_string()),
-            "balance": super::cell_json(movement.balance.as_ref()), "unit": movement.unit,
-            "added": super::cell_json(movement.added.as_ref()),
-            "subtracted": super::cell_json(movement.subtracted.as_ref()),
-            "createdAt": created.map(|at| at.to_string()),
-            "corrects": movement.corrects.map(|id| id.to_string()),
-        }))
-    }).collect()
+        Ok(Self {
+            column: movement.column,
+            entry_id: Wire(movement.entry_id),
+            balance: cell(movement.balance),
+            unit: movement.unit,
+            added: cell(movement.added),
+            subtracted: cell(movement.subtracted),
+            created_at: created.map(|at| at.to_string()),
+            corrects: Wire(movement.corrects),
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
+
+    /// The status as the page gets it.
+    fn status_json(row: wire::RecordStatus) -> Result<Value, String> {
+        RecordStatus::try_from(row).map(|status| serde_json::to_value(status).unwrap())
+    }
 
     fn locked_twice() -> wire::RecordStatus {
         wire::RecordStatus {

@@ -23,13 +23,13 @@ test("CSV remapping protects changed assignments, explicit omissions, defaults a
 });
 
 test("a changed or replaced table is told apart from every other import error", () => {
-  const refused = (change: unknown) => ({ kind: "import_contract", change, i18n_key: "import-contract-changed", args: { table: "Orders" } });
+  const refused = (reason: string) => ({ kind: "app", code: null, reason, message_key: "import-contract-changed", args: { table: "Orders" } });
   for (const change of ["changed", "replaced"] as const) {
-    assert.equal(importContractChange(refused(change)), change);
-    assert.equal(importContractChange(JSON.stringify(refused(change))), change);
+    assert.equal(importContractChange(refused(`import-contract-${change}`)), change);
+    assert.equal(importContractChange(JSON.stringify(refused(`import-contract-${change}`))), change);
   }
   for (const other of [
-    refused("renamed"), { kind: "grpc", code: 9, change: "changed" }, { change: "changed" },
+    refused("import-contract-renamed"), { kind: "grpc", code: 9, reason: "row-stale" }, { reason: "import-contract-changed" },
     "Table 'Orders' changed after the mapping was prepared", new Error("changed"), null, undefined,
   ]) assert.equal(importContractChange(other), null);
 });

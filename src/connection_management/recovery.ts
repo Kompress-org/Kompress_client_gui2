@@ -1,3 +1,4 @@
+import { readCommandError } from "../shared/api/commandError.ts";
 import { commandPolicies, restricted, type CommandName, type Policy } from "../shared/api/generated/policies.ts";
 
 /** What the registry in `src-tauri/src/commands/registry.rs` declares for a command. A name that is not there gets the strictest policy. */
@@ -13,14 +14,9 @@ export const ConnectionErrorCode = { InvalidArgument: 3, DeadlineExceeded: 4, No
 export type ConnectionErrorCode = typeof ConnectionErrorCode[keyof typeof ConnectionErrorCode];
 
 export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
-  let value = error;
-  if (typeof value === "string") {
-    try { value = JSON.parse(value); } catch { return null; }
-  }
-  if (typeof value !== "object" || value === null) return null;
-  const record = value as Record<string, unknown>;
-  if (record.kind !== "grpc") return null;
-  switch (record.code) {
+  const failure = readCommandError(error);
+  if (failure?.kind !== "grpc") return null;
+  switch (failure.code) {
     case ConnectionErrorCode.Aborted:
     case ConnectionErrorCode.DeadlineExceeded:
     case ConnectionErrorCode.FailedPrecondition:
@@ -29,7 +25,7 @@ export function grpcErrorCode(error: unknown): ConnectionErrorCode | null {
     case ConnectionErrorCode.PermissionDenied:
     case ConnectionErrorCode.Unavailable:
     case ConnectionErrorCode.Unauthenticated:
-      return record.code;
+      return failure.code;
     default:
       return null;
   }

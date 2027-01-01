@@ -1,5 +1,5 @@
 use super::{AppState, ReceivedTarget, State, api, command_error, positive_id, service};
-use crate::wire::to_json;
+use crate::wire::Wire;
 
 /// One received document and the year whose tables are offered for it.
 #[derive(serde::Deserialize)]
@@ -22,17 +22,17 @@ impl ChecklistTarget {
 pub async fn einvoicing_get_checklist(
     state: State<'_, AppState>,
     target: ChecklistTarget,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::InvoiceChecklist>, String> {
     let (mut client, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), target.proto()?)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         client
             .get_invoice_checklist(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 fn item_kind(kind: i32) -> Result<i32, String> {
@@ -49,7 +49,7 @@ pub async fn einvoicing_set_item_needed(
     kind: i32,
     row: String,
     needed: bool,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::InvoiceChecklist>, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::SetChecklistItemNeededRequest {
         checklist: Some(target.proto()?),
@@ -59,30 +59,30 @@ pub async fn einvoicing_set_item_needed(
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         client
             .set_checklist_item_needed(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[tauri::command]
 pub async fn einvoicing_create_missing(
     state: State<'_, AppState>,
     target: ChecklistTarget,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::CreateMissingRecordsResponse>, String> {
     let (mut client, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), target.proto()?)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         client
             .create_missing_records(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 /// Only approving and rejecting are decisions of a person.
@@ -103,7 +103,7 @@ pub async fn einvoicing_decide(
     with_open_items: bool,
     tell_supplier: Option<api::InvoiceAnswer>,
     verified_ibans: Vec<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::InvoiceChecklist>, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::DecideReceivedInvoiceRequest {
         checklist: Some(target.proto()?),
@@ -115,18 +115,19 @@ pub async fn einvoicing_decide(
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         client
             .decide_received_invoice(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::to_json;
 
     #[test]
     fn rows_and_records_cross_the_webview_as_text() {

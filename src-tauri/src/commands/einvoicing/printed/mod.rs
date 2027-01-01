@@ -1,6 +1,6 @@
 //! Printed invoice history and shared invoice and template choices.
 use common::proto::kompress::document_data::DocumentFormat;
-use super::{AppState, State, api, command_error, positive_id, service, to_json};
+use super::{AppState, State, Wire, api, command_error, positive_id, service};
 
 /// An open invoice, or an accepted one named by its delivery.
 #[derive(serde::Deserialize)]
@@ -40,7 +40,7 @@ pub async fn einvoicing_list_printed(
     state: State<'_, AppState>,
     profile_name: String,
     before_id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::ListPrintedInvoicesResponse>, String> {
     let payload = api::ListPrintedInvoicesRequest {
         profile_name,
         before_id: if before_id == "0" {
@@ -52,11 +52,11 @@ pub async fn einvoicing_list_printed(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    to_json(
+    Ok(Wire(
         service
             .list_printed_invoices(request)
             .await
             .map_err(command_error)?
             .into_inner(),
-    )
+    ))
 }

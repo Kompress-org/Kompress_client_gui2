@@ -240,14 +240,14 @@ pub async fn review_document_template_deletion(
     state: State<'_, AppState>,
     expected_template_revision_id: String,
     profile_name: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<crate::wire::Wire<common::proto::kompress::document_data::ReviewDocumentTemplateDeletionResponse>, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
     let review = client.review_document_template_deletion(positive_id(&expected_template_revision_id)?, profile_name)
         .await.map_err(crate::commands::command_error)?;
-    document_json(review)
+    Ok(crate::wire::Wire(review))
 }
 
 #[tauri::command]
@@ -604,7 +604,7 @@ mod tests {
             applied_template_revision_id: 9_007_199_254_740_997,
             review_token: "reviewed Lines".into(),
         };
-        let mut wire = document_json(&table).unwrap();
+        let mut wire = crate::wire::to_json(&table).unwrap();
         let reviewed: ReviewedTemplateTable = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(DocumentTemplateDeletionTable::try_from(reviewed).unwrap(), table);
         // A script or a rule changes without the table revision, so the review has to come along.
@@ -623,7 +623,7 @@ mod tests {
             preview_snapshot_ids: vec![9_007_199_254_740_993, i64::MAX],
             ..Default::default()
         };
-        let wire = document_json(&review).unwrap();
+        let wire = crate::wire::to_json(&review).unwrap();
         let ids: Vec<String> = serde_json::from_value(wire["preview_snapshot_ids"].clone()).unwrap();
         assert_eq!(ids.iter().map(|id| positive_id(id).unwrap()).collect::<Vec<_>>(), review.preview_snapshot_ids);
     }
@@ -645,7 +645,7 @@ mod tests {
                 collection_path: if parent_link_column_id.is_some() { "orders".into() } else { String::new() },
                 parent_link_column_id,
             };
-            let mut wire = document_json(&table).unwrap();
+            let mut wire = crate::wire::to_json(&table).unwrap();
             assert!(wire.get("review_token").is_none(), "a table that stays has nothing to review");
             let reviewed: ReviewedRetainedTable = serde_json::from_value(wire.clone()).unwrap();
             assert_eq!(DocumentTemplateRetainedTable::try_from(reviewed).unwrap(), table);

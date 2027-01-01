@@ -1,11 +1,9 @@
+import { readCommandError } from "../../shared/api/commandError.ts";
 import type { documentsApi, InvoiceTemplateFormat } from "../api.ts";
 import { DocumentState, type DocumentSnapshot } from "./documentSnapshot.ts";
 
 export function isRendererBusy(cause: unknown): boolean {
-  if (typeof cause === "string") {
-    try { cause = JSON.parse(cause); } catch { return false; }
-  }
-  return typeof cause === "object" && cause !== null && "kind" in cause && cause.kind === "document-renderer-busy";
+  return readCommandError(cause)?.kind === "document-renderer-busy";
 }
 
 // The native command prefixes the binary PDF with one line of JSON.

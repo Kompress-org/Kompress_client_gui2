@@ -3,14 +3,17 @@ pub mod copied_fields;
 pub mod duplicate;
 pub mod ledger_correction;
 pub mod history;
+pub mod review;
 
+use crate::commands::errors::CommandError;
 use crate::state::AppState;
-use crate::wire::to_json;
+use crate::wire::Wire;
 use common::domain::ReviewedLink;
 use common::proto::kompress::common::{AcceptLink, CellValue, CellWrite, LinkValue, cell_value::Kind};
 use common::proto::kompress::table_structure::TableStructureResponse;
+use common::proto::kompress::tables_data as api;
+use review::Reviewable;
 use std::collections::HashMap;
-use common::grpc_error::{REVIEW_REQUIRED_REASON, ROW_STALE_REASON};
 use tauri::State;
 
 #[tauri::command]
@@ -19,7 +22,7 @@ pub async fn get_record_at_position(
     profile_name: String,
     table_name: String,
     position: i32,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetTableDataResponse>, String> {
     if position <= 0 {
         return Err("Record position must be positive".into());
     }
@@ -31,7 +34,7 @@ pub async fn get_record_at_position(
         .get_table_data_by_position(profile_name, table_name, position)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(response)
+    Ok(Wire(response))
 }
 
 fn parse_navigation_mode(
@@ -52,14 +55,10 @@ pub(super) fn parse_record_id(value: &str) -> Result<i64, String> {
 /// A refusal the record form answers itself, by comparing with the saved record or
 /// by showing a review. Only its kind differs, the status stays the one the server sent.
 pub(super) fn record_command_error(error: anyhow::Error) -> String {
-    let status = crate::commands::status_in(&error);
-    let reason = status.and_then(crate::commands::error_reason);
-    if let (Some(status), Some(kind @ (ROW_STALE_REASON | REVIEW_REQUIRED_REASON))) = (status, reason) {
-        let mut value = crate::commands::grpc_error(status);
-        value["kind"] = kind.into();
-        return value.to_string();
+    match crate::commands::status_in(&error) {
+        Some(status) => CommandError::of_record(status).to_string(),
+        None => crate::commands::command_error(error),
     }
-    crate::commands::command_error(error)
 }
 
 /// The values of one record as the form sends them, typed by the structure of its table.
@@ -264,7 +263,7 @@ pub async fn get_last_record(
     profile_name: String,
     table_name: String,
     navigation_mode: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetLastTableDataResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -281,7 +280,7 @@ pub async fn get_last_record(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -290,7 +289,7 @@ pub async fn get_record(
     profile_name: String,
     table_name: String,
     id: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetTableDataResponse>, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -304,7 +303,7 @@ pub async fn get_record(
         .get_table_data(profile_name, table_name, id)
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -315,7 +314,7 @@ pub async fn get_filtered_record(
     query: String,
     fields: Vec<super::search::SearchFieldInput>,
     offset: u32,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetTableDataResponse>, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
@@ -335,7 +334,15 @@ pub async fn get_filtered_record(
     {
         return Err("Server returned invalid filtered form navigation metadata".into());
     }
-    to_json(response)
+    Ok(Wire(response))
+}
+
+/// How many rows a child table has for a record, or why nobody could count them.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChildCount {
+    Count(Wire<u64>),
+    Error(String),
 }
 
 #[tauri::command]
@@ -343,21 +350,19 @@ pub async fn count_child_records(
     state: State<'_, AppState>,
     profile_name: String,
     rows: Vec<(String, String, String)>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Vec<ChildCount>, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
     let counts = client.count_table_rows_batch(profile_name, rows).await;
-    Ok(serde_json::Value::Array(
-        counts
-            .into_iter()
-            .map(|count| match count {
-                Ok(count) => serde_json::json!({ "count": count.to_string() }),
-                Err(error) => serde_json::json!({ "error": error }),
-            })
-            .collect(),
-    ))
+    Ok(counts
+        .into_iter()
+        .map(|count| match count {
+            Ok(count) => ChildCount::Count(Wire(count)),
+            Err(error) => ChildCount::Error(error),
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -367,7 +372,7 @@ pub async fn get_record_for_navigation(
     table_name: String,
     id: String,
     navigation_mode: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetTableDataResponse>, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -386,7 +391,16 @@ pub async fn get_record_for_navigation(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
+}
+
+/// The record a typed number stands for. It is a position or an ID, as the person set it up.
+#[derive(serde::Serialize)]
+pub struct NavigatedRecord {
+    #[serde(flatten)]
+    record: Wire<api::GetTableDataResponse>,
+    resolved_id: String,
+    navigation_mode: String,
 }
 
 #[tauri::command]
@@ -395,7 +409,7 @@ pub async fn resolve_record_navigation_number(
     profile_name: String,
     table_name: String,
     number: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<NavigatedRecord, String> {
     let navigation_mode = crate::commands::settings::effective_record_navigation(&format!(
         "{profile_name}/{table_name}"
     ))?;
@@ -434,16 +448,7 @@ pub async fn resolve_record_navigation_number(
         .get("id")
         .cloned()
         .ok_or("Navigation lookup returned no record ID")?;
-    let mut value = to_json(resp)?;
-    let object = value
-        .as_object_mut()
-        .ok_or("Navigation lookup returned an invalid response")?;
-    object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
-    object.insert(
-        "navigation_mode".into(),
-        serde_json::Value::String(navigation_mode),
-    );
-    Ok(value)
+    Ok(NavigatedRecord { record: Wire(resp), resolved_id, navigation_mode })
 }
 
 #[tauri::command]
@@ -455,7 +460,7 @@ pub async fn get_adjacent_record(
     direction: i32,
     navigation_mode: String,
     anchor_position: u64,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::GetAdjacentTableDataResponse>, String> {
     let anchor_id = parse_record_id(&anchor_id)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -481,7 +486,7 @@ pub async fn get_adjacent_record(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -518,7 +523,7 @@ pub async fn create_record(
     data: serde_json::Value,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     operation: Option<SaveOperation>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::PostTableDataResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -575,32 +580,7 @@ pub async fn create_record(
             .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
             .into_inner()
     };
-    to_json(resp)
-}
-
-pub(super) fn move_preview_json(
-    preview: common::proto::kompress::tables_data::OwnerMovePreview,
-) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({
-        "preview_token": preview.preview_token,
-        "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
-            "column": source.column,
-            "source_id": source.source_id.to_string(),
-            "before_revision": source.before_revision.to_string(),
-            "after_revision": source.after_revision.to_string(),
-            "before_entry_id": source.before_entry_id.map(|id| id.to_string()),
-            "after_entry_id": source.after_entry_id.map(|id| id.to_string()),
-        })).collect::<Vec<_>>(),
-        "underlying_copies": duplicate::value_changes(preview.underlying_copies)?,
-        "changes": duplicate::value_changes(preview.changes)?,
-        "records": ledger_correction::record_changes_json(preview.records)?,
-        "owner": preview.owner.map(|owner| serde_json::json!({
-            "table_name": owner.table_name,
-            "old_id": owner.old_id.to_string(),
-            "new_id": owner.new_id.to_string(),
-        })),
-        "hidden_records": preview.hidden_records,
-    }))
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
@@ -613,7 +593,7 @@ pub async fn update_record(
     expected_revision: String,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     review_token: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Reviewable<Wire<api::PutTableDataResponse>>, String> {
     let expected_revision = parse_record_id(&expected_revision)?;
     let preview = review_token.as_deref() == Some("");
     let owner_move = review_token.map(|preview_token| common::proto::kompress::tables_data::OwnerMoveReview {
@@ -654,7 +634,7 @@ pub async fn update_record(
         if preview {
             let response = pricing.preview_priced_owner_move(request).await
                 .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-            return move_preview_json(response.into_inner());
+            return Reviewable::preview(response.into_inner());
         }
         pricing
             .put_priced_record(request)
@@ -678,7 +658,7 @@ pub async fn update_record(
             if preview {
                 let response = tables.preview_owner_move(request).await
                     .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?;
-                return move_preview_json(response.into_inner());
+                return Reviewable::preview(response.into_inner());
             }
             tables
                 .put_table_data_confirmed(request)
@@ -696,7 +676,7 @@ pub async fn update_record(
                 .into_inner()
         }
     };
-    to_json(response)
+    Ok(Reviewable::Done(Wire(response)))
 }
 
 #[tauri::command]
@@ -706,7 +686,7 @@ pub async fn delete_record(
     table_name: String,
     record_id: String,
     expected_revision: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<api::DeleteTableDataResponse>, String> {
     let record_id = parse_record_id(&record_id)?;
     let expected_revision = parse_record_id(&expected_revision)?;
     let (channel, token) = {
@@ -735,21 +715,7 @@ pub async fn delete_record(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
-    to_json(resp)
-}
-
-/// Keeps the protobuf variant through the webview boundary.
-fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde_json::Value {
-    cell.and_then(|cell| cell.kind.as_ref())
-        .map_or(serde_json::Value::Null, |kind| serde_json::json!(crate::wire::Wire(kind)))
-}
-
-fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFieldKind, String> {
-    use common::proto::kompress::tables_data::RecordFieldKind;
-    match RecordFieldKind::try_from(raw) {
-        Ok(RecordFieldKind::Unspecified) | Err(_) => Err(format!("Invalid record field kind {raw}")),
-        Ok(kind) => Ok(kind),
-    }
+    Ok(Wire(resp))
 }
 
 fn json_to_string_map(
@@ -772,8 +738,8 @@ fn json_to_string_map(
 
 #[cfg(test)]
 mod tests {
-    use super::{HashMap, REVIEW_REQUIRED_REASON, ROW_STALE_REASON, record_command_error};
-    use common::grpc_error::ERROR_REASON_METADATA_KEY;
+    use super::{HashMap, record_command_error};
+    use common::grpc_error::{ERROR_REASON_METADATA_KEY, REVIEW_REQUIRED_REASON, ROW_STALE_REASON};
 
     #[test]
     fn value_writes_preserve_typed_values_and_link_selections() {
@@ -823,12 +789,12 @@ mod tests {
     #[test]
     fn record_writes_keep_full_width_revisions_on_the_bridge() {
         use common::proto::kompress::tables_data::{PostTableDataResponse, PutTableDataResponse};
-        let created = super::to_json(PostTableDataResponse {
+        let created = crate::wire::to_json(PostTableDataResponse {
             inserted_id: i64::MAX, record_revision: i64::MAX - 1, ..Default::default()
         }).unwrap();
         assert_eq!(created["record_revision"], (i64::MAX - 1).to_string());
         assert_eq!(created["inserted_id"], i64::MAX.to_string());
-        let updated = super::to_json(PutTableDataResponse {
+        let updated = crate::wire::to_json(PutTableDataResponse {
             updated_id: i64::MAX - 2, record_revision: i64::MAX, ..Default::default()
         }).unwrap();
         assert_eq!(updated["record_revision"], i64::MAX.to_string());
@@ -891,7 +857,7 @@ mod tests {
             ..Default::default()
         };
         let row = GetTableDataResponse { resolved_links: HashMap::from([("link".into(), link)]), ..Default::default() };
-        let response = super::to_json(GetLastTableDataResponse { row: Some(row), last_id: i64::MAX, ..Default::default() }).unwrap();
+        let response = crate::wire::to_json(GetLastTableDataResponse { row: Some(row), last_id: i64::MAX, ..Default::default() }).unwrap();
         assert_eq!(response["last_id"], i64::MAX.to_string());
         let link = &response["row"]["resolved_links"]["link"];
         assert_eq!(link["id"], i64::MAX.to_string());
@@ -920,7 +886,7 @@ mod tests {
             assert_eq!(value["reason"], kind);
             assert_eq!(value["code"], code as i32);
             assert_eq!(value["message"], "row changed");
-            assert_eq!(value["i18n_key"], "record-changed-after-load");
+            assert_eq!(value["message_key"], "record-changed-after-load");
         }
     }
 

@@ -63,7 +63,9 @@ export const ROUNDED_NUMBERS: Record<string, string> = {
   "crate::commands::buffers::KeptEdits": "The place of a row in its list.",
   // Amounts of something that is shown.
   "get_record_count": "How many rows a table has.",
+  "crate::commands::record::actions::BlockerGroup": "How many records belong to this one.",
   "get_adjacent_record": "The position of a row among the shown ones.",
+  "common::proto::kompress::search::ReindexResponse": "How many rows and tables were indexed again.",
   "crate::commands::import_workflow::ImportProgress": "Rows, seconds and rows per second of a running import.",
   "crate::commands::import_workflow::ImportScriptInput": "How many rows a script counted.",
   "crate::commands::settings::GuiSettings": "The size of a font.",

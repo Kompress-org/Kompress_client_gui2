@@ -7,7 +7,7 @@ use common::proto::kompress::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{Wire, from_json, to_json};
+use super::{Number, Wire, from_json, to_json};
 
 /// The first whole number a JavaScript double cannot hold. It becomes 9007199254740992.
 const ROUNDED: i64 = (1 << 53) + 1;
@@ -122,4 +122,11 @@ fn report_revisions_and_versions_keep_every_digit_in_both_directions() {
         assert_eq!(json["source"][name], ROUNDED.to_string());
         assert_eq!(from_json::<ExecuteReportDatasetRequest>(json).unwrap(), request);
     }
+}
+
+#[test]
+fn an_enum_of_a_message_crosses_as_the_number_the_message_has() {
+    use common::proto::kompress::tables_data::{RecordDelivery, RecordStatus};
+    let status = serde_json::to_value(Number(RecordDelivery::SendAgain)).unwrap();
+    assert_eq!(status, json!(RecordStatus { delivery_state: RecordDelivery::SendAgain.into(), ..Default::default() }.delivery_state));
 }

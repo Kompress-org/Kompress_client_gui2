@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::wire::Wire;
 use common::money::MoneyRounding;
 use tauri::State;
 
@@ -6,7 +7,7 @@ use tauri::State;
 pub async fn get_catalog(
     state: State<'_, AppState>,
     profile_name: String,
-) -> Result<serde_json::Value, String> {
+) -> Result<Wire<common::proto::kompress::analytics::GetAnalyticsCatalogResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -24,7 +25,7 @@ pub async fn get_catalog(
             MoneyRounding::try_from(column.rounding).map_err(crate::commands::command_error)?;
         }
     }
-    crate::wire::to_json(resp)
+    Ok(Wire(resp))
 }
 
 #[tauri::command]
