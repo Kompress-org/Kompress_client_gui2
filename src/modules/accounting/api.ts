@@ -7,6 +7,7 @@ import type {
 import type { CarryAccounts } from "@/modules/accounting/lib/carryAccounts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/modules/accounting/lib/financialReports";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest, type ReviewedPosting } from "@/modules/accounting/lib/postingTemplates";
+import type { Int64 } from "@/shared/utils/int64";
 import * as singleEntry from "@/modules/accounting/lib/singleEntryAccounting";
 
 export type AccountingSectionId = "balances" | "reports" | "journal" | "opening" | "year_closing" | "periods";
@@ -17,16 +18,16 @@ export const accountingApi = {
     invoke<{ section: AccountingSectionId; availability: Availability }[]>("accounting_availability", { facts }),
 
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
-    invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
+    invoke<{ journals: JournalSummary[]; total_count: Int64; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
   searchJournalsPage: (query: JournalPageQuery) =>
-    invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals_page", { profileName: query.profile, nameQuery: query.text, status: query.status, periodFrom: query.periodFrom, periodTo: query.periodTo, account: query.account, newestFirst: query.newestFirst, pageSize: query.pageSize, pageToken: query.pageToken }),
+    invoke<{ journals: JournalSummary[]; total_count: Int64; next_page_token: string }>("search_journals_page", { profileName: query.profile, nameQuery: query.text, status: query.status, periodFrom: query.periodFrom, periodTo: query.periodTo, account: query.account, newestFirst: query.newestFirst, pageSize: query.pageSize, pageToken: query.pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
   getAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("get_accounting_period", { periodId }),
   closeJournal: (profileName: string, journalId: string) => invoke<unknown>("close_journal", { profileName, journalId }),
   reopenJournal: (profileName: string, journalId: string) => invoke<unknown>("reopen_journal", { profileName, journalId }),
   getAccountingStatus: (profileName: string) => invoke<AccountingStatus>("get_accounting_status", { profileName }),
   listUnbalancedJournals: (profileName: string, pageSize = 50, pageToken = "", currency = "") =>
-    invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: number; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),
+    invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: Int64; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),
   configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
     invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
   closeAccountingPeriod: (periodId: string, revaluationPreview: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId, revaluationPreview }),

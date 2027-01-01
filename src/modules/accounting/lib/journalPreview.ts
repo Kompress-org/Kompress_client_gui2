@@ -20,7 +20,7 @@ export type JournalPreviewLine = {
   description: string;
   sourceTableName: string;
   sourceRecordId: string;
-  sourceRowRevision: string;
+  sourceRecordRevision: string;
   originalAmount: string;
   postingDate: string;
   originalCurrency: string;
@@ -106,7 +106,7 @@ export function normalizeJournalResponse(response: any): JournalPreview {
       description: text(line?.description),
       sourceTableName: text(value(line, "source_table_name", "sourceTableName")),
       sourceRecordId: text(value(line, "source_record_id", "sourceRecordId")),
-      sourceRowRevision: text(value(line, "source_row_revision", "sourceRowRevision")),
+      sourceRecordRevision: text(value(line, "source_record_revision", "sourceRecordRevision")),
       originalAmount: text(line?.original?.amount),
       postingDate: text(value(line, "posting_date", "postingDate")),
       originalCurrency: text(line?.original?.currency),

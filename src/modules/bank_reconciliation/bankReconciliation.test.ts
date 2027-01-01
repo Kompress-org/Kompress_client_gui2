@@ -38,7 +38,7 @@ test("unverified bank support remains explicit and rejects unknown protocol stat
 test("reconciliation dates stay canonical and render according to date preferences", () => {
   const report = parseBankReconciliation({ id: "1", binding_id: "2", through_date: "2026-09-27", reconciled_through: "2026-09-20",
     statement_opening_balance: { amount: "100", currency: "EUR" }, statement_closing_balance: { amount: "150", currency: "EUR" }, ledger_opening_balance: { amount: "100", currency: "EUR" }, ledger_closing_balance: { amount: "150", currency: "EUR" },
-    issues: [{ kind: 7, message: "Missing statement", entry_id: "", record_id: "", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }], created_at: "2026-09-27T12:00:00Z", source_fingerprint: "hash" });
+    problems: [{ kind: 7, message: "Missing statement", entry_id: "", record_id: "", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }], created_at: "2026-09-27T12:00:00Z", source_fingerprint: "hash" });
   configureDateOrder("day-month-year");
   assert.equal(formatTemporal(report.reconciled_through), "20-09-2026");
   configureDateOrder("year-month-day");
@@ -63,10 +63,10 @@ test("bank screen translations exist in all supported languages", () => {
 });
 
 test("possible duplicate decisions require an explicit choice and reason and never override reference conflicts", () => {
-  const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, issues: [], statements: [
+  const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, problems: [], statements: [
     { statement: { id: "", binding_id: "1", bank_reference: "S1", iban: "", currency: "EUR",
       from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: { amount: "0", currency: "EUR" }, closing_balance: { amount: "0", currency: "EUR" },
-      imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], issues: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "12", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }] },
+      imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], problems: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "12", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }] },
   ] };
   const decision: DuplicateDecision = { statement_reference: "S1", entry_index: 0, choice: 1, existing_entry_id: "", reason: "Two separate payments confirmed", existing_statement_reference: "", existing_entry_index: 0 };
   assert.equal(canCommitPreview(preview, []), false);
@@ -76,21 +76,21 @@ test("possible duplicate decisions require an explicit choice and reason and nev
   assert.equal(canCommitPreview(preview, [{ ...decision, choice: 2 }]), false);
   assert.equal(canCommitPreview(preview, [{ ...decision, choice: 2, existing_entry_id: "12" }]), true);
   assert.equal(canCommitPreview(preview, [{ ...decision, statement_reference: "S2" }]), false);
-  preview.statements[0].issues[0].kind = 5;
+  preview.statements[0].problems[0].kind = 5;
   assert.equal(canCommitPreview(preview, [decision]), false);
 });
 
 test("duplicates within one file must identify the earlier statement and transaction", () => {
-  const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, issues: [], statements: [
+  const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, problems: [], statements: [
     { statement: { id: "", binding_id: "1", bank_reference: "S2", iban: "", currency: "EUR",
       from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: { amount: "0", currency: "EUR" }, closing_balance: { amount: "0", currency: "EUR" },
-      imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], issues: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "", blocking: true, duplicate_statement_reference: "S1", duplicate_entry_index: 2 }] },
+      imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], problems: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "", blocking: true, duplicate_statement_reference: "S1", duplicate_entry_index: 2 }] },
   ] };
   const decision: DuplicateDecision = { statement_reference: "S2", entry_index: 0, choice: 2, existing_entry_id: "", reason: "Overlapping exports", existing_statement_reference: "S1", existing_entry_index: 2 };
   assert.equal(canCommitPreview(preview, [decision]), true);
   assert.equal(canCommitPreview(preview, [{ ...decision, existing_statement_reference: "S3" }]), false);
   assert.equal(canCommitPreview(preview, [{ ...decision, existing_entry_index: 1 }]), false);
-  preview.issues.push({ kind: 1, message: "Duplicate file", entry_id: "", record_id: "", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 });
+  preview.problems.push({ kind: 1, message: "Duplicate file", entry_id: "", record_id: "", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 });
   assert.equal(canCommitPreview(preview, [decision]), false);
 });
 

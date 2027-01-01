@@ -3,7 +3,7 @@ import { CategoryKind, ClassBook, LineSection, LineTarget, Statement, type BookC
 
 /** The current detail lines of the statement of assets and liabilities, in form order; comparative balances are entered for these. */
 export function comparativeLines(lines: FormLine[]): FormLine[] {
-  return lines.filter(line => !line.archived && line.statement === Statement.AssetsAndLiabilities && line.section !== 0).sort((a, b) => a.form_row - b.form_row);
+  return lines.filter(line => !line.retired && line.statement === Statement.AssetsAndLiabilities && line.section !== 0).sort((a, b) => a.form_row - b.form_row);
 }
 
 /** Balances of another profile's closed statement, matched to this profile's lines by label. Totals are calculated again;
@@ -73,7 +73,7 @@ export const standardOverdraftLine = 35;
 /** The current line a standard line was created as, found by its statement and its label in the user's language. */
 export function standardLineId(lines: FormLine[], key: number, label: (key: number) => string): string | undefined {
   const value = standardLines.find(line => line.key === key);
-  return value && lines.find(line => !line.archived && line.statement === value.statement && line.label === label(key))?.id;
+  return value && lines.find(line => !line.retired && line.statement === value.statement && line.label === label(key))?.id;
 }
 
 /** Creates the standard lines the form lacks, parts before the totals that add them, placed after the current lines of
@@ -85,7 +85,7 @@ export async function addStandardLines(lines: FormLine[], label: (key: number) =
     if (id) ids.set(value.key, id);
   }
   const base = new Map([Statement.IncomeAndExpenses, Statement.AssetsAndLiabilities].map(statement =>
-    [statement, Math.max(0, ...lines.filter(line => !line.archived && line.statement === statement).map(line => line.form_row))]));
+    [statement, Math.max(0, ...lines.filter(line => !line.retired && line.statement === statement).map(line => line.form_row))]));
   const position = (value: StandardLine) => standardLines.filter(line => line.statement === value.statement).indexOf(value) + 1;
   let pending = standardLines.filter(value => !ids.has(value.key));
   while (pending.length > 0) {
@@ -93,7 +93,7 @@ export async function addStandardLines(lines: FormLine[], label: (key: number) =
     if (ready.length === 0) throw new Error("The standard form names a line it does not define");
     for (const value of ready) {
       const saved = await save({ id: "", revision: "", statement: value.statement, form_row: base.get(value.statement)! + position(value), label: label(value.key),
-        section: value.section, parts: value.parts.map(part => ({ line_id: ids.get(part.key)!, subtract: part.subtract })), archived: false });
+        section: value.section, parts: value.parts.map(part => ({ line_id: ids.get(part.key)!, subtract: part.subtract })), retired: false });
       ids.set(value.key, saved.id);
     }
     pending = pending.filter(value => !ready.includes(value));
@@ -130,9 +130,9 @@ export const classSections: Record<ClassBook, LineSection[]> = {
   [ClassBook.Payable]: [LineSection.Liability],
 };
 
-/** Current detail lines of the sections; an archived line stays selectable only where it is already chosen. */
+/** Current detail lines of the sections; an retired line stays selectable only where it is already chosen. */
 export function sectionLines(lines: FormLine[], sections: LineSection[], current = ""): FormLine[] {
-  return lines.filter(line => sections.includes(line.section as LineSection) && (!line.archived || line.id === current)).sort((a, b) => a.statement - b.statement || a.form_row - b.form_row);
+  return lines.filter(line => sections.includes(line.section as LineSection) && (!line.retired || line.id === current)).sort((a, b) => a.statement - b.statement || a.form_row - b.form_row);
 }
 
 /** The classes offered as a starting set, named by `single-entry-default-class-N` in the user's language.

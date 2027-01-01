@@ -19,7 +19,7 @@ export type CarryAccounts = {
   not_covered_total: Money | null;
   closing_account_balance: Money | null;
   balanced: boolean | null;
-  issues: { kind: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; root: string; account: string; amount: Money | null }[];
+  problems: { kind: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; root: string; account: string; amount: Money | null }[];
   visible_rows: CarryRow[];
   internal_rows: CarryRow[];
   closing_journal_ids: string[];

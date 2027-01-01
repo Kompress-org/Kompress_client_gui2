@@ -7,7 +7,7 @@ export type AnswerTarget = { profile_name: string; channel: string; id: string }
 export const answersApi = {
   read: (target: AnswerTarget) => invoke<Answers>("einvoicing_get_answers", { target }),
   record: (target: AnswerTarget, view: Answers, finding: Finding) =>
-    invoke<Answers>("einvoicing_resolve_answer", { target, revision: view.revision, finding }),
+    invoke<Answers>("einvoicing_resolve_answer", { target, answerToken: view.answer_token, finding }),
 };
 
 export const Work = { None: "", Reading: "reading", Sending: "sending" } as const;

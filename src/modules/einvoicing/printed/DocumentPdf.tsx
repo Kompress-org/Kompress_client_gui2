@@ -16,10 +16,10 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import type { PrintedInvoice } from "./model";
 
-export type PdfVersion = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "revision">; number: string };
+export type PdfVersion = { document: Pick<PrintedInvoice, "profile_name" | "document_id" | "document_revision">; number: string };
 
 /** A copy of a historical text version. Original files of manual issues are read separately. */
-function DocumentPdf({ document: { profile_name: profile, document_id: id, revision }, number }: PdfVersion) {
+function DocumentPdf({ document: { profile_name: profile, document_id: id, document_revision: revision }, number }: PdfVersion) {
   const [saved, setSaved] = useState<DocumentSnapshot | null>(null);
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState<PdfPrint | null>(null);
@@ -31,7 +31,7 @@ function DocumentPdf({ document: { profile_name: profile, document_id: id, revis
     let current = true;
     setSaved(null); setError("");
     void documentsApi.getDocumentRevision(profile, id, revision).then(({ document }) => {
-      if (!document || document.document_id !== id || document.revision !== revision) throw new Error(tr("documents-revision-not-found"));
+      if (!document || document.document_id !== id || document.document_revision !== revision) throw new Error(tr("documents-revision-not-found"));
       if (document.state !== DocumentState.Issued) {
         throw new Error(tr("documents-workspace-gone"));
       }

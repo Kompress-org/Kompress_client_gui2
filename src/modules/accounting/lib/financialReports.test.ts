@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, isZeroReportAmount, reportHasActivity, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
+import { ClosingKind, ReportBasis, ReportProblem, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, isZeroReportAmount, reportHasActivity, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
 import { accountingLocation, accountingView } from "./accountingWorkspace.ts";
 import { configureDateOrder, formatTemporal } from "../../../shared/temporal/temporal.ts";
 
@@ -14,7 +14,7 @@ function report(): FinancialReportBundle {
     source: { period: { ...period }, periods: [{ ...period }], currency: "EUR", account_catalogue: "My renamed accounts", account_catalogue_id: "9007199254740995", basis: ReportBasis.Posted, closing_journals: [] },
     trial_balance: { period: { ...period }, currency: "EUR", totals: { ...amounts }, rows: [{ ...amounts, account: "211001", depth: 0, is_summary: false, currency: "EUR" }] },
     balance_sheet: { rows: [{ account: "211001", statement_class: 1, amount: eur("100.00000000000000000001") }], assets: eur("100.00000000000000000001"), equity_and_liabilities: eur("0"), untransferred_result: eur("100.00000000000000000001"), difference: eur("0") },
-    profit_and_loss: { rows: [{ account: "604", statement_class: 4, amount: eur("100.00000000000000000001") }], revenue: eur("100.00000000000000000001"), expenses: eur("0"), result: eur("100.00000000000000000001") }, issues: [],
+    profit_and_loss: { rows: [{ account: "604", statement_class: 4, amount: eur("100.00000000000000000001") }], revenue: eur("100.00000000000000000001"), expenses: eur("0"), result: eur("100.00000000000000000001") }, problems: [],
   };
 }
 function request(): FinancialReportRequest { return { profile_name: "books", period_id: period.id, first_period_id: "0", basis: ReportBasis.Posted, closing_journals: [] }; }
@@ -63,27 +63,27 @@ test("saving requires every source generation to be closed", () => {
   assert.equal(finalizationBlock(input), "open");
 });
 
-test("unexpected-side warnings permit saving; reconciliation issues prevent it", () => {
+test("unexpected-side warnings permit saving; reconciliation problems prevent it", () => {
   const input = report();
-  input.issues = [{ kind: ReportIssue.UnexpectedSide, account: "211", message: "Contra balance" }];
+  input.problems = [{ kind: ReportProblem.UnexpectedSide, account: "211", message: "Contra balance" }];
   assert.equal(finalizationBlock(input), null);
-  for (const kind of [ReportIssue.Opening, ReportIssue.Movement, ReportIssue.Closing, ReportIssue.OpenPeriod]) {
-    input.issues = [{ kind, account: "", message: "Review" }];
-    assert.equal(finalizationBlock(input), "issues");
+  for (const kind of [ReportProblem.Opening, ReportProblem.Movement, ReportProblem.Closing, ReportProblem.OpenPeriod]) {
+    input.problems = [{ kind, account: "", message: "Review" }];
+    assert.equal(finalizationBlock(input), "problems");
   }
 });
 
 test("a tiny nonzero difference is never rounded into readiness", () => {
   const input = report();
   input.balance_sheet.difference = eur("0.00000000000000000001");
-  assert.equal(finalizationBlock(input), "issues");
+  assert.equal(finalizationBlock(input), "problems");
   input.balance_sheet.difference = eur("-0.000");
   assert.equal(finalizationBlock(input), null);
 });
 
 test("missing outputs and unknown protobuf domain values fail at the boundary", () => {
   assert.throws(() => parseFinancialReport({ ...report(), profit_and_loss: null }));
-  assert.throws(() => parseFinancialReport({ ...report(), issues: [{ kind: 99, account: "", message: "future issue" }] }));
+  assert.throws(() => parseFinancialReport({ ...report(), problems: [{ kind: 99, account: "", message: "future problem" }] }));
   assert.throws(() => parseFinancialReport({ ...report(), source: { ...report().source, basis: 99 } }));
   assert.throws(() => parseFinancialReport({ ...report(), balance_sheet: { ...report().balance_sheet, assets: 100 } }));
   assert.throws(() => parseFinancialReport({ ...report(), profit_and_loss: { ...report().profit_and_loss, rows: [{ account: "x", statement_class: 0, amount: eur("1") }] } }));

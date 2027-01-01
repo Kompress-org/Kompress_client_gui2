@@ -5,13 +5,13 @@ import { accountingApi } from "@/modules/accounting/api";
 import { translate as tr, translateError } from "@/i18n";
 import { formatTemporal } from "@/shared/temporal/temporal";
 import { SourceKind, EntryState, MatchState, MatchPurpose, candidateKey, selectedAllocations,
-  type BankBinding, type BankCandidate, type BankTable, type ReviewItem, type ResolutionGroup, type SourceBinding, type BankIssue } from "@/modules/bank_reconciliation/bankReconciliation";
+  type BankBinding, type BankCandidate, type BankTable, type ReviewItem, type ResolutionGroup, type SourceBinding, type BankProblem } from "@/modules/bank_reconciliation/bankReconciliation";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 
-export function BankTransactionReview({ profile, item, binding, tables, issues, busy, canConfirm, canUndo, canCreate, onResolve, onUndo, onCreate }: {
-  profile: string; item: ReviewItem; binding: BankBinding; tables: BankTable[]; issues: BankIssue[]; busy: boolean; canConfirm: boolean; canUndo: boolean;
+export function BankTransactionReview({ profile, item, binding, tables, problems, busy, canConfirm, canUndo, canCreate, onResolve, onUndo, onCreate }: {
+  profile: string; item: ReviewItem; binding: BankBinding; tables: BankTable[]; problems: BankProblem[]; busy: boolean; canConfirm: boolean; canUndo: boolean;
   canCreate: (table: string) => boolean; onResolve: (groups: ResolutionGroup[], reason: string) => void;
   onUndo: (id: string, reason: string) => void; onCreate: (source: SourceBinding, amount: string) => void;
 }) {
@@ -68,7 +68,7 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
     </div>
     {item.entry.description && <p className="text-sm">{item.entry.description}</p>}
     {conflict && <p className="text-sm text-destructive-text">{tr("bank-changed-records")}</p>}
-    {issues.map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
+    {problems.map((problem, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(problem.message)}</p>)}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy || searching} className="grid gap-4">
       {item.groups.map((group) => <div key={group.kind} className="grid gap-2 rounded-lg bg-muted p-3">

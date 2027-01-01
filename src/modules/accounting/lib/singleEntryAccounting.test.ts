@@ -52,7 +52,7 @@ test("accounting settings preserve the reopening switch, transit line and optimi
 
 test("form lines are either detail lines with a section or totals with parts", () => {
   const detail: SingleEntry.FormLine = { id: "3", revision: "1", statement: singleEntry.Statement.IncomeAndExpenses, form_row: 3, label: "Other taxable income",
-    section: singleEntry.LineSection.Income, parts: [], archived: false };
+    section: singleEntry.LineSection.Income, parts: [], retired: false };
   const total: SingleEntry.FormLine = { ...detail, id: "4", form_row: 4, label: "Total income", section: 0, parts: [{ line_id: "3", subtract: false }, { line_id: "9007199254740993", subtract: true }] };
   assert.deepEqual(singleEntry.parseFormLine(detail), detail);
   assert.deepEqual(singleEntry.parseFormLine(total), total);
@@ -65,19 +65,19 @@ test("form lines are either detail lines with a section or totals with parts", (
 });
 
 test("categories retain their kind, statement line and archive flag", () => {
-  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, line_id: "2", archived: false, revision: "2" };
+  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, line_id: "2", retired: false, revision: "2" };
   assert.deepEqual(singleEntry.parseCategory(category), category);
   assert.throws(() => singleEntry.parseCategory({ ...category, revision: 2 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, revision: "" }));
-  assert.deepEqual(singleEntry.parseCategory({ ...category, line_id: "", archived: true }), { ...category, line_id: "", archived: true });
+  assert.deepEqual(singleEntry.parseCategory({ ...category, line_id: "", retired: true }), { ...category, line_id: "", retired: true });
   assert.throws(() => singleEntry.parseCategory({ ...category, line_id: 2 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 0 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 3 }));
-  assert.throws(() => singleEntry.parseCategory({ ...category, archived: "false" }));
+  assert.throws(() => singleEntry.parseCategory({ ...category, retired: "false" }));
 });
 
 test("classes retain their book and statement line", () => {
-  const value: SingleEntry.BookClass = { id: "4", name: "Goods", book: singleEntry.ClassBook.Register, line_id: "28", archived: false, revision: "1" };
+  const value: SingleEntry.BookClass = { id: "4", name: "Goods", book: singleEntry.ClassBook.Register, line_id: "28", retired: false, revision: "1" };
   assert.deepEqual(singleEntry.parseBookClass(value), value);
   assert.throws(() => singleEntry.parseBookClass({ ...value, book: 0 }));
   assert.throws(() => singleEntry.parseBookClass({ ...value, line_id: "" }), "a class always feeds a statement line");
@@ -110,10 +110,10 @@ test("comparatives preserve exact amounts and the destination revision when impo
   const { Statement, LineSection } = singleEntry;
   // The other profile's lines have their own identifiers; balances follow the label onto this profile's form.
   const lines: SingleEntry.FormLine[] = [
-    { id: "50", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 2, label: "Cash", section: LineSection.Asset, parts: [], archived: false },
-    { id: "51", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 1, label: "Loans", section: LineSection.Liability, parts: [], archived: false },
-    { id: "52", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 3, label: "Total assets", section: 0, parts: [{ line_id: "50", subtract: false }], archived: false },
-    { id: "53", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 4, label: "Old line", section: LineSection.Asset, parts: [], archived: true },
+    { id: "50", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 2, label: "Cash", section: LineSection.Asset, parts: [], retired: false },
+    { id: "51", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 1, label: "Loans", section: LineSection.Liability, parts: [], retired: false },
+    { id: "52", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 3, label: "Total assets", section: 0, parts: [{ line_id: "50", subtract: false }], retired: false },
+    { id: "53", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 4, label: "Old line", section: LineSection.Asset, parts: [], retired: true },
   ];
   const line = { line_id: "18", label: "Cash", total: false, amount_accounting: { amount: "123456789.01", currency: "EUR" }, previous_amount_accounting: { amount: "7", currency: "EUR" }, form_row: 10 };
   const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [],
@@ -335,9 +335,9 @@ test("adding the standard form keeps existing lines and creates parts before the
   const { Statement, LineSection } = singleEntry;
   const label = (key: number) => `Line ${key}`;
   const existing: SingleEntry.FormLine[] = [
-    { id: "100", revision: "1", statement: Statement.IncomeAndExpenses, form_row: 1, label: "Line 1", section: LineSection.Income, parts: [], archived: false },
-    { id: "101", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 7, label: "Own line", section: LineSection.Asset, parts: [], archived: false },
-    { id: "102", revision: "2", statement: Statement.IncomeAndExpenses, form_row: 40, label: "Line 2", section: LineSection.Income, parts: [], archived: true },
+    { id: "100", revision: "1", statement: Statement.IncomeAndExpenses, form_row: 1, label: "Line 1", section: LineSection.Income, parts: [], retired: false },
+    { id: "101", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 7, label: "Own line", section: LineSection.Asset, parts: [], retired: false },
+    { id: "102", revision: "2", statement: Statement.IncomeAndExpenses, form_row: 40, label: "Line 2", section: LineSection.Income, parts: [], retired: true },
   ];
   const saved: SingleEntry.FormLine[] = [];
   const ids = await drafts.addStandardLines(existing, label, async line => {
@@ -346,7 +346,7 @@ test("adding the standard form keeps existing lines and creates parts before the
     saved.push(value);
     return value;
   });
-  assert.equal(saved.length, drafts.standardLines.length - 1, "the current standard line is kept; an archived one is replaced");
+  assert.equal(saved.length, drafts.standardLines.length - 1, "the current standard line is kept; an retired one is replaced");
   assert.equal(ids.get(1), "100");
   assert.equal(ids.size, drafts.standardLines.length);
   const row = (key: number) => saved.find(value => value.label === label(key))!.form_row;

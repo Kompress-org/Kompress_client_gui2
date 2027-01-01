@@ -16,16 +16,16 @@ const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31"
 const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: { amount: "100", currency: "USD" }, outstanding_accounting: { amount: "90", currency: "EUR" }, source: null, line_id: "15" };
 const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", outstanding: { amount: "100", currency: "EUR" }, line_id: "" };
 const account: CashAccount = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: { amount: "500", currency: "EUR" }, balance_accounting: { amount: "500", currency: "EUR" }, line_id: "19", overdraft_line_id: "" };
-const formLine = (id: string, statement: 1 | 2, form_row: number, label: string, section: 0 | 1 | 2 | 3 | 4, parts: string[] = [], archived = false): FormLine =>
-  ({ id, revision: "1", statement, form_row, label, section, parts: parts.map(line_id => ({ line_id, subtract: false })), archived });
+const formLine = (id: string, statement: 1 | 2, form_row: number, label: string, section: 0 | 1 | 2 | 3 | 4, parts: string[] = [], retired = false): FormLine =>
+  ({ id, revision: "1", statement, form_row, label, section, parts: parts.map(line_id => ({ line_id, subtract: false })), retired });
 const formLines = [formLine("1", 1, 1, "Goods sales", 1), formLine("2", 1, 2, "Products and services", 1), formLine("3", 1, 3, "Other taxable income", 1), formLine("6", 1, 6, "Services", 2),
   formLine("15", 2, 3, "Financial assets", 3), formLine("28", 2, 6, "Goods", 3), formLine("17", 2, 8, "Receivables", 3), formLine("19", 2, 11, "Bank balances", 3),
   formLine("22", 2, 15, "Total assets", 0, ["15", "28", "17", "19"]), formLine("23", 2, 17, "Payables", 4), formLine("35", 2, 18, "Loans", 4), formLine("40", 2, 30, "Retired line", 3, [], true)];
 const workspace: Workspace = { accounting_currency: "EUR", comparatives: null, settings: { revision: "", allow_reopening: false, transit_line_id: "" }, form_lines: formLines, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [],
-  categories: [{ id: "6", name: "Consulting", kind: 1, line_id: "2", archived: false, revision: "1" }, { id: "7", name: "Bank fees", kind: 2, line_id: "6", archived: false, revision: "1" },
-    { id: "8", name: "Old sales", kind: 1, line_id: "3", archived: true, revision: "1" }],
-  classes: [{ id: "9", name: "Loans provided", book: 2, line_id: "15", archived: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, line_id: "23", archived: false, revision: "1" },
-    { id: "11", name: "Old receivables", book: 2, line_id: "17", archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, line_id: "28", archived: false, revision: "1" }],
+  categories: [{ id: "6", name: "Consulting", kind: 1, line_id: "2", retired: false, revision: "1" }, { id: "7", name: "Bank fees", kind: 2, line_id: "6", retired: false, revision: "1" },
+    { id: "8", name: "Old sales", kind: 1, line_id: "3", retired: true, revision: "1" }],
+  classes: [{ id: "9", name: "Loans provided", book: 2, line_id: "15", retired: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, line_id: "23", retired: false, revision: "1" },
+    { id: "11", name: "Old receivables", book: 2, line_id: "17", retired: true, revision: "1" }, { id: "12", name: "Goods", book: 1, line_id: "28", retired: false, revision: "1" }],
   revaluation_rules: [{ id: "13", revision: "1", cash_account_id: "", class_id: "9", mode: 2, reason: "", rate_policy: 1, rate_source: "", gain_category_id: "", loss_category_id: "" }] };
 const line = (target: number, item_id: string, amount_accounting: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_accounting: { amount: amount_accounting, currency: "EUR" }, amount: null, quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, entryBlocked: false, onSave: async () => {}, onCancel() {} };
@@ -44,7 +44,7 @@ test("existing obligation form shows the original date using the configured orde
     assert.match(html, /value="15" selected=""/);
     assert.match(html, /value="9" selected="">Loans provided/);
     assert.ok(!html.includes("Trade payables"), "only classes of the obligation's book are offered");
-    assert.ok(!html.includes("Old receivables"), "archived classes are not offered");
+    assert.ok(!html.includes("Old receivables"), "retired classes are not offered");
     assert.ok(!html.includes("Lines"), "an existing obligation changes only through separate postings");
     assert.ok(!html.includes("⟪"));
   }
@@ -82,7 +82,7 @@ test("posting form shows the unclassified money difference and only user posting
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor }));
   assert.ok(html.includes("Unclassified difference: 20"));
   assert.match(html, /value="6" selected="">Consulting · Income/);
-  assert.ok(!html.includes("Old sales"), "archived categories are not offered");
+  assert.ok(!html.includes("Old sales"), "retired categories are not offered");
   assert.match(html, /value="2">Opening/);
   assert.ok(!html.includes('value="5">Reversal'));
   assert.ok(!html.includes("Exchange-rate evidence"));
@@ -142,7 +142,7 @@ test("register item form offers register classes only", () => {
 });
 
 test("category form offers only statement lines of the selected kind and outside the tax base", () => {
-  const category = { id: "7", name: "Bank fees", kind: 2 as const, line_id: "6", archived: false, revision: "1" };
+  const category = { id: "7", name: "Bank fees", kind: 2 as const, line_id: "6", retired: false, revision: "1" };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "category", category } }));
   assert.ok(html.includes('value="Bank fees"'));
   assert.match(html, /value="6" selected="">Services/);
@@ -157,7 +157,7 @@ test("bank account form shows the selected statement line without missing labels
   assert.match(html, /value="15" selected="">Financial assets/);
   assert.match(html, /<option value="" selected="">Not used<\/option><option value="23">Payables/, "an overdraft line is optional and a liability");
   assert.ok(!html.includes("Total assets"), "totals collect no items");
-  assert.ok(!html.includes("Retired line"), "archived lines are not offered");
+  assert.ok(!html.includes("Retired line"), "retired lines are not offered");
   assert.ok(!html.includes("⟪"));
 });
 

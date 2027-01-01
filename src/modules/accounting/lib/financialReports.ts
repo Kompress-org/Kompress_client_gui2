@@ -10,8 +10,8 @@ export const ClosingKind = { Income: 1, Balance: 2 } as const;
 export type ClosingKind = typeof ClosingKind[keyof typeof ClosingKind];
 export const StatementClass = { Assets: 1, Liabilities: 2, Expenses: 3, Revenue: 4 } as const;
 export type StatementClass = typeof StatementClass[keyof typeof StatementClass];
-export const ReportIssue = { UnexpectedSide: 1, Opening: 2, Movement: 3, Closing: 4, OpenPeriod: 5 } as const;
-export type ReportIssue = typeof ReportIssue[keyof typeof ReportIssue];
+export const ReportProblem = { UnexpectedSide: 1, Opening: 2, Movement: 3, Closing: 4, OpenPeriod: 5 } as const;
+export type ReportProblem = typeof ReportProblem[keyof typeof ReportProblem];
 export const SavedPeriodState = { Same: 1, Changed: 2, Removed: 3 } as const;
 export type SavedPeriodState = typeof SavedPeriodState[keyof typeof SavedPeriodState];
 export type ClosingSelection = { journal_id: string; kind: ClosingKind; closing_account: string };
@@ -23,7 +23,7 @@ export type FinancialReportBundle = {
   trial_balance: TrialBalance & { totals: NonNullable<TrialBalance["totals"]> };
   balance_sheet: { rows: StatementRow[]; assets: Money; equity_and_liabilities: Money; untransferred_result: Money; difference: Money };
   profit_and_loss: { rows: StatementRow[]; expenses: Money; revenue: Money; result: Money };
-  issues: { kind: ReportIssue; account: string; message: string }[];
+  problems: { kind: ReportProblem; account: string; message: string }[];
 };
 export type SavedFinancialReport = { id: string; created_at: string; created_by_user_id: string; report: FinancialReportBundle; period_state: SavedPeriodState };
 export type FinancialReportSummary = { id: string; period_id: string; period_start: string; period_end: string; created_at: string; created_by_user_id: string; calculation_version: number };
@@ -80,7 +80,7 @@ export function parseFinancialReport(value: unknown): FinancialReportBundle {
     }) },
     balance_sheet: { rows: list(balance.rows, statementRow), assets: money(balance.assets), equity_and_liabilities: money(balance.equity_and_liabilities), untransferred_result: money(balance.untransferred_result), difference: money(balance.difference) },
     profit_and_loss: { rows: list(profit.rows, statementRow), expenses: money(profit.expenses), revenue: money(profit.revenue), result: money(profit.result) },
-    issues: list(row.issues, (value) => { const item = object(value); return { kind: domain(item.kind, Object.values(ReportIssue)), account: text(item.account), message: text(item.message) }; }),
+    problems: list(row.problems, (value) => { const item = object(value); return { kind: domain(item.kind, Object.values(ReportProblem)), account: text(item.account), message: text(item.message) }; }),
   };
 }
 
@@ -127,10 +127,10 @@ export function reportHasActivity(report: FinancialReportBundle): boolean {
     [row.opening_debit, row.opening_credit, row.period_debit, row.period_credit, row.closing_debit, row.closing_credit].some((value) => !isZeroReportAmount(value)));
 }
 
-export function finalizationBlock(report: FinancialReportBundle): "drafts" | "open" | "issues" | null {
+export function finalizationBlock(report: FinancialReportBundle): "drafts" | "open" | "problems" | null {
   if (report.source.basis === ReportBasis.IncludeOpen) return "drafts";
   if (!report.source.periods.length || report.source.period.status !== PERIOD_CLOSED || !report.source.period.closed_at
     || report.source.periods.some((period) => period.status !== PERIOD_CLOSED || !period.closed_at)) return "open";
-  if (report.issues.some((issue) => issue.kind !== ReportIssue.UnexpectedSide) || !isZeroReportAmount(report.balance_sheet.difference)) return "issues";
+  if (report.problems.some((problem) => problem.kind !== ReportProblem.UnexpectedSide) || !isZeroReportAmount(report.balance_sheet.difference)) return "problems";
   return null;
 }

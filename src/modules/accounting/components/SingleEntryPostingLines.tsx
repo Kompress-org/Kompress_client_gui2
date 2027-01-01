@@ -48,7 +48,7 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
       case LineTarget.Category: return <select required className={selectClass} aria-label={tr("single-entry-category")} value={line.category_id}
         onChange={event => update(index, { category_id: event.target.value })}>
         <option value="" disabled>{tr("single-entry-select")}</option>
-        {workspace.categories.filter(category => !category.archived || category.id === line.category_id).map(category =>
+        {workspace.categories.filter(category => !category.retired || category.id === line.category_id).map(category =>
           <option key={category.id} value={category.id}>{`${category.name} · ${tr(`single-entry-category-kind-${category.kind}`)}`}</option>)}
       </select>;
     }

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "@/i18n";
 import { BalanceSheetSection } from "./BalanceSheetSection";
 import { TrialBalanceSection } from "./TrialBalanceSection";
-import { ReportIssue, StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/modules/accounting/lib/financialReports";
+import { ReportProblem, StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/modules/accounting/lib/financialReports";
 import { uiTable } from "@/shared/utils/uiTable";
 import { amountOf, type Money } from "@/shared/utils/money";
 import { uiText } from "@/shared/utils/uiText";
@@ -54,7 +54,7 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
     </TabsContent>
     <TabsContent value="trial" className="space-y-4 pt-2">
       {filter}
-      <TrialBalanceSection rows={trial.rows} totals={trial.totals} currency={report.source.currency} query={query} onAccount={onAccount} unbalanced={{ opening: report.issues.some((issue) => issue.kind === ReportIssue.Opening), period: report.issues.some((issue) => issue.kind === ReportIssue.Movement), closing: report.issues.some((issue) => issue.kind === ReportIssue.Closing) }} />
+      <TrialBalanceSection rows={trial.rows} totals={trial.totals} currency={report.source.currency} query={query} onAccount={onAccount} unbalanced={{ opening: report.problems.some((problem) => problem.kind === ReportProblem.Opening), period: report.problems.some((problem) => problem.kind === ReportProblem.Movement), closing: report.problems.some((problem) => problem.kind === ReportProblem.Closing) }} />
     </TabsContent>
   </SectionSwitcher>;
 }

@@ -13,7 +13,7 @@ const entry = (status: Entry["answer"]["status"], delivery: Entry["delivery"], c
   retry_after_seconds: null, from_postman: false, decision_only: false, ...changes,
 });
 const answers = (approval: 0 | 1 | 2 | 3, changes: Partial<Answers> = {}): Answers => ({
-  allowed: Object.values(Status), can_decide: true, revision: "r1", state: View.Current, history_read: 1, can_resolve: false, problem: null,
+  allowed: Object.values(Status), can_decide: true, answer_token: "r1", state: View.Current, history_read: 1, can_resolve: false, problem: null,
   decision: { approval, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 const target = { profile_name: "global", channel: "One", id: "7" };

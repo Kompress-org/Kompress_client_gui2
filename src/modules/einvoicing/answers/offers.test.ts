@@ -18,7 +18,7 @@ const { Approve, Reject } = Act;
 const document = (decision?: 2 | 3, latest: Entry | null = null, changes: Partial<ReceivedDocument> = {}) =>
   receipt({ checklist: checklist(0, 4, decision), answer_summary: { environment: 2, latest, answer_by: "" }, ...changes });
 const view = (changes: Partial<Answers> = {}): Answers => ({
-  allowed: Object.values(Status), can_decide: true, revision: "r", state: View.Current, history_read: 1, can_resolve: false, problem: null,
+  allowed: Object.values(Status), can_decide: true, answer_token: "r", state: View.Current, history_read: 1, can_resolve: false, problem: null,
   decision: { approval: 1, decided_at: "", decided_by: "", note: "" }, summary: { environment: 2, latest: null, answer_by: "" }, history: [], ...changes,
 });
 

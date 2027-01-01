@@ -64,7 +64,7 @@ test("text and Typst choices share one invoice picker and retain the selected re
 });
 
 test("a previous PDF remains available as a copy with manual correction actions", () => {
-  const printed = { profile_name: "rok_2027", document_id: "5", revision: 3, template_name: "Faktúra", issued_at: "2027-01-05T10:00:00Z" };
+  const printed = { profile_name: "rok_2027", document_id: "5", document_revision: 3, template_name: "Faktúra", issued_at: "2027-01-05T10:00:00Z" };
   const line = renderToStaticMarkup(createElement(PrintedLine, { closed: { invoice, document: printed, draft_kinds: [1, 2] }, openPdf() {}, async createDraft() {} }));
   for (const key of ["printed-open", "einvoicing-new-credit", "einvoicing-new-correction"]) assert.ok(line.includes(translate(key)), key);
   assert.doesNotMatch(line, /9007199254740993/);

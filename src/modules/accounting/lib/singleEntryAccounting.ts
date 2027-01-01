@@ -55,7 +55,7 @@ export type Category = {
   name: string;
   kind: CategoryKind;
   line_id: string;
-  archived: boolean;
+  retired: boolean;
   /** The revision a save is based on; empty for a new category. */
   revision: string;
 };
@@ -66,7 +66,7 @@ export type BookClass = {
   name: string;
   book: ClassBook;
   line_id: string;
-  archived: boolean;
+  retired: boolean;
   /** The revision a save is based on; empty for a new class. */
   revision: string;
 };
@@ -83,7 +83,7 @@ export type FormLine = {
   label: string;
   section: LineSection | 0;
   parts: FormLinePart[];
-  archived: boolean;
+  retired: boolean;
 };
 
 /** How a foreign cash account or the obligations of a class are valued at the closing rate; it names one of the two. */
@@ -365,15 +365,15 @@ export const parsePeriod = (value: unknown): Period => parse(value, validatePeri
 const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: money, balance_accounting: money, line_id: id, overdraft_line_id: optionalId });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
-const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, archived: boolean, revision: id });
+const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, retired: boolean, revision: id });
 export const parseCategory = (value: unknown): Category => parse(value, validateCategory);
 
-const validateBookClass = object({ id: id, name: text, book: enumeration(ClassBook), line_id: id, archived: boolean, revision: id });
+const validateBookClass = object({ id: id, name: text, book: enumeration(ClassBook), line_id: id, retired: boolean, revision: id });
 export const parseBookClass = (value: unknown): BookClass => parse(value, validateBookClass);
 
 const validateFormLine: Validator = (value) => {
   if (!object({ id: id, revision: id, statement: enumeration(Statement), form_row: rowNumber, label: text, section: enumeration({ Unspecified: 0, ...LineSection }),
-    parts: array(object({ line_id: id, subtract: boolean })), archived: boolean })(value)) return false;
+    parts: array(object({ line_id: id, subtract: boolean })), retired: boolean })(value)) return false;
   const line = value as FormLine;
   return (line.section === 0) === (line.parts.length > 0);
 };

@@ -10,7 +10,7 @@ import { snapshotReview } from "@/modules/accounting/lib/ledgerConfirmation";
 import { translateError, useTranslation } from "@/i18n";
 import type { AccountingPeriod, JournalSummary } from "@/modules/accounting/lib/accounting";
 import { PERIOD_CLOSED } from "@/modules/accounting/lib/accounting";
-import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, reportHasActivity, validFinancialRequest, type ClosingSelection, type FinancialReportBundle, type FinancialReportRequest, type FinancialReportSummary, type SavedFinancialReport } from "@/modules/accounting/lib/financialReports";
+import { ClosingKind, ReportBasis, ReportProblem, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, reportHasActivity, validFinancialRequest, type ClosingSelection, type FinancialReportBundle, type FinancialReportRequest, type FinancialReportSummary, type SavedFinancialReport } from "@/modules/accounting/lib/financialReports";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { FINANCIAL_REPORTS_MODULE } from "@/modules/shared/modules";
 import type { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
@@ -48,7 +48,7 @@ type Props = {
   initialView?: ReportView;
   onSettings: () => void;
 };
-const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [ReportIssue.Opening]: "financial-issue-opening", [ReportIssue.Movement]: "financial-issue-movement", [ReportIssue.Closing]: "financial-issue-closing", [ReportIssue.OpenPeriod]: "financial-issue-open" } as const;
+const problemLabels = { [ReportProblem.UnexpectedSide]: "financial-issue-side", [ReportProblem.Opening]: "financial-issue-opening", [ReportProblem.Movement]: "financial-issue-movement", [ReportProblem.Closing]: "financial-issue-closing", [ReportProblem.OpenPeriod]: "financial-issue-open" } as const;
 
 export function FinancialReports({ revision, profile, period, journals, modules, onCatalogue, onPeriods, onJournals, initialView, onSettings, onAccount, onAccountRecords }: Props) {
   const { t } = useTranslation();
@@ -95,10 +95,10 @@ export function FinancialReports({ revision, profile, period, journals, modules,
   const provisional = basis === ReportBasis.IncludeOpen || hasOpenPeriods;
   const openJournals = journals.filter((journal) => !journal.closed && journal.accounting_period_id === period?.id);
   const shownPeriod = screen === "saved" ? saved?.report.source.period : screen === "current" ? period : undefined;
-  const reconciliationIssues = report?.issues.filter((issue) => issue.kind !== ReportIssue.UnexpectedSide && issue.kind !== ReportIssue.OpenPeriod) ?? [];
+  const reconciliationProblems = report?.problems.filter((problem) => problem.kind !== ReportProblem.UnexpectedSide && problem.kind !== ReportProblem.OpenPeriod) ?? [];
   // Same period rule as the Journal tab; memoised so the panel does not reload on every render.
   const bookJournals = useMemo(() => report ? journals.filter((journal) => journal.period_start <= report.source.period.period_end && journal.period_end >= report.source.period.period_start) : [], [journals, report]);
-  const accountWarnings = report?.issues.filter((issue) => issue.kind === ReportIssue.UnexpectedSide) ?? [];
+  const accountWarnings = report?.problems.filter((problem) => problem.kind === ReportProblem.UnexpectedSide) ?? [];
 
   useEffect(() => { regularBasis.current = defaultReportBasis(period); setBasis(regularBasis.current); setSelections([]); }, [period?.id, period?.status]);
   useEffect(() => () => { actionSequence.current++; historySequence.current++; }, []);
@@ -281,7 +281,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
     </div>}
 
     {report && available && <div className="space-y-4" inert={previewLoading || operation === "open"}>
-      {reconciliationIssues.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
+      {reconciliationProblems.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationProblems.map((problem, index) => <p key={index}>{t(problemLabels[problem.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
       <div className={bookAccount ? "grid items-start gap-4 max-md:grid-cols-1 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
@@ -296,7 +296,7 @@ export function FinancialReports({ revision, profile, period, journals, modules,
           <p>{t("financial-source-catalogue", { table: report.source.account_catalogue })}</p>
           {report.source.periods.map((source) => <p key={source.id}>{formatTemporal(source.period_start)} – {formatTemporal(source.period_end)} · {t(source.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>)}
           {report.source.closing_journals.map((selection) => <p key={selection.journal_id}>#{selection.journal_id} · {t(selection.kind === ClosingKind.Income ? "financial-income-transfer" : "financial-balance-transfer")} · <AccountNumber value={selection.closing_account} /></p>)}
-          {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <><AccountNumber value={issue.account} />: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{translateSystemMessage(issue.message)}</p></div>)}
+          {report.problems.filter((problem) => problem.kind !== ReportProblem.OpenPeriod).map((problem, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{problem.account && <><AccountNumber value={problem.account} />: </>}{t(problemLabels[problem.kind])}</p><p className={uiText.help}>{translateSystemMessage(problem.message)}</p></div>)}
         </div>
       </DisclosureContent></Disclosure>
       {screen === "current" && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3 max-sm:static max-sm:gap-2">

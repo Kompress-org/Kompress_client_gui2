@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { accountingApi } from "@/modules/accounting/api";
 import { recordsApi } from "@/records/api";
 import { translateError, useTranslation } from "@/i18n";
-import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHIND, CARRY_ISSUE_MATCHES_NOTHING, CARRY_ISSUE_MISSING_TARGET, CARRY_ISSUE_QUANTITY_NOT_CARRIED, CARRY_ISSUE_REST_CONFLICT, CARRY_ISSUE_UNBALANCED, CARRY_ISSUE_USED_TWICE, OPENING_FINAL, type AccountingPeriod, type CarryForward, type CarryForwardIssue } from "@/modules/accounting/lib/accounting";
+import { CARRY_FORWARD_LINES, CARRY_PROBLEM_FIXED_FROM_ZERO, CARRY_PROBLEM_LEFT_BEHIND, CARRY_PROBLEM_MATCHES_NOTHING, CARRY_PROBLEM_MISSING_TARGET, CARRY_PROBLEM_QUANTITY_NOT_CARRIED, CARRY_PROBLEM_REST_CONFLICT, CARRY_PROBLEM_UNBALANCED, CARRY_PROBLEM_USED_TWICE, OPENING_FINAL, type AccountingPeriod, type CarryForward, type CarryForwardProblem } from "@/modules/accounting/lib/accounting";
 import { isBalanced, periodLabel } from "@/modules/accounting/lib/accountingWorkspace";
 import { carryReview, ledgerAction, removeLineReview } from "@/modules/accounting/lib/ledgerConfirmation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
@@ -27,15 +27,15 @@ import { uiTable } from "@/shared/utils/uiTable";
 
 type T = (key: string, args?: Record<string, string>) => string;
 
-/** Issues that name a predecessor account and say what of it is affected. */
-const ACCOUNT_ISSUES = {
-  [CARRY_ISSUE_USED_TWICE]: "accounting-carry-issue-used-twice",
-  [CARRY_ISSUE_REST_CONFLICT]: "accounting-carry-issue-rest-conflict",
-  [CARRY_ISSUE_MISSING_TARGET]: "accounting-carry-issue-missing-target",
-  [CARRY_ISSUE_QUANTITY_NOT_CARRIED]: "accounting-carry-issue-quantity",
-  [CARRY_ISSUE_FIXED_FROM_ZERO]: "accounting-carry-issue-fixed-from-zero",
-  [CARRY_ISSUE_MATCHES_NOTHING]: "accounting-carry-issue-matches-nothing",
-  [CARRY_ISSUE_UNBALANCED]: "accounting-carry-issue-unbalanced",
+/** Problems that name a predecessor account and say what of it is affected. */
+const ACCOUNT_PROBLEMS = {
+  [CARRY_PROBLEM_USED_TWICE]: "accounting-carry-issue-used-twice",
+  [CARRY_PROBLEM_REST_CONFLICT]: "accounting-carry-issue-rest-conflict",
+  [CARRY_PROBLEM_MISSING_TARGET]: "accounting-carry-issue-missing-target",
+  [CARRY_PROBLEM_QUANTITY_NOT_CARRIED]: "accounting-carry-issue-quantity",
+  [CARRY_PROBLEM_FIXED_FROM_ZERO]: "accounting-carry-issue-fixed-from-zero",
+  [CARRY_PROBLEM_MATCHES_NOTHING]: "accounting-carry-issue-matches-nothing",
+  [CARRY_PROBLEM_UNBALANCED]: "accounting-carry-issue-unbalanced",
 } as const;
 
 /** A line in plain words: what it reads, and its limits. */
@@ -217,7 +217,7 @@ export function CarryForwardStreams({ profile, period, opening: initial, canEdit
 
   const displayAccount = useAccountLabels([
     ...(lines ?? []).flatMap((line) => [line.row.targetNumber, line.row.counterNumber, ...line.conditions.filter((condition) => condition.attribute === "account").map((condition) => condition.value)]),
-    ...opening.issues.map((issue) => issue.account),
+    ...opening.problems.map((problem) => problem.account),
   ].filter(Boolean));
 
   if (!lines) return error ? <ErrorAlert>{error}</ErrorAlert> : <LoadingStatus label={t("accounting-loading")} />;
@@ -274,8 +274,8 @@ export function CarryForwardStreams({ profile, period, opening: initial, canEdit
   return <div className="space-y-4" data-dirty={dirty || undefined}>
     <h3 className="flex items-center gap-1.5 font-semibold">{t("accounting-mappings")}<Hint id="accounting-carry-streams-help" /></h3>
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {assigning && dirty && !opening.issues.some(issue => issue.kind === CARRY_ISSUE_LEFT_BEHIND
-      && assigning.key === `assign:${issue.transfer_id}:${issue.account}`) && <FeedbackAlert tone="warning">
+    {assigning && dirty && !opening.problems.some(problem => problem.kind === CARRY_PROBLEM_LEFT_BEHIND
+      && assigning.key === `assign:${problem.transfer_id}:${problem.account}`) && <FeedbackAlert tone="warning">
       <p>{t("carry-assignment-resolved", { account: assigning.initial, target: assigning.target || "—" })}</p>
       <Button type="button" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-discard")}</Button>
     </FeedbackAlert>}
@@ -288,15 +288,15 @@ export function CarryForwardStreams({ profile, period, opening: initial, canEdit
       const own = lines.filter((line) => line.row.transferId === transferId);
       const byId = new Map(own.map((line) => [line.row.id, line]));
       const view = buildStreams(own, opening.allocations.filter((allocation) => allocation.transfer_id === transferId));
-      const issues = opening.issues.filter((issue) => issue.transfer_id === transferId);
-      const leftBehind = issues.filter((issue) => issue.kind === CARRY_ISSUE_LEFT_BEHIND);
+      const problems = opening.problems.filter((problem) => problem.transfer_id === transferId);
+      const leftBehind = problems.filter((problem) => problem.kind === CARRY_PROBLEM_LEFT_BEHIND);
       const unchangedKey = `unchanged:${transferId}`;
       const newKey = `new:${transferId}`;
-      const issueText = (issue: CarryForwardIssue) => {
-        const key = ACCOUNT_ISSUES[issue.kind as keyof typeof ACCOUNT_ISSUES];
+      const problemText = (problem: CarryForwardProblem) => {
+        const key = ACCOUNT_PROBLEMS[problem.kind as keyof typeof ACCOUNT_PROBLEMS];
         return key ? t(key, {
-          account: issue.account ? displayAccount(issue.account) : "", lines: issue.line_ids.map((id) => describe(byId.get(String(id)), String(id), t, displayAccount)).join("; "),
-          amount: issue.amount?.amount ?? "", currency: issue.amount?.currency ?? "", quantity: amountOf(issue.quantity), denomination: issue.denomination_currency,
+          account: problem.account ? displayAccount(problem.account) : "", lines: problem.line_ids.map((id) => describe(byId.get(String(id)), String(id), t, displayAccount)).join("; "),
+          amount: problem.amount?.amount ?? "", currency: problem.amount?.currency ?? "", quantity: amountOf(problem.quantity), denomination: problem.denomination_currency,
         }) : "";
       };
       return <div key={transferId} className="space-y-3">
@@ -305,23 +305,23 @@ export function CarryForwardStreams({ profile, period, opening: initial, canEdit
           <Badge variant="outline">{t(source.status === OPENING_FINAL ? "accounting-final" : "accounting-provisional")}</Badge>
           {source.conversion_rate && <span className={uiText.hint}>{t("accounting-carry-rate", { rate: source.conversion_rate })}</span>}
         </div>
-        {issues.filter((issue) => issue.kind !== CARRY_ISSUE_LEFT_BEHIND && issueText(issue)).map((issue, index) => <FeedbackAlert key={`${issue.kind}:${issue.account}:${index}`} tone="warning">{issueText(issue)}</FeedbackAlert>)}
+        {problems.filter((problem) => problem.kind !== CARRY_PROBLEM_LEFT_BEHIND && problemText(problem)).map((problem, index) => <FeedbackAlert key={`${problem.kind}:${problem.account}:${index}`} tone="warning">{problemText(problem)}</FeedbackAlert>)}
 
         {leftBehind.length > 0 && <div className="space-y-2 rounded-lg border border-dashed p-3">
           <div className="font-semibold">{t("accounting-unassigned-balances")}</div>
-          <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><tbody>{leftBehind.map((issue) => {
-            const key = `assign:${transferId}:${issue.account}`;
-            return <tr key={key}><td className="py-0.5 align-top"><AccountNumber value={issue.account} /></td>
-              <td className={`${uiTable.numericCell} align-top`}>{issue.amount?.amount} {issue.amount?.currency}{issue.quantity && ` · ${amountOf(issue.quantity)} ${issue.denomination_currency}`}</td>
+          <div className="max-md:overflow-x-auto"><table className="w-full text-sm"><tbody>{leftBehind.map((problem) => {
+            const key = `assign:${transferId}:${problem.account}`;
+            return <tr key={key}><td className="py-0.5 align-top"><AccountNumber value={problem.account} /></td>
+              <td className={`${uiTable.numericCell} align-top`}>{problem.amount?.amount} {problem.amount?.currency}{problem.quantity && ` · ${amountOf(problem.quantity)} ${problem.denomination_currency}`}</td>
               {canEdit && <td className="py-0.5 pl-2 text-right align-top">{assigning?.key === key
                 ? <div className="ml-auto max-w-80 space-y-1"><div className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end"><AccountNumberInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
                     <Hint id="accounting-carry-to-account-help" />
                     <Button type="button" size="sm" disabled={busy || !assigning.target.trim()} onClick={() => {
-                      const plan = assignAccount(own, issue.account, assigning.target);
+                      const plan = assignAccount(own, problem.account, assigning.target);
                       void saveLine(transferId, plan.shape, plan.line);
                     }}>{t("accounting-carry-add")}</Button>
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setAssigning(null)}>{t("common-cancel")}</Button></div></div>
-                : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAssigning({ key, target: issue.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
+                : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAssigning({ key, target: problem.account })}>{t("accounting-carry-to-account-action")}</Button>}</td>}
             </tr>;
           })}</tbody></table></div>
         </div>}

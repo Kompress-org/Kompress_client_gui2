@@ -27,7 +27,7 @@ const SETTINGS = "carry_account_settings";
 const CLOSING = "carry_account_closing_rules";
 const RULES = "carry_account_rules";
 const statusKeys = { 1: "year-closing-closed", 2: "year-closing-left-out", 3: "year-closing-not-covered", 4: "year-closing-profit-loss", 5: "year-closing-conflict", 6: "year-closing-carried-directly" } as const;
-const issueKeys = { 1: "year-closing-issue-target", 2: "year-closing-issue-closing", 3: "year-closing-issue-opening", 4: "year-closing-issue-mismatch", 5: "year-closing-issue-left", 6: "year-closing-issue-settings", 7: "year-closing-not-covered", 8: "year-closing-conflict", 9: "year-closing-partial", 10: "year-closing-issue-rules", 11: "year-closing-issue-direct" } as const;
+const problemKeys = { 1: "year-closing-issue-target", 2: "year-closing-issue-closing", 3: "year-closing-issue-opening", 4: "year-closing-issue-mismatch", 5: "year-closing-issue-left", 6: "year-closing-issue-settings", 7: "year-closing-not-covered", 8: "year-closing-conflict", 9: "year-closing-partial", 10: "year-closing-issue-rules", 11: "year-closing-issue-direct" } as const;
 const actionKeys = { 1: "year-closing-include", 2: "year-closing-leave-out", 3: "year-closing-carry-direct" } as const;
 const nextAction = { 1: CarryAction.LeaveOut, 2: CarryAction.CarryDirect, 3: CarryAction.Include } as const;
 const actionValues = { 1: "include", 2: "leave_out", 3: "carry_direct" } as const;
@@ -57,8 +57,8 @@ export function YearClosing({ profile, period, revision, mode, canEdit, onJourna
   const disabled = busy || !editable;
   const guard = useGuardedAction(profile, period, data, disabled, draft);
   const scope = periodLabel(period);
-  const otherIssues = data?.issues.filter((issue) => issue.kind !== 7 && issue.kind !== 8 && issue.kind !== 9) ?? [];
-  const missingTargets = new Set(data?.issues.filter((issue) => issue.kind === 1).map((issue) => issue.account));
+  const otherProblems = data?.problems.filter((problem) => problem.kind !== 7 && problem.kind !== 8 && problem.kind !== 9) ?? [];
+  const missingTargets = new Set(data?.problems.filter((problem) => problem.kind === 1).map((problem) => problem.account));
   const normalize = (value: string) => invoke<string>("normalize_account_number", { value });
   const run = useCallback(async (action?: () => Promise<unknown>, submitted?: YearClosingSubmission) => {
     // A parent refresh during a write is covered by the post-write reload.
@@ -178,7 +178,7 @@ export function YearClosing({ profile, period, revision, mode, canEdit, onJourna
           {selectionRows(data.accounts.filter((row) => row.status === CarryStatus.NotCovered || row.status === CarryStatus.Conflict))}
           {data.partial_roots.map((root) => <FeedbackAlert tone="warning" key={root.root}>⚠ <AccountNumber value={root.root} /> · {t("year-closing-partial")}<div>{t("year-closing-closed")}: <MoneyText value={root.closed} /> · {t("year-closing-kept")}: <MoneyText value={root.kept} /></div></FeedbackAlert>)}
           <Disclosure><DisclosureTrigger>{t("year-closing-other-accounts")}</DisclosureTrigger><DisclosureContent>{selectionRows(data.accounts.filter((row) => row.status !== CarryStatus.NotCovered && row.status !== CarryStatus.Conflict))}</DisclosureContent></Disclosure>
-          {otherIssues.length > 0 && <ul className="space-y-1 text-sm">{otherIssues.map((issue, index) => <li key={index}>{t(issueKeys[issue.kind])} {issue.account || issue.root} <MoneyText value={issue.amount} /></li>)}</ul>}
+          {otherProblems.length > 0 && <ul className="space-y-1 text-sm">{otherProblems.map((problem, index) => <li key={index}>{t(problemKeys[problem.kind])} {problem.account || problem.root} <MoneyText value={problem.amount} /></li>)}</ul>}
         </section>
       </div>
       {carrySettings && <section className="space-y-2 rounded-lg border p-3">

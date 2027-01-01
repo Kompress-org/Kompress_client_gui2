@@ -67,7 +67,7 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
       account, newestFirst: !ascending, pageSize: PAGE_SIZE, pageToken: cursor,
     }).then((response) => {
       if (cancelled) return;
-      setItems(response.journals ?? []); setTotal(response.total_count); setNextCursor(response.next_page_token);
+      setItems(response.journals ?? []); setTotal(Number(response.total_count)); setNextCursor(response.next_page_token);
     }).catch((cause) => { if (!cancelled) setListError(translateError(cause)); })
       .finally(() => { if (!cancelled) setListLoading(false); });
     return () => { cancelled = true; };

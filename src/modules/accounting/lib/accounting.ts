@@ -1,4 +1,5 @@
 import type { Money } from "@/shared/utils/money";
+import type { Int64 } from "@/shared/utils/int64";
 export const PERIOD_OPEN = 1;
 export const PERIOD_CLOSED = 2;
 export const PERIOD_MONTH = 1;
@@ -6,14 +7,14 @@ export const PERIOD_YEAR = 2;
 export const PERIOD_PARTIAL = 3;
 export const OPENING_PROVISIONAL = 1;
 export const OPENING_FINAL = 2;
-export const CARRY_ISSUE_LEFT_BEHIND = 1;
-export const CARRY_ISSUE_USED_TWICE = 2;
-export const CARRY_ISSUE_REST_CONFLICT = 3;
-export const CARRY_ISSUE_MISSING_TARGET = 4;
-export const CARRY_ISSUE_QUANTITY_NOT_CARRIED = 5;
-export const CARRY_ISSUE_FIXED_FROM_ZERO = 6;
-export const CARRY_ISSUE_MATCHES_NOTHING = 7;
-export const CARRY_ISSUE_UNBALANCED = 8;
+export const CARRY_PROBLEM_LEFT_BEHIND = 1;
+export const CARRY_PROBLEM_USED_TWICE = 2;
+export const CARRY_PROBLEM_REST_CONFLICT = 3;
+export const CARRY_PROBLEM_MISSING_TARGET = 4;
+export const CARRY_PROBLEM_QUANTITY_NOT_CARRIED = 5;
+export const CARRY_PROBLEM_FIXED_FROM_ZERO = 6;
+export const CARRY_PROBLEM_MATCHES_NOTHING = 7;
+export const CARRY_PROBLEM_UNBALANCED = 8;
 
 export type AccountingPeriod = {
   id: string;
@@ -36,9 +37,9 @@ export type ProfileApproval = {
 
 export type AccountingStatus = {
   all_journals_balanced: boolean;
-  journal_count: number;
-  balanced_journal_count: number;
-  unbalanced_journal_count: number;
+  journal_count: Int64;
+  balanced_journal_count: Int64;
+  unbalanced_journal_count: Int64;
   calculated_at: string;
 };
 
@@ -52,7 +53,7 @@ export type UnbalancedJournal = {
   balance: Money | null;
   missing_side: number;
   missing_amount: Money | null;
-  active_line_count: number;
+  active_line_count: Int64;
   created_at: string;
   accounting_period_id: string;
   period_start: string;
@@ -67,7 +68,7 @@ export type JournalSummary = {
   total_debit: Money | null;
   total_credit: Money | null;
   balance: Money | null;
-  active_line_count: number;
+  active_line_count: Int64;
   closed: boolean;
   created_at: string;
   accounting_period_id: string;
@@ -170,10 +171,10 @@ export type CarryForwardSource = {
   accounts: CarryForwardSourceAccount[];
 };
 
-export type CarryForwardIssue = {
+export type CarryForwardProblem = {
   kind: number;
   transfer_id: string;
-  line_ids: number[];
+  line_ids: Int64[];
   account: string;
   amount: Money | null;
   denomination_currency: string;
@@ -186,7 +187,7 @@ export type CarryForward = {
   sources: CarryForwardSource[];
   allocations: CarryForwardAllocation[];
   opening_total: Money | null;
-  issues: CarryForwardIssue[];
+  problems: CarryForwardProblem[];
 };
 
 export const CARRY_FORWARD_TRANSFERS = "carryovers";

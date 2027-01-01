@@ -79,7 +79,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const canConfirm = permission("bank_matches", "insert");
   const exceptions = review?.items.filter(needsAttention) ?? [];
   const selected = review?.items.find((item) => item.entry.id === selectedEntry);
-  const periodIssues = review?.issues.filter((issue) => !issue.entry_id) ?? [];
+  const periodProblems = review?.problems.filter((problem) => !problem.entry_id) ?? [];
 
   function acceptReview(value: AccountReview, preferredEntry?: string) {
     const next = value.items.find((item) => item.entry.id === preferredEntry) ?? value.items.find(needsAttention);
@@ -246,22 +246,22 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     {preview && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3">
       <h2 className="font-semibold">{preview.existing_import_id ? tr("bank-already-imported") : tr("bank-ready-import")}</h2>
       {binding && <p className="max-sm:break-words">{binding.name} · {binding.iban}</p>}
-      {preview.issues.map((issue, index) => <p key={index} className="text-sm">{translateSystemMessage(issue.message)}</p>)}
+      {preview.problems.map((problem, index) => <p key={index} className="text-sm">{translateSystemMessage(problem.message)}</p>)}
       {preview.statements.map((statement) => <div key={statement.statement.bank_reference} className="grid gap-2">
         <p>{formatTemporal(statement.statement.from_date)} – {formatTemporal(statement.statement.to_date)} · {statement.entries.length} {tr("bank-transactions")} · {statement.statement.closing_balance.amount} {statement.statement.closing_balance.currency}</p>
-        {statement.issues.filter((issue) => issue.kind !== 4).map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
-        {statement.issues.filter((issue) => issue.kind === 4).map((issue) => {
+        {statement.problems.filter((problem) => problem.kind !== 4).map((problem, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(problem.message)}</p>)}
+        {statement.problems.filter((problem) => problem.kind === 4).map((problem) => {
           const reference = statement.statement.bank_reference;
-          const decision = duplicates.find((decision) => decision.statement_reference === reference && String(decision.entry_index) === issue.entry_id);
+          const decision = duplicates.find((decision) => decision.statement_reference === reference && String(decision.entry_index) === problem.entry_id);
           const change = (patch: Partial<DuplicateDecision>) => setDuplicates((values) => {
-            const next = { statement_reference: reference, entry_index: Number(issue.entry_id), choice: 0 as const, existing_entry_id: "", reason: "", existing_statement_reference: "", existing_entry_index: 0, ...decision, ...patch };
-            return [...values.filter((value) => !(value.statement_reference === reference && String(value.entry_index) === issue.entry_id)), next];
+            const next = { statement_reference: reference, entry_index: Number(problem.entry_id), choice: 0 as const, existing_entry_id: "", reason: "", existing_statement_reference: "", existing_entry_index: 0, ...decision, ...patch };
+            return [...values.filter((value) => !(value.statement_reference === reference && String(value.entry_index) === problem.entry_id)), next];
           });
-          const entry = statement.entries[Number(issue.entry_id)];
-          return <fieldset key={issue.entry_id} disabled={busy} className="grid gap-2 rounded-lg border p-3">
+          const entry = statement.entries[Number(problem.entry_id)];
+          return <fieldset key={problem.entry_id} disabled={busy} className="grid gap-2 rounded-lg border p-3">
             <legend>{tr("bank-duplicate")}</legend><p className="text-sm">{entry?.amount.amount} {entry?.amount.currency} · {entry?.counterparty} · {entry?.reference}</p>
             <BankSelect label={tr("bank-decision")} value={decision ? String(decision.choice) : ""} options={[{ value: "1", label: tr("bank-keep-separate") }, { value: "2", label: tr("bank-use-existing") }]}
-              onChange={(value) => { if (value === "1" || value === "2") change({ choice: Number(value) as 1 | 2, existing_entry_id: value === "2" ? issue.record_id : "", existing_statement_reference: value === "2" ? issue.duplicate_statement_reference : "", existing_entry_index: value === "2" ? issue.duplicate_entry_index : 0 }); }} />
+              onChange={(value) => { if (value === "1" || value === "2") change({ choice: Number(value) as 1 | 2, existing_entry_id: value === "2" ? problem.record_id : "", existing_statement_reference: value === "2" ? problem.duplicate_statement_reference : "", existing_entry_index: value === "2" ? problem.duplicate_entry_index : 0 }); }} />
             <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input value={decision?.reason ?? ""} maxLength={2000} onChange={(event) => change({ reason: event.target.value })} /></label>
           </fieldset>;
         })}
@@ -274,16 +274,16 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     {review && <div ref={reviewArea} className="contents" inert={busy}>
       <section aria-live="polite" className={`flex items-start gap-4 rounded-xl border p-5 max-sm:gap-3 max-sm:p-3 ${review.state === ReviewState.Complete ? "border-success-text bg-success-surface text-success-surface-foreground" : "bg-muted"}`}>
         {review.state === ReviewState.Complete ? <CheckCircle2 aria-hidden className="mt-1 h-7 w-7 shrink-0 text-success-text" /> : <CircleAlert aria-hidden className="mt-1 h-7 w-7 shrink-0 text-warning-text" />}
-        <div className="grid min-w-0 gap-2"><h2 className="text-xl font-semibold max-sm:text-lg">{tr(review.state === ReviewState.Complete ? "bank-all-good" : review.state === ReviewState.Setup ? "bank-finish-setup" : review.total_count || periodIssues.length ? "bank-attention-title" : "bank-upload-first")}</h2>
+        <div className="grid min-w-0 gap-2"><h2 className="text-xl font-semibold max-sm:text-lg">{tr(review.state === ReviewState.Complete ? "bank-all-good" : review.state === ReviewState.Setup ? "bank-finish-setup" : review.total_count || periodProblems.length ? "bank-attention-title" : "bank-upload-first")}</h2>
           {review.through_date && <p>{tr(review.state === ReviewState.Complete ? "bank-reconciled-through" : "bank-through-date")}: {formatTemporal(review.through_date)}</p>}
           <p className="text-sm">{review.resolved_count} / {review.total_count} {tr("bank-resolved-transactions")}{review.automatically_resolved > 0 && ` · ${review.automatically_resolved} ${tr("bank-automatic-count")}`}</p>
           {review.state !== ReviewState.Complete && review.reconciliation?.reconciled_through && <p className="text-sm">{tr("bank-reconciled-through")}: {formatTemporal(review.reconciliation.reconciled_through)}</p>}
           <p className="text-xs text-muted-foreground">{tr("bank-calculated-at")}: {formatTemporal(review.calculated_at)}<Hint id="bank-rerun-help" /></p>
         </div>
       </section>
-      {periodIssues.length > 0 && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3"><h3 className="font-medium">{tr("bank-period-attention")}</h3>
-        {periodIssues.map((issue, index) => <div key={index} className="grid gap-2 text-sm"><p>{translateSystemMessage(issue.message)}</p>
-          {issue.kind === 7 && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => uploadInput.current?.click()}>{tr("bank-upload-missing")}</Button>}
+      {periodProblems.length > 0 && <section className="grid gap-3 rounded-xl border p-5 max-sm:p-3"><h3 className="font-medium">{tr("bank-period-attention")}</h3>
+        {periodProblems.map((problem, index) => <div key={index} className="grid gap-2 text-sm"><p>{translateSystemMessage(problem.message)}</p>
+          {problem.kind === 7 && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => uploadInput.current?.click()}>{tr("bank-upload-missing")}</Button>}
           {review.state === ReviewState.Setup && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => setSetup(true)}>{tr("bank-setup")}</Button>}
         </div>)}</section>}
       {exceptions.length > 0 && <section className="grid gap-3"><h2 className="font-semibold">{tr("bank-attention-title")} · {exceptions.length}</h2>
@@ -292,7 +292,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         </Button>)}
       </section>}
       {selected && binding && <BankTransactionReview key={`${selected.entry.id}:${generation}`} profile={profile} item={selected} binding={binding} tables={workspace?.tables ?? []}
-        issues={review.issues.filter((issue) => issue.entry_id === selected.entry.id)} busy={busy || !!draft} canConfirm={canConfirm} canUndo={permission("bank_matches", "update")}
+        problems={review.problems.filter((problem) => problem.entry_id === selected.entry.id)} busy={busy || !!draft} canConfirm={canConfirm} canUndo={permission("bank_matches", "update")}
         canCreate={(table) => permission(table, "insert")}
         onResolve={(groups, reason) => void resolve(selected.entry.id, groups, reason)} onUndo={(id, reason) => void undo(id, reason)}
         onCreate={(source, amount) => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setDraft({ entry: selected.entry, source, amount }); }); }} />}

@@ -54,7 +54,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     const choices = field ? workflowChoices(field) : null;
     const references = fieldReferences ?? (field === F.Period ? books?.periods.map(value => ({ id: value.id, label: `${formatTemporal(value.starts_on)} – ${formatTemporal(value.ends_on)}` }))
       : field === F.OriginalPosting ? books?.postings.map(value => ({ id: value.id, label: `${value.document_number} · ${value.description}` }))
-      : field === F.Classification ? books?.classes.filter(value => value.book !== ClassBook.Register && !value.archived).map(value => ({ id: value.id, label: `${value.name} · ${t(`single-entry-class-book-${value.book}`)}` }))
+      : field === F.Classification ? books?.classes.filter(value => value.book !== ClassBook.Register && !value.retired).map(value => ({ id: value.id, label: `${value.name} · ${t(`single-entry-class-book-${value.book}`)}` }))
       : field === F.StatementLine ? books && sectionLines(books.form_lines, [LineSection.Asset, LineSection.Liability]).map(value => ({ id: value.id, label: `${value.label} · ${t(`single-entry-line-section-${value.section}`)}` })) : undefined);
     const current = value ?? { column_id: "", constant: "" };
     return <div className="flex flex-wrap gap-2">
@@ -119,7 +119,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
             </select>
             {line.target === LineTarget.Category ? <select required className={selectClass} aria-label={t("single-entry-category")} value={line.category_id} onChange={event => setLine(index, { category_id: event.target.value })}>
               <option value="" disabled>{t("single-entry-select")}</option>
-              {books?.categories.filter(value => !value.archived || value.id === line.category_id).map(value => <option key={value.id} value={value.id}>{`${value.name} · ${t(`single-entry-category-kind-${value.kind}`)}`}</option>)}
+              {books?.categories.filter(value => !value.retired || value.id === line.category_id).map(value => <option key={value.id} value={value.id}>{`${value.name} · ${t(`single-entry-category-kind-${value.kind}`)}`}</option>)}
             </select> : operation === O.SaveObligation && line.target === LineTarget.Obligation && !line.item
               ? <Button variant="outline" type="button" onClick={() => setLine(index, { item: { column_id: "", constant: "" } })}>{t("single-entry-this-obligation")}</Button>
               : valueEditor(line.item, item => setLine(index, { item }), undefined, itemReferences(line.target))}

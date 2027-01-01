@@ -18,8 +18,8 @@ test("normalizes sides, active lines, totals, and signed balance", () => {
 });
 
 test("preserves original foreign currency", () => {
-  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original: { amount: "100", currency: "USD" } }] }).lines[0];
-  assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRowRevision, line.originalAmount, line.originalCurrency], ["invoice", "12", "4", "100", "USD"]);
+  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_record_revision: "4", original: { amount: "100", currency: "USD" } }] }).lines[0];
+  assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRecordRevision, line.originalAmount, line.originalCurrency], ["invoice", "12", "4", "100", "USD"]);
 });
 
 test("maps absent and invalid journal metadata to not posted", () => {
