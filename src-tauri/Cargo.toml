@@ -44,7 +44,7 @@ tracing-appender = "0.2.4"
 regex = "1"
 toml = "1"
 toml_edit = "0.25"
-jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "1.2.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phonenumber = "0.3"
 prost = "0.14.4"
 iban_validate = "5"
