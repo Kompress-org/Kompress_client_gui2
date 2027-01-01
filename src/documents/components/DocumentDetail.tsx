@@ -285,7 +285,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
                 ? tr("documents-template-version", { version: String(template.version) }) : tr("template-workspace-unissued")}</p>}
             </div>
             <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} expanded />
-            {actions.historical && <span className="text-xs text-muted-foreground">{tr("documents-previous-version")}</span>}
+            {actions.historical && <span className="text-xs text-muted-foreground">{tr(actions.output ? "documents-previous-version" : "documents-earlier-draft")}</span>}
           </>}
         </div>
         <div className="flex flex-wrap items-center gap-2">

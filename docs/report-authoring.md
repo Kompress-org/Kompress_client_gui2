@@ -52,7 +52,7 @@ to make a query run.
 # One editable definition
 
 **Report actions** contains complete-definition editing, import/export, duplication,
-version history, draft reload and archive/restore. Imported definitions create
+version history, draft reload and retire/restore. Imported definitions create
 unpublished drafts. Import does not execute queries or publish a report.
 
 Use [report-example.json](report-example.json) as a compact example. Its SQL assumes
