@@ -1,44 +1,12 @@
-const readCommands = new Set([
-  "get_authorization", "list_profiles", "get_profile_tree", "get_profile_details",
-  "get_table_catalog", "get_table_structure", "get_table_column_info", "follow_currency_source", "get_table_definition", "get_module_configuration",
-  "get_last_record", "get_record", "get_record_for_navigation", "get_adjacent_record",
-  "get_filtered_record", "get_record_count", "get_record_at_position",
-  "list_record_versions", "read_named_version", "read_document_sources", "get_record_version_policy",
-  "list_company_updates", "preview_company_update", "resolve_record_navigation_number",
-  "count_child_records", "search", "search_table", "search_table_by_column",
-  "get_carry_rules", "get_record_navigation", "get_column_history", "list_column_types",
-  "get_table_scripts", "get_table_interactions", "get_table_validation", "list_validation_rules", "list_validation_sets",
-  "list_roles", "list_users", "list_grants", "security_settings", "totp_status", "device_sessions",
-  "get_server_health", "get_backup_operation", "list_server_databases", "list_server_database_dumps",
-  "list_internal_errors", "get_internal_error", "get_import_progress", "get_current_import_progress",
-  "get_pricing_setup", "get_pricing_catalog", "get_pricing_history", "sales_setup",
-  "inventory_workspace", "inventory_get_operation", "inventory_position",
-  "bank_workspace", "bank_statement", "bank_source_file", "bank_suggest_matches",
-  "single_entry_get_workspace", "single_entry_get_statements", "single_entry_get_table_workflow",
-  "single_entry_get_book_summary", "single_entry_get_closing_checklist",
-  "search_journals", "search_journals_page", "get_journal", "get_accounting_period",
-  "get_accounting_status", "get_profile_approval", "get_trial_balance", "list_accounting_periods",
-  "dates_outside_accounting_period",
-  "list_unbalanced_journals", "list_period_balances", "list_carry_forward",
-  "get_financial_report", "list_financial_reports", "get_catalog", "list_report_assets",
-  "get_report_asset", "list_report_versions", "get_report_personal_views", "execute_report_dataset",
-  "list_documents", "list_enabled_document_templates", "list_document_templates",
-  "get_document", "get_document_revision", "get_document_template", "get_document_output",
-  "get_profile_rate_settings", "get_ecb_status", "list_rate_sources", "list_evidence",
-  "connect_list", "connect_sources", "connect_preview", "connect_button",
-  "xml_list_mappings", "xml_list_imports", "xml_get_import", "xml_export",
-  "einvoicing_list_formats", "einvoicing_list_channels", "einvoicing_list_deliveries", "einvoicing_list_prepared", "einvoicing_list_printed",
-  "einvoicing_list_record_invoices", "einvoicing_render_document",
-  "einvoicing_list_presets", "einvoicing_list_providers", "einvoicing_list_received", "einvoicing_get_received", "einvoicing_get_answers", "einvoicing_get_checklist",
-  "einvoicing_get_local_validator_settings",
-  "einvoicing_get_delivery_evidence", "einvoicing_preview_outgoing", "einvoicing_list_issued", "einvoicing_get_issued",
-  "legal_archive_get", "legal_archive_list", "eshop_get_workspace",
-  // Native recovery keeps live credentials only while a renewal has not been sent.
-  "recover_session", "restore_session",
-]);
+import { commandPolicies, restricted, type CommandName, type Policy } from "../shared/api/generated/policies.ts";
+
+/** What the registry in `src-tauri/src/commands/registry.rs` declares for a command. A name that is not there gets the strictest policy. */
+export function commandPolicy(command: string): Policy {
+  return Object.hasOwn(commandPolicies, command) ? { ...restricted, ...commandPolicies[command as CommandName] } : restricted;
+}
 
 export function isReadCommand(command: string): boolean {
-  return readCommands.has(command);
+  return commandPolicy(command).repeat !== "never";
 }
 
 export const ConnectionErrorCode = { InvalidArgument: 3, DeadlineExceeded: 4, NotFound: 5, PermissionDenied: 7, FailedPrecondition: 9, Aborted: 10, Unavailable: 14, Unauthenticated: 16 } as const;
@@ -82,10 +50,10 @@ function reportWaiting(waiting: boolean) {
 
 // Reads carry no client deadline, so a timeout means the server gave up on the query and
 // repeating it cannot help. Session calls do carry one, which is how a silent network shows up.
-const sessionCommands = new Set(["recover_session", "restore_session"]);
 function retriesAfter(command: string, code: ConnectionErrorCode | null) {
-  if (!isReadCommand(command)) return false;
-  return code === ConnectionErrorCode.Unavailable || (code === ConnectionErrorCode.DeadlineExceeded && sessionCommands.has(command));
+  const { repeat } = commandPolicy(command);
+  if (repeat === "never") return false;
+  return code === ConnectionErrorCode.Unavailable || (code === ConnectionErrorCode.DeadlineExceeded && repeat === "session");
 }
 
 export async function retryReadCommand<T>(command: string, execute: () => Promise<T>, options: {

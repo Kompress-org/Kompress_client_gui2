@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isConnectionRecovering, isReadCommand, OUTAGE_LOCK_AFTER_MS, retryReadCommand, subscribeConnectionRecovery } from "./recovery.ts";
+import { commandPolicies, restricted } from "../shared/api/generated/policies.ts";
+import { commandPolicy, ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isConnectionRecovering, isReadCommand, OUTAGE_LOCK_AFTER_MS, retryReadCommand, subscribeConnectionRecovery } from "./recovery.ts";
 
 const unavailable = JSON.stringify({ kind: "grpc", code: ConnectionErrorCode.Unavailable, message: "Server stopped" });
 const options = { checkCurrent() {}, wait: async () => {}, reportWaiting() {} };
@@ -68,14 +68,17 @@ test("reviewed operations are never repeated by the connection, their previews c
   assert.equal(isReadCommand("get_import_progress"), true);
 });
 
-test("every command that is read again still exists under its name", () => {
-  // The names are text on both sides. A renamed command would just stop being repeated, without an error anywhere.
-  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  const registered = new Set([...source("../../src-tauri/src/lib.rs").split("generate_handler!")[1].matchAll(/(?:\w+::)+(\w+)\s*,/g)].map(match => match[1]));
-  const list = source("./recovery.ts").split("new Set([")[1].split("]);")[0];
-  const reads = [...list.matchAll(/"(\w+)"/g)].map(match => match[1]);
-  assert.ok(reads.length > 100 && reads.every(isReadCommand));
-  assert.deepEqual(reads.filter(command => !registered.has(command)), []);
+test("the registry decides which commands are read again", () => {
+  const repeated = Object.keys(commandPolicies).filter(isReadCommand);
+  assert.ok(repeated.length > 100);
+  assert.deepEqual(repeated.filter(command => /^(create|delete|save|set|apply|import|start|change|remove|write|restore_report)_/.test(command)), []);
+  assert.equal(commandPolicy("recover_session").repeat, "session");
+  assert.equal(commandPolicy("logout").signIn, "own");
+});
+
+test("a command nobody registered gets the strictest policy, also under the name of an object member", () => {
+  assert.deepEqual(restricted, { repeat: "never", scope: "active", signIn: "renewed" });
+  for (const command of ["new_command", "toString", "constructor", "__proto__"]) assert.deepEqual(commandPolicy(command), restricted, command);
 });
 
 test("writes and unknown commands are never replayed after an interrupted response", async () => {

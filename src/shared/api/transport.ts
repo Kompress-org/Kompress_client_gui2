@@ -1,41 +1,20 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { useAuth } from "@/auth/store";
 import { advanceGeneration, beginRequest, currentGeneration, isCurrentGeneration, isSwitching } from "@/connection_management/context";
-import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/connection_management/recovery";
+import { commandPolicy, ConnectionErrorCode, createOutageMonitor, grpcErrorCode, retryReadCommand } from "@/connection_management/recovery";
+import type { CommandContracts } from "./generated/commands";
+import type { CommandName } from "./generated/policies";
+import type { AuthResponse as AuthSession } from "./generated/types/desktop/connection_management";
 
 export type RecordId = string | number;
 export const wireRecordId = (id: RecordId) => String(id);
 
-export type AuthSession = {
-  user_id: string;
-  role: string;
-  username: string;
-  permissions_len: number;
-  timezone: string;
-  phone_country: string;
-  server_id: string;
-  requires_security_setup: boolean;
-};
-
-export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
+export type { AuthResponse as AuthSession, ConnectionHealth, LoginReply } from "./generated/types/desktop/connection_management";
 export const authRecoveryEvent = "kompress:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed" | "signed-out";
-export type ConnectionHealth = { state: "signed_out" } | { state: "active"; failure: string | null; requires_security_setup: boolean };
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
 
-export type Actor = "you" | "accounting_administrator" | "profile_administrator" | "administrator";
-export type SetupStep = "accounting_dates" | "year_closing_module" | "enable_module";
-export type Availability =
-  | { state: "ready" }
-  | { state: "needs_setup"; step: SetupStep; by: Actor }
-  | { state: "no_access"; ask: Actor };
-
-const recoveryExcludedCommands = new Set([
-  "login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register",
-  "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor",
-  "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes",
-  "save_security_settings", "verify_sensitive_action", "ssh_verify", "change_password",
-]);
+export type { Actor, Availability, SetupStep } from "./generated/types/kompress_app/availability";
 
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 let unauthenticatedRecoveryGeneration = -1;
@@ -57,7 +36,7 @@ function checkConnection(generation: number) {
   if (!isCurrentGeneration(generation)) throw new Error("Response belongs to a previous connection");
 }
 
-async function invokeCurrent<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function invokeCurrent<T>(command: CommandName, args?: Record<string, unknown>): Promise<T> {
   const request = beginRequest();
   try {
     const result = await tauriInvoke<T>(command, args);
@@ -95,20 +74,37 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
   return recovery;
 }
 
-export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+/** What the page sends with a command and gets back, as the Rust side declares it. */
+export type CommandArgs<C extends CommandName> = CommandContracts[C]["args"];
+export type CommandResult<C extends CommandName> = CommandContracts[C]["result"];
+/** The arguments stay away for a command without any, and may stay away when all of them are optional. */
+export type CommandCall<C extends CommandName> = [CommandArgs<C>] extends [undefined] ? [args?: undefined]
+  : Record<string, never> extends CommandArgs<C> ? [args?: CommandArgs<C>] : [args: CommandArgs<C>];
+
+/**
+ * Runs a command with the types of its contract. Use it for everything new. Free JSON of the Rust
+ * side comes back as `unknown`, so it is read before it is used.
+ */
+export function call<C extends CommandName>(command: C, ...[args]: CommandCall<C>): Promise<CommandResult<C>> {
+  return invoke<CommandResult<C>>(command, args as Record<string, unknown> | undefined);
+}
+
+/** Runs a command whose result the caller names itself. Only its name is checked. */
+export async function invoke<T>(command: CommandName, args?: Record<string, unknown>): Promise<T> {
+  const { repeat, signIn } = commandPolicy(command);
   // Signing back in to resume keeps the waiting reads alive; a different user reloads the app.
   const resuming = connectionOutage.signInRequired() && command !== "logout";
   if (["login", "ssh_login", "logout", "register"].includes(command) && !resuming) advanceGeneration();
   const generation = currentGeneration();
   const execute = () => invokeCurrent<T>(command, args);
-  const holds = isReadCommand(command) && !recoveryExcludedCommands.has(command) && command !== "security_settings";
+  const holds = repeat !== "never" && signIn === "renewed";
   return retryReadCommand(command, async () => {
     try {
       return await execute();
     } catch (error) {
-      if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
+      if (isUnauthenticated(error) && signIn !== "own") {
         const recovery = recoverAfterUnauthenticated().catch(() => null);
-        if (isReadCommand(command)) {
+        if (repeat !== "never") {
           const session = await recovery;
           checkConnection(generation);
           if (session) return execute();
