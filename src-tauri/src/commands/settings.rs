@@ -582,21 +582,12 @@ fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), Stri
     Ok(())
 }
 
-fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(
-        "{}.tmp-{}",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("config.toml"),
-        std::process::id()
-    ));
-    std::fs::write(&temporary, doc.to_string())
-        .map_err(|error| format!("Failed to write config.toml: {error}"))?;
-    if let Err(error) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!("Failed to replace config.toml: {error}"));
-    }
-    Ok(())
+/// The UI translates this error by its text, for `config.toml` and `form_navigation.toml`.
+pub(super) fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    common::atomic_file::write(path, doc.to_string().as_bytes()).map_err(|error| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        format!("Failed to write {name}: {error}")
+    })
 }
 
 #[tauri::command]
@@ -731,8 +722,7 @@ pub fn set_record_navigation(
         }
         doc["tables"][&table_path]["unfiltered_navigation"] = toml_edit::value(mode);
     }
-    std::fs::write(&path, doc.to_string())
-        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
+    write_document(&path, &doc)?;
     get_record_navigation(table_path)
 }
 
@@ -751,8 +741,7 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
         .parse()
         .map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
     doc["unfiltered_navigation"] = toml_edit::value(mode);
-    std::fs::write(&path, doc.to_string())
-        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
+    write_document(&path, &doc)?;
     Ok(serde_json::json!({ "saved": true }))
 }
 
@@ -764,6 +753,15 @@ mod tests {
     };
     use serde_json::json;
     use toml_edit::DocumentMut;
+
+    #[test]
+    fn a_failed_write_names_the_file_in_the_text_the_ui_translates() {
+        let missing = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
+        for name in ["config.toml", "form_navigation.toml"] {
+            let error = super::write_document(&missing.join(name), &DocumentMut::new()).unwrap_err();
+            assert!(error.starts_with(&format!("Failed to write {name}: ")), "{error}");
+        }
+    }
 
     #[test]
     fn hungarian_language_survives_settings_save_and_reload() {
