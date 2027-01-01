@@ -48,7 +48,7 @@ jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-
 phonenumber = "0.3"
 prost = "0.14.4"
 iban_validate = "5"
-email_address = "0.2"
+email_address = "0.3.1"
 card-validate = "2"
 gtin-validate = "1"
 isocountry = "0.3"
