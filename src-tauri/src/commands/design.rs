@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::domain::TableRevision;
+use common::domain::{ReviewToken, Reviewed, TableId, TableRevision};
 use tauri::State;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -332,7 +332,10 @@ pub struct TableDeletionBlocker {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TableDeletionPlan {
-    table_revision: i64,
+    /// The reviewed table itself. Another one under the same name has another ID.
+    table_id: TableId,
+    /// Everything the review covered. The server refuses the deletion once any of it changed.
+    review_token: ReviewToken,
     removals: Vec<TableDeletionRemoval>,
     blockers: Vec<TableDeletionBlocker>,
 }
@@ -362,6 +365,15 @@ pub async fn get_table_deletion_plan(
         .get_table_deletion_plan(proto::GetTableDeletionPlanRequest { profile_name, table_name })
         .await
         .map_err(crate::commands::command_error)?;
+    table_deletion_plan(plan)
+}
+
+fn table_deletion_plan(
+    plan: common::proto::kompress::table_definition::TableDeletionPlan,
+) -> Result<TableDeletionPlan, String> {
+    use common::proto::kompress::table_definition as proto;
+    let Reviewed { subject: table_id, token: review_token } =
+        Reviewed::<TableId>::try_from(&plan).map_err(|_| invalid_table_deletion_plan())?;
     let removals = plan.removals.into_iter().map(|removal| {
         let kind = match proto::TableDeletionRemovalKind::try_from(removal.kind)
             .map_err(|_| invalid_table_deletion_plan())? {
@@ -386,16 +398,20 @@ pub async fn get_table_deletion_plan(
         };
         Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table, column: blocker.column, message: blocker.message })
     }).collect::<Result<Vec<_>, String>>()?;
-    Ok(TableDeletionPlan { table_revision: plan.table_revision, removals, blockers })
+    Ok(TableDeletionPlan { table_id, review_token, removals, blockers })
 }
 
+/// Deletes the table of the plan the person confirmed. Nothing is read again here, so a table
+/// that changed since is refused instead of reviewed for them.
 #[tauri::command]
 pub async fn delete_table(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
-    expected_table_revision: i64,
+    table_id: TableId,
+    review_token: ReviewToken,
 ) -> Result<serde_json::Value, String> {
+    let req = Reviewed::new(table_id, review_token).delete_request(profile_name, table_name);
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -404,17 +420,12 @@ pub async fn delete_table(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = common::proto::kompress::table_definition::DeleteTableRequest {
-        profile_name,
-        table_name,
-        expected_table_revision,
-    };
     let resp = client
         .delete_table(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -960,4 +971,65 @@ pub async fn set_table_qr_input_config(
         config: saved,
         table_revision: table_revision(resp.table_revision)?,
     })
+}
+
+#[cfg(test)]
+mod table_deletion_tests {
+    use super::*;
+    use common::proto::kompress::table_definition as proto;
+
+    const WIDE: i64 = 9_007_199_254_740_993;
+
+    fn plan() -> proto::TableDeletionPlan {
+        proto::TableDeletionPlan {
+            table_id: WIDE,
+            review_token: "reviewed".into(),
+            removals: vec![proto::TableDeletionRemoval {
+                kind: proto::TableDeletionRemovalKind::Script as i32,
+                column: "Total".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_confirmed_deletion_names_the_reviewed_table_and_its_review() {
+        let reviewed = serde_json::to_value(table_deletion_plan(plan()).unwrap()).unwrap();
+        assert_eq!(reviewed["tableId"], WIDE.to_string());
+        assert_eq!(reviewed["reviewToken"], "reviewed");
+        assert_eq!(reviewed["removals"][0]["kind"], "script");
+
+        let request = Reviewed::new(
+            serde_json::from_value::<TableId>(reviewed["tableId"].clone()).unwrap(),
+            serde_json::from_value(reviewed["reviewToken"].clone()).unwrap(),
+        ).delete_request("y2026".into(), "Orders".into());
+        assert_eq!(request.table_id, WIDE);
+        assert_eq!(request.review_token, "reviewed");
+        assert_eq!((request.profile_name.as_str(), request.table_name.as_str()), ("y2026", "Orders"));
+    }
+
+    #[test]
+    fn a_plan_or_a_deletion_without_its_review_is_refused() {
+        assert!(table_deletion_plan(proto::TableDeletionPlan { table_id: 0, ..plan() }).is_err());
+        assert!(table_deletion_plan(proto::TableDeletionPlan { review_token: String::new(), ..plan() }).is_err());
+        assert!(table_deletion_plan(proto::TableDeletionPlan {
+            removals: vec![proto::TableDeletionRemoval::default()], ..plan()
+        }).is_err());
+        // The arguments of the command itself. A number may already be another table.
+        for table_id in [serde_json::json!(WIDE), serde_json::json!("0"), serde_json::json!("")] {
+            assert!(serde_json::from_value::<TableId>(table_id).is_err());
+        }
+        assert!(serde_json::from_value::<ReviewToken>(serde_json::json!("")).is_err());
+    }
+
+    #[test]
+    fn policy_changes_carry_the_exact_table_revision_they_were_based_on() {
+        let action = serde_json::from_value::<TablePolicyAction>(serde_json::json!({
+            "kind": "owner", "column": null, "expected": WIDE.to_string(),
+        })).unwrap();
+        assert!(matches!(action, TablePolicyAction::Owner { column: None, expected } if expected.get() == WIDE));
+        let saved = serde_json::to_value(TablePolicyResult::Policy { revision: table_revision(WIDE).unwrap(), restricted: Vec::new() }).unwrap();
+        assert_eq!(saved["revision"], WIDE.to_string());
+    }
 }

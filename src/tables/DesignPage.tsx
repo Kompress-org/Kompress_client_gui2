@@ -66,6 +66,7 @@ import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import type { Int64 } from "@/shared/utils/int64";
 import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { columnRemovalPlan } from "@/tables/lib/columnRemoval";
+import { deleteReviewedTable } from "@/tables/lib/tableDeletion";
 import { editableOptionNames } from "@/tables/lib/optionNames";
 import type { BlueprintCreatedTable, BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -1770,32 +1771,21 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     if (!currentDeletionPlan || currentDeletionPlan.blockers.length) return;
     const request = deletionPlanRequest.current;
-    const reviewedRevision = currentDeletionPlan.tableRevision;
     setBusy(true);
-    async function reloadDeletionPlan() {
-      if (deletionPlanRequest.current !== request) return;
-      setDeletionPlan(null);
-      setDeleteConfirmation("");
-      try {
-        const plan = await tablesApi.getTableDeletionPlan(profile, table);
-        if (deletionPlanRequest.current === request) setDeletionPlan({ key: deletionPlanKey, plan });
-      } catch (error) {
-        if (deletionPlanRequest.current === request) setError(translateError(error));
-      }
-    }
     try {
-      const res = await tablesApi.deleteTable(profile, table, reviewedRevision);
-      if (res.success) {
+      const outcome = await deleteReviewedTable(profile, table, currentDeletionPlan, tablesApi);
+      if (outcome.kind === "deleted") {
         schemaChanged();
         setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
-      } else {
-        setError(res.message ? translateError(res.message) : tr("ui-the-delete-was-refused"));
-        await reloadDeletionPlan();
+        return;
       }
-    } catch (e: any) {
-      setError(translateError(e));
-      await reloadDeletionPlan();
+      const reasons = [outcome.error ? translateError(outcome.error) : tr("ui-the-delete-was-refused")];
+      if (outcome.planError) reasons.push(translateError(outcome.planError));
+      setError(reasons.join("\n"));
+      if (deletionPlanRequest.current !== request) return;
+      setDeletionPlan(outcome.plan && { key: deletionPlanKey, plan: outcome.plan });
+      setDeleteConfirmation("");
     } finally {
       setBusy(false);
     }

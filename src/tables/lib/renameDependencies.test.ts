@@ -15,7 +15,7 @@ const report = (sql: string): Asset => ({
 });
 
 const sources: Parameters<typeof renameDependencies>[2] = {
-  getTableDeletionPlan: async () => ({ tableRevision: 7, blockers: [], removals: [] }),
+  getTableDeletionPlan: async () => ({ tableId: "7", reviewToken: "plan", blockers: [], removals: [] }),
   listEnabledDocumentTemplates: async () => ({ templates: [] }),
   listReportAssets: async () => ({ assets: [], can_manage: true }),
   getReportAsset: async () => report("SELECT 1"),
@@ -49,7 +49,7 @@ test("rename ignores unrelated deletion blockers and a complete empty catalogue"
   const result = await renameDependencies("book", "Sales", {
     ...sources,
     getTableDeletionPlan: async () => ({
-      tableRevision: 7,
+      tableId: "7", reviewToken: "plan",
       blockers: [{ kind: "incomingLink", table: "Lines", profileName: "book", column: "Sale", message: "" }],
       removals: [{ kind: "validationRule", column: "Date", description: "" }],
     }),
@@ -62,7 +62,7 @@ test("rename checks script owners and readers, template bindings and both report
   const result = await renameDependencies("book", "Sales", {
     ...sources,
     getTableDeletionPlan: async () => ({
-      tableRevision: 7,
+      tableId: "7", reviewToken: "plan",
       blockers: [{ kind: "scriptReads", table: "Lines", profileName: "book", column: "Sale", message: "" }],
       removals: [{ kind: "script", column: "Total", description: "" }],
     }),
@@ -118,7 +118,7 @@ test("rename rejects populated tables and stale approvals without changing the n
   let blocked = false;
   assert.equal(await approveTableRename("book", "Sales", {
     ...sources,
-    getTableDeletionPlan: async () => ({ tableRevision: 7, removals: [],
+    getTableDeletionPlan: async () => ({ tableId: "7", reviewToken: "plan", removals: [],
       blockers: [{ kind: "hasRows", message: "", column: "", profileName: "book", table: "Sales" }] }),
   }, current, true, () => { blocked = true; }, unexpected), false);
   assert.equal(blocked, true);

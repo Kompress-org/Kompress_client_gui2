@@ -138,8 +138,9 @@ export type ColumnInfo = {
 
 export type TableDeletionRemovalKind = "script" | "validationRule";
 export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
-export interface TableDeletionPlan {
-  tableRevision: number;
+/** What a deletion is confirmed with: the reviewed table itself and everything its plan covered. */
+export type TableDeletionReview = { tableId: Int64; reviewToken: string };
+export interface TableDeletionPlan extends TableDeletionReview {
   removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
   blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
 }
@@ -212,8 +213,8 @@ export const tablesApi = {
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
   getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
-  deleteTable: (profileName: string, tableName: string, expectedTableRevision: number) =>
-    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, expectedTableRevision }),
+  deleteTable: (profileName: string, tableName: string, { tableId, reviewToken }: TableDeletionReview) =>
+    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, tableId, reviewToken }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
