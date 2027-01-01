@@ -81,7 +81,18 @@ export function semanticKindFor(dataType: string): SemanticKind {
 
 // ── Rust-checked kinds (answers filled by the server through fieldChecks.ts) ──
 
-export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban"];
+export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban", "email"];
+
+const RUST_FIELD_TYPES: Partial<Record<SemanticKind, string>> = {
+  phone: "phone",
+  "phone-extension": "phone_extension",
+  iban: "iban",
+  email: "email_address",
+};
+
+export function rustFieldTypeFor(kind: SemanticKind): string | null {
+  return RUST_FIELD_TYPES[kind] ?? null;
+}
 
 const rustChecks = new Map<string, string | null>();
 let rustCheckCountryValue = "";
@@ -157,15 +168,14 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
       const r = parseDecimalExact(raw);
       return r.ok ? [] : [{ level: "error", message: r.error }];
     }
-    case "email": {
-      // loose check — mirrors email_address crate: must have @ and domain
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
-    }
+    case "email":
     case "phone":
     case "phone-extension":
     case "iban": {
       const error = rustChecks.get(rustCheckKey(kind, raw));
-      return error ? [{ level: "error", message: error }] : [];
+      if (!error) return [];
+      const message = kind === "email" && error === "invalid email address" ? tr("ui-invalid-email-address") : error;
+      return [{ level: "error", message }];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
@@ -244,7 +254,8 @@ export function dataFactsFor(
     }
     case "email": {
       const at = raw.indexOf("@");
-      return at > 0 ? [[tr("ui-domain"), raw.slice(at + 1)]] : [];
+      const domain = at > 0 ? raw.slice(at + 1) : "";
+      return domain ? [[tr("ui-domain"), domain]] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");

@@ -5,8 +5,8 @@ use common::field_type::FieldType;
 use serde::Deserialize;
 use std::collections::HashMap;
 use tui_canvas::{
-    FieldSemantic, FieldSemanticDiagnosticSeverity, IbanField, PhoneNumberCountry,
-    PhoneNumberExtensionField, PhoneNumberField,
+    EmailAddressField, FieldSemantic, FieldSemanticDiagnosticSeverity, IbanField,
+    PhoneNumberCountry, PhoneNumberExtensionField, PhoneNumberField,
 };
 
 #[derive(Deserialize)]
@@ -87,6 +87,7 @@ fn first_error(
             .diagnostics(raw),
         FieldType::PhoneExtension => PhoneNumberExtensionField.diagnostics(raw),
         FieldType::Iban => IbanField::new().diagnostics(raw),
+        FieldType::EmailAddress => EmailAddressField::new().diagnostics(raw),
         _ => return None,
     };
     diagnostics
@@ -152,6 +153,19 @@ mod tests {
         assert_eq!(first_error(&FieldType::PhoneExtension, None, "123"), None);
         assert!(first_error(&FieldType::PhoneExtension, None, "12a").is_some());
         assert!(first_error(&FieldType::PhoneExtension, None, &"1".repeat(21)).is_some());
+    }
+
+    #[test]
+    fn email_addresses_use_tui_canvas_validation() {
+        assert_eq!(first_error(&FieldType::EmailAddress, None, "user@example.com"), None);
+        assert_eq!(first_error(&FieldType::EmailAddress, None, "user@localhost"), None);
+        assert_eq!(first_error(&FieldType::EmailAddress, None, " "), None);
+        assert_eq!(
+            first_error(&FieldType::EmailAddress, None, "not-an-email"),
+            Some("invalid email address".to_string())
+        );
+        assert!(first_error(&FieldType::EmailAddress, None, "user@my_host.sk").is_some());
+        assert!(first_error(&FieldType::EmailAddress, None, "user@[firma.sk]").is_some());
     }
 
     #[test]
