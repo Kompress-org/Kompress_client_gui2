@@ -10,7 +10,7 @@ export const workspaceApi = {
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
   deleteProfile: (profileName: string) => invoke<any>("delete_profile", { profileName }),
   createProfile: (profileName: string, accountingCurrency?: string) =>
-    invoke<{ profile_id: number }>("create_profile", { profileName, accountingCurrency: accountingCurrency ?? null }),
+    invoke<{ profile_id: string }>("create_profile", { profileName, accountingCurrency: accountingCurrency ?? null }),
   copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
   getModuleConfiguration: (scope: ModuleScope) => invoke<unknown>("get_module_configuration", { scope }).then(parseModuleConfiguration),
   setModuleConfiguration: (scope: ModuleScope, enabledModules: string[], accountingCurrency: string, dataAccessUpdates: ModuleDataAccessUpdate[] = []) =>

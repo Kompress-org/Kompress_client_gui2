@@ -6,7 +6,7 @@ pub async fn create_profile(
     state: State<'_, AppState>,
     profile_name: String,
     accounting_currency: Option<String>,
-) -> Result<common::proto::kompress::table_definition::CreateProfileResponse, String> {
+) -> Result<crate::wire::Wire<common::proto::kompress::table_definition::CreateProfileResponse>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -23,6 +23,7 @@ pub async fn create_profile(
             },
         )
         .await
+        .map(crate::wire::Wire)
         .map_err(crate::commands::command_error)
 }
 

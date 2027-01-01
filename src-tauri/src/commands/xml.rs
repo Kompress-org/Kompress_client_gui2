@@ -2,7 +2,7 @@
 use common::proto::kompress::xml::{self as api, xml_client::XmlClient};
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState};
+use crate::{commands::command_error, state::AppState, wire::Wire};
 
 fn service(
     state: &State<'_, AppState>,
@@ -83,10 +83,10 @@ pub async fn xml_delete_mapping(
 #[tauri::command]
 pub async fn xml_export(
     state: State<'_, AppState>,
-    payload: api::ExportXmlRequest,
+    payload: Wire<api::ExportXmlRequest>,
 ) -> Result<api::ExportXmlResponse, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
     Ok(service
         .export_xml(request)
@@ -99,15 +99,15 @@ pub async fn xml_export(
 pub async fn xml_import(
     state: State<'_, AppState>,
     payload: api::ImportXmlRequest,
-) -> Result<api::ImportXmlResponse, String> {
+) -> Result<Wire<api::ImportXmlResponse>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .import_xml(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
@@ -129,44 +129,44 @@ pub async fn xml_create_tables(
 #[tauri::command]
 pub async fn xml_list_imports(
     state: State<'_, AppState>,
-    payload: api::ListXmlImportsRequest,
-) -> Result<api::ListXmlImportsResponse, String> {
+    payload: Wire<api::ListXmlImportsRequest>,
+) -> Result<Wire<api::ListXmlImportsResponse>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .list_xml_imports(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn xml_get_import(
     state: State<'_, AppState>,
-    payload: api::GetXmlImportRequest,
-) -> Result<api::GetXmlImportResponse, String> {
+    payload: Wire<api::GetXmlImportRequest>,
+) -> Result<Wire<api::GetXmlImportResponse>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .get_xml_import(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn xml_revise_import(
     state: State<'_, AppState>,
-    payload: api::ReviseXmlImportRequest,
-) -> Result<api::XmlImport, String> {
+    payload: Wire<api::ReviseXmlImportRequest>,
+) -> Result<Wire<api::XmlImport>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .revise_xml_import(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }

@@ -18,14 +18,14 @@ export const XmlImportProblemKind = { Unmapped: 1, Differs: 2 } as const;
 export type XmlImportProblem = { path: string; value: string; kind: number; expected: string };
 /** A document kept by an import; `problems` lists the first of `problem_count`. */
 export type XmlImport = {
-  id: number; mapping_name: string; table_name: string; outcome: number; record_id: number | null;
+  id: Int64; mapping_name: string; table_name: string; outcome: number; record_id: Int64 | null;
   problems: XmlImportProblem[]; problem_count: number; error: string; needs_revision: boolean; imported_at: string; revised_at: string;
 };
-export type ImportedXmlRecord = { record_id: number; tables: { table_name: string; inserted_ids: number[] }[] };
+export type ImportedXmlRecord = { record_id: Int64; tables: { table_name: string; inserted_ids: Int64[] }[] };
 /** `record` is null when the document was rejected; the document is kept either way. */
 export type XmlImported = { import: XmlImport | null; record: ImportedXmlRecord | null };
 /** One page of kept documents; `next_before_id` 0 means there are no older ones. */
-export type XmlImportPage = { imports: XmlImport[]; next_before_id: number };
+export type XmlImportPage = { imports: XmlImport[]; next_before_id: Int64 };
 export type Format = { name: string; root_element: string };
 export { Severity } from "./validation";
 export type InvoiceProblem = { severity: Severity; path: string; message: string };
@@ -117,13 +117,13 @@ export const einvoicingApi = {
     return mapping;
   }),
   xmlMappings: (profile_name: string) => invoke<{ mappings: XmlMappingSummary[] }>("xml_list_mappings", { payload: { profile_name } }).then(r => r.mappings),
-  xmlExport: (profile_name: string, mapping_name: string, record_id: number) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
+  xmlExport: (profile_name: string, mapping_name: string, record_id: Int64) => invoke<{ xml: string }>("xml_export", { payload: { profile_name, mapping_name, record_id } }).then(r => r.xml),
   xmlImport: (profile_name: string, mapping_name: string, xml: string) => invoke<XmlImported>("xml_import", { payload: { profile_name, mapping_name, xml } }),
-  xmlImports: (profile_name: string, table_name: string, needs_revision: boolean, before_id = 0) =>
+  xmlImports: (profile_name: string, table_name: string, needs_revision: boolean, before_id: Int64 = "0") =>
     invoke<XmlImportPage>("xml_list_imports", { payload: { profile_name, table_name, needs_revision, page_size: 0, before_id } }),
-  xmlImportXml: (profile_name: string, id: number) =>
+  xmlImportXml: (profile_name: string, id: Int64) =>
     invoke<{ import: XmlImport | null; xml: string }>("xml_get_import", { payload: { profile_name, id } }).then(r => r.xml),
-  xmlReviseImport: (profile_name: string, id: number) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
+  xmlReviseImport: (profile_name: string, id: Int64) => invoke<XmlImport>("xml_revise_import", { payload: { profile_name, id } }),
   einvoicingFormats: () => invoke<{ formats: Format[] }>("einvoicing_list_formats", { payload: {} }).then(r => r.formats),
   einvoicingChannels: (profile_name: string, history = false) =>
     invoke<{ channel: Channel; account: Account }[]>("einvoicing_list_channels", { payload: { profile_name, include_history: history } })
