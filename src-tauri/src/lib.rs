@@ -320,7 +320,7 @@ pub fn run() {
             commands::interactions::set_table_interactions,
             commands::interactions::evaluate_table_warnings,
             commands::interactions::validate_table_interaction_rules,
-            commands::field_checks::field_value_errors,
+            commands::field_checks::field_value_checks,
             commands::field_checks::fx_rule_issue,
             commands::field_checks::today_word_date,
             commands::validation::get_table_validation,

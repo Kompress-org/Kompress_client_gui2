@@ -5,7 +5,7 @@ import type { FieldDefinition } from "./state.ts";
 
 const { createFieldPresenter } = loadSource("records/lib/fieldPresentation") as typeof import("./fieldPresentation.ts");
 const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal.ts");
-const { RUST_CHECKED_KINDS, rustCheckCountry, rustFieldTypeFor, storeAccountNumberProblem, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
+const { rustCheckCountry, storeAccountNumberProblem, storeEmailDomain, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
 const options = { fieldValidations: [], timezone: "Europe/Bratislava", phoneCountry: "SK", currencyCodes: ["EUR"] };
 const clean = { modified: false, filterLocked: false, isComputedScript: false };
 
@@ -16,6 +16,7 @@ function field(dataKey: string, dataType = "text"): FieldDefinition {
 test("a single edit on a 100-field row reuses all 99 unaffected presentations", () => {
   rustCheckCountry("SK");
   storeRustCheck("email", "a@", "invalid email address", "SK");
+  storeEmailDomain("a@example.org", "example.org");
   const present = createFieldPresenter(options);
   const fields = Array.from({ length: 100 }, (_, i) => field(String(i), "email"));
   const before = fields.map((def, i) => present(def, i, "a@example.org", undefined, clean));
@@ -104,8 +105,6 @@ test("refreshed Rust validation and pricing metadata apply to unchanged values",
   assert.equal(refreshed(email, 1, "user@my_host.sk", undefined, clean).diagnostic, "Invalid email address");
   assert.notEqual(loading.displayValue, "books.entries");
   assert.equal(refreshed(table, 2, "42", undefined, clean).displayValue, "books.entries");
-  assert.ok(RUST_CHECKED_KINDS.includes("email"));
-  assert.equal(rustFieldTypeFor("email"), "email_address");
 });
 
 test("a refused account number is the field's own problem", () => {

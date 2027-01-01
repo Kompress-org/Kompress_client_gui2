@@ -83,17 +83,6 @@ export function semanticKindFor(dataType: string): SemanticKind {
 
 export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban", "email"];
 
-const RUST_FIELD_TYPES: Partial<Record<SemanticKind, string>> = {
-  phone: "phone",
-  "phone-extension": "phone_extension",
-  iban: "iban",
-  email: "email_address",
-};
-
-export function rustFieldTypeFor(kind: SemanticKind): string | null {
-  return RUST_FIELD_TYPES[kind] ?? null;
-}
-
 const rustChecks = new Map<string, string | null>();
 let rustCheckCountryValue = "";
 let rustChecksVersionValue = 0;
@@ -120,6 +109,14 @@ export function storeAccountNumberProblem(raw: string, message: string) {
 
 export function accountNumberProblem(raw: string): string | undefined {
   return accountNumberProblems.get(raw);
+}
+
+// The domain Rust read from a valid email address.
+const emailDomains = new Map<string, string>();
+
+export function storeEmailDomain(raw: string, domain: string) {
+  emailDomains.set(raw, domain);
+  notifyRustChecks();
 }
 
 function notifyRustChecks() {
@@ -173,9 +170,7 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
     case "phone-extension":
     case "iban": {
       const error = rustChecks.get(rustCheckKey(kind, raw));
-      if (!error) return [];
-      const message = kind === "email" && error === "invalid email address" ? tr("ui-invalid-email-address") : error;
-      return [{ level: "error", message }];
+      return error ? [{ level: "error", message: kind === "email" ? tr("ui-invalid-email-address") : error }] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
@@ -253,8 +248,7 @@ export function dataFactsFor(
       return rows;
     }
     case "email": {
-      const at = raw.indexOf("@");
-      const domain = at > 0 ? raw.slice(at + 1) : "";
+      const domain = emailDomains.get(raw);
       return domain ? [[tr("ui-domain"), domain]] : [];
     }
     case "credit-card": {
