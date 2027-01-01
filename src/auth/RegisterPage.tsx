@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi } from "@/auth/api";
 import { useAuth } from "@/auth/store";
+import { recordsApi } from "@/records/api";
 import { useWorkspace } from "@/workspace/store";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -30,12 +31,14 @@ export default function RegisterPage() {
   async function onRegister(e: React.FormEvent) {
     e.preventDefault();
     if (!username.trim() || !/^[a-zA-Z0-9_.-]{3,}$/.test(username.trim())) { setError(tr("msg-username-must-be-at-least-3-characters-letters-digits")); return; }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(tr("msg-enter-a-valid-email-address")); return; }
+    if (!email.trim()) { setError(tr("msg-enter-a-valid-email-address")); return; }
     if (password.length > 0 && password.length < 8) { setError(tr("msg-password-must-be-at-least-8-characters")); return; }
     if (password !== confirmation) { setError(tr("msg-passwords-do-not-match")); return; }
     if (!timezone.trim()) { setError(tr("msg-timezone-is-required-e-g-europe-bratislava")); return; }
     auth.setBusy(true);
     try {
+      const [emailCheck] = await recordsApi.fieldValueChecks([{ fieldType: "email_address", value: email.trim() }], "");
+      if (emailCheck.error) { setError(tr("msg-enter-a-valid-email-address")); return; }
       const res = await authApi.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       await useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setRequiresSecuritySetup(res.requires_security_setup);

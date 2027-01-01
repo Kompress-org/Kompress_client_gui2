@@ -29,7 +29,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 directories = "6"
-dirs = "6"
+dirs = "7"
 dotenvy = "0.15.7"
 tonic = { version = "0.14", features = ["tls-webpki-roots", "transport"] }
 common = { path = "../../common" }
@@ -37,18 +37,18 @@ kompress-app = { path = "../../kompress-app" }
 ui-guide = { path = "../../ui-guide" }
 ux-config = { path = "../../tui-pages/ux-config" }
 tui-pages = { path = "../../tui-pages", default-features = false, features = ["buffers", "canvas-keybindings"] }
-tui-canvas = { path = "../../tui-canvas", default-features = false, features = ["textmode-vim", "phonenumber", "iban", "keybindings", "computed"] }
+tui-canvas = { path = "../../tui-canvas", default-features = false, features = ["textmode-vim", "phonenumber", "iban", "email-address", "keybindings", "computed"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 tracing-appender = "0.2.4"
 regex = "1"
 toml = "1"
 toml_edit = "0.25"
-jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "1.2.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phonenumber = "0.3"
 prost = "0.14.4"
 iban_validate = "5"
-email_address = "0.2"
+email_address = "0.3.1"
 card-validate = "2"
 gtin-validate = "1"
 isocountry = "0.3"
@@ -69,6 +69,7 @@ lzma-rust2 = { version = "0.26", default-features = false, features = ["std"] }
 tui-canvas = { path = "../../tui-canvas", default-features = false, features = ["clipboard"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+# The same version as in kompress-app, which takes this `JNIEnv` to open the keyring.
 jni = "0.21.1"
 
 [dev-dependencies]

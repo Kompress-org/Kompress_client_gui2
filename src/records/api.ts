@@ -51,8 +51,8 @@ export const recordsApi = {
     invoke<any>("get_filtered_record", { profileName, tableName, query, fields, offset }),
   countChildRecords: (profileName: string, rows: [string, string, string][]) =>
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
-  fieldValueErrors: (items: Array<{ fieldType: string; value: string }>, phoneCountry: string) =>
-    invoke<Array<string | null>>("field_value_errors", { items: items.map((item) => ({ field_type: item.fieldType, value: item.value })), phoneCountry }),
+  fieldValueChecks: (items: Array<{ fieldType: string; value: string }>, phoneCountry: string) =>
+    invoke<Array<{ error: string | null; email_domain: string | null }>>("field_value_checks", { items: items.map((item) => ({ field_type: item.fieldType, value: item.value })), phoneCountry }),
   fxRuleIssue: (values: Record<string, string>) => invoke<string | null>("fx_rule_issue", { values }),
   todayWordDate: (value: string, timezone: string) => invoke<string | null>("today_word_date", { value, timezone }),
   shortDate: (profileName: string, value: string) => invoke<string | null>("short_date", { profileName, value }),

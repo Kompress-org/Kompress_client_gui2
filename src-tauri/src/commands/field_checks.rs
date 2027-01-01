@@ -2,11 +2,12 @@
 //! code so both clients accept and refuse the same values.
 
 use common::field_type::FieldType;
-use serde::Deserialize;
+use email_address::EmailAddress;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tui_canvas::{
-    FieldSemantic, FieldSemanticDiagnosticSeverity, IbanField, PhoneNumberCountry,
-    PhoneNumberExtensionField, PhoneNumberField,
+    EmailAddressField, FieldSemantic, FieldSemanticDiagnosticSeverity, IbanField,
+    PhoneNumberCountry, PhoneNumberExtensionField, PhoneNumberField,
 };
 
 #[derive(Deserialize)]
@@ -15,20 +16,31 @@ pub struct FieldValue {
     value: String,
 }
 
-/// The first error each value has under its field type's checks, `None` when
-/// it has none. `phone_country` is the user's default country for numbers
-/// written without a calling code; an empty or unknown one means international.
+#[derive(Serialize)]
+pub struct FieldValueCheck {
+    /// The first error the value has under its field type's checks.
+    error: Option<String>,
+    /// The domain of a valid email address, `None` for any other value.
+    email_domain: Option<String>,
+}
+
+/// What its field type's checks say about each value. `phone_country` is the
+/// user's default country for numbers written without a calling code; an empty
+/// or unknown one means international.
 #[tauri::command]
-pub fn field_value_errors(
+pub fn field_value_checks(
     items: Vec<FieldValue>,
     phone_country: String,
-) -> Result<Vec<Option<String>>, String> {
+) -> Result<Vec<FieldValueCheck>, String> {
     let country = parse_phone_country(&phone_country);
     items
         .iter()
         .map(|item| {
             let field_type = FieldType::parse(&item.field_type).map_err(super::command_error)?;
-            Ok(first_error(&field_type, country, &item.value))
+            Ok(FieldValueCheck {
+                error: first_error(&field_type, country, &item.value),
+                email_domain: email_domain(&field_type, &item.value),
+            })
         })
         .collect()
 }
@@ -87,12 +99,20 @@ fn first_error(
             .diagnostics(raw),
         FieldType::PhoneExtension => PhoneNumberExtensionField.diagnostics(raw),
         FieldType::Iban => IbanField::new().diagnostics(raw),
+        FieldType::EmailAddress => EmailAddressField::new().diagnostics(raw),
         _ => return None,
     };
     diagnostics
         .into_iter()
         .find(|diagnostic| diagnostic.severity == FieldSemanticDiagnosticSeverity::Error)
         .map(|diagnostic| diagnostic.message)
+}
+
+fn email_domain(field_type: &FieldType, raw: &str) -> Option<String> {
+    if *field_type != FieldType::EmailAddress {
+        return None;
+    }
+    raw.parse::<EmailAddress>().ok().map(|address| address.domain().to_string())
 }
 
 fn parse_phone_country(value: &str) -> Option<PhoneNumberCountry> {
@@ -108,7 +128,7 @@ fn parse_phone_country(value: &str) -> Option<PhoneNumberCountry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_error, fx_rule_issue, parse_phone_country, today_word_in};
+    use super::{email_domain, first_error, fx_rule_issue, parse_phone_country, today_word_in};
     use common::field_type::FieldType;
     use std::collections::HashMap;
 
@@ -152,6 +172,25 @@ mod tests {
         assert_eq!(first_error(&FieldType::PhoneExtension, None, "123"), None);
         assert!(first_error(&FieldType::PhoneExtension, None, "12a").is_some());
         assert!(first_error(&FieldType::PhoneExtension, None, &"1".repeat(21)).is_some());
+    }
+
+    #[test]
+    fn email_addresses_use_tui_canvas_validation() {
+        assert_eq!(first_error(&FieldType::EmailAddress, None, "user@example.com"), None);
+        assert_eq!(first_error(&FieldType::EmailAddress, None, "user@localhost"), None);
+        assert_eq!(first_error(&FieldType::EmailAddress, None, " "), None);
+        assert!(first_error(&FieldType::EmailAddress, None, "not-an-email").is_some());
+        assert!(first_error(&FieldType::EmailAddress, None, "user@my_host.sk").is_some());
+        assert!(first_error(&FieldType::EmailAddress, None, "user@[firma.sk]").is_some());
+    }
+
+    #[test]
+    fn email_domains_are_read_from_valid_addresses() {
+        for address in ["user@firma.sk", "\"a@b\"@firma.sk"] {
+            assert_eq!(email_domain(&FieldType::EmailAddress, address).as_deref(), Some("firma.sk"), "{address}");
+        }
+        assert_eq!(email_domain(&FieldType::EmailAddress, "user@my_host.sk"), None);
+        assert_eq!(email_domain(&FieldType::Text, "user@firma.sk"), None);
     }
 
     #[test]

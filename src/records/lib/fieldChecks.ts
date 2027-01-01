@@ -1,5 +1,5 @@
 import { recordsApi } from "@/records/api";
-import { RUST_CHECKED_KINDS, rustCheckCountry, rustCheckMissing, semanticKindFor, storeRustCheck, type SemanticKind } from "./semantics.ts";
+import { RUST_CHECKED_KINDS, rustCheckCountry, rustCheckMissing, semanticKindFor, storeEmailDomain, storeRustCheck, type SemanticKind } from "./semantics.ts";
 
 export async function ensureRustChecks(items: Array<{ dataType: string; value: string }>, phoneCountry: string): Promise<void> {
   rustCheckCountry(phoneCountry);
@@ -15,6 +15,10 @@ export async function ensureRustChecks(items: Array<{ dataType: string; value: s
     pending.push({ kind, dataType: item.dataType, value: item.value });
   }
   if (pending.length === 0) return;
-  const errors = await recordsApi.fieldValueErrors(pending.map((item) => ({ fieldType: item.dataType, value: item.value })), phoneCountry);
-  pending.forEach((item, index) => storeRustCheck(item.kind, item.value, errors[index] ?? null, phoneCountry));
+  const checks = await recordsApi.fieldValueChecks(pending.map((item) => ({ fieldType: item.dataType, value: item.value })), phoneCountry);
+  pending.forEach((item, index) => {
+    const { error, email_domain } = checks[index];
+    if (email_domain) storeEmailDomain(item.value, email_domain);
+    storeRustCheck(item.kind, item.value, error, phoneCountry);
+  });
 }

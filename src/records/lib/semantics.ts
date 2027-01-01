@@ -81,7 +81,7 @@ export function semanticKindFor(dataType: string): SemanticKind {
 
 // ── Rust-checked kinds (answers filled by the server through fieldChecks.ts) ──
 
-export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban"];
+export const RUST_CHECKED_KINDS: readonly SemanticKind[] = ["phone", "phone-extension", "iban", "email"];
 
 const rustChecks = new Map<string, string | null>();
 let rustCheckCountryValue = "";
@@ -109,6 +109,14 @@ export function storeAccountNumberProblem(raw: string, message: string) {
 
 export function accountNumberProblem(raw: string): string | undefined {
   return accountNumberProblems.get(raw);
+}
+
+// The domain Rust read from a valid email address.
+const emailDomains = new Map<string, string>();
+
+export function storeEmailDomain(raw: string, domain: string) {
+  emailDomains.set(raw, domain);
+  notifyRustChecks();
 }
 
 function notifyRustChecks() {
@@ -157,15 +165,12 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
       const r = parseDecimalExact(raw);
       return r.ok ? [] : [{ level: "error", message: r.error }];
     }
-    case "email": {
-      // loose check — mirrors email_address crate: must have @ and domain
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
-    }
+    case "email":
     case "phone":
     case "phone-extension":
     case "iban": {
       const error = rustChecks.get(rustCheckKey(kind, raw));
-      return error ? [{ level: "error", message: error }] : [];
+      return error ? [{ level: "error", message: kind === "email" ? tr("ui-invalid-email-address") : error }] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
@@ -243,8 +248,8 @@ export function dataFactsFor(
       return rows;
     }
     case "email": {
-      const at = raw.indexOf("@");
-      return at > 0 ? [[tr("ui-domain"), raw.slice(at + 1)]] : [];
+      const domain = emailDomains.get(raw);
+      return domain ? [[tr("ui-domain"), domain]] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");

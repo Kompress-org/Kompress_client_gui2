@@ -5,7 +5,7 @@ import type { FieldDefinition } from "./state.ts";
 
 const { createFieldPresenter } = loadSource("records/lib/fieldPresentation") as typeof import("./fieldPresentation.ts");
 const { configureDateOrder, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal.ts");
-const { rustCheckCountry, storeAccountNumberProblem, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
+const { rustCheckCountry, storeAccountNumberProblem, storeEmailDomain, storeRustCheck } = loadSource("records/lib/semantics") as typeof import("./semantics.ts");
 const options = { fieldValidations: [], timezone: "Europe/Bratislava", phoneCountry: "SK", currencyCodes: ["EUR"] };
 const clean = { modified: false, filterLocked: false, isComputedScript: false };
 
@@ -14,12 +14,16 @@ function field(dataKey: string, dataType = "text"): FieldDefinition {
 }
 
 test("a single edit on a 100-field row reuses all 99 unaffected presentations", () => {
+  rustCheckCountry("SK");
+  storeRustCheck("email", "a@", "invalid email address", "SK");
+  storeEmailDomain("a@example.org", "example.org");
   const present = createFieldPresenter(options);
   const fields = Array.from({ length: 100 }, (_, i) => field(String(i), "email"));
   const before = fields.map((def, i) => present(def, i, "a@example.org", undefined, clean));
   const after = fields.map((def, i) => present(def, i, i === 42 ? "a@" : "a@example.org", undefined, clean));
   assert.equal(after.filter((view, i) => view === before[i]).length, 99);
   assert.equal(after[42].diagnosticLevel, "error");
+  assert.equal(after[42].diagnostic, "Invalid email address");
   assert.deepEqual(after[42].facts, []);
   assert.equal(before[42].diagnosticLevel, "");
   assert.equal(before[42].facts[0][1], "example.org");
@@ -85,18 +89,22 @@ test("a new display context refreshes dates, link parts and accounting warnings 
 
 test("refreshed Rust validation and pricing metadata apply to unchanged values", () => {
   const iban = field("account", "iban");
+  const email = field("contact", "email_address");
   const table = { ...field("table"), catalogReference: "table" as const };
   rustCheckCountry("SK");
   const present = createFieldPresenter(options);
   assert.equal(present(iban, 0, "SK00", undefined, clean).diagnostic, "");
-  const loading = present(table, 1, "42", undefined, clean);
+  assert.equal(present(email, 1, "user@my_host.sk", undefined, clean).diagnostic, "");
+  const loading = present(table, 2, "42", undefined, clean);
   storeRustCheck("iban", "SK00", "Invalid account", "SK");
+  storeRustCheck("email", "user@my_host.sk", "invalid email address", "SK");
   const refreshed = createFieldPresenter({ ...options, pricingTables: [
     { id: "42", profile_name: "books", table_name: "entries", global: false, columns: [] },
   ] });
   assert.equal(refreshed(iban, 0, "SK00", undefined, clean).diagnostic, "Invalid account");
+  assert.equal(refreshed(email, 1, "user@my_host.sk", undefined, clean).diagnostic, "Invalid email address");
   assert.notEqual(loading.displayValue, "books.entries");
-  assert.equal(refreshed(table, 1, "42", undefined, clean).displayValue, "books.entries");
+  assert.equal(refreshed(table, 2, "42", undefined, clean).displayValue, "books.entries");
 });
 
 test("a refused account number is the field's own problem", () => {
