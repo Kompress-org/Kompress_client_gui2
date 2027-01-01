@@ -1,4 +1,5 @@
 import type { Money } from "@/shared/utils/money";
+import type { Int64 } from "@/shared/utils/int64";
 import { isCanonicalDate } from "../../shared/temporal/temporalCalendar.ts";
 
 export const RateDateRule = { PreviousPublication: 1, OnOrBefore: 2, SpecificDate: 3 } as const;
@@ -15,16 +16,18 @@ export type RateSelectionDraft = {
   reason: string;
 };
 
+/** The choice as the direct preview takes it. */
 export type ExchangeRateSelection = {
   date_rule: RateDateRule;
   source: RateSource;
   specific_rate_date: string | null;
-  custom_rate_record_id: string | null;
-  custom_rate_row_revision: string | null;
+  custom_rate_record_id: Int64 | null;
+  custom_rate_revision: Int64 | null;
   rate_source_id: string | null;
   reason: string;
 };
 
+/** `options_json` is saved as it arrives and counted into hashes. Only `savedRateSelection` writes it. */
 export type CurrencyConversionOptions = { module_id: "exchange_rates"; options_json: string };
 
 export type ConversionPreviewRequest = {
@@ -74,9 +77,29 @@ export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSe
     date_rule, source, reason,
     specific_rate_date: date_rule === RateDateRule.SpecificDate ? draft.specificDate : null,
     custom_rate_record_id: null,
-    custom_rate_row_revision: null,
+    custom_rate_revision: null,
     rate_source_id: draft.sourceId.trim() || null,
   };
+}
+
+/**
+ * The same choice as a saved conversion keeps it. These keys are storage, so the revision of
+ * the rate stays `custom_rate_version` here whatever the contract calls it, and the server
+ * refuses any other key. Its integers are written digit by digit, a JavaScript number would round them.
+ */
+export function savedRateSelection(selection: ExchangeRateSelection): CurrencyConversionOptions {
+  const integer = (value: Int64 | null) => value === null ? "null" : BigInt(value).toString();
+  const fields = {
+    date_rule: String(selection.date_rule),
+    source: String(selection.source),
+    specific_rate_date: JSON.stringify(selection.specific_rate_date),
+    reason: JSON.stringify(selection.reason),
+    rate_source_id: JSON.stringify(selection.rate_source_id),
+    custom_rate_record_id: integer(selection.custom_rate_record_id),
+    custom_rate_version: integer(selection.custom_rate_revision),
+  };
+  const options_json = `{${Object.entries(fields).map(([key, json]) => `"${key}":${json}`).join(",")}}`;
+  return { module_id: "exchange_rates", options_json };
 }
 
 export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
