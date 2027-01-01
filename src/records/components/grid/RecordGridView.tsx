@@ -611,7 +611,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setScriptErrors(new Map());
       setValidations(nextValidations);
       setRows(nextRows);
-      setTotalCount(Number(searchResponse?.total_count ?? (searchResponse as any)?.totalCount ?? nextRows.length));
+      setTotalCount(searchResponse?.total_count ?? nextRows.length);
       setDirtyKeys(new Set());
       setCellErrors(new Map());
       setRowErrors(new Map());

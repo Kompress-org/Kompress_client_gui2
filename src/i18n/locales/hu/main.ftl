@@ -1118,7 +1118,6 @@ analytics-column-rounding = kerekítés: { $rounding }
 analytics-column-currency = pénznem: { $currency }
 analytics-excluded-money-columns = Kihagyott oszlopok soronkénti pénznemmel
 logic-unsupported-dependency = nem támogatott függőség
-search-total-hits = Összesen { $count } találat
 search-hit-count = { $count }{ $suffix } találat
 permission-action-read = Olvasás
 permission-action-insert = Beszúrás

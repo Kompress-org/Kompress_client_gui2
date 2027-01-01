@@ -1238,7 +1238,6 @@ analytics-column-rounding = zaokrúhlenie { $rounding }
 analytics-column-currency = mena { $currency }
 analytics-excluded-money-columns = Vynechané stĺpce s menou podľa riadka
 logic-unsupported-dependency = nepodporovaná závislosť
-search-total-hits = Celkový počet nájdených výsledkov: { $count }
 search-hit-count = Nájdené výsledky: { $count }{ $suffix }
 permission-action-read = Čítať
 permission-action-insert = Vkladať

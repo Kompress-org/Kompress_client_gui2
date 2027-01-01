@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowRight, ChevronRight, Columns2, ExternalLink, Search, Table2, X } from "lucide-react";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { directRecordNumber, recordIdFromResponse } from "@/records/lib/openExactRecord";
-import { assessSearchHit, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
+import { assessSearchHit, mayHaveMoreHits, responseMatchesSearchHit, type SearchHitAssessment } from "@/records/lib/searchHit";
 import { nextPickerIndex } from "@/records/lib/pickerNavigation";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
 import { isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter, type TableFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
@@ -59,7 +59,7 @@ function contentText(value: unknown): string {
 
 function hitContent(hit: SearchHit): Record<string, string> {
   try {
-    const parsed: unknown = JSON.parse(hitText(hit.content_json ?? hit.contentJson, "{}"));
+    const parsed: unknown = JSON.parse(hitText(hit.content_json, "{}"));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, contentText(value)]));
   } catch {
@@ -68,8 +68,7 @@ function hitContent(hit: SearchHit): Record<string, string> {
 }
 
 function hitDisplayValues(hit: SearchHit): string[] {
-  const values = hit.row_display_values ?? hit.rowDisplayValues;
-  return Array.isArray(values) ? values.map(String) : [];
+  return (hit.row_display_values ?? []).map(String);
 }
 
 /** Choosing a row for a link instead of opening it: the data search with its scope locked to the link's table. */
@@ -139,7 +138,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const catalogLoading = !!catalog && catalogTables === undefined && !catalogError;
   const tableLoading = mode === "tables" && catalogLoading;
   const [hasMore, setHasMore] = useState(false);
-  const [totalHint, setTotalHint] = useState("");
+  const [countHint, setCountHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
@@ -183,7 +182,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
     setResults([]);
     setSubmittedSearch(null);
     setHasMore(false);
-    setTotalHint("");
+    setCountHint("");
     setError("");
     setHighlightedIndex(null);
   }
@@ -383,13 +382,13 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
       const tableName = submitted.table === "__all__" ? null : submitted.table;
       const res = await recordsApi.search(submitted.profile, tableName, submitted.query, submitted.fields, PAGE_SIZE, nextOffset);
       if (requestId !== searchSequence.current || !openRef.current) return;
-      const hits = res.hits ?? [];
+      const { hits } = res;
       // Tantivy search is same engine as picker — row_display_values is the label
       const mapped: SearchResult[] = hits.map((h, index) => {
         const label = hitDisplayValues(h).join(" · ");
         return {
           key: `${requestId}:${nextOffset + index}`,
-          table_name: hitText(h.table_name ?? h.tableName, tableName ?? ""),
+          table_name: hitText(h.table_name, tableName ?? ""),
           label: label || hitText(h.label, String(h.id)),
           raw: h,
           assessment: assessSearchHit(h),
@@ -403,9 +402,9 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
         movedByKey.current = false;
       }
       setSubmittedSearch(submitted);
-      const total = res.total_hits ?? res.totalHits;
-      setHasMore(hits.length === PAGE_SIZE && (typeof total !== "number" || nextOffset + hits.length < total));
-      setTotalHint(typeof total === "number" ? tr("search-total-hits", { count: total }) : "");
+      const more = mayHaveMoreHits(res, PAGE_SIZE);
+      setHasMore(more);
+      setCountHint(tr("search-hit-count", { count: nextOffset + hits.length, suffix: more ? "+" : "" }));
     } catch (cause) {
       if (requestId !== searchSequence.current || !openRef.current) return;
       // The rows of an earlier search must not become choosable again.
@@ -962,7 +961,7 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
             )}
           </div>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {(loading || waiting) && results.length > 0 ? tr("msg-searching") : totalHint}
+            {(loading || waiting) && results.length > 0 ? tr("msg-searching") : countHint}
           </p>
         </div>
       )}

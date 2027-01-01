@@ -4,13 +4,13 @@ import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, SEARCH_LIMIT, type SearchHit } from "@/records/api";
 import type { KeptEdits } from "@/records/buffers";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
+import { mayHaveMoreHits } from "@/records/lib/searchHit";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { RowsPanel, type RowsPanelState } from "@/records/rows/RowsPanel";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
-import { Badge } from "@/shared/ui/badge";
 import { RefreshButton, RefreshIcon } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -70,7 +70,6 @@ export function RecordRowRail({
   const [query, setQuery] = useState(() => memory.current.query);
   const keepSource = panel.keepSource ? bufferKey : undefined;
   const [rows, setRows] = useState<RailRow[]>([]);
-  const [totalHits, setTotalHits] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -115,16 +114,13 @@ export function RecordRowRail({
       const filterFields = recordFilter?.fields ?? [];
       const combinedQuery = [recordFilter?.query, query.trim()].filter(Boolean).join(" ");
       const hits: SearchHit[] = [];
-      let total: number | null = null;
       let more = false;
       while (hits.length < target) {
         const limit = Math.min(SEARCH_LIMIT, target - hits.length);
         const res = await recordsApi.search(searchProfile, table, combinedQuery, filterFields, limit, offset + hits.length);
         if (seq !== requestSeq.current) return;
-        const batch = res.hits ?? [];
-        hits.push(...batch);
-        total = res.total_hits ?? res.totalHits ?? null;
-        more = batch.length === limit && (total === null || offset + hits.length < total);
+        hits.push(...res.hits);
+        more = mayHaveMoreHits(res, limit);
         if (!more) break;
       }
       const mapped: RailRow[] = [];
@@ -133,16 +129,12 @@ export function RecordRowRail({
         const id = normalizeRecordId(hit.id);
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        const rawDisplay = hit.row_display_values ?? hit.rowDisplayValues;
-        const fallback = Array.isArray(rawDisplay)
-          ? rawDisplay.map(String).filter((part) => part.trim()).join(" · ") || `#${id}`
-          : `#${id}`;
+        const fallback = (hit.row_display_values ?? []).map(String).filter((part) => part.trim()).join(" · ") || `#${id}`;
         mapped.push({ id, label: fallback, raw: hit });
       }
       if (memory.current.scope !== scope) return;
       memory.current.count = offset + hits.length;
       setLoadedScope(scope);
-      setTotalHits(total);
       setHasMore(more);
       setRows((prev) => {
         if (!append) return mapped;
@@ -181,11 +173,6 @@ export function RecordRowRail({
         filter.current?.focus();
       }}
       tools={<>
-        {totalHits !== null && (
-          <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[11px] leading-none tabular-nums">
-            {totalHits}
-          </Badge>
-        )}
         {panel.position === "docked" ? (
           <RefreshButton className="ml-auto" loading={loading} disabled={loading || loadingMore} onRefresh={() => fetchRows(false)} />
         ) : (

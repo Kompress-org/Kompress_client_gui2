@@ -27,8 +27,17 @@ export type SearchField = (
   | { kind: "child"; table: string; column: string; value: string }
 ) & { display?: string };
 
-export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
-export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
+export type SearchHit = {
+  id: string;
+  table_name?: string;
+  content_json?: string;
+  row_display_values?: string[];
+  row_display_columns?: string[];
+  position?: number | string | null;
+  [key: string]: unknown;
+};
+/** One page of the full-text search. It counts nothing, only the structured search below knows a total. */
+export type SearchResponse = { hits: SearchHit[] };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 

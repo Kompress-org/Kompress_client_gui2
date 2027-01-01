@@ -1226,10 +1226,6 @@ analytics-column-rounding = rounding { $rounding }
 analytics-column-currency = currency { $currency }
 analytics-excluded-money-columns = Excluded columns with per-row currencies
 logic-unsupported-dependency = unsupported dependency
-search-total-hits = { $count ->
-    [one] { $count } total hit
-   *[other] { $count } total hits
-}
 search-hit-count = { $count ->
     [one] { $count }{ $suffix } hit
    *[other] { $count }{ $suffix } hits

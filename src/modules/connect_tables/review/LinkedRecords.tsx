@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { recordsApi, type SearchHit } from "@/records/api";
-import { assessSearchHit } from "@/records/lib/searchHit";
+import { assessSearchHit, mayHaveMoreHits } from "@/records/lib/searchHit";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
@@ -27,8 +27,7 @@ function useLinkedRecords(profile: string, table: string, column: string, source
       .then(result => {
         if (!active) return;
         setHits(previous => offset ? [...previous, ...result.hits] : result.hits);
-        const total = result.total_hits ?? result.totalHits;
-        setMore(result.hits.length === PAGE_SIZE && (total === undefined || offset + result.hits.length < total));
+        setMore(mayHaveMoreHits(result, PAGE_SIZE));
       }, cause => {
         if (active) setError(translateError(cause));
       }).finally(() => { if (active) setLoading(false); });

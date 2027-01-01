@@ -15,6 +15,11 @@ function first(source: UnknownRecord, names: string[]): unknown {
   return undefined;
 }
 
+/** The full-text search returns a page and no total, so only a full page can have another one behind it. */
+export function mayHaveMoreHits(page: { hits: readonly unknown[] }, limit: number): boolean {
+  return limit > 0 && page.hits.length >= limit;
+}
+
 export function assessSearchHit(value: unknown): SearchHitAssessment {
   const hit = record(value);
   const id = normalizeRecordId(first(hit, ["id", "record_id", "recordId", "row_id", "rowId"]));
