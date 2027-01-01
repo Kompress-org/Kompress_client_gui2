@@ -34,8 +34,8 @@ pub fn state_dir() -> Result<PathBuf> {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        let base = dirs::config_dir()
-            .or_else(dirs::data_local_dir)
+        let base = directories::BaseDirs::new()
+            .map(|dirs| dirs.config_dir().to_path_buf())
             .or_else(|| APP_CONFIG_DIR.get().cloned())
             .context("no config dir")?;
         Ok(base.join(APP_NAME))

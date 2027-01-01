@@ -31,9 +31,13 @@ fn get_client(
     Ok((c.channel.clone(), c.auth_token.clone()))
 }
 fn default_output_dir() -> PathBuf {
-    dirs::download_dir()
-        .or_else(dirs::document_dir)
-        .or_else(dirs::home_dir)
+    directories::UserDirs::new()
+        .map(|dirs| {
+            dirs.download_dir()
+                .or_else(|| dirs.document_dir())
+                .unwrap_or_else(|| dirs.home_dir())
+                .to_path_buf()
+        })
         .or_else(|| crate::storage::state_dir().ok())
         .unwrap_or_else(std::env::temp_dir)
         .join("kompress_exports")
