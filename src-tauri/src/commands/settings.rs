@@ -582,12 +582,15 @@ fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), Stri
     Ok(())
 }
 
-/// The UI translates this error by its text, for `config.toml` and `form_navigation.toml`.
+// The UI translates the errors of both by their text.
 pub(super) fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
-    common::atomic_file::write(path, doc.to_string().as_bytes()).map_err(|error| {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        format!("Failed to write {name}: {error}")
-    })
+    common::atomic_file::write(path, doc.to_string().as_bytes())
+        .map_err(|error| format!("Failed to write config.toml: {error}"))
+}
+
+fn write_navigation(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    common::atomic_file::write_through_link(path, doc.to_string().as_bytes())
+        .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))
 }
 
 #[tauri::command]
@@ -722,7 +725,7 @@ pub fn set_record_navigation(
         }
         doc["tables"][&table_path]["unfiltered_navigation"] = toml_edit::value(mode);
     }
-    write_document(&path, &doc)?;
+    write_navigation(&path, &doc)?;
     get_record_navigation(table_path)
 }
 
@@ -741,7 +744,7 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
         .parse()
         .map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
     doc["unfiltered_navigation"] = toml_edit::value(mode);
-    write_document(&path, &doc)?;
+    write_navigation(&path, &doc)?;
     Ok(serde_json::json!({ "saved": true }))
 }
 
@@ -757,10 +760,35 @@ mod tests {
     #[test]
     fn a_failed_write_names_the_file_in_the_text_the_ui_translates() {
         let missing = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
-        for name in ["config.toml", "form_navigation.toml"] {
-            let error = super::write_document(&missing.join(name), &DocumentMut::new()).unwrap_err();
-            assert!(error.starts_with(&format!("Failed to write {name}: ")), "{error}");
-        }
+        let doc = DocumentMut::new();
+        let error = super::write_document(&missing.join("config.toml"), &doc).unwrap_err();
+        assert!(error.starts_with("Failed to write config.toml: "), "{error}");
+        let error = super::write_navigation(&missing.join("form_navigation.toml"), &doc).unwrap_err();
+        assert!(error.starts_with("Failed to write form_navigation.toml: "), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_config_is_replaced_and_linked_navigation_is_saved_through_its_link() {
+        let directory = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let target = directory.join("elsewhere.toml");
+        std::fs::write(&target, "old = true\n").unwrap();
+        let config = directory.join("config.toml");
+        let navigation = directory.join("form_navigation.toml");
+        std::os::unix::fs::symlink(&target, &config).unwrap();
+        std::os::unix::fs::symlink(&target, &navigation).unwrap();
+        let doc: DocumentMut = "new = true\n".parse().unwrap();
+
+        super::write_document(&config, &doc).unwrap();
+        assert!(!config.is_symlink());
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), "new = true\n");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "old = true\n");
+
+        super::write_navigation(&navigation, &doc).unwrap();
+        assert!(navigation.is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new = true\n");
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
