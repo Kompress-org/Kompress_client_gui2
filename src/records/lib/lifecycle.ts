@@ -31,7 +31,9 @@ export function deliveryInfo(state: RecordDelivery): DeliveryInfo | undefined {
 export type RecordStatus = {
   supported: boolean;
   dynamic: boolean;
-  lockState: "unlocked" | "locked" | "sealed" | "unknown";
+  /** The strongest lock on the record itself. An open record can still have locked columns or a locked owner. */
+  lockState: "open" | "locked" | "sealed" | "unknown";
+  /** A person holds one of the locks. Others can protect the record without it. */
   manual: boolean;
   deliveryState: RecordDelivery;
   deliveryReason: string;
@@ -43,6 +45,8 @@ export type RecordStatus = {
   revision: string;
   /** Columns that another record fills in. `table` is empty when this person may not read it. */
   lockedColumns: { column: string; table: string }[];
+  /** What this person may do now. The server decides it from everything above. */
+  availableActions: RecordAction[];
 };
 
 /** By column, the table that fills it in. */
@@ -52,20 +56,13 @@ export function lockedColumns(row: RecordStatus): LockedColumns {
   return new Map(row.lockedColumns.map(({ column, table }) => [column, table]));
 }
 
-export type RecordAction = "lock" | "unlock" | "retire" | "restore";
-
-export function availableActions(row: RecordStatus): RecordAction[] {
-  if (!row.supported || row.inherited || row.lockState === "sealed" || row.lockState === "unknown") return [];
-  if (row.deliveryState !== RecordDelivery.None && row.deliveryState !== RecordDelivery.Refused
-    && row.deliveryState !== RecordDelivery.NotSent && row.deliveryState !== RecordDelivery.Tested) return [];
-  if (row.retired) return ["restore"];
-  const actions: RecordAction[] = [];
-  if (row.manual) actions.push("unlock");
-  else if (row.lockState === "unlocked") actions.push("lock");
-  actions.push("retire");
-  return actions;
-}
+export type RecordAction = "add_manual_lock" | "remove_manual_lock" | "retire" | "restore";
 
 export function restricted(row?: RecordStatus) {
-  return !!row?.supported && (row.lockState !== "unlocked" || row.inherited || !!row.retired);
+  return !!row?.supported && (row.lockState !== "open" || row.inherited || !!row.retired);
+}
+
+/** Whether something else still protects the record after the person's own lock is gone. */
+export function protectedWithoutManualLock(action: RecordAction, after: RecordStatus) {
+  return action === "remove_manual_lock" && restricted(after);
 }

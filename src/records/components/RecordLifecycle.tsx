@@ -1,6 +1,7 @@
 import type { RowRevision } from "@/records/lib/rowRevision";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, LockKeyhole, ArchiveRestore } from "lucide-react";
+import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { invoke } from "@/shared/api/transport";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
-import { availableActions, deliveryInfo, lockedColumns, RecordDelivery, restricted, type LockedColumns, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
+import { deliveryInfo, lockedColumns, protectedWithoutManualLock, RecordDelivery, restricted, type LockedColumns, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
 type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
@@ -58,8 +59,8 @@ export function useRowLocks(profile: string, table: string, id: string, revision
 
 function actionName(action: RecordAction) {
   switch (action) {
-    case "lock": return tr("row-lock");
-    case "unlock": return tr("row-unlock");
+    case "add_manual_lock": return tr("row-lock");
+    case "remove_manual_lock": return tr("row-unlock");
     case "retire": return tr("row-retire");
     case "restore": return tr("row-restore");
   }
@@ -128,12 +129,14 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
     setError("");
     try {
       const args = { profile, table, ...choice, reason };
-      const save = (reviewToken: string | null) => invoke<boolean>("change_record_status", { ...args, reviewToken });
-      if (choice.action === "unlock" || choice.action === "restore") {
+      const save = (reviewToken: string | null) => invoke<RecordStatus>("change_record_status", { ...args, reviewToken });
+      if (choice.action === "remove_manual_lock" || choice.action === "restore") {
         setChoice(undefined);
         setBrowsing(false);
-        if (!await unlockWithReview(table, choice.id, save,
-          () => invoke("change_record_status", { ...args, reviewToken: "" }))) return;
+        const after = await unlockWithReview(table, choice.id, save,
+          () => invoke("change_record_status", { ...args, reviewToken: "" }));
+        if (!after) return;
+        if (protectedWithoutManualLock(choice.action, after)) toast.info(tr("row-still-protected", { state: statusLabel(after) }));
       } else {
         await save(null);
       }
@@ -150,7 +153,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
   }
 
   if (status && !status.supported) return null;
-  const actions = status && canUpdate ? availableActions(status) : [];
+  const actions = status && canUpdate ? status.availableActions : [];
   const delivery = status && deliveryInfo(status.deliveryState);
   return <>
     <DropdownMenu>
@@ -190,7 +193,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
         </DialogHeader>
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {choice ? <>
-          <p className="text-sm">{choice.action === "restore" || choice.action === "unlock" ? tr("row-unlock-detail")
+          <p className="text-sm">{choice.action === "remove_manual_lock" ? tr("row-unlock-detail") : choice.action === "restore" ? tr("row-restore-detail")
             : choice.action === "retire" ? tr("row-retire-detail") : tr("row-lock-detail")}</p>
           <label className="space-y-1 text-sm">{tr("row-reason")}
             <Input value={reason} onChange={event => setReason(event.target.value)} />

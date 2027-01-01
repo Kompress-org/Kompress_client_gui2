@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableActions, deliveryInfo, lockedColumns, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
+import { deliveryInfo, lockedColumns, protectedWithoutManualLock, restricted, RecordDelivery, type RecordStatus } from "./lifecycle.ts";
 
 const row: RecordStatus = {
-  supported: true, dynamic: true, lockState: "unlocked", manual: false, retired: null, inherited: false,
+  supported: true, dynamic: true, lockState: "open", manual: false, retired: null, inherited: false,
   ownerTable: null, ownerId: null, ownerRetired: false, deliveryState: RecordDelivery.None, deliveryReason: "", revision: "5",
-  lockedColumns: [],
+  lockedColumns: [], availableActions: ["add_manual_lock", "retire"],
 };
 
 test("columns filled in by another record are locked while the record itself stays open", () => {
@@ -16,30 +16,24 @@ test("columns filled in by another record are locked while the record itself sta
   assert.equal(locked.get("Seller"), "");
   assert.equal(locked.get("Note"), undefined);
   assert.equal(restricted(draft), false);
-  assert.deepEqual(availableActions(draft), availableActions(row));
 });
 
-test("a manual unlock is offered only for the record's own lock", () => {
-  assert.deepEqual(availableActions(row), ["lock", "retire"]);
-  const locked = { ...row, lockState: "locked" as const };
-  assert.equal(availableActions(locked).includes("unlock"), false);
-  assert.equal(availableActions({ ...locked, manual: true }).includes("unlock"), true);
-  assert.deepEqual(availableActions({ ...locked, manual: true, inherited: true }), []);
-  for (const deliveryState of Object.values(RecordDelivery)) {
-    const canUnlock = ([RecordDelivery.None, RecordDelivery.Refused, RecordDelivery.NotSent, RecordDelivery.Tested] as RecordDelivery[])
-      .includes(deliveryState);
-    assert.equal(availableActions({ ...locked, manual: true, deliveryState }).includes("unlock"), canUnlock);
+test("an owner, another lock or a retirement restricts a record without its own manual lock", () => {
+  assert.equal(restricted(row), false);
+  assert.equal(restricted({ ...row, supported: false, lockState: "unknown" }), false);
+  for (const part of [{ inherited: true }, { lockState: "locked" }, { lockState: "sealed" }, { retired: "2026-01-01T10:00:00Z" }] as const) {
+    assert.equal(restricted({ ...row, ...part }), true);
   }
-  assert.ok(restricted({ ...row, inherited: true }));
 });
 
-test("restoring retirement is separate from unlocking and cannot undo a seal", () => {
-  const retired = { ...row, manual: true, retired: "2026-01-01T10:00:00Z" };
-  assert.deepEqual(availableActions(retired), ["restore"]);
-  assert.deepEqual(availableActions({ ...retired, lockState: "sealed" }), []);
-  assert.deepEqual(availableActions({ ...retired, deliveryState: RecordDelivery.Tested }), ["restore"]);
-  assert.deepEqual(availableActions({ ...row, supported: false }), []);
-})
+test("removing the manual lock says so when the record stays protected", () => {
+  const workflow = { ...row, lockState: "locked" as const, manual: false };
+  assert.equal(protectedWithoutManualLock("remove_manual_lock", workflow), true);
+  assert.equal(protectedWithoutManualLock("remove_manual_lock", { ...row, inherited: true }), true);
+  assert.equal(protectedWithoutManualLock("remove_manual_lock", row), false);
+  // A restored record with a lock of its own was never expected to become editable.
+  assert.equal(protectedWithoutManualLock("restore", workflow), false);
+});
 
 test("delivery badges distinguish issued invoices, manual correction and uncertain provider outcomes", () => {
   assert.equal(deliveryInfo(RecordDelivery.None), undefined);
