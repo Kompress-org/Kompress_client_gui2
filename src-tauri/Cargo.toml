@@ -31,7 +31,7 @@ tauri-plugin-opener = "2"
 directories = "6"
 dirs = "7"
 dotenvy = "0.15.7"
-tonic = { version = "0.14", features = ["tls-ring", "tls-webpki-roots", "transport"] }
+tonic = { version = "0.14", features = ["tls-aws-lc", "tls-webpki-roots", "transport"] }
 common = { path = "../../common" }
 kompress-app = { path = "../../kompress-app" }
 ui-guide = { path = "../../ui-guide" }
