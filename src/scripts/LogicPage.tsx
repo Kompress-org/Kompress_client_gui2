@@ -87,7 +87,7 @@ export default function LogicPage() {
   const setScript = (value: SetStateAction<string>) => setField("script", value);
   const setDescription = (value: SetStateAction<string>) => setField("description", value);
   const setDisplayEquation = (value: SetStateAction<string>) => setField("displayEquation", value);
-  const setEditingScriptId = (value: SetStateAction<number | null>) => setField("editingScriptId", value);
+  const setEditingScriptId = (value: SetStateAction<string | null>) => setField("editingScriptId", value);
   const [columns, setColumns] = useState<EditorColumn[]>([]);
   const [columnsError, setColumnsError] = useState("");
   const [scripts, setScripts] = useState<FormTableScript[]>([]);
@@ -284,7 +284,7 @@ export default function LogicPage() {
         if (!isCurrent() || !currentDraft() || decision === "cancel") return;
         if (decision === "stale") { setError(tr("impact-script-stale")); return; }
         const response: any = await scriptsApi.postTableScript(parts.profile, {
-          table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
+          table_definition_id: definition.id,
           target_column: column,
           script: expanded,
           description: description.trim(),
@@ -296,8 +296,8 @@ export default function LogicPage() {
         useWorkspace.getState().bumpRecordDataRevision();
         useWorkspace.getState().bumpSchemaRevision();
         if (!isCurrent()) return;
-        setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
-        setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
+        setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id, warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response.id }));
+        setEditingScriptId(response.id);
         await loadTable(selection);
       } catch (cause: any) {
         if (isCurrent()) setError(translateError(cause));

@@ -1,3 +1,4 @@
+import { normalizeRecordId } from "../../records/lib/openExactRecord.ts";
 import type { LinkMode } from "./linkMode.ts";
 import type { AccountingDefinition, ExchangeRateDefinition, LedgerPostingDefinition, LinkedValueDefinition, RowCurrencyDefinition } from "@/tables/api";
 
@@ -75,12 +76,12 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
 }
 
 export function physicalReplacement(rows: PhysicalEntry[]) {
-  const ids = new Set<number>();
+  const ids = new Set<string>();
   return {
     columns: rows.map((row) => {
       if (row.kind === "new") return { column: { NewColumn: physicalColumnDefinition(row.column) } };
-      const id = Number(row.column.column_id);
-      if (!Number.isSafeInteger(id) || id <= 0 || ids.has(id)) throw new Error("physical-invalid-identity");
+      const id = row.column.column_id;
+      if (normalizeRecordId(id) !== id || ids.has(id)) throw new Error("physical-invalid-identity");
       ids.add(id);
       // The native command deserializes Rust serde, not protobuf JSON.
       return { column: { ExistingColumnId: id } };

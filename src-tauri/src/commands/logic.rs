@@ -154,7 +154,7 @@ pub async fn get_table_scripts(
             validate_script_dependency(dependency)?;
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -179,11 +179,11 @@ pub async fn post_table_script(
         fields.entry("display_equation").or_insert_with(|| String::new().into());
     }
     let req: common::proto::kompress::table_script::PostTableScriptRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     ScriptEnforcement::try_from(req.enforcement).map_err(crate::commands::command_error)?;
     let resp = client
         .post_table_script(req)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }

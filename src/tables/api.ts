@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { Int64 } from "@/shared/utils/int64";
 import type { LinkMode } from "@/tables/lib/linkMode";
 import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
 
@@ -72,7 +73,7 @@ export type ChildReferenceInfo = { profile: string; table: string; link_column: 
 
 /** Mirrors `kompress_app::field_info::ColumnScriptInfo`. */
 export type ColumnScriptInfo = {
-  id: number;
+  id: Int64;
   script: string;
   readable_formula: string;
   formula_preview: string;
@@ -186,10 +187,10 @@ export type CreateTableRequest = {
 };
 export type TablePolicyAction =
   | { kind: "read" }
-  | { kind: "owner"; column: string | null; expected: number }
-  | { kind: "negative_balance"; column: string; allowed: boolean; expected: number };
+  | { kind: "owner"; column: string | null; expected: Int64 }
+  | { kind: "negative_balance"; column: string; allowed: boolean; expected: Int64 };
 export type TablePolicy = {
-  kind: "policy"; revision: number; restricted: string[];
+  kind: "policy"; revision: Int64; restricted: string[];
 };
 export type TablePolicyResult =
   | TablePolicy
@@ -197,8 +198,9 @@ export type TablePolicyResult =
 
 export type CreateTableResponse = { success: boolean; sql: string };
 
-export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; table_revision: number; can_edit_defaults: boolean };
-type SavedCarryRules = { carry: CarryRulesResponse; written_table_revision: number | null };
+export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; table_revision: Int64; can_edit_defaults: boolean };
+type SavedCarryRules = { carry: CarryRulesResponse; written_table_revision: Int64 | null };
+type TableQrInputConfigResult = { config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: Int64 };
 
 export const tablesApi = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
@@ -223,7 +225,7 @@ export const tablesApi = {
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   getTableQrInputConfig: (profileName: string, tableName: string) =>
-    invoke<{ config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: number }>(
+    invoke<TableQrInputConfigResult>(
       "get_table_qr_input_config",
       { profileName, tableName },
     ),
@@ -231,9 +233,9 @@ export const tablesApi = {
     profileName: string,
     tableName: string,
     config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> },
-    expectedTableRevision: number,
+    expectedTableRevision: Int64,
   ) =>
-    invoke<{ config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: number }>(
+    invoke<TableQrInputConfigResult>(
       "set_table_qr_input_config",
       { profileName, tableName, config, expectedTableRevision },
     ),
@@ -244,7 +246,7 @@ export const tablesApi = {
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),
-  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedTableRevision: number) =>
+  saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedTableRevision: Int64) =>
     invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedTableRevision }),
   resetMyCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("reset_my_carry_rules", { profile, table }),
   carryDefaultChanges: (rules: CarryRules) => invoke<CarryDefaultChange[]>("carry_default_changes", { rules }),

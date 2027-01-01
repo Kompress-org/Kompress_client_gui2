@@ -1,6 +1,7 @@
 use crate::commands::command_error;
 use crate::grpc::GrpcClient;
 use crate::state::{AppState, lock_state};
+use common::domain::TableRevision;
 use common::carry::{self, CarryDestination, CarryRule, CarryRuleKind, CarryRules, CarryTransfer};
 use common::field_type::FieldType;
 use common::proto::kompress::carry_rules::{ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest};
@@ -13,7 +14,7 @@ pub struct CarryRulesResponse {
     rules: CarryRules,
     effective: Vec<CarryTransfer>,
     defaults_changed: bool,
-    table_revision: i64,
+    table_revision: TableRevision,
     can_edit_defaults: bool,
 }
 
@@ -27,7 +28,7 @@ pub enum CarryScope {
 #[derive(Serialize)]
 pub struct SavedCarryRules {
     carry: CarryRulesResponse,
-    written_table_revision: Option<i64>,
+    written_table_revision: Option<TableRevision>,
 }
 
 fn client(state: &AppState) -> Result<GrpcClient, String> {
@@ -57,7 +58,7 @@ async fn read_rules(
         effective: rules.effective().to_vec(),
         defaults_changed: rules.defaults_changed(),
         rules,
-        table_revision: detail.table_revision,
+        table_revision: super::design::table_revision(detail.table_revision)?,
         can_edit_defaults,
     })
 }
@@ -86,8 +87,9 @@ pub async fn save_carry_rules(
     table: String,
     scope: CarryScope,
     mut transfers: Vec<CarryTransfer>,
-    expected_table_revision: i64,
+    expected_table_revision: TableRevision,
 ) -> Result<SavedCarryRules, String> {
+    let expected_table_revision = expected_table_revision.get();
     carry::sort(&mut transfers);
     carry::validate(&transfers)?;
     let (mut client, can_edit_defaults) = caller(&state).await?;
@@ -103,7 +105,7 @@ pub async fn save_carry_rules(
                 })
                 .await
                 .map_err(command_error)?;
-            Some(saved.table_revision)
+            Some(super::design::table_revision(saved.table_revision)?)
         }
         CarryScope::Me => {
             client

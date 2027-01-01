@@ -7,7 +7,7 @@ export type LogicDraft = {
   description: string;
   displayEquation: string;
   enforcement: ScriptEnforcement;
-  editingScriptId: number | null;
+  editingScriptId: string | null;
 };
 
 const emptyDraft: LogicDraft = { targetColumn: "", script: "", description: "", displayEquation: "", enforcement: ScriptEnforcement.Strict, editingScriptId: null };

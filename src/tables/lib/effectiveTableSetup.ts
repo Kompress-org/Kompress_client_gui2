@@ -133,15 +133,11 @@ function aliasOptionalString(value: unknown, names: string[]): string | null | u
   return values.length > 0 && values.every((item) => typeof item === "string") ? null : undefined;
 }
 
-function aliasMalformed(value: unknown, names: string[], kind: "boolean" | "string" | "number"): boolean {
+function aliasMalformed(value: unknown, names: string[], kind: "boolean" | "string"): boolean {
   const values = aliasReads(value, names).map((item) => item.value);
   if (values.length === 0) return false;
   if (kind === "boolean") {
     return values.some((item) => typeof item !== "boolean") || new Set(values).size > 1;
-  }
-  if (kind === "number") {
-    return values.some((item) => typeof item !== "number" || !Number.isFinite(item))
-      || new Set(values).size > 1;
   }
   if (values.some((item) => typeof item !== "string")) return true;
   const positive = (values as string[]).map((item) => item.trim()).filter(Boolean);
@@ -290,8 +286,7 @@ function normalizeBehaviorMap(detail: unknown): { behaviors: UnknownRecord; malf
     const behavior = record(value)!;
     const normalized = { ...behavior };
     const booleanFields = ["generated", "read_only", "readOnly", "quantity_ledger", "quantityLedger", "renameable", "hidden_from_forms", "hiddenFromForms"];
-    const stringFields = ["generated_from", "generatedFrom"];
-    const numberFields = ["column_id", "columnId"];
+    const stringFields = ["generated_from", "generatedFrom", "column_id", "columnId"];
     for (const field of booleanFields) {
       if (Object.prototype.hasOwnProperty.call(behavior, field) && typeof behavior[field] !== "boolean") {
         malformed = true;
@@ -304,18 +299,11 @@ function normalizeBehaviorMap(detail: unknown): { behaviors: UnknownRecord; malf
         delete normalized[field];
       }
     }
-    for (const field of numberFields) {
-      if (Object.prototype.hasOwnProperty.call(behavior, field)
-        && (typeof behavior[field] !== "number" || !Number.isFinite(behavior[field]))) {
-        malformed = true;
-        delete normalized[field];
-      }
-    }
     if (aliasMalformed(behavior, ["read_only", "readOnly"], "boolean")
       || aliasMalformed(behavior, ["quantity_ledger", "quantityLedger"], "boolean")
       || aliasMalformed(behavior, ["hidden_from_forms", "hiddenFromForms"], "boolean")
       || aliasMalformed(behavior, ["generated_from", "generatedFrom"], "string")
-      || aliasMalformed(behavior, ["column_id", "columnId"], "number")) {
+      || aliasMalformed(behavior, ["column_id", "columnId"], "string")) {
       malformed = true;
     }
     behaviors[name] = normalized;

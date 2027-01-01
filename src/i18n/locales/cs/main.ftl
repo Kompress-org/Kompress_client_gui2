@@ -2463,7 +2463,6 @@ dynamic-table-table-was-not-found-in-profile = Tabulka „{ $table }“ nebyla v
 dynamic-column-name-already-exists-or-is-already-staged = Sloupec „{ $name }“ již existuje nebo je připraven.
 dynamic-type-table-to-confirm-deletion = Odstranění potvrďte zadáním „{ $table }“.
 dynamic-table-table-deleted = Tabulka „{ $table }“ byla odstraněna.
-dynamic-sql-type = · { $sql_type }
 dynamic-copied-into-value1 = Zkopírováno do „{ $value1 }“.
 dynamic-could-not-read-value1-e = „{ $value1 }“ se nepodařilo načíst: { $e }
 dynamic-table-name = · { $table_name }

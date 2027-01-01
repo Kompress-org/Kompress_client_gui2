@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use common::domain::TableRevision;
 use tauri::State;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -204,14 +205,7 @@ pub async fn apply_invoice_template_table(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    if let Some(object) = value.as_object_mut() {
-        object.insert(
-            "template_revision_id".into(),
-            template_revision_id.to_string().into(),
-        );
-    }
-    Ok(value)
+    crate::wire::to_json(response)
 }
 
 #[tauri::command]
@@ -239,7 +233,7 @@ pub async fn get_table_definition(
         .into_iter()
         .find(|t| t.name == table_name)
         .ok_or("table not found")?;
-    serde_json::to_value(table).map_err(crate::commands::command_error)
+    crate::wire::to_json(table)
 }
 
 #[tauri::command]
@@ -256,7 +250,7 @@ pub async fn put_table_definition(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::PutTableDefinitionRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     super::builder::validate_column_link_modes(&req.add_columns)?;
     if let Some(replacement) = &req.replacement {
         for column in &replacement.columns {
@@ -270,7 +264,7 @@ pub async fn put_table_definition(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -287,14 +281,14 @@ pub async fn add_table_columns(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::AddTableColumnsRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     super::builder::validate_column_link_modes(&req.columns)?;
     let resp = client
         .add_table_columns(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[derive(serde::Serialize)]
@@ -442,7 +436,7 @@ pub async fn delete_profile(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -459,13 +453,13 @@ pub async fn copy_profile(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::CopyProfileRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .copy_profile(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -482,12 +476,12 @@ pub async fn export_profile_blueprint(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::ExportProfileBlueprintRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .export_profile_blueprint(req)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -504,12 +498,12 @@ pub async fn plan_profile_blueprint_import(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::PlanProfileBlueprintImportRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .plan_profile_blueprint_import(req)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -526,13 +520,13 @@ pub async fn import_profile_blueprint(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::ImportProfileBlueprintRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .import_profile_blueprint(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -579,7 +573,7 @@ pub async fn get_column_history(
         .get_alias_change_history(req)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -596,13 +590,13 @@ pub async fn set_column_presentation(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::SetColumnPresentationRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .set_column_presentation(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -616,7 +610,7 @@ pub async fn set_row_display_columns(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetRowDisplayColumnsRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -625,7 +619,7 @@ pub async fn set_row_display_columns(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -639,7 +633,7 @@ pub async fn set_table_indexes(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetTableIndexesRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -648,7 +642,7 @@ pub async fn set_table_indexes(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -662,7 +656,7 @@ pub async fn set_table_unique_groups(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetTableUniqueGroupsRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -671,7 +665,7 @@ pub async fn set_table_unique_groups(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -685,7 +679,7 @@ pub async fn set_column_required(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetColumnRequiredRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -694,7 +688,7 @@ pub async fn set_column_required(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -708,7 +702,7 @@ pub async fn set_column_ledger_postings(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetColumnLedgerPostingsRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -717,7 +711,7 @@ pub async fn set_column_ledger_postings(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -731,7 +725,7 @@ pub async fn set_column_unique(
         (c.channel.clone(), c.auth_token.clone())
     };
     let req: common::proto::kompress::table_definition::SetColumnUniqueRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let req = kompress_app::transport::authenticated_request(token.as_deref(), req)
         .map_err(crate::commands::command_error)?;
     let mut client = common::proto::kompress::table_definition::table_definition_client::TableDefinitionClient::new(channel);
@@ -740,7 +734,7 @@ pub async fn set_column_unique(
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp.into_inner())
 }
 
 #[tauri::command]
@@ -757,13 +751,13 @@ pub async fn set_column_option_aliases(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::SetColumnOptionAliasesRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .set_column_option_aliases(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -780,28 +774,28 @@ pub async fn set_column_form_visibility(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::table_definition::SetColumnFormVisibilityRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        crate::wire::from_json(payload)?;
     let resp = client
         .set_column_form_visibility(req)
         .await
         .map_err(crate::commands::command_error)?;
     state.table_structures.clear();
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TablePolicyAction {
     Read,
-    Owner { column: Option<String>, expected: i64 },
-    NegativeBalance { column: String, allowed: bool, expected: i64 },
+    Owner { column: Option<String>, expected: TableRevision },
+    NegativeBalance { column: String, allowed: bool, expected: TableRevision },
 }
 
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TablePolicyResult {
     Policy {
-        revision: i64,
+        revision: TableRevision,
         restricted: Vec<String>,
     },
     Blocked { records: Vec<String>, more: bool },
@@ -837,7 +831,7 @@ pub async fn table_policy(
     let mut policy = current.policy.ok_or("Missing lifecycle policy")?;
     let expected_table_revision = match action {
         TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
-            revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
+            revision: table_revision(current.table_revision)?, restricted: policy.nonnegative_ledger_columns,
         }),
         TablePolicyAction::Owner { column, expected } => {
             policy.owner_link_column = column;
@@ -853,7 +847,7 @@ pub async fn table_policy(
     };
     // Keep the editor's revision so a concurrent policy change cannot be overwritten.
     let set = SetTableLifecyclePolicyRequest {
-        profile_name, table_name, policy: Some(policy), expected_table_revision,
+        profile_name, table_name, policy: Some(policy), expected_table_revision: expected_table_revision.get(),
     };
     let saved = match client
         .set_table_lifecycle_policy(authenticated_request(token.as_deref(), set).map_err(command_error)?)
@@ -873,15 +867,19 @@ pub async fn table_policy(
     state.table_structures.clear();
     let policy = saved.policy.ok_or("Missing lifecycle policy")?;
     Ok(TablePolicyResult::Policy {
-        revision: saved.table_revision,
+        revision: table_revision(saved.table_revision)?,
         restricted: policy.nonnegative_ledger_columns,
     })
+}
+
+pub(super) fn table_revision(value: i64) -> Result<TableRevision, String> {
+    value.try_into().map_err(crate::commands::command_error::<common::domain::InvalidValue>)
 }
 
 #[derive(serde::Serialize)]
 pub struct TableQrInputConfigResult {
     pub config: common::qr_input_config::TableQrInputConfig,
-    pub table_revision: i64,
+    pub table_revision: TableRevision,
 }
 
 #[tauri::command]
@@ -916,7 +914,7 @@ pub async fn get_table_qr_input_config(
         .map_err(|error| error.to_string())?;
     Ok(TableQrInputConfigResult {
         config,
-        table_revision: resp.table_revision,
+        table_revision: table_revision(resp.table_revision)?,
     })
 }
 
@@ -926,7 +924,7 @@ pub async fn set_table_qr_input_config(
     profile_name: String,
     table_name: String,
     config: common::qr_input_config::TableQrInputConfig,
-    expected_table_revision: i64,
+    expected_table_revision: TableRevision,
 ) -> Result<TableQrInputConfigResult, String> {
     config
         .validate_invariants()
@@ -946,7 +944,7 @@ pub async fn set_table_qr_input_config(
             profile_name,
             table_name,
             config: Some(config.to_proto()),
-            expected_table_revision,
+            expected_table_revision: expected_table_revision.get(),
         },
     )
     .map_err(crate::commands::command_error)?;
@@ -960,6 +958,6 @@ pub async fn set_table_qr_input_config(
         .map_err(|error| error.to_string())?;
     Ok(TableQrInputConfigResult {
         config: saved,
-        table_revision: resp.table_revision,
+        table_revision: table_revision(resp.table_revision)?,
     })
 }

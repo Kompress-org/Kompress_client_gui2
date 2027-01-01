@@ -2213,7 +2213,6 @@ dynamic-table-table-was-not-found-in-profile = A(z) „{ $table }” tábla nem 
 dynamic-column-name-already-exists-or-is-already-staged = A(z) „{ $name }” oszlop már létezik vagy elő van készítve.
 dynamic-type-table-to-confirm-deletion = A törlés megerősítéséhez írja be: „{ $table }”.
 dynamic-table-table-deleted = A(z) „{ $table }” tábla törölve.
-dynamic-sql-type = · { $sql_type }
 dynamic-copied-into-value1 = Átmásolva ide: „{ $value1 }”.
 dynamic-could-not-read-value1-e = Nem sikerült beolvasni: „{ $value1 }”: { $e }
 dynamic-table-name = · { $table_name }

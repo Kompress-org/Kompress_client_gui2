@@ -2445,7 +2445,6 @@ dynamic-table-table-was-not-found-in-profile = Table '{ $table }' was not found 
 dynamic-column-name-already-exists-or-is-already-staged = Column '{ $name }' already exists or is already staged.
 dynamic-type-table-to-confirm-deletion = Type '{ $table }' to confirm deletion.
 dynamic-table-table-deleted = Table '{ $table }' deleted.
-dynamic-sql-type = · { $sql_type }
 dynamic-copied-into-value1 = Copied into '{ $value1 }'.
 dynamic-could-not-read-value1-e = Could not read '{ $value1 }': { $e }
 dynamic-table-name = · { $table_name }

@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::wire::Wire;
 use common::proto::kompress::table_definition::ManagedTableKind;
 use tauri::State;
 
@@ -188,7 +189,7 @@ pub async fn get_table_catalog(
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -221,7 +222,7 @@ fn table_structure_json(
     let groups = common::money_layout::money_groups(&structure.columns);
     let names: Vec<String> = structure.columns.iter().map(|column| column.name.clone()).collect();
     let layout = common::money_layout::lay_out_fields(&names, &groups);
-    let mut value = serde_json::to_value(structure).map_err(crate::commands::command_error)?;
+    let mut value = crate::wire::to_json(structure)?;
     let ledger_accounts = common::alias::canonical_table_name(table_name) == "ledger_accounts";
     if let Some(columns) = value["columns"].as_array_mut() {
         for (value, column) in columns.iter_mut().zip(&structure.columns) {
@@ -382,7 +383,7 @@ pub async fn get_profile_details(
     for table in &resp.tables {
         parse_managed_table_kind(table.table_kind)?;
     }
-    let mut details = serde_json::to_value(&resp).map_err(crate::commands::command_error)?;
+    let mut details = crate::wire::to_json(&resp)?;
     add_linked_value_sources(&resp.tables, &mut details)?;
     add_column_kinds(&resp.tables, &mut details)?;
     Ok(details)
@@ -519,7 +520,7 @@ pub async fn get_table_column_info(
     profile_name: String,
     table_name: String,
     metadata_profile_name: Option<String>,
-) -> Result<Vec<kompress_app::field_info::ColumnInfo>, String> {
+) -> Result<Wire<Vec<kompress_app::field_info::ColumnInfo>>, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -559,6 +560,7 @@ pub async fn get_table_column_info(
         &scripts,
         &validations,
     )
+    .map(Wire)
     .map_err(crate::commands::command_error)
 }
 

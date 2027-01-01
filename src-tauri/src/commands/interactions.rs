@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use common::domain::TableRevision;
 use common::interaction::{InteractionEvalRequest, TableInteractionRule, TriggeredWarning};
 use kompress_app::interactions::InteractionColumn;
 use serde::Serialize;
@@ -12,16 +13,15 @@ use crate::commands::command_error;
 use crate::grpc::GrpcClient;
 use crate::state::{AppState, lock_state};
 
-/// Table revisions travel as text so JavaScript numbers never round them.
 #[derive(Serialize)]
 pub struct TableInteractionsPayload {
     rules: Vec<TableInteractionRule>,
-    table_revision: String,
+    table_revision: TableRevision,
 }
 
 #[derive(Serialize)]
 pub struct SetTableInteractionsPayload {
-    table_revision: String,
+    table_revision: TableRevision,
 }
 
 fn client(state: &AppState) -> Result<GrpcClient, String> {
@@ -29,12 +29,6 @@ fn client(state: &AppState) -> Result<GrpcClient, String> {
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".into())
-}
-
-fn parse_table_revision(text: &str) -> Result<i64, String> {
-    text.trim()
-        .parse::<i64>()
-        .map_err(|_| format!("table revision {text} is not a whole number"))
 }
 
 #[tauri::command]
@@ -49,7 +43,7 @@ pub async fn get_table_interactions(
         .map_err(command_error)?;
     Ok(TableInteractionsPayload {
         rules,
-        table_revision: table_revision.to_string(),
+        table_revision,
     })
 }
 
@@ -59,15 +53,14 @@ pub async fn set_table_interactions(
     profile_name: String,
     table_name: String,
     rules: Vec<TableInteractionRule>,
-    expected_table_revision: String,
+    expected_table_revision: TableRevision,
 ) -> Result<SetTableInteractionsPayload, String> {
-    let expected_table_revision = parse_table_revision(&expected_table_revision)?;
     let table_revision = client(&state)?
         .set_table_interactions(profile_name, table_name, &rules, expected_table_revision)
         .await
         .map_err(command_error)?;
     Ok(SetTableInteractionsPayload {
-        table_revision: table_revision.to_string(),
+        table_revision,
     })
 }
 

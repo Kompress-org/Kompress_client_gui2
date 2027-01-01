@@ -4,7 +4,7 @@ import { filterProfileScriptGroups, loadProfileScripts, type ProfileScriptResult
 import type { FormTableScript } from "../../records/lib/scripts.ts";
 
 function script(column: string, description = "", source = "(+ 1 2)"): FormTableScript {
-  return { id: 1, targetColumn: column, targetColumnType: "INT", script: source, description, displayEquation: "", dependencies: [], clientEvaluable: true, enforcement: 0 };
+  return { id: "1", targetColumn: column, targetColumnType: "INT", script: source, description, displayEquation: "", dependencies: [], clientEvaluable: true, enforcement: 0 };
 }
 
 test("profile scripts load at most four tables concurrently and retain partial results", async () => {

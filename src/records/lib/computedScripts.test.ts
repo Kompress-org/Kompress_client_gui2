@@ -12,7 +12,7 @@ const { applyCarryMappings, applyFilterLockedValues, markAutofilled, setFieldVal
 const { applyLinkedSourceValues } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 const scripts: FormTableScript[] = [{
-  id: 1, targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "", displayEquation: "",
+  id: "1", targetColumn: "total", targetColumnType: "INT", script: "(+ @amount 1)", description: "", displayEquation: "",
   clientEvaluable: true, enforcement: 0,
   dependencies: [{ targetTable: "invoice", linkColumn: "", nameInScript: "invoice", kind: { kind: "columnAccess", column: "amount" } }],
 }];

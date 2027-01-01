@@ -5,6 +5,7 @@ import { recordsApi } from "@/records/api";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { useWorkspace } from "@/workspace/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
+import type { Int64 } from "@/shared/utils/int64";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { loadCashRounding, paidColumns, roundingData, roundingSelection, sameRounding, saveCashRounding,
@@ -30,7 +31,7 @@ function message(cause: unknown): string {
 }
 
 export function CashRoundingSettings({ profile, table, revision, disabled = false }: {
-  profile: string; table: string; revision: number; disabled?: boolean;
+  profile: string; table: string; revision: Int64; disabled?: boolean;
 }) {
   useTranslation();
   const session = useWorkspaceSession();

@@ -9,6 +9,7 @@ mod grpc;
 mod logging;
 mod state;
 mod storage;
+mod wire;
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]

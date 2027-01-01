@@ -63,6 +63,7 @@ import { CashRoundingSettings } from "@/tables/components/CashRoundingSettings";
 import { initialPhysicalEntries, nonnegativeLedgerColumns, physicalRoot, physicalReplacement, type NewPhysicalColumn, type PhysicalEntry } from "@/tables/lib/physicalDefinition";
 
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
+import type { Int64 } from "@/shared/utils/int64";
 import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { columnRemovalPlan } from "@/tables/lib/columnRemoval";
 import { editableOptionNames } from "@/tables/lib/optionNames";
@@ -83,7 +84,6 @@ type DetailColumn = {
   field_type: string;
   link_mode: LinkMode;
   link_conditions?: import("./api").LinkCondition[];
-  sql_type: string;
   currency: string;
   per_row_currency: boolean;
   quantity_ledger: boolean;
@@ -238,7 +238,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [singleEntryTable, setSingleEntryTable] = useState<{ profile: string; table: string; id: string } | null>(null);
-  const [tableRevision, setTableRevision] = useState(0);
+  const [tableRevision, setTableRevision] = useState<Int64>("0");
   const [staged, setStaged] = useState<any[]>([]);
   const [physicalRows, setPhysicalRows] = useState<PhysicalEntry[]>([]);
   const [physicalDirty, setPhysicalDirty] = useState(false);
@@ -648,37 +648,36 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
       setSingleEntryTable(catalog.some((candidate) => candidate.name === "se_periods" && !candidate.global)
         ? { profile, table, id: String(detail.id) } : null);
-      setTableRevision(detail.table_revision ?? detail.tableRevision ?? detail.table_revision ?? detail.tableRevision ?? 0);
-      setHasData(!!(detail.has_data ?? detail.hasData));
-      setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) !== ManagedTableKind.Dynamic);
+      setTableRevision(detail.table_revision);
+      setHasData(!!detail.has_data);
+      setIsSystemTable(parseManagedTableKind(detail.table_kind) !== ManagedTableKind.Dynamic);
       setIsGlobalTable(!!detail.global);
       if (!preserve || !drafts.rename) setNewTableName(detail.name ?? table);
-      const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
-      const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
+      const behaviors: Record<string, any> = detail.column_behaviors;
+      const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? [];
       const loadedIndexes: string[] = detail.indexes ?? [];
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
       const localTables = new Set((details.tables ?? []).filter((candidate: any) => !candidate.global).map((candidate: any) => candidate.name));
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
-        const b = behaviors[col.name] ?? {};
+        const b = behaviors[col.name];
         const structureColumn = (structure?.columns ?? []).find((candidate: any) => candidate.name === col.name);
         const childReference: ChildReferenceDefinition | undefined = col.child_reference ?? undefined;
         return {
-          column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
+          column_id: b.column_id,
           name: col.name,
-          field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
+          field_type: col.field_type,
           link_mode: structureColumn?.link_mode ?? col.link_mode,
           link_conditions: col.link_conditions,
-          sql_type: col.sql_type ?? col.sqlType ?? "",
           currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
           per_row_currency: !!structureColumn?.currency_column || !!col.row_currency,
-          quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
-          boolean_ledger: !!(col.boolean_ledger ?? col.booleanLedger),
+          quantity_ledger: !!col.quantity_ledger,
+          boolean_ledger: !!col.boolean_ledger,
           ledger_postings: col.ledger_postings ?? [],
-          rounded: !!(col.rounded ?? b.rounded),
-          generated: !!(col.generated ?? b.generated),
-          read_only: !!(structureColumn?.read_only ?? col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
-          generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
+          rounded: !!col.rounding,
+          generated: !!b.generated,
+          read_only: !!(structureColumn?.read_only ?? b.read_only),
+          generated_from: b.generated_from,
           linked_value: col.linked_value ?? undefined,
           child_reference: childReference,
           profile_scoped: !!detail.global && !!childReference && localTables.has(childReference.table_name),
@@ -688,9 +687,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           required_by: b.required_by ?? [],
           unique: !!col.unique,
           position: idx,
-          removable: !childReference && !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
+          removable: !childReference && !b.system && (!!col.linked_value || (!b.read_only && !b.generated)),
           selected_for_removal: false,
-          hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
+          hidden_from_forms: !!b.hidden_from_forms,
           row_display: rowDisplayColumnNames.has(col.name),
           option_value_aliases: editableOptionNames(b),
         };
@@ -699,7 +698,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         try {
           const policy = await tablesApi.tablePolicy(profile, table, { kind: "read" });
           if (!isCurrent()) return;
-          if (policy.kind === "policy" && policy.revision === (detail.table_revision ?? detail.tableRevision)) {
+          if (policy.kind === "policy" && policy.revision === detail.table_revision) {
             setColumnPolicy(policy);
           } else {
             setError(tr("ledger-reload-settings"));
@@ -1108,7 +1107,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     if (operation === "add" && (modules.loading || modules.error || staged.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? ""))))) {
       setError(modules.error || tr("modules-type-unavailable")); return;
     }
-    const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)) : [];
+    const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => c.column_id) : [];
     const plan = columnRemovalPlan(columns, rawRemovals);
     if (!plan) {
       setError(tr("msg-selected-column-for-removal-no-longer-exists-reload-and"));
@@ -1124,7 +1123,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
-    const projectionRemoval = operation === "remove" && removals.every((id) => isVirtualLinkedValue(columns.find((column) => Number(column.column_id) === id)));
+    const projectionRemoval = operation === "remove" && removals.every((id) => isVirtualLinkedValue(columns.find((column) => column.column_id === id)));
     if (operation === "add" ? !canAddColumns : !(canReplaceDefinition && (!hasData || projectionRemoval))) {
       setError(tr("msg-system-tables-cannot-be-modified"));
       return;
@@ -1293,7 +1292,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         profile_name: presentationProfile,
         table_name: table,
         columns: presentationColumns.map((column) => ({
-          column_id: Number(column.column_id),
+          column_id: column.column_id,
           alias: column.renameable ? stagedAliases[column.column_id] ?? column.name : column.name,
         })),
         expected_table_revision: tableRevision,
@@ -1400,10 +1399,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       });
       if (res.success) {
         schemaChanged();
-        const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
+        const savedColumns: string[] = res.row_display_columns;
         setRowDisplayColumns(savedColumns);
         setStagedRowDisplayColumns(savedColumns);
-        setTableRevision(res.table_revision ?? res.tableRevision ?? tableRevision);
+        setTableRevision(res.table_revision);
         setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
         setOk(tr("gui-row-display-saved"));
       } else setError(tr("gui-row-display-save-refused"));
@@ -1465,10 +1464,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         });
         if (res.success) {
           schemaChanged();
-          const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
+          const savedIndexes: string[] = res.indexes;
           setTableIndexes(savedIndexes);
           setStagedTableIndexes(savedIndexes);
-          setTableRevision(res.table_revision ?? res.tableRevision ?? tableRevision);
+          setTableRevision(res.table_revision);
           setOk(tr("gui-table-indexes-saved"));
         } else setError(tr("gui-table-indexes-save-refused"));
       } catch (e: any) {
@@ -1492,7 +1491,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const res: any = await tablesApi.setColumnUnique({
           profile_name: profile,
           table_name: table,
-          column_id: Number(column.column_id),
+          column_id: column.column_id,
           unique,
           expected_table_revision: tableRevision,
         });
@@ -1503,7 +1502,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             ? { ...candidate, unique: savedUnique }
             : candidate));
           setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
-          setTableRevision(res.table_revision ?? res.tableRevision ?? tableRevision);
+          setTableRevision(res.table_revision);
           setOk(tr("gui-column-unique-saved", { column: column.name }));
         } else setError(tr("gui-column-unique-save-refused"));
       } catch (e: any) {
@@ -1527,7 +1526,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const res: any = await tablesApi.setColumnRequired({
           profile_name: profile,
           table_name: table,
-          column_id: Number(column.column_id),
+          column_id: column.column_id,
           required,
           expected_table_revision: tableRevision,
         });
@@ -1538,7 +1537,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             ? { ...candidate, required: savedRequired }
             : candidate));
           setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
-          setTableRevision(res.table_revision ?? res.tableRevision ?? tableRevision);
+          setTableRevision(res.table_revision);
           setOk(tr("gui-column-required-saved", { column: column.name }));
         } else setError(tr("gui-column-required-save-refused"));
       } catch (e: any) {
@@ -1572,7 +1571,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const res = await tablesApi.setColumnLedgerPostings({
           profile_name: profile,
           table_name: table,
-          column_id: Number(column.column_id),
+          column_id: column.column_id,
           ledger_postings: draft,
           expected_table_revision: tableRevision,
         });
@@ -1582,8 +1581,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           ? { ...candidate, ledger_postings: draft }
           : candidate));
         setLedgerEditor(null);
-        setTableRevision(res.table_revision ?? res.tableRevision ?? tableRevision);
-        setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows ?? res.repostedRows ?? 0) }));
+        setTableRevision(res.table_revision);
+        setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows) }));
       } catch (e: any) {
         if (request === loadRequest.current) setError(translateError(e));
       } finally {
@@ -1704,7 +1703,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const res: any = await tablesApi.setColumnOptionAliases({
         profile_name: profile,
         table_name: table,
-        column_id: Number(col.column_id),
+        column_id: col.column_id,
         aliases,
         expected_table_revision: tableRevision,
       });
@@ -1742,7 +1741,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const res: any = await tablesApi.setColumnFormVisibility({
         profile_name: presentationProfile,
         table_name: table,
-        column_id: Number(col.column_id),
+        column_id: col.column_id,
         hidden_from_forms: hiddenFromForms,
         expected_table_revision: tableRevision,
       });
@@ -2697,7 +2696,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                         <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">
                           {col.child_reference ? `${col.child_reference.table_name} → ${col.child_reference.link_column}` : col.field_type}
-                          {col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}
                         </span>
                         <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">
                           {flags.map((f) => (
@@ -3670,8 +3668,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setHistoryLoading(true);
     try {
       const res: any = await tablesApi.getColumnHistory(profile, table || undefined);
-      const entries: any[] = res.entries ?? res ?? [];
-      setHistory(entries.filter((e: any) => !table || (e.table_name ?? e.tableName) === table));
+      setHistory(res.entries.filter((e: any) => !table || e.table_name === table));
     } catch (e: any) { setError(translateError(e)); } finally { setHistoryLoading(false); }
   }
 }

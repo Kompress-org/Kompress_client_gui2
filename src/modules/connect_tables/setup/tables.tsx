@@ -35,7 +35,7 @@ export function isQuantity(field: Field) {
 }
 
 type RawColumn = {
-  name: string; link_target?: string | null; column_id?: number; read_only?: boolean;
+  name: string; link_target?: string | null; column_id?: string; read_only?: boolean;
   field_type?: string; enum_options?: string[]; cell_kind?: Field["kind"]; currency?: string; child_reference?: unknown;
   linked_value?: { overridable?: boolean; link_column?: string; source_column?: string } | null;
 };
@@ -44,7 +44,7 @@ type Entry = FinderEntry & { ref: Table; fields: Field[]; display: string[] };
 
 export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
   return columns.filter(c => !c.child_reference && !SYSTEM_COLUMNS.has(c.name) && !c.name.startsWith("__")).map(c => ({
-    column: { table, id: c.column_id ?? 0, name: c.name }, link: c.link_target ?? undefined,
+    column: { table, id: Number(c.column_id ?? 0), name: c.name }, link: c.link_target ?? undefined,
     readOnly: !!c.read_only || !!c.linked_value && !c.linked_value.overridable,
     kind: c.cell_kind, type: c.field_type, enumOptions: c.enum_options, currency: c.currency,
   }));

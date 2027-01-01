@@ -15,6 +15,7 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { isLaterRevision, type Int64 } from "@/shared/utils/int64";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { uiText } from "@/shared/utils/uiText";
 
@@ -36,15 +37,15 @@ export function QrInputConfigEditor({
 }: {
   profile: string;
   table: string;
-  tableRevision?: number;
+  tableRevision?: Int64;
   canEdit: boolean;
-  onSaved: (writtenTableRevision: number, expectedTableRevision: number) => void;
+  onSaved: (writtenTableRevision: Int64, expectedTableRevision: Int64) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [columns, setColumns] = useState<ColumnInfo[]>([]);
-  const [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState<Int64 | null>(null);
   const [savedConfig, setSavedConfig] = useState<TableQrInputConfig>({ enabled: false, field_mappings: [] });
   const [enabled, setEnabled] = useState(false);
   const [mappingByField, setMappingByField] = useState<Partial<Record<QrFieldKey, string>>>({});
@@ -99,7 +100,7 @@ export function QrInputConfigEditor({
 
   useEffect(() => {
     if (!tableRevision) return;
-    setRevision((current) => (current > 0 && tableRevision > current ? tableRevision : current));
+    setRevision((current) => (current !== null && isLaterRevision(tableRevision, current) ? tableRevision : current));
   }, [tableRevision]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
@@ -145,7 +146,7 @@ export function QrInputConfigEditor({
   }
 
   async function handleSave() {
-    if (!canEdit || saving || !dirty) return;
+    if (!canEdit || saving || !dirty || revision === null) return;
     setSaving(true);
     setError("");
     const expectedRevision = revision;

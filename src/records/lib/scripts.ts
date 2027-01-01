@@ -21,7 +21,7 @@ export type FormScriptDependency = {
 };
 
 export type FormTableScript = {
-  id: number;
+  id: string;
   targetColumn: string;
   targetColumnType: string;
   script: string;
@@ -69,7 +69,7 @@ export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
       dep.kind.kind === "columnAccess" || dep.kind.kind === "relatedAggregate" || dep.kind.kind === "quantityEffect"
     );
     return {
-      id: Number(value.id ?? 0),
+      id: value.id ?? "",
       targetColumn: value.target_column ?? value.targetColumn ?? "",
       targetColumnType: value.target_column_type ?? value.targetColumnType ?? "",
       script: value.script ?? "",

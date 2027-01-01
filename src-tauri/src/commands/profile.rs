@@ -64,5 +64,5 @@ pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::
             super::catalog::parse_managed_table_kind(table.table_kind)?;
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }

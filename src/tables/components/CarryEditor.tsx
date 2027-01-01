@@ -19,6 +19,7 @@ import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape }
 import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/tables/lib/carryMappings";
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/tables/lib/carryForm";
 import { personalCarryReset } from "@/tables/lib/personalCarryReset";
+import { isLaterRevision, type Int64 } from "@/shared/utils/int64";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
@@ -50,7 +51,7 @@ function transfersFor(carry: CarryRulesResponse, scope: CarryScope): CarryTransf
   return scope === "everyone" ? carry.rules.defaults : carry.effective;
 }
 
-export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: number; onSaved: (writtenTableRevision: number | null, expectedTableRevision: number) => void; onCancel: () => void }) {
+export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: Int64; onSaved: (writtenTableRevision: Int64 | null, expectedTableRevision: Int64) => void; onCancel: () => void }) {
   const auth = useAuth();
   const confirm = useConfirm();
   const [source, setSource] = useState<FormStateShape | null>(null);
@@ -172,7 +173,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
 
   useEffect(() => {
     if (!tableRevision || viewTable !== table) return;
-    setCarry((current) => (current && current.table_revision < tableRevision ? { ...current, table_revision: tableRevision } : current));
+    setCarry((current) => (current && isLaterRevision(tableRevision, current.table_revision) ? { ...current, table_revision: tableRevision } : current));
   }, [table, tableRevision, viewTable]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {

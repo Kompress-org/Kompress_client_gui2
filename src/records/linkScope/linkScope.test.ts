@@ -55,7 +55,7 @@ test("changing the customer clears a loaded mismatch, its copied values and depe
   order.hydratedLinkData = { Address: { id: "3", data: { Owner: "7", Street: "Old street 1" } } };
   setFieldValue(order, 0, "8", true);
   clearLinksOutsideScope(order, 0, [{
-    id: 1, targetColumn: "Calculated", targetColumnType: "text", clientEvaluable: true, enforcement: 0,
+    id: "1", targetColumn: "Calculated", targetColumnType: "text", clientEvaluable: true, enforcement: 0,
     script: "", description: "", displayEquation: "",
     dependencies: [{ targetTable: "Address", linkColumn: "Address", nameInScript: "Address", kind: { kind: "columnAccess", column: "Street" } }],
   }]);

@@ -15,9 +15,9 @@ test("replacement sends native serde variants in the requested A X B order", () 
   const [a, b] = initialPhysicalEntries([existing("101", "A"), existing("102", "B")]);
   assert.deepEqual(physicalReplacement([a, { kind: "new", key: "new", column: added }, b]), {
     columns: [
-      { column: { ExistingColumnId: 101 } },
+      { column: { ExistingColumnId: "101" } },
       { column: { NewColumn: { name: "X", field_type: "text", quantity_ledger: false, boolean_ledger: 0, currency: "", required: false, rounding: 0 } } },
-      { column: { ExistingColumnId: 102 } },
+      { column: { ExistingColumnId: "102" } },
     ],
   });
 });
@@ -36,7 +36,7 @@ test("new numeric ledger restrictions are independent and ordinary columns are s
 test("retained IDs ignore renamed and physical-looking aliases", () => {
   const entries = initialPhysicalEntries([existing("101", "102"), existing("102", "Renamed")]);
   assert.deepEqual(physicalReplacement(entries).columns, [
-    { column: { ExistingColumnId: 101 } }, { column: { ExistingColumnId: 102 } },
+    { column: { ExistingColumnId: "101" } }, { column: { ExistingColumnId: "102" } },
   ]);
 });
 
@@ -58,8 +58,15 @@ test("stored linked values remain roots while their own companions follow them",
   assert.deepEqual(initialPhysicalEntries(columns).map((row) => row.column.name), ["partner", "Address", "Unrelated"]);
 });
 
-test("invalid, imprecise and duplicate identities are rejected before invocation", () => {
-  for (const id of ["0", "-1", "unknown", "9007199254740993"]) {
+test("identities past 2^53 are retained exactly", () => {
+  const rows = initialPhysicalEntries([existing("9007199254740992", "A"), existing("9007199254740993", "B")]);
+  assert.deepEqual(physicalReplacement(rows).columns, [
+    { column: { ExistingColumnId: "9007199254740992" } }, { column: { ExistingColumnId: "9007199254740993" } },
+  ]);
+});
+
+test("invalid and duplicate identities are rejected before invocation", () => {
+  for (const id of ["0", "-1", "unknown", "1e3", "9223372036854775808"]) {
     assert.throws(() => physicalReplacement(initialPhysicalEntries([existing(id, "A")])), /physical-invalid-identity/);
   }
   const [a] = initialPhysicalEntries([existing("101", "A")]);
