@@ -7,7 +7,6 @@ import { getLanguage, translate as tr } from "@/i18n";
 // Browser-side only — no Rust deps. Keeps wire parity where it matters.
 
 import type { FormCursorPolicy } from "./behaviour.ts";
-import { isEmailAddress } from "./emailAddress.ts";
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/max";
 
 // ── decimal (common/src/decimal.rs) ──────────────────────────────────────
@@ -159,7 +158,8 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
       return r.ok ? [] : [{ level: "error", message: r.error }];
     }
     case "email": {
-      return isEmailAddress(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
+      // loose check — mirrors email_address crate: must have @ and domain
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
     }
     case "phone":
     case "phone-extension":
