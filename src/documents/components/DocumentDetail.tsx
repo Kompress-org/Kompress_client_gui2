@@ -46,7 +46,7 @@ function VersionHistory({ document, onClose, onSelect }: {
   onSelect: (revision: number) => void;
 }) {
   function row(revision: number, label: string) {
-    const selected = document.revision === revision;
+    const selected = document.document_revision === revision;
     return (
       <Button
         key={revision}
@@ -68,8 +68,8 @@ function VersionHistory({ document, onClose, onSelect }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader><DialogTitle>{tr("documents-history")}</DialogTitle></DialogHeader>
-        {documentHistory(document.history).map(({ version, revision, draft, drafts, templateVersion }) => (
-          <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.revision)}>
+        {documentHistory(document).map(({ version, revision, draft, drafts, templateVersion }) => (
+          <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.document_revision)}>
             <div className="grid grid-cols-[2rem_1fr]">
               {drafts.length > 0 && (
                 <CollapsibleTrigger asChild>
@@ -125,7 +125,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const showText = preview?.kind === "text" && (rawText || !!pdfError);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
-  const actions = documentActions(doc?.history ?? [], doc?.revision ?? 0, Boolean(doc?.archive_entry_id));
+  const actions = documentActions(doc ?? { issued_versions: [] }, doc?.document_revision ?? 0, Boolean(doc?.archive_entry_id));
   const pinned = revision !== undefined && revision !== "draft";
   const canWork = doc && mayEditDocument(doc, auth.permissions);
   const canEdit = canWork && !pinned;
@@ -135,9 +135,9 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
   const createLabel = tr(doc?.issue_closure ? "documents-issue-close" : "documents-issue");
-  const latestIssue = doc?.history.filter((item) => item.issued).at(-1);
+  const latestIssue = doc?.issued_versions.at(-1);
   const latestTemplate = latestIssue?.template_version;
-  const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
+  const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.template_version;
 
   useEffect(() => {
     onLock(changing);
@@ -183,7 +183,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
 
   async function changeDocument(action: DocumentAction | "archive") {
     if (!doc || changing) return;
-    if (action === "issue" || action === "discard_draft" || action === "archive") {
+    if (action === "issue" || action === "undo_template_change" || action === "archive") {
       const title = action === "issue" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
       const description = action === "issue" ? tr(doc.issue_closure ? "documents-close-warning" : "documents-issue-warning")
         : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
@@ -195,12 +195,12 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
     try {
       if (action === "archive") {
         if (!actions.archive || !canArchive) return;
-        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.revision);
+        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.document_revision);
         toast.success(tr("legal-archive-stored", { id: entry.id }));
         if (active.current) onChanged(revision);
       } else {
         const { document } = await documentsApi.changeState(
-          action, profile, id, doc.revision, action === "refresh_draft" ? updateRevisionId : undefined,
+          action, profile, id, doc.document_revision, action === "refresh_draft" ? updateRevisionId : undefined,
           action === "issue" ? doc.issue_closure : undefined,
         );
         if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
@@ -281,8 +281,8 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             <div className="min-w-0 flex-1 basis-32">
               <h2 className="truncate font-semibold">{documentTitle(doc)}</h2>
               <p className="truncate text-xs text-muted-foreground" title={name(doc)}>{name(doc)}</p>
-              {template && <p className="truncate text-xs text-muted-foreground">{template.template_name} · {template.version
-                ? tr("documents-template-version", { version: String(template.version) }) : tr("template-workspace-unissued")}</p>}
+              {template && <p className="truncate text-xs text-muted-foreground">{template.template_name} · {template.template_version
+                ? tr("documents-template-version", { version: String(template.template_version) }) : tr("template-workspace-unissued")}</p>}
             </div>
             <DocumentStatus state={documentStatus(doc)} archiveEntryId={doc.archive_entry_id} expanded />
             {actions.historical && <span className="text-xs text-muted-foreground">{tr(actions.output ? "documents-previous-version" : "documents-earlier-draft")}</span>}
@@ -306,7 +306,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             {canWork && pinned && actions.output && actions.applyTemplate && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect("draft")}>
               <FilePenLine />{tr("documents-workspace-working")}
             </Button>}
-            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
+            {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc) ? latestIssue?.issued_revision : undefined)}>
               {tr("documents-latest")}
             </Button>}
             {updateRevisionId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
@@ -331,14 +331,14 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
                 )}
                 {doc && <DropdownMenuItem onSelect={() => setHistoryOpen(true)}><History />{tr("documents-history")}</DropdownMenuItem>}
                 {source && <DropdownMenuItem onSelect={() => void openCurrentSource(source)}><ExternalLink />{tr("documents-open-current-row")}</DropdownMenuItem>}
-                {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("discard_draft")}>{tr("documents-discard")}</DropdownMenuItem>}
+                {canEdit && canRevertTemplate && <DropdownMenuItem onSelect={() => void changeDocument("undo_template_change")}>{tr("documents-discard")}</DropdownMenuItem>}
                 {actions.archive && canArchive && <DropdownMenuItem onSelect={() => void changeDocument("archive")}><Archive />{tr("legal-archive-store")}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
         </div>
       </div>
       {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
-        onSelect={(revision) => onSelect(revision === activeDraft(doc.history) ? "draft" : revision)} />}
+        onSelect={(revision) => onSelect(revision === activeDraft(doc) ? "draft" : revision)} />}
       {changing && !layout && <LoadingStatus label={tr("common-loading")} />}
       {error && !layout && (typeof error === "string" ? <ErrorAlert>{error}</ErrorAlert>
         : error.retry === "issue" && canEdit && actions.issue && <PdfRetry onRetry={() => void changeDocument("issue")} />)}

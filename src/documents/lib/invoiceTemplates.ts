@@ -14,7 +14,8 @@ export type InvoiceTemplateSummary = {
   issueClosure?: IssueClosure;
   templateName: string;
   inputTableName: string;
-  version: number;
+  /** The permanent number. Working content has none yet. */
+  templateVersion: number | null;
   sourceCode: string;
   compilerVersion: string;
   pdfLayout: TextPdfLayout | null;
@@ -48,16 +49,14 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
   const templates = Array.isArray(root.templates) ? root.templates : [];
   return templates.flatMap<InvoiceTemplateSummary>((raw) => {
     const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-    const templateName = String(item.template_name ?? item.templateName ?? "").trim();
-    const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();
+    const templateName = String(item.template_name ?? "").trim();
+    const inputTableName = String(item.input_table_name ?? "").trim();
     if (!templateName || !inputTableName || (item.format !== "text" && item.format !== "typst")) return [];
     const customFields = item.existing_tables ? ((item.field_bindings ?? []) as SavedField[]).filter(customField) : [];
-    const version = Number(item.version ?? 0);
-    const revisionId = item.id ?? item.template_revision_id ?? item.templateRevisionId;
     return [{
       format: item.format,
       templateId: normalizeRecordId(item.template_id) ?? "",
-      templateRevisionId: normalizeRecordId(revisionId) ?? "",
+      templateRevisionId: normalizeRecordId(item.id) ?? "",
       ...(item.profile_local === true ? {
         profileLocal: true,
         ownedByMe: item.owned_by_me === true,
@@ -66,17 +65,17 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       templateName,
       ...(item.issue_closure ? { issueClosure: item.issue_closure as IssueClosure } : {}),
       inputTableName,
-      version: Number.isSafeInteger(version) && version > 0 ? version : 0,
-      sourceCode: String(item.source_code ?? item.sourceCode ?? ""),
-      pdfLayout: (item.pdf_layout ?? item.pdfLayout ?? null) as TextPdfLayout | null,
-      compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
-      fieldPaths: ((item.field_paths ?? item.fieldPaths ?? []) as string[]).map(String),
+      templateVersion: (item.template_version ?? null) as number | null,
+      sourceCode: String(item.source_code ?? ""),
+      pdfLayout: (item.pdf_layout ?? null) as TextPdfLayout | null,
+      compilerVersion: String(item.renderer_version ?? "").trim(),
+      fieldPaths: ((item.field_paths ?? []) as string[]).map(String),
       ...(item.existing_tables ? { existingTables: item.existing_tables as TextTemplateAttachment } : {}),
       ...(item.generated_tables ? { generatedTables: item.generated_tables as TextTemplateAttachment } : {}),
       ...(customFields.length ? { customFields } : {}),
       ...((item.lost_fields as string[] | undefined)?.length ? { lostFields: item.lost_fields as string[] } : {}),
-      boundFields: ((item.field_bindings ?? item.fieldBindings ?? []) as Record<string, unknown>[])
-        .map((binding) => String(binding.field_path ?? binding.fieldPath)),
+      boundFields: ((item.field_bindings ?? []) as Record<string, unknown>[])
+        .map((binding) => String(binding.field_path)),
     }];
   }).sort((left, right) => left.templateName.localeCompare(right.templateName));
 }

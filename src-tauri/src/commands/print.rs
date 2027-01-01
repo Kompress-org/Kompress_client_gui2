@@ -1,6 +1,7 @@
 use crate::state::AppState;
+use common::domain::{DocumentId, DocumentRevision};
 use common::proto::kompress::document_data::{
-    DocumentPdf, DocumentRevisionRequest, RenderDocumentPreviewRequest, render_document_preview_request::Source,
+    DocumentPdf, RenderDocumentPreviewRequest, render_document_preview_request::Source,
 };
 use tauri::State;
 
@@ -68,16 +69,12 @@ async fn preview(state: &AppState, request: RenderDocumentPreviewRequest) -> Res
 pub async fn preview_document_pdf(
     state: State<'_, AppState>,
     profile_name: String,
-    document_id: String,
-    revision: i32,
+    document_id: DocumentId,
+    document_revision: DocumentRevision,
     layout: Option<common::text_pdf::TextPdfLayout>,
 ) -> Result<tauri::ipc::Response, String> {
     preview(&state, RenderDocumentPreviewRequest {
-        source: Some(Source::Revision(DocumentRevisionRequest {
-            profile_name,
-            document_id: super::documents::positive_id(&document_id)?,
-            expected_revision: revision,
-        })),
+        source: Some(Source::DocumentRevision(super::documents::revision_ref(profile_name, document_id, document_revision))),
         pdf_layout: layout.map(Into::into),
         ..Default::default()
     }).await

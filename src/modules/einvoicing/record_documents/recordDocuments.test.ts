@@ -147,7 +147,7 @@ test("a record lists its documents once and offers only the templates that made 
   t.mock.method(transport, "invoke", async (command: string, args: unknown) => {
     calls.push([command, args]);
     if (command === "list_documents") return { documents: [document, linked] };
-    if (command === "get_record_document") return { document: { document_id: "52", revision: 1 } };
+    if (command === "get_record_document") return { document: { document_id: "52", document_revision: 1 } };
     return { templates: [enabled("23", "Objednávka", "zakazky"), enabled("24", "Jazda", "Zakazky"), enabled("25", "Vozidlo", "Vozidla")] };
   });
   const source = { profile: root.profile_name, table: root.table_name, record: root.record_id };

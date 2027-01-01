@@ -83,7 +83,7 @@ type ProfileTemplateSave = {
 } & ({ format: "text"; pdfLayout: TextPdfLayout } | { format: "typst"; rendererVersion: string });
 
 type DocumentResponse = { document: DocumentSnapshot | null };
-export type DocumentAction = "refresh_draft" | "discard_draft" | "issue";
+export type DocumentAction = "refresh_draft" | "undo_template_change" | "issue";
 
 export const documentsApi = {
   listDocuments: (profileName: string, tableName: string | null, recordId: string | null = null, sourceProfileName: string | null = null) =>
@@ -111,16 +111,16 @@ export const documentsApi = {
       profileName, expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), expectedRetainedTables, expectedPreviewSnapshotIds,
     }),
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateRevisionId: RecordId, recordId: RecordId) =>
-    invoke<{ document: { document_id: string; revision: number } | null }>("get_record_document", {
+    invoke<{ document: { document_id: string; document_revision: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), recordId: wireRecordId(recordId),
     }),
   getDocument: (profileName: string, id: RecordId) => invoke<DocumentResponse>("get_document", { profileName, id: wireRecordId(id) }),
-  getDocumentRevision: (profileName: string, id: RecordId, revision: number) =>
-    invoke<DocumentResponse>("get_document_revision", { profileName, id: wireRecordId(id), revision }),
-  getDocumentOutput: (profileName: string, documentId: RecordId, revision: number) =>
-    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), revision }).then(readDocumentFile),
-  getDocumentTemplate: (profileName: string, documentId: RecordId, templateRevisionId: RecordId, revision: number) =>
-    invoke<any>("get_document_template", { profileName, revision, documentId: wireRecordId(documentId), templateRevisionId: wireRecordId(templateRevisionId) }),
+  getDocumentRevision: (profileName: string, documentId: RecordId, documentRevision: number) =>
+    invoke<DocumentResponse>("get_document_revision", { profileName, documentId: wireRecordId(documentId), documentRevision }),
+  getDocumentOutput: (profileName: string, documentId: RecordId, documentRevision: number) =>
+    invoke<ArrayBuffer>("get_document_output", { profileName, documentId: wireRecordId(documentId), documentRevision }).then(readDocumentFile),
+  getDocumentTemplate: (profileName: string, documentId: RecordId, templateRevisionId: RecordId, documentRevision: number) =>
+    invoke<any>("get_document_template", { profileName, documentRevision, documentId: wireRecordId(documentId), templateRevisionId: wireRecordId(templateRevisionId) }),
   changeState: (action: DocumentAction, profileName: string, documentId: RecordId, expectedRevision: number, applyTemplateRevisionId?: string, expectedClosure?: IssueClosure) =>
     invoke<DocumentResponse>("change_document_state", {
       action, profileName, documentId: wireRecordId(documentId), expectedRevision, applyTemplateRevisionId, expectedClosure,
@@ -132,9 +132,9 @@ export const documentsApi = {
     invoke<any>("apply_invoice_template_table", { profileName, templateName, templateRevisionId: wireRecordId(templateRevisionId), fieldBindings, existingTables, detach, issueClosure, clearIssueClosure: issueClosure === null }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
-  previewDocumentPdf: (profileName: string, document: Pick<DocumentSnapshot, "document_id" | "revision">, layout: TextPdfLayout | null = null) =>
+  previewDocumentPdf: (profileName: string, document: Pick<DocumentSnapshot, "document_id" | "document_revision">, layout: TextPdfLayout | null = null) =>
     invoke<ArrayBuffer>("preview_document_pdf", {
-      profileName, documentId: wireRecordId(document.document_id), revision: document.revision, layout,
+      profileName, documentId: wireRecordId(document.document_id), documentRevision: document.document_revision, layout,
     }).then(readDocumentFile),
   renderTextPdf: (profileName: string, text: string, layout: TextPdfLayout | null) =>
     invoke<ArrayBuffer>("render_text_pdf", { profileName, text, layout }).then(readDocumentFile),

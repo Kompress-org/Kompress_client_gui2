@@ -1,5 +1,6 @@
 use super::{AppState, State, actions::connection, parse_record_id};
 use crate::commands::command_error;
+use common::domain::{DocumentId, DocumentRevision};
 use common::proto::kompress::tables_data::{self as wire, tables_data_client::TablesDataClient};
 use kompress_app::transport::authenticated_request;
 use serde_json::{Value, json};
@@ -122,15 +123,11 @@ pub async fn read_named_version(
 
 #[tauri::command]
 pub async fn read_document_sources(
-    state: State<'_, AppState>, profile: String, document_id: String, revision: i32,
+    state: State<'_, AppState>, profile: String, document_id: DocumentId, document_revision: DocumentRevision,
 ) -> Result<Vec<Value>, String> {
-    use common::proto::kompress::document_data::{
-        DocumentRevisionRequest, document_data_service_client::DocumentDataServiceClient,
-    };
+    use common::proto::kompress::document_data::document_data_service_client::DocumentDataServiceClient;
     let client = connection(&state)?;
-    let args = DocumentRevisionRequest {
-        profile_name: profile, document_id: parse_record_id(&document_id)?, expected_revision: revision,
-    };
+    let args = crate::commands::documents::revision_ref(profile, document_id, document_revision);
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let graph = DocumentDataServiceClient::new(client.channel.clone())
         .max_decoding_message_size(32 * 1024 * 1024).get_document_sources(request)

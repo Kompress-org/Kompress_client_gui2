@@ -131,7 +131,7 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
   }
   const register = async () => {
     const registered = await documentsApi.registerInvoiceTemplate(name, plan.root, source, rendererVersion, format, format === "text" ? layout : undefined);
-    return String((registered.template_revision ?? registered.templateRevision)?.id);
+    return registered.template_revision!.id;
   };
   const id = kept?.templateRevisionId ?? await register();
   const apply = async (revisionId: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) => {

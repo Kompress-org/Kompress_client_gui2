@@ -30,43 +30,56 @@ export function mayEditDocument(document: Pick<DocumentSnapshot, "source_records
   return !!root?.profile_name && permitsTable(permissions, root.profile_name, root.table_name, "update");
 }
 
-export type DocumentVersion = {
+/** A permanent version of a document. */
+export type IssuedVersion = {
   document_version: number;
   first_revision: number;
-  last_revision: number;
-  issued: boolean;
+  /** The exact revision that was issued. Its output never changes. */
+  issued_revision: number;
   template_version?: number | null;
 };
+/** Content that waits to be issued. Nobody has received its number yet. */
+export type DocumentDraft = {
+  prospective_version: number;
+  first_revision: number;
+  document_revision: number;
+  /** Position among the revisions of this draft, from 1. */
+  draft_revision: number;
+};
+export type DocumentVersions = { issued_versions: readonly IssuedVersion[]; draft?: DocumentDraft | null };
 
-export function documentHistory(history: readonly DocumentVersion[]) {
-  return history.slice().reverse().map((version) => {
-    // The last revision is the issued version or current draft. Show it only once.
-    const earlier = version.last_revision - version.first_revision;
-    return {
-      version: version.document_version,
-      templateVersion: version.template_version ?? null,
-      revision: version.last_revision,
-      draft: version.issued ? null : earlier + 1,
-      drafts: Array.from({ length: earlier }, (_, index) => ({
-        revision: version.last_revision - index - 1,
-        draft: earlier - index,
-      })),
-    };
-  });
+export function documentHistory({ issued_versions, draft }: DocumentVersions) {
+  // The issued or the current revision stands for its version. Only earlier ones are listed below it.
+  const earlier = (first: number, last: number) => Array.from({ length: last - first }, (_, index) => ({
+    revision: last - index - 1,
+    draft: last - first - index,
+  }));
+  const issued = issued_versions.map((version) => ({
+    version: version.document_version,
+    templateVersion: version.template_version ?? null,
+    revision: version.issued_revision,
+    draft: null,
+    drafts: earlier(version.first_revision, version.issued_revision),
+  })).reverse();
+  return draft ? [{
+    version: draft.prospective_version,
+    templateVersion: null,
+    revision: draft.document_revision,
+    draft: draft.draft_revision,
+    drafts: earlier(draft.first_revision, draft.document_revision),
+  }, ...issued] : issued;
 }
 
 export type DocumentView = number | "draft";
 
-export function activeDraft(history: readonly DocumentVersion[] = []) {
-  const head = history.at(-1);
-  return head && !head.issued ? head.last_revision : undefined;
+export function activeDraft(document?: Pick<DocumentVersions, "draft"> | null) {
+  return document?.draft?.document_revision;
 }
 
 // Refresh only the opened document. A changed LOOKUP can create the first
 // pending draft without an edit to the source record itself.
-export async function openDocumentView<T extends {
-  history: DocumentVersion[];
-  revision: number;
+export async function openDocumentView<T extends DocumentVersions & {
+  document_revision: number;
   issue_closure?: import("../api").IssueClosure;
 }>(
   view: DocumentView | undefined,
@@ -77,17 +90,17 @@ export async function openDocumentView<T extends {
 ): Promise<T | null> {
   let document = await read(typeof view === "number" ? view : undefined);
   if (!document) return null;
-  if (typeof view === "number") return document.revision === view ? document : null;
+  if (typeof view === "number") return document.document_revision === view ? document : null;
   if ((view === undefined || view === "draft") && canEdit(document)) {
-    const draft = activeDraft(document.history);
-    const keepIssue = view === undefined && document.revision !== draft;
+    const draft = activeDraft(document);
+    const keepIssue = view === undefined && document.document_revision !== draft;
     try {
-      const working = await refresh(draft ?? document.revision);
+      const working = await refresh(draft ?? document.document_revision);
       // Show a pending closure for review. Otherwise keep the issued content
       // and its own archive entry until the user explicitly opens the draft.
-      if (keepIssue && working && activeDraft(working.history) === working.revision) {
+      if (keepIssue && working && activeDraft(working) === working.document_revision) {
         if (working.issue_closure) return working;
-        return { ...document, history: working.history };
+        return { ...document, issued_versions: working.issued_versions, draft: working.draft };
       }
       return working;
     } catch (cause) {
@@ -99,38 +112,39 @@ export async function openDocumentView<T extends {
       }
       document = await read();
       if (!document) return null;
-      const current = activeDraft(document.history);
-      if (view === undefined && current !== undefined && document.revision !== current && canEdit(document)) {
+      const current = activeDraft(document);
+      if (view === undefined && current !== undefined && document.document_revision !== current && canEdit(document)) {
         const winner = await read(current).catch((cause) => { onRefreshError?.(cause); return null; });
-        if (winner?.revision === current && activeDraft(winner.history) === current && winner.issue_closure) return winner;
+        if (winner?.document_revision === current && activeDraft(winner) === current && winner.issue_closure) return winner;
       }
     }
   }
-  const draft = activeDraft(document.history);
-  if (view === undefined || draft === undefined || draft === document.revision) return document;
+  const draft = activeDraft(document);
+  if (view === undefined || draft === undefined || draft === document.document_revision) return document;
   const snapshot = await read(draft);
-  return snapshot?.revision === draft ? snapshot : null;
+  return snapshot?.document_revision === draft ? snapshot : null;
 }
 
 type DocumentStatus = "draft" | "issued";
 
-export function documentListStatus(state: DocumentStatus, history?: readonly DocumentVersion[]) {
-  const pendingDraft = state === "issued" && activeDraft(history) !== undefined;
+export function documentListStatus(state: DocumentStatus, document?: Pick<DocumentVersions, "draft">) {
+  const pendingDraft = state === "issued" && activeDraft(document) !== undefined;
   return {
     pendingDraft,
     matches: (filter: DocumentStatus) => state === filter || (filter === "draft" && pendingDraft),
   };
 }
 
-export function listView(state: DocumentStatus, revision: number, history: readonly DocumentVersion[], filter: DocumentStatus | "all"): DocumentView {
-  return state === "draft" || (filter === "draft" && activeDraft(history) !== undefined) ? "draft" : revision;
+export function listView(
+  state: DocumentStatus, document: Pick<DocumentVersions, "draft"> & { document_revision: number }, filter: DocumentStatus | "all",
+): DocumentView {
+  return state === "draft" || (filter === "draft" && activeDraft(document) !== undefined) ? "draft" : document.document_revision;
 }
 
-export function documentActions(history: readonly DocumentVersion[], revision: number, archived: boolean) {
-  const draft = activeDraft(history);
-  const issued = history.filter((version) => version.issued);
-  const latest = issued.at(-1)?.last_revision;
-  const output = issued.some((version) => version.last_revision === revision);
+export function documentActions(document: DocumentVersions, revision: number, archived: boolean) {
+  const draft = activeDraft(document);
+  const latest = document.issued_versions.at(-1)?.issued_revision;
+  const output = document.issued_versions.some((version) => version.issued_revision === revision);
   return {
     output,
     issue: revision === draft,

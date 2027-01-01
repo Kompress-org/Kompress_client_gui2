@@ -1,4 +1,4 @@
-import type { DocumentVersion } from "./recordDocuments.ts";
+import type { DocumentVersions } from "./recordDocuments.ts";
 import { invoiceIdentifier } from "./invoiceIdentity.ts";
 
 export const DocumentState = { Draft: 1, Issued: 2 } as const;
@@ -15,16 +15,16 @@ export type DocumentSource = {
     source_revision: string;
   } | null;
 };
-export type DocumentSnapshot = {
+export type DocumentSnapshot = DocumentVersions & {
   issue_closure?: import("../api").IssueClosure;
   document_id: string;
   state: typeof DocumentState[keyof typeof DocumentState];
   template_revision_id: string;
-  revision: number;
+  document_revision: number;
+  /** In a draft the number it will be issued under. */
   document_version: number;
   draft_revision: number;
   archive_entry_id?: string | null;
-  history: DocumentVersion[];
   data_json: string;
   issued_at?: string;
   source_records: DocumentSource[];
@@ -46,8 +46,8 @@ export function documentStatus(document: DocumentSnapshot) {
 // Opening a working draft updates the list's draft badge, while the list
 // continues to describe the latest issued version, including its archive entry.
 export function openedListEntry(listed: DocumentSnapshot, opened: DocumentSnapshot) {
-  if (opened.state === DocumentState.Draft && opened.history.some((version) => version.issued)) {
-    return { ...listed, history: opened.history };
+  if (opened.state === DocumentState.Draft && opened.issued_versions.length > 0) {
+    return { ...listed, issued_versions: opened.issued_versions, draft: opened.draft };
   }
   return opened;
 }

@@ -5,7 +5,7 @@ import { isRendererBusy, loadDocumentOutput } from "@/documents/lib/documentOutp
 import { DocumentState, type DocumentSnapshot } from "@/documents/lib/documentSnapshot";
 import { translate as tr, translateError } from "@/i18n";
 
-export type Template = { id: string; template_id: string; template_name: string; version: number; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
+export type Template = { id: string; template_id: string; template_name: string; template_version?: number | null; source_code: string; format: InvoiceTemplateFormat; pdf_layout?: TextPdfLayout };
 type Preview =
   | { kind: "text"; text: string; bytes?: Uint8Array; printable?: TextPdfFile }
   | { kind: "draft"; url: string; warnings: string[] }
@@ -33,7 +33,7 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
       urls.push(url);
       return url;
     }
-    const revision = documentsApi.getDocumentTemplate(profile, document.document_id, document.template_revision_id, document.revision)
+    const revision = documentsApi.getDocumentTemplate(profile, document.document_id, document.template_revision_id, document.document_revision)
       .then(({ template_revision }: { template_revision?: Template }) => {
         if (!cancelled) setTemplate(template_revision);
         return template_revision;

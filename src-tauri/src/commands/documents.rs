@@ -1,8 +1,9 @@
 use crate::state::AppState;
+use common::domain::{self, DocumentId, DocumentRevision};
 use common::proto::kompress::document_data::{
-    DocumentDataChangeKind, DocumentFormat, DocumentPdf, DocumentRevisionRequest, DocumentTemplateDeletionTable,
-    DocumentTemplateRetainedTable, GetDocumentResponse, GetDocumentRevisionRequest, GetDocumentTemplateRevisionRequest,
-    IssueDocumentRequest, RefreshDocumentDraftRequest,
+    DocumentDataChangeKind, DocumentFormat, DocumentPdf, DocumentRevisionRef, DocumentTemplateDeletionTable,
+    DocumentTemplateRetainedTable, GetDocumentResponse, GetDocumentTemplateRevisionRequest,
+    IssueDocumentRequest, RefreshDocumentDraftRequest, UndoDocumentTemplateChangeRequest,
 };
 use tauri::State;
 
@@ -30,6 +31,11 @@ fn parse_document_change_kind(value: i32) -> Result<DocumentDataChangeKind, Stri
         }
         _ => Err(format!("Invalid document snapshot change kind: {value}")),
     }
+}
+
+/// One exact revision of a document, as the request names it.
+pub(super) fn revision_ref(profile_name: String, document_id: DocumentId, revision: DocumentRevision) -> DocumentRevisionRef {
+    domain::DocumentRevisionRef { profile_name, document_id, revision }.into()
 }
 
 pub(super) fn positive_id(value: &str) -> Result<i64, String> {
@@ -422,13 +428,9 @@ pub async fn get_document(
 pub async fn get_document_revision(
     state: State<'_, AppState>,
     profile_name: String,
-    id: String,
-    revision: i32,
+    document_id: DocumentId,
+    document_revision: DocumentRevision,
 ) -> Result<serde_json::Value, String> {
-    let id = id
-        .trim()
-        .parse::<i64>()
-        .map_err(|_| format!("Invalid document ID: {id}"))?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -437,13 +439,8 @@ pub async fn get_document_revision(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req = GetDocumentRevisionRequest {
-        document_id: id,
-        revision,
-        profile_name,
-    };
     let resp = client
-        .get_document_revision(req)
+        .get_document_revision(revision_ref(profile_name, document_id, document_revision))
         .await
         .map_err(crate::commands::command_error)?;
     document_detail(resp.document)
@@ -453,14 +450,10 @@ pub async fn get_document_revision(
 pub async fn get_document_template(
     state: State<'_, AppState>,
     profile_name: String,
-    document_id: String,
+    document_id: DocumentId,
     template_revision_id: String,
-    revision: i32,
+    document_revision: DocumentRevision,
 ) -> Result<serde_json::Value, String> {
-    let document_id = document_id
-        .trim()
-        .parse::<i64>()
-        .map_err(|_| format!("Invalid document ID: {document_id}"))?;
     let template_revision_id = template_revision_id
         .trim()
         .parse::<i64>()
@@ -475,9 +468,9 @@ pub async fn get_document_template(
     client.auth_token = token;
     let request = GetDocumentTemplateRevisionRequest {
         template_revision_id,
-        document_id,
+        document_id: document_id.get(),
         profile_name,
-        revision,
+        document_revision: document_revision.get(),
     };
     let resp = client
         .get_document_template_revision(request)
@@ -490,18 +483,15 @@ pub async fn get_document_template(
 pub async fn get_document_output(
     state: State<'_, AppState>,
     profile_name: String,
-    document_id: String,
-    revision: i32,
+    document_id: DocumentId,
+    document_revision: DocumentRevision,
 ) -> Result<tauri::ipc::Response, String> {
     let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    let output = client.get_document_output(DocumentRevisionRequest {
-        profile_name,
-        document_id: positive_id(&document_id)?,
-        expected_revision: revision,
-    }).await.map_err(crate::commands::command_error)?;
+    let output = client.get_document_output(revision_ref(profile_name, document_id, document_revision))
+        .await.map_err(crate::commands::command_error)?;
     match output.format() {
         DocumentFormat::Typst => super::print::document_file(None, DocumentPdf {
             content: output.content,
@@ -520,7 +510,7 @@ pub async fn get_document_output(
 #[serde(rename_all = "snake_case")]
 pub enum DocumentAction {
     RefreshDraft,
-    DiscardDraft,
+    UndoTemplateChange,
     Issue,
 }
 
@@ -529,8 +519,8 @@ pub async fn change_document_state(
     state: State<'_, AppState>,
     action: DocumentAction,
     profile_name: String,
-    document_id: String,
-    expected_revision: i32,
+    document_id: DocumentId,
+    expected_revision: DocumentRevision,
     apply_template_revision_id: Option<String>,
     expected_closure: Option<common::proto::kompress::document_data::IssueClosure>,
 ) -> Result<serde_json::Value, String> {
@@ -538,20 +528,18 @@ pub async fn change_document_state(
         .as_ref()
         .ok_or("not connected")?
         .clone();
-    let request = DocumentRevisionRequest {
-        profile_name,
-        document_id: positive_id(&document_id)?,
-        expected_revision,
-    };
+    let expected_revision = Some(revision_ref(profile_name, document_id, expected_revision));
     let response = match action {
         DocumentAction::RefreshDraft => client.refresh_document_draft(RefreshDocumentDraftRequest {
-            revision: Some(request),
+            expected_revision,
             apply_template_revision_id: apply_template_revision_id.as_deref().map(positive_id).transpose()?,
         }).await,
-        DocumentAction::DiscardDraft => client.discard_document_draft(request).await,
+        DocumentAction::UndoTemplateChange => {
+            client.undo_document_template_change(UndoDocumentTemplateChangeRequest { expected_revision }).await
+        }
         DocumentAction::Issue => {
             client.issue_document(IssueDocumentRequest {
-                revision: Some(request),
+                expected_revision,
                 expected_closure,
             }).await.map_err(crate::commands::command_error)?;
             return document_detail(None);
@@ -563,7 +551,45 @@ pub async fn change_document_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::kompress::document_data::{Document, SourceLink, SourcePath, SourceRecord};
+    use common::proto::kompress::document_data::{
+        Document, DocumentDraft, IssuedDocumentVersion, SourceLink, SourcePath, SourceRecord,
+    };
+
+    #[test]
+    fn an_exact_document_revision_is_read_and_named_the_same_way() {
+        let page = |id: serde_json::Value, revision: serde_json::Value| -> Result<DocumentRevisionRef, serde_json::Error> {
+            Ok(revision_ref("2026".into(), serde_json::from_value(id)?, serde_json::from_value(revision)?))
+        };
+        assert_eq!(page(i64::MAX.to_string().into(), 7.into()).unwrap(), DocumentRevisionRef {
+            profile_name: "2026".into(), document_id: i64::MAX, document_revision: 7,
+        });
+        assert!(page(9_007_199_254_740_993_i64.into(), 7.into()).is_err(), "an ID is text");
+        assert!(page("0".into(), 7.into()).is_err());
+        assert!(page("9".into(), 0.into()).is_err(), "no document has revision 0");
+        let action = |name: &str| serde_json::from_value::<DocumentAction>(name.into());
+        assert!(matches!(action("undo_template_change"), Ok(DocumentAction::UndoTemplateChange)));
+        assert!(action("discard_draft").is_err(), "a draft itself is never discarded");
+    }
+
+    #[test]
+    fn issued_versions_and_the_draft_reach_the_page_as_two_things() {
+        let document = document_json(Document {
+            document_revision: 4,
+            issued_versions: vec![IssuedDocumentVersion {
+                document_version: 1, first_revision: 1, issued_revision: 3, template_version: Some(2),
+            }],
+            draft: Some(DocumentDraft { prospective_version: 2, first_revision: 4, document_revision: 4, draft_revision: 1 }),
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(document["document_revision"], 4);
+        assert_eq!(document["issued_versions"], serde_json::json!([
+            { "document_version": 1, "first_revision": 1, "issued_revision": 3, "template_version": 2 },
+        ]));
+        assert_eq!(document["draft"], serde_json::json!(
+            { "prospective_version": 2, "first_revision": 4, "document_revision": 4, "draft_revision": 1 }
+        ));
+        assert!(document_json(Document::default()).unwrap()["draft"].is_null());
+    }
 
     #[test]
     fn template_deletion_preserves_reviewed_table_ids_and_revisions() {

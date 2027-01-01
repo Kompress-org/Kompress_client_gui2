@@ -3,17 +3,17 @@ import test from "node:test";
 import { closingPostings, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateUpdateRevision, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables } from "./invoiceHydration.ts";
 
-test("normalizes template catalogues across protobuf JSON naming", () => {
+test("a template catalogue tells working content apart from an issued version", () => {
   assert.deepEqual(invoiceTemplatesFromResponse({ templates: [
-    { id: "9007199254740993", template_id: "9007199254740995", format: "typst", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", rendererVersion: "0.13" },
-    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", version: 3, source_code: "three", field_bindings: [
+    { id: "9007199254740993", template_id: "9007199254740995", format: "typst", template_name: "receipt", input_table_name: "receipts", template_version: null, source_code: "two", renderer_version: "0.13" },
+    { id: "42", template_id: "21", format: "text", template_name: "invoice", input_table_name: "invoices", template_version: 3, source_code: "three", field_bindings: [
       { field_path: "customer.name", collection_path: "", column_name: "customer", source_table_name: "customers", source_column_name: "name" },
     ] },
     { template_name: "", input_table_name: "broken" },
     { template_name: "unknown", format: "invalid", input_table_name: "orders" },
   ] }), [
-    { format: "text", templateId: "21", templateRevisionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
-    { format: "typst", templateId: "9007199254740995", templateRevisionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", pdfLayout: null, fieldPaths: [], boundFields: [] },
+    { format: "text", templateId: "21", templateRevisionId: "42", templateName: "invoice", inputTableName: "invoices", templateVersion: 3, sourceCode: "three", compilerVersion: "", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateId: "9007199254740995", templateRevisionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", templateVersion: null, sourceCode: "two", compilerVersion: "0.13", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
 });
 

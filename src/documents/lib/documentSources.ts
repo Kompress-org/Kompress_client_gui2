@@ -23,8 +23,8 @@ export function sourcePathLabel(source: DocumentSource, sources: readonly Docume
 // to one issue when different fields use copied and live references.
 export function issueSources(document: DocumentSnapshot) {
   if (document.state !== DocumentState.Issued) return null;
-  const version = document.history.find((entry) => entry.issued
-    && entry.last_revision === document.revision && entry.document_version === document.document_version);
+  const version = document.issued_versions.find((entry) => entry.issued_revision === document.document_revision
+    && entry.document_version === document.document_version);
   const [root, ...others] = document.source_records;
   const groups = new Map<string, { profile: string; table: string; rows: DocumentSource[] }>();
   const seen = new Set(root ? [documentSourceKey(root)] : []);
@@ -47,6 +47,6 @@ export function issueSources(document: DocumentSnapshot) {
 // an unavailable template with the current profile selection.
 export function issuedTemplate(template: Template | undefined, id: string, version: number | null | undefined) {
   return template && normalizeRecordId(id) && template.id === id
-    && template.version > 0 && template.version === version && template.source_code
+    && template.template_version != null && template.template_version === version && template.source_code
     ? template : null;
 }

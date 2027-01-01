@@ -56,13 +56,13 @@ function SourceList({ profile, document, template, templatePending }: SourcesPro
     let cancelled = false;
     setError("");
     void invoke<VersionMember[]>("read_document_sources", {
-      profile, documentId: document.document_id, revision: document.revision,
+      profile, documentId: document.document_id, documentRevision: document.document_revision,
     }).then(
       result => { if (!cancelled) setMembers(result); },
       reason => { if (!cancelled) setError(translateError(reason)); },
     );
     return () => { cancelled = true; };
-  }, [target, members, profile, document.document_id, document.revision]);
+  }, [target, members, profile, document.document_id, document.document_revision]);
   const index = target && members && sourceMember(target, members);
   const sources = useMemo(() => issueSources(document), [document]);
   if (!sources) return null;
@@ -145,7 +145,7 @@ export function DocumentSources({ disabled, ...props }: SourcesProps & { disable
   const { document, profile } = props;
   if (document.state !== DocumentState.Issued) return null;
   return (
-    <Dialog key={JSON.stringify([profile, document.document_id, document.revision])}>
+    <Dialog key={JSON.stringify([profile, document.document_id, document.document_revision])}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" disabled={disabled}><FolderTree />{tr("documents-view-sources")}</Button>
       </DialogTrigger>

@@ -34,7 +34,7 @@ export function DocumentBrowser({ docs, name, shared, selected, disabled, busy, 
 }) {
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState<Status>("all");
-  const rows = useMemo(() => docs.map((doc) => ({ doc, title: documentTitle(doc), states: documentListStatus(documentStatus(doc), doc.history) })), [docs]);
+  const rows = useMemo(() => docs.map((doc) => ({ doc, title: documentTitle(doc), states: documentListStatus(documentStatus(doc), doc) })), [docs]);
   const query = filter.trim().toLocaleLowerCase();
   const matches = rows.filter(({ doc, title }) => !query ||
     `${title} #${doc.document_id} ${name(doc)}`.toLocaleLowerCase().includes(query)
@@ -77,7 +77,7 @@ export function DocumentBrowser({ docs, name, shared, selected, disabled, busy, 
                 const id = doc.document_id;
                 const current = id === selected;
                 const source = name(doc);
-                const view = listView(documentStatus(doc), doc.revision, doc.history, status);
+                const view = listView(documentStatus(doc), doc, status);
                 const action = view === "draft" ? tr("documents-workspace-review") : tr("gui-open");
                 return (
                   <tr key={id} className={cn("relative grid gap-1 p-3 hover:bg-accent focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring @2xl/list:table-row @2xl/list:[&>td]:p-3", current && "bg-accent text-accent-foreground")}>

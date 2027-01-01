@@ -12,7 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 
 export function versionLabel(template: InvoiceTemplateSummary) {
-  return template.version ? `v${template.version}` : tr("template-workspace-unissued");
+  return template.templateVersion ? `v${template.templateVersion}` : tr("template-workspace-unissued");
 }
 
 export function TemplateLibrary(props: {
