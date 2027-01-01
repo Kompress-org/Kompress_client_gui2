@@ -22,12 +22,12 @@ export type TemplateForm = {
   /** Null leaves the record open, nothing keeps the rule of the profile. */
   closure?: IssueClosure | null;
   layout?: TextPdfLayout;
-  /** Saves a new version of this template instead of a new one. */
+  /** Saves a new revision of this template instead of a new one. */
   template?: InvoiceTemplateSummary;
 };
 
-/** The versions the person saw when the form opened. */
-export type SeenVersions = { active?: string; published?: string };
+/** The revisions the person saw when the form opened. */
+export type SeenRevisions = { active?: string; published?: string };
 /** `connect` asks for a look at the connections first. */
 type SaveResult = "saved" | "stopped" | "connect";
 type Session = Pick<WorkspaceSession, "profileDetails" | "tableCatalog" | "profileTree" | "invalidateAll" | "invalidateCounts">;
@@ -94,7 +94,7 @@ const sameLayout = (left: TextPdfLayout, right: TextPdfLayout) => (Object.keys(D
 /** Saves the template and turns it on in the profile. Nothing is written before it fits the tables.
  * Without `looked` only a template whose names lead to every column is saved. */
 export async function saveTemplate(form: TemplateForm, { session, permissions, isCurrent, seen, looked = false }: {
-  session: Session; permissions: Permission[]; isCurrent: () => boolean; seen?: SeenVersions; looked?: boolean;
+  session: Session; permissions: Permission[]; isCurrent: () => boolean; seen?: SeenRevisions; looked?: boolean;
 }): Promise<SaveResult> {
   const { format, source, profile, name, local, closure, template } = form;
   const [contract, known] = await Promise.all([readContract(format, source), readProfile(form, session, permissions, true)]);
@@ -103,19 +103,19 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
   if (!ready) throw new Error(problem || tr("documents-close-needs-posting", { table: plan.root }));
 
   const layout = form.layout ?? template?.pdfLayout ?? (active ?? published)?.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT;
-  // The same file again is the same version, so nothing new is registered for it.
-  const kept = [active, published].find(version => version?.sourceCode === source
-    && (format !== "text" || sameLayout(version.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT, layout)));
+  // The same file again is the same revision, so nothing new is registered for it.
+  const kept = [active, published].find(revision => revision?.sourceCode === source
+    && (format !== "text" || sameLayout(revision.pdfLayout ?? DEFAULT_TEXT_PDF_LAYOUT, layout)));
   let rendererVersion = "";
   if (format === "typst" && !kept) {
     const renderer = await documentsApi.getTypstStatus();
     if (!renderer.available) throw new Error(tr("invoice-typst-unavailable", { error: renderer.error }));
     rendererVersion = renderer.version;
   }
-  const changed = !!seen && (seen.active !== active?.templateVersionId || seen.published !== published?.templateVersionId);
+  const changed = !!seen && (seen.active !== active?.templateRevisionId || seen.published !== published?.templateRevisionId);
   const earlier = published ?? active;
   if ((changed || (seen && !template && earlier && earlier.sourceCode !== source)) && !await requestConfirm({
-    title: tr(changed ? "template-add-changed" : "template-add-exists", { name }), description: tr("template-add-exists-help"), confirmLabel: tr("template-add-new-version"),
+    title: tr(changed ? "template-add-changed" : "template-add-exists", { name }), description: tr("template-add-exists-help"), confirmLabel: tr("template-add-new-revision"),
   })) return "stopped";
   if (!isCurrent()) return "stopped";
 
@@ -123,7 +123,7 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
     if (kept && plan.step === "keep") return "saved";
     await documentsApi.saveProfileDocumentTemplate({
       profileName: profile, templateName: name, templateSource: source, existingTables: plan.reads!.existingTables,
-      expectedTemplateVersionId: active?.templateVersionId,
+      expectedTemplateRevisionId: active?.templateRevisionId,
       ...(format === "text" ? { format, pdfLayout: layout } : { format, rendererVersion: rendererVersion || kept!.compilerVersion }),
     });
     session.invalidateCounts();
@@ -131,11 +131,11 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
   }
   const register = async () => {
     const registered = await documentsApi.registerInvoiceTemplate(name, plan.root, source, rendererVersion, format, format === "text" ? layout : undefined);
-    return String((registered.template_version ?? registered.templateVersion)?.id);
+    return String((registered.template_revision ?? registered.templateRevision)?.id);
   };
-  const id = kept?.templateVersionId ?? await register();
-  const apply = async (version: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) => {
-    const applied = await documentsApi.applyInvoiceTemplateTable(profile, name, version, options);
+  const id = kept?.templateRevisionId ?? await register();
+  const apply = async (revisionId: string, options: Parameters<typeof documentsApi.applyInvoiceTemplateTable>[3]) => {
+    const applied = await documentsApi.applyInvoiceTemplateTable(profile, name, revisionId, options);
     if (!applied.success) throw new Error(tr("msg-the-template-was-refused"));
   };
   if (plan.step === "keep") {
@@ -144,7 +144,7 @@ export async function saveTemplate(form: TemplateForm, { session, permissions, i
   } else if (plan.step === "attach") {
     await apply(id, { ...plan.reads, issueClosure: closure });
   } else {
-    await apply(active!.templateVersionId, { detach: true });
+    await apply(active!.templateRevisionId, { detach: true });
     // Detaching removes the rule too, so it goes along with the new connections.
     const rule = closure === undefined && plan.root === active!.inputTableName ? active!.issueClosure : closure;
     await apply(id, { ...plan.reads, issueClosure: rule }).catch(cause => {

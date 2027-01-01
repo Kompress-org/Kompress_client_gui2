@@ -21,7 +21,7 @@ pub enum RecordAction {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 enum RecordState {
-    Open,
+    Unlocked,
     Locked,
     Sealed,
     Unknown,
@@ -38,19 +38,19 @@ pub async fn record_status(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     let row = TablesDataClient::new(client.channel.clone()).get_record_status(request)
         .await.map_err(command_error)?.into_inner();
-    let state = match wire::RowFreezeState::try_from(row.freeze_state).map_err(command_error)? {
-        wire::RowFreezeState::Open => RecordState::Open,
-        wire::RowFreezeState::Frozen => RecordState::Locked,
-        wire::RowFreezeState::Sealed => RecordState::Sealed,
-        wire::RowFreezeState::Unspecified if !row.supported => RecordState::Unknown,
-        wire::RowFreezeState::Unspecified => return Err("Missing record state".into()),
+    let state = match wire::RecordLockState::try_from(row.lock_state).map_err(command_error)? {
+        wire::RecordLockState::Unlocked => RecordState::Unlocked,
+        wire::RecordLockState::Locked => RecordState::Locked,
+        wire::RecordLockState::Sealed => RecordState::Sealed,
+        wire::RecordLockState::Unspecified if !row.supported => RecordState::Unknown,
+        wire::RecordLockState::Unspecified => return Err("Missing record state".into()),
     };
     let delivery = wire::RecordDelivery::try_from(row.delivery_state).map_err(command_error)?;
     let retired = row.retired_at.map(wire::record_instant).transpose()?;
     let locked = row.locked_columns.into_iter()
         .map(|lock| json!({ "column": lock.column_name, "table": lock.source_table })).collect::<Vec<_>>();
     Ok(json!({
-        "supported": row.supported, "dynamic": row.dynamic, "state": state,
+        "supported": row.supported, "dynamic": row.dynamic, "lockState": state,
         "deliveryState": delivery as i32, "deliveryReason": row.delivery_reason,
         "manual": row.manually_locked, "retired": retired.map(|at| at.to_string()), "inherited": row.inherited,
         "ownerTable": row.owner_table, "ownerId": row.owner_id.map(|id| id.to_string()),
@@ -90,7 +90,7 @@ pub async fn change_record_status(
     let client = connection(&state)?;
     let mut tables = TablesDataClient::new(client.channel.clone());
     let preview = review_token.as_deref() == Some("");
-    let args = wire::RowLifecycleActionRequest {
+    let args = wire::RecordLifecycleActionRequest {
         preview_token: review_token.unwrap_or_default(),
         profile_name: profile, table_name: table, id: parse_record_id(&id)?,
         expected_revision: parse_record_id(&revision)?, reason,
@@ -98,17 +98,17 @@ pub async fn change_record_status(
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
     if preview {
         let response = match action {
-            RecordAction::Unlock => tables.preview_unfreeze_row(request).await,
-            RecordAction::Restore => tables.preview_unretire_row(request).await,
+            RecordAction::Unlock => tables.preview_unlock_record_manually(request).await,
+            RecordAction::Restore => tables.preview_restore_record(request).await,
             _ => return Err("Invalid unlock action".into()),
         }.map_err(command_error)?;
         return super::move_preview_json(response.into_inner());
     }
     match action {
-        RecordAction::Lock => tables.freeze_row(request).await,
-        RecordAction::Unlock => tables.unfreeze_row(request).await,
-        RecordAction::Retire => tables.retire_row(request).await,
-        RecordAction::Restore => tables.unretire_row(request).await,
+        RecordAction::Lock => tables.lock_record_manually(request).await,
+        RecordAction::Unlock => tables.unlock_record_manually(request).await,
+        RecordAction::Retire => tables.retire_record(request).await,
+        RecordAction::Restore => tables.restore_record(request).await,
     }.map_err(|status| super::record_command_error(status.into()))?;
     Ok(json!(true))
 }

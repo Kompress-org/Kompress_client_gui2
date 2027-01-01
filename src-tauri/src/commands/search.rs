@@ -443,11 +443,11 @@ pub async fn select_company(
     if response.details.is_none() {
         return Err("Company verification returned no details".into());
     }
-    if !response.preview_changed && (response.id <= 0 || response.version <= 0) {
+    if !response.preview_changed && (response.id <= 0 || response.revision <= 0) {
         return Err("Company verification returned no saved record".into());
     }
     Ok(
-        serde_json::json!({ "id": response.id.to_string(), "version": response.version.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
+        serde_json::json!({ "id": response.id.to_string(), "revision": response.revision.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
     )
 }
 

@@ -76,7 +76,7 @@ export type RecordModalsProps = {
   onRefreshPricing: () => void;
   fxHelp: string | null;
   onCopiedFields?: () => void;
-  onAcceptLinkedVersion: (linkColumn: string, id: string, version: string) => void;
+  onAcceptLinkedRevision: (linkColumn: string, id: string, revision: string) => void;
   linkPickerOpen: boolean;
   onLinkPickerOpenChange: (open: boolean) => void;
   linkPickerProfile: string;
@@ -111,7 +111,7 @@ export function RecordModals({
   onRefreshPricing,
   fxHelp,
   onCopiedFields,
-  onAcceptLinkedVersion,
+  onAcceptLinkedRevision,
   linkPickerOpen,
   onLinkPickerOpenChange,
   linkPickerProfile,
@@ -162,7 +162,7 @@ export function RecordModals({
                     size="sm"
                     variant="outline"
                     disabled={busy || editing || dirty || !!mutationGuard || !canUpdate}
-                    onClick={() => { onNoticesOpenChange(false); onAcceptLinkedVersion(link.linkColumn, link.id, link.version); }}
+                    onClick={() => { onNoticesOpenChange(false); onAcceptLinkedRevision(link.linkColumn, link.id, link.revision); }}
                   >
                     {tr("record-link-accept")}
                   </Button>

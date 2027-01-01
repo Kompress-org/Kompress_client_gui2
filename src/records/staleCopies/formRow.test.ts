@@ -100,7 +100,7 @@ test("a phone row out of focus, or one whose actions are not possible yet, only 
 });
 
 const copied: CopiedField = {
-  column: "Cena", field_type: "money", source_table: "Skladova_karta", source_id: "1111", source_version: "1", latest_version: "2",
+  column: "Cena", field_type: "money", source_table: "Skladova_karta", source_id: "1111", source_revision: "1", latest_revision: "2",
   source_entry_id: null, latest_entry_id: null, overridable: true, manual: null,
   copied: { Money: { amount: "12.00", currency: "EUR" } }, latest: { Money: { amount: "15.00", currency: "EUR" } }, after: { Money: { amount: "12.00", currency: "EUR" } },
 };

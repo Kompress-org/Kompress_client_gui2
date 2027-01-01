@@ -6,7 +6,7 @@ import type { FieldDefinition, FormStateShape } from "./state.ts";
 // `state.ts` imports the i18n directory, which only the Vite-style loader resolves.
 const { createEmptyFormState, pendingLinkHydrations, resetToEmpty, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const {
-  acceptLinkVersionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
+  acceptLinkRevisionData, applyHydratedLinkResponse, applyLinkedSourceLinks, applyLinkedSourceValues, hydrateSavedLinks,
   mergeHydratedLinks, newerLinkedValues, recordLookupsSuspended, recordResolvedLinks, recordReviewToken,
 } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
@@ -64,7 +64,7 @@ test("saved links hydrate from their accepted source and expose the latest separ
   assert.equal(state.linkDisplayMap[0], "Old name");
   assert.equal(state.values[2], "Old address");
   assert.deepEqual(newerLinkedValues(state), [{
-    notify: true, linkColumn: "primary.link", id: "42", version: "3",
+    notify: true, linkColumn: "primary.link", id: "42", revision: "3",
     values: [
       { column: "name", saved: "Old name", latest: "New name2" },
       { column: "address.v2", saved: "Old address", latest: "New address2" },
@@ -166,8 +166,8 @@ test("suspension protects the saved label, projections and empty values while CO
 });
 
 test("acceptance sends one FK selection and preserves 64-bit identities as strings", () => {
-  assert.deepEqual(acceptLinkVersionData("primary.link", "9223372036854775807", "3"), {
-    "primary.link": { id: "9223372036854775807", version: "3" },
+  assert.deepEqual(acceptLinkRevisionData("primary.link", "9223372036854775807", "3"), {
+    "primary.link": { id: "9223372036854775807", revision: "3" },
   });
 });
 
@@ -234,8 +234,8 @@ test("invoice versions advance only LOOKUP and leave COPIED available for a manu
   lookup.status = 0;
   assert.deepEqual(newerLinkedValues(state).map(link => link.linkColumn), ["primary.link"]);
   const [link] = newerLinkedValues(state);
-  assert.deepEqual(acceptLinkVersionData(link.linkColumn, link.id, link.version),
-    { "primary.link": { id: "42", version: "2" } });
+  assert.deepEqual(acceptLinkRevisionData(link.linkColumn, link.id, link.revision),
+    { "primary.link": { id: "42", revision: "2" } });
   copied.baseline = copied.saved = latest;
   lookup.status = 1;
   copied.newer = lookup.newer = lookup.saved = price("20.00", "3");
@@ -261,7 +261,7 @@ test("ledger movements and derived totals can be reviewed without a stale link n
   assert.deepEqual(newerLinkedValues(state), []);
   const [review] = newerLinkedValues(state, "review");
   assert.equal(review.notify, false);
-  assert.equal(review.version, link.newer.revision);
+  assert.equal(review.revision, link.newer.revision);
   assert.deepEqual(review.values.slice(1), [
     { column: "stock", saved: "10", latest: "9" },
     { column: "total", saved: "20.00", latest: "18.00" },

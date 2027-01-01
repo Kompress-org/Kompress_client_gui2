@@ -23,7 +23,7 @@ export type TemplatePlan = {
   problem?: PlanProblem;
 };
 
-/** The names in the template say which tables it reads. `active` is the version the profile uses now. */
+/** The names in the template say which tables it reads. `active` is the revision the profile uses now. */
 export function templatePlan({ fields, collections = [], profile, tables, local = false, active, root = "", unchanged = false, choices = {} }: {
   fields: string[];
   collections?: string[];
@@ -34,7 +34,7 @@ export function templatePlan({ fields, collections = [], profile, tables, local 
   active?: InvoiceTemplateSummary;
   /** The table to start with when no name leads to one. */
   root?: string;
-  /** The text is the one of the active version. */
+  /** The text is the one of the active revision. */
   unchanged?: boolean;
   choices?: Record<string, string>;
 }): TemplatePlan {

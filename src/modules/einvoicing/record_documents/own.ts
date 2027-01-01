@@ -10,11 +10,11 @@ export type OwnDocuments = { documents: { document: DocumentSnapshot; label: str
 export function ownDocuments({ profile, table, record }: RecordSource, documents: DocumentSnapshot[], templates: InvoiceTemplateSummary[]): OwnDocuments {
   const own = templates.filter(template => canonicalTableName(template.inputTableName) === canonicalTableName(table));
   const made = new Set(documents.filter(({ source_records: [root] }) => root?.profile_name === profile && root.record_id === record
-    && canonicalTableName(root.table_name) === canonicalTableName(table)).map(document => document.template_version_id));
+    && canonicalTableName(root.table_name) === canonicalTableName(table)).map(document => document.template_revision_id));
   return {
     documents: documents.map(document => ({ document, label: [
-      own.find(template => template.templateVersionId === document.template_version_id)?.templateName, documentTitle(document),
+      own.find(template => template.templateRevisionId === document.template_revision_id)?.templateName, documentTitle(document),
     ].filter(Boolean).join(" · ") })),
-    templates: own.filter(template => !made.has(template.templateVersionId)),
+    templates: own.filter(template => !made.has(template.templateRevisionId)),
   };
 }

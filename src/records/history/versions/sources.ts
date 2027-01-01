@@ -39,7 +39,7 @@ export function acceptedSources(table: string, link: ResolvedLink, selectedId?: 
 
 export function copiedSource(field: CopiedField): VersionMember | undefined {
   const id = normalizeRecordId(field.source_id);
-  const revision = normalizeRecordId(field.source_version);
+  const revision = normalizeRecordId(field.source_revision);
   if (!id || !revision || !field.source_table || !field.copied ||
     (field.source_entry_id !== null && !normalizeRecordId(field.source_entry_id))) return;
   const row = accepted(field.source_table, id, revision);

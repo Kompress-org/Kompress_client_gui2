@@ -10,7 +10,7 @@ test("saved rates omit inapplicable dates and carry no exact row selector by def
   const selection = exchangeRateSelection({ ...defaultRateSelection(), mode: "explicit", source: RateSource.SavedCustom,
     dateRule: RateDateRule.OnOrBefore, specificDate: "2026-09-01", sourceId: " treasury ", reason: "Period end" });
   assert.deepEqual(selection, { date_rule: 2, source: 2, reason: "Period end", specific_rate_date: null,
-    custom_rate_record_id: null, custom_rate_version: null, rate_source_id: "treasury" });
+    custom_rate_record_id: null, custom_rate_row_revision: null, rate_source_id: "treasury" });
 });
 
 test("rejects unspecified or unknown protocol choices", () => {

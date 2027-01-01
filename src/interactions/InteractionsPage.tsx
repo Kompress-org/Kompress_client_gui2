@@ -7,7 +7,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
-import { VersionHookEditor } from "@/records/history/versions/VersionHookEditor";
+import { VersionActionsEditor } from "@/records/history/versions/VersionActionsEditor";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { Button } from "@/shared/ui/button";
@@ -113,7 +113,7 @@ export default function InteractionsPage() {
   const [columns, setColumns] = useState<InteractionColumn[]>([]);
   const [rules, setRules] = useState<TableInteractionRule[]>([]);
   const [baseline, setBaseline] = useState({ table: "", rules: [] as TableInteractionRule[] });
-  const [rowVersion, setRowVersion] = useState("1");
+  const [tableRevision, setTableRevision] = useState("1");
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -180,7 +180,7 @@ export default function InteractionsPage() {
       setColumns(columnsFromStructure(structure, details, table));
       setRules(loaded.rules);
       setBaseline({ table: selectedTable, rules: loaded.rules });
-      setRowVersion(loaded.row_version);
+      setTableRevision(loaded.table_revision);
       const match = loaded.rules.findIndex((rule) => rule.name === selectedName);
       setSelectedIndex(loaded.rules.length ? Math.max(0, match) : -1);
     } catch (err) {
@@ -309,11 +309,11 @@ export default function InteractionsPage() {
     try {
       await interactionsApi.validateTableInteractionRules(parts.table, normalized, columns);
       if (seq !== loadSeq.current || !session?.isCurrent()) return;
-      const saved = await interactionsApi.setTableInteractions(parts.profile, parts.table, normalized, rowVersion);
+      const saved = await interactionsApi.setTableInteractions(parts.profile, parts.table, normalized, tableRevision);
       if (seq !== loadSeq.current || !session.isCurrent()) return;
       setRules(normalized);
       setBaseline({ table: selectedTable, rules: normalized });
-      setRowVersion(saved.row_version);
+      setTableRevision(saved.table_revision);
       setOk(tr("interactions-saved"));
     } catch (err) {
       setError(translateError(err));
@@ -338,7 +338,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          {target && <VersionHookEditor key={JSON.stringify([versionProfile, selectedTable])} profile={versionProfile} table={target.table}
+          {target && <VersionActionsEditor key={JSON.stringify([versionProfile, selectedTable])} profile={versionProfile} table={target.table}
             columns={steelColumns} disabled={saving || busy || baseline.table !== selectedTable} />}
           <RefreshButton loading={busy} disabled={saving}
             onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />

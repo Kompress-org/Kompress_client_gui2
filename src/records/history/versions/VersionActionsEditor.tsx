@@ -12,23 +12,23 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { useWorkspace } from "@/workspace/store";
 
 type Props = { profile: string; table: string; columns: SteelEditorProps["columns"]; disabled: boolean };
-type Hook = { revision: string; manual: boolean; buttons: string[]; script: string };
+type VersionActions = { revision: string; manual: boolean; buttons: string[]; script: string };
 
-export function VersionHookEditor({ profile, table, columns, disabled }: Props) {
+export function VersionActionsEditor({ profile, table, columns, disabled }: Props) {
   const [open, setOpen] = useState(false);
-  const [hook, setHook] = useState<Hook>();
-  const [draft, setDraft] = useState<Hook>();
+  const [saved, setSaved] = useState<VersionActions>();
+  const [draft, setDraft] = useState<VersionActions>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const dirty = hook && draft && JSON.stringify(hook) !== JSON.stringify(draft);
+  const dirty = saved && draft && JSON.stringify(saved) !== JSON.stringify(draft);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setError("");
-    setHook(undefined);
-    void invoke<Hook>("get_version_hook", { profile, table }).then(
-      (value) => { if (!cancelled) { setHook(value); setDraft(value); } },
+    setSaved(undefined);
+    void invoke<VersionActions>("get_version_actions", { profile, table }).then(
+      (value) => { if (!cancelled) { setSaved(value); setDraft(value); } },
       (reason) => { if (!cancelled) setError(translateError(reason)); },
     );
     return () => { cancelled = true; };
@@ -49,7 +49,7 @@ export function VersionHookEditor({ profile, table, columns, disabled }: Props) 
     setSaving(true);
     setError("");
     try {
-      await invoke<Hook>("set_version_hook", { profile, table, ...draft });
+      await invoke<VersionActions>("set_version_actions", { profile, table, ...draft });
       useWorkspace.getState().bumpRecordDataRevision();
       setOpen(false);
     } catch (reason) {
@@ -64,16 +64,16 @@ export function VersionHookEditor({ profile, table, columns, disabled }: Props) 
   return (
     <>
       <Button type="button" disabled={disabled} variant="outline" onClick={() => setOpen(true)}>
-        <Camera />{tr("version-hook")}
+        <Camera />{tr("version-actions")}
       </Button>
       <Dialog open={open} onOpenChange={(value) => { if (!value) void close(); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!saving}>
           <DialogHeader>
-            <DialogTitle>{tr("version-hook")} · {profile}.{table}</DialogTitle>
-            <DialogDescription>{tr("version-hook-help")}</DialogDescription>
+            <DialogTitle>{tr("version-actions")} · {profile}.{table}</DialogTitle>
+            <DialogDescription>{tr("version-actions-help")}</DialogDescription>
           </DialogHeader>
           {error && <ErrorAlert>{error}</ErrorAlert>}
-          {hook && draft ? <>
+          {saved && draft ? <>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={draft.manual} disabled={saving}
                 onCheckedChange={value => setDraft({ ...draft, manual: value === true })} />

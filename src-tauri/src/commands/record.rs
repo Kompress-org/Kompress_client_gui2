@@ -150,9 +150,9 @@ fn take_link_selections(
         let Some(fields) = selection.as_object() else {
             continue;
         };
-        if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("version") {
+        if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("revision") {
             return Err(format!(
-                "Link '{name}' selection must contain exactly id and version"
+                "Link '{name}' selection must contain exactly id and revision"
             ));
         }
         let positive = |key: &str| -> Result<i64, String> {
@@ -162,7 +162,7 @@ fn take_link_selections(
             }).filter(|value| *value > 0);
             value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
         };
-        let selected = (positive("id")?, positive("version")?);
+        let selected = (positive("id")?, positive("revision")?);
         selections.insert(name.clone(), selected);
     }
     for name in selections.keys() {
@@ -289,7 +289,7 @@ fn record_values(
     }
     let mut map = kompress_app::value::convert_and_validate_data(&raw, schema)
         .map_err(crate::commands::command_error)?;
-    for (name, (id, version)) in selections {
+    for (name, (id, revision)) in selections {
         let column = schema.columns.iter().find(|column| column.name == name)
             .ok_or_else(|| format!("Unknown column '{name}'"))?;
         let field_type = common::field_type::FieldType::parse(&column.field_type)
@@ -298,7 +298,7 @@ fn record_values(
             || column.cell_kind != common::proto::kompress::common::CellKind::Link as i32 {
             return Err(format!("Column '{name}' is not a link"));
         }
-        map.insert(name, kompress_app::value::accepted_link_value(id, version)?);
+        map.insert(name, kompress_app::value::accepted_link_value(id, revision)?);
     }
     Ok(map)
 }
@@ -659,8 +659,8 @@ pub(super) fn move_preview_json(
         "refreshed_sources": preview.refreshed_sources.into_iter().map(|source| serde_json::json!({
             "column": source.column,
             "source_id": source.source_id.to_string(),
-            "before_version": source.before_version.to_string(),
-            "after_version": source.after_version.to_string(),
+            "before_revision": source.before_revision.to_string(),
+            "after_revision": source.after_revision.to_string(),
             "before_entry_id": source.before_entry_id.map(|id| id.to_string()),
             "after_entry_id": source.after_entry_id.map(|id| id.to_string()),
         })).collect::<Vec<_>>(),
@@ -823,7 +823,7 @@ fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde
         Some(Kind::Integer(value)) => json!({ "Integer": value.to_string() }),
         Some(Kind::Link(link)) => json!({ "Link": {
             "id": link.id.to_string(),
-            "version": link.version.map(|version| version.to_string()),
+            "revision": link.revision.map(|revision| revision.to_string()),
         }}),
         Some(value) => json!(value),
     }
@@ -876,7 +876,7 @@ mod tests {
             "discount": {"mode": "manual", "value": "15"},
             "batch": {"mode": "manual", "value": ""},
             "price": {"mode": "automatic"},
-            "link": {"mode": "manual", "value": {"id": "9223372036854775807", "version": "2"}},
+            "link": {"mode": "manual", "value": {"id": "9223372036854775807", "revision": "2"}},
         });
         let modes = super::take_value_writes(&mut data).unwrap();
         let values = super::record_values("lines", data, &schema).unwrap();
@@ -914,7 +914,7 @@ mod tests {
     #[test]
     fn link_selections_are_separate_from_scalar_record_fields() {
         let mut data = serde_json::json!({
-          "primary.link": { "id": "9223372036854775807", "version": "3" }, "note": "unchanged"
+          "primary.link": { "id": "9223372036854775807", "revision": "3" }, "note": "unchanged"
         });
         let selections = super::take_link_selections(&mut data).unwrap();
         assert_eq!(selections["primary.link"], (i64::MAX, 3));
@@ -924,8 +924,8 @@ mod tests {
         );
         for selection in [
             serde_json::json!({"id": "42"}),
-            serde_json::json!({"id": "42", "version": 0}),
-            serde_json::json!({"id": "42", "version": 2, "extra": true}),
+            serde_json::json!({"id": "42", "revision": 0}),
+            serde_json::json!({"id": "42", "revision": 2, "extra": true}),
         ] {
             assert!(
                 super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()

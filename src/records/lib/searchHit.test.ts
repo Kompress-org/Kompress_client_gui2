@@ -4,7 +4,7 @@ import { assessSearchHit, extractSearchResponseRecordId, responseMatchesSearchHi
 
 test("assesses current search hits", () => {
   assert.deepEqual(assessSearchHit({ id: 12 }), { kind: "current", id: "12" });
-  assert.deepEqual(assessSearchHit({ recordId: " 12 ", rowVersion: 8 }), { kind: "current", id: "12" });
+  assert.deepEqual(assessSearchHit({ recordId: " 12 ", rowRevision: 8 }), { kind: "current", id: "12" });
 });
 
 test("marks malformed identities stale", () => {

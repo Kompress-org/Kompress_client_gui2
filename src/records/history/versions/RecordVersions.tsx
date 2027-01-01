@@ -24,27 +24,27 @@ function stamp(info: VersionInfo) {
 
 type Snapshot = { index: number; members: VersionMember[] };
 
-function useVersion({ profile, table, id }: VersionTarget, snapshotId: string) {
-  const [data, setData] = useState<{ snapshotId: string; graph?: Snapshot; error?: string }>();
+function useVersion({ profile, table, id }: VersionTarget, versionId: string) {
+  const [data, setData] = useState<{ versionId: string; graph?: Snapshot; error?: string }>();
   useEffect(() => {
-    if (!snapshotId) return;
+    if (!versionId) return;
     let cancelled = false;
-    void invoke<Snapshot>("read_named_version", { profile, table, id, snapshotId }).then(
-      (graph) => { if (!cancelled) setData({ snapshotId, graph }); },
-      (reason) => { if (!cancelled) setData({ snapshotId, error: translateError(reason) }); },
+    void invoke<Snapshot>("read_named_version", { profile, table, id, versionId }).then(
+      (graph) => { if (!cancelled) setData({ versionId, graph }); },
+      (reason) => { if (!cancelled) setData({ versionId, error: translateError(reason) }); },
     );
     return () => { cancelled = true; };
-  }, [profile, table, id, snapshotId]);
-  return data?.snapshotId === snapshotId ? data : undefined;
+  }, [profile, table, id, versionId]);
+  return data?.versionId === versionId ? data : undefined;
 }
 
 function VersionView({ target, selected, versions, back }: {
   target: VersionTarget; selected: VersionInfo; versions: VersionInfo[]; back: () => void;
 }) {
   const [compare, setCompare] = useState("");
-  const other = versions.find(info => info.snapshotId === compare);
-  const first = useVersion(target, selected.snapshotId);
-  const second = useVersion(target, other?.snapshotId ?? "");
+  const other = versions.find(info => info.versionId === compare);
+  const first = useVersion(target, selected.versionId);
+  const second = useVersion(target, other?.versionId ?? "");
   const error = first?.error ?? second?.error;
   return (
     <>
@@ -59,8 +59,8 @@ function VersionView({ target, selected, versions, back }: {
           <select className="h-9 min-w-0 max-w-full truncate rounded-md border bg-background px-2 text-sm text-foreground"
             value={compare} onChange={(event) => setCompare(event.target.value)}>
             <option value="">{tr("row-history-single")}</option>
-            {versions.filter((info) => info.snapshotId !== selected.snapshotId).map((info) => (
-              <option key={info.snapshotId} value={info.snapshotId}>{versionTitle(info)} · {stamp(info)}</option>
+            {versions.filter((info) => info.versionId !== selected.versionId).map((info) => (
+              <option key={info.versionId} value={info.versionId}>{versionTitle(info)} · {stamp(info)}</option>
             ))}
           </select>
         </label>}
@@ -135,7 +135,7 @@ export function RecordVersions({ ref, profile, table, id, revision, versionRevie
       setSaved(info);
       setList((current) => ({
         manual: current?.manual ?? false, buttons: current?.buttons ?? [],
-        versions: [info, ...(current?.versions ?? []).filter((item) => item.snapshotId !== info.snapshotId)],
+        versions: [info, ...(current?.versions ?? []).filter((item) => item.versionId !== info.versionId)],
       }));
       await onSaved(id);
     } catch (reason) {
@@ -191,7 +191,7 @@ export function RecordVersions({ ref, profile, table, id, revision, versionRevie
             {loadError ? <ErrorAlert>{loadError}</ErrorAlert> : !list ? <p>{tr("common-loading")}</p>
               : !list.versions.length ? <p className="text-sm text-muted-foreground">{tr("record-history-empty")}</p>
               : <div className="grid min-w-0 divide-y rounded-md border">
-                {list.versions.map((info) => <button key={info.snapshotId} type="button" disabled={saving}
+                {list.versions.map((info) => <button key={info.versionId} type="button" disabled={saving}
                   className="flex flex-wrap items-baseline justify-between gap-2 p-3 text-left text-sm hover:bg-muted [overflow-wrap:anywhere]"
                   onClick={() => setSelected(info)}>
                   <span className="font-medium">{versionTitle(info)}</span>

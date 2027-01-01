@@ -506,14 +506,14 @@ mod tests {
     #[test]
     fn issued_invoice_request_checks_issue_and_template_ids() {
         let template = |id: &str, format: i32| serde_json::from_value::<printed::TemplateChoice>(serde_json::json!({
-            "profile_name": "year", "template_name": "Invoice", "template_version_id": id, "may_use": true, "format": format,
+            "profile_name": "year", "template_name": "Invoice", "template_revision_id": id, "may_use": true, "format": format,
         })).unwrap();
         let request = issued_invoice_request(
             "global".into(), &i64::MAX.to_string(), Some(template("9007199254740993", 1)),
         ).unwrap();
         assert_eq!(request.issue_id, i64::MAX);
         let selected = request.template.unwrap();
-        assert_eq!(selected.template_version_id, 9_007_199_254_740_993);
+        assert_eq!(selected.template_revision_id, 9_007_199_254_740_993);
         assert_eq!(selected.format(), common::proto::kompress::document_data::DocumentFormat::Typst);
         let text = template("2", 2).proto().unwrap();
         assert_eq!(text.format(), common::proto::kompress::document_data::DocumentFormat::PlainText);
@@ -540,7 +540,7 @@ mod tests {
                 ..Default::default()
             }),
             templates: vec![api::InvoiceTemplate {
-                template_version_id: i64::MAX - 3,
+                template_revision_id: i64::MAX - 3,
                 ..Default::default()
             }],
             xml: "<Invoice>Žilina</Invoice>\r\n".into(),
@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(files["issue"]["id"], i64::MAX.to_string());
         assert_eq!(files["issue"]["archive_id"], (i64::MAX - 1).to_string());
         assert_eq!(files["issue"]["invoice"]["record_id"], (i64::MAX - 2).to_string());
-        assert_eq!(files["templates"][0]["template_version_id"], (i64::MAX - 3).to_string());
+        assert_eq!(files["templates"][0]["template_revision_id"], (i64::MAX - 3).to_string());
         assert_eq!(&buffer[separator + 1..], &[37, 80, 68, 70, 45, 0, 128, 255]);
         assert_eq!(files["xml"], "<Invoice>Žilina</Invoice>\r\n");
     }

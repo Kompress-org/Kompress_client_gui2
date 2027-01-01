@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { DraftKind, einvoicingApi, type Channel } from "../api";
 import { invoiceSummary, useInvoicePages } from "../prepared/PreparedInvoices";
 import { useInvoiceAction } from "../useInvoiceAction";
-import type { PdfEdition } from "./DocumentPdf";
+import type { PdfVersion } from "./DocumentPdf";
 import type { ClosedInvoice } from "./model";
 
 export function usePrintedInvoices(profile: string, setup?: Channel) {
@@ -15,7 +15,7 @@ export function usePrintedInvoices(profile: string, setup?: Channel) {
     ? (before: string) => einvoicingApi.printedInvoices(profile, before) : undefined, [profile, setup]));
 }
 
-type Actions = { openPdf: (edition: PdfEdition) => void; createDraft: (record: string, kind: DraftKind) => Promise<void> };
+type Actions = { openPdf: (pdf: PdfVersion) => void; createDraft: (record: string, kind: DraftKind) => Promise<void> };
 
 export function PrintedLine({ closed: { invoice, document, draft_kinds }, openPdf, createDraft }: Actions & { closed: ClosedInvoice }) {
   const { busy, error, run } = useInvoiceAction();

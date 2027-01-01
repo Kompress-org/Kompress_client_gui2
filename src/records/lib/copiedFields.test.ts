@@ -5,11 +5,11 @@ import { canApplyCopiedFields, chooseCopiedField, isStaleCopy, type CopiedField,
 
 const price: CopiedField = {
   column: "price", field_type: "decimal", source_table: "products", source_id: "9223372036854775807",
-  source_version: "1", latest_version: "2", source_entry_id: null, latest_entry_id: null,
+  source_revision: "1", latest_revision: "2", source_entry_id: null, latest_entry_id: null,
   copied: { Decimal: "150" }, manual: { Decimal: "130" }, latest: { Decimal: "200" }, after: { Decimal: "130" }, overridable: true,
 };
 const stock: CopiedField = {
-  ...price, column: "stock", manual: null, source_version: "2", latest_version: "2",
+  ...price, column: "stock", manual: null, source_revision: "2", latest_revision: "2",
   source_entry_id: "9223372036854775806", latest_entry_id: "9223372036854775807",
 };
 
@@ -86,7 +86,7 @@ test("a review requires a token, a matching selection and no blocked ledger chan
 test("copied field navigation uses its own stored value without a live lookup", () => {
   const source = copiedSource(price)!;
   assert.equal(source.id, price.source_id);
-  assert.equal(source.revision, price.source_version);
+  assert.equal(source.revision, price.source_revision);
   assert.deepEqual(source.fields[0].value, price.copied);
   assert.equal(copiedSource({ ...stock, source_entry_id: "9223372036854775808" }), undefined);
   assert.equal(copiedSource({ ...price, copied: null }), undefined);

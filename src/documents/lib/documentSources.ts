@@ -22,9 +22,9 @@ export function sourcePathLabel(source: DocumentSource, sources: readonly Docume
 // The server puts the root first. A record can contribute several captured values
 // to one issue when different fields use copied and live references.
 export function issueSources(document: DocumentSnapshot) {
-  if (document.state !== DocumentState.Finalized) return null;
-  const edition = document.history.find((entry) => entry.finalized
-    && entry.last_revision === document.version_number && entry.document_version === document.document_version);
+  if (document.state !== DocumentState.Issued) return null;
+  const version = document.history.find((entry) => entry.issued
+    && entry.last_revision === document.revision && entry.document_version === document.document_version);
   const [root, ...others] = document.source_records;
   const groups = new Map<string, { profile: string; table: string; rows: DocumentSource[] }>();
   const seen = new Set(root ? [documentSourceKey(root)] : []);
@@ -40,7 +40,7 @@ export function issueSources(document: DocumentSnapshot) {
     }
     group.rows.push(row);
   }
-  return { root, groups: [...groups.values()], templateVersion: edition?.template_version };
+  return { root, groups: [...groups.values()], templateVersion: version?.template_version };
 }
 
 // The preview hook has already fetched this exact revision. Never replace

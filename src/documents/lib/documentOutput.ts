@@ -23,11 +23,11 @@ export function readDocumentFile(buffer: ArrayBuffer) {
 export async function loadDocumentOutput(
   api: Pick<typeof documentsApi, "getDocumentOutput" | "renderTextInvoice" | "previewDocumentPdf">,
   profile: string,
-  document: Pick<DocumentSnapshot, "state" | "document_id" | "version_number" | "data_json">,
+  document: Pick<DocumentSnapshot, "state" | "document_id" | "revision" | "data_json">,
   template?: { format: InvoiceTemplateFormat; source_code: string },
 ) {
-  if (document.state === DocumentState.Finalized) {
-    const { text, pdf, pages } = await api.getDocumentOutput(profile, document.document_id, document.version_number);
+  if (document.state === DocumentState.Issued) {
+    const { text, pdf, pages } = await api.getDocumentOutput(profile, document.document_id, document.revision);
     if (text !== null) {
       const printable = pdf.length ? { bytes: pdf, pages } : undefined;
       return { kind: "text", text, bytes: new TextEncoder().encode(text), printable } as const;

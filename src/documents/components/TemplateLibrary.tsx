@@ -28,7 +28,7 @@ export function TemplateLibrary(props: {
   onAdd: () => void;
   onEdit: (template: InvoiceTemplateSummary) => void;
   onSettings: (template: InvoiceTemplateSummary) => void;
-  /** Uses the version of the shared library in this profile. */
+  /** Uses the revision of the shared library in this profile. */
   onEnable: (template: InvoiceTemplateSummary) => void;
   onDelete: (template: InvoiceTemplateSummary) => void;
   onDetach: (template: InvoiceTemplateSummary) => void;
@@ -68,7 +68,7 @@ export function TemplateLibrary(props: {
             {canEdit && active && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onSettings(active)}>
               <Settings2 />{tr("msg-settings")}
             </Button>}
-            {!current.profileLocal && active?.templateVersionId !== published.templateVersionId && <Button size="sm" disabled={props.busy} onClick={() => props.onEnable(published)}>
+            {!current.profileLocal && active?.templateRevisionId !== published.templateRevisionId && <Button size="sm" disabled={props.busy} onClick={() => props.onEnable(published)}>
               {tr(active ? "invoice-use-layout" : "template-enable")}
             </Button>}
             {canDetach && <Button size="sm" variant="outline" disabled={props.busy} onClick={() => props.onDetach(current)}>

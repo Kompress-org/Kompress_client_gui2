@@ -14,7 +14,7 @@ type Options = Parameters<typeof useCompanySearch>[0];
 const company = (name: string, id = name): CompanySuggestion =>
   ({ key: { source: CompanySource.SlovakRpo, id }, details: { name, registration_number: "123" } as CompanyDetails });
 const selection = (name: string, preview_changed = false): CompanySelection =>
-  ({ id: "8", version: "3", details: company(name).details, preview_changed });
+  ({ id: "8", revision: "3", details: company(name).details, preview_changed });
 
 /** Runs the hook in a component without DOM nodes, like the action guard's test. */
 function mount(t: TestContext, options: Partial<Options>) {

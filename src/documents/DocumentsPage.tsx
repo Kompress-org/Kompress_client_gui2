@@ -183,12 +183,12 @@ export default function DocumentsPage() {
     else leave();
   }
 
-  function select(id = "", version?: DocumentView) {
+  function select(id = "", view?: DocumentView) {
     const next = new URLSearchParams();
     if (profile !== workspaceProfile || id) next.set("profile", profile);
     if (id) next.set("document", id);
-    if (version === "draft") next.set("draft", "1");
-    else if (version) next.set("revision", String(version));
+    if (view === "draft") next.set("draft", "1");
+    else if (view) next.set("revision", String(view));
     setParams(next, { replace: true });
   }
 
@@ -236,7 +236,7 @@ export default function DocumentsPage() {
               {selected && <DocumentDetail
                 key={JSON.stringify([profile, selected, revision, refresh])}
                 profile={profile} id={selected} revision={revision} name={list.name}
-                onSelect={(version) => select(selected, version)}
+                onSelect={(view) => select(selected, view)}
                 onBack={() => select()}
                 onOpened={list.onOpened}
                 onChanged={(view) => { select(selected, view); setRefresh((n) => n + 1); }}

@@ -14,7 +14,7 @@ function exactId(value: unknown): value is string {
 }
 
 function completeTable(table: TemplateDeletionTable) {
-  return table && [table.table_definition_id, table.schema_id, table.table_revision, table.applied_template_version_id].every(exactId)
+  return table && [table.table_definition_id, table.schema_id, table.table_revision, table.applied_template_revision_id].every(exactId)
     && typeof table.profile_name === "string" && !!table.profile_name.trim()
     && typeof table.table_name === "string" && !!table.table_name.trim();
 }

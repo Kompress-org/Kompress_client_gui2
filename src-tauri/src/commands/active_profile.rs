@@ -59,7 +59,7 @@ const MAY_LEAVE_SCOPE: &[&str] = &[
     "einvoicing_preview_outgoing",
     "einvoicing_get_issued",
     "einvoicing_render_document",
-    "get_document_version",
+    "get_document_revision",
     "get_document_template",
     "get_document_output",
     "preview_document_pdf",
@@ -344,7 +344,7 @@ mod tests {
         for read in [
             "get_profile_details", "single_entry_get_statements", "connect_list",
             "list_company_updates", "preview_company_update",
-            "get_document_version", "get_document_template", "get_document_output", "preview_document_pdf",
+            "get_document_revision", "get_document_template", "get_document_output", "preview_document_pdf",
             "einvoicing_preview_outgoing", "einvoicing_get_issued", "einvoicing_render_document",
         ] {
             assert!(check_command("y2026", read, &arguments).is_ok(), "{read}");

@@ -100,9 +100,9 @@ test("comparison opens on the participant and never guesses between different he
 });
 
 test("participant history distinguishes the first snapshots of two orders", () => {
-  const first = { snapshotId: "9223372036854775807", rootTable: "Orders", rootId: "42", number: "1",
+  const first = { versionId: "9223372036854775807", rootTable: "Orders", rootId: "42", number: "1",
     name: "Approved", actor: "User", createdAt: "2026-01-01T10:00:00Z" };
-  const second = { ...first, snapshotId: "9223372036854775806", rootId: "43" };
+  const second = { ...first, versionId: "9223372036854775806", rootId: "43" };
   assert.equal(versionTitle(first), "Orders #42 · #1 · Approved");
   assert.notEqual(versionTitle(first), versionTitle(second));
 });

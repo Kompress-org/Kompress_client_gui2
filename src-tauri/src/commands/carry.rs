@@ -13,7 +13,7 @@ pub struct CarryRulesResponse {
     rules: CarryRules,
     effective: Vec<CarryTransfer>,
     defaults_changed: bool,
-    row_version: i64,
+    table_revision: i64,
     can_edit_defaults: bool,
 }
 
@@ -27,7 +27,7 @@ pub enum CarryScope {
 #[derive(Serialize)]
 pub struct SavedCarryRules {
     carry: CarryRulesResponse,
-    written_row_version: Option<i64>,
+    written_table_revision: Option<i64>,
 }
 
 fn client(state: &AppState) -> Result<GrpcClient, String> {
@@ -57,7 +57,7 @@ async fn read_rules(
         effective: rules.effective().to_vec(),
         defaults_changed: rules.defaults_changed(),
         rules,
-        row_version: detail.row_version,
+        table_revision: detail.table_revision,
         can_edit_defaults,
     })
 }
@@ -86,24 +86,24 @@ pub async fn save_carry_rules(
     table: String,
     scope: CarryScope,
     mut transfers: Vec<CarryTransfer>,
-    expected_row_version: i64,
+    expected_table_revision: i64,
 ) -> Result<SavedCarryRules, String> {
     carry::sort(&mut transfers);
     carry::validate(&transfers)?;
     let (mut client, can_edit_defaults) = caller(&state).await?;
     let transfers = transfers.iter().map(Into::into).collect();
-    let written_row_version = match scope {
+    let written_table_revision = match scope {
         CarryScope::Everyone => {
             let saved = client
                 .set_carry_rules(SetCarryRulesRequest {
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_row_version,
+                    expected_table_revision,
                 })
                 .await
                 .map_err(command_error)?;
-            Some(saved.row_version)
+            Some(saved.table_revision)
         }
         CarryScope::Me => {
             client
@@ -111,7 +111,7 @@ pub async fn save_carry_rules(
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_row_version,
+                    expected_table_revision,
                 })
                 .await
                 .map_err(command_error)?;
@@ -119,7 +119,7 @@ pub async fn save_carry_rules(
         }
     };
     let carry = read_rules(&mut client, profile, &table, can_edit_defaults).await?;
-    Ok(SavedCarryRules { carry, written_row_version })
+    Ok(SavedCarryRules { carry, written_table_revision })
 }
 
 #[tauri::command]

@@ -15,13 +15,13 @@ export const interactionsApi = {
     profileName: string,
     tableName: string,
     rules: TableInteractionRule[],
-    expectedRowVersion: string,
+    expectedTableRevision: string,
   ) =>
     invoke<SetTableInteractionsPayload>("set_table_interactions", {
       profileName,
       tableName,
       rules,
-      expectedRowVersion,
+      expectedTableRevision,
     }),
   evaluateTableWarnings: (request: EvaluateWarningsRequest) =>
     invoke<TriggeredWarning[]>("evaluate_table_warnings", { ...request }),

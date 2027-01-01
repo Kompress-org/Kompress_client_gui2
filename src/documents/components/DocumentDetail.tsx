@@ -14,7 +14,7 @@ import { TemplateWarnings } from "@/documents/components/TemplateWarnings";
 import { isRendererBusy } from "@/documents/lib/documentOutput";
 import { TextPdfLayoutEditor } from "@/documents/components/TextPdfLayoutEditor";
 import { DocumentState, documentStatus, documentTitle, readDocument, type DocumentSnapshot, type DocumentSource } from "@/documents/lib/documentSnapshot";
-import { invoiceTemplatesFromResponse, templateUpdateVersion } from "@/documents/lib/invoiceTemplates";
+import { invoiceTemplatesFromResponse, templateUpdateRevision } from "@/documents/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/documents/lib/invoiceIdentity";
 import { DocumentSources } from "@/documents/components/DocumentSources";
 import { activeDraft, documentActions, documentHistory, mayEditDocument, openDocumentView, type DocumentView } from "@/documents/lib/recordDocuments";
@@ -37,7 +37,7 @@ import { useWorkspace } from "@/workspace/store";
 import { useModuleConfiguration } from "@/workspace/useModuleConfiguration";
 
 function revisionLabel(draft: number | null) {
-  return draft === null ? tr("record-documents-state-finalized") : `${tr("documents-state-draft")} ${draft}`;
+  return draft === null ? tr("record-documents-state-issued") : `${tr("documents-state-draft")} ${draft}`;
 }
 
 function VersionHistory({ document, onClose, onSelect }: {
@@ -46,7 +46,7 @@ function VersionHistory({ document, onClose, onSelect }: {
   onSelect: (revision: number) => void;
 }) {
   function row(revision: number, label: string) {
-    const selected = document.version_number === revision;
+    const selected = document.revision === revision;
     return (
       <Button
         key={revision}
@@ -69,7 +69,7 @@ function VersionHistory({ document, onClose, onSelect }: {
       <DialogContent className="max-h-[80dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader><DialogTitle>{tr("documents-history")}</DialogTitle></DialogHeader>
         {documentHistory(document.history).map(({ version, revision, draft, drafts, templateVersion }) => (
-          <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.version_number)}>
+          <Collapsible key={version} defaultOpen={drafts.some((item) => item.revision === document.revision)}>
             <div className="grid grid-cols-[2rem_1fr]">
               {drafts.length > 0 && (
                 <CollapsibleTrigger asChild>
@@ -113,29 +113,29 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(profile));
   const [doc, setDoc] = useState<DocumentSnapshot | null>(null);
-  const [error, setError] = useState<string | { retry: "finalize" | "download" }>("");
+  const [error, setError] = useState<string | { retry: "issue" | "download" }>("");
   const [changing, setChanging] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [layout, setLayout] = useState<TextPdfLayout | null>(null);
   const [pdfPrinter, setPdfPrinter] = useState<PdfPrint | null>(null);
   const active = useRef(true);
   const { preview, pdf, pdfError, rendering, error: previewError, retryPreview, template, templatePending } = useDocumentPreview(profile, doc);
-  const [layoutUpdate, setLayoutUpdate] = useState<{ profile: string; document: DocumentSnapshot; versionId: string }>();
+  const [layoutUpdate, setLayoutUpdate] = useState<{ profile: string; document: DocumentSnapshot; revisionId: string }>();
   const [rawText, setRawText] = useState(false);
   const showText = preview?.kind === "text" && (rawText || !!pdfError);
   const ready = !!preview && !previewError && !rendering;
   const source = doc?.source_records[0];
-  const actions = documentActions(doc?.history ?? [], doc?.version_number ?? 0, Boolean(doc?.archive_entry_id));
+  const actions = documentActions(doc?.history ?? [], doc?.revision ?? 0, Boolean(doc?.archive_entry_id));
   const pinned = revision !== undefined && revision !== "draft";
   const canWork = doc && mayEditDocument(doc, auth.permissions);
   const canEdit = canWork && !pinned;
   const canApplyTemplate = canEdit && actions.applyTemplate;
-  const updateVersionId = canApplyTemplate && layoutUpdate?.document === doc && layoutUpdate?.profile === profile
-    ? layoutUpdate.versionId : undefined;
+  const updateRevisionId = canApplyTemplate && layoutUpdate?.document === doc && layoutUpdate?.profile === profile
+    ? layoutUpdate.revisionId : undefined;
   const canArchive = modules.configuration?.effective_modules.includes("legal_archive")
     && permitsTable(auth.permissions, profile, "legal_archive", "insert");
-  const createLabel = tr(doc?.issue_closure ? "documents-finalize-close" : "documents-finalize");
-  const latestIssue = doc?.history.filter((item) => item.finalized).at(-1);
+  const createLabel = tr(doc?.issue_closure ? "documents-issue-close" : "documents-issue");
+  const latestIssue = doc?.history.filter((item) => item.issued).at(-1);
   const latestTemplate = latestIssue?.template_version;
   const canRevertTemplate = actions.issue && !!latestTemplate && template && latestTemplate !== template.version;
 
@@ -147,10 +147,10 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
   useEffect(() => {
     let cancelled = false;
     setLayoutUpdate(undefined);
-    if (!template?.template_id || !doc || template.id !== doc.template_version_id || !canApplyTemplate) return;
+    if (!template?.template_id || !doc || template.id !== doc.template_revision_id || !canApplyTemplate) return;
     void documentsApi.listEnabledDocumentTemplates(profile).then((response) => {
-      const versionId = templateUpdateVersion(invoiceTemplatesFromResponse(response), template);
-      if (!cancelled && versionId) setLayoutUpdate({ profile, document: doc, versionId });
+      const revisionId = templateUpdateRevision(invoiceTemplatesFromResponse(response), template);
+      if (!cancelled && revisionId) setLayoutUpdate({ profile, document: doc, revisionId });
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
   }, [template, profile, doc, canApplyTemplate]);
@@ -162,19 +162,19 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
     setError("");
     void openDocumentView<DocumentSnapshot>(
       revision,
-      async (version) => {
+      async (revision) => {
         if (cancelled) return null;
-        const result = version === undefined
+        const result = revision === undefined
           ? await documentsApi.getDocument(profile, id)
-          : await documentsApi.getDocumentVersion(profile, id, version);
+          : await documentsApi.getDocumentRevision(profile, id, revision);
         return result.document;
       },
       (document) => !cancelled && mayEditDocument(document, auth.permissions),
-      async (version) => (await documentsApi.changeState("refresh_draft", profile, id, version)).document,
+      async (revision) => (await documentsApi.changeState("refresh_draft", profile, id, revision)).document,
       (cause) => { if (!cancelled) setError(translateError(cause)); },
     ).then((document) => {
       if (cancelled) return;
-      if (!document) throw new Error(tr("documents-snapshot-not-found"));
+      if (!document) throw new Error(tr("documents-revision-not-found"));
       setDoc(readDocument(document));
       if (!pinned) onOpened(document);
     }).catch((cause) => { if (!cancelled) setError(translateError(cause)); });
@@ -183,9 +183,9 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
 
   async function changeDocument(action: DocumentAction | "archive") {
     if (!doc || changing) return;
-    if (action === "finalize" || action === "discard_draft" || action === "archive") {
-      const title = action === "finalize" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
-      const description = action === "finalize" ? tr(doc.issue_closure ? "documents-close-warning" : "documents-finalize-warning")
+    if (action === "issue" || action === "discard_draft" || action === "archive") {
+      const title = action === "issue" ? createLabel : action === "archive" ? tr("legal-archive-store") : tr("documents-discard");
+      const description = action === "issue" ? tr(doc.issue_closure ? "documents-close-warning" : "documents-issue-warning")
         : action === "archive" ? tr("documents-archive-warning", { version: String(doc.document_version) }) : tr("documents-discard-warning");
       if (!await requestConfirm({ title: `${title} · ${documentTitle(doc)}`, description, confirmLabel: title })) return;
     }
@@ -195,23 +195,23 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
     try {
       if (action === "archive") {
         if (!actions.archive || !canArchive) return;
-        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.version_number);
+        const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.revision);
         toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
         if (active.current) onChanged(revision);
       } else {
         const { document } = await documentsApi.changeState(
-          action, profile, id, doc.version_number, action === "refresh_draft" ? updateVersionId : undefined,
-          action === "finalize" ? doc.issue_closure : undefined,
+          action, profile, id, doc.revision, action === "refresh_draft" ? updateRevisionId : undefined,
+          action === "issue" ? doc.issue_closure : undefined,
         );
         if (active.current) onChanged(document?.state === DocumentState.Draft ? "draft" : undefined);
       }
     } catch (cause) {
       if (!active.current) return;
-      if (action === "finalize" && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
+      if (action === "issue" && grpcErrorCode(cause) === ConnectionErrorCode.Aborted) {
         toast.warning(tr("documents-review-again"));
         onChanged("draft");
-      } else if (action === "finalize" && isRendererBusy(cause)) {
-        setError({ retry: "finalize" });
+      } else if (action === "issue" && isRendererBusy(cause)) {
+        setError({ retry: "issue" });
       } else {
         setError(translateError(cause));
       }
@@ -290,7 +290,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         </div>
         <div className="flex flex-wrap items-center gap-2">
             {canEdit && actions.issue && (
-              <Button size="sm" disabled={changing || !ready || (!!template?.pdf_layout && !pdf)} onClick={() => void changeDocument("finalize")}>{createLabel}</Button>
+              <Button size="sm" disabled={changing || !ready || (!!template?.pdf_layout && !pdf)} onClick={() => void changeDocument("issue")}>{createLabel}</Button>
             )}
             {actions.output && <>
               <Button size="sm" disabled={changing || !ready || (!showText && (!pdf || !pdfPrinter))} onClick={printDocument}>
@@ -309,7 +309,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
             {actions.openIssued && <Button size="sm" variant="outline" disabled={changing} onClick={() => onSelect(activeDraft(doc?.history) ? latestIssue?.last_revision : undefined)}>
               {tr("documents-latest")}
             </Button>}
-            {updateVersionId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
+            {updateRevisionId && <Button size="sm" variant="outline" disabled={changing} onClick={() => void changeDocument("refresh_draft")}>
               <FileText />{tr("documents-apply-template")}
             </Button>}
             {doc && <DocumentSources profile={profile} document={doc} template={template} templatePending={templatePending} disabled={changing} />}
@@ -338,10 +338,10 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
         </div>
       </div>
       {doc && historyOpen && <VersionHistory document={doc} onClose={() => setHistoryOpen(false)}
-        onSelect={(version) => onSelect(version === activeDraft(doc.history) ? "draft" : version)} />}
+        onSelect={(revision) => onSelect(revision === activeDraft(doc.history) ? "draft" : revision)} />}
       {changing && !layout && <LoadingStatus label={tr("common-loading")} />}
       {error && !layout && (typeof error === "string" ? <ErrorAlert>{error}</ErrorAlert>
-        : error.retry === "finalize" && canEdit && actions.issue && <PdfRetry onRetry={() => void changeDocument("finalize")} />)}
+        : error.retry === "issue" && canEdit && actions.issue && <PdfRetry onRetry={() => void changeDocument("issue")} />)}
       {retryPreview ? <PdfRetry onRetry={retryPreview} /> : (previewError || pdfError) && <ErrorAlert>{previewError || pdfError}</ErrorAlert>}
       {preview?.kind === "text" && !templatePending && !template && <FeedbackAlert tone="warning">{tr("documents-template-version-missing")}</FeedbackAlert>}
       {preview?.kind === "text" && pdf && pdf.pages > 1 && <FeedbackAlert tone="warning">{tr("text-pdf-overflow", { pages: String(pdf.pages) })}</FeedbackAlert>}

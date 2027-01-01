@@ -20,7 +20,7 @@ const { NoInvoice } = loadSource("modules/einvoicing/record_documents/NoInvoice"
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
 const template = (template_name: string, may_use = true, format: InvoiceTemplate["format"] = DocumentFormat.PlainText): InvoiceTemplate =>
-  ({ profile_name: "rok_2027", template_name, template_version_id: "9007199254740997", may_use, format });
+  ({ profile_name: "rok_2027", template_name, template_revision_id: "9007199254740997", may_use, format });
 const record: RecordInvoice = {
   open: true, issue_id: "0",
   invoice: {
@@ -139,15 +139,15 @@ test("the toolbar menu and the side panel offer the same actions of an invoice",
 
 test("a record lists its documents once and offers only the templates that made none", async t => {
   const root = { profile_name: "rok_2027", table_name: "Zakazky", record_id: "9007199254740993" };
-  const document = { document_id: "49", state: 1, template_version_id: "23", data_json: '{"number":"1508"}', source_records: [root] };
-  const linked = { ...document, document_id: "51", state: 2, template_version_id: "24", data_json: "{}",
+  const document = { document_id: "49", state: 1, template_revision_id: "23", data_json: '{"number":"1508"}', source_records: [root] };
+  const linked = { ...document, document_id: "51", state: 2, template_revision_id: "24", data_json: "{}",
     source_records: [{ ...root, table_name: "Vozidla", record_id: "3" }, root] };
   const enabled = (id: string, template_name: string, input_table_name: string) => ({ id, template_id: id, format: "text", template_name, input_table_name });
   const calls: [string, unknown][] = [];
   t.mock.method(transport, "invoke", async (command: string, args: unknown) => {
     calls.push([command, args]);
     if (command === "list_documents") return { documents: [document, linked] };
-    if (command === "get_record_document") return { document: { document_id: "52", version_number: 1 } };
+    if (command === "get_record_document") return { document: { document_id: "52", revision: 1 } };
     return { templates: [enabled("23", "Objednávka", "zakazky"), enabled("24", "Jazda", "Zakazky"), enabled("25", "Vozidlo", "Vozidla")] };
   });
   const source = { profile: root.profile_name, table: root.table_name, record: root.record_id };
@@ -159,7 +159,7 @@ test("a record lists its documents once and offers only the templates that made 
 
   assert.equal(await recordDocumentsApi.open("rok_2027", own.templates[0], source), "52");
   assert.deepEqual(calls.at(-1), ["get_record_document",
-    { profileName: "rok_2027", templateName: "Jazda", expectedTemplateVersionId: "24", recordId: root.record_id }]);
+    { profileName: "rok_2027", templateName: "Jazda", expectedTemplateRevisionId: "24", recordId: root.record_id }]);
 
   // The shared invoice prints its templates live. Only the documents already kept of it are listed.
   calls.length = 0;

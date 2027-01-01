@@ -30,7 +30,7 @@ test("suggestion acceptance is tied to exact inputs, binding revision and accept
   const choice = selected();
   assert.equal(validSelectedPrice(binding, baseline, choice), true);
   for (const row of [{ ...baseline, Quantity: "100" }, { ...baseline, "Renamed product": "11" },
-    { ...baseline, Order: { id: "20", version: "2" } }, { ...baseline, "Agreed price": "10" }]) {
+    { ...baseline, Order: { id: "20", revision: "2" } }, { ...baseline, "Agreed price": "10" }]) {
     assert.equal(validSelectedPrice(binding, row, choice), false);
     assert.throws(() => pricingChoicesForSave([binding], row, baseline, true, { "1": choice }, {}, [preview]), /pricing-review-again/);
   }

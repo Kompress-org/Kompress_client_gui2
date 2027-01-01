@@ -22,7 +22,7 @@ import type { ResolvedLink } from "@/records/lib/linkVersions";
 import type { FieldDefinition } from "@/records/lib/state";
 import { LinkMode } from "@/tables/lib/linkMode";
 
-export type NewerLinkInfo = { version: string; values: Array<{ column: string; saved: string; latest: string }> };
+export type NewerLinkInfo = { revision: string; values: Array<{ column: string; saved: string; latest: string }> };
 
 export type FieldInspectorCardProps = {
   field: FieldDefinition;

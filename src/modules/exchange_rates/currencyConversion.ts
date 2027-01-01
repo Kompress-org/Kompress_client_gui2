@@ -20,7 +20,7 @@ export type ExchangeRateSelection = {
   source: RateSource;
   specific_rate_date: string | null;
   custom_rate_record_id: string | null;
-  custom_rate_version: string | null;
+  custom_rate_row_revision: string | null;
   rate_source_id: string | null;
   reason: string;
 };
@@ -74,7 +74,7 @@ export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSe
     date_rule, source, reason,
     specific_rate_date: date_rule === RateDateRule.SpecificDate ? draft.specificDate : null,
     custom_rate_record_id: null,
-    custom_rate_version: null,
+    custom_rate_row_revision: null,
     rate_source_id: draft.sourceId.trim() || null,
   };
 }

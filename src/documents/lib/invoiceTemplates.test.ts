@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closingPostings, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateUpdateVersion, unboundFields } from "./invoiceTemplates.ts";
+import { closingPostings, importedText, invoiceTemplatesFromResponse, libraryTemplates, mappingFields, namedTemplate, profileTemplateSources, templateAccess, templatesInScope, templateUpdateRevision, unboundFields } from "./invoiceTemplates.ts";
 import { attachmentMapping, matchTextTemplateTables } from "./invoiceHydration.ts";
 
 test("normalizes template catalogues across protobuf JSON naming", () => {
@@ -12,8 +12,8 @@ test("normalizes template catalogues across protobuf JSON naming", () => {
     { template_name: "", input_table_name: "broken" },
     { template_name: "unknown", format: "invalid", input_table_name: "orders" },
   ] }), [
-    { format: "text", templateId: "21", templateVersionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
-    { format: "typst", templateId: "9007199254740995", templateVersionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", pdfLayout: null, fieldPaths: [], boundFields: [] },
+    { format: "text", templateId: "21", templateRevisionId: "42", templateName: "invoice", inputTableName: "invoices", version: 3, sourceCode: "three", compilerVersion: "", pdfLayout: null, fieldPaths: [], boundFields: ["customer.name"] },
+    { format: "typst", templateId: "9007199254740995", templateRevisionId: "9007199254740993", templateName: "receipt", inputTableName: "receipts", version: 2, sourceCode: "two", compilerVersion: "0.13", pdfLayout: null, fieldPaths: [], boundFields: [] },
   ]);
 });
 
@@ -42,9 +42,9 @@ test("one catalogue keeps same-name text and Typst revisions separate", () => {
     { id: "11", template_id: "1", format: "typst", template_name: "Order", input_table_name: "Orders" },
     { id: "22", template_id: "2", format: "text", template_name: "Order", input_table_name: "Orders" },
   ] });
-  const active = [{ ...catalogue[1], templateVersionId: "20", inputTableName: "Zakazky" }];
+  const active = [{ ...catalogue[1], templateRevisionId: "20", inputTableName: "Zakazky" }];
   assert.deepEqual(libraryTemplates(catalogue, active, "").map(row => [row.current.format, !!row.active]).sort(), [["text", true], ["typst", false]]);
-  assert.equal(libraryTemplates(catalogue, active, "Zakazky")[0].published.templateVersionId, "22");
+  assert.equal(libraryTemplates(catalogue, active, "Zakazky")[0].published.templateRevisionId, "22");
 });
 
 test("adding a field keeps the saved mapping even when a column matches the template name", () => {
@@ -147,11 +147,11 @@ test("library search edits the active layout while preserving the separately pub
     { id: "11", format: "text", template_name: "Invoice", input_table_name: "Sales" },
     { id: "12", format: "text", template_name: "Receipt", input_table_name: "Orders" },
   ] });
-  const enabled = [{ ...catalogue[0], templateVersionId: "9", sourceCode: "active" }];
+  const enabled = [{ ...catalogue[0], templateRevisionId: "9", sourceCode: "active" }];
   assert.equal(libraryTemplates(catalogue, enabled, "").length, 2);
   const [row] = libraryTemplates(catalogue, enabled, "sale");
   assert.equal(row.current.sourceCode, "active");
-  assert.equal(row.published.templateVersionId, "11");
+  assert.equal(row.published.templateRevisionId, "11");
   assert.equal(libraryTemplates(catalogue, enabled, "RECEIPT")[0].current.templateName, "Receipt");
 });
 
@@ -163,7 +163,7 @@ test("profile creators can delete their own templates and only administrators ca
       { ...base, id: "9", template_name: "Shared", profile_local: false },
     ] });
     const [mine, shared] = enabled;
-    assert.equal(mine.templateVersionId, "9007199254740993");
+    assert.equal(mine.templateRevisionId, "9007199254740993");
     const [row] = libraryTemplates([], enabled, "", "creator");
     assert.ok(!row.canEdit && row.canDelete);
     assert.deepEqual(libraryTemplates([shared], enabled, "", "creator").map(item => item.current), [mine]);
@@ -191,8 +191,8 @@ test("administrators see both places in one list and each template keeps its own
 
     const [active, inactive, local] = libraryTemplates(catalogue, enabled, "");
     assert.deepEqual([active, inactive, local].map(row => [row.current.templateName, !!row.active]), [["Active", true], ["Inactive", false], ["Local", true]]);
-    assert.equal(active.current.templateVersionId, "11");
-    assert.equal(active.published.templateVersionId, "12");
+    assert.equal(active.current.templateRevisionId, "11");
+    assert.equal(active.published.templateRevisionId, "12");
     assert.ok(active.canEdit && active.canDelete && active.canDetach);
     assert.ok(!inactive.canDetach);
     assert.equal(inactive.canEdit, format === "text");
@@ -210,7 +210,7 @@ test("a name used in the other place stays a separate row and is still found as 
   const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "10" }] });
   const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "20", input_table_name: "Orders", profile_local: true }] });
   const rows = libraryTemplates(catalogue, enabled, "");
-  assert.deepEqual(rows.map(row => [row.current.templateVersionId, row.active?.templateVersionId]), [["10", undefined], ["20", "20"]]);
+  assert.deepEqual(rows.map(row => [row.current.templateRevisionId, row.active?.templateRevisionId]), [["10", undefined], ["20", "20"]]);
 
   assert.deepEqual(templatesInScope(enabled, false), []);
   assert.deepEqual(templatesInScope(enabled, true), enabled);
@@ -246,11 +246,11 @@ test("layout updates follow the saved template ID even when a name is reused", (
   const saved = { id: "41", template_id: "9007199254740993", template_name: "Invoice" };
   const entry = { id: "42", format: "text", template_name: saved.template_name, input_table_name: "Orders" };
   const unrelated = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: "9007199254740992" }] });
-  assert.equal(templateUpdateVersion(unrelated, saved), undefined);
+  assert.equal(templateUpdateRevision(unrelated, saved), undefined);
   const related = invoiceTemplatesFromResponse({ templates: [{ ...entry, template_id: saved.template_id, template_name: "Renamed" }] });
-  assert.equal(templateUpdateVersion([...unrelated, ...related], saved), "42");
-  assert.equal(templateUpdateVersion(related, { ...saved, id: "42" }), undefined);
-  assert.equal(templateUpdateVersion(invoiceTemplatesFromResponse({ templates: [entry] }), { ...saved, template_id: "" }), undefined);
+  assert.equal(templateUpdateRevision([...unrelated, ...related], saved), "42");
+  assert.equal(templateUpdateRevision(related, { ...saved, id: "42" }), undefined);
+  assert.equal(templateUpdateRevision(invoiceTemplatesFromResponse({ templates: [entry] }), { ...saved, template_id: "" }), undefined);
 });
 
 test("only administrators can turn off issued profile templates while owners can still request deletion", () => {

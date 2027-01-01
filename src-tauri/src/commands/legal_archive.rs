@@ -40,12 +40,12 @@ pub async fn legal_archive_store_document(
     state: State<'_, AppState>,
     profile_name: String,
     document_id: String,
-    expected_version_number: i32,
+    expected_revision: i32,
 ) -> Result<api::Entry, String> {
     let payload = api::StoreDocumentRequest {
         profile_name,
         document_id: document_id.parse::<i64>().map_err(command_error)?,
-        expected_version_number,
+        expected_revision,
         ..Default::default()
     };
     let (mut service, token) = service(&state)?;

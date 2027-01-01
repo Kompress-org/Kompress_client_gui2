@@ -46,7 +46,7 @@ export function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen
   return <fieldset disabled={saving} className="min-w-0 space-y-2 rounded-md border p-3">
     <legend className="px-1 font-semibold">{field.column}</legend>
     <button type="button" disabled={!onOpen} className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:text-muted-foreground" onClick={onOpen}>
-      {field.source_table} #{field.source_id} · {sourcePosition(field.source_version, field.source_entry_id)}
+      {field.source_table} #{field.source_id} · {sourcePosition(field.source_revision, field.source_entry_id)}
       {onOpen ? <ChevronRight className="size-4" /> : tr("ui-unavailable")}
     </button>
     <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -55,7 +55,7 @@ export function FieldChoice({ field, choice, reviewing, saving, onSelect, onOpen
         <dd className="whitespace-pre-wrap">{display(field.copied, field.field_type)}</dd>
       </div>
       {showLatest && <div>
-        <dt className="text-xs text-muted-foreground">{tr("record-link-latest")} · {sourcePosition(field.latest_version, field.latest_entry_id)}</dt>
+        <dt className="text-xs text-muted-foreground">{tr("record-link-latest")} · {sourcePosition(field.latest_revision, field.latest_entry_id)}</dt>
         <dd className="whitespace-pre-wrap">{display(field.latest, field.field_type)}</dd>
       </div>}
       {manual && <div>
@@ -181,7 +181,7 @@ export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision,
           const choice = selections.find(item => item.column === field.column)?.action ?? "keep";
           if (review && choice === "keep") return null;
           const target = copiedSource(field);
-          return <FieldChoice key={field.column} onOpen={target ? () => setSource({ member: target, title: sourcePosition(field.source_version, field.source_entry_id) }) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
+          return <FieldChoice key={field.column} onOpen={target ? () => setSource({ member: target, title: sourcePosition(field.source_revision, field.source_entry_id) }) : undefined} field={field} choice={choice} reviewing={!!review} saving={saving}
             onSelect={readOnly ? undefined : action => setSelections(current => chooseCopiedField(current, field, action))} />;
         })}
         {!!otherChanges?.length && <div className="space-y-1">

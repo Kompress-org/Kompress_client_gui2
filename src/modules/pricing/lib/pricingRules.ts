@@ -16,7 +16,7 @@ const PLAIN = [
   "date_link_column_id", "date_column_id", "price_column_id",
 ];
 
-/** A link cell is either the bare id or `{ id, version }`. */
+/** A link cell is either the bare id or `{ id, revision }`. */
 export function linkId(value: unknown): string {
   if (value !== null && typeof value === "object") return String((value as { id?: unknown }).id ?? "");
   return value == null ? "" : String(value);
@@ -29,10 +29,10 @@ export function policyMatches(data: Record<string, unknown>, rules: PricingRules
     && flag(data.require_manual_reason) === rules.requireReason;
 }
 
-/** An unchanged bare link ID keeps its old version. Accept exactly the policy that was reviewed. */
-export function bindingSave(data: Record<string, unknown>, policyVersion: string) {
-  const row: Record<string, string | boolean | { id: string; version: string }> = {
-    policy_id: { id: linkId(data.policy_id), version: policyVersion },
+/** An unchanged bare link ID keeps its old revision. Accept exactly the policy that was reviewed. */
+export function bindingSave(data: Record<string, unknown>, policyRevision: string) {
+  const row: Record<string, string | boolean | { id: string; revision: string }> = {
+    policy_id: { id: linkId(data.policy_id), revision: policyRevision },
   };
   for (const key of PLAIN) {
     const value = data[key];

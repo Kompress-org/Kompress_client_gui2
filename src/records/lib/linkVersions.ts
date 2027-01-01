@@ -228,7 +228,7 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
       notify,
       linkColumn: field.dataKey,
       id: String(link.id),
-      version: revision,
+      revision,
       values: [...values.values()],
     }];
   });
@@ -236,6 +236,6 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
 
 export type NewerLinkedValues = ReturnType<typeof newerLinkedValues>[number];
 
-export function acceptLinkVersionData(linkColumn: string, id: string, version: string) {
-  return { [linkColumn]: { id, version } };
+export function acceptLinkRevisionData(linkColumn: string, id: string, revision: string) {
+  return { [linkColumn]: { id, revision } };
 }

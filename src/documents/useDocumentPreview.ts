@@ -33,17 +33,17 @@ export function useDocumentPreview(profile: string, document: DocumentSnapshot |
       urls.push(url);
       return url;
     }
-    const version = documentsApi.getDocumentTemplate(profile, document.document_id, document.template_version_id, document.version_number)
-      .then(({ template_version }: { template_version?: Template }) => {
-        if (!cancelled) setTemplate(template_version);
-        return template_version;
+    const revision = documentsApi.getDocumentTemplate(profile, document.document_id, document.template_revision_id, document.revision)
+      .then(({ template_revision }: { template_revision?: Template }) => {
+        if (!cancelled) setTemplate(template_revision);
+        return template_revision;
       })
       .finally(() => { if (!cancelled) setTemplatePending(false); });
     // The historical template is optional for Sources and PDF settings. It
     // must never delay or prevent printing an already issued document.
     const draft = document.state === DocumentState.Draft;
-    if (!draft) void version.catch(() => {});
-    void (draft ? version : Promise.resolve(undefined))
+    if (!draft) void revision.catch(() => {});
+    void (draft ? revision : Promise.resolve(undefined))
       .then(async (source) => {
         if (cancelled) return;
         const output = await loadDocumentOutput(documentsApi, profile, document, source);

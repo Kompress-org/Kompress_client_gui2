@@ -17,7 +17,7 @@ const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
 const id = "9007199254740993";
 const record = "9007199254740995";
-const template = { profile_name: "year", template_name: "Invoice", template_version_id: "9007199254740997", may_use: true, format: DocumentFormat.PlainText };
+const template = { profile_name: "year", template_name: "Invoice", template_revision_id: "9007199254740997", may_use: true, format: DocumentFormat.PlainText };
 const layout = { Template: template };
 const pdf = new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n");
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";

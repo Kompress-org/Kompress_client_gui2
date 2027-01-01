@@ -16,7 +16,7 @@ const { invoiceSetup } = loadSource("modules/einvoicing/postman/setup") as typeo
 const { translate } = loadSource("i18n") as typeof import("../../../i18n");
 
 const template = (template_name: string, may_use = true, profile_name = "rok_2027"): InvoiceTemplate =>
-  ({ profile_name, template_name, template_version_id: "9007199254740993", may_use, format: DocumentFormat.PlainText });
+  ({ profile_name, template_name, template_revision_id: "9007199254740993", may_use, format: DocumentFormat.PlainText });
 const invoice: PreparedInvoice = {
   record_id: "9007199254740993", number: "27101", customer: "Northwind", total: { amount: "1200.50", currency: "EUR" },
   issue_date: "2027-01-05", recipient_participant_id: "0245:1234567890", unreadable: false,
@@ -32,8 +32,8 @@ test("one template is used and named, several wait for the person, none says whe
   assert.equal(templateToUse([first, closed]), first);
   assert.equal(templateToUse([first, second]), undefined);
   assert.equal(templateToUse([first, second], { ...second }), second);
-  // A newer version of the template has to be picked and checked again.
-  assert.equal(templateToUse([first, second], { ...second, template_version_id: "2" }), undefined);
+  // A newer revision of the template has to be picked and checked again.
+  assert.equal(templateToUse([first, second], { ...second, template_revision_id: "2" }), undefined);
   assert.equal(templateToUse([closed], closed), undefined);
   const choice = (templates: InvoiceTemplate[], openTemplates?: () => void) => renderToStaticMarkup(createElement(TemplateChoice, {
     templates, year: "rok_2027", onChoose() {}, openTemplates, chosen: templateToUse(templates),
@@ -50,12 +50,12 @@ test("one template is used and named, several wait for the person, none says whe
 
 test("text and Typst choices share one invoice picker and retain the selected revision", () => {
   const text = template("Domestic");
-  const typst = { ...template("Export"), template_version_id: "72", format: DocumentFormat.Typst };
+  const typst = { ...template("Export"), template_revision_id: "72", format: DocumentFormat.Typst };
   const templates = [text, typst];
   assert.equal(templateToUse(templates), undefined);
   assert.equal(templateToUse(templates, typst), typst);
   assert.equal(templateToUse(templates, text), text);
-  assert.equal(templateToUse(templates, { ...typst, template_version_id: "old" }), undefined);
+  assert.equal(templateToUse(templates, { ...typst, template_revision_id: "old" }), undefined);
   const html = renderToStaticMarkup(createElement(TemplateChoice, {
     templates, onChoose() {}, openTemplates: undefined, chosen: typst,
   }));
@@ -64,7 +64,7 @@ test("text and Typst choices share one invoice picker and retain the selected re
 });
 
 test("a previous PDF remains available as a copy with manual correction actions", () => {
-  const printed = { profile_name: "rok_2027", document_id: "5", version_number: 3, template_name: "Faktúra", issued_at: "2027-01-05T10:00:00Z" };
+  const printed = { profile_name: "rok_2027", document_id: "5", revision: 3, template_name: "Faktúra", issued_at: "2027-01-05T10:00:00Z" };
   const line = renderToStaticMarkup(createElement(PrintedLine, { closed: { invoice, document: printed, draft_kinds: [1, 2] }, openPdf() {}, async createDraft() {} }));
   for (const key of ["printed-open", "einvoicing-new-credit", "einvoicing-new-correction"]) assert.ok(line.includes(translate(key)), key);
   assert.doesNotMatch(line, /9007199254740993/);

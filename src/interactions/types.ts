@@ -41,8 +41,8 @@ export type EvaluateWarningsRequest = {
   originalValues: Record<string, string>;
 };
 
-export type TableInteractionsPayload = { rules: TableInteractionRule[]; row_version: string };
-export type SetTableInteractionsPayload = { row_version: string };
+export type TableInteractionsPayload = { rules: TableInteractionRule[]; table_revision: string };
+export type SetTableInteractionsPayload = { table_revision: string };
 
 /** Whether any enabled warning rule exists on the table. */
 export function hasInteractionRules(rules: readonly TableInteractionRule[]): boolean {
