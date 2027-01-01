@@ -67,10 +67,6 @@ lzma-rust2 = { version = "0.26", default-features = false, features = ["std"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tui-canvas = { path = "../../tui-canvas", default-features = false, features = ["clipboard"] }
 
-[target.'cfg(windows)'.dependencies]
-# The same backend as directories, for profiles with only some known folders.
-dirs-sys = "0.5"
-
 [target.'cfg(target_os = "android")'.dependencies]
 # The same version as in kompress-app, which takes this `JNIEnv` to open the keyring.
 jni = "0.21.1"

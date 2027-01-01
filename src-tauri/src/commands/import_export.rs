@@ -9,7 +9,7 @@ use kompress_app::import_export::{
     resolve_import_target_from_reader, resolve_import_row_currencies, row_to_table_data, validate_output_filename,
 };
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::State;
 
 fn all_columns(schema: &TableStructureResponse) -> Vec<String> {
@@ -30,20 +30,15 @@ fn get_client(
     let c = g.as_ref().ok_or("not connected: run login first")?;
     Ok((c.channel.clone(), c.auth_token.clone()))
 }
-fn export_base(downloads: Option<&Path>, documents: Option<&Path>, home: &Path) -> PathBuf {
-    downloads.or(documents).unwrap_or(home).to_path_buf()
-}
-
 fn default_output_dir() -> PathBuf {
-    let base = directories::UserDirs::new().map(|dirs| {
-        export_base(dirs.download_dir(), dirs.document_dir(), dirs.home_dir())
-    });
-    // Downloads and Documents can still be available without a profile folder.
-    #[cfg(windows)]
-    let base = base
-        .or_else(dirs_sys::known_folder_downloads)
-        .or_else(dirs_sys::known_folder_documents);
-    base.or_else(|| crate::storage::state_dir().ok())
+    directories::UserDirs::new()
+        .map(|dirs| {
+            dirs.download_dir()
+                .or_else(|| dirs.document_dir())
+                .unwrap_or_else(|| dirs.home_dir())
+                .to_path_buf()
+        })
+        .or_else(|| crate::storage::state_dir().ok())
         .unwrap_or_else(std::env::temp_dir)
         .join("kompress_exports")
 }
@@ -437,19 +432,4 @@ pub async fn export_csv(
     Ok(
         serde_json::json!({"path": path.to_string_lossy(), "rows": max_count, "tables": tables.len()}),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exports_prefer_downloads_then_documents_then_home() {
-        let downloads = Path::new("Downloads");
-        let documents = Path::new("Documents");
-        let home = Path::new("Home");
-        assert_eq!(export_base(Some(downloads), Some(documents), home), downloads);
-        assert_eq!(export_base(None, Some(documents), home), documents);
-        assert_eq!(export_base(None, None, home), home);
-    }
 }
