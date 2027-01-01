@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Actions and the side panel also list the record's own templates and the
   documents already made of it, next to its invoice. The outgoing invoices use the
   same menu.
+- **The diagnostics log is one file a day** — the files are in the `logs` folder
+  of the client's settings, only the user can read them, and the newest 14 are
+  kept. Errors and warnings the client noticed but never wrote down are in them
+  too. Typed text, requests and sign-in tokens are not.
 
 ### Removed
 
