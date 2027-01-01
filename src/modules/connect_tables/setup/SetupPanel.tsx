@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Upload } from "lucide-react";
+import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { canManage, STRUCT_TABLE } from "@/auth/authz";
 import { useAuth } from "@/auth/store";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -12,9 +13,16 @@ import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/u
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { connectApi, type Connection } from "../api";
+import { ChooseConnection, type ImportFile } from "./blueprint_import/ChooseConnection";
+import { sameConnection } from "./blueprint_import/differences";
+import { ImportReview } from "./blueprint_import/ImportReview";
+import { keepKeys } from "./blueprint_import/keys";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { blankTable, connectionForSave } from "./editing";
 import { EditorTables } from "./tables";
+
+// An import being reviewed. `previous` is the draft it replaced, `proposed` the one it started with.
+type Proposal = { id: number; file: string; leftOut: string[]; previous: Connection; proposed: Connection };
 
 export function SetupPanel({ profile }: { profile: string }) {
   useTranslation();
@@ -24,7 +32,9 @@ export function SetupPanel({ profile }: { profile: string }) {
   const [draft, setDraft] = useState<Connection>();
   const [focused, setFocused] = useState<string>();
   const row = draft?.groups.flatMap(group => group.targets).find(target => target.key === focused);
-  const [original, setOriginal] = useState({ name: "", fingerprint: "" });
+  const [original, setOriginal] = useState<{ name: string; fingerprint: string; connection?: Connection }>({ name: "", fingerprint: "" });
+  const [file, setFile] = useState<ImportFile>();
+  const [proposal, setProposal] = useState<Proposal>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -60,15 +70,53 @@ export function SetupPanel({ profile }: { profile: string }) {
   function close() {
     setDraft(undefined);
     setFocused(undefined);
+    setFile(undefined);
+    setProposal(undefined);
     setError("");
   }
   useEffect(() => dirty ? registerUnsavedDiscardHandler(close) : undefined, [dirty]);
 
   function open(connection: Connection, existing = false) {
-    setOriginal({ name: existing ? connection.name : "", fingerprint: JSON.stringify(connection) });
+    setOriginal({ name: existing ? connection.name : "", fingerprint: JSON.stringify(connection), connection });
     setSaved(false);
     setError("");
     setDraft(connection);
+  }
+
+  async function pickBlueprint() {
+    if (!draft || busy || !editable) return;
+    await run(async current => {
+      const path = await openFile({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
+      if (!path || !current()) return;
+      const [connections, list] = await Promise.all([connectApi.readBlueprint(path), connectApi.list(profile)]);
+      if (!current()) return;
+      // Reviewing against an outdated connection would be wasted, the server refuses to save it.
+      if (list.connections.find(item => item.name === original.name)?.revision !== draft.revision) setError(tr("server-connect-stale"));
+      else setFile({ name: path.split(/[\\/]/).pop() || path, connections });
+    });
+  }
+
+  // Replaces the draft and leaves a row that it no longer has.
+  function show(connection: Connection) {
+    setDraft(connection);
+    setError("");
+    if (!connection.groups.some(group => group.targets.some(target => target.key === focused))) setFocused(undefined);
+  }
+
+  function propose(imported: Connection, leftOut: string[]) {
+    const { connection } = original;
+    if (!draft || !connection || !file || busy || !editable) return;
+    const next = keepKeys(connection, { ...imported, profile, name: draft.name, revision: draft.revision });
+    const proposed = sameConnection(connection, next) ? connection : next;
+    setProposal({ id: (proposal?.id ?? 0) + 1, file: file.name, leftOut, previous: proposal?.previous ?? draft, proposed });
+    setFile(undefined);
+    show(proposed);
+  }
+
+  async function cancelImport() {
+    if (!proposal || busy || !await confirmUnsavedChanges(draft !== proposal.proposed, tr("connect-import-cancel-edits"))) return;
+    setProposal(undefined);
+    show(proposal.previous);
   }
 
   async function save() {
@@ -108,14 +156,20 @@ export function SetupPanel({ profile }: { profile: string }) {
           <h2 className="min-w-0 flex-[1_1_10rem] text-base font-semibold">
             {row ? <>{row.label || row.table.name || tr("connect-setup-new-row")} · {tr("connect-setup-mapping")}</> : draft.name || tr("connect-setup-new")}</h2>
           {dirty && <span className="text-xs text-muted-foreground">{tr("connect-setup-unsaved")}</span>}
+          {editable && original.name && <Button size="sm" variant="outline" disabled={busy} onClick={pickBlueprint}>
+            <Upload />{tr("connect-import")}
+          </Button>}
           {editable && <Button size="sm" disabled={busy || !draft.name.trim() || !draft.source.name || !draft.groups.length}
             onClick={save}>{tr(busy ? "msg-working" : "common-save")}</Button>}
         </div>
         {error && <ErrorAlert>{error}</ErrorAlert>}
       </div>
+      {proposal && original.connection && <ImportReview file={proposal.file} saved={original.connection} draft={draft} leftOut={proposal.leftOut}
+        busy={busy} focused={row?.key} onFocusTarget={setFocused} onCancel={cancelImport} />}
       <EditorTables profile={profile}>
+        {file && <ChooseConnection file={file} name={original.name} dirty={dirty} onChoose={propose} onClose={() => setFile(undefined)} />}
         <fieldset className="min-w-0" disabled={busy}>
-          <ConnectionEditor connection={draft} editable={editable} focused={row} onFocusTarget={setFocused} onChange={next => {
+          <ConnectionEditor key={proposal?.id} connection={draft} editable={editable} focused={row} onFocusTarget={setFocused} onChange={next => {
             if (editable && !busy) { setDraft(next); setError(""); }
           }} />
         </fieldset>

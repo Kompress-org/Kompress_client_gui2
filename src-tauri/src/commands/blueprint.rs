@@ -17,6 +17,8 @@ use tauri::State;
 
 use crate::state::AppState;
 
+pub mod connections;
+
 fn translated(key: &str, args: serde_json::Value) -> String {
     serde_json::json!({ "i18n_key": key, "args": args }).to_string()
 }
@@ -378,17 +380,17 @@ mod tests {
     }
 
     /// A folder of blueprint files, removed when the test ends.
-    struct Folder(std::path::PathBuf);
+    pub(super) struct Folder(std::path::PathBuf);
 
     impl Folder {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let path = std::env::temp_dir().join(format!("kompress-blueprint-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir(&path).unwrap();
             Self(path)
         }
 
         /// Writes `contents` to `name`, creating its folder, and returns the path.
-        fn write(&self, name: &str, contents: &str) -> String {
+        pub(super) fn write(&self, name: &str, contents: &str) -> String {
             let path = self.0.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, contents).unwrap();
