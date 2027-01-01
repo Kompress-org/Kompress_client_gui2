@@ -6,6 +6,7 @@ use tauri::Manager;
 mod auth_client;
 mod commands;
 mod grpc;
+mod logging;
 mod state;
 mod storage;
 
@@ -23,19 +24,20 @@ pub extern "system" fn Java_com_kompress_client_MainActivity_initKeyringContext<
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Desktop paths need no running app, so a failed start is recorded too.
+    #[cfg(desktop)]
+    logging::init();
     if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .on_page_load(|webview, payload| {
-            commands::diagnostics::log_client_event(&format!(
-                "webview {}: {:?}",
-                webview.label(),
-                payload.event()
-            ));
+            tracing::info!(webview = webview.label(), event = ?payload.event(), "page load");
         })
         .setup(|app| {
             storage::init(app.handle())?;
+            #[cfg(mobile)]
+            logging::init();
             storage::ensure_state_dir()?;
             storage::ensure_shared_config_dir()?;
             app.manage(state::AppState::new());
@@ -53,7 +55,6 @@ pub fn run() {
                     .close_window(window.label())
                 {
                     tracing::error!(%error, "failed to close window language server sessions");
-                    commands::diagnostics::log_client_event(&format!("failed to close window language server sessions: {error}"));
                 }
             }
         })
@@ -513,6 +514,5 @@ pub fn run() {
         .run(tauri::generate_context!())
     {
         tracing::error!(%error, "error while running tauri application");
-        commands::diagnostics::log_client_event(&format!("error while running tauri application: {error}"));
     }
 }
