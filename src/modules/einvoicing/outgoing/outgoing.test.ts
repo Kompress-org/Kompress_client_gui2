@@ -23,7 +23,7 @@ const pdf = new TextEncoder().encode("%PDF-1.6\nŽilina\n%%EOF\r\n");
 const xml = "<Invoice>\r\nŽilina</Invoice>\r\n";
 const preview: OutgoingInvoicePreview = {
   pdf, pdf_pages: 2, xml, review_sha256: "version", issue_date: "2027-01-19", issue_date_locked: false, issue_date_source: "", template,
-  can_issue: true, requires_validation_override: false, official_validation: null, issues: [], pdf_unavailable: "", xml_unavailable: "",
+  can_issue: true, requires_validation_override: false, official_validation: null, problems: [], pdf_unavailable: "", xml_unavailable: "",
 };
 const issued: IssuedInvoice = {
   id, archive_id: "9007199254740999", invoice: { number: "1001", customer: "Northwind", total: null, issue_date: "2027-01-05",

@@ -30,7 +30,7 @@ test("a draft shows separate issue and send states without a customer lookup", (
 });
 
 test("a finding names the problem and keeps its XML path under Advanced", () => {
-  const html = renderToStaticMarkup(createElement(CheckFindings, { check: { issues: [
+  const html = renderToStaticMarkup(createElement(CheckFindings, { check: { problems: [
     { severity: 1, path: "cac:AccountingCustomerParty/cac:Party/cbc:EndpointID", message: "Northwind has no address" },
   ] } }));
   const advanced = html.indexOf(translate("postman-advanced"));
