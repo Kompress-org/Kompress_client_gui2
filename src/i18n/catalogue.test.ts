@@ -95,6 +95,52 @@ test("the untranslated catalogue backlog does not grow", () => {
   }
 });
 
+// The texts of this application only. Those of kompress-app are kept with it.
+function ownTexts(language: typeof languages[number]) {
+  const files = readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
+    .filter((path) => new RegExp(`[\\\\/]${language}([\\\\/][a-z]+)?\\.ftl$`).test(path));
+  assert.ok(files.length > 1, `${language} has no catalogue`);
+  return files.map((path) => readFileSync(resolve(sourceRoot, path), "utf8")).join("\n").split(/\r?\n/).filter((line) => !line.startsWith("#"));
+}
+
+test("accounting users never read about a revision", () => {
+  // In Slovak, Czech and Hungarian the word is an audit. A counter of changes is a change with its number.
+  for (const language of ["sk", "cs", "hu"] as const) {
+    const texts = ownTexts(language).filter((line) => /rev[ií]z/i.test(line.replace(/^[\w-]+ =/, "")));
+    assert.deepEqual(texts, [], language);
+  }
+});
+
+test("texts do not gain semicolons or dashes", () => {
+  // Older texts still have some. A new one uses a period, a comma or a conjunction.
+  const ceilings = { en: 113, sk: 112, cs: 112, hu: 94 } as const;
+  for (const language of languages) {
+    const found = ownTexts(language).filter((line) => /[;—–]/.test(line)).length;
+    assert.ok(found <= ceilings[language], `${language} has ${found} texts with a semicolon or a dash (maximum ${ceilings[language]})`);
+  }
+});
+
+test("effects a person has to know before confirming are told in every language", () => {
+  for (const language of languages) {
+    const bundle = new FluentBundle(language, { useIsolating: false });
+    bundle.addResource(new FluentResource(source(language)));
+    const text = (key: string, args?: Record<string, string | number>) => {
+      const message = bundle.getMessage(key);
+      assert.ok(message?.value, `${language}.${key} is missing`);
+      const errors: Error[] = [];
+      const value = bundle.formatPattern(message.value, args, errors);
+      assert.deepEqual(errors, [], `${language}.${key}`);
+      return value;
+    };
+    const profile = text("td-delete-also-profile", { table: "Orders", profile: "y2026" });
+    assert.ok(profile.includes("Orders") && profile.includes("y2026"), profile);
+    for (const count of [1, 2, 5]) assert.ok(text("td-delete-removals-versionPolicy", { count }).startsWith(`${count} `));
+    assert.ok(text("td-delete-table-and-profile"));
+    assert.ok(text("row-still-protected", { state: "Sealed" }).includes("Sealed"));
+    for (const key of ["row-unlock-detail", "row-restore-detail"]) assert.ok(text(key).includes("LOOKUP"));
+  }
+});
+
 test("catalogues parse and do not contain duplicate message IDs", () => {
   for (const language of languages) {
     const input = source(language);
