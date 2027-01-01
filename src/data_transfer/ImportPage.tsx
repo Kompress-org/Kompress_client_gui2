@@ -295,7 +295,7 @@ export default function ImportPage() {
     try {
       const [inspected, details, validation, columnTypes] = await Promise.all([
         dataTransferApi.inspectImportCsv(profile, nextTable, nextCsv),
-        session.profileDetails(profile).fetch(),
+        session.profileDetails(profile).fetch({ force: contractChange !== null }),
         validationApi.getTableValidation(profile, nextTable),
         session.columnTypes.fetch(),
       ]);
