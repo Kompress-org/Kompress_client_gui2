@@ -24,7 +24,9 @@ import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { FieldGuideText } from "@/records/fieldGuide/FieldGuideMenu";
 import { fieldGuide } from "@/records/fieldGuide/guide";
 import { KeepManualMark, OverridableMark, OverrideMark } from "@/records/overrideReset/OverrideMark";
-import { overrideResetReview } from "@/records/overrideReset/overrideReset";
+import { overrideResetReview, valueText } from "@/records/overrideReset/overrideReset";
+import { StaleCopyMark } from "@/records/staleCopies/StaleCopyMark";
+import type { StaleCopy, StaleCopyAction } from "@/records/staleCopies/staleCopies";
 import { OpenBesideButton } from "@/records/panes/OpenBesideButton";
 import { besideRecord, isBesideKey } from "@/records/panes/openBeside";
 import { useWorkspace } from "@/workspace/store";
@@ -104,6 +106,11 @@ export type RecordFormFieldsProps = {
   multilineEditor: (field: FieldView) => boolean;
   canResetOverride: (field: FieldView) => boolean;
   onResetOverride: (index: number) => void;
+  /** Automatic copied fields whose source has another value now. */
+  staleCopies?: ReadonlyMap<string, StaleCopy>;
+  /** The record has unsaved changes, so a stale copy cannot be settled yet. */
+  dirty?: boolean;
+  onStaleCopy?: (dataKey: string, action: StaleCopyAction) => void;
   onSetActive: (index: number) => void;
   onSetStatusHint: (hint: string) => void;
   onOpenFieldInfo: (index: number) => void;
@@ -159,6 +166,9 @@ export function RecordFormFields({
   multilineEditor,
   canResetOverride,
   onResetOverride,
+  staleCopies,
+  dirty = false,
+  onStaleCopy,
   onSetActive,
   onSetStatusHint,
   onOpenFieldInfo,
@@ -210,6 +220,7 @@ export function RecordFormFields({
             const overridable = !manual && !fieldReadOnly && acceptsOverride(f.def);
             const choiceGuide = choices && (posting || editingField) ? fieldGuide(f.def) : null;
             const offersKeepManual = overridable && editing && isFieldActive && !f.def.linkedValue?.overridable;
+            const stale = overridable ? staleCopies?.get(f.def.dataKey) : undefined;
             const inlinePhoneBoolean = isPhone && !fieldReadOnly && f.isBoolean;
             const linkedTarget = !isPhone && f.def.isLink && f.def.linkTargetTable && !f.def.childReference && !form.companyQueries?.[f.def.dataKey]
               ? besideRecord(form.profileName, f.def.linkTargetTable, form.values[f.index]) : null;
@@ -653,7 +664,18 @@ export function RecordFormFields({
                     />
                   )}
                   {offersKeepManual && <KeepManualMark busy={busy} onKeep={() => onUpdateField(f.def.dataKey, f.value, true)} />}
-                  {overridable && !offersKeepManual && <OverridableMark />}
+                  {stale && (
+                    <StaleCopyMark
+                      name={f.def.originalDisplayName}
+                      saved={valueText(form, f.def, stale.saved, { pricingTables: pricingCatalog.tables })}
+                      latest={valueText(form, f.def, stale.latest, { pricingTables: pricingCatalog.tables })}
+                      active={isFieldActive}
+                      busy={busy}
+                      unsaved={dirty}
+                      onChoose={onStaleCopy && (!isPhone || isFieldActive) ? (action) => onStaleCopy(f.def.dataKey, action) : undefined}
+                    />
+                  )}
+                  {overridable && !stale && !offersKeepManual && <OverridableMark />}
                   {isPhone && shownDiagnostic && (
                     <span className="record-field-problem-icon" aria-hidden="true">
                       {f.diagnosticLevel === "warning" ? <TriangleAlert className="size-4" /> : <CircleAlert className="size-4" />}
@@ -683,6 +705,8 @@ export type RecordFieldDetailsProps = {
   /** The active field was visited, so its problem is shown. */
   showActiveDiagnostic: boolean;
   newerLinksByColumn: Record<string, NewerLinkedValues>;
+  /** Copied fields that already hold the latest value of their source. */
+  currentCopies?: ReadonlySet<string>;
   fieldValuesByKey: Record<string, string>;
   fieldLinkDisplayByKey: Record<string, string>;
   modifiedFieldKeys: Set<string>;
@@ -708,6 +732,7 @@ export function RecordFieldDetails({
   fieldInfo,
   showActiveDiagnostic,
   newerLinksByColumn,
+  currentCopies,
   fieldValuesByKey,
   fieldLinkDisplayByKey,
   modifiedFieldKeys,
@@ -733,7 +758,7 @@ export function RecordFieldDetails({
     activeSummary?.kind !== "plain" && activeSummary?.kindText,
     showNote && activeSummary?.note,
   ].filter(Boolean).join(" · ");
-  const activeNewerLinkColumn = activeField && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
+  const activeNewerLinkColumn = activeField && !currentCopies?.has(activeField.def.dataKey) && (activeField.def.isLink ? activeField.def.dataKey : linkedFieldSource(activeField.def)?.linkColumn);
   const activeDiagnostic = !isPhone && showActiveDiagnostic && activeField ? activeField.diagnostic : "";
   const activeLinkedRow = useMemo(
     () => (!isPhone && activeField?.def.isLink ? linkedRowSnapshot(form, activeField.def, targetFormatter) : null),
@@ -745,7 +770,7 @@ export function RecordFieldDetails({
 
   const infoField = isPhone && fieldInfo !== null ? fieldViews[fieldInfo] : undefined;
   const infoOverride = infoField && form.valueOverrides?.[infoField.def.dataKey];
-  const infoNewerLinkColumn = infoField && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
+  const infoNewerLinkColumn = infoField && !currentCopies?.has(infoField.def.dataKey) && (infoField.def.isLink ? infoField.def.dataKey : linkedFieldSource(infoField.def)?.linkColumn);
 
   return (
     <>

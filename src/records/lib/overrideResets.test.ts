@@ -22,3 +22,9 @@ test("copied field review excludes refreshes that keep the manual value", () => 
   assert.deepEqual(copiedResets(selections.slice(0, 2)), []);
   assert.deepEqual(copiedResets(selections), ["price", "rate"]);
 });
+
+test("keeping copied values as manual replaces no manual value", () => {
+  assert.deepEqual(copiedResets([
+    { column: "price", action: "keep_as_manual" }, { column: "fee", action: "keep_as_manual" }, { column: "rate", action: "reset_override" },
+  ]), []);
+});

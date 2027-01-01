@@ -97,6 +97,8 @@ export type RecordColumnsMenuProps = {
   modifiedKeys?: ReadonlySet<string>;
   resolvedLinks?: Record<string, ResolvedLink>;
   newerLinksByColumn?: Record<string, NewerLinkInfo>;
+  /** Copied fields that already hold the latest value of their source. */
+  currentCopies?: ReadonlySet<string>;
   valueOverrides?: ValueOverrideState;
   carry?: EffectiveCarryRules | null;
   factsByKey?: Record<string, Array<[string, string]>>;
@@ -109,7 +111,7 @@ export type RecordColumnsMenuProps = {
 /** The table's columns at a glance: what each one is, where its value comes from, and (on the grid) which are shown. */
 export function RecordColumnsMenu({
   fields, hiddenColumns, onToggleColumn, onSetColumnsVisible, onShowOnlyColumns, savedFilter, activeDataKey, onSelectField,
-  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, valueOverrides, carry, factsByKey, onResetOverride, triggerClassName, isPhone = false,
+  valuesByKey, linkDisplayByKey, modifiedKeys, resolvedLinks, newerLinksByColumn, currentCopies, valueOverrides, carry, factsByKey, onResetOverride, triggerClassName, isPhone = false,
 }: RecordColumnsMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -349,7 +351,7 @@ export function RecordColumnsMenu({
               const override = valueOverrides?.[key];
               const overridden = showsOverride(field, override);
               const linkColumn = field.isLink ? key : linkedFieldSource(field)?.linkColumn;
-              const newerLink = linkColumn ? newerLinksByColumn?.[linkColumn] ?? null : null;
+              const newerLink = linkColumn && !currentCopies?.has(key) ? newerLinksByColumn?.[linkColumn] ?? null : null;
               const tag = fieldTagInfo(field, { overridden, stale: !!newerLink });
               const summary = fieldSummaryInfo(field);
               const category = categories[index];

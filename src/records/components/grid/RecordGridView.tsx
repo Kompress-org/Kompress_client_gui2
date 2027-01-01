@@ -53,6 +53,11 @@ import { dateColumns, datesToSave, recordWrites } from "@/records/outsidePeriod/
 import { resetFields } from "@/records/lib/overrideResets";
 import { overrideResetReview, overrideResetTarget, resetActionLabel } from "@/records/overrideReset/overrideReset";
 import { useOverrideReset } from "@/records/overrideReset/useOverrideReset";
+import { CopiedFieldsDialog } from "@/records/components/CopiedFieldsDialog";
+import { displayRecordCell } from "@/records/lib/displayRecordCell";
+import type { CopiedSelection } from "@/records/lib/copiedFields";
+import type { StaleCopyAction } from "@/records/staleCopies/staleCopies";
+import { useStaleGridCopy } from "@/records/staleCopies/useStaleGridCopy";
 import { runRecordInteractions } from "@/records/components/runRecordInteractions";
 import { hasInteractionRules, type TableInteractionRule } from "@/interactions/types";
 import type { MoneyCurrency } from "@/records/lib/interactionColumns";
@@ -1237,6 +1242,19 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const focusedOverride = focusedField && selectedRow ? gridValueOverrides(selectedRow)[focusedField.dataKey] : undefined;
   const focusedOverridden = !!focusedField && showsOverride(focusedField, focusedOverride, selectedRow?.[focusedField.dataKey]);
   const focusedLock = focusedField ? lockedColumns.get(focusedField.dataKey) : undefined;
+  const mayUpdateSelected = !!selectedRow && selectedRow.__new !== "true" && !selectedOwner && !isKept(selectedRow) && canUpdate;
+  const staleCopy = useStaleGridCopy(
+    isActive && !cardsMode && selectedRow && mayUpdateSelected && dirtyKeys.size === 0 && !loading && !saving
+      && focusedField?.linkedValue?.overridable && focusedLock === undefined && !focusedOverridden && !validations[focusedFieldIndex]?.locked
+      ? { profile: workspaceProfile, table, id: selectedRow.__id, revision: selectedRow.__rowRevision } : null,
+    focusedField?.dataKey, recordDataRevision,
+  );
+  const [copiedReview, setCopiedReview] = useState<{ id: string; revision: string; start: CopiedSelection }>();
+  /** Opens the same preview as the form does. Nothing is written before it is confirmed. */
+  function settleStaleCopy(action: StaleCopyAction) {
+    if (!staleCopy || !selectedRow || !isFocused() || ownedElsewhere(selectedRow.__id) || dirtyKeysRef.current.size) return;
+    setCopiedReview({ id: selectedRow.__id, revision: selectedRow.__rowRevision, start: { column: staleCopy.column, action } });
+  }
   const focusedSummary = focusedField && fieldSummaryInfo(focusedField, {
     override: focusedOverridden ? focusedOverride : null,
     lockedBy: focusedLock,
@@ -1793,6 +1811,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
                 {focusedOverridden ? resetActionLabel(overrideResetTarget(focusedField)) : tr("record-keep-manual")}
               </Button>
             )}
+            {staleCopy && <>
+              <Button type="button" variant="outline" size="sm" disabled={saving || loading}
+                title={tr("stale-copy-refresh-to", { latest: displayRecordCell(staleCopy.latest, staleCopy.field_type) })}
+                onClick={() => settleStaleCopy("refresh")}>
+                {tr("gui-refresh")}
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={saving || loading}
+                title={tr("stale-copy-keep", { saved: displayRecordCell(staleCopy.copied, staleCopy.field_type) })}
+                onClick={() => settleStaleCopy("keep_as_manual")}>
+                {tr("record-keep-manual")}
+              </Button>
+            </>}
             <FieldDetailsPopover field={focusedField} fields={fields}
               valuesByKey={selectedValuesByKey} linkDisplayByKey={selectedLinkLabels} modifiedKeys={selectedModifiedKeys}
               override={focusedOverridden ? focusedOverride : null}
@@ -1842,6 +1872,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </div>
       </footer>
       )}
+      {isActive && copiedReview && <CopiedFieldsDialog
+        key={JSON.stringify(copiedReview)} profile={workspaceProfile} ownerProfile={metadataRef.current?.ownerProfile ?? profile}
+        table={table} id={copiedReview.id} revision={copiedReview.revision} readOnly={!canUpdate} start={copiedReview.start}
+        onBusy={(busy) => { setSaving(busy); onSaveStateChange(busy, ""); }}
+        onClose={() => setCopiedReview(undefined)}
+        onChange={async () => { session?.invalidateCounts(); bumpRecordDataRevision(); }}
+      />}
     </section>
   );
 }
