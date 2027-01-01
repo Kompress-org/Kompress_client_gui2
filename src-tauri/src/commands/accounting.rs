@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::wire::to_json;
 use common::proto::kompress::accounting::{
     ConfigureAccountingPeriodRequest, ListUnbalancedJournalsRequest,
 };
@@ -40,31 +41,6 @@ pub(crate) async fn check_period_profile(
     state.active_profile.check(&period.profile_name)
 }
 
-pub(crate) fn json_with_string_ids<T: serde::Serialize>(
-    response: T,
-) -> Result<serde_json::Value, String> {
-    fn visit(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(object) => {
-                for (key, item) in object {
-                    if key == "id" || key.ends_with("_id") {
-                        if let Some(id) = item.as_i64() {
-                            *item = serde_json::Value::String(id.to_string());
-                            continue;
-                        }
-                    }
-                    visit(item);
-                }
-            }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(|item| visit(item)),
-            _ => {}
-        }
-    }
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    visit(&mut value);
-    Ok(value)
-}
-
 #[tauri::command]
 pub async fn get_journal(
     state: State<'_, AppState>,
@@ -77,7 +53,7 @@ pub async fn get_journal(
         .get_journal(profile_name, journal_id)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -89,7 +65,7 @@ pub async fn get_accounting_period(
         .get_accounting_period(positive_id(&period_id, "period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -102,7 +78,7 @@ pub async fn close_journal(
         .close_journal(profile_name, positive_id(&journal_id, "journal id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -115,7 +91,7 @@ pub async fn reopen_journal(
         .reopen_journal(profile_name, positive_id(&journal_id, "journal id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -127,7 +103,7 @@ pub async fn get_accounting_status(
         .get_accounting_status(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -148,7 +124,7 @@ pub async fn list_unbalanced_journals(
         .list_unbalanced_journals(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -175,7 +151,7 @@ pub async fn configure_accounting_period(
         .configure_accounting_period(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -191,7 +167,7 @@ pub async fn close_accounting_period(
         .close_accounting_period(period, revaluation_preview)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -209,7 +185,7 @@ pub async fn reopen_accounting_period(
     }
     let response = client.reopen_accounting_period(period, review_token.unwrap_or_default())
         .await.map_err(super::record::record_command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -221,7 +197,7 @@ pub async fn approve_profile(
         .approve_profile(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -233,7 +209,7 @@ pub async fn get_profile_approval(
         .get_profile_approval(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -245,7 +221,7 @@ pub async fn list_accounting_periods(
         .list_accounting_periods(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 /// The date (`YYYY-MM-DD`) a date field's `value` means when it is only a day
@@ -364,7 +340,7 @@ pub async fn list_period_balances(
         .list_period_balances(positive_id(&period_id, "period id")?, preview_revaluation)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -376,7 +352,7 @@ pub async fn get_trial_balance(
         .get_trial_balance(positive_id(&period_id, "period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -388,7 +364,7 @@ pub async fn list_carry_forward(
         .list_carry_forward(positive_id(&target_period_id, "target period id")?)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response)
+    to_json(response)
 }
 
 #[derive(serde::Deserialize)]
@@ -491,7 +467,7 @@ pub async fn preview_financial_reports(
         .preview_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response.into_inner())
+    to_json(response.into_inner())
 }
 
 #[tauri::command]
@@ -504,7 +480,7 @@ pub async fn finalize_financial_reports(
         .finalize_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response.into_inner())
+    to_json(response.into_inner())
 }
 
 #[tauri::command]
@@ -522,7 +498,7 @@ pub async fn get_financial_report(
         .get_financial_report(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response.into_inner())
+    to_json(response.into_inner())
 }
 
 #[tauri::command]
@@ -546,7 +522,7 @@ pub async fn list_financial_reports(
         .list_financial_reports(request)
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_ids(response.into_inner())
+    to_json(response.into_inner())
 }
 
 pub(crate) fn format_account_number(number: &str) -> String {

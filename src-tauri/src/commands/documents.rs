@@ -37,14 +37,16 @@ pub(super) fn positive_id(value: &str) -> Result<i64, String> {
         .ok_or_else(|| format!("Invalid document source or template ID: {value}"))
 }
 
+/// A document response. The page reads its text layout and its template format in the form
+/// the template editor uses, everything else crosses as the contract has it.
 pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    fn stringify_ids(value: &mut serde_json::Value) -> Result<(), String> {
+    fn readable(value: &mut serde_json::Value) -> Result<(), String> {
         match value {
             serde_json::Value::Object(object) => {
                 for (name, item) in object.iter_mut() {
                     if name == "pdf_layout" && !item.is_null() {
                         let proto: common::proto::kompress::document_data::TextPdfLayout =
-                            serde_json::from_value(item.clone()).map_err(crate::commands::command_error)?;
+                            crate::wire::from_json(item.clone())?;
                         let layout = common::text_pdf::TextPdfLayout::try_from(proto)?;
                         *item = serde_json::to_value(layout).map_err(crate::commands::command_error)?;
                     } else if name == "format" {
@@ -59,52 +61,22 @@ pub(super) fn document_json<T: serde::Serialize>(response: T) -> Result<serde_js
                         if let Some(label) = label {
                             *item = serde_json::Value::String(label.into());
                         }
-                    } else if name == "preview_snapshot_ids" {
-                        if let Some(ids) = item.as_array_mut() {
-                            for id in ids {
-                                if let Some(number) = id.as_i64() {
-                                    *id = serde_json::Value::String(number.to_string());
-                                }
-                            }
-                        }
-                    } else if matches!(
-                        name.as_str(),
-                        "id" | "template_id"
-                            | "document_id"
-                            | "snapshot_id"
-                            | "archive_entry_id"
-                            | "schema_id"
-                            | "template_revision_id"
-                            | "applied_template_revision_id"
-                            | "attachment_id"
-                            | "attachment_schema_id"
-                            | "parent_link_column_id"
-                            | "table_definition_id"
-                            | "table_revision"
-                            | "table_def_id"
-                            | "record_id"
-                            | "column_id"
-                            | "source_revision"
-                    ) {
-                        if let Some(number) = item.as_i64() {
-                            *item = serde_json::Value::String(number.to_string());
-                        }
                     } else {
-                        stringify_ids(item)?;
+                        readable(item)?;
                     }
                 }
             }
             serde_json::Value::Array(items) => {
                 for item in items {
-                    stringify_ids(item)?;
+                    readable(item)?;
                 }
             }
             _ => {}
         }
         Ok(())
     }
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    stringify_ids(&mut value)?;
+    let mut value = crate::wire::to_json(response)?;
+    readable(&mut value)?;
     Ok(value)
 }
 

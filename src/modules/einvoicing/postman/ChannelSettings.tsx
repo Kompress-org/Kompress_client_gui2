@@ -194,7 +194,7 @@ export function ChannelSettings({ current, prepare, saved, advanced, report, ver
               {totals?.first_document && <span>{tr("postman-first", { date: formatLocalDateTime(totals.first_document, "minute") })}</span>}
               {item.account?.until && <span>{tr("postman-until", { date: formatLocalDateTime(item.account.until, "minute") })}</span>}
               {totals?.sent != null && totals.received != null &&
-                <span>{tr("postman-counts", { sent: totals.sent, received: totals.received })}</span>}
+                <span>{tr("postman-counts", { sent: Number(totals.sent), received: Number(totals.received) })}</span>}
             </div>
             <Button size="sm" variant="outline" onClick={() => showInvoices(item.name)}>{tr("postman-invoices")}</Button>
             {admin && canTestChannel(item) && !item.account?.activated && <Button size="sm" variant="outline" disabled={!!status}

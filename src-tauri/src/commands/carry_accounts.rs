@@ -27,7 +27,7 @@ fn display_money(
 }
 
 fn preview(mut response: proto::ListCarryAccountsResponse) -> Result<Value, String> {
-    use proto::{CarryAccountsIssueKind as Issue, CarryAccountsSelectionStatus as Status};
+    use proto::{CarryAccountsProblemKind as Problem, CarryAccountsSelectionStatus as Status};
     let currency = response
         .closing_account_balance
         .as_ref()
@@ -73,15 +73,15 @@ fn preview(mut response: proto::ListCarryAccountsResponse) -> Result<Value, Stri
             quantity.amount = money_text(&money_from_proto(quantity)?);
         }
     }
-    for issue in &mut response.issues {
-        let kind = Issue::try_from(issue.kind).map_err(|_| "Unknown carry issue kind")?;
-        if kind == Issue::Unspecified {
-            return Err("Missing carry issue kind".into());
+    for problem in &mut response.problems {
+        let kind = Problem::try_from(problem.kind).map_err(|_| "Unknown carry problem kind")?;
+        if kind == Problem::Unspecified {
+            return Err("Missing carry problem kind".into());
         }
-        // Opening-account issues can use the new year's currency.
+        // Opening-account problems can use the new year's currency.
         display_money(
-            &mut issue.amount,
-            if kind == Issue::OpeningAccountBalance {
+            &mut problem.amount,
+            if kind == Problem::OpeningAccountBalance {
                 opening_currency
             } else {
                 currency
@@ -157,7 +157,7 @@ fn preview(mut response: proto::ListCarryAccountsResponse) -> Result<Value, Stri
         .iter()
         .map(ToString::to_string)
         .collect();
-    let mut result = super::accounting::json_with_string_ids(response)?;
+    let mut result = crate::wire::to_json(response)?;
     result["closing_journal_ids"] = json!(closing_ids);
     result["opening_journal_ids"] = json!(opening_ids);
     result["balanced"] = json!(balanced);
@@ -212,7 +212,7 @@ pub async fn list_carry_accounts(
         None
     };
     let mut result = preview(response)?;
-    result["source"] = super::accounting::json_with_string_ids(source)?;
+    result["source"] = crate::wire::to_json(source)?;
     let mut records = serde_json::Map::new();
     for table in [
         "carry_account_settings",
@@ -312,7 +312,7 @@ mod tests {
         assert!(preview(response).is_err());
     }
     #[test]
-    fn carry_accounts_preview_maps_rules_and_rejects_unknown_issue_kinds() {
+    fn carry_accounts_preview_maps_rules_and_rejects_unknown_problem_kinds() {
         let mut response = proto::ListCarryAccountsResponse {
             settings: Some(proto::CarryAccountsSettings {
                 closing_rules: vec![proto::CarryAccountsClosingRule {
@@ -331,7 +331,7 @@ mod tests {
             result["closing_rules"][0],
             json!({"id": "42", "label": "P", "action": 2})
         );
-        response.issues.push(proto::CarryAccountsIssue {
+        response.problems.push(proto::CarryAccountsProblem {
             kind: 99,
             ..Default::default()
         });

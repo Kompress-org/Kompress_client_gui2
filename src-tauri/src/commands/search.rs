@@ -31,23 +31,6 @@ pub(crate) fn field_constraints(fields: &[SearchFieldInput]) -> (Vec<ColumnConst
     (must, linked, children)
 }
 
-pub(crate) fn search_response_json(
-    response: common::proto::kompress::search::SearchResponse,
-) -> Result<serde_json::Value, String> {
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    if let Some(hits) = value
-        .get_mut("hits")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for hit in hits {
-            if let Some(number) = hit.get("id").and_then(serde_json::Value::as_i64) {
-                hit["id"] = number.to_string().into();
-            }
-        }
-    }
-    Ok(value)
-}
-
 #[tauri::command]
 pub async fn search(
     state: State<'_, AppState>,
@@ -81,7 +64,7 @@ pub async fn search(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    search_response_json(resp)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -116,23 +99,17 @@ pub async fn search_table(
         })
         .await
         .map_err(crate::commands::command_error)?;
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    if let Some(hits) = value
+    let mut value = crate::wire::to_json(response)?;
+    if ledger_accounts && let Some(hits) = value
         .get_mut("hits")
         .and_then(serde_json::Value::as_array_mut)
     {
         for hit in hits {
-            if ledger_accounts {
-                let content: serde_json::Value = serde_json::from_str(hit["content_json"].as_str().unwrap_or("{}"))
-                    .map_err(crate::commands::command_error)?;
-                if let Some(number) = content["number"].as_str() {
-                    hit["account_number"] = number.into();
-                    hit["account_display"] = super::accounting::format_account_number(number).into();
-                }
-            }
-            let id = hit.get("id").and_then(serde_json::Value::as_i64);
-            if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
-                object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
+            let content: serde_json::Value = serde_json::from_str(hit["content_json"].as_str().unwrap_or("{}"))
+                .map_err(crate::commands::command_error)?;
+            if let Some(number) = content["number"].as_str() {
+                hit["account_number"] = number.into();
+                hit["account_display"] = super::accounting::format_account_number(number).into();
             }
         }
     }
@@ -173,19 +150,7 @@ pub async fn search_table_by_column(
         })
         .await
         .map_err(crate::commands::command_error)?;
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    if let Some(hits) = value
-        .get_mut("hits")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for hit in hits {
-            let id = hit.get("id").and_then(serde_json::Value::as_i64);
-            if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
-                object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
-            }
-        }
-    }
-    Ok(value)
+    crate::wire::to_json(response)
 }
 
 #[tauri::command]
@@ -208,20 +173,7 @@ pub async fn search_journals(
         .search_journals(profile_name, name_query, page_size, page_token)
         .await
         .map_err(crate::commands::command_error)?;
-    let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
-    if let Some(journals) = value
-        .get_mut("journals")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for journal in journals {
-            if let Some(object) = journal.as_object_mut() {
-                if let Some(id) = object.get("journal_id").and_then(serde_json::Value::as_i64) {
-                    object.insert("journal_id".into(), id.to_string().into());
-                }
-            }
-        }
-    }
-    Ok(value)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -267,20 +219,7 @@ pub async fn search_journals_page(
         })
         .await
         .map_err(crate::commands::command_error)?;
-    let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
-    if let Some(journals) = value
-        .get_mut("journals")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for journal in journals {
-            if let Some(object) = journal.as_object_mut() {
-                if let Some(id) = object.get("journal_id").and_then(serde_json::Value::as_i64) {
-                    object.insert("journal_id".into(), id.to_string().into());
-                }
-            }
-        }
-    }
-    Ok(value)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]
@@ -516,8 +455,7 @@ pub async fn list_company_updates(
     for update in page.updates {
         // Keep the entire approval token opaque so JS never rounds 64-bit IDs or revisions.
         let proposal = update.proposal.as_ref().map(serde_json::to_string).transpose().map_err(command_error)?;
-        let mut link = serde_json::to_value(update.link.ok_or("Missing company link")?).map_err(command_error)?;
-        super::record::stringify_link_versions(&mut link);
+        let link = crate::wire::to_json(update.link.ok_or("Missing company link")?)?;
         updates.push(serde_json::json!({
             "rowId": update.row_id.to_string(), "source": update.source,
             "outcome": update.outcome, "link": link, "proposal": proposal,

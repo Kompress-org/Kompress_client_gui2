@@ -196,7 +196,7 @@ export function DocumentDetail({ profile, id, revision, name, onBack, onSelect, 
       if (action === "archive") {
         if (!actions.archive || !canArchive) return;
         const entry = await legalArchiveApi.archiveStoreDocument(profile, id, doc.revision);
-        toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
+        toast.success(tr("legal-archive-stored", { id: entry.id }));
         if (active.current) onChanged(revision);
       } else {
         const { document } = await documentsApi.changeState(

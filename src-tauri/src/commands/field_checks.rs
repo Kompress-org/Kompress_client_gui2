@@ -84,7 +84,7 @@ fn today_word_in(
 pub fn fx_rule_issue(values: HashMap<String, String>) -> Option<&'static str> {
     common::fx_rule::validate(|key| values.get(key).map_or("", String::as_str))
         .err()
-        .map(common::fx_rule::FxRuleIssue::message_key)
+        .map(common::fx_rule::FxRuleProblem::message_key)
 }
 
 fn first_error(

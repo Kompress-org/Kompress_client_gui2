@@ -5,6 +5,7 @@ use tauri::State;
 
 use crate::commands::command_error;
 use crate::state::AppState;
+use crate::wire::to_json;
 
 fn positive_id(value: &str) -> Result<i64, String> {
     value
@@ -90,43 +91,6 @@ pub struct CreateTablesInput {
     assignment_table_name: Option<String>,
 }
 
-fn response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    fn stringify_ids(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(object) => {
-                for (key, value) in object {
-                    if key == "missing_column_ids" {
-                        if let Some(ids) = value.as_array_mut() {
-                            for id in ids {
-                                if let Some(number) = id.as_i64() {
-                                    *id = number.to_string().into();
-                                }
-                            }
-                        }
-                    } else if key == "id"
-                        || key == "revision"
-                        || key.ends_with("_id")
-                        || key.ends_with("_revision")
-                    {
-                        if let Some(number) = value.as_i64() {
-                            *value = number.to_string().into();
-                        } else {
-                            stringify_ids(value);
-                        }
-                    } else {
-                        stringify_ids(value);
-                    }
-                }
-            }
-            serde_json::Value::Array(values) => values.iter_mut().for_each(stringify_ids),
-            _ => {}
-        }
-    }
-    let mut value = serde_json::to_value(response).map_err(command_error)?;
-    stringify_ids(&mut value);
-    Ok(value)
-}
-
 fn client(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
     crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
@@ -177,7 +141,7 @@ pub async fn get_pricing_setup(
         },
     )
     .map_err(command_error)?;
-    response_json(
+    to_json(
         pricing
             .get_pricing_setup(request)
             .await
@@ -214,7 +178,7 @@ pub async fn create_pricing_tables(
         .await
         .map_err(command_error)?;
     state.table_structures.clear();
-    response_json(response.into_inner())
+    to_json(response.into_inner())
 }
 
 #[tauri::command]
@@ -253,7 +217,7 @@ pub async fn preview_pricing(
         },
     )
     .map_err(command_error)?;
-    response_json(
+    to_json(
         pricing
             .preview_pricing(request)
             .await
@@ -290,7 +254,7 @@ pub async fn get_pricing_history(
         },
     )
     .map_err(command_error)?;
-    response_json(
+    to_json(
         pricing
             .get_pricing_history(request)
             .await
@@ -305,7 +269,7 @@ mod tests {
 
     #[test]
     fn pricing_ids_and_exact_money_cross_the_browser_boundary_without_number_loss() {
-        let response = response_json(api::PreviewPricingResponse {
+        let response = to_json(api::PreviewPricingResponse {
             prices: vec![api::PricePreview {
                 binding_id: i64::MAX,
                 outcome: api::PricingOutcome::Suggested as i32,

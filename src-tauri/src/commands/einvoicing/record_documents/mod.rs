@@ -2,7 +2,7 @@
 use super::printed::TemplateChoice;
 use super::{
     AppState, INVOICE_FILES_LIMIT, State, api, command_error, invoice_files_response,
-    json_with_string_ids, positive_id, service,
+    positive_id, service, to_json,
 };
 
 /// A template of the invoice table, or a standard layout in one language.
@@ -51,7 +51,7 @@ pub async fn einvoicing_list_record_invoices(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(
+    to_json(
         service
             .list_record_invoices(request)
             .await

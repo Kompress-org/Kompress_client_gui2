@@ -1,8 +1,9 @@
 //! Legal archive: immutable records stored on request.
+use common::domain::DocumentId;
 use common::proto::kompress::legal_archive::{self as api, legal_archive_client::LegalArchiveClient};
 use tauri::State;
 
-use crate::{commands::command_error, state::AppState};
+use crate::{commands::command_error, state::AppState, wire::Wire};
 
 fn service(
     state: &State<'_, AppState>,
@@ -24,96 +25,96 @@ fn service(
 pub async fn legal_archive_store_file(
     state: State<'_, AppState>,
     payload: api::StoreFileRequest,
-) -> Result<api::Entry, String> {
+) -> Result<Wire<api::Entry>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .store_file(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn legal_archive_store_document(
     state: State<'_, AppState>,
     profile_name: String,
-    document_id: String,
-    expected_revision: i32,
-) -> Result<api::Entry, String> {
+    document_id: DocumentId,
+    document_revision: i32,
+) -> Result<Wire<api::Entry>, String> {
     let payload = api::StoreDocumentRequest {
         profile_name,
-        document_id: document_id.parse::<i64>().map_err(command_error)?,
-        expected_revision,
+        document_id: document_id.get(),
+        document_revision,
         ..Default::default()
     };
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .store_document(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn legal_archive_store_xml(
     state: State<'_, AppState>,
-    payload: api::StoreXmlRequest,
-) -> Result<api::Entry, String> {
+    payload: Wire<api::StoreXmlRequest>,
+) -> Result<Wire<api::Entry>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .store_xml(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn legal_archive_get(
     state: State<'_, AppState>,
-    payload: api::GetEntryRequest,
-) -> Result<api::Entry, String> {
+    payload: Wire<api::GetEntryRequest>,
+) -> Result<Wire<api::Entry>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .get_entry(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn legal_archive_list(
     state: State<'_, AppState>,
-    payload: api::ListEntriesRequest,
-) -> Result<api::ListEntriesResponse, String> {
+    payload: Wire<api::ListEntriesRequest>,
+) -> Result<Wire<api::ListEntriesResponse>, String> {
     let (mut service, token) = service(&state)?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.0)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .list_entries(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }
 
 #[tauri::command]
 pub async fn legal_archive_verify_chain(
     state: State<'_, AppState>,
     payload: api::VerifyChainRequest,
-) -> Result<api::VerifyChainResponse, String> {
+) -> Result<Wire<api::VerifyChainResponse>, String> {
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service
+    Ok(Wire(service
         .verify_chain(request)
         .await
         .map_err(command_error)?
-        .into_inner())
+        .into_inner()))
 }

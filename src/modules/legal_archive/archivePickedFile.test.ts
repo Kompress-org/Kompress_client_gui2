@@ -29,7 +29,7 @@ test("legal archive asks about the chosen file before reading and rechecks the p
       calls.push("store");
       assert.equal(profile, "Books");
       assert.deepEqual(file, { title: "terms.PDF", media_type: "application/pdf", content });
-      return { id: 8 } as Entry;
+      return { id: "8" } as Entry;
     });
     assert.deepEqual(calls, answer === "confirm" ? ["ask", "read", "store"] : answer === "changed-during-read" ? ["ask", "read"] : ["ask"]);
   }

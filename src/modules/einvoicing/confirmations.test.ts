@@ -176,7 +176,7 @@ test("equivalent postman reloads during setup and submission preserve every acco
     const outcome = await saveReviewedChannel(custom, Change.Connect, channels, [], {
       current: () => true, reviewed: () => selection === accountSelection(latest), preset,
       confirm: async () => { prompts++; return true; },
-      prepare: async () => { latest = [{ ...sandbox }, { ...live, account: { ...account, received: 9 } }]; },
+      prepare: async () => { latest = [{ ...sandbox }, { ...live, account: { ...account, received: "9" } }]; },
       put: async (_, _change, _expected, waiting) => {
         calls.push(waiting);
         latest = channels.map(item => ({ ...item }));

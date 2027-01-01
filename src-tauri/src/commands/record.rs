@@ -5,6 +5,7 @@ pub mod ledger_correction;
 pub mod history;
 
 use crate::state::AppState;
+use crate::wire::to_json;
 use common::domain::ReviewedLink;
 use common::proto::kompress::common::{AcceptLink, CellValue, CellWrite, LinkValue, cell_value::Kind};
 use common::proto::kompress::table_structure::TableStructureResponse;
@@ -30,7 +31,7 @@ pub async fn get_record_at_position(
         .get_table_data_by_position(profile_name, table_name, position)
         .await
         .map_err(crate::commands::command_error)?;
-    record_response_json(response)
+    to_json(response)
 }
 
 fn parse_navigation_mode(
@@ -59,74 +60,6 @@ pub(super) fn record_command_error(error: anyhow::Error) -> String {
         return value.to_string();
     }
     crate::commands::command_error(error)
-}
-
-fn json_with_string_field<T: serde::Serialize>(
-    response: T,
-    field: &str,
-) -> Result<serde_json::Value, String> {
-    let mut value = record_response_json(response)?;
-    let number = value.get(field).and_then(serde_json::Value::as_i64);
-    if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
-        object.insert(
-            field.to_owned(),
-            serde_json::Value::String(number.to_string()),
-        );
-    }
-    Ok(value)
-}
-
-fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    let row = if value.get("row").is_some() {
-        value.get_mut("row").ok_or("Missing row")?
-    } else {
-        &mut value
-    };
-    if let Some(number) = row.get("row_revision").and_then(serde_json::Value::as_i64) {
-        row["row_revision"] = number.to_string().into();
-    }
-    if let Some(records) = row
-        .get_mut("module_records")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for record in records {
-            if let Some(id) = record.get("record_id").and_then(serde_json::Value::as_i64) {
-                record["record_id"] = id.to_string().into();
-            }
-        }
-    }
-    if let Some(links) = row
-        .get_mut("resolved_links")
-        .and_then(serde_json::Value::as_object_mut)
-    {
-        for link in links.values_mut() {
-            stringify_link_versions(link);
-        }
-    }
-    Ok(value)
-}
-
-fn stringify_position(position: &mut serde_json::Value) {
-    if let Some(number) = position.get("revision").and_then(serde_json::Value::as_i64) {
-        position["revision"] = number.to_string().into();
-    }
-    if let Some(links) = position.get_mut("links").and_then(serde_json::Value::as_object_mut) {
-        for nested in links.values_mut() {
-            stringify_position(nested);
-        }
-    }
-}
-
-pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
-    if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
-        link["id"] = serde_json::Value::String(id.to_string());
-    }
-    for key in ["saved", "newer", "baseline"] {
-        if let Some(position) = link.get_mut(key) {
-            stringify_position(position);
-        }
-    }
 }
 
 /// The values of one record as the form sends them, typed by the structure of its table.
@@ -348,7 +281,7 @@ pub async fn get_last_record(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    json_with_string_field(resp, "last_id")
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -371,7 +304,7 @@ pub async fn get_record(
         .get_table_data(profile_name, table_name, id)
         .await
         .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -402,7 +335,7 @@ pub async fn get_filtered_record(
     {
         return Err("Server returned invalid filtered form navigation metadata".into());
     }
-    record_response_json(response)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -453,7 +386,7 @@ pub async fn get_record_for_navigation(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -501,7 +434,7 @@ pub async fn resolve_record_navigation_number(
         .get("id")
         .cloned()
         .ok_or("Navigation lookup returned no record ID")?;
-    let mut value = record_response_json(resp)?;
+    let mut value = to_json(resp)?;
     let object = value
         .as_object_mut()
         .ok_or("Navigation lookup returned an invalid response")?;
@@ -548,7 +481,7 @@ pub async fn get_adjacent_record(
         )
         .await
         .map_err(crate::commands::command_error)?;
-    record_response_json(resp)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -642,7 +575,7 @@ pub async fn create_record(
             .map_err(|status| refused_save_error(&state, &profile_name, &table_name, status))?
             .into_inner()
     };
-    json_with_string_field(resp, "inserted_id")
+    to_json(resp)
 }
 
 pub(super) fn move_preview_json(
@@ -763,9 +696,7 @@ pub async fn update_record(
                 .into_inner()
         }
     };
-    let mut result = record_response_json(&response)?;
-    result["updated_id"] = response.updated_id.to_string().into();
-    Ok(result)
+    to_json(response)
 }
 
 #[tauri::command]
@@ -804,7 +735,7 @@ pub async fn delete_record(
         .await
         .map_err(crate::commands::command_error)?
         .into_inner();
-    record_response_json(resp)
+    to_json(resp)
 }
 
 /// Keeps the protobuf variant through the webview boundary.
@@ -841,7 +772,7 @@ fn json_to_string_map(
 
 #[cfg(test)]
 mod tests {
-    use super::{REVIEW_REQUIRED_REASON, ROW_STALE_REASON, record_command_error};
+    use super::{HashMap, REVIEW_REQUIRED_REASON, ROW_STALE_REASON, record_command_error};
     use common::grpc_error::ERROR_REASON_METADATA_KEY;
 
     #[test]
@@ -892,15 +823,16 @@ mod tests {
     #[test]
     fn record_writes_keep_full_width_revisions_on_the_bridge() {
         use common::proto::kompress::tables_data::{PostTableDataResponse, PutTableDataResponse};
-        let created = super::json_with_string_field(PostTableDataResponse {
-            inserted_id: i64::MAX, row_revision: i64::MAX - 1, ..Default::default()
-        }, "inserted_id").unwrap();
-        assert_eq!(created["row_revision"], (i64::MAX - 1).to_string());
-        assert_eq!(created["inserted_id"], i64::MAX.to_string());
-        let updated = super::record_response_json(PutTableDataResponse {
-            row_revision: i64::MAX, ..Default::default()
+        let created = super::to_json(PostTableDataResponse {
+            inserted_id: i64::MAX, record_revision: i64::MAX - 1, ..Default::default()
         }).unwrap();
-        assert_eq!(updated["row_revision"], i64::MAX.to_string());
+        assert_eq!(created["record_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(created["inserted_id"], i64::MAX.to_string());
+        let updated = super::to_json(PutTableDataResponse {
+            updated_id: i64::MAX - 2, record_revision: i64::MAX, ..Default::default()
+        }).unwrap();
+        assert_eq!(updated["record_revision"], i64::MAX.to_string());
+        assert_eq!(updated["updated_id"], (i64::MAX - 2).to_string());
     }
 
     #[test]
@@ -947,17 +879,26 @@ mod tests {
 
     #[test]
     fn linked_ids_and_revisions_cross_the_browser_boundary_as_strings() {
-        let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
-          "link": {"id": i64::MAX, "saved": {"revision": 1}, "newer": {"revision": i64::MAX},
-                   "baseline": {"revision": 2, "links": {"nested": {"revision": i64::MAX}}}}
-        }}}))
-        .unwrap();
+        use common::proto::kompress::tables_data::{
+            GetLastTableDataResponse, GetTableDataResponse, ResolvedLinkValues, ResolvedTableLink, ResolvedTableLinkUpdate,
+        };
+        let values = |source_revision| ResolvedLinkValues { source_revision, ..Default::default() };
+        let link = ResolvedTableLink {
+            id: i64::MAX,
+            effective: Some(values(1)),
+            accepted: Some(ResolvedLinkValues { links: HashMap::from([("nested".into(), values(i64::MAX))]), ..values(2) }),
+            available_update: Some(ResolvedTableLinkUpdate { source_revision: i64::MAX - 1, ..Default::default() }),
+            ..Default::default()
+        };
+        let row = GetTableDataResponse { resolved_links: HashMap::from([("link".into(), link)]), ..Default::default() };
+        let response = super::to_json(GetLastTableDataResponse { row: Some(row), last_id: i64::MAX, ..Default::default() }).unwrap();
+        assert_eq!(response["last_id"], i64::MAX.to_string());
         let link = &response["row"]["resolved_links"]["link"];
         assert_eq!(link["id"], i64::MAX.to_string());
-        assert_eq!(link["saved"]["revision"], "1");
-        assert_eq!(link["newer"]["revision"], i64::MAX.to_string());
-        assert_eq!(link["baseline"]["revision"], "2");
-        assert_eq!(link["baseline"]["links"]["nested"]["revision"], i64::MAX.to_string());
+        assert_eq!(link["effective"]["source_revision"], "1");
+        assert_eq!(link["available_update"]["source_revision"], (i64::MAX - 1).to_string());
+        assert_eq!(link["accepted"]["source_revision"], "2");
+        assert_eq!(link["accepted"]["links"]["nested"]["source_revision"], i64::MAX.to_string());
     }
 
     #[test]

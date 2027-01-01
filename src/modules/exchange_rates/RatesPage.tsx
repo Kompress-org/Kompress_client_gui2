@@ -505,7 +505,7 @@ export default function RatesPage() {
                       detail: tr(
                         "ui-revision-value1-source-value2-value3-rate-date-value4-r",
                         {
-                          value1: x.row_revision ?? x.rowRevision,
+                          value1: x.record_revision,
                           value2: x.source_id ?? x.sourceId,
                           value3: x.determination_method ?? x.determinationMethod,
                           value4: formatTemporal(x.rate_date ?? x.rateDate ?? "?"),

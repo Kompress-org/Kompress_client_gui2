@@ -20,13 +20,13 @@ pub async fn einvoicing_get_answers(
 pub async fn einvoicing_resolve_answer(
     state: State<'_, AppState>,
     target: ReceivedTarget,
-    revision: String,
+    answer_token: String,
     finding: i32,
 ) -> Result<api::InvoiceAnswers, String> {
     let (mut client, token) = service(&state)?;
     let payload = api::ResolveInvoiceAnswerRequest {
         document: Some(target.proto()?),
-        revision,
+        answer_token,
         finding: api::InvoiceAnswerFinding::try_from(finding)
             .map_err(command_error)?
             .into(),

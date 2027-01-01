@@ -1,49 +1,16 @@
 use crate::state::AppState;
+use crate::wire::{from_json, to_json};
 use common::money::MoneyRounding;
 use common::proto::kompress::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
+use common::proto::kompress::exchange_rates::ListConversionEvidenceRequest;
 use tauri::State;
 
-fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    fn stringify_ids(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(object) => {
-                for (key, value) in object {
-                    if key.ends_with("_id") || key.ends_with("_revision") {
-                        if let Some(number) = value.as_i64() {
-                            *value = serde_json::Value::String(number.to_string());
-                        } else {
-                            stringify_ids(value);
-                        }
-                    } else {
-                        stringify_ids(value);
-                    }
-                }
-            }
-            serde_json::Value::Array(values) => values.iter_mut().for_each(stringify_ids),
-            _ => {}
-        }
+fn evidence_request(payload: serde_json::Value) -> Result<ListConversionEvidenceRequest, String> {
+    let request: ListConversionEvidenceRequest = from_json(payload)?;
+    if request.record_id <= 0 || request.before_evidence_id.is_some_and(|id| id <= 0) {
+        return Err("A record and the evidence before it are named by positive IDs".into());
     }
-    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-    stringify_ids(&mut value);
-    Ok(value)
-}
-
-fn parse_evidence_id(
-    payload: &mut serde_json::Value,
-    field: &str,
-    optional: bool,
-) -> Result<(), String> {
-    let value = payload.get(field);
-    if optional && value.is_none_or(serde_json::Value::is_null) {
-        return Ok(());
-    }
-    let id = value
-        .and_then(serde_json::Value::as_str)
-        .and_then(|value| value.parse::<i64>().ok())
-        .filter(|id| *id > 0)
-        .ok_or_else(|| format!("{field} must be a positive integer string"))?;
-    payload[field] = id.into();
-    Ok(())
+    Ok(request)
 }
 
 #[cfg(test)]
@@ -52,36 +19,38 @@ mod conversion_tests {
 
     #[test]
     fn conversion_evidence_ids_round_trip_without_javascript_number_loss() {
-        let mut payload = serde_json::json!({ "record_id": i64::MAX.to_string(), "before_evidence_id": "9007199254740993" });
-        parse_evidence_id(&mut payload, "record_id", false).unwrap();
-        parse_evidence_id(&mut payload, "before_evidence_id", true).unwrap();
-        assert_eq!(payload["record_id"].as_i64(), Some(i64::MAX));
-        let raw_evidence = r#"{"observation_id":9223372036854775807}"#;
-        let response = conversion_response_json(serde_json::json!({ "evidence": [{
-      "evidence_id": i64::MAX, "row_revision": 9007199254740993_i64,
-      "module_id": "exchange_rates", "provider_evidence_json": raw_evidence,
-    }] }))
-        .unwrap();
-        assert_eq!(response["evidence"][0]["evidence_id"], i64::MAX.to_string());
-        assert_eq!(response["evidence"][0]["row_revision"], "9007199254740993");
-        assert_eq!(
-            response["evidence"][0]["provider_evidence_json"],
-            raw_evidence
-        );
-        for invalid in [
-            serde_json::json!(1),
-            serde_json::json!("0"),
-            serde_json::json!("9223372036854775808"),
-        ] {
-            assert!(
-                parse_evidence_id(
-                    &mut serde_json::json!({ "record_id": invalid }),
-                    "record_id",
-                    false
-                )
-                .is_err()
-            );
+        use common::proto::kompress::exchange_rates::{ConversionEvidence, ListConversionEvidenceResponse};
+        let payload = |record_id: serde_json::Value, before: serde_json::Value| {
+            let mut json = to_json(ListConversionEvidenceRequest::default()).unwrap();
+            json["record_id"] = record_id;
+            json["before_evidence_id"] = before;
+            json
+        };
+        let request = evidence_request(payload(i64::MAX.to_string().into(), "9007199254740993".into())).unwrap();
+        assert_eq!((request.record_id, request.before_evidence_id), (i64::MAX, Some(9_007_199_254_740_993)));
+        assert_eq!(evidence_request(payload("1".into(), serde_json::Value::Null)).unwrap().before_evidence_id, None);
+        for invalid in [serde_json::json!(1), serde_json::json!("0"), serde_json::json!("9223372036854775808")] {
+            assert!(evidence_request(payload(invalid.clone(), serde_json::Value::Null)).is_err());
+            assert!(evidence_request(payload("1".into(), invalid)).is_err());
         }
+
+        let raw_evidence = r#"{"observation_id":9223372036854775807}"#;
+        let response = to_json(ListConversionEvidenceResponse {
+            evidence: vec![ConversionEvidence {
+                evidence_id: i64::MAX,
+                record_revision: 9_007_199_254_740_993,
+                custom_rate_revision: Some(i64::MAX),
+                provider_evidence_json: raw_evidence.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }).unwrap();
+        let evidence = &response["evidence"][0];
+        assert_eq!(evidence["evidence_id"], i64::MAX.to_string());
+        assert_eq!(evidence["record_revision"], "9007199254740993");
+        assert_eq!(evidence["custom_rate_revision"], i64::MAX.to_string());
+        // Saved JSON is text for the page and keeps its own numbers.
+        assert_eq!(evidence["provider_evidence_json"], raw_evidence);
     }
 }
 
@@ -102,7 +71,7 @@ pub async fn get_profile_rate_settings(
         .get_profile_exchange_rate_settings(profile_name)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -143,7 +112,7 @@ pub async fn get_ecb_status(
             }
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -160,7 +129,7 @@ pub async fn list_rate_sources(state: State<'_, AppState>) -> Result<serde_json:
         .list_rate_sources()
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    to_json(resp)
 }
 
 #[tauri::command]
@@ -177,22 +146,21 @@ pub async fn preview_conversion(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let req: common::proto::kompress::exchange_rates::PreviewDirectConversionRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+        from_json(payload)?;
     let resp = client
         .preview_direct_conversion(req)
         .await
         .map_err(crate::commands::command_error)?;
     MoneyRounding::try_from(resp.rounding_method).map_err(crate::commands::command_error)?;
-    conversion_response_json(resp)
+    to_json(resp)
 }
 
 #[tauri::command]
 pub async fn list_evidence(
     state: State<'_, AppState>,
-    mut payload: serde_json::Value,
+    payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    parse_evidence_id(&mut payload, "record_id", false)?;
-    parse_evidence_id(&mut payload, "before_evidence_id", true)?;
+    let req = evidence_request(payload)?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -201,8 +169,6 @@ pub async fn list_evidence(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let req: common::proto::kompress::exchange_rates::ListConversionEvidenceRequest =
-        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
     let resp = client
         .list_conversion_evidence(req)
         .await
@@ -211,5 +177,5 @@ pub async fn list_evidence(
         MoneyRounding::try_from(evidence.rounding_method)
             .map_err(crate::commands::command_error)?;
     }
-    conversion_response_json(resp)
+    to_json(resp)
 }

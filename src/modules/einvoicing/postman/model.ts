@@ -1,6 +1,7 @@
 import type { Delivery } from "../api.ts";
 import { RecordDelivery } from "../../../records/lib/lifecycle.ts";
 import { DeliveryStatus } from "../delivery.ts";
+import type { Int64 } from "../../../shared/utils/int64.ts";
 
 /** As declared in einvoicing.proto. */
 export const Protocol = { SapiSk: 2, Ipostar: 3 } as const;
@@ -24,7 +25,7 @@ export type PostmanProblem = { kind: ProblemKind; message: string; until: string
 export type ChannelLayout = { type_codes: string[]; format: string; mapping: string };
 export type Account = {
   id: string; environment: ProviderEnvironment; first_document: string; until: string;
-  sent: number | null; received: number | null;
+  sent: Int64 | null; received: Int64 | null;
   may_read_account: boolean;
   /** A sandbox account that now sends for real and was not connected once more yet. */
   activated: boolean;

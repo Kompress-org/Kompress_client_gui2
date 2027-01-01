@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { Int64 } from "@/shared/utils/int64";
 import type { RecordWarning } from "@/shared/record-warnings/RecordWarnings";
 import type { Change, ChannelOutcome, Waiting } from "./postman/setup";
 import type { XmlMapping } from "./attachments";
@@ -44,7 +45,7 @@ export type PreparedInvoice = {
 export type InvoicePage<Item> = { invoices: Item[]; next_before_id: string; may_mark_sent?: boolean };
 export type Delivery = {
   receiver_not_in_peppol: boolean; submission_advice: string;
-  billing: { plan: string | null; balance_cents: number | null; replayed: boolean } | null;
+  billing: { plan: string | null; balance_cents: Int64 | null; replayed: boolean } | null;
   draft_kinds: DraftKind[];
   id: string; channel: string; record_id: string; number: string; status: DeliveryStatus; http_status: number; response: string;
   document_sha256: string; created_at: string; provider_document_id: string;

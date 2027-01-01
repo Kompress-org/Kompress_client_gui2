@@ -30,11 +30,11 @@ export function VerifyChainBar({ profile, revision = 0, disabled = false }: { pr
     <Button variant="outline" disabled={disabled || checking || !profile} onClick={() => void verify()}>
       {tr(checking ? "legal-archive-verifying" : "legal-archive-verify")}
     </Button>
-    {result?.valid && <Badge variant="secondary">{tr("legal-archive-verify-valid", { count: result.verified_count })}</Badge>}
+    {result?.valid && <Badge variant="secondary">{tr("legal-archive-verify-valid", { count: Number(result.verified_count) })}</Badge>}
     {result && !result.valid && <Badge variant="destructive" title={result.detail}>
       {result.broken_entry_id === null
         ? tr("legal-archive-verify-failed", { detail: result.detail })
-        : tr("legal-archive-verify-broken", { id: String(result.broken_entry_id), detail: result.detail })}</Badge>}
+        : tr("legal-archive-verify-broken", { id: result.broken_entry_id, detail: result.detail })}</Badge>}
     {error && <span className="text-sm text-destructive-text">{error}</span>}
   </div>;
 }

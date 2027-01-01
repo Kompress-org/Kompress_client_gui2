@@ -80,7 +80,7 @@ function BillingDetails({ billing }: { billing: NonNullable<Delivery["billing"]>
     {billing.plan && <span><bdi>{tr("postman-plan", { name: billing.plan })}</bdi></span>}
     {billing.balance_cents != null && <span>{tr("postman-submission-balance", {
       amount: tr("postman-currency-missing", {
-        amount: tr("postman-cents", { count: billing.balance_cents, value: String(billing.balance_cents) }),
+        amount: tr("postman-cents", { count: Number(billing.balance_cents), value: billing.balance_cents }),
       }),
     })}</span>}
     {billing.replayed && <span>{tr("postman-original-billing")}</span>}

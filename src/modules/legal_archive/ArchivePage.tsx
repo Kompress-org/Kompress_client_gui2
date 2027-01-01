@@ -16,6 +16,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import type { Int64 } from "@/shared/utils/int64";
 import { EntryKind, type Entry } from "./api";
 import { VerifyChainBar } from "./VerifyChainBar";
 import { EntryDetail } from "./EntryDetail";
@@ -36,11 +37,11 @@ function ArchiveScope({ profile }: { profile: string }) {
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "legal_archive");
   const guardArchive = useActionGuard(profile, blocked, modules.revision);
   const [kind, setKind] = useState<number>(EntryKind.Any); const [entries, setEntries] = useState<Entry[]>([]);
-  const [more, setMore] = useState(false); const [nextBeforeId, setNextBeforeId] = useState(0);
+  const [more, setMore] = useState(false); const [nextBeforeId, setNextBeforeId] = useState<Int64>("0");
   const [filter, setFilter] = useState(""); const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<Entry | null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const [chainRevision, setChainRevision] = useState(0);
-  const alive = useRef(true); const request = useRef(0); const maxEntryId = useRef(0);
+  const alive = useRef(true); const request = useRef(0); const maxEntryId = useRef<Int64>("0");
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { const timer = setTimeout(() => setQuery(filter.trim()), 250); return () => clearTimeout(timer); }, [filter]);
 
@@ -50,12 +51,12 @@ function ArchiveScope({ profile }: { profile: string }) {
     finally { if (alive.current) setBusy(false); }
   }
   // A fresh load supersedes every request still in flight; "load older" continues the current one.
-  async function load(before = 0) {
+  async function load(before?: Int64) {
     const ticket = before ? request.current : ++request.current;
     const page = await legalArchiveApi.archiveEntries(profile, kind, before, null, query);
     if (!alive.current || ticket !== request.current) return;
-    const newest = page.entries[0]?.id ?? 0;
-    if (newest > maxEntryId.current) { maxEntryId.current = newest; setChainRevision(n => n + 1); }
+    const newest = page.entries[0]?.id ?? "0";
+    if (BigInt(newest) > BigInt(maxEntryId.current)) { maxEntryId.current = newest; setChainRevision(n => n + 1); }
     setEntries(current => before ? [...current, ...page.entries] : page.entries);
     setMore(page.has_more); setNextBeforeId(page.next_before_id);
   }
@@ -68,11 +69,12 @@ function ArchiveScope({ profile }: { profile: string }) {
       if (typeof path !== "string") return;
       const entry = await archivePickedFile(profile, path, isCurrent, readFile, legalArchiveApi.archiveStoreFile);
       if (!entry || !isCurrent()) return;
-      maxEntryId.current = Math.max(maxEntryId.current, entry.id); setChainRevision(n => n + 1);
-      toast.success(tr("legal-archive-stored", { id: String(entry.id) })); await load();
+      if (BigInt(entry.id) > BigInt(maxEntryId.current)) maxEntryId.current = entry.id;
+      setChainRevision(n => n + 1);
+      toast.success(tr("legal-archive-stored", { id: entry.id })); await load();
     }));
   }
-  async function openEntry(id: number) { setOpened(await legalArchiveApi.archiveEntry(profile, id)); }
+  async function openEntry(id: Int64) { setOpened(await legalArchiveApi.archiveEntry(profile, id)); }
   async function saveEntry(entry: Entry) {
     const path = await save({ defaultPath: entry.title });
     if (path) await writeFile(path, Uint8Array.from(entry.content));

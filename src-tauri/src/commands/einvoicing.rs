@@ -11,7 +11,7 @@ use common::proto::kompress::einvoicing::{self as api, einvoicing_client::Einvoi
 use tauri::State;
 
 use crate::{commands::command_error, state::AppState};
-use super::accounting::json_with_string_ids;
+use crate::wire::to_json;
 use super::documents::positive_id;
 
 fn service(
@@ -57,7 +57,7 @@ pub async fn einvoicing_list_channels(
     if channels.iter().any(|entry| entry.channel.is_none() || entry.account.is_none()) {
         return Err(serde_json::json!({ "i18n_key": "postman-changed" }).to_string());
     }
-    json_with_string_ids(channels)
+    to_json(channels)
 }
 
 fn selection_options(change: i32, waiting: i32) -> Result<(api::ChannelChange, api::WaitingPolicy), String> {
@@ -124,7 +124,7 @@ pub async fn einvoicing_list_prepared(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
+    to_json(service.list_prepared_invoices(request).await.map_err(command_error)?.into_inner())
 }
 
 // A single reply can carry the full XML alongside the PDF.
@@ -170,7 +170,7 @@ pub async fn einvoicing_issue_outgoing(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.issue_outgoing_invoice(request).await.map_err(command_error)?.into_inner())
+    to_json(service.issue_outgoing_invoice(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -186,7 +186,7 @@ pub async fn einvoicing_list_issued(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.list_issued_invoices(request).await.map_err(command_error)?.into_inner())
+    to_json(service.list_issued_invoices(request).await.map_err(command_error)?.into_inner())
 }
 
 fn issued_invoice_request(
@@ -204,7 +204,7 @@ fn issued_invoice_request(
 // Keep preview and archived PDFs out of serde_json::Value. Compact JSON escapes
 // newlines in the metadata, so its first LF separates it from the original bytes.
 fn invoice_files_response(files: impl serde::Serialize, pdf: Vec<u8>) -> Result<Vec<u8>, String> {
-    let mut buffer = serde_json::to_vec(&json_with_string_ids(files)?).map_err(command_error)?;
+    let mut buffer = serde_json::to_vec(&to_json(files)?).map_err(command_error)?;
     buffer.push(b'\n');
     buffer.extend_from_slice(&pdf);
     Ok(buffer)
@@ -241,7 +241,7 @@ pub async fn einvoicing_mark_sent(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.mark_invoice_sent(request).await.map_err(command_error)?.into_inner())
+    to_json(service.mark_invoice_sent(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -258,7 +258,7 @@ pub async fn einvoicing_list_deliveries(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.list_deliveries(request).await.map_err(command_error)?.into_inner())
+    to_json(service.list_deliveries(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -272,7 +272,7 @@ pub async fn einvoicing_reconcile_delivery(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner())
+    to_json(service.reconcile_delivery(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -327,7 +327,7 @@ pub async fn einvoicing_create_draft(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service.create_invoice_draft(request).await.map_err(command_error)?.into_inner())
+    to_json(service.create_invoice_draft(request).await.map_err(command_error)?.into_inner())
 }
 
 #[tauri::command]
@@ -338,7 +338,7 @@ pub async fn einvoicing_receive(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    to_json(service
         .receive_documents(request)
         .await
         .map_err(command_error)?
@@ -385,7 +385,7 @@ pub async fn einvoicing_list_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    to_json(service
         .list_received_documents(request)
         .await
         .map_err(command_error)?
@@ -460,7 +460,7 @@ pub async fn einvoicing_import_again(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    to_json(service
         .import_received_again(request)
         .await
         .map_err(command_error)?
@@ -477,7 +477,7 @@ pub async fn einvoicing_recheck_received(
     let (mut service, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(service
+    to_json(service
         .recheck_received_invoice(request)
         .await
         .map_err(command_error)?
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn inbox_record_ids_survive_the_webview_round_trip() {
-        let document = json_with_string_ids(api::ReceivedDocument {
+        let document = to_json(api::ReceivedDocument {
             id: i64::MAX,
             record_id: Some(i64::MAX - 1),
             ..Default::default()
@@ -584,7 +584,7 @@ mod tests {
 
     #[test]
     fn delivery_ids_cross_the_webview_as_strings() {
-        let delivery = json_with_string_ids(api::Delivery {
+        let delivery = to_json(api::Delivery {
             id: i64::MAX,
             archive_id: Some(i64::MAX),
             ..Default::default()

@@ -1,5 +1,5 @@
 use super::{AppState, ReceivedTarget, State, api, command_error, positive_id, service};
-use crate::commands::accounting::json_with_string_ids;
+use crate::wire::to_json;
 
 /// One received document and the year whose tables are offered for it.
 #[derive(serde::Deserialize)]
@@ -18,29 +18,6 @@ impl ChecklistTarget {
     }
 }
 
-/// Rows and records cross the webview as text, like every other ID.
-fn checklist_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-    fn visit(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(object) => {
-                for (key, item) in object {
-                    match item.as_i64() {
-                        Some(id) if key == "row" || key == "record" => {
-                            *item = serde_json::Value::String(id.to_string())
-                        }
-                        _ => visit(item),
-                    }
-                }
-            }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(visit),
-            _ => {}
-        }
-    }
-    let mut value = json_with_string_ids(response)?;
-    visit(&mut value);
-    Ok(value)
-}
-
 #[tauri::command]
 pub async fn einvoicing_get_checklist(
     state: State<'_, AppState>,
@@ -49,7 +26,7 @@ pub async fn einvoicing_get_checklist(
     let (mut client, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), target.proto()?)
         .map_err(command_error)?;
-    checklist_json(
+    to_json(
         client
             .get_invoice_checklist(request)
             .await
@@ -82,7 +59,7 @@ pub async fn einvoicing_set_item_needed(
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    checklist_json(
+    to_json(
         client
             .set_checklist_item_needed(request)
             .await
@@ -99,7 +76,7 @@ pub async fn einvoicing_create_missing(
     let (mut client, token) = service(&state)?;
     let request = kompress_app::transport::authenticated_request(token.as_deref(), target.proto()?)
         .map_err(command_error)?;
-    checklist_json(
+    to_json(
         client
             .create_missing_records(request)
             .await
@@ -138,7 +115,7 @@ pub async fn einvoicing_decide(
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    checklist_json(
+    to_json(
         client
             .decide_received_invoice(request)
             .await
@@ -153,7 +130,7 @@ mod tests {
 
     #[test]
     fn rows_and_records_cross_the_webview_as_text() {
-        let value = checklist_json(api::InvoiceChecklist {
+        let value = to_json(api::InvoiceChecklist {
             document: Some(api::ReceivedDocument {
                 id: i64::MAX,
                 ..Default::default()
