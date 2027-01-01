@@ -1,7 +1,7 @@
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/shared/layout/Disclosure";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { translate as tr, translateSystemMessage, useTranslation } from "@/i18n";
-import { blueprintColumnLabel, blueprintImportSummary, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintTableDifferences } from "@/tables/lib/blueprintImportPlan";
+import { blueprintActionLabelKey, blueprintColumnLabel, blueprintImportSummary, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintTableDifferences } from "@/tables/lib/blueprintImportPlan";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -106,7 +106,7 @@ export function BlueprintImportPlan({ actions, copySuggestions, blueprint, targe
       <DisclosureTrigger className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical", { count: actions.length })}</DisclosureTrigger><DisclosureContent>
       <div className="mt-3 max-h-80 space-y-3 overflow-auto rounded-md bg-muted p-3">
         {actions.map((item, index) => <div key={index}>
-          <p className="break-words font-medium">{["create", "reuse", "add", "enable", "conflict"].includes(item.action) ? tr(`blueprint-action-${item.action}`) : item.action}: {item.resource}</p>
+          <p className="break-words font-medium">{tr(blueprintActionLabelKey(item.action) ?? "ui-unknown")}: {item.resource}</p>
           <p className="whitespace-pre-wrap break-words text-muted-foreground">{translateSystemMessage(item.detail)}</p>
         </div>)}
       </div>

@@ -3,6 +3,8 @@ import { fieldKey, type DataMenuField, type DataMenuPreference } from "./recordV
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FieldView } from "./recordEditorHelpers.ts";
 
+export const DataMenuItemKind = { LinkedColumn: 1, Column: 2 } as const;
+
 export function parseTableUiHelper(raw: unknown) {
   const defaults = new Map<string, { field: DataMenuField; label?: string }>();
   if (!raw || typeof raw !== "object") return defaults;
@@ -11,15 +13,14 @@ export function parseTableUiHelper(raw: unknown) {
   if (!Array.isArray(items)) return defaults;
   for (const entry of items) {
     if (!entry || typeof entry !== "object") continue;
-    const kind = String(entry.kind ?? "").trim().toLowerCase();
     const label = typeof entry.label === "string" ? entry.label.trim() || undefined : undefined;
     let field: DataMenuField;
-    if (kind === "linked_column") {
+    if (entry.kind === DataMenuItemKind.LinkedColumn) {
       const linkColumn = String(entry.link_column ?? entry.linkColumn ?? "").trim();
       const column = String(entry.source_column ?? entry.sourceColumn ?? "").trim();
       if (!linkColumn || !column) continue;
       field = { linkColumn, column };
-    } else if (kind === "column" && typeof entry.column === "string" && entry.column.trim()) {
+    } else if (entry.kind === DataMenuItemKind.Column && typeof entry.column === "string" && entry.column.trim()) {
       field = { column: entry.column.trim() };
     } else continue;
     const key = fieldKey(field);

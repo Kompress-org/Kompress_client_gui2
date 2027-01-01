@@ -38,9 +38,13 @@ export type DuplicateDecision = { statement_reference: string; entry_index: numb
 export type BankRecord = { kind: SourceKind; table_id: string; row_id: string; revision: string };
 export type BankAllocation = { record: BankRecord; amount: Money };
 export type BankMatch = { id: string; entry_id: string; kind: SourceKind; allocations: BankAllocation[]; state: number; created_at: string; created_by: string; reason: string; mapping_fingerprint: string; purpose: MatchPurpose };
-export type BankHistory = { id: string; created_at: string; actor: string; action: string; reason: string; match_id: string };
+export const bankActionLabels: Record<number, string> = {
+  1: "bank-action-binding_saved", 2: "bank-action-imported", 3: "bank-action-confirmed",
+  4: "bank-action-reversed", 5: "bank-action-reconciled", 6: "bank-action-duplicate_resolved",
+};
+export type BankHistory = { id: string; created_at: string; actor: string; action: number; reason: string; match_id: string };
 export type BankDetail = { statement: BankStatement; entries: BankEntry[]; matches: BankMatch[]; history: BankHistory[] };
-export type BankCandidate = { record: BankRecord; amount: Money; remaining_amount: Money; reference: string; counterparty: string; date: string; evidence: string[]; evidence_codes: number[] };
+export type BankCandidate = { record: BankRecord; amount: Money; remaining_amount: Money; reference: string; counterparty: string; date: string; evidence_codes: number[] };
 export type BankSuggestions = { candidates: BankCandidate[]; ambiguous: boolean };
 export type BankReconciliation = {
   id: string; binding_id: string; through_date: string; reconciled_through: string;
@@ -77,7 +81,7 @@ const issue = object({ kind: enumeration(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 
 const record = object({ kind, table_id: id, row_id: id, revision: id });
 const allocation = object({ record, amount: money });
 const match = object({ id, entry_id: id, kind, allocations: array(allocation), state: enumeration(1, 2), created_at: text, created_by: text, reason: text, mapping_fingerprint: text, purpose: enumeration(1, 2, 3) });
-const history = object({ id, created_at: text, actor: text, action: text, reason: text, match_id: optionalId });
+const history = object({ id, created_at: text, actor: text, action: enumeration(1, 2, 3, 4, 5, 6), reason: text, match_id: optionalId });
 function parse<T>(value: unknown, validate: Validator): T {
   if (!validate(value)) throw new Error("Invalid bank reconciliation response");
   return value as T;
@@ -93,7 +97,7 @@ export const parseBankPreview = (value: unknown) => parse<BankPreview>(value, ob
   statements: array(object({ statement, entries: array(entry), issues: array(issue) })) }));
 export const parseBankDetail = (value: unknown) => parse<BankDetail>(value, object({ statement, entries: array(entry), matches: array(match), history: array(history) }));
 export const parseBankSuggestions = (value: unknown) => parse<BankSuggestions>(value, object({ ambiguous: bool,
-  candidates: array(object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence: array(text) })) }));
+  candidates: array(object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence_codes: array(enumeration(1, 2, 3, 4, 5)) })) }));
 export const parseBankReconciliation = (value: unknown) => parse<BankReconciliation>(value, object({ id, binding_id: id, through_date: date,
   reconciled_through: optionalDate, statement_opening_balance: optionalMoney, statement_closing_balance: optionalMoney,
   ledger_opening_balance: money, ledger_closing_balance: money, issues: array(issue), created_at: text, source_fingerprint: text }));
@@ -128,7 +132,7 @@ export type ReviewItem = { entry: BankEntry; groups: ReviewGroup[]; matches: Ban
 export type AccountReview = { binding_id: string; through_date: string; state: number; items: ReviewItem[]; issues: BankIssue[]; reconciliation: BankReconciliation | null;
   automatically_resolved: number; resolved_count: number; total_count: number; calculated_at: string };
 export type ResolutionGroup = { kind: SourceKind; allocations: BankAllocation[]; purpose: MatchPurpose };
-const candidate = object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence: array(text), evidence_codes: array(enumeration(1, 2, 3, 4, 5)) });
+const candidate = object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence_codes: array(enumeration(1, 2, 3, 4, 5)) });
 const count: Validator = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const reviewGroup = object({ kind, state: enumeration(1, 2, 3, 4), remaining_amount: money, candidates: array(candidate), proposed_allocations: array(allocation), proposed_purpose: enumeration(1, 2, 3), certain: bool });
 export const parseAccountReview = (value: unknown) => parse<AccountReview>(value, object({ binding_id: id, through_date: optionalDate, state: enumeration(1, 2, 3),

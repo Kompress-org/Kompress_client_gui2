@@ -1,5 +1,27 @@
 use crate::state::AppState;
+use common::permission::{action_name, parse_action};
+use common::proto::kompress::auth::{GrantableObject, GrantableObjectKind, Permission, PermissionAction};
 use tauri::State;
+
+/// The pages name an action by the word its grant is stored under.
+fn name(action: PermissionAction) -> &'static str {
+    action_name(action as i32).unwrap_or_default()
+}
+
+fn permission_json(permission: &Permission) -> serde_json::Value {
+    serde_json::json!({"object": permission.object, "action": action_name(permission.action)})
+}
+
+fn object_json(object: &GrantableObject) -> serde_json::Value {
+    let actions: Vec<_> = object.allowed_actions.iter().map(|action| action_name(*action)).collect();
+    serde_json::json!({
+        "object": object.object,
+        "profile_name": object.profile_name,
+        "table_name": object.table_name,
+        "kind": object.kind,
+        "allowed_actions": actions,
+    })
+}
 
 #[tauri::command]
 pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
@@ -18,7 +40,8 @@ pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json:
         .get_authorization(&token)
         .await
         .map_err(crate::commands::command_error)?;
-    serde_json::to_value(snap).map_err(crate::commands::command_error)
+    let permissions: Vec<_> = snap.permissions.iter().map(permission_json).collect();
+    Ok(serde_json::json!({"role": snap.role, "permissions": permissions}))
 }
 
 #[tauri::command]
@@ -87,24 +110,27 @@ pub async fn list_grants(
         .map_err(crate::commands::command_error)?;
     // Build grouped grant matrix like `gui_app/permissions/mod.rs:822 build_groups`
     let groups = build_groups(&objects, &perms.permissions, &perms.effective_permissions);
+    let permissions: Vec<_> = perms.permissions.iter().map(permission_json).collect();
+    let effective: Vec<_> = perms.effective_permissions.iter().map(permission_json).collect();
+    let objects: Vec<_> = objects.iter().map(object_json).collect();
     Ok(
-        serde_json::json!({"role": role, "permissions": perms.permissions, "effective": perms.effective_permissions, "objects": objects, "groups": groups, "grant_parent": "", "has_direct": !perms.permissions.is_empty()}),
+        serde_json::json!({"role": role, "permissions": permissions, "effective": effective, "objects": objects, "groups": groups, "grant_parent": "", "has_direct": !permissions.is_empty()}),
     )
 }
 
 fn build_groups(
-    objects: &[common::proto::kompress::auth::GrantableObject],
-    direct: &[common::proto::kompress::auth::Permission],
-    effective: &[common::proto::kompress::auth::Permission],
+    objects: &[GrantableObject],
+    direct: &[Permission],
+    effective: &[Permission],
 ) -> Vec<serde_json::Value> {
-    const ACTIONS: [&str; 7] = [
-        "read",
-        "insert",
-        "update",
-        "delete",
-        "export",
-        "import",
-        "deny_read",
+    const ACTIONS: [PermissionAction; 7] = [
+        PermissionAction::Read,
+        PermissionAction::Insert,
+        PermissionAction::Update,
+        PermissionAction::Delete,
+        PermissionAction::Export,
+        PermissionAction::Import,
+        PermissionAction::DenyRead,
     ];
     let mut titles: Vec<(String, bool)> = vec![];
     let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
@@ -121,26 +147,26 @@ fn build_groups(
                 titles.len() - 1
             }
         };
-        let actions: &[&str] = if obj.kind == "templates" {
-            &["create_delete"]
+        let actions: &[PermissionAction] = if obj.kind() == GrantableObjectKind::Templates {
+            &[PermissionAction::CreateDelete]
         } else {
             &ACTIONS
         };
         let cells: Vec<serde_json::Value> = actions.iter().map(|action| {
-      let held = direct.iter().any(|p| p.object == obj.object && p.action == *action);
-      let inherited = !held && effective.iter().any(|p| p.action == *action && covers(&p.object, &obj.object));
-      serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
+      let held = direct.iter().any(|p| p.object == obj.object && p.action() == *action);
+      let inherited = !held && effective.iter().any(|p| p.action() == *action && covers(&p.object, &obj.object));
+      serde_json::json!({"action": name(*action), "allowed": obj.allowed_actions.contains(&i32::from(*action)), "direct": held, "inherited": inherited })
     }).collect();
-        let allowed = |action: &str| obj.allowed_actions.iter().any(|a| a == action);
+        let allowed = |action: PermissionAction| obj.allowed_actions.contains(&i32::from(action));
         let rules = RowRules { object: &obj.object, direct, effective };
-        let covered = |action: &str| rules.allowed(action, true);
-        let default_covered = |action: &str| rules.allowed(action, false);
+        let covered = |action: PermissionAction| rules.allowed(action, true);
+        let default_covered = |action: PermissionAction| rules.allowed(action, false);
         let level = AccessLevel::from_held(covered);
         let default_level = AccessLevel::from_held(default_covered);
         let default_from_wildcard = AccessLevel::LADDER.iter().any(|action| {
-            default_covered(action)
+            default_covered(*action)
                 && direct.iter().any(|p| {
-                    p.action == *action && p.object != obj.object && covers(&p.object, &obj.object)
+                    p.action() == *action && p.object != obj.object && covers(&p.object, &obj.object)
                 })
         });
         let max_level = AccessLevel::ALL
@@ -150,12 +176,12 @@ fn build_groups(
                 level
                     .actions()
                     .iter()
-                    .all(|action| allowed(action) && !rules.denied_elsewhere(action))
+                    .all(|action| allowed(*action) && !rules.denied_elsewhere(*action))
             })
             .unwrap_or(AccessLevel::None);
         let custom = AccessLevel::LADDER
             .iter()
-            .any(|action| covered(action) != level.actions().contains(action));
+            .any(|action| covered(*action) != level.actions().contains(action));
         let default_source = match (default_level, default_from_wildcard) {
             (AccessLevel::None, _) => None,
             (_, true) => Some("default"),
@@ -174,8 +200,8 @@ fn build_groups(
             "default_source": default_source,
             "max_level": max_level,
             "custom": custom,
-            "export": covered("export"),
-            "import": covered("import"),
+            "export": covered(PermissionAction::Export),
+            "import": covered(PermissionAction::Import),
         }));
     }
     titles
@@ -206,23 +232,24 @@ enum AccessLevel {
 
 impl AccessLevel {
     const ALL: [AccessLevel; 4] = [Self::None, Self::View, Self::Edit, Self::Full];
-    const LADDER: [&'static str; 4] = ["read", "insert", "update", "delete"];
+    const LADDER: [PermissionAction; 4] =
+        [PermissionAction::Read, PermissionAction::Insert, PermissionAction::Update, PermissionAction::Delete];
 
-    fn actions(self) -> &'static [&'static str] {
+    fn actions(self) -> &'static [PermissionAction] {
         match self {
             Self::None => &[],
-            Self::View => &["read"],
-            Self::Edit => &["read", "insert", "update"],
-            Self::Full => &["read", "insert", "update", "delete"],
+            Self::View => &[PermissionAction::Read],
+            Self::Edit => &[PermissionAction::Read, PermissionAction::Insert, PermissionAction::Update],
+            Self::Full => &Self::LADDER,
         }
     }
 
     /// The highest level whose actions are all held.
-    fn from_held(held: impl Fn(&str) -> bool) -> Self {
+    fn from_held(held: impl Fn(PermissionAction) -> bool) -> Self {
         Self::ALL
             .into_iter()
             .rev()
-            .find(|level| level.actions().iter().all(|action| held(action)))
+            .find(|level| level.actions().iter().all(|action| held(*action)))
             .unwrap_or(Self::None)
     }
 }
@@ -240,39 +267,39 @@ fn covers(granted: &str, object: &str) -> bool {
 /// parent role, because only the first can be changed from this row.
 struct RowRules<'a> {
     object: &'a str,
-    direct: &'a [common::proto::kompress::auth::Permission],
-    effective: &'a [common::proto::kompress::auth::Permission],
+    direct: &'a [Permission],
+    effective: &'a [Permission],
 }
 
 impl RowRules<'_> {
-    fn set_here(&self, action: &str) -> bool {
-        self.direct.iter().any(|p| p.object == self.object && p.action == action)
+    fn set_here(&self, action: PermissionAction) -> bool {
+        self.direct.iter().any(|p| p.object == self.object && p.action() == action)
     }
 
-    fn reaches_from_elsewhere(&self, action: &str) -> bool {
+    fn reaches_from_elsewhere(&self, action: PermissionAction) -> bool {
         let set_here = self.set_here(action);
         self.effective.iter().any(|p| {
-            p.action == action && covers(&p.object, self.object) && !(p.object == self.object && set_here)
+            p.action() == action && covers(&p.object, self.object) && !(p.object == self.object && set_here)
         })
     }
 
-    fn denial(action: &str) -> &'static str {
+    fn denial(action: PermissionAction) -> PermissionAction {
         match action {
-            "read" => "deny_read",
-            "insert" => "deny_insert",
-            "update" => "deny_update",
-            "delete" => "deny_delete",
-            "export" => "deny_export",
-            _ => "deny_import",
+            PermissionAction::Read => PermissionAction::DenyRead,
+            PermissionAction::Insert => PermissionAction::DenyInsert,
+            PermissionAction::Update => PermissionAction::DenyUpdate,
+            PermissionAction::Delete => PermissionAction::DenyDelete,
+            PermissionAction::Export => PermissionAction::DenyExport,
+            _ => PermissionAction::DenyImport,
         }
     }
 
-    fn denied_elsewhere(&self, action: &str) -> bool {
+    fn denied_elsewhere(&self, action: PermissionAction) -> bool {
         self.reaches_from_elsewhere(Self::denial(action))
     }
 
     /// Whether the role may do `action` here; `own` counts the rules set on this object.
-    fn allowed(&self, action: &str, own: bool) -> bool {
+    fn allowed(&self, action: PermissionAction, own: bool) -> bool {
         let denial = Self::denial(action);
         let granted = self.reaches_from_elsewhere(action) || (own && self.set_here(action));
         let denied = self.reaches_from_elsewhere(denial) || (own && self.set_here(denial));
@@ -288,15 +315,15 @@ pub struct GrantChange {
     import: bool,
 }
 
-type GrantPairs = Vec<(String, String)>;
+type GrantPairs = Vec<(String, PermissionAction)>;
 
 /// Turns the wanted state of each object into the rules to add and the rules on
 /// that object to remove. Going below what a wider grant or a parent gives is
 /// done with a denial on the object, so the wider grant keeps covering new tables.
 fn plan_grant_changes(
-    objects: &[common::proto::kompress::auth::GrantableObject],
-    direct: &[common::proto::kompress::auth::Permission],
-    effective: &[common::proto::kompress::auth::Permission],
+    objects: &[GrantableObject],
+    direct: &[Permission],
+    effective: &[Permission],
     changes: &[GrantChange],
 ) -> Result<(GrantPairs, GrantPairs), String> {
     let mut revokes = vec![];
@@ -307,26 +334,26 @@ fn plan_grant_changes(
             .find(|o| o.object == change.object)
             .ok_or_else(|| format!("'{}' cannot be granted to this role", change.object))?;
         let rules = RowRules { object: &obj.object, direct, effective };
-        let mut wanted: Vec<&str> = change.level.actions().to_vec();
+        let mut wanted = change.level.actions().to_vec();
         if change.export {
-            wanted.push("export");
+            wanted.push(PermissionAction::Export);
         }
         if change.import {
-            wanted.push("import");
+            wanted.push(PermissionAction::Import);
         }
-        let pair = |action: &str| (obj.object.clone(), action.to_string());
-        let grantable = |action: &str| {
-            obj.allowed_actions.iter().any(|a| a == action)
+        let pair = |action: PermissionAction| (obj.object.clone(), action);
+        let grantable = |action: PermissionAction| {
+            obj.allowed_actions.contains(&i32::from(action))
                 .then_some(())
-                .ok_or_else(|| format!("'{action}' cannot be granted on '{}'", obj.object))
+                .ok_or_else(|| format!("'{}' cannot be granted on '{}'", name(action), obj.object))
         };
-        for action in ["read", "insert", "update", "delete", "export", "import"] {
+        for action in AccessLevel::LADDER.into_iter().chain([PermissionAction::Export, PermissionAction::Import]) {
             let denial = RowRules::denial(action);
             let (own_allow, own_deny) = (rules.set_here(action), rules.set_here(denial));
             let (other_allow, other_deny) = (rules.reaches_from_elsewhere(action), rules.reaches_from_elsewhere(denial));
             if wanted.contains(&action) {
                 if other_deny {
-                    return Err(format!("'{action}' on '{}' is denied by a wider rule or a parent role", obj.object));
+                    return Err(format!("'{}' on '{}' is denied by a wider rule or a parent role", name(action), obj.object));
                 }
                 if own_deny {
                     revokes.push(pair(denial));
@@ -403,16 +430,18 @@ pub async fn apply_grant_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use PermissionAction::{
+        Delete, DenyDelete, DenyExport, DenyImport, DenyInsert, DenyRead, DenyUpdate, Export, Import, Insert, Read, Update,
+    };
 
     #[test]
     fn profile_template_checkbox_defaults_off_and_reflects_the_single_grant() {
-        use common::proto::kompress::auth::{GrantableObject, Permission};
         let objects = [GrantableObject {
-            kind: "templates".into(), profile_name: "books".into(), object: "templates:books".into(),
-            allowed_actions: vec!["create_delete".into()],
+            kind: GrantableObjectKind::Templates as i32, profile_name: "books".into(), object: "templates:books".into(),
+            allowed_actions: vec![PermissionAction::CreateDelete as i32],
             ..Default::default()
         }];
-        let grant = [Permission { object: "templates:books".into(), action: "create_delete".into() }];
+        let grant = [Permission { object: "templates:books".into(), action: PermissionAction::CreateDelete as i32 }];
         for (direct, effective, held, inherited) in [
             (&[][..], &[][..], false, false),
             (&grant[..], &grant[..], true, false),
@@ -430,14 +459,14 @@ mod tests {
     fn diagnostic_restrictions_are_exposed_in_the_grant_matrix() {
         let object = "diagnostics:internal-errors";
         let groups = build_groups(
-            &[common::proto::kompress::auth::GrantableObject {
+            &[GrantableObject {
                 object: object.into(),
-                allowed_actions: vec!["deny_read".into()],
+                allowed_actions: vec![PermissionAction::DenyRead as i32],
                 ..Default::default()
             }],
-            &[common::proto::kompress::auth::Permission {
+            &[Permission {
                 object: object.into(),
-                action: "deny_read".into(),
+                action: PermissionAction::DenyRead as i32,
             }],
             &[],
         );
@@ -458,8 +487,7 @@ mod tests {
 
     #[test]
     fn levels_map_to_ladder_actions_and_leave_inherited_access_alone() {
-        use common::proto::kompress::auth::{GrantableObject, Permission};
-        let permission = |object: &str, action: &str| Permission {
+        let permission = |object: &str, action: PermissionAction| Permission {
             object: object.into(),
             action: action.into(),
         };
@@ -469,14 +497,14 @@ mod tests {
             table_name: "invoices".into(),
             profile_name: "main".into(),
             allowed_actions: [
-                "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
+                Read, Insert, Update, Delete, Export, Import, DenyRead, DenyInsert, DenyUpdate, DenyDelete, DenyExport, DenyImport,
             ]
-            .map(String::from)
+            .map(i32::from)
             .to_vec(),
             ..Default::default()
         }];
-        let direct = vec![permission(object, "read"), permission(object, "delete")];
-        let effective = vec![permission(object, "read"), permission(object, "delete"), permission("data:main/*", "update")];
+        let direct = vec![permission(object, Read), permission(object, Delete)];
+        let effective = vec![permission(object, Read), permission(object, Delete), permission("data:main/*", Update)];
         let change = |level, export| GrantChange {
             object: object.into(),
             level,
@@ -485,19 +513,18 @@ mod tests {
         };
 
         let (revokes, grants) = plan_grant_changes(&objects, &direct, &effective, &[change(AccessLevel::Edit, true)]).unwrap();
-        assert_eq!(revokes, vec![(object.to_string(), "delete".to_string())]);
-        assert_eq!(grants, vec![(object.to_string(), "insert".to_string()), (object.to_string(), "export".to_string())]);
+        assert_eq!(revokes, vec![(object.to_string(), Delete)]);
+        assert_eq!(grants, vec![(object.to_string(), Insert), (object.to_string(), Export)]);
 
         let (revokes, grants) = plan_grant_changes(&objects, &direct, &effective, &[change(AccessLevel::None, false)]).unwrap();
-        assert_eq!(revokes, vec![(object.to_string(), "delete".to_string()), (object.to_string(), "read".to_string())]);
-        assert_eq!(grants, vec![(object.to_string(), "deny_update".to_string())]);
+        assert_eq!(revokes, vec![(object.to_string(), Delete), (object.to_string(), Read)]);
+        assert_eq!(grants, vec![(object.to_string(), DenyUpdate)]);
     }
 
     #[test]
     fn going_below_the_profile_default_stores_denials_on_the_table() {
-        use common::proto::kompress::auth::{GrantableObject, Permission};
         let object = "data:main/invoices";
-        let wildcard: Vec<Permission> = ["read", "insert", "update", "delete"]
+        let wildcard: Vec<Permission> = [Read, Insert, Update, Delete]
             .map(|action| Permission { object: "data:main/*".into(), action: action.into() })
             .to_vec();
         let objects = vec![GrantableObject {
@@ -505,9 +532,9 @@ mod tests {
             table_name: "invoices".into(),
             profile_name: "main".into(),
             allowed_actions: [
-                "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
+                Read, Insert, Update, Delete, Export, Import, DenyRead, DenyInsert, DenyUpdate, DenyDelete, DenyExport, DenyImport,
             ]
-            .map(String::from)
+            .map(i32::from)
             .to_vec(),
             ..Default::default()
         }];
@@ -516,12 +543,12 @@ mod tests {
         assert!(revokes.is_empty());
         assert_eq!(
             grants,
-            ["deny_insert", "deny_update", "deny_delete"].map(|a| (object.to_string(), a.to_string())).to_vec()
+            [DenyInsert, DenyUpdate, DenyDelete].map(|a| (object.to_string(), a)).to_vec()
         );
 
         // Once the denials exist the row reads Edit-less, and raising it again removes them.
         let mut direct = wildcard.clone();
-        direct.extend(["deny_insert", "deny_update", "deny_delete"].map(|a| Permission { object: object.into(), action: a.into() }));
+        direct.extend([DenyInsert, DenyUpdate, DenyDelete].map(|a| Permission { object: object.into(), action: a.into() }));
         let groups = build_groups(&objects, &direct, &direct);
         let row = &groups[0]["rows"][0];
         assert_eq!(row["level"], "view");
@@ -535,8 +562,7 @@ mod tests {
 
     #[test]
     fn rows_report_level_default_and_custom_state() {
-        use common::proto::kompress::auth::{GrantableObject, Permission};
-        let permission = |object: &str, action: &str| Permission {
+        let permission = |object: &str, action: PermissionAction| Permission {
             object: object.into(),
             action: action.into(),
         };
@@ -544,10 +570,10 @@ mod tests {
             object: "data:main/invoices".into(),
             table_name: "invoices".into(),
             profile_name: "main".into(),
-            allowed_actions: ["read", "insert", "update", "delete"].map(String::from).to_vec(),
+            allowed_actions: [Read, Insert, Update, Delete].map(i32::from).to_vec(),
             ..Default::default()
         }];
-        let direct = vec![permission("data:main/*", "read"), permission("data:main/invoices", "delete")];
+        let direct = vec![permission("data:main/*", Read), permission("data:main/invoices", Delete)];
         let effective = direct.clone();
         let groups = build_groups(&objects, &direct, &effective);
         let row = &groups[0]["rows"][0];
@@ -562,11 +588,11 @@ mod tests {
     #[test]
     fn all_profiles_grants_are_separate_from_the_global_profile() {
         let objects = vec![
-            common::proto::kompress::auth::GrantableObject {
+            GrantableObject {
                 object: "data:*".into(),
                 ..Default::default()
             },
-            common::proto::kompress::auth::GrantableObject {
+            GrantableObject {
                 object: "data:global/*".into(),
                 profile_name: "global".into(),
                 ..Default::default()
@@ -609,32 +635,33 @@ pub async fn create_role(
         .await
         .map_err(crate::commands::command_error)?;
     // starter grants – same wildcards as `permissions/mod.rs:87 starter_grants`
-    let grants: Vec<(&str, &str)> = match access.as_str() {
+    let grants: Vec<(&str, PermissionAction)> = match access.as_str() {
         "Read-only" | "read" => vec![
-            ("data:*", "read"),
-            ("journal:*", "read"),
-            ("exchange-rates:*", "read"),
+            ("data:*", PermissionAction::Read),
+            ("journal:*", PermissionAction::Read),
+            ("exchange-rates:*", PermissionAction::Read),
         ],
         "Full access" | "full" => {
-            let mut g = vec![("exchange-rates:*", "read")];
+            let mut g = vec![("exchange-rates:*", PermissionAction::Read)];
             for o in ["data:*", "journal:*"] {
-                for a in ["read", "insert", "update", "delete"] {
+                for a in AccessLevel::LADDER {
                     g.push((o, a));
                 }
             }
-            g.push(("data:*", "export"));
-            g.push(("data:*", "import"));
+            g.push(("data:*", PermissionAction::Export));
+            g.push(("data:*", PermissionAction::Import));
             g
         }
         _ => vec![],
     };
     for (object, action) in grants {
         if let Err(e) = auth
-            .grant_permission(&token, name.clone(), object.into(), action.into())
+            .grant_permission(&token, name.clone(), object.into(), action)
             .await
         {
             return Err(format!(
-                "Role '{name}' was created, but granting {action} on {object} failed: {e:#}"
+                "Role '{name}' was created, but granting {} on {object} failed: {e:#}",
+                action_name(action as i32).unwrap_or_default()
             ));
         }
     }
@@ -759,6 +786,7 @@ pub async fn toggle_grant_for_role(
     if role.trim().is_empty() {
         return Err("No role selected".into());
     }
+    let wanted = parse_action(&action).ok_or_else(|| format!("Unknown action '{action}'"))?;
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
@@ -777,13 +805,13 @@ pub async fn toggle_grant_for_role(
     let held = perms
         .permissions
         .iter()
-        .any(|p| p.object == object && p.action == action);
+        .any(|p| p.object == object && p.action() == wanted);
     if held {
-        auth.revoke_permission(&token, role.clone(), object.clone(), action.clone())
+        auth.revoke_permission(&token, role.clone(), object.clone(), wanted)
             .await
             .map_err(crate::commands::command_error)?;
     } else {
-        auth.grant_permission(&token, role.clone(), object.clone(), action.clone())
+        auth.grant_permission(&token, role.clone(), object.clone(), wanted)
             .await
             .map_err(crate::commands::command_error)?;
     }
@@ -810,8 +838,15 @@ pub async fn apply_grant_shortcut(
     let mut auth = crate::auth_client::AuthClient::with_channel(channel)
         .await
         .map_err(crate::commands::command_error)?;
-    const ACTIONS: [&str; 6] = ["read", "insert", "update", "delete", "export", "import"];
-    let (granting, pairs): (bool, Vec<(String, String)>) = match shortcut.as_str() {
+    const ACTIONS: [PermissionAction; 6] = [
+        PermissionAction::Read,
+        PermissionAction::Insert,
+        PermissionAction::Update,
+        PermissionAction::Delete,
+        PermissionAction::Export,
+        PermissionAction::Import,
+    ];
+    let (granting, pairs): (bool, GrantPairs) = match shortcut.as_str() {
         "start-over" => {
             let perms = auth
                 .list_role_permissions(&token, role.clone())
@@ -821,8 +856,8 @@ pub async fn apply_grant_shortcut(
                 false,
                 perms
                     .permissions
-                    .into_iter()
-                    .map(|p| (p.object, p.action))
+                    .iter()
+                    .map(|p| (p.object.clone(), p.action()))
                     .collect(),
             )
         }
@@ -838,9 +873,9 @@ pub async fn apply_grant_shortcut(
                 .flat_map(|o| {
                     ACTIONS
                         .into_iter()
-                        .filter(|a| !read_only || *a == "read")
-                        .filter(|a| o.allowed_actions.iter().any(|x| x == *a))
-                        .map(|a| (o.object.clone(), a.to_string()))
+                        .filter(|a| !read_only || *a == PermissionAction::Read)
+                        .filter(|a| o.allowed_actions.contains(&i32::from(*a)))
+                        .map(|a| (o.object.clone(), a))
                         .collect::<Vec<_>>()
                 })
                 .collect();
@@ -858,7 +893,7 @@ pub async fn apply_grant_shortcut(
                 .list_role_permissions(&token, role.clone())
                 .await
                 .map_err(crate::commands::command_error)?;
-            let in_group = |o: &common::proto::kompress::auth::GrantableObject| o.profile_name == target;
+            let in_group = |o: &GrantableObject| o.profile_name == target;
             match op {
                 "row-full" => (
                     true,
@@ -868,8 +903,8 @@ pub async fn apply_grant_shortcut(
                         .flat_map(|o| {
                             ACTIONS
                                 .into_iter()
-                                .filter(|a| o.allowed_actions.iter().any(|x| x == a))
-                                .map(|a| (o.object.clone(), a.to_string()))
+                                .filter(|a| o.allowed_actions.contains(&i32::from(*a)))
+                                .map(|a| (o.object.clone(), a))
                                 .collect::<Vec<_>>()
                         })
                         .collect(),
@@ -880,7 +915,7 @@ pub async fn apply_grant_shortcut(
                         .permissions
                         .iter()
                         .filter(|p| p.object == target)
-                        .map(|p| (p.object.clone(), p.action.clone()))
+                        .map(|p| (p.object.clone(), p.action()))
                         .collect(),
                 ),
                 "group-read" | "group-full" => {
@@ -893,9 +928,9 @@ pub async fn apply_grant_shortcut(
                             .flat_map(|o| {
                                 ACTIONS
                                     .into_iter()
-                                    .filter(|a| !ro || *a == "read")
-                                    .filter(|a| o.allowed_actions.iter().any(|x| x == a))
-                                    .map(|a| (o.object.clone(), a.to_string()))
+                                    .filter(|a| !ro || *a == PermissionAction::Read)
+                                    .filter(|a| o.allowed_actions.contains(&i32::from(*a)))
+                                    .map(|a| (o.object.clone(), a))
                                     .collect::<Vec<_>>()
                             })
                             .collect(),
@@ -913,7 +948,7 @@ pub async fn apply_grant_shortcut(
                             .permissions
                             .iter()
                             .filter(|p| set.contains(p.object.as_str()))
-                            .map(|p| (p.object.clone(), p.action.clone()))
+                            .map(|p| (p.object.clone(), p.action()))
                             .collect(),
                     )
                 }

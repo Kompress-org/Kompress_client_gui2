@@ -8,7 +8,7 @@ export type ImportSourceColumn = { position: number; name: string; example: stri
 export type ImportDestinationColumn = {
   key: string;
   name: string;
-  logicalType: string;
+  fieldType: string;
   currencyChoice: boolean;
   sortable: boolean;
   required: boolean;

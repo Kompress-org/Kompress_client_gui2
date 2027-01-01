@@ -10,7 +10,7 @@ const {
 const { createEmptyFormState, setFieldValue } = loadSource("records/lib/state") as typeof import("./state.ts");
 const { applyHydratedLinkResponse } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 const { configureDateOrder, formatFieldValue, getDateOrder } = loadSource("shared/temporal/temporal") as typeof import("../../shared/temporal/temporal.ts");
-const { dataMenuLayout, dataMenuItems } = loadSource("records/lib/dataMenu") as typeof import("./dataMenu.ts");
+const { DataMenuItemKind, dataMenuLayout, dataMenuItems } = loadSource("records/lib/dataMenu") as typeof import("./dataMenu.ts");
 const {
   dataMenuKey, readDataMenus, writeDataMenus,
 } = loadSource("records/lib/recordViewPreference") as typeof import("./recordViewPreference.ts");
@@ -54,9 +54,9 @@ const datePin = { linkColumn: "C.Karty", column: "Datum" };
 const stockPin = { linkColumn: "C.Karty", column: "Pocet_MJ" };
 const helper = {
   data_menu: [
-    { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Dátum karty" },
-    { kind: "linked_column", link_column: "C.Karty", source_column: "Pocet_MJ", label: "Na sklade" },
-    { kind: "linked_column", link_column: "C.Karty", source_column: "Datum", label: "Duplicate" },
+    { kind: DataMenuItemKind.LinkedColumn, link_column: "C.Karty", source_column: "Datum", label: "Dátum karty" },
+    { kind: DataMenuItemKind.LinkedColumn, link_column: "C.Karty", source_column: "Pocet_MJ", label: "Na sklade" },
+    { kind: DataMenuItemKind.LinkedColumn, link_column: "C.Karty", source_column: "Datum", label: "Duplicate" },
   ],
 };
 
@@ -160,7 +160,7 @@ test("data menu preferences are scoped, validated, deduplicated and round-trip w
 });
 
 test("mixed blueprint fields keep their order and new defaults remain visible alongside customizations", () => {
-  const uiHelper = { data_menu: [helper.data_menu[0], { kind: "column", column: "Nazov" }, helper.data_menu[1]] };
+  const uiHelper = { data_menu: [helper.data_menu[0], { kind: DataMenuItemKind.Column, column: "Nazov" }, helper.data_menu[1]] };
   const own = { column: "Nazov" };
   assert.deepEqual(dataMenuLayout(uiHelper, undefined, () => {}).pins, [datePin, own, stockPin]);
   const layout = dataMenuLayout(uiHelper, { order: [stockPin], hidden: [datePin] }, () => {});

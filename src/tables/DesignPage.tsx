@@ -31,7 +31,7 @@ import { useWorkspace } from "@/workspace/store";
 import { CarryEditor } from "@/tables/components/CarryEditor";
 import { QrInputConfigEditor } from "@/tables/components/QrInputConfigEditor";
 import { BlueprintContents } from "@/tables/components/BlueprintContents";
-import { blueprintImportTableStatuses, currentBlueprintPlan, type BlueprintPlanReview, type BlueprintTableRef } from "@/tables/lib/blueprintImportPlan";
+import { BlueprintAction, blueprintImportTableStatuses, currentBlueprintPlan, type BlueprintPlanReview, type BlueprintTableRef } from "@/tables/lib/blueprintImportPlan";
 import { BlueprintImportPlan } from "@/tables/components/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/modules/accounting/components/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/modules/shared/ModuleSettings";
@@ -291,7 +291,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintPlan, setBlueprintPlan] = useState<(BlueprintPlanReview & { session: typeof session; schemaRevision: number }) | null>(null);
   const reviewedBlueprintPlan = !blueprintImportSuccess && blueprintPlan && blueprintPlan.session === session && blueprintPlan.schemaRevision === ws.schemaRevision
     ? currentBlueprintPlan(blueprintPlan, blueprintSource, blueprintTarget, blueprintKeepExisting) : null;
-  const canImportBlueprint = !!reviewedBlueprintPlan?.can_import && !reviewedBlueprintPlan.actions.some((item) => item.action === "conflict");
+  const canImportBlueprint = !!reviewedBlueprintPlan?.can_import && !reviewedBlueprintPlan.actions.some((item) => item.action === BlueprintAction.Conflict);
   const blueprintTableStatuses = reviewedBlueprintPlan && blueprintSource
     ? blueprintImportTableStatuses(reviewedBlueprintPlan.actions, blueprintSource.blueprint, blueprintTarget.trim(), blueprintKeepExisting) : undefined;
   const blueprintImportDisabledReason = blueprintImportSuccess ? "blueprint-import-success"

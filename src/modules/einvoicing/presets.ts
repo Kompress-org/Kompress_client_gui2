@@ -1,4 +1,4 @@
-import type { PlanProfileBlueprintImportResponse } from "@/tables/lib/blueprintImportPlan";
+import { BlueprintAction, type PlanProfileBlueprintImportResponse } from "../../tables/lib/blueprintImportPlan.ts";
 import type { Channel, Preset } from "./api";
 
 type Route = Pick<Channel, "format" | "mapping" | "layouts">;
@@ -49,9 +49,9 @@ export function visiblePreviews(previews: TablePreview[]) {
 }
 
 export function tableState(plan: Pick<PlanProfileBlueprintImportResponse, "can_import" | "actions">): TableState {
-  const conflicts = plan.actions.filter(item => item.action === "conflict");
+  const conflicts = plan.actions.filter(item => item.action === BlueprintAction.Conflict);
   if (!plan.can_import || conflicts.length) {
     return { kind: "conflict", items: conflicts.map(item => item.resource.split("/").at(-1) || item.resource) };
   }
-  return plan.actions.every(item => item.action === "reuse") ? { kind: "ready" } : { kind: "missing" };
+  return plan.actions.every(item => item.action === BlueprintAction.Reuse) ? { kind: "ready" } : { kind: "missing" };
 }

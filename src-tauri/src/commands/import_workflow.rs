@@ -352,7 +352,7 @@ struct ImportSourceColumn {
 struct ImportDestinationColumn {
     key: String,
     name: String,
-    logical_type: String,
+    field_type: String,
     currency_choice: bool,
     sortable: bool,
     required: bool,
@@ -465,7 +465,7 @@ pub async fn inspect_import_csv(
         .map(|field| ImportDestinationColumn {
             key: destination_key(field),
             name: field.name.clone(),
-            logical_type: field.logical_type.clone(),
+            field_type: field.field_type.clone(),
             currency_choice: schema.columns.iter().find(|column| column.name == field.name)
                 .is_some_and(common::money_layout::is_editable_currency),
             sortable: schema.columns.iter().find(|column| column.name == field.name)
@@ -875,7 +875,7 @@ fn normalize_import_dates(
     date_format: ImportDateFormat,
 ) -> Result<(), String> {
     for (column_index, field) in fields.iter().enumerate()
-        .filter(|(_, field)| FieldType::parse(&field.logical_type) == Ok(FieldType::Date))
+        .filter(|(_, field)| FieldType::parse(&field.field_type) == Ok(FieldType::Date))
     {
         for (row_index, row) in rows.iter_mut().enumerate() {
             let raw = row[column_index].trim();
@@ -1141,7 +1141,7 @@ fn import_dates(prepared: &PreparedImport) -> Vec<ImportDate> {
         if posting || prepared.projection_verification_columns.contains(name) {
             continue;
         }
-        let field_type = FieldType::parse(&field.logical_type);
+        let field_type = FieldType::parse(&field.field_type);
         let day = |raw: &str| match &field_type {
             Ok(FieldType::Date) => raw.parse::<jiff::civil::Date>().ok(),
             Ok(FieldType::RawDateTime(_) | FieldType::Instant(_)) => {
@@ -1485,12 +1485,12 @@ mod tests {
     #[test]
     fn inherited_required_input_is_reported_when_unmapped() {
         let required_field = ImportFieldDescriptor {
-            column_id: 1, name: "Amount".into(), logical_type: "text".into(),
+            column_id: 1, name: "Amount".into(), field_type: "text".into(),
             writable: true, required: true, required_by: vec!["Total".into()],
             may_omit: false, ..Default::default()
         };
         let optional_field = ImportFieldDescriptor {
-            column_id: 2, name: "Note".into(), logical_type: "text".into(),
+            column_id: 2, name: "Note".into(), field_type: "text".into(),
             writable: true, required: false, may_omit: true, ..Default::default()
         };
         let mappings = vec![ImportMapping {
@@ -1509,8 +1509,8 @@ mod tests {
 
     #[test]
     fn import_preview_names_each_day_once_for_every_date_column() {
-        let field = |id, name: &str, logical_type: &str, generated_from: &str| ImportFieldDescriptor {
-            column_id: id, name: name.into(), logical_type: logical_type.into(), generated_from: generated_from.into(),
+        let field = |id, name: &str, field_type: &str, generated_from: &str| ImportFieldDescriptor {
+            column_id: id, name: name.into(), field_type: field_type.into(), generated_from: generated_from.into(),
             writable: true, ..Default::default()
         };
         let fields = vec![
@@ -1542,7 +1542,7 @@ mod tests {
     #[test]
     fn prepare_import_rows_omits_only_unmapped_calculated_fields() {
         let field = |id, name: &str, calculated| ImportFieldDescriptor {
-            column_id: id, name: name.into(), logical_type: "text".into(),
+            column_id: id, name: name.into(), field_type: "text".into(),
             writable: true, calculated, required: calculated, may_omit: calculated,
             ..Default::default()
         };
@@ -1637,8 +1637,7 @@ mod tests {
                 name.clone(),
                 ImportFieldDescriptor {
                     name: name.clone(),
-                    storage_type: "BIGINT".to_string(),
-                    logical_type: "link(categories)".to_string(),
+                    field_type: "link(categories)".to_string(),
                     accepted_kinds: vec![common::proto::kompress::common::CellKind::Link as i32, common::proto::kompress::common::CellKind::Text as i32],
                     link: Some(Default::default()),
                     ..Default::default()
@@ -1684,11 +1683,10 @@ mod tests {
     #[test]
     fn imported_dates_use_selected_format_before_typed_conversion() {
         use common::proto::kompress::common::{CellKind, cell_value::Kind};
-        for (writable, storage_type) in [(true, "DATE"), (true, "TEXT"), (false, "DATE")] {
+        for writable in [true, false] {
             let mut prepared = link_import("09-01-17", false);
             let field = prepared.fields.get_mut("category").unwrap();
-            field.logical_type = "date".into();
-            field.storage_type = storage_type.into();
+            field.field_type = "date".into();
             field.writable = writable;
             field.link = None;
             field.accepted_kinds = vec![CellKind::Temporal as i32];
@@ -1708,8 +1706,8 @@ mod tests {
 
     #[test]
     fn import_date_normalization_preserves_text_and_reports_invalid_dates() {
-        let date = ImportFieldDescriptor { name: "Datum".into(), logical_type: "date".into(), ..Default::default() };
-        let text = ImportFieldDescriptor { name: "Note".into(), logical_type: "text".into(), storage_type: "DATE".into(), ..Default::default() };
+        let date = ImportFieldDescriptor { name: "Datum".into(), field_type: "date".into(), ..Default::default() };
+        let text = ImportFieldDescriptor { name: "Note".into(), field_type: "text".into(), ..Default::default() };
         let mut rows = vec![vec!["".into(), "09-01-17".into()], vec!["31-02-17".into(), "keep".into()]];
 
         let error = normalize_import_dates(&[&date, &text], &mut rows, ImportDateFormat::DdMmYy).unwrap_err();
@@ -1859,8 +1857,7 @@ mod tests {
         for (input, account) in [("013001", "013001"), ("013/001", "013001"), ("1015", "1015")] {
             let mut prepared = link_import(input, false);
             let field = prepared.fields.get_mut("category").unwrap();
-            field.storage_type = "TEXT".to_string();
-            field.logical_type = "account".to_string();
+            field.field_type = "account".to_string();
             field.link = None;
             field.module_reference = true;
             prepared.field_types.insert("category".into(), "account".into());
@@ -1882,8 +1879,7 @@ mod tests {
     fn the_column_defining_an_account_is_sent_as_digits() {
         let mut prepared = link_import("311/40/2", false);
         let field = prepared.fields.get_mut("category").unwrap();
-        field.storage_type = "TEXT".to_string();
-        field.logical_type = "account".to_string();
+        field.field_type = "account".to_string();
         field.link = None;
         prepared.field_types.insert("category".into(), "account".into());
         prepared.cell_kinds.insert("category".into(), common::proto::kompress::common::CellKind::Text);
@@ -1901,8 +1897,7 @@ mod tests {
     fn account_id_mode_preserves_the_id_and_reaches_the_server() {
         let mut prepared = link_import("9007199254740993", false);
         let field = prepared.fields.get_mut("category").unwrap();
-        field.storage_type = "TEXT".into();
-        field.logical_type = "account".into();
+        field.field_type = "account".into();
         field.link = None;
         field.module_reference = true;
         field.accepted_kinds = vec![common::proto::kompress::common::CellKind::Text as i32];
@@ -1949,8 +1944,7 @@ mod tests {
             name.clone(),
             ImportFieldDescriptor {
                 name: name.clone(),
-                storage_type: "TEXT".to_string(),
-                logical_type: "text".to_string(),
+                field_type: "text".to_string(),
                 ..Default::default()
             },
         )]);

@@ -3,27 +3,27 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadSource } from "../../shared/test/loadSource.ts";
-import { blueprintImportTableStatuses, blueprintImportSummary, currentBlueprintPlan, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintPlanReview, type BlueprintTableDifferences } from "./blueprintImportPlan.ts";
+import { BlueprintAction, blueprintActionLabelKey, blueprintImportTableStatuses, blueprintImportSummary, currentBlueprintPlan, type BlueprintCopySuggestion, type BlueprintImportAction, type BlueprintPlanReview, type BlueprintTableDifferences } from "./blueprintImportPlan.ts";
 
-const action = (action: string, resource: string, detail = "server explanation"): BlueprintImportAction => ({ action, resource, detail });
+const action = (action: BlueprintAction, resource: string, detail = "server explanation"): BlueprintImportAction => ({ action, resource, detail });
 
 test("import review separates user tables from internal module operations", () => {
   const blueprint = { tables: [
     { name: "Prijem_Vydaj", global: false }, { name: "Uc_Osnova", global: false }, { name: "adresar", global: true },
   ] };
   const configuration = [
-    action("add", "profile/accounting_currency", 'set imported accounting currency to Some("EUR")'),
-    action("add", "table/Uc_Osnova/account-catalogue"),
-    action("create", "module-table/accounting/journal_lines"),
-    action("reuse", "profile/documents/verification"),
+    action(BlueprintAction.Add, "profile/accounting_currency", 'set imported accounting currency to Some("EUR")'),
+    action(BlueprintAction.Add, "table/Uc_Osnova/account-catalogue"),
+    action(BlueprintAction.Create, "module-table/accounting/journal_lines"),
+    action(BlueprintAction.Reuse, "profile/documents/verification"),
   ];
   const actions = [
-    action("enable", "profile/rok_2017b/module/accounting"),
-    action("enable", "profile/rok_2017b/module/documents"),
-    action("create", "profile/rok_2017b"),
-    action("create", "profile/rok_2017b/Prijem_Vydaj"),
-    action("create", "profile/rok_2017b/Uc_Osnova"),
-    action("reuse", "global/adresar"), ...configuration,
+    action(BlueprintAction.Enable, "profile/rok_2017b/module/accounting"),
+    action(BlueprintAction.Enable, "profile/rok_2017b/module/documents"),
+    action(BlueprintAction.Create, "profile/rok_2017b"),
+    action(BlueprintAction.Create, "profile/rok_2017b/Prijem_Vydaj"),
+    action(BlueprintAction.Create, "profile/rok_2017b/Uc_Osnova"),
+    action(BlueprintAction.Reuse, "global/adresar"), ...configuration,
   ];
   const before = structuredClone(actions);
   assert.deepEqual(blueprintImportSummary(actions, blueprint, "rok_2017b"), {
@@ -34,8 +34,8 @@ test("import review separates user tables from internal module operations", () =
 });
 
 test("conflicts remain visible and do not become successful table changes", () => {
-  const input = [action("reuse", "profile/target"), action("conflict", "profile/target/orders", "Columns differ"),
-    action("conflict", "profile/target/module-table/accounting/journal_lines", "Settings differ")];
+  const input = [action(BlueprintAction.Reuse, "profile/target"), action(BlueprintAction.Conflict, "profile/target/orders", "Columns differ"),
+    action(BlueprintAction.Conflict, "profile/target/module-table/accounting/journal_lines", "Settings differ")];
   const summary = blueprintImportSummary(input, { tables: [{ name: "orders", global: false }] }, "target");
   assert.equal(summary.profile, "reuse");
   assert.deepEqual(summary.created, []);
@@ -45,17 +45,18 @@ test("conflicts remain visible and do not become successful table changes", () =
 });
 
 test("unknown actions and reports remain available without being counted as user tables", () => {
-  const actions = [action("create", "profile/target/report/id (Sales)"), action("future-action", "new/resource"),
-    action("create", "profile/another/orders")];
+  const actions = [action(BlueprintAction.Create, "profile/target/report/id (Sales)"), action(99 as BlueprintAction, "new/resource"),
+    action(BlueprintAction.Create, "profile/another/orders")];
   const summary = blueprintImportSummary(actions, { tables: [{ name: "orders", global: false }] }, "target");
   assert.deepEqual(summary.configuration, actions);
   assert.deepEqual(summary.created, []);
   assert.equal(summary.profile, null);
+  assert.equal(blueprintActionLabelKey(99), undefined);
 });
 
 test("global table conflicts retain structured differences and shared status", () => {
   const differences = { only_in_blueprint: [], only_stored: ["Firma"], changed_columns: [], column_order_differs: false, other_parts: [] };
-  const input: BlueprintImportAction = { ...action("conflict", "global/adresar"), differences };
+  const input: BlueprintImportAction = { ...action(BlueprintAction.Conflict, "global/adresar"), differences };
   const summary = blueprintImportSummary([input], { tables: [{ name: "adresar", global: true }] }, "target");
   assert.deepEqual(summary.conflicts, [{ ...input, resource: "global.adresar", global: true, table: { name: "adresar", global: true } }]);
 });
@@ -65,9 +66,9 @@ test("table statuses distinguish kept, matching, new and conflicting tables by i
     { name: "orders", global: true }, { name: "orders", global: false },
     { name: "new_table", global: false }, { name: "conflicting", global: false },
   ] };
-  const actions = [action("reuse", "global/orders"), action("reuse", "profile/target/orders"),
-    action("create", "profile/target/new_table"), action("conflict", "profile/target/conflicting"),
-    action("reuse", "profile/another/conflicting")];
+  const actions = [action(BlueprintAction.Reuse, "global/orders"), action(BlueprintAction.Reuse, "profile/target/orders"),
+    action(BlueprintAction.Create, "profile/target/new_table"), action(BlueprintAction.Conflict, "profile/target/conflicting"),
+    action(BlueprintAction.Reuse, "profile/another/conflicting")];
   const keep = [{ name: "orders", global: true }, { name: "conflicting", global: false }];
   const before = structuredClone({ actions, blueprint, keep });
   assert.deepEqual(blueprintImportTableStatuses(actions, blueprint, "target", keep), ["kept", "matches", "new", "conflict"]);
@@ -78,10 +79,10 @@ test("table statuses distinguish kept, matching, new and conflicting tables by i
 test("v5 table differences preserve the reported settings parts and default local scope", () => {
   const differences: BlueprintTableDifferences = { only_in_blueprint: [], only_stored: [], changed_columns: [],
     column_order_differs: false, other_parts: [5, 6, 7, 9] };
-  const input: BlueprintImportAction = { ...action("conflict", "profile/target/orders"), differences };
+  const input: BlueprintImportAction = { ...action(BlueprintAction.Conflict, "profile/target/orders"), differences };
   const blueprint = { tables: [{ name: "orders" }] };
   assert.deepEqual(blueprintImportSummary([input], blueprint, "target").conflicts[0].differences, differences);
-  assert.deepEqual(blueprintImportTableStatuses([action("reuse", "profile/target/orders")], blueprint, "target", [{ name: "orders", global: false }]), ["kept"]);
+  assert.deepEqual(blueprintImportTableStatuses([action(BlueprintAction.Reuse, "profile/target/orders")], blueprint, "target", [{ name: "orders", global: false }]), ["kept"]);
 });
 
 const suggestions: BlueprintCopySuggestion[] = [
@@ -116,7 +117,7 @@ test("blueprint review displays the server's scoped suggestions without rechecki
   const { BlueprintImportPlan } = loadSource("tables/components/BlueprintImportPlan.tsx") as typeof import("../components/BlueprintImportPlan");
   const { translate } = loadSource("i18n") as typeof import("../../i18n");
   const props = {
-    actions: [action("reuse", "profile/books/Vydaj")],
+    actions: [action(BlueprintAction.Reuse, "profile/books/Vydaj")],
     blueprint: { tables: [{ name: "Vydaj" }] },
     target: "books", canImport: true, children: null,
   };

@@ -2,6 +2,10 @@ import { translate as tr } from "@/i18n";
 export const PERMISSION_ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 
 export type PermissionAction = typeof PERMISSION_ACTIONS[number];
+export const RoleKind = { Structural: 1, Data: 2 } as const;
+export const GrantableObjectKind = {
+  AllData: 1, AllJournals: 2, AllExchangeRates: 3, Diagnostics: 4, Profile: 5, Journal: 6, ExchangeRates: 7, Templates: 8, Table: 9,
+} as const;
 export type PermissionExplanationState = "direct" | "inherited" | "denied" | "unavailable";
 
 type Permission = { object: string; action: string };
@@ -9,7 +13,7 @@ export type InspectablePermissionObject = {
   object: string;
   profile_name?: string;
   table_name?: string;
-  kind?: string;
+  kind?: number;
   allowed_actions: string[];
 };
 
@@ -68,13 +72,13 @@ export function inspectablePermissionObjects(payload: unknown): InspectablePermi
 }
 
 export function permissionObjectLabel(item: InspectablePermissionObject): string {
-  if (item.kind === "global_data" || item.object === "data:*") return tr("ui-all-data-tables");
-  if (item.kind === "global_journal" || item.object === "journal:*") return tr("grants-label-all-journals");
-  if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return tr("grants-label-all-rates");
-  if (item.kind === "profile" && item.profile_name) return tr("ui-profile-all-tables", { profile: item.profile_name });
-  if (item.kind === "journal" && item.profile_name) return tr("ui-profile-journal", { profile: item.profile_name });
-  if (item.kind === "exchange_rates" && item.profile_name) return tr("ui-profile-exchange-rates", { profile: item.profile_name });
-  if (item.kind === "table" && item.profile_name && item.table_name) return tr("ui-profile-table", { profile: item.profile_name, table: item.table_name });
+  if (item.kind === GrantableObjectKind.AllData || item.object === "data:*") return tr("ui-all-data-tables");
+  if (item.kind === GrantableObjectKind.AllJournals || item.object === "journal:*") return tr("grants-label-all-journals");
+  if (item.kind === GrantableObjectKind.AllExchangeRates || item.object === "exchange-rates:*") return tr("grants-label-all-rates");
+  if (item.kind === GrantableObjectKind.Profile && item.profile_name) return tr("ui-profile-all-tables", { profile: item.profile_name });
+  if (item.kind === GrantableObjectKind.Journal && item.profile_name) return tr("ui-profile-journal", { profile: item.profile_name });
+  if (item.kind === GrantableObjectKind.ExchangeRates && item.profile_name) return tr("ui-profile-exchange-rates", { profile: item.profile_name });
+  if (item.kind === GrantableObjectKind.Table && item.profile_name && item.table_name) return tr("ui-profile-table", { profile: item.profile_name, table: item.table_name });
   return item.object;
 }
 

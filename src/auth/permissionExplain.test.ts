@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  GrantableObjectKind,
   inspectablePermissionObjects,
   permissionObjectLabel,
   resolvePermissionExplanation,
@@ -13,7 +14,7 @@ function payload(overrides: Record<string, unknown> = {}) {
     role: "accountant",
     permissions: [],
     effective: [],
-    objects: [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: "table", allowed_actions: ["read", "insert"] }],
+    objects: [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: GrantableObjectKind.Table, allowed_actions: ["read", "insert"] }],
     ...overrides,
   };
 }
@@ -83,14 +84,14 @@ test("returns unavailable for malformed payloads and absent objects", () => {
 
 test("labels inspectable permission objects in accountant-readable terms", () => {
   const cases: Array<[InspectablePermissionObject, string]> = [
-    [{ object: "data:*", kind: "global_data", allowed_actions: [] }, "All data tables"],
-    [{ object: "journal:*", kind: "global_journal", allowed_actions: [] }, "All journals"],
-    [{ object: "exchange-rates:*", kind: "global_exchange_rates", allowed_actions: [] }, "All exchange rates"],
-    [{ object: "data:books/*", profile_name: "books", kind: "profile", allowed_actions: [] }, "books / All tables"],
-    [{ object: "journal:books", profile_name: "books", kind: "journal", allowed_actions: [] }, "books / Journal"],
-    [{ object: "exchange-rates:books", profile_name: "books", kind: "exchange_rates", allowed_actions: [] }, "books / Exchange rates"],
-    [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: "table", allowed_actions: [] }, "books / invoices"],
-    [{ object: "future:object", kind: "future", allowed_actions: [] }, "future:object"],
+    [{ object: "data:*", kind: GrantableObjectKind.AllData, allowed_actions: [] }, "All data tables"],
+    [{ object: "journal:*", kind: GrantableObjectKind.AllJournals, allowed_actions: [] }, "All journals"],
+    [{ object: "exchange-rates:*", kind: GrantableObjectKind.AllExchangeRates, allowed_actions: [] }, "All exchange rates"],
+    [{ object: "data:books/*", profile_name: "books", kind: GrantableObjectKind.Profile, allowed_actions: [] }, "books / All tables"],
+    [{ object: "journal:books", profile_name: "books", kind: GrantableObjectKind.Journal, allowed_actions: [] }, "books / Journal"],
+    [{ object: "exchange-rates:books", profile_name: "books", kind: GrantableObjectKind.ExchangeRates, allowed_actions: [] }, "books / Exchange rates"],
+    [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: GrantableObjectKind.Table, allowed_actions: [] }, "books / invoices"],
+    [{ object: "future:object", kind: 99, allowed_actions: [] }, "future:object"],
   ];
 
   for (const [item, expected] of cases) assert.equal(permissionObjectLabel(item), expected);

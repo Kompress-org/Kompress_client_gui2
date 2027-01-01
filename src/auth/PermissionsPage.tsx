@@ -21,10 +21,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Toggle } from "@/shared/ui/toggle";
 import {
+  GrantableObjectKind,
   inspectablePermissionObjects,
   permissionObjectLabel,
   resolvePermissionExplanation,
   resolvePermissionSubjectRole,
+  RoleKind,
   type PermissionAction,
   type PermissionSubject,
 } from "@/auth/permissionExplain";
@@ -58,10 +60,8 @@ function permissionActionLabel(action: string) {
   return GRANT_ACTIONS.some((candidate) => candidate === action) ? tr(key) : action;
 }
 
-function roleKindLabel(kind: string) {
-  if (kind === "data") return tr("roles-kind-data");
-  if (kind === "structural") return tr("roles-kind-structural");
-  return kind;
+function roleKindLabel(kind: number) {
+  return tr(kind === RoleKind.Structural ? "roles-kind-structural" : "roles-kind-data");
 }
 
 function grantGroupTitle(group: GrantGroup) {
@@ -265,7 +265,7 @@ export default function PermissionsPage() {
     () => resolvePermissionSubjectRole(parsedPermissionSubject, users),
     [parsedPermissionSubject, users],
   );
-  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload).filter(item => item.kind !== "templates"), [permissionPayload]);
+  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload).filter(item => item.kind !== GrantableObjectKind.Templates), [permissionPayload]);
   const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
   const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
   const draftCount = Object.keys(draft).length;
@@ -441,7 +441,7 @@ export default function PermissionsPage() {
       rolesCatalog.current = mappedRoles;
       setRoles(mappedRoles);
       setEditableRoles(roleList.map((x: any) => x.name));
-      setParentOptions(roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name));
+      setParentOptions(roleList.filter((x: any) => x.kind === RoleKind.Data).map((x: any) => x.name));
     }
     if (userList) {
       const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));
@@ -503,7 +503,7 @@ export default function PermissionsPage() {
       setHasDirect(!!res.has_direct);
       // detect structural
       const r = roleCatalog.find((x) => x.name === role);
-      setGrantsStructural(r?.kind === "structural");
+      setGrantsStructural(r?.kind === RoleKind.Structural);
       setGrantsLoadState("ready");
       setError("");
       setPermissionRefresh((value) => value + 1);

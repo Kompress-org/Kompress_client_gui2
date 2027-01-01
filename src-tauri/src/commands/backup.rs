@@ -97,8 +97,9 @@ fn database_json(database: DatabaseInfo) -> serde_json::Value {
       "pending_migrations": database.pending_migrations,
       "migration_dirty": database.migration_dirty,
       "application_database": database.application_database,
-      "status": database.status,
+      "state": database.state,
       "empty": database.empty,
+      "error": database.error,
     })
 }
 

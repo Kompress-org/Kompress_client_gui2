@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { existingInvoiceRoute, hasInvoiceRoute, setupPreset, tablesBlueprint, tableState } from "./presets.ts";
 import { emptyChannel } from "./postman/model.ts";
+import { BlueprintAction } from "../../tables/lib/blueprintImportPlan.ts";
 
 const route = { format: "Billing", mapping: "Invoice XML", name: "Template", disabled: true, endpoint: "",
   layouts: [{ type_codes: ["381"], format: "Credit note", mapping: "Credits" }] };
@@ -44,18 +45,18 @@ test("standalone setup keeps the PDF channel unless an account or empty channel 
     disabled: false, mapping: "INVOICE XML" }]), preset.withoutChannel);
 });
 
-const action = (action: string, resource: string) => ({ action, resource, detail: "" });
+const action = (action: BlueprintAction, resource: string) => ({ action, resource, detail: "" });
 
 test("only a wholly reused plan is ready, even if the invoice channel is already there", () => {
-  const reused = action("reuse", "global/einvoices");
+  const reused = action(BlueprintAction.Reuse, "global/einvoices");
   assert.deepEqual(tableState({ can_import: true, actions: [reused] }), { kind: "ready" });
-  assert.deepEqual(tableState({ can_import: true, actions: [reused, action("create", "global/received_lines")] }),
+  assert.deepEqual(tableState({ can_import: true, actions: [reused, action(BlueprintAction.Create, "global/received_lines")] }),
     { kind: "missing" });
 });
 
 test("blocked plans name only the conflicting tables and settings and never offer setup", () => {
-  const actions = [action("reuse", "global/einvoices"), action("create", "global/received_lines"),
-    action("conflict", "global/received_invoices"), action("conflict", "profile/global/mapping/Invoice XML")];
+  const actions = [action(BlueprintAction.Reuse, "global/einvoices"), action(BlueprintAction.Create, "global/received_lines"),
+    action(BlueprintAction.Conflict, "global/received_invoices"), action(BlueprintAction.Conflict, "profile/global/mapping/Invoice XML")];
   assert.deepEqual(tableState({ can_import: false, actions }), { kind: "conflict", items: ["received_invoices", "Invoice XML"] });
   assert.equal(tableState({ can_import: false, actions: [] }).kind, "conflict");
   assert.equal(tableState({ can_import: true, actions }).kind, "conflict");

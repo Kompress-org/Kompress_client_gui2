@@ -135,6 +135,30 @@ type Operation = {
   artifact_sha256: string;
 };
 
+enum DatabaseState {
+  Ready = 1,
+  Empty = 2,
+  MigrationsPending = 3,
+  MigrationHistoryInconsistent = 4,
+  TablesMissing = 5,
+  UnmanagedObjects = 6,
+  Unavailable = 7,
+}
+
+function databaseStateLabel({ state, error }: DatabaseInfo): string {
+  switch (state) {
+    case DatabaseState.Ready: return tr("server-database-ready");
+    case DatabaseState.Empty: return tr("server-database-empty");
+    case DatabaseState.MigrationsPending: return tr("server-database-migrations-pending");
+    case DatabaseState.MigrationHistoryInconsistent: return tr("server-database-history-inconsistent");
+    case DatabaseState.TablesMissing: return tr("server-database-tables-missing");
+    case DatabaseState.UnmanagedObjects: return tr("server-database-unmanaged");
+    case DatabaseState.Unavailable: return tr("server-database-unavailable", { error });
+  }
+}
+
+const databaseModeLabels: Record<number, string> = { 1: "server-mode-embedded", 2: "server-mode-external" };
+
 type DatabaseInfo = {
   database_name: string;
   active: boolean;
@@ -144,8 +168,9 @@ type DatabaseInfo = {
   pending_migrations: number;
   migration_dirty: boolean;
   application_database: boolean;
-  status: string;
+  state: DatabaseState;
   empty: boolean;
+  error: string;
 };
 
 type DumpInfo = {
@@ -258,7 +283,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [databases, setDatabases] = useState<DatabaseInfo[]>([]);
-  const [databaseMode, setDatabaseMode] = useState("");
+  const [databaseMode, setDatabaseMode] = useState(0);
   const [newDatabase, setNewDatabase] = useState("");
   const [databaseBusy, setDatabaseBusy] = useState("");
   const [databasesLoading, setDatabasesLoading] = useState(false);
@@ -293,7 +318,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
     setDatabasesLoading(true);
     try {
       const response = await diagnosticsApi.listServerDatabases();
-      setDatabaseMode(response.mode ?? "");
+      setDatabaseMode(response.mode);
       setDatabases(Array.isArray(response.databases) ? response.databases : []);
     } catch (cause) {
       setError(translateError(cause));
@@ -766,7 +791,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">{tr("server-databases")}</CardTitle>
-                <CardDescription>{tr("server-mode", { mode: databaseMode || "—" })}</CardDescription>
+                <CardDescription>{tr("server-mode", { mode: databaseModeLabels[databaseMode] ? tr(databaseModeLabels[databaseMode]) : "—" })}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 {databases.map((database) => (
@@ -787,7 +812,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                       <div className={uiText.hint}>
                         {formatBytes(database.size_bytes)}
                         {" · "}
-                        {database.status}
+                        {databaseStateLabel(database)}
                       </div>
                     </div>
                   </div>
@@ -818,7 +843,7 @@ export default function ServerPage({ directory }: { directory: CompanyUpdates["d
                       <div className={uiText.hint}>
                         {tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })}
                         {" · "}
-                        {database.status}
+                        {databaseStateLabel(database)}
                       </div>
                     </div>
                     <Button

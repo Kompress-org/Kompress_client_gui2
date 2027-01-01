@@ -6,6 +6,7 @@ import { loadSource } from "../../shared/test/loadSource.ts";
 import { emptyChannel } from "./postman/model.ts";
 import { setupPreset, SlovakPreset, type TablePreview } from "./presets.ts";
 import type { InvoiceSetup } from "./useInvoiceSetup";
+import { BlueprintAction } from "../../tables/lib/blueprintImportPlan.ts";
 
 const rights = loadSource("auth/authz") as typeof import("../../auth/authz");
 const transport = loadSource("shared/api/transport") as typeof import("../../shared/api/transport");
@@ -28,7 +29,7 @@ test("a setup that is running is not offered again on a refreshed page and still
   let finish = () => {};
   t.mock.method(transport, "invoke", async (command: string) => {
     if (command === "plan_profile_blueprint_import") {
-      return { can_import: true, plan_sha256: "1", actions: [{ action: "create", resource: "global/einvoices", detail: "" }] };
+      return { can_import: true, plan_sha256: "1", actions: [{ action: BlueprintAction.Create, resource: "global/einvoices", detail: "" }] };
     }
     assert.equal(command, "import_profile_blueprint");
     await new Promise<void>(done => { finish = done; });
@@ -67,7 +68,7 @@ test("the table preview identifies the address book even when both setups use th
     const [seller, buyer] = blueprint.tables[0].columns;
     planned.push(seller.field_type);
     const matches = seller.field_type === link && buyer.field_type === buyerLink;
-    return { can_import: matches, actions: [{ resource: "global/einvoices", action: matches ? "reuse" : "conflict" }] };
+    return { can_import: matches, actions: [{ resource: "global/einvoices", action: matches ? BlueprintAction.Reuse : BlueprintAction.Conflict }] };
   });
   for (const [index, target] of ["link(einvoice_adresar)", "link(adresar)"].entries()) {
     link = buyerLink = target;
@@ -88,11 +89,11 @@ test("Connect rechecks the chosen setup and cannot install tables after a ready 
   const setup = open();
   const blueprint = variants[1].withoutChannel;
   const imports: unknown[] = [];
-  let action = "conflict";
+  let action: BlueprintAction = BlueprintAction.Conflict;
   t.mock.method(transport, "invoke", async (command: string, args: { payload: unknown }) => {
     if (command === "plan_profile_blueprint_import") {
       assert.deepEqual(args.payload, { target_profile_name: "global", blueprint_json: blueprint, keep_existing_tables: [] });
-      return { can_import: action !== "conflict", plan_sha256: "warehouse", actions: [{ resource: "global/einvoices", action }] };
+      return { can_import: action !== BlueprintAction.Conflict, plan_sha256: "warehouse", actions: [{ resource: "global/einvoices", action }] };
     }
     assert.equal(command, "import_profile_blueprint");
     imports.push(args.payload);
@@ -101,9 +102,9 @@ test("Connect rechecks the chosen setup and cannot install tables after a ready 
   const recheck = (reviewed: "ready" | "missing") => setup.prepare(blueprint, () => {}, setup.same, reviewed);
   assert.equal((await recheck("ready"))?.kind, "conflict");
   assert.equal((await recheck("missing"))?.kind, "conflict");
-  action = "reuse";
+  action = BlueprintAction.Reuse;
   assert.equal((await recheck("ready"))?.kind, "ready");
-  action = "create";
+  action = BlueprintAction.Create;
   assert.equal((await recheck("ready"))?.kind, "missing");
   assert.deepEqual(imports, []);
   assert.equal((await recheck("missing"))?.kind, "applied");

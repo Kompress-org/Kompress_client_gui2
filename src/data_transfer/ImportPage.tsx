@@ -816,7 +816,7 @@ export default function ImportPage() {
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <div className="flex items-center gap-1">
                                 <small className="min-w-0 break-words text-muted-foreground">
-                                  {destination.logicalType}
+                                  {destination.fieldType}
                                 </small>
                                 {destination.required && (
                                   <Badge variant="outline" className="shrink-0 px-1 py-0 text-xs">

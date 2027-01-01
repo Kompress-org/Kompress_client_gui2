@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
+import { bankActionLabels, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "../../shared/temporal/temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", revision: "2" };
-const candidate = { record, amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, remaining_amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };
+const candidate = { record, amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, remaining_amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, reference: "0000123", counterparty: "A", date: "2026-09-27", evidence_codes: [1] };
 
 test("bank allocations retain exact decimals, leading reference zeroes and 64-bit IDs", () => {
   const result = parseBankSuggestions({ ambiguous: false, candidates: [candidate] });
@@ -54,6 +54,7 @@ test("bank screen translations exist in all supported languages", () => {
   keys.add("bank-flow-4");
   for (const value of [1, 2, 3, 4, 5]) keys.add(`bank-evidence-${value}`);
   for (const value of [1, 2, 3, 4]) keys.add(`bank-state-${value}`);
+  for (const label of Object.values(bankActionLabels)) keys.add(label);
   for (const lang of ["en", "sk", "cs", "hu"]) {
     const bundle = new FluentBundle(lang);
     const resource = new FluentResource(readFileSync(new URL(`../../i18n/locales/${lang}/main.ftl`, import.meta.url), "utf8"));

@@ -15,7 +15,7 @@ import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/shared/tempo
 import { confirmDiscardUnsavedChanges, preparePageChange, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useActionGuard } from "@/shared/utils/useActionGuard";
 import { chooseAnalysisMode, workspaceForPreview } from "./analysisChoice";
-import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
+import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankActionLabels, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/modules/bank_reconciliation/bankReconciliation";
 import { BankBindingEditor, BankSelect, saveBankBinding } from "@/modules/bank_reconciliation/components/BankBindingEditor";
@@ -319,7 +319,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           <PendingLabel pending={historyAction === `details:${statement.id}`} label={tr("bank-details")} pendingLabel={tr("bank-loading")} />
         </Button>
       </div>)}</div>
-      {detail && <ul className="mt-4 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(`bank-action-${event.action}`)} · {event.reason}</li>)}</ul>}
+      {detail && <ul className="mt-4 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(bankActionLabels[event.action])} · {event.reason}</li>)}</ul>}
     </details>}
   </div>;
 }
