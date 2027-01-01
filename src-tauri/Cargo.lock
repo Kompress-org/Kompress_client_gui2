@@ -3527,6 +3527,7 @@ dependencies = [
  "anyhow",
  "apple-native-keyring-store",
  "common",
+ "csv",
  "dirs",
  "fs2",
  "hyper-util",

@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use anyhow::{Context, Result};
 use common::proto::kompress::table_structure::TableStructureResponse;
-use kompress_app::csv::{CsvRecordReader, write_csv_record};
+use kompress_app::csv::{CsvRecordReader, csv_writer};
 use kompress_app::import_export::{
     CSV_EXPORT_PREVIEW_ROW_LIMIT, CSV_IMPORT_PREVIEW_ROW_LIMIT, ExportTable, ImportHeader,
     ImportTable, MAX_EXPORT_POSITION, export_column_header_row, export_table_header_row,
@@ -9,7 +9,6 @@ use kompress_app::import_export::{
     resolve_import_target_from_reader, resolve_import_row_currencies, row_to_table_data, validate_output_filename,
 };
 use std::fs::File;
-use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use tauri::State;
 
@@ -45,6 +44,19 @@ fn default_output_dir() -> PathBuf {
 // ---------------------------------------------------------------------------
 const IMPORT_CHUNK_SIZE: usize = 1_000;
 
+pub(super) fn csv_text(headers: &[&[String]], rows: &[Vec<String>]) -> Result<String> {
+    let mut writer = csv_writer(Vec::new());
+    for header in headers {
+        if !header.is_empty() {
+            writer.write_record(*header)?;
+        }
+    }
+    for row in rows {
+        writer.write_record(row)?;
+    }
+    Ok(String::from_utf8(writer.into_inner()?)?)
+}
+
 // ---------------------------------------------------------------------------
 // Tauri commands
 // ---------------------------------------------------------------------------
@@ -64,7 +76,7 @@ pub async fn preview_csv(
     let path_clone = path.clone();
     let file = File::open(path.trim())
         .map_err(|e| format!("Failed to open CSV '{}': {e}", path.trim()))?;
-    let mut reader = CsvRecordReader::new(BufReader::new(file));
+    let mut reader = CsvRecordReader::new(file);
     let profile_tree = client
         .get_profile_tree()
         .await
@@ -86,22 +98,11 @@ pub async fn preview_csv(
         }
     }
     let profile_header = profile_header_row(&resolved.profile_name);
-    let mut lines: Vec<String> = Vec::new();
-    if !profile_header.is_empty() {
-        lines.push(profile_header.join(","));
-    }
-    if !table_headers.is_empty() {
-        lines.push(table_headers.join(","));
-    }
-    if !columns.is_empty() {
-        lines.push(columns.join(","));
-    }
-    for r in &rows {
-        lines.push(r.join(","));
-    }
+    let csv = csv_text(&[&profile_header, &table_headers, &columns], &rows)
+        .map_err(crate::commands::command_error)?;
     Ok(serde_json::json!({
         "path": path_clone,
-        "lines": lines,
+        "csv": csv,
         "profile_header": profile_header,
         "table_headers": table_headers,
         "headers": columns,
@@ -127,7 +128,7 @@ pub async fn import_csv(
     client.auth_token = token;
     let file = File::open(path.trim())
         .map_err(|e| format!("Failed to open CSV '{}': {e}", path.trim()))?;
-    let mut reader = CsvRecordReader::new(BufReader::new(file));
+    let mut reader = CsvRecordReader::new(file);
     let profile_tree = client
         .get_profile_tree()
         .await
@@ -304,14 +305,8 @@ pub async fn preview_export(
     } else {
         Vec::new()
     };
-    let mut lines: Vec<String> = Vec::new();
-    if !table_headers.is_empty() {
-        lines.push(table_headers.join(","));
-    }
-    lines.push(columns.join(","));
-    for r in &rows {
-        lines.push(r.join(","));
-    }
+    let csv = csv_text(&[&table_headers, &columns], &rows)
+        .map_err(crate::commands::command_error)?;
     Ok(serde_json::json!({
         "profile": profile_name,
         "table": table_name,
@@ -320,7 +315,7 @@ pub async fn preview_export(
         "columns": columns,
         "headers": columns,
         "rows": rows,
-        "lines": lines,
+        "csv": csv,
         "total_rows": max_count,
     }))
 }
@@ -393,20 +388,17 @@ pub async fn export_csv(
         ));
     }
 
-    // create file with exclusive guard then stream rows via write_csv_record (handles quoting)
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)
         .map_err(|e| format!("Failed to create export file '{}': {e}", path.display()))?;
-    let mut writer = std::io::BufWriter::new(file);
+    let mut writer = csv_writer(file);
     let multi_table = tables.len() > 1;
     if multi_table {
-        let header = export_table_header_row(&tables);
-        write_csv_record(&mut writer, &header).map_err(crate::commands::command_error)?;
+        writer.write_record(export_table_header_row(&tables)).map_err(crate::commands::command_error)?;
     }
-    let cols_header = export_column_header_row(&tables);
-    write_csv_record(&mut writer, &cols_header).map_err(crate::commands::command_error)?;
+    writer.write_record(export_column_header_row(&tables)).map_err(crate::commands::command_error)?;
     for position in 1..=max_count {
         let pos_i32 = i32::try_from(position)
             .map_err(|_| format!("Row position {} exceeds supported range", position))?;
@@ -427,7 +419,7 @@ pub async fn export_csv(
                     .map(|column| resp.data.get(column).cloned().unwrap_or_default()),
             );
         }
-        write_csv_record(&mut writer, &values).map_err(crate::commands::command_error)?;
+        writer.write_record(values).map_err(crate::commands::command_error)?;
     }
     writer
         .flush()
