@@ -1,150 +1,66 @@
-import type { Button, Column, Condition, Connection, Group, Match, Pair, Remember, Table, Target } from "../../api";
+import type { Connection, Group, Pair, Target } from "../../api";
 
-/** One thing the setup says. Switches are listed only while they are on. */
-export type Setting =
-  | { type: "name" | "part-name" | "row-name"; text: string }
-  | { type: "source" | "table"; table: Table }
-  | { type: "follow" | "seal-source" | "leave-out" | "create" | "suggest-last" }
-  | { type: "condition"; condition: Condition }
-  | { type: "year-dates"; columns: Column[] }
-  | { type: "button"; button: Button }
-  | { type: "path"; path: Pick<Group, "each" | "each_of" | "through"> }
-  | { type: "main"; row: string }
-  | { type: "link-back" | "reached-by" | "seal-date"; column: Column }
-  | { type: "mapping" | "on-seal" | "on-issue"; pair: Pair }
-  | { type: "find"; match: Match }
-  | { type: "remember"; remember: Remember }
-  | { type: "order"; items: (Group | Target)[] };
-
-export type Change = { before?: Setting; after?: Setting };
+/** A field of the connection, or one entry of a list in it. `before` or `after` is missing when it was added or removed. */
+export type Change = { field: string; before?: any; after?: any };
 /** Changes of the whole connection, of one part, or of one row in it. */
 export type Section = { group?: Group; target?: Target; changes: Change[] };
 
-export function kindOf({ before, after }: Change) {
-  return !before ? "added" : !after ? "removed" : "changed";
+// The entries of these lists are found by their columns, in any order.
+const LISTS = ["conditions", "pairs", "find", "on_seal", "on_issue"];
+const SKIPPED = ["key", "profile", "revision", "groups", "targets"];
+
+/** Equal when two values do the same. Defaults can be left out, and a renamed table or column stays the same one. */
+function fingerprint(value: unknown): string {
+  return JSON.stringify(value, (_, item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    if (item.id && item.name) return item.id;
+    return Object.fromEntries(Object.entries(item)
+      .filter(([, part]) => part !== null && part !== false && !(Array.isArray(part) && !part.length)).sort());
+  });
 }
 
-// Renaming a table or column does not change what a connection does.
-function plain(value: unknown, exact = false): unknown {
-  if (Array.isArray(value)) return value.map(item => plain(item, exact));
-  if (!value || typeof value !== "object") return value;
-  let fields = Object.entries(value);
-  if (!exact) {
-    const { id, name } = value as Partial<Column>;
-    if (name !== undefined && id !== undefined) fields = fields.filter(([key]) => key !== (id ? "name" : "id"));
-    // The server ignores lock_empty. Everything else left out has its default.
-    fields = fields.filter(([key, item]) => key !== "lock_empty" && item !== null && item !== undefined
-      && item !== false && item !== "" && !(Array.isArray(item) && !item.length));
+function settings(item: Connection | Group | Target | undefined) {
+  const found = new Map<string, { field: string; value: any }>();
+  function add(field: string, value: any, id = field) {
+    while (found.has(id)) id += "+";
+    found.set(id, { field, value });
   }
-  return Object.fromEntries(fields.sort(([a], [b]) => a < b ? -1 : 1)
-    .map(([key, item]) => [key, plain(item, exact || key === "Fixed")]));
-}
-
-const fingerprint = (value: unknown) => JSON.stringify(plain(value));
-
-/** Whether both do the same, whatever defaults they spell out. */
-export function sameConnection(a: Connection, b: Connection) {
-  return fingerprint(a) === fingerprint(b);
-}
-
-type Entry = { id: string; setting: Setting };
-
-/** Entries that share an identity, such as two rules for the same columns, are told apart by their order. */
-function entries(settings: (Entry | false | null | undefined)[]): Map<string, Setting> {
-  const found = new Map<string, Setting>();
-  for (const entry of settings) {
-    if (!entry) continue;
-    let id = entry.id;
-    for (let i = 2; found.has(id); i++) id = `${entry.id} ${i}`;
-    found.set(id, entry.setting);
+  for (const [field, value] of Object.entries(item ?? {})) {
+    if (LISTS.includes(field)) {
+      for (const entry of value ?? []) add(field, entry, field + fingerprint(entry.column ?? entry.pairs.map((pair: Pair) => pair.column)));
+    } else if (!SKIPPED.includes(field) && value && value.length !== 0) add(field, value);
   }
   return found;
 }
 
-const one = (setting: Setting): Entry => ({ id: setting.type, setting });
-const columnId = (column: Column) => fingerprint(column);
-const pairs = (type: "mapping" | "on-seal" | "on-issue", items: Pair[] = []) =>
-  items.map(pair => ({ id: `${type} ${columnId(pair.column)}`, setting: { type, pair } }));
-
-function connectionSettings(connection: Connection) {
-  return entries([
-    one({ type: "name", text: connection.name }),
-    one({ type: "source", table: connection.source }),
-    ...connection.conditions.map((condition): Entry => ({ id: `condition ${columnId(condition.column)}`, setting: { type: "condition", condition } })),
-    connection.year_dates.length > 0 && one({ type: "year-dates", columns: connection.year_dates }),
-    connection.follow && one({ type: "follow" }),
-    connection.seal_source && one({ type: "seal-source" }),
-    connection.button && one({ type: "button", button: connection.button }),
-  ]);
+function changes(before?: Connection | Group | Target, after?: Connection | Group | Target): Change[] {
+  const [old, next] = [settings(before), settings(after)];
+  return [...new Set([...next.keys(), ...old.keys()])].flatMap(id => {
+    const [a, b] = [old.get(id), next.get(id)];
+    return a && b && fingerprint(a.value) === fingerprint(b.value) ? [] : [{ field: (b ?? a)!.field, before: a?.value, after: b?.value }];
+  });
 }
 
-function groupSettings({ each, each_of, through, ...group }: Group) {
-  return entries([
-    one({ type: "path", path: { each, each_of, through } }),
-    !!group.label && one({ type: "part-name", text: group.label }),
-    group.targets.length > 1 && one({ type: "main", row: group.main }),
-    group.link_back && one({ type: "link-back", column: group.link_back }),
-    group.can_leave_out && one({ type: "leave-out" }),
-  ]);
+/** Items of both by their key, the removed ones last. */
+function byKey<T extends { key: string }>(before: T[] = [], after: T[] = []) {
+  const keys = new Set([...after, ...before].map(item => item.key));
+  return [...keys].map(key => [before.find(item => item.key === key), after.find(item => item.key === key)] as const);
 }
 
-function targetSettings(target: Target) {
-  return entries([
-    one({ type: "table", table: target.table }),
-    !!target.label && one({ type: "row-name", text: target.label }),
-    ...pairs("mapping", target.pairs),
-    ...target.find.map((match): Entry => ({ id: `find ${match.pairs.map(pair => columnId(pair.column)).sort().join()}`, setting: { type: "find", match } })),
-    target.suggest_last && one({ type: "suggest-last" }),
-    target.can_create && one({ type: "create" }),
-    ...pairs("on-seal", target.on_seal),
-    target.seal_date && one({ type: "seal-date", column: target.seal_date }),
-    ...pairs("on-issue", target.on_issue),
-    target.remember && one({ type: "remember", remember: target.remember }),
-    target.reached_by && one({ type: "reached-by", column: target.reached_by }),
-  ]);
-}
-
-function changes(before = new Map<string, Setting>(), after = new Map<string, Setting>()): Change[] {
-  const result: Change[] = [];
-  for (const [id, setting] of after) {
-    const old = before.get(id);
-    if (!old || fingerprint(old) !== fingerprint(setting)) result.push({ before: old, after: setting });
-  }
-  for (const [id, setting] of before) if (!after.has(id)) result.push({ before: setting });
-  return result;
-}
-
-/** Items of both by key, in the new order with the removed ones at the end. */
-function byKey<T extends { key: string }>(before: T[] = [], after: T[] = []): { before?: T; after?: T }[] {
-  return [
-    ...after.map(item => ({ before: before.find(old => old.key === item.key), after: item })),
-    ...before.filter(old => !after.some(item => item.key === old.key)).map(old => ({ before: old })),
-  ];
-}
-
-/** Later parts and rows can use earlier ones, so their order matters. */
-function order<T extends Group | Target>(before: T[] = [], after: T[] = []): Change[] {
+/** Later parts and rows can use earlier ones, so their order is a setting, too. */
+function order<T extends { key: string }>(before: T[] = [], after: T[] = []): Change[] {
   const kept = (items: T[], others: T[]) => items.filter(item => others.some(other => other.key === item.key));
   const [old, next] = [kept(before, after), kept(after, before)];
-  return old.every((item, i) => item.key === next[i].key) ? []
-    : [{ before: { type: "order", items: old }, after: { type: "order", items: next } }];
+  return old.some((item, i) => item.key !== next[i].key) ? [{ field: "order", before: old, after: next }] : [];
 }
 
 /** What saving `after` over `before` changes. */
 export function differences(before: Connection, after: Connection): Section[] {
-  const sections: Section[] = [{ changes: [
-    ...changes(connectionSettings(before), connectionSettings(after)), ...order(before.groups, after.groups),
-  ] }];
-  for (const part of byKey(before.groups, after.groups)) {
-    const group = (part.after ?? part.before)!;
-    const [old, next] = [part.before?.targets, part.after?.targets];
-    sections.push({ group, changes: [
-      ...changes(part.before && groupSettings(part.before), part.after && groupSettings(part.after)), ...order(old, next),
-    ] });
-    for (const row of byKey(old, next)) {
-      sections.push({ group, target: row.after ?? row.before,
-        changes: changes(row.before && targetSettings(row.before), row.after && targetSettings(row.after)) });
-    }
+  const sections: Section[] = [{ changes: [...changes(before, after), ...order(before.groups, after.groups)] }];
+  for (const [old, next] of byKey(before.groups, after.groups)) {
+    const group = next ?? old;
+    sections.push({ group, changes: [...changes(old, next), ...order(old?.targets, next?.targets)] });
+    for (const [oldRow, row] of byKey(old?.targets, next?.targets)) sections.push({ group, target: row ?? oldRow, changes: changes(oldRow, row) });
   }
   return sections.filter(section => section.changes.length > 0);
 }

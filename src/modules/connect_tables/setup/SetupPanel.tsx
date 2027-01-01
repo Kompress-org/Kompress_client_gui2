@@ -14,15 +14,15 @@ import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { connectApi, type Connection } from "../api";
 import { ChooseConnection, type ImportFile } from "./blueprint_import/ChooseConnection";
-import { sameConnection } from "./blueprint_import/differences";
+import { differences } from "./blueprint_import/differences";
 import { ImportReview } from "./blueprint_import/ImportReview";
-import { keepKeys } from "./blueprint_import/keys";
+import { keepKeys } from "./blueprint_import/resolve";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { blankTable, connectionForSave } from "./editing";
 import { EditorTables } from "./tables";
 
-// An import being reviewed. `previous` is the draft it replaced, `proposed` the one it started with.
-type Proposal = { id: number; file: string; leftOut: string[]; previous: Connection; proposed: Connection };
+// An import under review. `previous` is the draft it replaced, `proposed` the one it started with.
+type Proposal = { file: string; missing: string[]; previous: Connection; proposed: Connection };
 
 export function SetupPanel({ profile }: { profile: string }) {
   useTranslation();
@@ -83,40 +83,29 @@ export function SetupPanel({ profile }: { profile: string }) {
     setDraft(connection);
   }
 
-  async function pickBlueprint() {
-    if (!draft || busy || !editable) return;
-    await run(async current => {
-      const path = await openFile({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
-      if (!path || !current()) return;
-      const [connections, list] = await Promise.all([connectApi.readBlueprint(path), connectApi.list(profile)]);
-      if (!current()) return;
-      // Reviewing against an outdated connection would be wasted, the server refuses to save it.
-      if (list.connections.find(item => item.name === original.name)?.revision !== draft.revision) setError(tr("server-connect-stale"));
-      else setFile({ name: path.split(/[\\/]/).pop() || path, connections });
-    });
-  }
+  const pickBlueprint = () => run(async current => {
+    const path = await openFile({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
+    if (!path || !current()) return;
+    const connections = await connectApi.readBlueprint(path);
+    if (current()) setFile({ name: path.split(/[\\/]/).pop() ?? path, connections });
+  });
 
-  // Replaces the draft and leaves a row that it no longer has.
-  function show(connection: Connection) {
-    setDraft(connection);
-    setError("");
-    if (!connection.groups.some(group => group.targets.some(target => target.key === focused))) setFocused(undefined);
-  }
-
-  function propose(imported: Connection, leftOut: string[]) {
-    const { connection } = original;
-    if (!draft || !connection || !file || busy || !editable) return;
-    const next = keepKeys(connection, { ...imported, profile, name: draft.name, revision: draft.revision });
-    const proposed = sameConnection(connection, next) ? connection : next;
-    setProposal({ id: (proposal?.id ?? 0) + 1, file: file.name, leftOut, previous: proposal?.previous ?? draft, proposed });
+  function propose(imported: Connection, missing: string[]) {
+    const saved = original.connection;
+    if (!draft || !saved || !file || !editable) return;
+    const next = keepKeys(saved, { ...imported, profile, name: draft.name, revision: draft.revision });
+    const proposed = differences(saved, next).length ? next : saved;
+    setProposal({ file: file.name, missing, previous: proposal?.previous ?? draft, proposed });
+    setDraft(proposed);
     setFile(undefined);
-    show(proposed);
+    setError("");
   }
 
   async function cancelImport() {
-    if (!proposal || busy || !await confirmUnsavedChanges(draft !== proposal.proposed, tr("connect-import-cancel-edits"))) return;
+    if (!proposal || !await confirmUnsavedChanges(draft !== proposal.proposed, tr("connect-import-cancel-edits"))) return;
+    setDraft(proposal.previous);
     setProposal(undefined);
-    show(proposal.previous);
+    setError("");
   }
 
   async function save() {
@@ -164,12 +153,12 @@ export function SetupPanel({ profile }: { profile: string }) {
         </div>
         {error && <ErrorAlert>{error}</ErrorAlert>}
       </div>
-      {proposal && original.connection && <ImportReview file={proposal.file} saved={original.connection} draft={draft} leftOut={proposal.leftOut}
-        busy={busy} focused={row?.key} onFocusTarget={setFocused} onCancel={cancelImport} />}
+      {proposal && original.connection && <ImportReview file={proposal.file} missing={proposal.missing} saved={original.connection} draft={draft}
+        busy={busy} focused={focused} onFocusTarget={setFocused} onCancel={cancelImport} />}
       <EditorTables profile={profile}>
         {file && <ChooseConnection file={file} name={original.name} dirty={dirty} onChoose={propose} onClose={() => setFile(undefined)} />}
         <fieldset className="min-w-0" disabled={busy}>
-          <ConnectionEditor key={proposal?.id} connection={draft} editable={editable} focused={row} onFocusTarget={setFocused} onChange={next => {
+          <ConnectionEditor connection={draft} editable={editable} focused={row} onFocusTarget={setFocused} onChange={next => {
             if (editable && !busy) { setDraft(next); setError(""); }
           }} />
         </fieldset>

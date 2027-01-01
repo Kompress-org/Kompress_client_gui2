@@ -32,8 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one chosen beside the link, and offers the recent companies until something is
   typed. Filters by a company suggest the saved rows.
 - **Import one connection from a blueprint** — while editing a saved connection,
-  its setup can be taken from a profile blueprint or a connections file. Only the
-  chosen connection is read. Every added, removed and changed mapping is listed
+  its setup can be taken from a profile blueprint or a connections file. Nothing
+  else in the file is used. Every added, removed and changed mapping is listed
   against the saved connection and can be adjusted in the editor, and nothing is
   written until it is saved.
 

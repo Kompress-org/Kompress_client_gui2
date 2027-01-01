@@ -6,17 +6,31 @@ import { Input } from "@/shared/ui/input";
 import { mappingStyles } from "@/shared/utils/mappingStyles";
 import { useMatchRemoval } from "./useMatchRemoval";
 import { cn } from "@/shared/utils/utils";
-import type { Match, Pair, Table, Target, Value } from "../api";
+import type { Column, Condition, Match, Pair, Table, Target, Value } from "../api";
 import { cellText } from "../review/values";
 import { Add, ColumnChoice, Conditions, Remove } from "./controls";
 import { emptyPair, fixedPair, matchByName, named, replace, sameColumn } from "./editing";
 import { isQuantity, useColumns, type Field } from "./tables";
 import { ValueEditor, useValues } from "./ValueEditor";
 
-function describe({ kind }: Value, earlier: Target[]): string {
+export function describeConditions(conditions: Condition[]) {
+  return conditions.map(({ column, values, filled }) => `${column.name} ${filled ? tr("connect-setup-filled")
+    : `${tr("connect-setup-is")} ${values.join(` ${tr("connect-setup-or")} `)}`}`).join(" + ");
+}
+
+export function describeMatches(find: Match[], rows: Target[]): string {
+  return find.map(({ pairs, only_when }) => pairs.map(p => `${p.column.name} = ${describe(p.value, rows, true)}`).join(" + ")
+    + (only_when.length ? ` (${describeConditions(only_when)})` : "")).join(` ${tr("connect-setup-or")} `);
+}
+
+// `full` adds the tables, rules and conditions, which the editor shows once a value is opened.
+export function describe({ kind, only_when }: Value, earlier: Target[], full = false): string {
+  const name = (column: Column) => full ? `${column.name} · ${column.table.name}` : column.name;
+  const rules = (find: Match[]) => full && find.length ? ` (${describeMatches(find, earlier)})` : "";
+  if (full && only_when?.length) return `${describe({ kind }, earlier, full)} (${describeConditions(only_when)})`;
   if (!kind) return tr("connect-setup-source-column");
-  if ("Source" in kind) return kind.Source.name;
-  if ("Child" in kind) return kind.Child.column.name;
+  if ("Source" in kind) return name(kind.Source);
+  if ("Child" in kind) return name(kind.Child.column) + rules(kind.Child.find);
   if ("Fixed" in kind) return cellText(kind.Fixed) || tr("connect-setup-fixed");
   if ("Today" in kind) return tr("connect-setup-today");
   if ("ThisRecord" in kind) return tr("connect-setup-this-record");
@@ -29,15 +43,15 @@ function describe({ kind }: Value, earlier: Target[]): string {
     }) : tr("connect-setup-remaining");
   }
   if ("Ask" in kind) return kind.Ask.label || tr("connect-setup-ask");
-  if ("Lookup" in kind) return kind.Lookup.table.name || tr("connect-setup-lookup");
+  if ("Lookup" in kind) return (kind.Lookup.table.name || tr("connect-setup-lookup")) + rules(kind.Lookup.find);
   if ("Row" in kind) {
     const row = earlier.find(row => row.key === kind.Row);
     return row?.label || row?.table.name || tr("connect-setup-choose-row");
   }
-  if ("Reduced" in kind) return `(${kind.Reduced.amount.name} − ${kind.Reduced.label})`;
-  if ("First" in kind) return kind.First.values.map(v => describe(v, earlier)).join(` ${tr("connect-setup-or")} `);
+  if ("Reduced" in kind) return `(${name(kind.Reduced.amount)} − ${kind.Reduced.label})${rules(kind.Reduced.find)}`;
+  if ("First" in kind) return kind.First.values.map(v => describe(v, earlier, full)).join(` ${tr("connect-setup-or")} `);
   const { left, right } = "Multiply" in kind ? kind.Multiply : kind.Divide;
-  return `(${describe(left, earlier)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier)})`;
+  return `(${describe(left, earlier, full)} ${"Multiply" in kind ? "×" : "÷"} ${describe(right, earlier, full)})`;
 }
 
 export function Pairs({ table, fields, pairs, newColumns, mapped, fixedOnly, allowRemaining, findOnly, onChange }: {

@@ -1,80 +1,68 @@
-import type { Column, Connection, Table } from "../../api";
-import { IncompleteConnection, mapReferences } from "./references.ts";
-
-export type KnownTable = { ref: Table; columns: Column[] };
+import type { Column, Connection, Group, Table } from "../../api";
+import { mainRow, mapPart } from "../editing.ts";
 
 // The server compares names without regard to case, too.
-function byName<T>(items: T[], name: string, nameOf: (item: T) => string): T | undefined {
-  const folded = (text: string) => text.normalize("NFKC").toLowerCase();
-  return items.find(item => nameOf(item) === name) ?? items.find(item => folded(nameOf(item)) === folded(name));
+const sameName = (a: string, b: string) => a.normalize("NFKC").toLowerCase() === b.normalize("NFKC").toLowerCase();
+
+/**
+ * Points a connection from a file at the tables and columns of this profile. What is missing keeps
+ * its name without an id, so it can be replaced in the editor and the server refuses it until then.
+ * Saving would create a missing link back or table of remembered choices, so these are left out.
+ */
+export function resolveConnection(file: Connection, tables: { ref: Table; fields: { column: Column }[] }[]) {
+  const missing = new Set<string>();
+  // Ids in the file belong to another database.
+  const find = ({ name, global }: Table) => tables.find(item => item.ref.global === !!global && sameName(item.ref.name, name));
+
+  function table(item: Table): Table {
+    const known = find(item);
+    if (!known) missing.add(item.name);
+    return known?.ref ?? { ...item, id: 0 };
+  }
+  function column(item: Column): Column {
+    const known = find(item.table);
+    const field = known?.fields.find(field => sameName(field.column.name, item.name));
+    if (known && !field) missing.add(`${known.ref.name} · ${item.name}`);
+    return field?.column ?? { ...item, id: 0, table: table(item.table) };
+  }
+  const own = (item: Column) => column({ ...item, table: item.table ?? file.source });
+
+  const groups = file.groups.map(item => {
+    if (!mainRow(item)) throw new Error("A part of the connection has no main row");
+    const part = mapPart(item, file.source, { table, column });
+    return { ...part, link_back: part.link_back?.id ? part.link_back : null, targets: part.targets.map(target => (
+      { ...target, remember: target.remember?.table.id ? target.remember : null })) };
+  });
+  const { button } = file;
+  const connection: Connection = { ...file, source: table(file.source), groups, year_dates: file.year_dates.map(own),
+    conditions: file.conditions.map(item => ({ ...item, column: own(item.column) })),
+    button: button && { ...button, on_success: { ...button.on_success, column: own(button.on_success.column) },
+      stock: button.stock && { quantity: column(button.stock.quantity), owner: column(button.stock.owner) } } };
+  return { connection, missing: [...missing] };
 }
 
-/** The table of this profile with the name used in the file. Ids in the file belong to another database. */
-export function findTable<T extends { ref: Table }>(tables: T[], { name, global }: Table): T | undefined {
-  return byName(tables.filter(item => item.ref.global === !!global), name, item => item.ref.name);
-}
-
-/** Every table whose columns the connection names. */
-export function usedTables(connection: Connection): Table[] {
-  const used = new Map<string, Table>();
-  const add = (table: Table) => {
-    used.set(`${!!table.global} ${table.name}`, table);
-    return table;
-  };
-  mapReferences(connection, { table: add, column: column => {
-    add(column.table);
-    return column;
-  } });
-  return [...used.values()];
-}
-
-function repeats(keys: string[]) {
-  return keys.some(key => !key) || new Set(keys).size < keys.length;
+/** Renames items that do the same as a saved one, unless that one is still there under its own key. */
+function takeKeys<T extends { key: string }>(keys: Map<string, string>, saved: T[], next: T[], does: (item: T) => unknown) {
+  for (const item of next) {
+    if (saved.some(old => old.key === item.key)) continue;
+    const match = saved.find(old => does(old) === does(item) && ![...keys.values()].includes(old.key));
+    if (match) keys.set(item.key, match.key);
+  }
 }
 
 /**
- * Points the connection at the tables and columns of this profile. What is not here
- * keeps its name without an id. Saving would create a missing link back or table of
- * remembered choices, so these are left out instead and returned in `leftOut`.
+ * Parts and rows that write the same table along the same path take over the saved keys. Started
+ * reviews are stored under these keys, and the differences are found by them.
  */
-export function resolveConnection(connection: Connection, tables: KnownTable[]): { connection: Connection; leftOut: string[] } {
-  const targets = connection.groups.flatMap(group => group.targets);
-  if (repeats(connection.groups.map(group => group.key)) || repeats(targets.map(target => target.key))) throw new IncompleteConnection();
-
-  const table = (item: Table): Table => findTable(tables, item)?.ref ?? { id: 0, name: item.name, global: !!item.global };
-  const resolved = mapReferences(connection, { table, column: ({ table: owner, name }) => {
-    const known = findTable(tables, owner);
-    return known && byName(known.columns, name, column => column.name) || { table: table(owner), id: 0, name };
-  } });
-
-  const leftOut = new Set<string>();
-  const groups = resolved.groups.map(group => {
-    const { link_back } = group;
-    if (link_back && !link_back.id) leftOut.add(`${link_back.table.name} · ${link_back.name}`);
-    return { ...group, link_back: link_back?.id ? link_back : null, targets: group.targets.map(target => {
-      const { remember } = target;
-      if (remember && !remember.table.id) leftOut.add(remember.table.name);
-      return { ...target, remember: remember?.table.id ? remember : null };
-    }) };
-  });
-  return { connection: { ...resolved, groups }, leftOut: [...leftOut] };
-}
-
-/** Tables and columns this profile lacks, so the server would refuse to save the connection. */
-export function missingReferences(connection: Connection): string[] {
-  const missing = new Set<string>();
-  mapReferences(connection, {
-    table: (table, role) => {
-      if (table.name && !table.id && role !== "remember") missing.add(table.name);
-      return table;
-    },
-    column: (column, role) => {
-      // Editing can still name a new link back or a new table to remember choices in.
-      const created = role === "link-back" || role === "remember" && !column.table.id;
-      if (!created && column.table.name && !column.table.id) missing.add(column.table.name);
-      else if (!created && column.name && !column.id) missing.add(`${column.table.name} · ${column.name}`);
-      return column;
-    },
-  });
-  return [...missing];
+export function keepKeys(saved: Connection, next: Connection): Connection {
+  const route = (part: Group) => [part.each, part.each_of, ...(part.through ?? []), mainRow(part)?.table].map(item => item?.id).join();
+  const parts = new Map(next.groups.map(({ key }) => [key, key] as const));
+  takeKeys(parts, saved.groups, next.groups, route);
+  const rows = new Map(next.groups.flatMap(part => part.targets).map(({ key }) => [key, key] as const));
+  for (const part of next.groups) {
+    const old = saved.groups.find(item => item.key === parts.get(part.key));
+    takeKeys(rows, old?.targets ?? [], part.targets, row => row.table.id);
+  }
+  return { ...next, groups: next.groups.map(part => (
+    { ...mapPart(part, next.source, { row: key => rows.get(key) ?? key }), key: parts.get(part.key)! })) };
 }
