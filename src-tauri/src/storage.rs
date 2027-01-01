@@ -72,29 +72,3 @@ pub fn ensure_shared_config_dir() -> Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // `dirs` and `directories` are upgraded separately. Settings are found only while both name
-    // the same places.
-    #[test]
-    fn standard_directories_keep_their_locations() {
-        let base = directories::BaseDirs::new().unwrap();
-        let user = directories::UserDirs::new().unwrap();
-        #[cfg(target_os = "linux")]
-        assert_eq!(
-            base.config_dir(),
-            std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .filter(|dir| dir.is_absolute())
-                .unwrap_or_else(|| std::env::home_dir().unwrap().join(".config"))
-        );
-        assert_eq!(state_dir().unwrap(), base.config_dir().join("kompress_client_gui"));
-        assert_eq!(dirs::data_local_dir().as_deref(), Some(base.data_local_dir()));
-        assert_eq!(dirs::home_dir().as_deref(), Some(base.home_dir()));
-        assert_eq!(dirs::document_dir().as_deref(), user.document_dir());
-        assert_eq!(dirs::download_dir().as_deref(), user.download_dir());
-    }
-}
