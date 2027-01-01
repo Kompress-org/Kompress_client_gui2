@@ -40,7 +40,7 @@ function ExportForm() {
   const [previewTableHeaders, setPreviewTableHeaders] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<string[][]>([]);
   const [previewTotalRows, setPreviewTotalRows] = useState<number | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
+  const [csv, setCsv] = useState("");
   const [feedback, setFeedback] = useState<{ action: "preview" | "export"; tone: "error" | "success"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +61,7 @@ function ExportForm() {
       setPreviewTableHeaders(res.table_headers ?? res.tableHeaders ?? []);
       setPreviewRows(res.rows ?? []);
       setPreviewTotalRows(res.total_rows ?? res.totalRows ?? null);
-      setLines(res.lines ?? []);
+      setCsv(res.csv ?? "");
       setFeedback((res.rows ?? []).length === 0
         ? { action: "preview", tone: "success", message: tr("msg-preview-is-empty-table-has-no-rows") }
         : null);
@@ -200,7 +200,7 @@ function ExportForm() {
                   </TableBody>
                 </Table>
               </div>
-              {lines.length > 0 && (
+              {csv && (
                 <Collapsible className="text-xs">
                   <CollapsibleTrigger asChild>
                     <Button
@@ -210,14 +210,14 @@ function ExportForm() {
                       className="h-auto p-0 text-muted-foreground"
                     >
                       {tr("msg-raw-preview-lines")}
-                      {lines.length}
+                      {previewRows.length + (previewTableHeaders.length ? 2 : 1)}
                       )
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
                       <pre className="font-mono text-xs whitespace-pre-wrap break-all">
-                        {lines.join("\n")}
+                        {csv}
                       </pre>
                     </ScrollArea>
                   </CollapsibleContent>

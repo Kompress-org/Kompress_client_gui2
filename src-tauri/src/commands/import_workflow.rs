@@ -4,6 +4,7 @@ use common::proto::kompress::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
 use common::proto::kompress::tables_data::{import_link_match::By, ImportLinkMatch as ProtoLinkMatch, ImportReferenceMatch, TableDataImportRow};
+use kompress_app::csv::CsvRecordReader;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{
@@ -541,7 +542,8 @@ pub async fn preview_import_csv(
         row_order,
     )
     .await?;
-    let csv = canonical_import_csv(&prepared.columns, &prepared.rows);
+    let csv = super::import_export::csv_text(&[&prepared.columns], &prepared.rows)
+        .map_err(crate::commands::command_error)?;
     let dates = import_dates(&prepared);
     let shown = preview_positions(prepared.rows.len());
     let preview = ImportPreview {
@@ -669,73 +671,24 @@ fn require_target(profile_name: &str, table_name: &str, csv_data: &str) -> Resul
 }
 
 fn read_import_source(csv: &str) -> Result<ImportSource, String> {
-    let mut rows = parse_strict_csv(csv)?;
-    if rows.len() < 2 {
-        return Err("The file needs a header row and at least one data row beneath it.".into());
-    }
-    let header = rows.remove(0);
-    if header.is_empty() {
-        return Err("CSV is empty.".into());
-    }
-    if let Some(row) = rows.iter().find(|row| row.len() != header.len()) {
-        return Err(format!(
-            "Every row must contain the same number of values as the header. The header has {} and a later row has {}.",
-            header.len(),
-            row.len()
-        ));
-    }
-    Ok(ImportSource { header, rows })
-}
-
-fn parse_strict_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
-    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    if input.is_empty() {
-        return Err("CSV is empty.".into());
-    }
-    let mut chars = input.chars().peekable();
+    let mut reader = CsvRecordReader::new(csv.as_bytes());
+    let header = reader.next_record().map_err(crate::commands::command_error)?
+        .ok_or("CSV is empty.")?;
     let mut rows = Vec::new();
-    let mut row = Vec::new();
-    loop {
-        match chars.next() {
-            Some('"') => {}
-            Some(_) => return Err(strict_csv_error()),
-            None if row.is_empty() => break,
-            None => return Err(strict_csv_error()),
+    while let Some(row) = reader.next_record().map_err(crate::commands::command_error)? {
+        if row.len() != header.len() {
+            return Err(format!(
+                "Every row must contain the same number of values as the header. The header has {} and a later row has {}.",
+                header.len(),
+                row.len()
+            ));
         }
-        let mut field = String::new();
-        loop {
-            match chars.next() {
-                Some('"') if chars.peek() == Some(&'"') => {
-                    field.push('"');
-                    let _ = chars.next();
-                }
-                Some('"') => break,
-                Some('\n' | '\r') => return Err(strict_csv_error()),
-                Some(character) => field.push(character),
-                None => return Err("CSV contains an unterminated quoted value.".into()),
-            }
-        }
-        row.push(field);
-        match chars.next() {
-            Some(',') => continue,
-            Some('\n') => rows.push(std::mem::take(&mut row)),
-            Some('\r') if chars.next() == Some('\n') => rows.push(std::mem::take(&mut row)),
-            Some(_) => return Err(strict_csv_error()),
-            None => {
-                rows.push(row);
-                break;
-            }
-        }
+        rows.push(row);
     }
     if rows.is_empty() {
-        Err("CSV is empty.".into())
-    } else {
-        Ok(rows)
+        return Err("The file needs a header row and at least one data row beneath it.".into());
     }
-}
-
-fn strict_csv_error() -> String {
-    "Invalid CSV. Every field must be enclosed in double quotes, fields separated by commas, and each record kept on one line.".into()
+    Ok(ImportSource { header, rows })
 }
 
 fn is_projection_verification(
@@ -1159,26 +1112,6 @@ fn import_dates(prepared: &PreparedImport) -> Vec<ImportDate> {
     dates
 }
 
-fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
-    fn write_record(output: &mut String, fields: &[String]) {
-        for (index, field) in fields.iter().enumerate() {
-            if index > 0 {
-                output.push(',');
-            }
-            output.push('"');
-            output.push_str(&field.replace('"', "\"\""));
-            output.push('"');
-        }
-        output.push('\n');
-    }
-    let mut csv = String::new();
-    write_record(&mut csv, columns);
-    for row in rows {
-        write_record(&mut csv, row);
-    }
-    csv
-}
-
 async fn resolve_import_currencies(
     client: &mut crate::grpc::GrpcClient,
     profile: &str,
@@ -1459,6 +1392,26 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prepared_csv_round_trips_mixed_quotes_and_multiline_text() {
+        let source = read_import_source("name,note,empty\r\n\r\nJohn,\"Smith's and, \"\"something\"\"\nmore\",\r\n").unwrap();
+        assert_eq!(source.header, ["name", "note", "empty"]);
+        assert_eq!(source.rows, [["John", "Smith's and, \"something\"\nmore", ""]]);
+
+        let csv = super::super::import_export::csv_text(&[&source.header], &source.rows).unwrap();
+        assert_eq!(csv, "\"name\",\"note\",\"empty\"\n\"John\",\"Smith's and, \"\"something\"\"\nmore\",\"\"\n");
+        let prepared = read_import_source(&csv).unwrap();
+        assert_eq!(prepared.header, source.header);
+        assert_eq!(prepared.rows, source.rows);
+    }
+
+    #[test]
+    fn import_requires_data_matching_the_header_width() {
+        assert!(read_import_source("name,note\n\n").is_err());
+        assert!(read_import_source("name,note\nJohn\n").is_err());
+        assert!(read_import_source("name,note\nJohn,a,b\n").is_err());
+    }
 
     #[test]
     fn calculated_check_uses_the_same_translation_on_save_and_import() {
