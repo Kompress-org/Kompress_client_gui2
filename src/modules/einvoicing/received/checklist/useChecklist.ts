@@ -13,7 +13,7 @@ const missing = (cause: unknown) => {
 };
 /** Another person, another page or the postman can change these without this page. */
 const followed = ({ items }: Checklist) => new Set(["e_inbox", "received_invoices",
-  ...items.flatMap(({ links, targets }) => [...links, ...targets].map(({ table }) => table))]);
+  ...items.flatMap(({ links, targets }) => [...links, ...targets].map(({ table_name }) => table_name))]);
 
 /**
  * The checklist of one document, read from the links as they are now. The last one stays on the page until the next is here. `kept` is

@@ -8,7 +8,7 @@ const orders = table(1, "Orders"), goods = table(2, "Goods"), parts = table(3, "
 const link = (from: typeof orders) => ({ table: from, id: from.id, name: "Link" });
 const group: Group = { key: "main", label: "", main: "main", can_leave_out: false,
   targets: [{ key: "main", label: "", table: decisions, find: [], can_create: true, pairs: [] }] };
-const connection: Connection = { profile: "Year", name: "State from dates", revision: 1, source: orders, conditions: [], year_dates: [],
+const connection: Connection = { profile_name: "Year", name: "State from dates", revision: 1, source: orders, conditions: [], year_dates: [],
   follow: true, groups: [group, { ...group, each: link(parts), through: [link(goods)] }, { ...group, each: link(rates), each_of: link(orders) }] };
 
 test("an import skips a connection for its source and the rows below it, never for the tables it writes", () => {

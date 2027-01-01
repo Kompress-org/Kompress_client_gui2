@@ -46,7 +46,7 @@ commands! {
 // Keep record IDs and revisions as decimal text on the JavaScript side.
 #[derive(serde::Deserialize)]
 pub struct ButtonRequest {
-    profile: String,
+    profile_name: String,
     connection: String,
     source: String,
     revision: String,
@@ -55,7 +55,7 @@ pub struct ButtonRequest {
 impl ButtonRequest {
     fn into_proto(self) -> Result<api::ButtonRequest, String> {
         Ok(api::ButtonRequest {
-            profile: self.profile,
+            profile_name: self.profile_name,
             connection: self.connection,
             source: parse_record_id(&self.source)?,
             revision: parse_record_id(&self.revision)?,

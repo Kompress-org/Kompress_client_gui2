@@ -26,7 +26,7 @@ function coversReview(connection: Connection, review: Review) {
 
 export function useReview({ profile, connection, source, onAllowed }: DocumentProps) {
   const session = useWorkspaceSession();
-  const [request, setRequest] = useState<ReviewRequest>({ profile, connection: connection.name, source, answers: [] });
+  const [request, setRequest] = useState<ReviewRequest>({ profile_name: profile, connection: connection.name, source, answers: [] });
   const initialRows = useRef<ReviewRow[]>([]);
   const [shown, setShown] = useState<{ request: ReviewRequest; review: Review; definition: Connection }>();
   const fields = useRef(new Map<number, Field[]>());

@@ -22,7 +22,7 @@ export function ReviewButtons({ reviews, source, onOpen, onLeave, disabled }: {
   return reviews.flatMap(({ connection, states }) => {
     const state = states.get(source);
     if (!state) return [];
-    const { name, profile, groups } = connection;
+    const { name, profile_name: profile, groups } = connection;
     const review = () => leave(() => onOpen(`/connect-tables?${new URLSearchParams({ connection: name, source })}`));
     if (state.kind === "unavailable") return <Button key={name} type="button" size="sm" variant="outline"
       className={buttonClass} disabled={disabled} onClick={review}>

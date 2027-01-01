@@ -16,12 +16,12 @@ use crate::state::{AppState, lock_state};
 #[derive(Serialize)]
 pub struct TableInteractionsPayload {
     rules: Vec<TableInteractionRule>,
-    row_version: String,
+    table_revision: String,
 }
 
 #[derive(Serialize)]
 pub struct SetTableInteractionsPayload {
-    row_version: String,
+    table_revision: String,
 }
 
 fn client(state: &AppState) -> Result<GrpcClient, String> {
@@ -31,7 +31,7 @@ fn client(state: &AppState) -> Result<GrpcClient, String> {
         .ok_or_else(|| "not connected".into())
 }
 
-fn parse_row_version(text: &str) -> Result<i64, String> {
+fn parse_table_revision(text: &str) -> Result<i64, String> {
     text.trim()
         .parse::<i64>()
         .map_err(|_| format!("row version {text} is not a whole number"))
@@ -43,13 +43,13 @@ pub async fn get_table_interactions(
     profile_name: String,
     table_name: String,
 ) -> Result<TableInteractionsPayload, String> {
-    let (rules, row_version) = client(&state)?
+    let (rules, table_revision) = client(&state)?
         .get_table_interactions(profile_name, table_name)
         .await
         .map_err(command_error)?;
     Ok(TableInteractionsPayload {
         rules,
-        row_version: row_version.to_string(),
+        table_revision: table_revision.to_string(),
     })
 }
 
@@ -59,15 +59,15 @@ pub async fn set_table_interactions(
     profile_name: String,
     table_name: String,
     rules: Vec<TableInteractionRule>,
-    expected_row_version: String,
+    expected_table_revision: String,
 ) -> Result<SetTableInteractionsPayload, String> {
-    let expected_row_version = parse_row_version(&expected_row_version)?;
-    let row_version = client(&state)?
-        .set_table_interactions(profile_name, table_name, &rules, expected_row_version)
+    let expected_table_revision = parse_table_revision(&expected_table_revision)?;
+    let table_revision = client(&state)?
+        .set_table_interactions(profile_name, table_name, &rules, expected_table_revision)
         .await
         .map_err(command_error)?;
     Ok(SetTableInteractionsPayload {
-        row_version: row_version.to_string(),
+        table_revision: table_revision.to_string(),
     })
 }
 

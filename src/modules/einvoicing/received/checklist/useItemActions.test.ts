@@ -21,8 +21,8 @@ const { activeProfileApi } = loadSource("workspace/profile_switch/activeProfile"
 // Tauri accepts every choice here.
 activeProfileApi.select = async () => {};
 
-const target = (table: string, column = "Bill") => ({ profile: "2026", table, column, values: { [column]: "7001" } });
-const may_be = { profile: "2026", table: "Bills", column: "Bill", record: "12", display: "E-554" };
+const target = (table: string, column = "Bill") => ({ profile_name: "2026", table_name: table, column, values: { [column]: "7001" } });
+const may_be = { profile_name: "2026", table_name: "Bills", column: "Bill", record: "12", display: "E-554" };
 const bill = (changes: Partial<Item> = {}) => item({ kind: 1, targets: [target("Orders"), target("Bills")], may_be, ...changes });
 
 /** What a person with these rights can do with the item. */
@@ -45,7 +45,7 @@ test("one click links the record the program found, the same way as the picker",
   assert.deepEqual(written, []);
   linkSame!.choose();
   await Promise.resolve();
-  assert.deepEqual(written, [{ ...target("Bills"), record: "12", value: "7001" }]);
+  assert.deepEqual(written, [{ profile: "2026", table: "Bills", column: "Bill", record: "12", value: "7001" }]);
 });
 
 test("a record without a name is called by its table", t => {
@@ -95,13 +95,13 @@ test("visiting a suggestion asks before leaving and carries the invoice without 
 test("a record of another year asks one question, and declining stays in this year", async t => {
   const { answers, asked, openExactRecord } = visits(t);
   const { open } = actionsOf(t, bill(), []);
-  open({ ...may_be, profile: "2025" });
+  open({ ...may_be, profile_name: "2025" });
   await answers.pending;
   assert.equal(asked.mock.callCount(), 1);
   assert.equal(openExactRecord.mock.callCount(), 0);
   assert.equal(useWorkspace.getState().selectedProfile, "2026");
   answers.switchYear = true;
-  open({ ...may_be, profile: "2025" });
+  open({ ...may_be, profile_name: "2025" });
   await answers.pending;
   assert.equal(asked.mock.callCount(), 2);
   assert.equal(openExactRecord.mock.callCount(), 1);
@@ -111,7 +111,7 @@ test("a record of another year asks one question, and declining stays in this ye
 test("a new record of another year is begun only after the switch", async t => {
   const { answers, asked, openRecordBuffer } = visits(t);
   const { create } = actionsOf(t, bill(), []);
-  const other = { ...target("Bills"), profile: "2025" };
+  const other = { ...target("Bills"), profile_name: "2025" };
   create.choose(other);
   await answers.pending;
   assert.equal(asked.mock.callCount(), 1);
@@ -129,7 +129,7 @@ test("declining either question about a new record of another year changes nothi
   // Something else was begun in the same table.
   useWorkspace.setState({ recordBuffers: [{ key: "1", profile: "2025", table: "Bills", newRecord: true, dirty: true, saving: false, saveError: "", kept: [] }] });
   const { create } = actionsOf(t, bill(), []);
-  const other = { ...target("Bills"), profile: "2025" };
+  const other = { ...target("Bills"), profile_name: "2025" };
   for (const [replies, questions] of [[[false], 1], [[true, false], 2]] as const) {
     const left: boolean[] = [...replies];
     asked.mock.resetCalls();

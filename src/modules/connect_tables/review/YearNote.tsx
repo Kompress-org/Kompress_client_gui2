@@ -8,8 +8,8 @@ import type { OtherYear } from "../api";
 export function YearNote({ year }: { year: OtherYear }) {
   const order = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const date = formatTemporal(year.date, order);
-  return <span className="font-medium text-foreground">{year.profile
-    ? tr("connect-review-other-year", { date, year: year.profile })
+  return <span className="font-medium text-foreground">{year.profile_name
+    ? tr("connect-review-other-year", { date, year: year.profile_name })
     : tr("connect-review-outside-year", { date })}</span>;
 }
 

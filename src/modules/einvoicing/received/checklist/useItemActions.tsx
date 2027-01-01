@@ -29,7 +29,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   const navigate = useNavigate();
   const session = useWorkspaceSession();
   const permissions = useAuth(state => state.permissions);
-  const may = (right: Right) => ({ profile, table }: LinkTarget) => tableCapabilities(permissions, profile, table)[right];
+  const may = (right: Right) => ({ profile_name, table_name }: LinkTarget) => tableCapabilities(permissions, profile_name, table_name)[right];
   const guard = useDraftAction([year]);
   const [picking, setPicking] = useState<{ item: Item; target: LinkTarget }>();
   const [problem, setProblem] = useState<{ key: string; text: string }>();
@@ -44,18 +44,18 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   }
   const leave = (action: () => void | Promise<void>) => void guard(() => confirmLeaveUnsavedChanges(), action);
 
-  function open(link: Pick<Link, "profile" | "table" | "record">) {
+  function open(link: Pick<Link, "profile_name" | "table_name" | "record">) {
     const checklist = current();
     if (!checklist) return;
-    leave(() => openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document)));
+    leave(() => openRecord(link.profile_name, { id: 0, name: link.table_name, global: false }, link.record, navigate, invoiceWay(checklist.document)));
   }
 
   const link = ({ item, target }: { item: Item; target: LinkTarget }, record: string) => run(item, () => change(
-    () => linkExisting(session, { ...target, record, value: item.row }, linked => requestConfirm({
+    () => linkExisting(session, { profile: target.profile_name, table: target.table_name, column: target.column, record, value: item.row }, linked => requestConfirm({
       title: tr("checklist-replace"), description: linked ? tr("checklist-replace-help", { linked }) : tr("checklist-replace-unnamed"), confirmLabel: tr("checklist-replace-confirm"), tone: "warning",
-    })), () => undefined), now => now.links.some(link => link.profile === target.profile && link.table === target.table && link.record === record));
+    })), () => undefined), now => now.links.some(link => link.profile_name === target.profile_name && link.table_name === target.table_name && link.record === record));
 
-  function create({ document }: Checklist, item: Item, { profile, table, column, values }: LinkTarget) {
+  function create({ document }: Checklist, item: Item, { profile_name: profile, table_name: table, column, values }: LinkTarget) {
     leave(async () => {
       const { title } = itemWords(item, document.kind);
       const way = invoiceWay(document);
@@ -77,7 +77,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
     of(checklist: Checklist, item: Item): ItemActions {
       const allowed = (right: Right) => item.targets.filter(may(right));
       const { may_be } = item;
-      const same = may_be && allowed("canUpdate").find(({ profile, table, column }) => profile === may_be.profile && table === may_be.table && column === may_be.column);
+      const same = may_be && allowed("canUpdate").find(target => target.profile_name === may_be.profile_name && target.table_name === may_be.table_name && target.column === may_be.column);
       return {
         open,
         linkSame: same ? { name: recordName(may_be) || placeOf(may_be, year), choose: () => void link({ item, target: same }, may_be.record) } : undefined,
@@ -86,8 +86,8 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
         setNeeded: mayWork ? needed => void run(item, () => change(target => checklistApi.setNeeded(target, item, needed), checklist => checklist), now => !now.not_needed === needed) : undefined,
       };
     },
-    picker: picking && <RecordPickDialog open onOpenChange={open => { if (!open) setPicking(undefined); }} profile={picking.target.profile}
-      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table} onChoose={record => void link(picking, record)}
+    picker: picking && <RecordPickDialog open onOpenChange={open => { if (!open) setPicking(undefined); }} profile={picking.target.profile_name}
+      fieldName={placeOf(picking.target, year)} targetTable={picking.target.table_name} onChoose={record => void link(picking, record)}
       onVisit={(record) => open({ ...picking.target, record })} />,
   };
 }

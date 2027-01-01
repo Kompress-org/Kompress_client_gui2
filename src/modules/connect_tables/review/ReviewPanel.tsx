@@ -110,8 +110,8 @@ function Documents({ profile, connection, source }: { profile: string; connectio
             <span className="col-start-1 tabular-nums @3xl:col-auto @3xl:text-right"><span className="text-muted-foreground @3xl:hidden">{tr("connect-review-omitted")} </span>{item.left_out}</span>
             <div className="col-start-2 row-span-2 row-start-2 max-w-48 justify-self-end text-right @3xl:col-auto @3xl:row-auto @3xl:max-w-full">
               {item.taken_by ? <span className="text-muted-foreground">{tr("connect-review-taken-by", { year: item.taken_by })}</span>
-                : item.other_year?.profile ? <div className="flex flex-col items-end gap-1">
-                  <OpenYearButton disabled={refreshing} year={item.other_year.profile} onOpen={year => open(item.id, year)} />
+                : item.other_year?.profile_name ? <div className="flex flex-col items-end gap-1">
+                  <OpenYearButton disabled={refreshing} year={item.other_year.profile_name} onOpen={year => open(item.id, year)} />
                   <Button size="sm" variant="link" className="h-auto max-w-full whitespace-normal" disabled={refreshing} onClick={() => open(item.id)}>
                     {tr("connect-review-open-here")}
                   </Button>

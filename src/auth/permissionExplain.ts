@@ -7,8 +7,8 @@ export type PermissionExplanationState = "direct" | "inherited" | "denied" | "un
 type Permission = { object: string; action: string };
 export type InspectablePermissionObject = {
   object: string;
-  profile?: string;
-  table?: string;
+  profile_name?: string;
+  table_name?: string;
   kind?: string;
   allowed_actions: string[];
 };
@@ -71,10 +71,10 @@ export function permissionObjectLabel(item: InspectablePermissionObject): string
   if (item.kind === "global_data" || item.object === "data:*") return tr("ui-all-data-tables");
   if (item.kind === "global_journal" || item.object === "journal:*") return tr("grants-label-all-journals");
   if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return tr("grants-label-all-rates");
-  if (item.kind === "profile" && item.profile) return tr("ui-profile-all-tables", { profile: item.profile });
-  if (item.kind === "journal" && item.profile) return tr("ui-profile-journal", { profile: item.profile });
-  if (item.kind === "exchange_rates" && item.profile) return tr("ui-profile-exchange-rates", { profile: item.profile });
-  if (item.kind === "table" && item.profile && item.table) return tr("ui-profile-table", { profile: item.profile, table: item.table });
+  if (item.kind === "profile" && item.profile_name) return tr("ui-profile-all-tables", { profile: item.profile_name });
+  if (item.kind === "journal" && item.profile_name) return tr("ui-profile-journal", { profile: item.profile_name });
+  if (item.kind === "exchange_rates" && item.profile_name) return tr("ui-profile-exchange-rates", { profile: item.profile_name });
+  if (item.kind === "table" && item.profile_name && item.table_name) return tr("ui-profile-table", { profile: item.profile_name, table: item.table_name });
   return item.object;
 }
 

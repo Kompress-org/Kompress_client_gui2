@@ -648,7 +648,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
       setSingleEntryTable(catalog.some((candidate) => candidate.name === "se_periods" && !candidate.global)
         ? { profile, table, id: String(detail.id) } : null);
-      setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
+      setRowVersion(detail.table_revision ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) !== ManagedTableKind.Dynamic);
       setIsGlobalTable(!!detail.global);
@@ -699,7 +699,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         try {
           const policy = await tablesApi.tablePolicy(profile, table, { kind: "read" });
           if (!isCurrent()) return;
-          if (policy.kind === "policy" && policy.revision === (detail.row_version ?? detail.rowVersion)) {
+          if (policy.kind === "policy" && policy.revision === detail.table_revision) {
             setColumnPolicy(policy);
           } else {
             setError(tr("ledger-reload-settings"));
@@ -1152,7 +1152,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
         const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, link_mode: c.link_mode, link_conditions: c.link_conditions, quantity_ledger: c.quantity_ledger, boolean_ledger: c.boolean_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, ledger_postings: c.ledger_postings?.length ? c.ledger_postings : undefined, required: c.required, unique: c.unique, rounding: c.rounded ? 1 : 0 });
         if (removals.length > 0 || isRename) {
-          const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
+          const res: any = await tablesApi.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, nonnegative_ledger_columns, add_indexes: indexes, generated_aliases: [], expected_table_revision: rowVersion, new_table_name: isRename ? effectiveNewName : table });
           if (res.success) {
             schemaChanged();
             if (operation === "add") setStaged([]);
@@ -1219,7 +1219,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       try {
         const response = await tablesApi.putTableDefinition({
           profile_name: profile, table_name: table, new_table_name: table,
-          expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
+          expected_table_revision: rowVersion, remove_column_ids: [], add_columns: [],
           add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
           nonnegative_ledger_columns: nonnegativeLedgerColumns(additions.map((row) => row.column)),
           generated_aliases: [], replacement: physicalReplacement(physicalRows),
@@ -1296,7 +1296,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           column_id: Number(column.column_id),
           alias: column.renameable ? stagedAliases[column.column_id] ?? column.name : column.name,
         })),
-        expected_row_version: rowVersion,
+        expected_table_revision: rowVersion,
       });
       if (res.success) {
         schemaChanged();
@@ -1396,14 +1396,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         profile_name: profile,
         table_name: table,
         row_display_columns: stagedRowDisplayColumns,
-        expected_row_version: rowVersion,
+        expected_table_revision: rowVersion,
       });
       if (res.success) {
         schemaChanged();
         const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
         setRowDisplayColumns(savedColumns);
         setStagedRowDisplayColumns(savedColumns);
-        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setRowVersion(res.table_revision ?? rowVersion);
         setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
         setOk(tr("gui-row-display-saved"));
       } else setError(tr("gui-row-display-save-refused"));
@@ -1432,12 +1432,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError("");
       try {
         const res = await tablesApi.setTableUniqueGroups({
-          profile_name: profile, table_name: table, unique_groups: groups, expected_row_version: rowVersion,
+          profile_name: profile, table_name: table, unique_groups: groups, expected_table_revision: rowVersion,
         });
         schemaChanged();
         setGroups(res.unique_groups);
         setSavedGroups(res.unique_groups);
-        setRowVersion(res.row_version);
+        setRowVersion(res.table_revision);
         setOk(tr("unique-groups-saved"));
       } catch (error) {
         setError(translateError(error));
@@ -1461,14 +1461,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           profile_name: profile,
           table_name: table,
           indexes: stagedTableIndexes,
-          expected_row_version: rowVersion,
+          expected_table_revision: rowVersion,
         });
         if (res.success) {
           schemaChanged();
           const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
           setTableIndexes(savedIndexes);
           setStagedTableIndexes(savedIndexes);
-          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setRowVersion(res.table_revision ?? rowVersion);
           setOk(tr("gui-table-indexes-saved"));
         } else setError(tr("gui-table-indexes-save-refused"));
       } catch (e: any) {
@@ -1494,7 +1494,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           table_name: table,
           column_id: Number(column.column_id),
           unique,
-          expected_row_version: rowVersion,
+          expected_table_revision: rowVersion,
         });
         if (res.success) {
           schemaChanged();
@@ -1503,7 +1503,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             ? { ...candidate, unique: savedUnique }
             : candidate));
           setStagedUnique((current) => ({ ...current, [column.column_id]: savedUnique }));
-          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setRowVersion(res.table_revision ?? rowVersion);
           setOk(tr("gui-column-unique-saved", { column: column.name }));
         } else setError(tr("gui-column-unique-save-refused"));
       } catch (e: any) {
@@ -1529,7 +1529,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           table_name: table,
           column_id: Number(column.column_id),
           required,
-          expected_row_version: rowVersion,
+          expected_table_revision: rowVersion,
         });
         if (res.success) {
           schemaChanged();
@@ -1538,7 +1538,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             ? { ...candidate, required: savedRequired }
             : candidate));
           setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
-          setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+          setRowVersion(res.table_revision ?? rowVersion);
           setOk(tr("gui-column-required-saved", { column: column.name }));
         } else setError(tr("gui-column-required-save-refused"));
       } catch (e: any) {
@@ -1574,7 +1574,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           table_name: table,
           column_id: Number(column.column_id),
           ledger_postings: draft,
-          expected_row_version: rowVersion,
+          expected_table_revision: rowVersion,
         });
         schemaChanged();
         if (request !== loadRequest.current) return;
@@ -1582,7 +1582,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           ? { ...candidate, ledger_postings: draft }
           : candidate));
         setLedgerEditor(null);
-        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setRowVersion(res.table_revision ?? rowVersion);
         setOk(tr("design-ledger-postings-saved", { column: column.name, count: Number(res.reposted_rows ?? res.repostedRows ?? 0) }));
       } catch (e: any) {
         if (request === loadRequest.current) setError(translateError(e));
@@ -1706,7 +1706,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         table_name: table,
         column_id: Number(col.column_id),
         aliases,
-        expected_row_version: rowVersion,
+        expected_table_revision: rowVersion,
       });
       if (res.success) {
         schemaChanged();
@@ -1744,7 +1744,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         table_name: table,
         column_id: Number(col.column_id),
         hidden_from_forms: hiddenFromForms,
-        expected_row_version: rowVersion,
+        expected_table_revision: rowVersion,
       });
       if (!finishVisibilitySave(res.success, () => currentDesign(request), schemaChanged)) return;
       if (res.success) {

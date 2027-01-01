@@ -25,7 +25,7 @@ export function item(changes: Partial<Item> = {}): Item {
     not_needed: null, differences: [], targets: [], not_certain: "", may_be: null, ...changes,
   };
 }
-export const linkOf = (table: string, record: string, quantity = "", profile = "2026"): Item["links"][number] => ({ profile, table, record, display: `N-${record}`, quantity });
+export const linkOf = (table: string, record: string, quantity = "", profile = "2026"): Item["links"][number] => ({ profile_name: profile, table_name: table, record, display: `N-${record}`, quantity });
 export const providerWarning = (code: 0 | 1 | 2 | 3, message = ""): ReceivedDocument["warnings"][number] =>
   ({ kind: { ProviderWarning: { code, severity: 1, unknown_code: code ? "" : "NEW_CODE", message } } });
 export const similarWarning: ReceivedDocument["warnings"][number] =

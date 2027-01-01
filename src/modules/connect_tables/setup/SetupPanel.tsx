@@ -126,7 +126,7 @@ export function SetupPanel({ profile }: { profile: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-lg font-semibold">{tr("connect-setup-saved")}</h2>
         <RefreshButton loading={busy} onRefresh={load} />
-        {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: 0,
+        {editable && <Button disabled={busy} onClick={() => open({ profile_name: profile, name: "", revision: 0,
           source: blankTable(), conditions: [], groups: [], year_dates: [] })}><Plus />{tr("connect-setup-new")}</Button>}
       </div>
       {busy && <LoadingStatus label={tr("common-loading")} />}

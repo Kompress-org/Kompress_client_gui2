@@ -25,7 +25,7 @@ export type Target = { key: string; label: string; table: Table; find: Match[]; 
   reached_by?: Column | null; can_create: boolean; pairs: Pair[]; on_seal?: Pair[]; seal_date?: Column | null; suggest_last?: boolean };
 export type Group = { key: string; label: string; each?: Column | null; each_of?: Column | null; through?: Column[]; targets: Target[]; main: string;
   link_back?: Column | null; can_leave_out: boolean };
-export type Connection = { profile: string; name: string; revision: number; source: Table;
+export type Connection = { profile_name: string; name: string; revision: number; source: Table;
   conditions: Condition[]; groups: Group[]; year_dates: Column[]; follow?: boolean; seal_source?: boolean; button?: Button | null };
 export type Button = { label: string; done_label: string; stock?: { quantity: Column; owner: Column } | null; on_success: Pair };
 // `hidden_starts` are the tables where a connection starts that the person may not see.
@@ -34,14 +34,14 @@ export type Connections = { connections: Connection[]; hidden_starts?: Table[] }
 export enum Choice { Unspecified, Link, Create, LeaveOut }
 export enum RowState { Unspecified, Waiting, Linked, LeftOut }
 export enum CellState { Unspecified, Same, Filled, Different, New, Shared }
-export type OtherYear = { date: string; profile: string };
+export type OtherYear = { date: string; profile_name: string };
 export type LinkedRecord = { table: Table; row: number; display: string };
 export type Source = { id: number; display: string; rows: number; linked: number; left_out: number; taken_by: string;
   other_year?: OtherYear | null; records: LinkedRecord[] };
 export type Answer = { group: string; source_row: number; choice: Choice; main_rows: number[]; rows: Record<string, number>;
   create: string[]; inputs: Record<string, CellValue>; accepted: { target: string; row: number; column: number; after?: CellValue | null }[];
   typed?: { target: string; column: number; value: CellValue }[] };
-export type ReviewRequest = { profile: string; connection: string; source: number; answers: Answer[]; recheck_warnings?: boolean };
+export type ReviewRequest = { profile_name: string; connection: string; source: number; answers: Answer[]; recheck_warnings?: boolean };
 export type ReviewCell = { column: Column; state: CellState; before?: CellValue | null; after?: CellValue | null;
   before_display: string; after_display: string; accepted: boolean; missing: boolean;
   unrounded?: CellValue | null };
@@ -56,21 +56,21 @@ export type Allowed = { rows: { table: Table; row: number; created: boolean }[] 
 
 export enum ButtonState { Unspecified, Hidden, Blocked, Ready, Done }
 export enum ButtonOutcome { Unspecified, Completed, Shortage, Mismatch }
-export type ButtonRequest = { profile: string; connection: string; source: string; revision: RowRevision };
+export type ButtonRequest = { profile_name: string; connection: string; source: string; revision: RowRevision };
 // Quantities are exact decimal text. `available` is the stock, or what earlier rows took when they do not match.
 export type Difference = { item: string; display: string; required: string; available: string; missing: string };
 export type ButtonResult = { outcome: ButtonOutcome; differences: Difference[] };
 
 export const connectApi = {
-  list: (profile: string) => invoke<Connections>("connect_list", { payload: { profile } }),
+  list: (profile: string) => invoke<Connections>("connect_list", { payload: { profile_name: profile } }),
   put: (connection: Connection, previous_name = "") => invoke<Connection>("connect_put", { payload: { connection, previous_name } }),
-  delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile, name, revision } }),
+  delete: (profile: string, name: string, revision: number) => invoke<object>("connect_delete", { payload: { profile_name: profile, name, revision } }),
   sources: (profile: string, connection: string, query: { ids: number[] } | { waiting_only: boolean; before?: number; limit: number }) =>
-    invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile, connection, ...query } }),
+    invoke<{ sources: Source[]; next_before: number }>("connect_sources", { payload: { profile_name: profile, connection, ...query } }),
   preview: (payload: ReviewRequest) => invoke<Review>("connect_preview", { payload }),
   allow: (review: ReviewRequest, digest: string) => invoke<Allowed>("connect_allow", { payload: { review, digest } }),
   reopen: (profile: string, connection: string, group: string, source_row: number) =>
-    invoke<object>("connect_reopen", { payload: { profile, connection, group, source_row } }),
+    invoke<object>("connect_reopen", { payload: { profile_name: profile, connection, group, source_row } }),
   button: (payload: ButtonRequest) => invoke<{ state: ButtonState }>("connect_button", { payload }),
   press: (payload: ButtonRequest) => invoke<ButtonResult>("connect_press", { payload }),
 };

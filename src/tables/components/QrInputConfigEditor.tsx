@@ -38,7 +38,7 @@ export function QrInputConfigEditor({
   table: string;
   tableRevision?: number;
   canEdit: boolean;
-  onSaved: (writtenRowVersion: number, expectedRowVersion: number) => void;
+  onSaved: (writtenRowVersion: number, expectedTableRevision: number) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

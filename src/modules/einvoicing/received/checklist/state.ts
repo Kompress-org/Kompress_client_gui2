@@ -89,13 +89,13 @@ export function itemWords(item: Item, kind: ReceivedDocument["kind"]): { title: 
 }
 
 /** The year is named only when it is not the one the person works in. A shared table belongs to none. */
-export const placeOf = ({ profile, table }: Pick<Link, "profile" | "table">, year: string) => profile === year || profile === "global" ? table : `${table} · ${profile}`;
+export const placeOf = ({ profile_name, table_name }: Pick<Link, "profile_name" | "table_name">, year: string) => profile_name === year || profile_name === "global" ? table_name : `${table_name} · ${profile_name}`;
 
 /** One table can have several columns that point to the same thing. Only then the column is named too. */
 export function targetNames(targets: LinkTarget[], year: string) {
   return targets.map(target => {
     const name = placeOf(target, year);
-    return targets.filter(other => other.profile === target.profile && other.table === target.table).length > 1 ? `${name} · ${target.column}` : name;
+    return targets.filter(other => other.profile_name === target.profile_name && other.table_name === target.table_name).length > 1 ? `${name} · ${target.column}` : name;
   });
 }
 

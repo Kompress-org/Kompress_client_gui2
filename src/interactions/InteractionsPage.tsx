@@ -180,7 +180,7 @@ export default function InteractionsPage() {
       setColumns(columnsFromStructure(structure, details, table));
       setRules(loaded.rules);
       setBaseline({ table: selectedTable, rules: loaded.rules });
-      setRowVersion(loaded.row_version);
+      setRowVersion(loaded.table_revision);
       const match = loaded.rules.findIndex((rule) => rule.name === selectedName);
       setSelectedIndex(loaded.rules.length ? Math.max(0, match) : -1);
     } catch (err) {
@@ -313,7 +313,7 @@ export default function InteractionsPage() {
       if (seq !== loadSeq.current || !session.isCurrent()) return;
       setRules(normalized);
       setBaseline({ table: selectedTable, rules: normalized });
-      setRowVersion(saved.row_version);
+      setRowVersion(saved.table_revision);
       setOk(tr("interactions-saved"));
     } catch (err) {
       setError(translateError(err));

@@ -13,7 +13,7 @@ function payload(overrides: Record<string, unknown> = {}) {
     role: "accountant",
     permissions: [],
     effective: [],
-    objects: [{ object: "data:books/invoices", profile: "books", table: "invoices", kind: "table", allowed_actions: ["read", "insert"] }],
+    objects: [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: "table", allowed_actions: ["read", "insert"] }],
     ...overrides,
   };
 }
@@ -86,10 +86,10 @@ test("labels inspectable permission objects in accountant-readable terms", () =>
     [{ object: "data:*", kind: "global_data", allowed_actions: [] }, "All data tables"],
     [{ object: "journal:*", kind: "global_journal", allowed_actions: [] }, "All journals"],
     [{ object: "exchange-rates:*", kind: "global_exchange_rates", allowed_actions: [] }, "All exchange rates"],
-    [{ object: "data:books/*", profile: "books", kind: "profile", allowed_actions: [] }, "books / All tables"],
-    [{ object: "journal:books", profile: "books", kind: "journal", allowed_actions: [] }, "books / Journal"],
-    [{ object: "exchange-rates:books", profile: "books", kind: "exchange_rates", allowed_actions: [] }, "books / Exchange rates"],
-    [{ object: "data:books/invoices", profile: "books", table: "invoices", kind: "table", allowed_actions: [] }, "books / invoices"],
+    [{ object: "data:books/*", profile_name: "books", kind: "profile", allowed_actions: [] }, "books / All tables"],
+    [{ object: "journal:books", profile_name: "books", kind: "journal", allowed_actions: [] }, "books / Journal"],
+    [{ object: "exchange-rates:books", profile_name: "books", kind: "exchange_rates", allowed_actions: [] }, "books / Exchange rates"],
+    [{ object: "data:books/invoices", profile_name: "books", table_name: "invoices", kind: "table", allowed_actions: [] }, "books / invoices"],
     [{ object: "future:object", kind: "future", allowed_actions: [] }, "future:object"],
   ];
 

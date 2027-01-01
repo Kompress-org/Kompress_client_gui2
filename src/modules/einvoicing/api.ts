@@ -92,7 +92,7 @@ export type ReceivedDocument = {
   /** Our own copies of what the postman can also show. A saved one opens without the postman. */
   copies: { kind: CopyKind; state: CopyState }[];
   warnings: RecordWarning[];
-  unfilled_links: { table: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
+  unfilled_links: { table_name: string; row_id: string; link_column: string; reason: XmlLinkMiss }[];
   checklist: import("./received/checklist/model").ChecklistSummary | null;
 };
 /** An empty text, date or channel leaves that part of the filter open. The dates are whole days of receipt, both included. */

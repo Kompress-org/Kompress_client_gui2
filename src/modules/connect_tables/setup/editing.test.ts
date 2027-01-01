@@ -68,14 +68,14 @@ test("a row can use earlier rows of the record and of its own line, never a diff
   const first = group("first", [row("owner")]);
   const previous = { ...group("previous", [row("other")]), each: via };
   const current = { ...group("current", [row("item"), row("card"), row("receipt")]), each: via };
-  const connection: Connection = { name: "", revision: 0, profile: "", source: record, conditions: [], year_dates: [],
+  const connection: Connection = { name: "", revision: 0, profile_name: "", source: record, conditions: [], year_dates: [],
     groups: [first, previous, current, group("last", [row("later")])] };
   assert.deepEqual(earlierRows(connection, current, current.targets[1]).map(item => item.key), ["owner", "item"]);
 });
 
 test("year dates keep their order until the source table changes", () => {
   const year_dates = [named(record, "Delivery"), named(record, "Issue")];
-  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates, follow: true,
+  const connection: Connection = { name: "Goods", revision: 3, profile_name: "2027", source: record, year_dates, follow: true,
     conditions: [{ column: named(record, "Type"), values: ["380"] }], groups: [group("goods", [row("item")])] };
   const original = structuredClone(connection);
   assert.deepEqual(changeSource(connection, { ...record }), original);
@@ -86,7 +86,7 @@ test("year dates keep their order until the source table changes", () => {
 test("switching to manual review omits seal writes without losing edits before save", () => {
   const item = row("item");
   const sealed = { ...item, seal_date: named(own, "Closed"), on_seal: [pair({ kind: { Fixed: { kind: { Text: "done" } } } }, "State")] };
-  const draft: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates: [], follow: false,
+  const draft: Connection = { name: "Goods", revision: 3, profile_name: "2027", source: record, year_dates: [], follow: false,
     conditions: [], groups: [group("goods", [sealed])] };
   const original = structuredClone(draft);
   assert.equal(connectionForSave({ ...draft, seal_source: true }).seal_source, false);
@@ -104,7 +104,7 @@ test("enum posting found by this record keeps its seal fields and selected lette
     seal_date: named(own, "Day"),
   };
   const draft: Connection = {
-    name: "Documents", profile: "Year", source: record, revision: 1, follow: true, year_dates: [],
+    name: "Documents", profile_name: "Year", source: record, revision: 1, follow: true, year_dates: [],
     conditions: [{ column: named(record, "State"), values: ["k", "os"] }],
     groups: [group("document", [found, row("main")])],
   };
@@ -209,7 +209,7 @@ test("remaining quantity is offered only for the single created main row of a di
   const target = row("entry");
   const source = { ...record, global: false };
   const main = group("balance", [target]);
-  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+  const draft: Connection = { name: "Balance", revision: 1, profile_name: "Year", source,
     year_dates: [], follow: true, conditions: [], groups: [main] };
   assert.equal(directFollow(draft, main, target), true);
   assert.equal(hasRemaining(main), false);
@@ -245,7 +245,7 @@ test("editing and saving a remaining quantity preserves all six columns and rese
   };
   const target = { ...row("entry"), pairs: [pair({ kind: { Remaining: remaining } }, "Balance")] };
   const expected = structuredClone(target.pairs[0].value);
-  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+  const draft: Connection = { name: "Balance", revision: 1, profile_name: "Year", source,
     year_dates: [], follow: true, conditions: [], groups: [group("balance", [target])] };
   const saved = connectionForSave({ ...draft, groups: draft.groups.map(part => mapQuestions(part, ask => ask)) });
   assert.deepEqual(saved.groups[0].targets[0].pairs[0].value, expected);

@@ -33,7 +33,7 @@ async function loadStates(connection: Connection, ids: string[]): Promise<Source
   for (let start = 0; start < valid.length; start += MAX_IDS) {
     const batch = valid.slice(start, start + MAX_IDS);
     try {
-      const { sources } = await connectApi.sources(connection.profile, connection.name, { ids: batch });
+      const { sources } = await connectApi.sources(connection.profile_name, connection.name, { ids: batch });
       for (const source of sources) states.set(String(source.id), sourceState(source));
     } catch {
       for (const id of batch) states.set(String(id), { kind: "unavailable" });

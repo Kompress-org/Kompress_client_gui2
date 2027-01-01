@@ -12,7 +12,7 @@ const { warnedOfIban } = loadSource("modules/einvoicing/answers/accounts") as ty
 const { Code } = loadSource("shared/record-warnings/RecordWarnings") as typeof import("../../../../shared/record-warnings/RecordWarnings");
 const { ItemRow } = loadSource("modules/einvoicing/received/checklist/ItemRow") as typeof import("./ItemRow");
 const mark = { marked_at: "2026-12-27T09:12:00Z", marked_by: "Peter Lipták" };
-const target = (table: string, column = "Line", profile = "2026") => ({ profile, table, column, values: { [column]: "7001" } });
+const target = (table: string, column = "Line", profile = "2026") => ({ profile_name: profile, table_name: table, column, values: { [column]: "7001" } });
 
 test("a link in any table counts, also one in another year or in a table the person may not see", () => {
   for (const linked of [item({ links: [linkOf("Prijem", "1")] }), item({ links: [linkOf("Vydaj", "1")] }), item({ links: [linkOf("Prijem", "1", "", "2025")] }),
@@ -28,7 +28,7 @@ test("only what is neither linked nor marked is open", () => {
 
 test("whoever may change none of the tables is told why the button to link is missing", () => {
   const paper = item({ targets: [target("Prijem"), target("Vydaj")] }), bill = item({ kind: 1, targets: [target("Bills")] });
-  const may = (...tables: string[]) => ({ table }: { table: string }) => tables.includes(table);
+  const may = (...tables: string[]) => ({ table_name }: { table_name: string }) => tables.includes(table_name);
   assert.ok(mayLinkNothing([paper], may()) && mayLinkNothing([paper, bill], may("Vydaj")));
   assert.ok(!mayLinkNothing([paper, bill], may("Vydaj", "Bills")));
   // Nothing is missing where nothing is open or where no table could hold it.
@@ -140,9 +140,9 @@ test("each kind of item says what stands on the document", () => {
 });
 
 test("a year is named only when it is another one, and a column only when the table has two of them", () => {
-  assert.equal(placeOf({ profile: "2026", table: "Prijem" }, "2026"), "Prijem");
-  assert.equal(placeOf({ profile: "2025", table: "Prijem" }, "2026"), "Prijem · 2025");
-  assert.equal(placeOf({ profile: "global", table: "adresar" }, "2026"), "adresar");
+  assert.equal(placeOf({ profile_name: "2026", table_name: "Prijem" }, "2026"), "Prijem");
+  assert.equal(placeOf({ profile_name: "2025", table_name: "Prijem" }, "2026"), "Prijem · 2025");
+  assert.equal(placeOf({ profile_name: "global", table_name: "adresar" }, "2026"), "adresar");
   assert.deepEqual(targetNames([target("Prijem"), target("Vydaj", "Line"), target("Vydaj", "Second")], "2026"), ["Prijem", "Vydaj · Line", "Vydaj · Second"]);
   assert.equal(createdText([linkOf("Prijem", "1"), linkOf("Faktura", "2"), linkOf("Prijem", "3")], "2026"), "Prijem 2×, Faktura");
 });
@@ -154,7 +154,7 @@ function render(shown: Item, { link = shown.targets, create = shown.targets, may
 const labels = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<svg.*?<\/svg>/g, ""));
 
 test("the record the program found can be visited separately from linking it", () => {
-  const found = item({ targets: [target("Prijem"), target("Vydaj")], may_be: { profile: "2026", table: "Prijem", column: "Line", record: "7", display: "P-7" } });
+  const found = item({ targets: [target("Prijem"), target("Vydaj")], may_be: { profile_name: "2026", table_name: "Prijem", column: "Line", record: "7", display: "P-7" } });
   assert.deepEqual(labels(render(found, { same: "P-7" })), ["<bdi>Link P-7</bdi>", "Link", "Create", "Not needed", "<bdi>P-7</bdi>"]);
   assert.equal(itemState(found), State.Open);
   // Once it is linked there is nothing left to suggest.

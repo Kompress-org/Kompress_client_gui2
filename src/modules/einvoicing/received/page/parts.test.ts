@@ -169,7 +169,7 @@ test("identifiers and several matches stay in one closed line at the end of the 
   for (const text of [tr("received-page-support"), tr("received-page-postman", { name: "Previous postman" }), "98765", "privateId", "senderId", "receiverId", "urn:spec", "urn:process",
     tr("legal-archive-stored", { id: "98766" }), tr("postman-similar-id", { id: "98769" }), "NEW_CODE"]) assert.ok(html.includes(text), text);
   assert.ok(!html.includes(tr("received-open-record")));
-  const link = (reason: 1 | 2) => ({ table: "received_invoices", row_id: "60", link_column: "Seller", reason });
+  const link = (reason: 1 | 2) => ({ table_name: "received_invoices", row_id: "60", link_column: "Seller", reason });
   const several = support({ unfilled_links: [link(2)] });
   assert.ok(several.includes(tr("inbox-many-matches", { field: tr("postman-link-field", { table: "received_invoices", id: "60", column: "Seller" }) })) && several.includes(tr("received-open-record")));
   assert.ok(!support({ unfilled_links: [link(1)] }).includes("Seller"));

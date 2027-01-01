@@ -79,7 +79,7 @@ struct ImportRowReference {
 
 impl From<common::proto::kompress::tables_data::ImportRowReference> for ImportRowReference {
     fn from(row: common::proto::kompress::tables_data::ImportRowReference) -> Self {
-        Self { profile_name: row.profile_name, table: row.table, row_id: row.row_id.to_string(), label: row.label, column: row.column }
+        Self { profile_name: row.profile_name, table: row.table_name, row_id: row.row_id.to_string(), label: row.label, column: row.column }
     }
 }
 
@@ -1434,7 +1434,7 @@ fn import_error_problem(error: &anyhow::Error) -> ImportProblem {
                 database_source: (!problem.database_source.is_empty()).then_some(problem.database_source),
                 script: problem.script,
                 script_inputs: problem.script_inputs.into_iter().map(|input| ImportScriptInput {
-                    table: input.table, column: input.column, value: input.value,
+                    table: input.table_name, column: input.column, value: input.value,
                     row: input.row.map(Into::into), aggregate: input.aggregate, aggregated_rows: input.aggregated_rows,
                 }).collect(),
             };

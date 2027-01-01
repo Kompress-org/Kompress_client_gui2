@@ -44,7 +44,7 @@ export function ReviewDocument(props: DocumentProps & { back: () => void; next: 
     </div>
     {review?.other_year && <FeedbackAlert descriptionClassName="flex flex-wrap items-center justify-between gap-2">
       <YearNote year={review.other_year} />
-      {review.other_year.profile && <OpenYearButton year={review.other_year.profile} onOpen={year => leave(() => props.openYear(year))} disabled={saving} />}
+      {review.other_year.profile_name && <OpenYearButton year={review.other_year.profile_name} onOpen={year => leave(() => props.openYear(year))} disabled={saving} />}
     </FeedbackAlert>}
     {review && <fieldset ref={body} className="min-w-0 divide-y rounded-lg border" disabled={saving}>
       <div className="sticky top-0 z-10 hidden grid-cols-[32%_minmax(0,1fr)] rounded-t-lg bg-muted font-medium text-foreground @2xl:grid">

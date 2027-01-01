@@ -390,7 +390,7 @@ pub async fn get_table_deletion_plan(
             proto::TableDeletionBlockerKind::Module => TableDeletionBlockerKind::Module,
             proto::TableDeletionBlockerKind::Unspecified => return Err(invalid_table_deletion_plan()),
         };
-        Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table, column: blocker.column, message: blocker.message })
+        Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table_name, column: blocker.column, message: blocker.message })
     }).collect::<Result<Vec<_>, String>>()?;
     Ok(TableDeletionPlan { table_revision: plan.table_revision, removals, blockers })
 }
@@ -835,7 +835,7 @@ pub async fn table_policy(
         .get_table_lifecycle_policy(authenticated_request(token.as_deref(), get).map_err(command_error)?)
         .await.map_err(command_error)?.into_inner();
     let mut policy = current.policy.ok_or("Missing lifecycle policy")?;
-    let expected_row_version = match action {
+    let expected_table_revision = match action {
         TablePolicyAction::Read => return Ok(TablePolicyResult::Policy {
             revision: current.table_revision, restricted: policy.nonnegative_ledger_columns,
         }),
@@ -853,7 +853,7 @@ pub async fn table_policy(
     };
     // Keep the editor's revision so a concurrent policy change cannot be overwritten.
     let set = SetTableLifecyclePolicyRequest {
-        profile_name, table_name, policy: Some(policy), expected_row_version,
+        profile_name, table_name, policy: Some(policy), expected_table_revision,
     };
     let saved = match client
         .set_table_lifecycle_policy(authenticated_request(token.as_deref(), set).map_err(command_error)?)
@@ -926,7 +926,7 @@ pub async fn set_table_qr_input_config(
     profile_name: String,
     table_name: String,
     config: common::qr_input_config::TableQrInputConfig,
-    expected_row_version: i64,
+    expected_table_revision: i64,
 ) -> Result<TableQrInputConfigResult, String> {
     config
         .validate_invariants()
@@ -946,7 +946,7 @@ pub async fn set_table_qr_input_config(
             profile_name,
             table_name,
             config: Some(config.to_proto()),
-            expected_row_version,
+            expected_table_revision,
         },
     )
     .map_err(crate::commands::command_error)?;

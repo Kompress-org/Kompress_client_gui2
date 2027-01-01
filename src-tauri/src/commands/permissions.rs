@@ -110,8 +110,8 @@ fn build_groups(
     let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
     let mut counts: Vec<[u32; 4]> = vec![];
     for obj in objects {
-        let global = obj.profile.is_empty();
-        let title = obj.profile.clone();
+        let global = obj.profile_name.is_empty();
+        let title = obj.profile_name.clone();
         let idx = match titles.iter().position(|(t, _)| t == &title) {
             Some(i) => i,
             None => {
@@ -161,13 +161,13 @@ fn build_groups(
             (_, true) => Some("default"),
             (_, false) => Some("parent"),
         };
-        if !obj.table.is_empty() && max_level > AccessLevel::None {
+        if !obj.table_name.is_empty() && max_level > AccessLevel::None {
             counts[idx][level as usize] += 1;
         }
         rows_per_group[idx].push(serde_json::json!({
             "object": obj.object,
-            "label": obj.table,
-            "wildcard": obj.table.is_empty(),
+            "label": obj.table_name,
+            "wildcard": obj.table_name.is_empty(),
             "cells": cells,
             "level": level,
             "default_level": default_level,
@@ -408,7 +408,7 @@ mod tests {
     fn profile_template_checkbox_defaults_off_and_reflects_the_single_grant() {
         use common::proto::kompress::auth::{GrantableObject, Permission};
         let objects = [GrantableObject {
-            kind: "templates".into(), profile: "books".into(), object: "templates:books".into(),
+            kind: "templates".into(), profile_name: "books".into(), object: "templates:books".into(),
             allowed_actions: vec!["create_delete".into()],
             ..Default::default()
         }];
@@ -466,8 +466,8 @@ mod tests {
         let object = "data:main/invoices";
         let objects = vec![GrantableObject {
             object: object.into(),
-            table: "invoices".into(),
-            profile: "main".into(),
+            table_name: "invoices".into(),
+            profile_name: "main".into(),
             allowed_actions: [
                 "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
             ]
@@ -502,8 +502,8 @@ mod tests {
             .to_vec();
         let objects = vec![GrantableObject {
             object: object.into(),
-            table: "invoices".into(),
-            profile: "main".into(),
+            table_name: "invoices".into(),
+            profile_name: "main".into(),
             allowed_actions: [
                 "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
             ]
@@ -542,8 +542,8 @@ mod tests {
         };
         let objects = vec![GrantableObject {
             object: "data:main/invoices".into(),
-            table: "invoices".into(),
-            profile: "main".into(),
+            table_name: "invoices".into(),
+            profile_name: "main".into(),
             allowed_actions: ["read", "insert", "update", "delete"].map(String::from).to_vec(),
             ..Default::default()
         }];
@@ -568,7 +568,7 @@ mod tests {
             },
             common::proto::kompress::auth::GrantableObject {
                 object: "data:global/*".into(),
-                profile: "global".into(),
+                profile_name: "global".into(),
                 ..Default::default()
             },
         ];
@@ -834,7 +834,7 @@ pub async fn apply_grant_shortcut(
                 .map_err(crate::commands::command_error)?;
             let pairs = objects
                 .iter()
-                .filter(|o| o.profile.is_empty() && o.table.is_empty())
+                .filter(|o| o.profile_name.is_empty() && o.table_name.is_empty())
                 .flat_map(|o| {
                     ACTIONS
                         .into_iter()
@@ -858,7 +858,7 @@ pub async fn apply_grant_shortcut(
                 .list_role_permissions(&token, role.clone())
                 .await
                 .map_err(crate::commands::command_error)?;
-            let in_group = |o: &common::proto::kompress::auth::GrantableObject| o.profile == target;
+            let in_group = |o: &common::proto::kompress::auth::GrantableObject| o.profile_name == target;
             match op {
                 "row-full" => (
                     true,
@@ -889,7 +889,7 @@ pub async fn apply_grant_shortcut(
                         true,
                         objects
                             .iter()
-                            .filter(|o| in_group(o) && o.table.is_empty())
+                            .filter(|o| in_group(o) && o.table_name.is_empty())
                             .flat_map(|o| {
                                 ACTIONS
                                     .into_iter()

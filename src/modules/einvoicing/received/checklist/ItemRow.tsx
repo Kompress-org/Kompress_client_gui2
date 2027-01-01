@@ -11,7 +11,7 @@ import { MoreMenu, TableButton } from "./TableMenu";
 
 /** What the person may do with one item. The tables are only those they may change. */
 export type ItemActions = {
-  open: (link: Pick<Link, "profile" | "table" | "record">) => void;
+  open: (link: Pick<Link, "profile_name" | "table_name" | "record">) => void;
   /** Links the one record the program found, through the same questions as the picker. */
   linkSame?: { name: string; choose: () => void };
   link: { targets: LinkTarget[]; choose: (target: LinkTarget) => void };
@@ -37,7 +37,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, 
   const { icon: Mark, className, label } = marks[state];
   const { title, detail } = itemWords(item, kind);
   const together = togetherText(item);
-  const visit = (record: Pick<Link, "profile" | "table" | "record" | "display">) =>
+  const visit = (record: Pick<Link, "profile_name" | "table_name" | "record" | "display">) =>
     <Button type="button" size="xs" variant="secondary" className="h-auto min-h-6 max-w-full border text-left whitespace-normal" onClick={() => open(record)}>
       <bdi>{recordName(record) || placeOf(record, year)}</bdi><ExternalLink aria-hidden />
     </Button>;
@@ -49,7 +49,7 @@ export function ItemRow({ item, kind, year, problem, actions: { open, linkSame, 
     </div>
     <div className="col-start-2 grid min-w-0 gap-1.5 @lg:col-start-3">
       {state === State.Linked && <>
-        {item.links.map((record, index) => <div key={`${record.profile}/${record.table}/${record.record}/${index}`} className={placed}>
+        {item.links.map((record, index) => <div key={`${record.profile_name}/${record.table_name}/${record.record}/${index}`} className={placed}>
           <div className="min-w-0">
             {recordName(record) && <bdi className="block font-medium">{placeOf(record, year)}</bdi>}
             <div className="flex flex-wrap items-center gap-1.5">

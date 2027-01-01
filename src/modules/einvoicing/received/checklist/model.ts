@@ -28,11 +28,11 @@ export const Field = { Quantity: 1, Amount: 2, Vat: 3 } as const;
 export type Field = typeof Field[keyof typeof Field];
 
 /** `display` is how the record is called in its table, `quantity` how much of the item it holds, empty when the program does not know the column. */
-export type Link = { profile: string; table: string; record: string; display: string; quantity: string };
+export type Link = { profile_name: string; table_name: string; record: string; display: string; quantity: string };
 /** A table with a column that can point to the item. `values` are known for a new record, the link itself is among them. */
-export type LinkTarget = { profile: string; table: string; column: string; values: Record<string, string> };
+export type LinkTarget = { profile_name: string; table_name: string; column: string; values: Record<string, string> };
 /** A record of one of the targets that may already be the item. `display` is empty when it has no name. */
-export type LinkableRecord = { profile: string; table: string; column: string; record: string; display: string };
+export type LinkableRecord = { profile_name: string; table_name: string; column: string; record: string; display: string };
 /** Compared without the sign, because a credit note turns it round. The texts are quantities, any other field has the two amounts. */
 export type Difference = { field: Field; on_document: string; in_tables: string; amount_on_document: Money | null; amount_in_tables: Money | null };
 export type Item = {

@@ -25,28 +25,28 @@ export function RecordButtons({ profile, table, id, revision, ...record }: Omit<
   profile: string; table: string; id: string; revision: RowRevision;
 }) {
   const connections = useYearConnections(true, runsFromButton);
-  return connections.filter(item => item.profile === profile && item.source.name === table).map(connection =>
+  return connections.filter(item => item.profile_name === profile && item.source.name === table).map(connection =>
     <RunButton key={`${connection.name}/${id}`} connection={connection} source={id} revision={revision} {...record} />);
 }
 
 function RunButton({ connection, source, revision, epoch, disabled, onBusy, onDone }: SavedRecord & { connection: Connection }) {
-  const { profile, name } = connection;
+  const { profile_name, name } = connection;
   const key = `${revision}/${epoch}`;
   const [shown, setShown] = useState<{ key: string; state: ButtonState }>();
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<ButtonResult>();
   const [error, setError] = useState("");
-  const guardWrite = useActionGuard(profile, name, source);
+  const guardWrite = useActionGuard(profile_name, name, source);
   useEffect(() => {
     let active = true;
     setError("");
-    void connectApi.button({ profile, connection: name, source, revision }).then(({ state }) => {
+    void connectApi.button({ profile_name, connection: name, source, revision }).then(({ state }) => {
       if (active) setShown({ key, state });
     }, cause => {
       if (active) setError(translateError(cause));
     });
     return () => { active = false; };
-  }, [profile, name, source, revision, key]);
+  }, [profile_name, name, source, revision, key]);
 
   const ready = shown?.key === key && shown.state === ButtonState.Ready;
   // Starting the write disables the form. Only the approval depends on its eligibility.
@@ -78,7 +78,7 @@ function RunButton({ connection, source, revision, epoch, disabled, onBusy, onDo
       setError("");
       onBusy(true);
       try {
-        const result = await connectApi.press({ profile, connection: name, source, revision });
+        const result = await connectApi.press({ profile_name, connection: name, source, revision });
         if (result.outcome === ButtonOutcome.Completed) {
           setShown({ key, state: ButtonState.Done });
           await onDone(isCurrent());
