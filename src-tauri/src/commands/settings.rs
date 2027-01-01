@@ -589,7 +589,7 @@ pub(super) fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), Strin
 }
 
 fn write_navigation(path: &Path, doc: &DocumentMut) -> Result<(), String> {
-    common::atomic_file::write_through_link(path, doc.to_string().as_bytes())
+    common::atomic_file::write(path, doc.to_string().as_bytes())
         .map_err(|error| format!("Failed to write form_navigation.toml: {error}"))
 }
 
@@ -769,25 +769,23 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_linked_config_is_replaced_and_linked_navigation_is_saved_through_its_link() {
+    fn linked_settings_files_keep_their_links() {
         let directory = std::env::temp_dir().join(format!("kompress-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&directory).unwrap();
-        let target = directory.join("elsewhere.toml");
-        std::fs::write(&target, "old = true\n").unwrap();
-        let config = directory.join("config.toml");
-        let navigation = directory.join("form_navigation.toml");
-        std::os::unix::fs::symlink(&target, &config).unwrap();
-        std::os::unix::fs::symlink(&target, &navigation).unwrap();
+        let elsewhere = directory.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let names = ["config.toml", "form_navigation.toml"];
+        for name in names {
+            std::fs::write(elsewhere.join(name), "old = true\n").unwrap();
+            std::os::unix::fs::symlink(elsewhere.join(name), directory.join(name)).unwrap();
+        }
         let doc: DocumentMut = "new = true\n".parse().unwrap();
 
-        super::write_document(&config, &doc).unwrap();
-        assert!(!config.is_symlink());
-        assert_eq!(std::fs::read_to_string(&config).unwrap(), "new = true\n");
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "old = true\n");
-
-        super::write_navigation(&navigation, &doc).unwrap();
-        assert!(navigation.is_symlink());
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new = true\n");
+        super::write_document(&directory.join("config.toml"), &doc).unwrap();
+        super::write_navigation(&directory.join("form_navigation.toml"), &doc).unwrap();
+        for name in names {
+            assert!(directory.join(name).is_symlink());
+            assert_eq!(std::fs::read_to_string(elsewhere.join(name)).unwrap(), "new = true\n");
+        }
         std::fs::remove_dir_all(directory).unwrap();
     }
 

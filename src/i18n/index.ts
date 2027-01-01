@@ -309,7 +309,7 @@ function translateRawError(message: string): string | null {
   if (settingsPatch) return translate("error-settings-value-invalid", { path: settingsPatch[1] });
   const unsupportedSetting = /^Unsupported settings key '(.+)'\.$/.exec(message);
   if (unsupportedSetting) return translate("error-settings-key-unsupported", { path: unsupportedSetting[1] });
-  const configFile = /^(Failed to read|Failed to parse|Failed to write|Failed to replace) config\.toml: (.+)$/.exec(message);
+  const configFile = /^(Failed to read|Failed to parse|Failed to write) config\.toml: (.+)$/.exec(message);
   if (configFile) return translate("error-config-file-operation", { detail: configFile[2] });
   const configDirectory = /^Failed to create config directory: (.+)$/.exec(message);
   if (configDirectory) return translate("error-config-directory-create", { detail: configDirectory[1] });
