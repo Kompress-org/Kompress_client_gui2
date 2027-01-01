@@ -64,6 +64,28 @@ export function gridCanRefresh(state: { dirtyRows: number; editingCells: number;
   return state.dirtyRows === 0 && state.editingCells === 0 && !state.saving && !state.loading && !state.confirmOpen;
 }
 
+export type FilterMatches = {
+  /** The match at an offset and how many there are, or null past the last one. */
+  at: (offset: number) => Promise<{ id: RecordId | null; total: number } | null>;
+  /** The first matches, as many as one search returns. */
+  first: () => Promise<(RecordId | null)[]>;
+};
+
+/**
+ * Finds a row among the matches of a filter, 0 is outside them. Its old place and the
+ * end, where a row often lands once it is indexed again, are tried before a longer search.
+ */
+export async function placeAmongMatches(id: RecordId, place: number, matches: FilterMatches): Promise<{ current: number; total: number }> {
+  const first = await matches.at(0);
+  if (!first) return { current: 0, total: 0 };
+  const { total } = first;
+  if (first.id === id) return { current: 1, total };
+  for (const position of new Set([place, total])) {
+    if (position > 1 && position <= total && (await matches.at(position - 1))?.id === id) return { current: position, total };
+  }
+  return { current: total > 1 ? (await matches.first()).indexOf(id) + 1 : 0, total };
+}
+
 // A metadata reload also loads the rows. Start only one request when both have changed.
 export function pendingRecordRefresh(data: number, seenData: number, schema: number, seenSchema: number) {
   if (schema !== seenSchema) return "schema";

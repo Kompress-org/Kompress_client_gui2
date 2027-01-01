@@ -48,6 +48,9 @@ export type WorkspaceState = {
   recordBufferUsername: string;
   recordDataRevision: number;
   bumpRecordDataRevision: () => void;
+  /** The search index caught up with saved rows. Only views that read from it follow this. */
+  searchIndexRevision: number;
+  bumpSearchIndexRevision: () => void;
   schemaRevision: number;
   bumpSchemaRevision: () => void;
   setProfiles: (p: string[]) => void;
@@ -322,6 +325,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   recordBufferUsername: "",
   recordDataRevision: 0,
   bumpRecordDataRevision: () => set((state) => ({ recordDataRevision: state.recordDataRevision + 1 })),
+  searchIndexRevision: 0,
+  bumpSearchIndexRevision: () => set((state) => ({ searchIndexRevision: state.searchIndexRevision + 1 })),
   schemaRevision: 0,
   bumpSchemaRevision: () => set((state) => ({ schemaRevision: state.schemaRevision + 1 })),
   setProfiles: (profiles) => set({ profiles }),

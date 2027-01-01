@@ -20,6 +20,7 @@ pub enum Change {
     Resync,
     Row { table: String, id: String },
     Table { table: String },
+    SearchIndex { table: String },
     DataMenu { table: String },
 }
 
@@ -33,6 +34,7 @@ impl Change {
                 Some(Self::Row { table, id: id.to_string() })
             }
             (RecordChangeKind::Table, None) if !table.is_empty() => Some(Self::Table { table }),
+            (RecordChangeKind::SearchIndex, None) if !table.is_empty() => Some(Self::SearchIndex { table }),
             (RecordChangeKind::DataMenu, None) if !table.is_empty() => Some(Self::DataMenu { table }),
             _ => None,
         }
@@ -140,6 +142,9 @@ mod tests {
         assert_eq!(serde_json::to_value(row).unwrap()["id"], "9223372036854775807");
         let all = event(RecordChangeKind::Table, None).unwrap();
         assert_eq!(serde_json::to_value(all).unwrap(), serde_json::json!({"kind":"table","table":"Tovar"}));
+        let indexed = event(RecordChangeKind::SearchIndex, None).unwrap();
+        assert_eq!(serde_json::to_value(indexed).unwrap(), serde_json::json!({"kind":"searchIndex","table":"Tovar"}));
+        assert!(event(RecordChangeKind::SearchIndex, Some(2)).is_none());
         assert!(event(RecordChangeKind::Row, None).is_none());
         assert!(event(RecordChangeKind::Row, Some(0)).is_none());
         assert!(event(RecordChangeKind::Table, Some(2)).is_none());

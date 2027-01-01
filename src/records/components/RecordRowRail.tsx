@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
-import { recordsApi, type SearchHit } from "@/records/api";
+import { recordsApi, SEARCH_LIMIT, type SearchHit } from "@/records/api";
 import type { KeptEdits } from "@/records/buffers";
 import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import type { ActiveRecordFilter } from "@/records/lib/recordEditorHelpers";
@@ -17,7 +17,6 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 const PAGE_SIZE = 40;
-const SEARCH_LIMIT = 200; // The server caps each full-text search at this many hits.
 
 type RailRow = {
   id: string;
@@ -39,6 +38,7 @@ export type RecordRowRailProps = {
   kept: KeptEdits[];
   recordFilter: ActiveRecordFilter | null;
   recordDataRevision: number;
+  searchIndexRevision: number;
   disabled?: boolean;
   onSelectRow: (id: string) => void;
 };
@@ -55,6 +55,7 @@ export function RecordRowRail({
   kept,
   recordFilter,
   recordDataRevision,
+  searchIndexRevision,
   disabled = false,
   onSelectRow,
 }: RecordRowRailProps) {
@@ -158,6 +159,8 @@ export function RecordRowRail({
     }
   }, [profile, searchProfile, table, recordFilter, query, scope, memory]);
 
+  // Filtered rows come from the search index, which holds a saved row only some time after the save.
+  const revision = recordFilter || query.trim() ? searchIndexRevision : recordDataRevision;
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchRows(false);
@@ -166,7 +169,7 @@ export function RecordRowRail({
       window.clearTimeout(timer);
       requestSeq.current += 1;
     };
-  }, [fetchRows, recordDataRevision]);
+  }, [fetchRows, revision]);
 
   return (
     <RowsPanel
