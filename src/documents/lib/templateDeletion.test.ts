@@ -23,7 +23,7 @@ test("shared deletion reviews the published revision and echoes both preview lis
     const item = { template_name: "Invoice", input_table_name: "Orders", format };
     const catalogue = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "9007199254741005" }] });
     const enabled = invoiceTemplatesFromResponse({ templates: [{ ...item, id: "41" }] });
-    const [row] = libraryTemplates(catalogue, enabled, "active", "");
+    const [row] = libraryTemplates(catalogue, enabled, "");
     assert.equal(row.current.templateVersionId, "41");
     assert.equal(row.published.templateVersionId, "9007199254741005");
     const calls: string[] = [];

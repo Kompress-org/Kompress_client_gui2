@@ -30,7 +30,7 @@ test("loaded documents do not bring hidden tables back", () => {
 test("documents made from global tables do not bring them back while Global is off", () => {
   assert.deepEqual(list([GLOBAL_TABLES]), ["audit", "deleted", "invoices", "orders"]);
   assert.deepEqual(list([GLOBAL_TABLES], ["partners"]), ["audit", "deleted", "invoices", "orders", "partners"]);
-  const unknown = [{ source_records: [{ profile_name: "global", table_name: "removed" }] }] as Options["documents"];
+  const unknown: Options["documents"] = [{ source_records: [{ profile_name: "global", table_name: "removed", record_id: "6" }] }];
   const sources = (hidden: Options["hidden"]) => documentTables({ tree: { profiles: [] }, profile: "firma", shared: "global", documents: unknown, inUse: [], hidden });
   assert.deepEqual(sources([]), ["removed"]);
   assert.deepEqual(sources([GLOBAL_TABLES]), []);

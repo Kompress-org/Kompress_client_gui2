@@ -1235,7 +1235,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   // The answer can arrive while the cell is already open.
   useEffect(() => {
     const api = gridRef.current?.api;
-    if (api?.getEditingCells().some((cell) => lockedColumns.has(cell.column.getColId()))) api.stopEditing(true);
+    if (api?.getEditingCells().some((cell) => lockedColumns.has(cell.colId))) api.stopEditing(true);
   }, [lockedColumns]);
   const focusedFieldIndex = focusedFieldKey === null ? -1 : fieldIndexByKey.get(focusedFieldKey) ?? -1;
   const focusedField = focusedFieldIndex < 0 ? null : fields[focusedFieldIndex] ?? null;
