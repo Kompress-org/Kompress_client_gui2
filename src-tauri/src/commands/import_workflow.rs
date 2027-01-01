@@ -1804,7 +1804,7 @@ mod tests {
         assert!(rows[0].link_matches.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].plain_value().unwrap().kind),
-            "Some(Link(LinkValue { id: 100, revision: None }))"
+            "Some(Link(LinkValue { id: 100 }))"
         );
     }
 

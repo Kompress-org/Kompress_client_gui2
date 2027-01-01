@@ -228,7 +228,8 @@ pub async fn preview_pricing(
     conversions: Vec<ConversionInput>,
 ) -> Result<serde_json::Value, String> {
     let mut client = client(&state)?;
-    let data = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data).await?;
+    let (data, accepted_links) = super::record::prepare_record_values(&state, &mut client, &profile_name, &table_name, data)
+        .await?.into_preview();
     let conversions = conversions
         .into_iter()
         .map(|input| {
@@ -248,6 +249,7 @@ pub async fn preview_pricing(
             record_id: record_id.as_deref().map(positive_id).transpose()?,
             expected_revision: expected_revision.as_deref().map(positive_id).transpose()?,
             conversions,
+            accepted_links,
         },
     )
     .map_err(command_error)?;

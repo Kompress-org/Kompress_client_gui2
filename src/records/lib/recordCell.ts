@@ -10,7 +10,7 @@ export type RecordCell =
   | { Decimal: string }
   | { Money: Money }
   | { Temporal: string }
-  | { Link: { id: string; revision: string | null } };
+  | { Link: { id: string } };
 
 export type RecordFieldKind =
   | "text" | "boolean" | "integer" | "big_integer" | "decimal" | "money" | "link"
@@ -33,7 +33,7 @@ export function sameCell(a: RecordCell | null, b: RecordCell | null) {
   if (a === b) return true;
   if (!a || !b) return false;
   if ("Money" in a) return "Money" in b && a.Money.amount === b.Money.amount && a.Money.currency === b.Money.currency;
-  if ("Link" in a) return "Link" in b && a.Link.id === b.Link.id && a.Link.revision === b.Link.revision;
+  if ("Link" in a) return "Link" in b && a.Link.id === b.Link.id;
   if ("Empty" in a) return "Empty" in b;
   if ("Text" in a) return "Text" in b && a.Text === b.Text;
   if ("Temporal" in a) return "Temporal" in b && a.Temporal === b.Temporal;

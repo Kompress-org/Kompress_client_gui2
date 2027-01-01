@@ -443,11 +443,12 @@ pub async fn select_company(
     if response.details.is_none() {
         return Err("Company verification returned no details".into());
     }
-    if !response.preview_changed && (response.id <= 0 || response.revision <= 0) {
+    // The form sends these two back as the reviewed link of the record it saves.
+    if !response.preview_changed && common::domain::ReviewedLink::try_from(&response).is_err() {
         return Err("Company verification returned no saved record".into());
     }
     Ok(
-        serde_json::json!({ "id": response.id.to_string(), "revision": response.revision.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
+        serde_json::json!({ "id": response.id.to_string(), "revision": response.record_revision.to_string(), "details": response.details, "preview_changed": response.preview_changed }),
     )
 }
 

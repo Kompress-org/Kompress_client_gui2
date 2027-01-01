@@ -5,7 +5,8 @@ pub mod ledger_correction;
 pub mod history;
 
 use crate::state::AppState;
-use common::proto::kompress::common::{CellValue, CellWrite};
+use common::domain::ReviewedLink;
+use common::proto::kompress::common::{AcceptLink, CellValue, CellWrite, LinkValue, cell_value::Kind};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use common::grpc_error::{REVIEW_REQUIRED_REASON, ROW_STALE_REASON};
@@ -128,34 +129,58 @@ pub(super) fn stringify_link_versions(link: &mut serde_json::Value) {
     }
 }
 
-fn take_link_selections(
-    data: &mut serde_json::Value,
-) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
-    let object = data.as_object_mut().ok_or("data must be object")?;
-    let mut selections = std::collections::HashMap::new();
-    for (name, selection) in object.iter() {
-        let Some(fields) = selection.as_object() else {
-            continue;
-        };
-        if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("revision") {
-            return Err(format!(
-                "Link '{name}' selection must contain exactly id and revision"
-            ));
+/// The values of one record as the form sends them, typed by the structure of its table.
+#[derive(Debug, Default)]
+pub(super) struct RecordValues {
+    plain: HashMap<String, CellValue>,
+    /// Links whose values the person reviewed. Accepting them is part of the write and never
+    /// of the value, so a link that only points at a record cannot refresh it by accident.
+    accepted: HashMap<String, ReviewedLink>,
+}
+
+impl RecordValues {
+    fn into_writes(mut self, modes: Vec<(String, ValueWrite)>) -> Result<HashMap<String, CellWrite>, String> {
+        let mut writes = HashMap::with_capacity(self.plain.len() + self.accepted.len());
+        for (name, mode) in modes {
+            let write = match mode {
+                ValueWrite::Automatic => CellWrite::automatic(),
+                // Accepting a link is a manual choice already where a choice is possible.
+                ValueWrite::Manual => match self.accepted.remove(&name) {
+                    Some(link) => link.into(),
+                    None => CellWrite::manual(self.plain.remove(&name)
+                        .ok_or_else(|| format!("Missing override input '{name}'"))?),
+                },
+            };
+            writes.insert(name, write);
         }
-        let positive = |key: &str| -> Result<i64, String> {
-            let value = fields.get(key).and_then(|value| {
-                value.as_str().and_then(|value| value.parse::<i64>().ok())
-                    .or_else(|| value.as_i64())
-            }).filter(|value| *value > 0);
-            value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
-        };
-        let selected = (positive("id")?, positive("revision")?);
-        selections.insert(name.clone(), selected);
+        writes.extend(self.plain.into_iter().map(|(name, value)| (name, value.into())));
+        writes.extend(self.accepted.into_iter().map(|(name, link)| (name, link.into())));
+        Ok(writes)
     }
-    for name in selections.keys() {
-        object.remove(name);
+
+    /// What a preview calculates with. A preview takes plain values, so an accepted link is
+    /// named twice: where it points to, and the revision a save would accept.
+    pub(super) fn into_preview(mut self) -> (HashMap<String, CellValue>, HashMap<String, AcceptLink>) {
+        for (name, link) in &self.accepted {
+            let value = CellValue { kind: Some(Kind::Link(LinkValue { id: link.id.get() })) };
+            self.plain.insert(name.clone(), value);
+        }
+        let accepted = self.accepted.into_iter().map(|(name, link)| (name, link.into())).collect();
+        (self.plain, accepted)
     }
-    Ok(selections)
+}
+
+fn take_link_selections(data: &mut serde_json::Value) -> Result<HashMap<String, ReviewedLink>, String> {
+    let object = data.as_object_mut().ok_or("data must be object")?;
+    let selected = object.iter().filter(|(_, value)| value.is_object())
+        .map(|(name, value)| {
+            let link = serde_json::from_value(value.clone())
+                .map_err(|error| format!("Link '{name}' must name its record and the reviewed revision: {error}"))?;
+            Ok((name.clone(), link))
+        })
+        .collect::<Result<HashMap<_, _>, String>>()?;
+    object.retain(|name, _| !selected.contains_key(name));
+    Ok(selected)
 }
 
 pub(super) async fn prepare_record(
@@ -170,7 +195,7 @@ pub(super) async fn prepare_record(
     Ok(common::proto::kompress::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
-        data: attach_value_writes(values, modes)?,
+        data: values.into_writes(modes)?,
     })
 }
 
@@ -209,23 +234,6 @@ fn take_value_writes(
     Ok(modes)
 }
 
-fn attach_value_writes(
-    mut values: HashMap<String, CellValue>,
-    modes: Vec<(String, ValueWrite)>,
-) -> Result<HashMap<String, CellWrite>, String> {
-    let mut writes = HashMap::with_capacity(values.len());
-    for (name, mode) in modes {
-        let write = match mode {
-            ValueWrite::Manual => CellWrite::manual(values.remove(&name)
-                .ok_or_else(|| format!("Missing override input '{name}'"))?),
-            ValueWrite::Automatic => CellWrite::automatic(),
-        };
-        writes.insert(name, write);
-    }
-    writes.extend(values.into_iter().map(|(name, value)| (name, CellWrite::from(value))));
-    Ok(writes)
-}
-
 /// The row against the structure its table was opened with. When that does
 /// not fit, the structure may have changed since, so it is asked for again once.
 pub(super) async fn prepare_record_values(
@@ -234,7 +242,7 @@ pub(super) async fn prepare_record_values(
     profile_name: &str,
     table_name: &str,
     data: serde_json::Value,
-) -> Result<HashMap<String, CellValue>, String> {
+) -> Result<RecordValues, String> {
     let scope = state.session_scope(client)?;
     if let Some(schema) = state.table_structures.get(&scope, profile_name, table_name) {
         if let Ok(values) = record_values(table_name, data.clone(), &schema) {
@@ -250,8 +258,8 @@ fn record_values(
     table_name: &str,
     mut data: serde_json::Value,
     schema: &TableStructureResponse,
-) -> Result<HashMap<String, CellValue>, String> {
-    let selections = take_link_selections(&mut data)?;
+) -> Result<RecordValues, String> {
+    let accepted = take_link_selections(&mut data)?;
     let mut raw = json_to_string_map(data)?;
     for column in &schema.columns {
         use common::field_type::FieldType;
@@ -274,10 +282,10 @@ fn record_values(
             *value = super::accounting::normalize_account_number(value.clone())?;
         }
     }
-    let mut map = kompress_app::value::convert_and_validate_data(&raw, schema)
+    let plain = kompress_app::value::convert_and_validate_data(&raw, schema)
         .map_err(crate::commands::command_error)?;
-    for (name, (id, revision)) in selections {
-        let column = schema.columns.iter().find(|column| column.name == name)
+    for name in accepted.keys() {
+        let column = schema.columns.iter().find(|column| &column.name == name)
             .ok_or_else(|| format!("Unknown column '{name}'"))?;
         let field_type = common::field_type::FieldType::parse(&column.field_type)
             .map_err(|error| error.to_string())?;
@@ -285,9 +293,8 @@ fn record_values(
             || column.cell_kind != common::proto::kompress::common::CellKind::Link as i32 {
             return Err(format!("Column '{name}' is not a link"));
         }
-        map.insert(name, kompress_app::value::accepted_link_value(id, revision)?);
     }
-    Ok(map)
+    Ok(RecordValues { plain, accepted })
 }
 
 /// A save the server refuses may have been made against a structure changed
@@ -800,20 +807,10 @@ pub async fn delete_record(
     record_response_json(resp)
 }
 
-/// Keep the protobuf variant through the webview boundary. JavaScript
-/// numbers cannot represent all signed 64-bit values or row identities.
+/// Keeps the protobuf variant through the webview boundary.
 fn cell_json(cell: Option<&common::proto::kompress::common::CellValue>) -> serde_json::Value {
-    use common::proto::kompress::common::cell_value::Kind;
-    use serde_json::{Value, json};
-    match cell.and_then(|cell| cell.kind.as_ref()) {
-        None => Value::Null,
-        Some(Kind::Integer(value)) => json!({ "Integer": value.to_string() }),
-        Some(Kind::Link(link)) => json!({ "Link": {
-            "id": link.id.to_string(),
-            "revision": link.revision.map(|revision| revision.to_string()),
-        }}),
-        Some(value) => json!(value),
-    }
+    cell.and_then(|cell| cell.kind.as_ref())
+        .map_or(serde_json::Value::Null, |kind| serde_json::json!(crate::wire::Wire(kind)))
 }
 
 fn field_kind(raw: i32) -> Result<common::proto::kompress::tables_data::RecordFieldKind, String> {
@@ -849,13 +846,15 @@ mod tests {
 
     #[test]
     fn value_writes_preserve_typed_values_and_link_selections() {
-        use common::proto::kompress::common::{CellKind, CellWrite, cell_value::Kind, cell_write::Operation};
+        use common::proto::kompress::common::{AcceptLink, CellKind, CellWrite, cell_value::Kind, cell_write::Operation};
         use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
         let schema = TableStructureResponse { columns: [
             ("quantity", "int", CellKind::Integer),
             ("discount", "int", CellKind::Integer),
             ("batch", "text", CellKind::Text),
             ("link", "link(products)", CellKind::Link),
+            ("owner", "link(orders)", CellKind::Link),
+            ("unit", "link(units)", CellKind::Link),
         ].into_iter().map(|(name, field_type, cell_kind)| TableColumn {
             name: name.into(), field_type: field_type.into(), cell_kind: cell_kind as i32, ..Default::default()
         }).collect() };
@@ -865,16 +864,21 @@ mod tests {
             "batch": {"mode": "manual", "value": ""},
             "price": {"mode": "automatic"},
             "link": {"mode": "manual", "value": {"id": "9223372036854775807", "revision": "2"}},
+            "owner": {"id": "9007199254740993", "revision": "9007199254740995"},
+            "unit": "7",
         });
         let modes = super::take_value_writes(&mut data).unwrap();
         let values = super::record_values("lines", data, &schema).unwrap();
-        let writes = super::attach_value_writes(values, modes).unwrap();
+        let writes = values.into_writes(modes).unwrap();
         assert_eq!(writes["quantity"].plain_value().unwrap().kind, Some(Kind::Integer(3)));
         assert!(matches!(&writes["batch"].operation, Some(Operation::Manual(cell)) if matches!(cell.kind, Some(Kind::Empty(_)))));
         assert_eq!(writes["price"], CellWrite::automatic());
         assert!(matches!(&writes["discount"].operation, Some(Operation::Manual(cell)) if cell.kind == Some(Kind::Integer(15))));
-        let link = common::cell_input::accepted_link_value(i64::MAX, 2).unwrap();
-        assert_eq!(writes["link"], CellWrite::manual(link));
+        let accepted = |id, reviewed_revision| Some(Operation::AcceptLink(AcceptLink { id, reviewed_revision }));
+        assert_eq!(writes["link"].operation, accepted(i64::MAX, 2));
+        assert_eq!(writes["owner"].operation, accepted(9_007_199_254_740_993, 9_007_199_254_740_995));
+        // A link that is only chosen points at its record and accepts nothing.
+        assert!(matches!(&writes["unit"].plain_value().unwrap().kind, Some(Kind::Link(link)) if link.id == 7));
         for invalid in [
             serde_json::json!({"price": {"mode": "reset"}}),
             serde_json::json!({"price": {"mode": "automatic", "value": "5"}}),
@@ -905,20 +909,40 @@ mod tests {
           "primary.link": { "id": "9223372036854775807", "revision": "3" }, "note": "unchanged"
         });
         let selections = super::take_link_selections(&mut data).unwrap();
-        assert_eq!(selections["primary.link"], (i64::MAX, 3));
+        assert_eq!(selections["primary.link"], common::domain::ReviewedLink::new(i64::MAX, 3).unwrap());
         assert_eq!(
             super::json_to_string_map(data).unwrap()["note"],
             "unchanged"
         );
         for selection in [
             serde_json::json!({"id": "42"}),
-            serde_json::json!({"id": "42", "revision": 0}),
-            serde_json::json!({"id": "42", "revision": 2, "extra": true}),
+            serde_json::json!({"id": "42", "revision": "0"}),
+            serde_json::json!({"id": "42", "revision": 2}),
+            serde_json::json!({"id": "42", "revision": "2", "extra": true}),
         ] {
             assert!(
                 super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()
             );
         }
+    }
+
+    #[test]
+    fn a_preview_names_where_a_link_points_and_what_a_save_would_accept() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        let schema = TableStructureResponse {
+            columns: ["article", "unit"].into_iter().map(|name| TableColumn {
+                name: name.into(), field_type: format!("link({name}s)"), cell_kind: CellKind::Link as i32, ..Default::default()
+            }).collect(),
+            ..Default::default()
+        };
+        let data = serde_json::json!({ "article": { "id": "42", "revision": "7" }, "unit": "3" });
+        let (values, accepted) = super::record_values("lines", data, &schema).unwrap().into_preview();
+        for (name, id) in [("article", 42), ("unit", 3)] {
+            assert!(matches!(&values[name].kind, Some(Kind::Link(link)) if link.id == id), "{name}");
+        }
+        assert_eq!(accepted.len(), 1);
+        assert_eq!((accepted["article"].id, accepted["article"].reviewed_revision), (42, 7));
     }
 
     #[test]
