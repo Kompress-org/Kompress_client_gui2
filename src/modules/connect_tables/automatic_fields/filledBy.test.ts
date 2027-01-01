@@ -3,11 +3,11 @@ import test from "node:test";
 import type { Connection, Target } from "../api";
 import { filledBy } from "./filledBy.ts";
 
-const table = (id: number, name: string) => ({ id, name, global: false });
-const orders = table(1, "Zakazka"), goods = table(2, "Tovar"), issues = table(3, "Vydaj"), entries = table(4, "Fakturacia");
+const table = (id: string, name: string) => ({ id, name, global: false });
+const orders = table("1", "Zakazka"), goods = table("2", "Tovar"), issues = table("3", "Vydaj"), entries = table("4", "Fakturacia");
 const target = (to: typeof orders, links: string[], can_create = true): Target => ({ key: to.name, label: "", table: to, find: [], can_create,
-  pairs: links.map((name, id) => ({ column: { table: to, id, name }, value: { kind: { ThisRecord: {} } } })) });
-const connection = (name: string, source: typeof orders, targets: Target[], follow = true): Connection => ({ profile: "Year", name, revision: 1, source,
+  pairs: links.map((name, id) => ({ column: { table: to, id: String(id), name }, value: { kind: { ThisRecord: {} } } })) });
+const connection = (name: string, source: typeof orders, targets: Target[], follow = true): Connection => ({ profile: "Year", name, revision: "1", source,
   conditions: [], year_dates: [], follow, groups: [{ key: "main", label: "", main: "main", can_leave_out: false, targets }] });
 const state = connection("State from dates", orders, [target(entries, ["Zakazka", "Datum"])]);
 const issue = connection("Goods issue", goods, [target(issues, ["Zakazka", "Karta"])]);

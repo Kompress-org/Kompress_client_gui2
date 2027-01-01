@@ -2,9 +2,11 @@ import { useState } from "react";
 import { translate as tr } from "@/i18n";
 import { RecordLinkInput } from "@/records/components/RecordLinkInput";
 import { isNumberDataType, mobileInputProps } from "@/records/lib/mobileInput";
+import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { temporalInputType } from "@/shared/temporal/temporal";
 import { Input } from "@/shared/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { parseInt64 } from "@/shared/utils/int64";
 import { amountOf, moneyIn } from "@/shared/utils/money";
 import { linkTargetFromFieldType } from "@/tables/lib/linkProjections";
 import type { CellValue, Question } from "../api";
@@ -22,8 +24,8 @@ function readValue(type: string, raw: string, currency: string): CellValue {
   if (temporalInputType(type) || type === "time" || type === "duration" || type === "period") return { kind: { Temporal: raw } };
   if (type === "numeric") return { kind: { Decimal: raw.replace(",", ".") } };
   if (type === "int" || type === "bigint") {
-    const valid = /^-?\d+$/.test(raw) && Number.isSafeInteger(Number(raw));
-    return { kind: valid ? { Integer: Number(raw) } : { Empty: {} } };
+    const Integer = parseInt64(raw);
+    return { kind: Integer === undefined ? { Empty: {} } : { Integer } };
   }
   return { kind: { Text: raw } };
 }
@@ -62,8 +64,8 @@ export function QuestionInput({ profile, question, input, field, display, onChan
     {link ? <RecordLinkInput profile={profile} targetTable={link} selected={!!input} displayColumns={displayColumns}
       selectedDisplay={text} placeholder={question.label} onClearSelection={() => onChange()}
       onSelect={raw => {
-        const id = Number(raw);
-        if (Number.isSafeInteger(id) && id > 0) onChange({ kind: { Link: { id } } });
+        const id = normalizeRecordId(raw);
+        if (id) onChange({ kind: { Link: { id } } });
       }} /> : type === "boolean" ? <Select value={kind && "Boolean" in kind ? String(kind.Boolean) : ""}
       onValueChange={selected => onChange(selected === "clear" ? undefined : { kind: { Boolean: selected === "true" } })}>
       <SelectTrigger size="sm" aria-label={question.label} className="w-full min-w-0"><SelectValue placeholder={tr("connect-review-choose")} /></SelectTrigger>

@@ -6,6 +6,7 @@ import { useRecordFormatting } from "@/records/useRecordFormatting";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { Button } from "@/shared/ui/button";
+import type { Int64 } from "@/shared/utils/int64";
 import type { Column } from "../api";
 import { RecordButton } from "./RecordButton";
 import { rowLabel } from "./values";
@@ -13,7 +14,7 @@ import { rowLabel } from "./values";
 const PAGE_SIZE = 25;
 
 // A finished line may carry only its state. Read the rows pointing to it by the saved link.
-function useLinkedRecords(profile: string, table: string, column: string, source: number) {
+function useLinkedRecords(profile: string, table: string, column: string, source: Int64) {
   const [offset, setOffset] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [more, setMore] = useState(false);
@@ -23,7 +24,7 @@ function useLinkedRecords(profile: string, table: string, column: string, source
     let active = true;
     setLoading(true);
     setError("");
-    void recordsApi.search(profile, table, "", [{ kind: "column", column, value: String(source), exact: true }], PAGE_SIZE, offset)
+    void recordsApi.search(profile, table, "", [{ kind: "column", column, value: source, exact: true }], PAGE_SIZE, offset)
       .then(result => {
         if (!active) return;
         setHits(previous => offset ? [...previous, ...result.hits] : result.hits);
@@ -36,7 +37,7 @@ function useLinkedRecords(profile: string, table: string, column: string, source
   return { hits, error, loading, more, next: () => setOffset(hits.length) };
 }
 
-export function LinkedRecords({ profile, link, source }: { profile: string; link: Column; source: number }) {
+export function LinkedRecords({ profile, link, source }: { profile: string; link: Column; source: Int64 }) {
   const formatting = useRecordFormatting(profile);
   const { hits, error, loading, more, next } = useLinkedRecords(profile, link.table.name, link.name, source);
   return <div className="flex flex-wrap items-center gap-2">

@@ -2,12 +2,14 @@ import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
+import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
+import type { Int64 } from "@/shared/utils/int64";
 import type { Connection } from "../api";
 import { RecordButton } from "./RecordButton";
 import { ReviewDocument } from "./ReviewDocument";
@@ -27,7 +29,7 @@ export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: ()
 
   const name = params.get("connection") ?? connections[0].name;
   const connection = connections.find(item => item.name === name);
-  const source = Number(params.get("source"));
+  const source = normalizeRecordId(params.get("source")) ?? undefined;
   return <section className="grid min-w-0 gap-4 text-sm [overflow-wrap:anywhere]">
     {connections.length > 1 && (!source || !connection) && <div className="flex flex-wrap items-center gap-2">
       <span>{tr("connect-review-connection")}</span>
@@ -39,20 +41,20 @@ export function ReviewPanel({ profile, onSetup }: { profile: string; onSetup: ()
       </Select>
     </div>}
     {connection ? <Documents key={connection.name} profile={profile} connection={connection}
-      source={Number.isSafeInteger(source) && source > 0 ? source : 0} />
+      source={source} />
       : <ErrorAlert>{tr("connect-review-unavailable")}</ErrorAlert>}
   </section>;
 }
 
-function Documents({ profile, connection, source }: { profile: string; connection: Connection; source: number }) {
-  const { all, showAll, page, scope, refreshing, error, receipt, allowed, dismiss, back, open, refresh, hasNewer, newer, older } =
+function Documents({ profile, connection, source }: { profile: string; connection: Connection; source?: Int64 }) {
+  const { all, showAll, page, scope, refreshing, error, receipt, allowed, dismiss, back, open, refresh, hasNewer, hasOlder, newer, older } =
     useDocuments(profile, connection.name, source);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView();
   }, [source, scope]);
 
-  const written = new Map<number, Receipt["rows"]>();
+  const written = new Map<Int64, Receipt["rows"]>();
   for (const row of receipt?.rows ?? []) {
     if (!written.has(row.table.id)) written.set(row.table.id, []);
     written.get(row.table.id)!.push(row);
@@ -122,11 +124,11 @@ function Documents({ profile, connection, source }: { profile: string; connectio
             </div>
           </li>)}
         </ul>}
-      {(hasNewer || !!page?.next_before) && <div className="flex flex-wrap justify-between gap-2">
+      {(hasNewer || hasOlder) && <div className="flex flex-wrap justify-between gap-2">
         <Button size="sm" variant="outline" disabled={refreshing || !hasNewer} onClick={newer}>
           <ChevronLeft />{tr("connect-review-newer")}
         </Button>
-        <Button size="sm" variant="outline" disabled={refreshing || !page?.next_before} onClick={older}>
+        <Button size="sm" variant="outline" disabled={refreshing || !hasOlder} onClick={older}>
           {tr("connect-review-older")}<ChevronRight />
         </Button>
       </div>}

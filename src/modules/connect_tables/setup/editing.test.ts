@@ -3,18 +3,31 @@ import test from "node:test";
 import type { Connection, Group, Pair, Table, Target, Value } from "../api";
 import {
   asSource, changeSource, configuredMatch, connectionForSave, directFollow, earlierRows, emptyPair, fixedPair, hasRemaining, mapQuestions, matchByName, memoryTable, named, pickSource, questions, sameSource, sourceSections,
-  changeRemaining, usageColumns, usageLinks,
+  changeRemaining, sameColumn, sameTable, usageColumns, usageLinks,
 } from "./editing.ts";
 
-const record: Table = { name: "Original", global: true, id: 1 };
-const lines: Table = { name: "Lines", global: true, id: 2 };
-const own: Table = { name: "List", global: false, id: 3 };
+const record: Table = { name: "Original", global: true, id: "1" };
+const lines: Table = { name: "Lines", global: true, id: "2" };
+const own: Table = { name: "List", global: false, id: "3" };
 const via = named(lines, "Original");
 test("removing a match rule protects configured pairs and conditions but skips blank rows", () => {
   const blank = [emptyPair(own), fixedPair(own)];
   assert.equal(configuredMatch({ pairs: blank, only_when: [] }), false);
   assert.equal(configuredMatch({ pairs: blank, only_when: [{ column: via, values: ["x"] }] }), true);
   assert.equal(configuredMatch({ pairs: [{ ...blank[0], column: via }], only_when: [] }), true);
+});
+test("tables and columns are told apart by their exact ID, and by name only without one", () => {
+  const [a, b] = ["9007199254740992", "9007199254740993"].map(id => ({ ...own, id }));
+  assert.equal(sameTable(a, b), false);
+  assert.equal(sameTable(a, { ...a, name: "Renamed" }), true);
+  const unsaved = { ...own, id: "0" };
+  assert.equal(sameTable(a, unsaved), true);
+  assert.equal(sameTable(unsaved, { ...unsaved, name: "Other" }), false);
+  assert.equal(sameColumn({ ...named(a, "Code"), id: "9007199254740992" }, { ...named(a, "Code"), id: "9007199254740993" }), false);
+  assert.equal(sameColumn(named(a, "Code"), { ...named(a, "Code"), id: "9007199254740993" }), true);
+  // Nothing chosen is written as "0", which is a truthy text.
+  assert.equal(named(own).id, "0");
+  assert.equal(configuredMatch({ pairs: [{ ...emptyPair(own), column: { ...named(own), id: "9007199254740993" } }], only_when: [] }), true);
 });
 const pair = (value: Value, name = ""): Pair => ({ value, column: named(own, name) });
 const row = (key: string): Target => ({ key, label: key, table: own, pairs: [], find: [], can_create: true });
@@ -42,9 +55,9 @@ test("child columns retain the link they came through and can be matched by name
 });
 
 test("nested sources offer each actual parent in order and keep unrelated child lookups separate", () => {
-  const parts = { name: "Parts", global: true, id: 4 };
-  const properties = { name: "Properties", global: true, id: 5 };
-  const discounts = { name: "Discounts", global: true, id: 6 };
+  const parts = { name: "Parts", global: true, id: "4" };
+  const properties = { name: "Properties", global: true, id: "5" };
+  const discounts = { name: "Discounts", global: true, id: "6" };
   const path = { each: named(properties, "Part"), through: [named(parts, "Line"), via] };
   const colour = named(properties, "Colour");
   const part = named(parts, "Name");
@@ -68,14 +81,14 @@ test("a row can use earlier rows of the record and of its own line, never a diff
   const first = group("first", [row("owner")]);
   const previous = { ...group("previous", [row("other")]), each: via };
   const current = { ...group("current", [row("item"), row("card"), row("receipt")]), each: via };
-  const connection: Connection = { name: "", revision: 0, profile: "", source: record, conditions: [], year_dates: [],
+  const connection: Connection = { name: "", revision: "0", profile: "", source: record, conditions: [], year_dates: [],
     groups: [first, previous, current, group("last", [row("later")])] };
   assert.deepEqual(earlierRows(connection, current, current.targets[1]).map(item => item.key), ["owner", "item"]);
 });
 
 test("year dates keep their order until the source table changes", () => {
   const year_dates = [named(record, "Delivery"), named(record, "Issue")];
-  const connection: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates, follow: true,
+  const connection: Connection = { name: "Goods", revision: "3", profile: "2027", source: record, year_dates, follow: true,
     conditions: [{ column: named(record, "Type"), values: ["380"] }], groups: [group("goods", [row("item")])] };
   const original = structuredClone(connection);
   assert.deepEqual(changeSource(connection, { ...record }), original);
@@ -86,7 +99,7 @@ test("year dates keep their order until the source table changes", () => {
 test("switching to manual review omits seal writes without losing edits before save", () => {
   const item = row("item");
   const sealed = { ...item, seal_date: named(own, "Closed"), on_seal: [pair({ kind: { Fixed: { kind: { Text: "done" } } } }, "State")] };
-  const draft: Connection = { name: "Goods", revision: 3, profile: "2027", source: record, year_dates: [], follow: false,
+  const draft: Connection = { name: "Goods", revision: "3", profile: "2027", source: record, year_dates: [], follow: false,
     conditions: [], groups: [group("goods", [sealed])] };
   const original = structuredClone(draft);
   assert.equal(connectionForSave({ ...draft, seal_source: true }).seal_source, false);
@@ -104,7 +117,7 @@ test("enum posting found by this record keeps its seal fields and selected lette
     seal_date: named(own, "Day"),
   };
   const draft: Connection = {
-    name: "Documents", profile: "Year", source: record, revision: 1, follow: true, year_dates: [],
+    name: "Documents", profile: "Year", source: record, revision: "1", follow: true, year_dates: [],
     conditions: [{ column: named(record, "State"), values: ["k", "os"] }],
     groups: [group("document", [found, row("main")])],
   };
@@ -167,7 +180,7 @@ test("renaming a table to be created updates every remembered column together", 
   const target = row("item");
   target.remember = { table: own, row: named(own, "Item"), keys: [pair({ kind: { Row: "company" } }, "Company")],
     inputs: [{ ask: "pieces", column: named(own, "Pieces") }] };
-  const next = { ...own, name: "Choices", id: 0 };
+  const next = { ...own, name: "Choices", id: "0" };
   const result = memoryTable(target, next, true);
   assert.deepEqual(result.row, named(next, "Item"));
   assert.deepEqual(result.inputs, [{ ask: "pieces", column: named(next, "Pieces") }]);
@@ -209,7 +222,7 @@ test("remaining quantity is offered only for the single created main row of a di
   const target = row("entry");
   const source = { ...record, global: false };
   const main = group("balance", [target]);
-  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+  const draft: Connection = { name: "Balance", revision: "1", profile: "Year", source,
     year_dates: [], follow: true, conditions: [], groups: [main] };
   assert.equal(directFollow(draft, main, target), true);
   assert.equal(hasRemaining(main), false);
@@ -229,35 +242,35 @@ test("usage links require both matching references in another table", () => {
   ] });
   const source = { ...record, global: false }, usage = { ...lines, global: false };
   const entries = [entry(source, "Products"), entry(own, "Products"), entry(usage, "Products"),
-    entry({ ...usage, id: 5, global: true }, "Products"),
-    entry({ ...usage, id: 4, name: "Other" }, "Other products")];
+    entry({ ...usage, id: "5", global: true }, "Products"),
+    entry({ ...usage, id: "4", name: "Other" }, "Other products")];
   assert.deepEqual(usageLinks(source, own, "Parents", "Products", entries), [named(usage, "Parent")]);
   assert.deepEqual(usageLinks(source, own, "Parents", "Parents", entries), []);
   assert.deepEqual(usageLinks(source, own, undefined, "Products", entries), []);
 });
 
 test("editing and saving a remaining quantity preserves all six columns and resets usage on a table change", () => {
-  const column = (table: Table, id: number, name: string) => ({ table, id, name });
+  const column = (table: Table, id: string, name: string) => ({ table, id, name });
   const source = { ...record, global: false }, usage = { ...lines, global: false };
   const remaining = {
-    amount: column(source, 1, "Requested"), owner: column(source, 2, "Parent"), item: column(source, 3, "Product"),
-    via: column(usage, 4, "Document"), used_item: column(usage, 5, "Part"), used_amount: column(usage, 6, "Used"),
+    amount: column(source, "1", "Requested"), owner: column(source, "2", "Parent"), item: column(source, "3", "Product"),
+    via: column(usage, "4", "Document"), used_item: column(usage, "5", "Part"), used_amount: column(usage, "6", "Used"),
   };
   const target = { ...row("entry"), pairs: [pair({ kind: { Remaining: remaining } }, "Balance")] };
   const expected = structuredClone(target.pairs[0].value);
-  const draft: Connection = { name: "Balance", revision: 1, profile: "Year", source,
+  const draft: Connection = { name: "Balance", revision: "1", profile: "Year", source,
     year_dates: [], follow: true, conditions: [], groups: [group("balance", [target])] };
   const saved = connectionForSave({ ...draft, groups: draft.groups.map(part => mapQuestions(part, ask => ask)) });
   assert.deepEqual(saved.groups[0].targets[0].pairs[0].value, expected);
   assert.equal(hasRemaining(saved.groups[0]), true);
-  const other = { ...usage, id: 4, name: "Other" };
-  const next = column(other, 7, "Document");
+  const other = { ...usage, id: "4", name: "Other" };
+  const next = column(other, "7", "Document");
   const linked = ({ name }: { name: string }) => name;
   assert.deepEqual(changeRemaining(remaining, "via", next, linked), {
     ...remaining, via: next, used_item: named(other), used_amount: named(other),
   });
-  const parent = column(source, 8, "Parent");
+  const parent = column(source, "8", "Parent");
   assert.deepEqual(changeRemaining(remaining, "owner", parent, linked), { ...remaining, owner: parent });
-  const item = column(source, 9, "Other product");
+  const item = column(source, "9", "Other product");
   assert.deepEqual(changeRemaining(remaining, "item", item, linked), { ...remaining, item, ...usageColumns() });
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { confirmDates } from "@/records/outsidePeriod/confirmDates";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
+import type { Int64 } from "@/shared/utils/int64";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { tablesApi } from "@/tables/api";
 import { useWorkspace } from "@/workspace/store";
@@ -14,7 +15,7 @@ import { typedDates } from "./typedDates";
 import type { Receipt } from "./useDocuments";
 
 export type DocumentProps = {
-  profile: string; connection: Connection; source: number; onAllowed: (receipt: Receipt) => void;
+  profile: string; connection: Connection; source: Int64; onAllowed: (receipt: Receipt) => void;
 };
 
 function coversReview(connection: Connection, review: Review) {
@@ -29,7 +30,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
   const [request, setRequest] = useState<ReviewRequest>({ profile, connection: connection.name, source, answers: [] });
   const initialRows = useRef<ReviewRow[]>([]);
   const [shown, setShown] = useState<{ request: ReviewRequest; review: Review; definition: Connection }>();
-  const fields = useRef(new Map<number, Field[]>());
+  const fields = useRef(new Map<Int64, Field[]>());
   const definition = useRef<Connection | null>(connection);
   const [previewError, setPreviewError] = useState("");
   const [writeError, setWriteError] = useState("");
@@ -61,7 +62,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
         definition.current = latest;
       }
       // Empty cells and links to other new rows have no value to infer a type from.
-      const tables = new Map<number, Table>();
+      const tables = new Map<Int64, Table>();
       for (const row of review.rows) {
         for (const target of row.targets) {
           const table = target.cells.find(cell => cell.state === CellState.New)?.column.table;
@@ -83,7 +84,7 @@ export function useReview({ profile, connection, source, onAllowed }: DocumentPr
 
   function confirmDiscard() {
     return {
-      title: tr("connect-confirm-answers", { name: connection.name, source: String(source) }),
+      title: tr("connect-confirm-answers", { name: connection.name, source }),
       description: tr("connect-confirm-answers-warning"),
       confirmLabel: tr("common-discard"), destructive: true,
     };

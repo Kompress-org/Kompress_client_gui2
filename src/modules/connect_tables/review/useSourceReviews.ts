@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { normalizeRecordId } from "@/records/lib/openExactRecord";
+import type { Int64 } from "@/shared/utils/int64";
 import { useWorkspace } from "@/workspace/store";
 import { useModuleTree } from "@/workspace/useModuleConfiguration";
 import { workspaceSharedProfile } from "@/workspace/workspaceCache";
@@ -24,19 +26,19 @@ const MAX_IDS = 500;
 
 async function loadStates(connection: Connection, ids: string[]): Promise<SourceReview> {
   const states: States = new Map();
-  const valid: number[] = [];
+  const valid: Int64[] = [];
   for (const id of new Set(ids)) {
-    const value = Number(id);
-    if (Number.isSafeInteger(value) && value > 0) valid.push(value);
+    const value = normalizeRecordId(id);
+    if (value) valid.push(value);
     else states.set(id, { kind: "unavailable" });
   }
   for (let start = 0; start < valid.length; start += MAX_IDS) {
     const batch = valid.slice(start, start + MAX_IDS);
     try {
       const { sources } = await connectApi.sources(connection.profile, connection.name, { ids: batch });
-      for (const source of sources) states.set(String(source.id), sourceState(source));
+      for (const source of sources) states.set(source.id, sourceState(source));
     } catch {
-      for (const id of batch) states.set(String(id), { kind: "unavailable" });
+      for (const id of batch) states.set(id, { kind: "unavailable" });
     }
   }
   return { connection, states };

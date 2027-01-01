@@ -2,6 +2,7 @@ import { ArrowRight, Check, Plus, X } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { hasId, type Int64 } from "@/shared/utils/int64";
 import { CellState, Choice, type Answer, type Question, type ReviewCell, type ReviewTarget, type Target } from "../api";
 import { sameColumn } from "../setup/editing";
 import type { Field } from "../setup/tables";
@@ -20,14 +21,14 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
   const candidates = new Map(targets.flatMap(item => item.candidates).map(item => [item.row, item.display]));
   for (const id of selected) candidates.delete(id);
   const needsChoice = targets.some(t => t.needs_choice);
-  const creating = targets.some(t => !t.row && !t.needs_choice);
+  const creating = targets.some(t => !hasId(t.row) && !t.needs_choice);
   const scope = table.global ? "global" : profile;
 
-  function link(rows: number[]) {
+  function link(rows: Int64[]) {
     change(linkRows({ ...answer, choice: Choice.Link }, key, rows));
   }
 
-  function pick(id: number) {
+  function pick(id: Int64) {
     if (!main) change(chooseTarget(answer, key, id));
     else if (!multiple) link([id]);
     else if (!selected.includes(id)) link([...selected, id]);
@@ -57,7 +58,7 @@ export function TargetRows({ profile, definition, targets, main, multiple, answe
       </Button>)}
     </div>}
     {targets.map(target => <div key={target.row} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
-      {target.row > 0 && (multiple || selected.length > 1) && <div className="flex min-w-0 items-center gap-2">
+      {hasId(target.row) && (multiple || selected.length > 1) && <div className="flex min-w-0 items-center gap-2">
         <bdi className="font-medium">{rowLabel(target.display, target.row)}</bdi>
         {multiple && <Button size="icon-xs" variant="ghost" aria-label={tr("connect-review-remove", { row: rowLabel(target.display, target.row) })}
           onClick={() => link(selected.filter(id => id !== target.row))}><X /></Button>}

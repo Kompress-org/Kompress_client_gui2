@@ -3,7 +3,7 @@ import { linePaths, linkedTableLabel, named } from "./editing.ts";
 
 test("direct links come first, nested routes keep their nearest parent first and never loop", () => {
   const [root, line, part, detail, other] = ["Root", "Line", "Part", "Detail", "Other"]
-    .map((name, id) => ({ name, id: id + 1, global: true }));
+    .map((name, id) => ({ name, id: String(id + 1), global: true }));
   const first = named(line, "First");
   const second = named(line, "Second");
   const parent = named(part, "Line");
@@ -24,7 +24,7 @@ test("direct links come first, nested routes keep their nearest parent first and
 });
 
 test("only following connections offer rows of a linked record, after direct children", () => {
-  const [root, child, other] = ["Root", "Child", "Other"].map((name, id) => ({ name, id: id + 1, global: false }));
+  const [root, child, other] = ["Root", "Child", "Other"].map((name, id) => ({ name, id: String(id + 1), global: false }));
   const each_of = named(root, "Owner");
   const each = named(other, "Parent");
   const direct = named(child, "Source");

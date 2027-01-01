@@ -8,6 +8,7 @@ import { RecordPickDialog } from "@/records/components/RecordPickDialog";
 import { linkExisting } from "@/records/linkExisting/linkExisting";
 import { hasOtherUnfinishedEntry, openNewRecord } from "@/records/recordOrigin/origin";
 import { requestConfirm } from "@/shared/utils/confirmService";
+import { NO_ID } from "@/shared/utils/int64";
 import { confirmLeaveUnsavedChanges } from "@/shared/utils/unsaved";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { openInProfile } from "@/workspace/profile_switch/profileSwitch";
@@ -47,7 +48,7 @@ export function useItemActions({ change, current }: ChecklistOf, year: string, m
   function open(link: Pick<Link, "profile" | "table" | "record">) {
     const checklist = current();
     if (!checklist) return;
-    leave(() => openRecord(link.profile, { id: 0, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document)));
+    leave(() => openRecord(link.profile, { id: NO_ID, name: link.table, global: false }, link.record, navigate, invoiceWay(checklist.document)));
   }
 
   const link = ({ item, target }: { item: Item; target: LinkTarget }, record: string) => run(item, () => change(

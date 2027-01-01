@@ -1,3 +1,4 @@
+import { hasId, type Int64 } from "../../../shared/utils/int64.ts";
 import type { Answer, CellValue, Group, ReviewRow } from "../api";
 
 type RowKey = Pick<Answer, "group" | "source_row">;
@@ -30,7 +31,7 @@ export function clearsReviewValues(previous: Answer | undefined, next: Answer) {
     || previous.create.some(key => !next.create.includes(key) && !next.rows[key]));
 }
 
-export function chooseTarget(answer: Answer, target: string, row: number | "create"): Answer {
+export function chooseTarget(answer: Answer, target: string, row: Int64 | "create"): Answer {
   const rows = { ...answer.rows };
   const create = answer.create.filter(key => key !== target);
   if (row === "create") {
@@ -50,19 +51,19 @@ export function acceptDifference(answer: Answer, difference: Difference, checked
   return { ...answer, accepted };
 }
 
-export function selectedRows(answer: Answer, main: boolean, targets: { row: number }[]) {
+export function selectedRows(answer: Answer, main: boolean, targets: { row: Int64 }[]) {
   // A suggested delivery also belongs to the selection when a second delivery is added.
   return main && answer.main_rows.length ? answer.main_rows
-    : targets.filter(item => item.row > 0).map(item => item.row);
+    : targets.filter(item => hasId(item.row)).map(item => item.row);
 }
 
-export function linkRows(answer: Answer, target: string, rows: number[]): Answer {
+export function linkRows(answer: Answer, target: string, rows: Int64[]): Answer {
   const accepted = answer.accepted.filter(item => item.target !== target || rows.includes(item.row));
   // The linked row brings its own related rows, so a new one asked for earlier must not be left behind.
   return { ...answer, main_rows: rows, create: [], accepted, typed: [] };
 }
 
-export function typeValue(answer: Answer, target: string, column: number, value?: CellValue): Answer {
+export function typeValue(answer: Answer, target: string, column: Int64, value?: CellValue): Answer {
   const typed = (answer.typed ?? []).filter(item => item.target !== target || item.column !== column);
   if (value) typed.push({ target, column, value });
   return { ...answer, typed };

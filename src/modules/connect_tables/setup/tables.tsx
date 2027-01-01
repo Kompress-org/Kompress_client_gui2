@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
+import { normalizeRecordId } from "@/records/lib/openExactRecord";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import { NO_ID } from "@/shared/utils/int64";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
 import { GLOBAL_TABLES, isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
@@ -44,7 +46,7 @@ type Entry = FinderEntry & { ref: Table; fields: Field[]; display: string[] };
 
 export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
   return columns.filter(c => !c.child_reference && !SYSTEM_COLUMNS.has(c.name) && !c.name.startsWith("__")).map(c => ({
-    column: { table, id: Number(c.column_id ?? 0), name: c.name }, link: c.link_target ?? undefined,
+    column: { table, id: c.column_id ?? NO_ID, name: c.name }, link: c.link_target ?? undefined,
     readOnly: !!c.read_only || !!c.linked_value && !c.linked_value.overridable,
     kind: c.cell_kind, type: c.field_type, enumOptions: c.enum_options, currency: c.currency,
   }));
@@ -74,8 +76,8 @@ export function EditorTables({ profile, children }: { profile: string; children:
         setEntries(catalog.flatMap(table => {
           const name = table.name ?? table.table_name ?? "";
           if (!name) return [];
-          const ref = { id: Number(table.id), global: !!table.global, name };
-          const detail = details.tables?.find(item => Number(item.id) === ref.id);
+          const ref = { id: normalizeRecordId(table.id) ?? NO_ID, global: !!table.global, name };
+          const detail = details.tables?.find(item => normalizeRecordId(item.id) === ref.id);
           const behaviors = (detail as { column_behaviors?: Record<string, RawColumn> })?.column_behaviors;
           const fields = fieldsOf(ref, (detail?.columns ?? []).map(column => ({ ...behaviors?.[column.name], ...column })));
           return [{ name, table, ref, profile: table.profile_name ?? profile, fields, display: detail?.row_display_columns ?? [] }];

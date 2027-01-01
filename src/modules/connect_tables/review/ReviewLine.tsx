@@ -3,6 +3,7 @@ import { Building2, ChevronDown, Link2, Plus, RotateCcw, SkipForward } from "luc
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { isUnit, unitText } from "@/modules/einvoicing/received/readable/units";
+import { hasId, type Int64 } from "@/shared/utils/int64";
 import { cn } from "@/shared/utils/utils";
 import { CellState, Choice, RowState, type Answer, type Group, type ReviewRow } from "../api";
 import type { Field } from "../setup/tables";
@@ -15,7 +16,7 @@ import { TargetRows } from "./TargetRows";
 import { cellText, rowLabel } from "./values";
 
 export function ReviewLine({ profile, group, row, answer, fields, number, problem, change, reopen }: {
-  profile: string; group: Group; row: ReviewRow; answer: Answer; fields: Map<number, Field[]>;
+  profile: string; group: Group; row: ReviewRow; answer: Answer; fields: Map<Int64, Field[]>;
   number?: number; problem?: string; change: (answer: Answer) => void; reopen: () => void;
 }) {
   const choiceName = useId();
@@ -78,7 +79,7 @@ export function ReviewLine({ profile, group, row, answer, fields, number, proble
         {!row.targets.length && group.link_back && <LinkedRecords profile={profile} link={group.link_back} source={row.source_row} />}
         {row.targets.map(target => {
           const definition = group.targets.find(item => item.key === target.key);
-          return definition && target.row > 0 && <div key={JSON.stringify([target.key, target.row])} className="flex flex-wrap items-center gap-2">
+          return definition && hasId(target.row) && <div key={JSON.stringify([target.key, target.row])} className="flex flex-wrap items-center gap-2">
             <span>{definition.label || definition.table.name}</span>
             <RecordButton profile={profile} table={definition.table} row={target.row} label={rowLabel(target.display, target.row)} />
           </div>;

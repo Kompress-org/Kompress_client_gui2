@@ -9,6 +9,7 @@ import { LoadingStatus } from "@/shared/layout/LoadingStatus";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { Button } from "@/shared/ui/button";
 import { requestConfirm } from "@/shared/utils/confirmService";
+import { NO_ID } from "@/shared/utils/int64";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -169,7 +170,7 @@ export function SetupPanel({ profile }: { profile: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-lg font-semibold">{tr("connect-setup-saved")}</h2>
         <RefreshButton loading={busy} onRefresh={load} />
-        {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: 0,
+        {editable && <Button disabled={busy} onClick={() => open({ profile, name: "", revision: NO_ID,
           source: blankTable(), conditions: [], groups: [], year_dates: [] })}><Plus />{tr("connect-setup-new")}</Button>}
       </div>
       {busy && <LoadingStatus label={tr("common-loading")} />}

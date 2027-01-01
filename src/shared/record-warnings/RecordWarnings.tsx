@@ -10,7 +10,7 @@ import { amountOf, type Money } from "@/shared/utils/money";
 import { useWorkspace } from "@/workspace/store";
 
 type SimilarDocument = {
-  table_name: string; record_id: string | number; number: string;
+  table_name: string; record_id: string; number: string;
   received_at: string | null; total: Money | null;
 };
 export const Code = { Unknown: 0, IbanChanged: 1, NewSupplier: 2, SenderMismatch: 3 } as const;

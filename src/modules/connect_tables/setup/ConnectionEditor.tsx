@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/shared/ui/input";
 import { Switch } from "@/shared/ui/switch";
 import { requestConfirm } from "@/shared/utils/confirmService";
+import { hasId } from "@/shared/utils/int64";
 import type { Column, Connection, Group, Target } from "../api";
 import { Add, Choose, ColumnChoice, Conditions, Labeled, Remove, Tick } from "./controls";
 import { changeSource, hasRemaining, linePaths, linkedTableLabel, named, newTarget, nextKey, replace, sameColumn, type LinePath } from "./editing";
@@ -47,7 +48,7 @@ function LinkBack({ connection, group, onChange }: {
   if (!main.table.name || main.table.global) return null;
   const link = group.link_back;
   const fresh = named(main.table);
-  const selected = link ? link.id ? options.find(c => sameColumn(c, link)) : fresh : undefined;
+  const selected = link ? hasId(link.id) ? options.find(c => sameColumn(c, link)) : fresh : undefined;
   return <Labeled label={tr("connect-setup-link-back", { table: main.table.name, source: from.name })}>
     <div className="flex flex-wrap items-center gap-1">
       <div className="min-w-0 flex-[1_1_10rem]">
@@ -55,7 +56,7 @@ function LinkBack({ connection, group, onChange }: {
           text={choice => choice === fresh ? tr("connect-setup-new-column") : choice.name}
           onChange={link_back => onChange({ ...group, link_back })} />
       </div>
-      {link && !link.id && <Input className="h-8 flex-[1_1_10rem]" aria-label={tr("connect-setup-column-name")}
+      {link && !hasId(link.id) && <Input className="h-8 flex-[1_1_10rem]" aria-label={tr("connect-setup-column-name")}
         placeholder={tr("connect-setup-column-name")} value={link.name}
         onChange={e => onChange({ ...group, link_back: named(main.table, e.target.value) })} />}
       {link && <Remove onClick={() => onChange({ ...group, link_back: null })} />}

@@ -1,3 +1,4 @@
+import { hasId, NO_ID } from "../../../../shared/utils/int64.ts";
 import type { Column, Connection, Group, Table } from "../../api";
 import { mainRow, mapPart } from "../editing.ts";
 
@@ -17,21 +18,21 @@ export function resolveConnection(file: Connection, tables: { ref: Table; fields
   function table(item: Table): Table {
     const known = find(item);
     if (!known) missing.add(item.name);
-    return known?.ref ?? { ...item, id: 0 };
+    return known?.ref ?? { ...item, id: NO_ID };
   }
   function column(item: Column): Column {
     const known = find(item.table);
     const field = known?.fields.find(field => sameName(field.column.name, item.name));
     if (known && !field) missing.add(`${known.ref.name} · ${item.name}`);
-    return field?.column ?? { ...item, id: 0, table: table(item.table) };
+    return field?.column ?? { ...item, id: NO_ID, table: table(item.table) };
   }
   const own = (item: Column) => column({ ...item, table: item.table ?? file.source });
 
   const groups = file.groups.map(item => {
     if (!mainRow(item)) throw new Error("A part of the connection has no main row");
     const part = mapPart(item, file.source, { table, column });
-    return { ...part, link_back: part.link_back?.id ? part.link_back : null, targets: part.targets.map(target => (
-      { ...target, remember: target.remember?.table.id ? target.remember : null })) };
+    return { ...part, link_back: hasId(part.link_back?.id) ? part.link_back : null, targets: part.targets.map(target => (
+      { ...target, remember: hasId(target.remember?.table.id) ? target.remember : null })) };
   });
   const { button } = file;
   const connection: Connection = { ...file, source: table(file.source), groups, year_dates: file.year_dates.map(own),

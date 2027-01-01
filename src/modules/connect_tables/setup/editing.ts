@@ -1,14 +1,15 @@
+import { hasId, NO_ID } from "../../../shared/utils/int64.ts";
 import type { Ask, Column, Condition, Connection, Group, Match, Pair, Remaining, Table, Target, Value } from "../api";
 
-export const blankTable = (): Table => ({ id: 0, name: "", global: false });
-export const named = (table: Table, name = ""): Column => ({ table, name, id: 0 });
+export const blankTable = (): Table => ({ id: NO_ID, name: "", global: false });
+export const named = (table: Table, name = ""): Column => ({ table, name, id: NO_ID });
 export const emptyPair = (table: Table): Pair => ({ column: named(table), value: { kind: null } });
 export const fixedPair = (table: Table): Pair => ({ column: named(table), value: { kind: { Fixed: { kind: { Empty: {} } } } } });
 
 export function configuredMatch(match: Match) {
   return match.only_when.length > 0 || match.pairs.some(({ column, value }) => {
     const kind = value.kind;
-    return !!(column.id || column.name || value.only_when?.length || kind &&
+    return !!(hasId(column.id) || column.name || value.only_when?.length || kind &&
       (!("Fixed" in kind) || kind.Fixed.kind && !("Empty" in kind.Fixed.kind)));
   });
 }
@@ -18,7 +19,7 @@ export function replace<T>(items: T[], index: number, item: T): T[] {
 }
 
 export function sameTable(a: Table, b: Table) {
-  return a.id && b.id ? a.id === b.id : a.global === b.global && a.name === b.name;
+  return hasId(a.id) && hasId(b.id) ? a.id === b.id : a.global === b.global && a.name === b.name;
 }
 
 export type LinePath = { each: Column; through: Column[]; each_of?: Column; parent?: string };
@@ -79,7 +80,7 @@ export function connectionForSave(connection: Connection): Connection {
 }
 
 export function sameColumn(a: Column, b: Column) {
-  return sameTable(a.table, b.table) && (a.id && b.id ? a.id === b.id : a.name === b.name);
+  return sameTable(a.table, b.table) && (hasId(a.id) && hasId(b.id) ? a.id === b.id : a.name === b.name);
 }
 
 export function hasRemaining(group: Group) {

@@ -1,5 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { RecordButton } from "@/modules/connect_tables/review/RecordButton";
+import { NO_ID } from "@/shared/utils/int64";
 import { XmlLinkMiss, type ReceivedDocument } from "../../api";
 
 /** What only a support person asks for, and the links the received tables could not choose by themselves. */
@@ -21,7 +22,7 @@ export function SupportDetails({ profile, item }: { profile: string; item: Recei
     <div className="grid min-w-0 justify-items-start gap-2 pt-3">
       {several.map(link => <p key={JSON.stringify([link.table, link.row_id, link.link_column])}>
         {tr("inbox-many-matches", { field: tr("postman-link-field", { table: link.table, id: String(link.row_id), column: link.link_column }) })}</p>)}
-      {several.length > 0 && item.record_id && <RecordButton profile={profile} table={{ id: 0, name: "received_invoices", global: false }} row={item.record_id} label={tr("received-open-record")} />}
+      {several.length > 0 && item.record_id && <RecordButton profile={profile} table={{ id: NO_ID, name: "received_invoices", global: false }} row={item.record_id} label={tr("received-open-record")} />}
       <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-muted-foreground">{ids.map((text, index) => <bdi key={index}>{text}</bdi>)}</div>
     </div>
   </details>;

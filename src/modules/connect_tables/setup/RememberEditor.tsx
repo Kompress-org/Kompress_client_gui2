@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { hasId } from "@/shared/utils/int64";
 import type { Column, Remember, Target } from "../api";
 import { Add, Choose, ColumnChoice, Labeled, Remove } from "./controls";
 import { blankTable, emptyPair, memoryTable, named, replace } from "./editing";
@@ -12,11 +13,12 @@ export function RememberEditor({ target, memory, canLeaveOut, onChange }: {
   target: Target; memory: Remember; canLeaveOut: boolean; onChange: (memory: Remember) => void;
 }) {
   const { table, keys, row, inputs } = memory;
+  const existing = hasId(table.id);
   const { asks } = useValues();
-  const fields = useColumns(table.id ? table : null).filter(f => !f.readOnly);
+  const fields = useColumns(existing ? table : null).filter(f => !f.readOnly);
   const update = (patch: Partial<Remember>) => onChange({ ...memory, ...patch });
   function columnPicker(label: string, value: Column, change: (column: Column) => void, link?: string) {
-    return table.id ? <ColumnChoice label={label} selected={value} onChange={change}
+    return existing ? <ColumnChoice label={label} selected={value} onChange={change}
       columns={fields.filter(f => !link || f.link === link).map(f => f.column)} />
       : <Input aria-label={label} className="h-8" placeholder={tr("connect-setup-column-name")}
         value={value.name} onChange={e => change(named(table, e.target.value))} />;
@@ -25,7 +27,7 @@ export function RememberEditor({ target, memory, canLeaveOut, onChange }: {
   return <section className="space-y-3">
     <p className="text-sm text-muted-foreground">{tr("connect-setup-memory-help")} {canLeaveOut && tr("connect-setup-empty-omits")}</p>
     <div className="grid gap-3 @4xl:grid-cols-2">
-      {table.id ? <div className="flex flex-wrap items-end gap-2">
+      {existing ? <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-[1_1_10rem]">
           <Labeled label={tr("connect-setup-memory-table")}>
             <TablePicker own label={tr("connect-setup-memory-table")} table={table} onPick={next => onChange(memoryTable(target, next, false))} />
@@ -45,7 +47,7 @@ export function RememberEditor({ target, memory, canLeaveOut, onChange }: {
       </>}
     </div>
     <Labeled label={tr("connect-setup-remember-by")}>
-      <Pairs table={table} fields={fields} pairs={keys} newColumns={!table.id} onChange={keys => update({ keys })} />
+      <Pairs table={table} fields={fields} pairs={keys} newColumns={!existing} onChange={keys => update({ keys })} />
     </Labeled>
     <Add label={tr("connect-setup-add-column")} onClick={() => update({ keys: [...keys, emptyPair(table)] })} />
     <Labeled label={tr("connect-setup-chosen-row", { table: target.table.name })}>
@@ -66,7 +68,7 @@ export function RememberEditor({ target, memory, canLeaveOut, onChange }: {
       {asks.some(ask => !inputs.some(input => input.ask === ask.key)) && <div>
         <Add label={tr("connect-setup-add-answer")} onClick={() => {
           const question = asks.find(ask => !inputs.some(input => input.ask === ask.key))!;
-          update({ inputs: [...inputs, { ask: question.key, column: named(table, table.id ? "" : question.label) }] });
+          update({ inputs: [...inputs, { ask: question.key, column: named(table, existing ? "" : question.label) }] });
         }} />
       </div>}
     </Labeled>}

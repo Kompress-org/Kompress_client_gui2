@@ -1,3 +1,4 @@
+import { hasId } from "../../../../shared/utils/int64.ts";
 import type { Connection, Group, Pair, Target } from "../../api";
 
 /** A field of the connection, or one entry of a list in it. `before` or `after` is missing when it was added or removed. */
@@ -13,7 +14,8 @@ const SKIPPED = ["key", "profile", "revision", "groups", "targets"];
 function fingerprint(value: unknown): string {
   return JSON.stringify(value, (_, item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return item;
-    if (item.id && item.name) return item.id;
+    // Marked, so that it never equals a fixed text with the same digits.
+    if (item.name && hasId(item.id)) return `#${item.id}`;
     return Object.fromEntries(Object.entries(item)
       .filter(([, part]) => part !== null && part !== false && !(Array.isArray(part) && !part.length)).sort());
   });
