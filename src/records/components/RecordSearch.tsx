@@ -3,7 +3,7 @@ import { useDeferredLoading } from "@/shared/utils/useDeferredLoading";
 import { prefetchTableOpen } from "@/records/lib/recordPrefetch";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
 import { useRecordFormatting } from "@/records/useRecordFormatting";
-import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceQuery, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -34,8 +34,6 @@ type SearchAction = "search" | "retry" | "more";
 type Destination = "current" | "beside";
 export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; kind: ManagedTableKind; global: boolean; error: string; linksTo: string[] };
-// Newest rows shown for the selected table, so a table is recognised by what it holds.
-const TABLE_SAMPLE_ROWS = 8;
 // On phones a result's second line also shows this many filled columns beyond its display values.
 const PHONE_SNIPPET_FIELDS = 2;
 export type SearchQuery = { profile: string; query: string; table: string; fields: SearchField[] };
@@ -121,7 +119,6 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   const [followedLink, setFollowedLink] = useState<{ table: string; hidden: readonly TableFilter[] }>();
   const [tableError, setTableError] = useState("");
   const [tableHighlight, setTableHighlight] = useState<number | null>(null);
-  const [tableSamples, setTableSamples] = useState<Record<string, SearchHit[] | null>>({});
   const [q, setQ] = useState(pick?.initialQuery ?? "");
   const [tableFilter, setTableFilter] = useState<string>(initialTable || "__all__");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -308,22 +305,17 @@ export const RecordSearch = memo(function RecordSearch({ profile, catalogProfile
   }, [detailResource]);
 
   const selectedTableKey = selectedTableProfile && selectedTable ? JSON.stringify([selectedTableProfile, selectedTable.name]) : "";
+  const selectedTableName = selectedTable?.name;
+  const sample = useMemo(() => selectedTableProfile && selectedTableName ? session?.tableSample(selectedTableProfile, selectedTableName) : undefined,
+    [session, selectedTableProfile, selectedTableName]);
+  const sampled = useWorkspaceQuery(sample);
   useEffect(() => {
-    if (!selectedTableKey || selectedTableKey in tableSamples) return;
-    const [sampleProfile, sampleTable] = JSON.parse(selectedTableKey) as [string, string];
-    let cancelled = false;
     // A short wait, so moving quickly through the list does not fetch every table passed over.
-    const id = setTimeout(() => {
-      recordsApi.search(sampleProfile, sampleTable, "", [], TABLE_SAMPLE_ROWS, 0).then((res) => {
-        if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: res.hits ?? [] }));
-      }).catch(() => {
-        if (!cancelled) setTableSamples((current) => ({ ...current, [selectedTableKey]: null }));
-      });
-    }, 75);
-    return () => { cancelled = true; clearTimeout(id); };
-  }, [selectedTableKey, tableSamples]);
+    const id = setTimeout(() => void sample?.fetch().catch(() => {}), 75);
+    return () => clearTimeout(id);
+  }, [sample]);
 
-  const sampleRows = selectedTableKey ? tableSamples[selectedTableKey] : undefined;
+  const sampleRows = sampled.data ?? (sampled.error ? null : undefined);
   const showPreviewLoading = useDeferredLoading(!!selectedTableKey && !selectedTableDetail && (sampleRows === undefined || detailsLoading));
   // Every column of the table; before its details arrive, the keys the rows carry.
   const sampleColumns = selectedTableDetail?.columns?.length

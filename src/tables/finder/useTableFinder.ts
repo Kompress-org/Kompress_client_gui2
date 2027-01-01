@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { useWorkspace } from "@/workspace/store";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -23,10 +23,7 @@ export function useFinderTables<E extends FinderEntry>(entries: E[], searching: 
   const session = useWorkspaceSession();
   const profile = useWorkspace((state) => state.selectedProfile);
   const resource = useMemo(() => profile ? session?.profileDetails(profile) : undefined, [session, profile]);
-  const details = useWorkspaceResource(resource);
-  useEffect(() => {
-    if (searching) void resource?.fetch().catch(() => {});
-  }, [resource, searching]);
+  const details = useWorkspaceResource(resource, searching);
   const columns = useMemo(() => new Map((details?.tables ?? []).map((table) => (
     [String(table.id), (table.columns ?? []).map((column) => column.name)] as const))), [details]);
   return useMemo(() => entries.map((entry) => (

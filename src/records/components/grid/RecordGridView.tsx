@@ -565,7 +565,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         initialMetadataRef.current = undefined;
         const { structure, details, scripts, rawValidations, columnInfo, interactions, moneyCurrencies, complete } = !refreshMetadata && handed?.profile === profile && handed.table === table && handed.schemaRevision === schemaRevisionAtStart
           ? { ...handed, complete: true }
-          : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata });
+          : await fetchTableMetadata(session, schemaRevisionAtStart, profile, profile, table, { force: refreshMetadata, wanted: () => loadGeneration === loadGenerationRef.current });
         const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
         const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
         const ownerProfile = tableDetail?.global ? tableDetail.profile_name ?? tableDetail.profileName ?? profile : profile;

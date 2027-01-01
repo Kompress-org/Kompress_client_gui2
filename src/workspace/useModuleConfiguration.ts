@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { QueryObserver, skipToken, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
+import { queryClient } from "@/shared/api/queryClient";
 import { workspaceApi } from "@/workspace/api";
 import { tablesApi } from "@/tables/api";
 import { recordsApi } from "@/records/api";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
 import { canManage, STRUCT_PROFILE } from "@/auth/authz";
-import { clearRecordPrefetch } from "@/records/lib/recordPrefetch";
 import { enabledModulesInTree, moduleScopeKey, validModuleScope, type ModuleConfiguration, type ModuleScope } from "@/modules/shared/modules";
 import { availableProfiles, createWorkspaceCache, workspaceProfileNames, type WorkspaceResource } from "@/workspace/workspaceCache";
 import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 
+// Newest rows the table search shows, so a table is recognised by what it holds.
+const TABLE_SAMPLE_ROWS = 8;
+
 const workspaceCache = createWorkspaceCache({
   ...workspaceApi,
   ...tablesApi,
   ...recordsApi,
+  getTableSample: (profile, table) => recordsApi.search(profile, table, "", [], TABLE_SAMPLE_ROWS, 0).then(({ hits }) => hits ?? []),
 });
 let workspaceScope: string | null = null;
 let unsubscribeProfileTree: (() => void) | undefined;
@@ -32,12 +37,12 @@ function syncWorkspaceSession() {
   unsubscribeProfileTree?.();
   if (workspaceScope !== null) useWorkspace.getState().setProfiles([]);
   workspaceScope = scope;
-  clearRecordPrefetch();
   workspaceCache.resetWorkspaceCacheIfScopeChanged(scope);
   const session = workspaceCache.getSession();
   let missing = "";
-  unsubscribeProfileTree = session?.profileTree.subscribe(() => {
-    const tree = session.profileTree.get();
+  unsubscribeProfileTree = session ? new QueryObserver(queryClient, {
+    ...session.profileTree.query, enabled: false, notifyOnChangeProps: ["data"],
+  }).subscribe(({ data: tree }) => {
     if (!tree) return;
     const workspace = useWorkspace.getState();
     workspace.setProfiles(workspaceProfileNames(tree));
@@ -47,7 +52,7 @@ function syncWorkspaceSession() {
     const gone = selectedProfile && !availableProfiles(tree).has(selectedProfile) ? selectedProfile : "";
     if (gone && gone !== missing) toast.warning(tr("profile-missing", { profile: gone }), { id: "profile-missing" });
     missing = gone;
-  });
+  }) : undefined;
 }
 
 useAuth.subscribe(syncWorkspaceSession);
@@ -58,11 +63,18 @@ export function useWorkspaceSession() {
   return useSyncExternalStore(workspaceCache.subscribe, workspaceCache.getSession);
 }
 
-const subscribeToNothing = () => () => {};
-const getNothing = () => undefined;
+const NO_RESOURCE = { queryKey: ["no-resource"], queryFn: skipToken } as const;
 
-export function useWorkspaceResource<T>(resource: WorkspaceResource<T> | undefined): T | undefined {
-  return useSyncExternalStore(resource?.subscribe ?? subscribeToNothing, resource?.get ?? getNothing);
+/**
+ * What is cached for a resource, and the error of its last request. With `load` it is also asked for while it is missing
+ * or out of date, and again after every invalidation. Counts are only marked as out of date, since rows are saved too often.
+ */
+export function useWorkspaceQuery<T>(resource: WorkspaceResource<T> | undefined, load = false) {
+  return useQuery<T>({ ...(resource?.query ?? NO_RESOURCE), enabled: load && !!resource });
+}
+
+export function useWorkspaceResource<T>(resource: WorkspaceResource<T> | undefined, load = false): T | undefined {
+  return useWorkspaceQuery(resource, load).data;
 }
 
 const useModuleRevision = create<{ revision: number; invalidate: () => void }>((set) => ({

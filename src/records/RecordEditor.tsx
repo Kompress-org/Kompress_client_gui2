@@ -120,8 +120,8 @@ import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { missingOnRefresh, pendingRecordRefresh, placeAmongMatches, recordRefreshDecision, revisionAfterWrite, type FilterMatches } from "@/records/lib/recordRefresh";
-import { ADJACENT_PREFETCH_DELAY, AdjacentPrefetch, type AdjacentAnchor } from "@/records/lib/adjacentPrefetch";
-import { LinkHydrationCache } from "@/records/lib/linkHydrationCache";
+import { ADJACENT_PREFETCH_DELAY, adjacentRecord, holdRecord, linkedRecord, newShownRecords } from "@/records/lib/recordQueries";
+import { freshAnswer } from "@/shared/api/queryClient";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { enabledModulesInTree } from "@/modules/shared/modules";
 import { useModuleTree, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
@@ -508,9 +508,13 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   // The search index caught up with saved rows since the matches of the filter were last read.
   const searchIndexRevision = ws.searchIndexRevision;
   const lastSeenSearchRevisionRef = useRef(searchIndexRevision);
-  const adjacentPrefetchRef = useRef(new AdjacentPrefetch<any>());
-  const linkHydrationCacheRef = useRef(new LinkHydrationCache<Awaited<ReturnType<typeof recordsApi.getRecord>>>());
-  useEffect(() => { linkHydrationCacheRef.current.clear(); }, [session]);
+  const [openedRecords] = useState(newShownRecords);
+  const shownRecordsRef = useRef(openedRecords);
+  const openRef = useRef(true);
+  useEffect(() => {
+    openRef.current = true;
+    return () => { openRef.current = false; };
+  }, []);
   // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
   const schemaRevision = ws.schemaRevision;
   const lastSeenSchemaRevisionRef = useRef(schemaRevision);
@@ -602,8 +606,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   /** A partial update can also require this buffer to reload once its edits are safe. */
   function announceRecordWrite({ reloadWhenIdle = false } = {}) {
-    adjacentPrefetchRef.current.clear();
-    linkHydrationCacheRef.current.clear();
+    shownRecordsRef.current = newShownRecords();
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
     if (!reloadWhenIdle) lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
@@ -820,13 +823,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   async function fetchPendingLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
-    const { recordDataRevision, schemaRevision } = useWorkspace.getState();
-    const scopeKey = JSON.stringify([metadataProfile, recordDataRevision, schemaRevision]);
-    if (session && !session.isCurrent()) return [];
-    const responses = await Promise.all(pendings.map((p) => linkHydrationCacheRef.current.getOrFetch(
-      scopeKey, p.tableName, p.id, () => session && !session.isCurrent() ? Promise.resolve(null) : recordsApi.getRecord(metadataProfile, p.tableName, p.id),
-    )));
-    if (session && !session.isCurrent()) return [];
+    const { recordDataRevision: dataRevision, schemaRevision } = useWorkspace.getState();
+    if (!session?.isCurrent()) return [];
+    const responses = await Promise.all(pendings.map((p) =>
+      session.read(linkedRecord(session, { shown: shownRecordsRef.current, profile: metadataProfile, dataRevision, schemaRevision }, p.tableName, p.id)).catch(() => null)));
+    if (!session.isCurrent()) return [];
     return pendings.map((link, index) => ({ link, response: responses[index] }));
   }
 
@@ -871,6 +872,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
     const exactRecordId = target?.id;
     const loadGeneration = ++loadGenerationRef.current;
+    const wanted = () => openRef.current && loadGeneration === loadGenerationRef.current;
     const revisionAtStart = useWorkspace.getState().recordDataRevision;
     const searchRevisionAtStart = useWorkspace.getState().searchIndexRevision;
     const schemaRevisionAtStart = useWorkspace.getState().schemaRevision;
@@ -903,7 +905,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const path = `${profile}/${table}`;
       const requestedNewRow = pendingNewRowRef.current === path;
       const opened = usePrefetch && !silent && !requestedNewRow
-        ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target ?? undefined, { force: !!options.reloadMetadata })
+        ? await loadOrJoinTableOpen(session, revisionAtStart, schemaRevisionAtStart, profile, metadataProfile, table, target ?? undefined, { force: !!options.reloadMetadata, wanted })
         : undefined;
       const modeForLoad = opened?.navigationMode ?? (navigationConfigPath === path ? navigationMode : tablesApi.getRecordNavigation(path).then(({ effective }) => effective));
       const loadSelectedRecord = async () => {
@@ -920,7 +922,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       };
       const [loaded, metadata, mode] = await Promise.all([
         opened ? opened.loaded : loadSelectedRecord(),
-        cachedMetadata ?? opened?.metadata ?? fetchTableMetadata(session, schemaRevisionAtStart, profile, metadataProfile, table, { force: !!options.reloadMetadata }),
+        cachedMetadata ?? opened?.metadata ?? fetchTableMetadata(session, schemaRevisionAtStart, profile, metadataProfile, table, { force: !!options.reloadMetadata, wanted }),
         modeForLoad,
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
@@ -1268,7 +1270,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (!pending && !findMatch) return;
     if (pending === "schema") {
       metadataRef.current = null;
-      adjacentPrefetchRef.current.clear();
+      shownRecordsRef.current = newShownRecords();
     }
     const current = formRef.current;
     if (!current) return;
@@ -1303,19 +1305,21 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     && !(navigationMode === "position" && !exactPositionKnown);
   useEffect(() => {
     const shown = formRef.current;
-    if (!prefetchAdjacent || !shown?.id) return;
+    if (!session || !prefetchAdjacent || !shown?.id) return;
     const { id, currentPosition, totalCount } = shown;
-    const scope = adjacentScope;
+    const held: (() => void)[] = [];
     const timer = window.setTimeout(() => {
       for (const dir of [-1, 1] as const) {
         if (dir < 0 ? currentPosition <= 1 : currentPosition >= totalCount) continue;
-        adjacentPrefetchRef.current.prefetch(scope, { id, position: currentPosition }, dir,
-          () => recordsApi.getAdjacentRecord(metadataProfile, table, id, dir, navigationMode, currentPosition));
+        held.push(holdRecord(adjacentRecord(session, { shown: shownRecordsRef.current, ...adjacentScope }, { id, position: currentPosition }, dir)));
       }
     }, ADJACENT_PREFETCH_DELAY);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      for (const release of held) release();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefetchAdjacent, form?.id, form?.currentPosition, form?.totalCount, metadataProfile, table, navigationMode, recordDataRevision]);
+  }, [session, prefetchAdjacent, form?.id, form?.currentPosition, form?.totalCount, metadataProfile, table, navigationMode, recordDataRevision]);
 
   // A table bound to the eshop first receives the shop's changes, so editing
   // starts from current data. Saving is still guarded by the shop's version.
@@ -1612,8 +1616,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   function refreshRecord() {
     const current = formRef.current;
     if (!current) return;
-    adjacentPrefetchRef.current.clear();
-    linkHydrationCacheRef.current.clear();
+    shownRecordsRef.current = newShownRecords();
     setAccountingRefresh((value) => value + 1);
     if (recordFilter && current.id && current.currentPosition > 0) void loadFilteredRecord(recordFilter, current.currentPosition - 1);
     else if (current.id) void loadRecord(current.id, true, { reloadMetadata: true });
@@ -2654,15 +2657,15 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       }
       return;
     }
-    // A neighbour fetched ahead shows at once; one still on its way is awaited, never asked for twice.
-    const anchor: AdjacentAnchor = { id: form.id, position: form.currentPosition };
-    const ready = adjacentPrefetchRef.current.ready(adjacentScope, anchor, dir);
-    const pending = ready ? undefined : adjacentPrefetchRef.current.pending(adjacentScope, anchor, dir);
+    // A neighbour fetched ahead shows at once; one still on its way is awaited, and asked for again only when it fails.
+    if (!session) return;
+    const neighbour = adjacentRecord(session, { shown: shownRecordsRef.current, ...adjacentScope }, { id: form.id, position: form.currentPosition }, dir);
+    const ready = freshAnswer(neighbour);
     const loadGeneration = ++loadGenerationRef.current;
     if (!ready) setBusy(true);
     setError("");
     try {
-      const r: any = ready ?? await pending ?? await recordsApi.getAdjacentRecord(metadataProfile, table, form.id, dir, navigationMode, form.currentPosition);
+      const r: any = ready ?? await session.read(neighbour, () => openRef.current && loadGeneration === loadGenerationRef.current);
       if (loadGeneration !== loadGenerationRef.current) return;
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {

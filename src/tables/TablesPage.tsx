@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/store";
 import { recordBuffersSettled, useWorkspace, workspaceOwnerKey } from "@/workspace/store";
 import { usePinnedTables } from "@/workspace/usePinnedTables";
-import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import { useWorkspaceQuery, useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Badge } from "@/shared/ui/badge";
@@ -34,11 +34,11 @@ import { uiTable } from "@/shared/utils/uiTable";
 import { PageHeader } from "@/shared/layout/PageHeader";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 
-function RowCount({ session, profile, name, error }: { session: WorkspaceSession | null; profile: string; name: string; error?: string }) {
+function RowCount({ session, profile, name }: { session: WorkspaceSession | null; profile: string; name: string }) {
   const resource = useMemo(() => session?.recordCount(profile, name), [session, profile, name]);
-  const count = useWorkspaceResource(resource);
+  const { data: count, error } = useWorkspaceQuery(resource);
   if (count !== undefined) return count;
-  if (error) return <span className="text-destructive-text" title={error}>{tr("msg-error")}</span>;
+  if (error) return <span className="text-destructive-text" title={translateError(error)}>{tr("msg-error")}</span>;
   return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
 }
 
@@ -88,8 +88,8 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   [allEntries, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable, pinned]);
   const visible = useMemo(() => [...new Set([...entries, ...pinnedEntries])].map((entry) => entry.table), [entries, pinnedEntries]);
   const [countRefresh, setCountRefresh] = useState(0);
-  const countRequests = useMemo(() => new Map<string, Promise<number>>(), [catalog, countRefresh]);
-  const [countFailures, setCountFailures] = useState<{ requests: typeof countRequests; errors: Record<string, string> }>();
+  // Each count is asked for once a visit and again on Refresh, not every time a filter or a pin changes the list.
+  const askedCounts = useMemo(() => new Set<string>(), [catalog, countRefresh]);
 
   useEffect(() => {
     if (!tables || !profile) return;
@@ -142,31 +142,21 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
         const resolution = tableProfile(table, profile);
         if (!name || resolution.conflict || resolution.malformed) continue;
         const key = JSON.stringify([resolution.profile, name]);
-        const resource = session.recordCount(resolution.profile, name);
-        const pending = countRequests.get(key) ?? resource.fetch({ force: true });
-        countRequests.set(key, pending);
-        try {
-          await pending;
-        } catch (cause) {
-          if (isCurrent() && resource.get() === undefined) {
-            const error = translateError(cause);
-            setCountFailures((current) => ({ requests: countRequests,
-              errors: { ...(current?.requests === countRequests ? current.errors : {}), [key]: error } }));
-          }
-        }
+        if (askedCounts.has(key)) continue;
+        askedCounts.add(key);
+        // Its row shows a failure, which stays with the cached count.
+        await session.recordCount(resolution.profile, name).fetch({ force: true }).catch(() => {});
       }
     };
     for (let i = 0; i < Math.min(4, visible.length); i++) void worker();
     return () => { active = false; };
-  }, [session, profile, visible, countRequests]);
+  }, [session, profile, visible, askedCounts]);
 
   function renderRowCount(resolution: ReturnType<typeof tableProfile>, name: string) {
     if (resolution.conflict || resolution.malformed) {
       return <span className="text-destructive-text" title={profileMetadataError(name, resolution)}>{tr("msg-error")}</span>;
     }
-    const key = JSON.stringify([resolution.profile, name]);
-    const error = countFailures?.requests === countRequests ? countFailures.errors[key] : undefined;
-    return <RowCount session={session} profile={resolution.profile} name={name} error={error} />;
+    return <RowCount session={session} profile={resolution.profile} name={name} />;
   }
 
   function prefetch(name: string, resolution: ReturnType<typeof tableProfile>, open: boolean) {

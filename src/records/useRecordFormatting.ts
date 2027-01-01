@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useWorkspaceResource, useWorkspaceSession } from "@/workspace/useModuleConfiguration";
 import { formatFieldValue, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 
 export function useRecordFormatting(profile: string) {
   const session = useWorkspaceSession();
   const resource = useMemo(() => profile ? session?.profileDetails(profile) : undefined, [session, profile]);
-  const tables = useWorkspaceResource(resource)?.tables ?? [];
+  const tables = useWorkspaceResource(resource, true)?.tables ?? [];
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  useEffect(() => {
-    void resource?.fetch().catch(() => {});
-  }, [resource]);
   const definition = (table: string, column: string) =>
     tables.find((item) => item.name === table)?.columns?.find((item) => item.name === column);
   const field = (table: string, column: string, value: string) => {

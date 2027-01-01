@@ -7,15 +7,14 @@ import { Button } from "@/shared/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { ManagedTableKind } from "@/shared/utils/protocolEnums";
-import { tablesApi } from "@/tables/api";
 import { TableKindFilter } from "@/tables/table_kind_filter/TableKindFilter";
 import { GLOBAL_TABLES, isTableKindVisible, tableKindOf, toggleTableKindByKey, useTableKindFilter } from "@/tables/table_kind_filter/hiddenTableKinds";
 import { TableLabel } from "@/tables/finder/TableLabel";
 import { useTableFinder } from "@/tables/finder/useTableFinder";
 import type { FinderEntry } from "@/tables/finder/tableGroups";
 import { SYSTEM_COLUMNS } from "@/tables/lib/tableColumns";
-import { ResourceCache } from "@/workspace/workspaceCache";
 import { useWorkspaceSession } from "@/workspace/useModuleConfiguration";
+import type { WorkspaceSession } from "@/workspace/workspaceCache";
 import type { Column, Table } from "../api";
 import { sameTable } from "./editing";
 
@@ -52,7 +51,7 @@ export function fieldsOf(table: Table, columns: RawColumn[]): Field[] {
 }
 
 type Catalog = {
-  profile: string; entries: Entry[]; cache: ResourceCache<Field[]>; report: (error: string) => void;
+  profile: string; entries: Entry[]; session: WorkspaceSession; report: (error: string) => void;
 };
 
 const Tables = createContext<Catalog | null>(null);
@@ -63,12 +62,12 @@ export function EditorTables({ profile, children }: { profile: string; children:
   const [entries, setEntries] = useState<Entry[]>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const cache = useMemo(() => new ResourceCache<Field[]>(), [entries]);
 
   useEffect(() => {
     if (!session) return;
     let active = true;
     setError("");
+    session.invalidateStructures(profile);
     void Promise.all([session.tableCatalog(profile).fetch(), session.profileDetails(profile).fetch()])
       .then(([catalog, details]) => {
         if (!active) return;
@@ -90,14 +89,24 @@ export function EditorTables({ profile, children }: { profile: string; children:
       <RefreshButton onRefresh={() => setRetry(retry + 1)} />
     </ErrorAlert>}
     {!entries && !error && <p role="status">{tr("msg-loading")}</p>}
-    {entries && <Tables.Provider value={{ entries, cache, profile, report: setError }}>{children}</Tables.Provider>}
+    {session && entries && <Tables.Provider value={{ entries, session, profile, report: setError }}>{children}</Tables.Provider>}
   </>;
+}
+
+function storedFields(entry: Entry, columns: RawColumn[]): Field[] {
+  const fields = fieldsOf(entry.ref, columns);
+  for (const field of entry.fields) {
+    const physical = fields.find(f => f.column.name === field.column.name);
+    if (!physical) fields.push(field);
+    else if (field.readOnly) physical.readOnly = true;
+  }
+  return fields;
 }
 
 // The profile describes links and projected values. Load storage types for the
 // tables actually in use, sharing requests across rows and nested lookups.
 export function useColumns(table?: Table | null, through?: Column[]) {
-  const { profile, entries, cache, report } = useTables();
+  const { profile, entries, session, report } = useTables();
   const entry = table && entries.find(item => sameTable(item.ref, table));
   const path = useMemo(() => entry ? [entry, ...(through ?? []).flatMap(link =>
     entries.find(item => sameTable(item.ref, link.table)) ?? [])] : [], [entry, entries, through]);
@@ -105,20 +114,12 @@ export function useColumns(table?: Table | null, through?: Column[]) {
   useEffect(() => {
     if (!path.length) return;
     let active = true;
-    void Promise.all(path.map(entry => cache.fetch(entry.name, async () => {
-      const structure = await tablesApi.getTableStructure(profile, entry.name);
-      const fields = fieldsOf(entry.ref, structure.columns);
-      for (const field of entry.fields) {
-        const physical = fields.find(f => f.column.name === field.column.name);
-        if (!physical) fields.push(field);
-        else if (field.readOnly) physical.readOnly = true;
-      }
-      return fields;
-    }, { maxAgeMs: Infinity }))).then(fields => {
+    void Promise.all(path.map(async entry =>
+      storedFields(entry, (await session.tableStructure(profile, entry.name).fetch()).columns))).then(fields => {
       if (active) setLoaded({ path, fields: fields.flat() });
     }).catch(cause => { if (active) report(translateError(cause)); });
     return () => { active = false; };
-  }, [path, cache, profile, report]);
+  }, [path, session, profile, report]);
   return loaded?.path === path ? loaded.fields : path.flatMap(item => item.fields);
 }
 

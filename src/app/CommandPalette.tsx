@@ -151,11 +151,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const role = useAuth((state) => state.role);
   const selectedProfile = ws.selectedProfile;
   const catalog = useMemo(() => (selectedProfile ? session?.tableCatalog(selectedProfile) : undefined), [session, selectedProfile]);
-  const catalogTables = useWorkspaceResource(catalog);
-
-  useEffect(() => {
-    if (open && catalog) void catalog.fetch().catch(() => {});
-  }, [open, catalog]);
+  const catalogTables = useWorkspaceResource(catalog, open);
 
   useEffect(() => {
     if (shortcutDisabled) setOpen(false);

@@ -108,7 +108,7 @@ export default function LogicPage() {
   const selectedTableRef = useRef(selectedTable);
   selectedTableRef.current = selectedTable;
 
-  const profileTree = useWorkspaceResource(session?.profileTree);
+  const profileTree = useWorkspaceResource(session?.profileTree, true);
   const [referenceTables, setReferenceTables] = useState<Record<string, SteelColumn[]>>({});
   const parts = tableParts(selectedTable);
   const metadataProfile = parts?.profile === "global" ? ws.selectedProfile || parts.profile : parts?.profile;
@@ -149,10 +149,6 @@ export default function LogicPage() {
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
   const existingTarget = useMemo(() => tableLoaded ? scripts.find((item) => item.targetColumn === targetColumn) : undefined, [tableLoaded, scripts, targetColumn]);
 
-  useEffect(() => {
-    void session?.profileTree.fetch().catch(() => {});
-  }, [session]);
-
   async function loadTable(selection: string, force = false) {
     const parts = tableParts(selection.trim());
     const request = ++metadataRequest.current;
@@ -172,7 +168,7 @@ export default function LogicPage() {
     setScriptsError("");
     setColumnsError("");
     const metadata = (!force && peekTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table))
-      || await fetchTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table, { force }).catch(() => undefined);
+      || await fetchTableMetadata(session, schemaRevision, parts.profile, metadataProfile, parts.table, { force, wanted: isCurrent }).catch(() => undefined);
     if (!isCurrent()) return;
 
     let structure = metadata?.structure;
