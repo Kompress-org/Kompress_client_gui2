@@ -1,4 +1,4 @@
-import { ReadMode, type Asset, type AssetRef, type AssetSummary, type DatasetDefinition } from "../../reporting/lib/contracts.ts";
+import { isPublished, ReadMode, type Asset, type AssetRef, type AssetSummary, type DatasetDefinition } from "../../reporting/lib/contracts.ts";
 import type { WorkspaceTable } from "../../workspace/workspaceCache.ts";
 import type { TableDeletionPlan } from "../api.ts";
 
@@ -11,7 +11,7 @@ type EnabledTemplate = {
 type RenameSources = {
   getTableDeletionPlan: (profile: string, table: string) => Promise<TableDeletionPlan>;
   listEnabledDocumentTemplates: (profile: string) => Promise<{ templates: EnabledTemplate[] }>;
-  listReportAssets: (profile: string, archived: boolean) => Promise<{ assets: AssetSummary[]; can_manage: boolean }>;
+  listReportAssets: (profile: string, includeRetired: boolean) => Promise<{ assets: AssetSummary[]; can_manage: boolean }>;
   getReportAsset: (ref: AssetRef, mode: ReadMode) => Promise<Asset>;
   catalog: () => Promise<WorkspaceTable[]>;
   profiles: () => Promise<string[]>;
@@ -102,7 +102,7 @@ export async function renameDependencies(profile: string, table: string, sources
               const modes: ReadMode[] = [];
               if (asset.can_edit) modes.push(ReadMode.Draft);
               else incomplete = true;
-              if (asset.published_version > 0) modes.push(ReadMode.Published);
+              if (isPublished(asset)) modes.push(ReadMode.Published);
               return modes.map((mode) => ({ asset, mode }));
             });
             // Bound concurrent reads even on large report catalogues. No report is executed.

@@ -83,16 +83,16 @@ test("renaming a query updates panels, lookup choices and filter targets without
 test("complete export captures pinned query definitions without changing the original", () => {
   const d = report();
   const snapshots = querySnapshots(d.queries);
-  snapshots[0].version = 7;
+  snapshots[0].version = "7";
   d.queries = [];
-  d.dataset_versions = [{ dataset_id: "query_1", version: 7 }];
+  d.dataset_versions = [{ dataset_id: "query_1", version: "7" }];
   const definition = { schema_version: 1 as const, content: { Dashboard: d } };
   const complete = completeDefinition(definition, snapshots);
   assert.ok("Dashboard" in complete.content);
   assert.equal(complete.content.Dashboard.queries[0].definition.sql, snapshots[0].definition.sql);
   assert.deepEqual(complete.content.Dashboard.dataset_versions, []);
   assert.equal(d.queries.length, 0);
-  assert.equal(d.dataset_versions[0].version, 7);
+  assert.equal(d.dataset_versions[0].version, "7");
   assert.throws(() => completeDefinition(definition, []), /query_1/);
 });
 
@@ -131,11 +131,26 @@ test("temporary reports are detached from the source and have no stored identity
   const definition = newReport("Sales");
   const temporary = temporaryAsset("profile", definition);
   assert.equal(temporary.summary.id, "");
-  assert.equal(temporary.summary.draft_revision, 0);
-  assert.equal(temporary.version, 0);
+  assert.equal(temporary.summary.draft_revision, "0");
+  assert.equal(temporary.version, "0");
   assert.equal(temporary.summary.can_edit, true);
   if (!("Dashboard" in temporary.definition.content) || !("Dashboard" in definition.content)) throw new Error("Expected dashboard");
   temporary.definition.content.Dashboard.title = "Experiment";
   assert.equal(definition.content.Dashboard.title, "Sales");
   assert.deepEqual(parseDefinition(definitionText(temporary.definition)), temporary.definition);
+});
+
+test("a definition file keeps its numeric dataset versions and loses no digit of a longer one", () => {
+  const file = (version: unknown) => JSON.stringify({ schema_version: 1, content: { Dashboard: { dataset_versions: [{ dataset_id: "sales", version }] } } });
+  const read = (version: unknown) => {
+    const { content } = parseDefinition(file(version));
+    return "Dashboard" in content ? content.Dashboard.dataset_versions[0].version : null;
+  };
+  assert.equal(read(7), "7");
+  assert.equal(read(undefined), "0");
+  assert.equal(read("9007199254740993"), "9007199254740993");
+  for (const invalid of [-1, 1.5, 9007199254740992, "1.5", "-1", "", null]) assert.throws(() => read(invalid));
+  // Files written before still read the same, and so do new ones in an older editor.
+  assert.match(definitionText(parseDefinition(file(7))), /"version": 7\b/);
+  assert.match(definitionText(parseDefinition(file("9007199254740993"))), /"version": "9007199254740993"/);
 });

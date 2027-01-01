@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use crate::wire::Wire;
 use common::proto::kompress::analytics::*;
 use tauri::State;
 
@@ -16,142 +17,154 @@ fn client(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
 #[tauri::command]
 pub async fn list_report_assets(
     state: State<'_, AppState>,
-    request: ListReportAssetsRequest,
-) -> Result<ListReportAssetsResponse, String> {
+    request: Wire<ListReportAssetsRequest>,
+) -> Result<Wire<ListReportAssetsResponse>, String> {
     client(&state)?
-        .list_report_assets(request)
+        .list_report_assets(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn get_report_asset(
     state: State<'_, AppState>,
-    request: GetReportAssetRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<GetReportAssetRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .get_report_asset(request)
+        .get_report_asset(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn save_report_draft(
     state: State<'_, AppState>,
-    request: SaveReportDraftRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<SaveReportDraftRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .save_report_draft(request)
+        .save_report_draft(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn validate_report(
     state: State<'_, AppState>,
-    request: ValidateReportRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<ValidateReportRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .validate_report(request)
+        .validate_report(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn publish_report(
     state: State<'_, AppState>,
-    request: PublishReportRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<PublishReportRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .publish_report(request)
+        .publish_report(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn list_report_versions(
     state: State<'_, AppState>,
-    request: ReportAssetRef,
-) -> Result<ListReportVersionsResponse, String> {
+    request: Wire<ReportAssetRef>,
+) -> Result<Wire<ListReportVersionsResponse>, String> {
     client(&state)?
-        .list_report_versions(request)
+        .list_report_versions(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn restore_report_draft(
     state: State<'_, AppState>,
-    request: RestoreReportDraftRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<RestoreReportDraftRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .restore_report_draft(request)
+        .restore_report_draft(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_report_archived(
+pub async fn set_report_retired(
     state: State<'_, AppState>,
-    request: SetReportArchivedRequest,
-) -> Result<ReportAsset, String> {
+    request: Wire<SetReportRetiredRequest>,
+) -> Result<Wire<ReportAsset>, String> {
     client(&state)?
-        .set_report_archived(request)
+        .set_report_retired(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn delete_report_asset(
     state: State<'_, AppState>,
-    request: DeleteReportAssetRequest,
-) -> Result<ReportMutationResult, String> {
+    request: Wire<DeleteReportAssetRequest>,
+) -> Result<Wire<ReportMutationResult>, String> {
     client(&state)?
-        .delete_report_asset(request)
+        .delete_report_asset(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn get_report_personal_views(
     state: State<'_, AppState>,
-    request: ReportAssetRef,
-) -> Result<GetReportPersonalViewsResponse, String> {
+    request: Wire<ReportAssetRef>,
+) -> Result<Wire<GetReportPersonalViewsResponse>, String> {
     client(&state)?
-        .get_report_personal_views(request)
+        .get_report_personal_views(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn save_report_personal_view(
     state: State<'_, AppState>,
-    request: SaveReportPersonalViewRequest,
-) -> Result<ReportPersonalView, String> {
+    request: Wire<SaveReportPersonalViewRequest>,
+) -> Result<Wire<ReportPersonalView>, String> {
     client(&state)?
-        .save_report_personal_view(request)
+        .save_report_personal_view(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn delete_report_personal_view(
     state: State<'_, AppState>,
-    request: DeleteReportPersonalViewRequest,
-) -> Result<ReportMutationResult, String> {
+    request: Wire<DeleteReportPersonalViewRequest>,
+) -> Result<Wire<ReportMutationResult>, String> {
     client(&state)?
-        .delete_report_personal_view(request)
+        .delete_report_personal_view(request.0)
         .await
+        .map(Wire)
         .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn execute_report_dataset(
     state: State<'_, AppState>,
-    request: ExecuteReportDatasetRequest,
+    request: Wire<ExecuteReportDatasetRequest>,
 ) -> Result<kompress_app::analytics::QueryResult, String> {
     let stream = client(&state)?
-        .execute_report_dataset(request)
+        .execute_report_dataset(request.0)
         .await
         .map_err(crate::commands::command_error)?;
     kompress_app::analytics::collect_result(stream)

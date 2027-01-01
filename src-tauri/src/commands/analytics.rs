@@ -24,7 +24,7 @@ pub async fn get_catalog(
             MoneyRounding::try_from(column.rounding).map_err(crate::commands::command_error)?;
         }
     }
-    serde_json::to_value(resp).map_err(crate::commands::command_error)
+    crate::wire::to_json(resp)
 }
 
 #[tauri::command]

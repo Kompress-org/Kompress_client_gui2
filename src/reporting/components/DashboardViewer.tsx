@@ -8,6 +8,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { reportingApi } from "@/reporting/api";
 import { selectionConfirmation } from "@/reporting/lib/reportConfirmation";
+import type { Int64 } from "@/shared/utils/int64";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { accountingApi } from "@/modules/accounting/api";
 import { useAuth } from "@/auth/store";
@@ -28,7 +29,7 @@ import { ReportFilterInput } from "./ReportFilterInput";
 import { ReportPeriodInput } from "./ReportPeriodInput";
 import { ReportViewPeriod } from "./ReportViewPeriod";
 import { useReportResults } from "./useReportResults";
-import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView, type ViewPeriod } from "@/reporting/lib/contracts";
+import { executionSource, ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView, type ViewPeriod } from "@/reporting/lib/contracts";
 import { datasetViewPeriod } from "@/reporting/lib/viewPeriod";
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/reporting/lib/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/reporting/lib/viewer";
@@ -48,7 +49,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const navigate = useNavigate();
   const location = useLocation();
   const dashboard = "Dashboard" in asset.definition.content ? asset.definition.content.Dashboard : null;
-  const [periodOverride, setPeriodOverride] = useState<{ version: number; value: ViewPeriod | null }>({ version: asset.version, value: null });
+  const [periodOverride, setPeriodOverride] = useState<{ version: Int64; value: ViewPeriod | null }>({ version: asset.version, value: null });
   const canViewPeriod = !!dashboard?.panels.some((panel) => asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition.view_date);
   const viewPeriod = canViewPeriod && periodOverride.version === asset.version ? periodOverride.value : null;
   const changeViewPeriod = (value: ViewPeriod | null) => setPeriodOverride({ version: asset.version, value });
@@ -150,7 +151,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   };
   const exportPanel = (panel: Panel) => void perform(async () => {
     const viewingRange = datasetViewPeriod(asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition, viewPeriod);
-    const result = await reportingApi.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined,
+    const result = await reportingApi.executeReportDataset({ asset: reference, source: executionSource(asset, preview), dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action,
       view_period: viewingRange });
     if (!alive.current) return;
     if (result.truncated) throw new Error(t("reports-export-incomplete"));
@@ -192,7 +193,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     const previous = create ? undefined : savedView;
     const request = previous ? selectionConfirmation(t, asset.summary.title, previous.title, viewTitle) : null;
     void guardSelection(request, () => perform(async () => {
-      const saved = await reportingApi.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? 0 });
+      const saved = await reportingApi.saveReportPersonalView(reference, { id: previous?.id ?? "", title: viewTitle, report_version: asset.version, filters, panels: preferences, revision: previous?.revision ?? "0" });
       if (!alive.current) return;
       setViews((views) => [saved, ...views.filter((view) => view.id !== saved.id)]); update({ selectedView: saved.id }); setNotice(t("reports-view-saved"));
     }));

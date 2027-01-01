@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { reportingApi } from "@/reporting/api";
-import { archiveConfirmation, publishConfirmation, restoreConfirmation } from "@/reporting/lib/reportConfirmation";
+import { publishConfirmation, restoreConfirmation, retireConfirmation } from "@/reporting/lib/reportConfirmation";
 import { useGuardedAction } from "@/shared/utils/useGuardedAction";
 import { useTranslation, translateError } from "@/i18n";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
@@ -18,7 +18,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
-import { AssetKind, ExecutionPurpose, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding, type ViewPeriod } from "@/reporting/lib/contracts";
+import { AssetKind, ExecutionPurpose, isPublished, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding, type ViewPeriod } from "@/reporting/lib/contracts";
 import { newDataset, newPanel, nextKey } from "@/reporting/lib/designer";
 import { hasQuerySetup } from "@/reporting/lib/draftChanges";
 import { useReportRemoval } from "./useReportRemoval";
@@ -73,10 +73,10 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const editorTabs = dashboard ? [EditorTab.Sql, EditorTab.Charts, EditorTab.Controls, EditorTab.Save] : [EditorTab.Sql, EditorTab.Save];
   const selectedDataset = query?.definition ?? (definition && "Dataset" in definition.content ? definition.content.Dataset : null);
   const reference = { profile_name: profile, asset_id: asset?.summary.id ?? "" };
-  const archived = asset?.summary.archived ?? false;
+  const retired = asset?.summary.retired ?? false;
   const guardReport = useGuardedAction(profile, asset, definition, source, versions, dirty, busy, canPublish);
   const change = (next: Definition) => { setDefinition(next); setPreview((current) => current ? restylePreview(current, next) : null); setNotice(""); setError(""); };
-  const remove = useReportRemoval(definition, profile, busy || archived);
+  const remove = useReportRemoval(definition, profile, busy || retired);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { setQueryName(query?.key ?? ""); }, [query?.key]);
   useEffect(() => registerUnsavedDiscardHandler(() => {
@@ -105,8 +105,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     const complete = completeDefinition(next.definition, next.datasets, false);
     next = { ...next, definition: complete };
     const epoch = ++selectionEpoch.current;
-    setPublishedFingerprint(next.version > 0 ? JSON.stringify(next.definition) : null);
-    if (next.version === 0 && next.summary.published_version > 0) void reportingApi.getReportAsset({ profile_name: profile, asset_id: next.summary.id }, ReadMode.Published).then((published) => {
+    setPublishedFingerprint(next.version !== "0" ? JSON.stringify(next.definition) : null);
+    if (next.version === "0" && isPublished(next.summary)) void reportingApi.getReportAsset({ profile_name: profile, asset_id: next.summary.id }, ReadMode.Published).then((published) => {
       if (alive.current && selectionEpoch.current === epoch) setPublishedFingerprint(JSON.stringify(published.definition));
     }).catch(() => {});
     previewFilters.current = []; previewPeriod.current = null;
@@ -156,8 +156,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       return;
     }
     try {
-      const result = await reportingApi.executeReportDataset({ asset: { profile_name: profile, asset_id: "" }, version: 0, dataset_id: "", filters: [],
-        purpose: ExecutionPurpose.Preview, panel_id: "", action_index: 0, definition: { schema_version: 1, content: { Dataset: { ...dataset, columns: [] } } } });
+      const result = await reportingApi.executeReportDataset({ asset: { profile_name: profile, asset_id: "" }, dataset_id: "", filters: [],
+        purpose: ExecutionPurpose.Preview, panel_id: "", action_index: 0, source: { InlineDefinition: { schema_version: 1, content: { Dataset: { ...dataset, columns: [] } } } } });
       if (!alive.current) return;
       const columns = inferColumns(result.columns, dataset.columns);
       updateDataset({ ...dataset, columns });
@@ -191,7 +191,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   return <div className="space-y-5" data-report-designer="true" data-dirty={dirty ? "true" : undefined}>
     <div className="flex flex-wrap items-end gap-2">
       <ChoiceField className="w-full sm:max-w-md" label={t("reports-edit-asset")} value={asset?.summary.id ?? ""} disabled={busy} onChange={([value]) => { if (value) select(value); }}>
-        <ChoiceOption value="">{t("reports-edit-asset")}</ChoiceOption>{assets.map((asset) => <ChoiceOption key={asset.id} value={asset.id}>{asset.title || t("reports-new-report")}{asset.kind === AssetKind.Dataset ? ` · ${t("reports-dataset")}` : ""}{asset.archived ? ` (${t("reports-archived")})` : ""}</ChoiceOption>)}
+        <ChoiceOption value="">{t("reports-edit-asset")}</ChoiceOption>{assets.map((asset) => <ChoiceOption key={asset.id} value={asset.id}>{asset.title || t("reports-new-report")}{asset.kind === AssetKind.Dataset ? ` · ${t("reports-dataset")}` : ""}{asset.retired ? ` (${t("reports-archived")})` : ""}</ChoiceOption>)}
       </ChoiceField>
       <Button disabled={busy} onClick={() => void perform(async () => {
         if (!await confirmDiscardUnsavedChanges(dirty)) return;
@@ -200,8 +200,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       {definition && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-definition-menu")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
         {definition && <>
           <DropdownMenuItem disabled={busy || source?.section === SourceSection.Charts} onSelect={exportDefinition}>{t("reports-export-definition")}</DropdownMenuItem>
-          <DropdownMenuItem disabled={busy || archived || source !== null} onSelect={() => beginSource(SourceSection.Report)}>{t("reports-edit-definition")}</DropdownMenuItem>
-          {dashboard && <DropdownMenuItem disabled={busy || archived || source !== null} onSelect={() => beginSource(SourceSection.Charts)}>{t("reports-edit-charts")}</DropdownMenuItem>}
+          <DropdownMenuItem disabled={busy || retired || source !== null} onSelect={() => beginSource(SourceSection.Report)}>{t("reports-edit-definition")}</DropdownMenuItem>
+          {dashboard && <DropdownMenuItem disabled={busy || retired || source !== null} onSelect={() => beginSource(SourceSection.Charts)}>{t("reports-edit-charts")}</DropdownMenuItem>}
           <DropdownMenuItem disabled={busy || source !== null} onSelect={() => void perform(async () => {
             const copy = structuredClone(definition); const content = "Dashboard" in copy.content ? copy.content.Dashboard : copy.content.Dataset;
             content.title = t("reports-copy-name", { name: content.title });
@@ -210,10 +210,10 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           })}>{t("reports-duplicate")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || !asset?.summary.id || !canSave} onSelect={() => void perform(async () => { const result = await reportingApi.listReportVersions(reference); if (alive.current) { setVersions(result.versions); setHistory(!history); } })}>{t("reports-history")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || !asset?.summary.id} onSelect={() => select(asset!.summary.id)}>{t("reports-reload-draft")}</DropdownMenuItem>
-          <DropdownMenuItem disabled={busy || dirty || !asset?.summary.id || !canSave} onSelect={() => asset && void guardReport(archiveConfirmation(t, asset.summary), () => perform(async () => {
-            const next = await reportingApi.setReportArchived(reference, asset.summary.draft_revision, !archived);
+          <DropdownMenuItem disabled={busy || dirty || !asset?.summary.id || !canSave} onSelect={() => asset && void guardReport(retireConfirmation(t, asset.summary), () => perform(async () => {
+            const next = await reportingApi.setReportRetired(reference, asset.summary.draft_revision, !retired);
             if (alive.current) { adopt(next); await reload(); }
-          }))}>{t(archived ? "reports-unarchive" : "reports-archive")}</DropdownMenuItem>
+          }))}>{t(retired ? "reports-unarchive" : "reports-archive")}</DropdownMenuItem>
         </>}
       </DropdownMenuContent></DropdownMenu>}
       <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
@@ -222,7 +222,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     {asset && definition && <>
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span>{version.version} · {version.title} · {version.created_by} · {formatTemporal(version.created_at)}</span>
-        <Button variant="outline" size="sm" disabled={busy || archived || !canSave} onClick={() => void guardReport(restoreConfirmation(t, asset.summary, version.version, dirty), () => perform(async () => {
+        <Button variant="outline" size="sm" disabled={busy || retired || !canSave} onClick={() => void guardReport(restoreConfirmation(t, asset.summary, version.version, dirty), () => perform(async () => {
           const restored = await reportingApi.restoreReportDraft(reference, asset.summary.draft_revision, version.version);
           if (alive.current) { adopt(restored); setNotice(t("reports-restored")); await reload(); }
         }))}>{t("reports-restore-draft")}</Button>
@@ -253,7 +253,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         >
         <div className="layout-panels grid items-start gap-6">
         <div className="min-w-0 space-y-4">
-        <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
+        <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || retired} className="min-w-0 space-y-4 disabled:opacity-70">
           <div className="space-y-1"><h2 className="flex items-center gap-1.5 font-semibold">
             {t(`reports-step-${tab}`)}
             <Hint id={tab === EditorTab.Sql ? "reports-editor-sql-help" : tab === EditorTab.Charts ? "reports-editor-charts-help" : tab === EditorTab.Controls ? "reports-editor-controls-help" : "reports-editor-save-help"} />
@@ -277,12 +277,12 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             </EditorSection>}
 
           </>}
-          {dashboard && tab === EditorTab.Charts && <DashboardEditor section={EditorTab.Charts} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
-          {dashboard && tab === EditorTab.Controls && <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
+          {dashboard && tab === EditorTab.Charts && <DashboardEditor section={EditorTab.Charts} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && isPublished(a) && !a.retired)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
+          {dashboard && tab === EditorTab.Controls && <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && isPublished(a) && !a.retired)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
           {tab === EditorTab.Save && <>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-report-settings")}<Hint id="reports-draft-help" /></h2><span className={uiText.help} role="status">{t(archived ? "reports-archived" : !asset.summary.id ? "reports-temporary" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
-        <fieldset disabled={busy || archived || source !== null} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-report-settings")}<Hint id="reports-draft-help" /></h2><span className={uiText.help} role="status">{t(retired ? "reports-archived" : !asset.summary.id ? "reports-temporary" : isPublished(asset.summary) ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
+        <fieldset disabled={busy || retired || source !== null} className="space-y-3">
           <TextField label={t("reports-name")} value={dashboard?.title ?? ("Dataset" in definition.content ? definition.content.Dataset.title : "")} onChange={(title) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, title, panels: dashboard.panels.map((panel) => panel.title === dashboard.title ? { ...panel, title } : panel) } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, title } } } : definition)} />
           <TextField label={t("reports-description")} value={dashboard?.description ?? ("Dataset" in definition.content ? definition.content.Dataset.description : "")} onChange={(description) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, description } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, description } } } : definition)} />
         </fieldset>
@@ -294,7 +294,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </div>
         <section className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label={t("reports-preview")}>
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="flex items-center gap-1.5 font-semibold">{t("reports-preview")}<Hint id={["reports-live-preview-help", !!preview && "reports-preview-help"]} /></h2></div>
-            <Button variant="outline" disabled={busy || archived} onClick={() => void perform(async () => { const result = previewCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
+            <Button variant="outline" disabled={busy || retired} onClick={() => void perform(async () => { const result = previewCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
           </div>
           {preview ? <>
             {"Dataset" in preview.definition.content ? <DatasetPreview key={`${preview.summary.id}:${preview.summary.draft_revision}:${previewRefresh}`} asset={preview} onFiltersChange={rememberPreviewFilters} onViewPeriodChange={rememberPreviewPeriod} />
@@ -315,24 +315,24 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
         {notice && <p className={uiText.help} role="status">{notice}</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto text-sm max-sm:w-full" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
+          <span className="mr-auto text-sm max-sm:w-full" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : isPublished(asset.summary) ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
           <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
           <Button variant="outline" disabled={busy || source !== null} onClick={exportDefinition}>{t("reports-export-definition")}</Button>
           <Button variant="outline" disabled={busy || source !== null || !selectedDataset} onClick={() => void perform(async () => {
             if (!selectedDataset) return;
-            const result = await reportingApi.executeReportDataset({ asset: { profile_name: profile, asset_id: "" }, version: 0, dataset_id: preview && dashboard ? query?.key ?? "" : "", filters: preview ? previewFilters.current : [],
-              purpose: ExecutionPurpose.Export, panel_id: "", action_index: 0, view_period: datasetViewPeriod(selectedDataset, preview ? previewPeriod.current : null), definition: preview?.definition ?? { schema_version: 1, content: { Dataset: selectedDataset } } });
+            const result = await reportingApi.executeReportDataset({ asset: { profile_name: profile, asset_id: "" }, dataset_id: preview && dashboard ? query?.key ?? "" : "", filters: preview ? previewFilters.current : [],
+              purpose: ExecutionPurpose.Export, panel_id: "", action_index: 0, view_period: datasetViewPeriod(selectedDataset, preview ? previewPeriod.current : null), source: { InlineDefinition: preview?.definition ?? { schema_version: 1, content: { Dataset: selectedDataset } } } });
             if (!alive.current) return;
             if (result.truncated) throw new Error(t("reports-export-incomplete"));
             const path = await save({ defaultPath: "report.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
             if (path && alive.current) await writeTextFile(path, "\uFEFF" + resultCsv(result, result.columns.map((column) => column.name)));
           })}>{t("reports-export-data")}</Button>
-          <Button variant="outline" disabled={busy || archived || source !== null || !canSave} onClick={() => void perform(async () => { if (await saveCurrent()) setNotice(t("reports-draft-saved")); })}>{t(asset.summary.id ? "reports-save-changes" : "reports-save-report")}</Button>{!busy && !source && <Hint id="reports-storage-help" />}
+          <Button variant="outline" disabled={busy || retired || source !== null || !canSave} onClick={() => void perform(async () => { if (await saveCurrent()) setNotice(t("reports-draft-saved")); })}>{t(asset.summary.id ? "reports-save-changes" : "reports-save-report")}</Button>{!busy && !source && <Hint id="reports-storage-help" />}
           {asset.summary.id && <><Button variant="outline" disabled={busy || source !== null} onClick={() => void perform(async () => {
-            const next = await reportingApi.saveReportDraft({ profile_name: profile, asset_id: "" }, 0, definition);
+            const next = await reportingApi.saveReportDraft({ profile_name: profile, asset_id: "" }, "0", definition);
             if (alive.current) { adopt(next); await reload(); setNotice(t("reports-draft-saved")); }
           })}>{t("reports-save-as-new")}</Button>{!canSave && <Hint id="reports-copy-help" className="self-center" />}</>}
-          {canPublish && <Button disabled={busy || archived || source !== null || dirty || !asset.summary.id} onClick={() => void guardReport(publishConfirmation(t, asset.summary), () => perform(async () => {
+          {canPublish && <Button disabled={busy || retired || source !== null || dirty || !asset.summary.id} onClick={() => void guardReport(publishConfirmation(t, asset.summary), () => perform(async () => {
             const next = await reportingApi.publishReport(reference, asset.summary.draft_revision);
             if (alive.current) { adopt(next); setNotice(t("reports-published")); await reload(); if (dashboard) onPublished?.(next.summary.id); }
           }))}>{t("reports-publish")}</Button>}

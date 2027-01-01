@@ -58,8 +58,8 @@ test("preview data becomes stale on query changes but survives presentation chan
 test("a validated preview can restyle charts without reusing results for changed queries or controls", () => {
   const definition = newReport("Sales");
   assert.ok("Dashboard" in definition.content);
-  const asset: Asset = { definition, datasets: querySnapshots(definition.content.Dashboard.queries), profile_name: "test", version: 0,
-    summary: { id: "report", title: "Sales", description: "", kind: AssetKind.Dashboard, draft_revision: 3, published_version: 0, archived: false, updated_at: "", can_edit: true } };
+  const asset: Asset = { definition, datasets: querySnapshots(definition.content.Dashboard.queries), profile_name: "test", version: "0",
+    summary: { id: "report", title: "Sales", description: "", kind: AssetKind.Dashboard, draft_revision: "3", published_version: "0", retired: false, updated_at: "", can_edit: true } };
   const changed = structuredClone(definition);
   assert.ok("Dashboard" in changed.content);
   changed.content.Dashboard.panels[0].kind = PanelKind.Bar;
@@ -67,7 +67,7 @@ test("a validated preview can restyle charts without reusing results for changed
   changed.content.Dashboard.queries[0].definition.columns[0].label = "Revenue";
   const preview = restylePreview(asset, changed);
   assert.ok(preview);
-  assert.equal(preview.summary.draft_revision, 3);
+  assert.equal(preview.summary.draft_revision, "3");
   assert.equal(preview.datasets[0].definition.columns[0].label, "Revenue");
   assert.equal(definition.content.Dashboard.panels[0].kind, PanelKind.Table);
   changed.content.Dashboard.queries[0].definition.sql = "SELECT 2 AS value";

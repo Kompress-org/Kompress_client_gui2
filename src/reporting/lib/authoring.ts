@@ -1,6 +1,7 @@
 import { translate as uiMessage } from "../../i18n";
 import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, PeriodBoundary, SortOrder, type Definition, type DatasetDefinition, type DatasetSnapshot, type Panel, type Parameter, type Scalar, type DashboardDefinition, type ReportQuery } from "./contracts.ts";
 import { newDataset, newPanel } from "./designer.ts";
+import type { Int64 } from "../../shared/utils/int64.ts";
 
 export const EditorTab = { Sql: "sql", Charts: "charts", Controls: "controls", Save: "save" } as const;
 export type EditorTab = typeof EditorTab[keyof typeof EditorTab];
@@ -28,6 +29,13 @@ function unsigned(value: unknown, path: string, fallback: number): number {
   const parsed = number(value, path, fallback);
   if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 4294967295) throw new Error(uiMessage("ui-final-31ad9934fc5f"));
   return parsed;
+}
+/** A definition file holds the version as a number for as long as a number is exact, and as text beyond that. */
+function version(value: unknown, path: string): Int64 {
+  if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return value;
+  const parsed = number(value, path, 0);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error(uiMessage("ui-final-6d7a49caa505"));
+  return String(parsed);
 }
 function boolean(value: unknown, path: string, fallback = false): boolean {
   if (value === undefined) return fallback;
@@ -122,7 +130,7 @@ export function parseDefinition(source: string): Definition {
   const dashboard: DashboardDefinition = { title: text(d.title, "title"), description: text(d.description, "description"),
     queries: list(d.queries, "queries", (value, path) => { const q = object(value, path, ["key", "definition"]); return { key: text(q.key, `${path}.key`), definition: dataset(q.definition, `${path}.definition`) }; }),
     panels: parsePanels(d.panels), refresh_seconds: unsigned(d.refresh_seconds, "refresh_seconds", 0), period: null,
-    dataset_versions: list(d.dataset_versions, "dataset_versions", (value, path) => { const v = object(value, path, ["dataset_id", "version"]); return { dataset_id: text(v.dataset_id, `${path}.dataset_id`), version: number(v.version, `${path}.version`, 0) }; }),
+    dataset_versions: list(d.dataset_versions, "dataset_versions", (value, path) => { const v = object(value, path, ["dataset_id", "version"]); return { dataset_id: text(v.dataset_id, `${path}.dataset_id`), version: version(v.version, `${path}.version`) }; }),
     filters: list(d.filters, "filters", (value, path) => { const f = object(value, path, ["parameter", "primary", "targets"]); return { parameter: parameter(f.parameter, `${path}.parameter`), primary: boolean(f.primary, `${path}.primary`),
       targets: list(f.targets, `${path}.targets`, (value, path) => { const target = object(value, path, ["dataset_id", "parameter_key"]); return { dataset_id: text(target.dataset_id, `${path}.dataset_id`), parameter_key: text(target.parameter_key, `${path}.parameter_key`) }; }) }; }),
   };
@@ -141,7 +149,8 @@ export function definitionText(value: unknown): string {
   const enums: Record<string, Record<string, number>> = { data_type: DataType, control: FilterControl, default_kind: DefaultKind, number_format: NumberFormat,
     kind: PanelKind, orientation: Orientation, sort_order: SortOrder, null_policy: NullPolicy, end_boundary: PeriodBoundary };
   const name = (value: unknown, values: Record<string, number>) => Object.entries(values).find(([, code]) => code === value)?.[0] ?? value;
-  return JSON.stringify(value, (key, value) => Object.hasOwn(enums, key) ? name(value, enums[key]) : value, 2);
+  return JSON.stringify(value, (key, value) => Object.hasOwn(enums, key) ? name(value, enums[key])
+    : key === "version" && Number.isSafeInteger(Number(value)) ? Number(value) : value, 2);
 }
 export function newReport(title: string): Definition {
   const definition = newDataset("query_1");
@@ -175,16 +184,16 @@ export function queryUsed(d: DashboardDefinition, key: string): boolean {
   return d.panels.some((p) => p.dataset_id === key) || d.filters.some((f) => f.parameter.lookup?.dataset_id === key || f.targets.some((t) => t.dataset_id === key));
 }
 export function querySnapshots(queries: ReportQuery[]): DatasetSnapshot[] {
-  return queries.map((q) => ({ dataset_id: q.key, version: 0, definition: q.definition }));
+  return queries.map((q) => ({ dataset_id: q.key, version: "0", definition: q.definition }));
 }
 
 
 export function temporaryAsset(profile: string, definition: Definition): import("./contracts.ts").Asset {
   definition = structuredClone(definition);
   const content = "Dashboard" in definition.content ? definition.content.Dashboard : definition.content.Dataset;
-  return { profile_name: profile, version: 0, definition,
+  return { profile_name: profile, version: "0", definition,
     datasets: "Dashboard" in definition.content ? querySnapshots(definition.content.Dashboard.queries) : [],
     summary: { id: "", title: content.title, description: content.description,
-      kind: "Dashboard" in definition.content ? 2 : 1, draft_revision: 0, published_version: 0,
-      archived: false, updated_at: "", can_edit: true } };
+      kind: "Dashboard" in definition.content ? 2 : 1, draft_revision: "0", published_version: "0",
+      retired: false, updated_at: "", can_edit: true } };
 }

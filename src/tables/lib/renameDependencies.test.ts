@@ -5,13 +5,13 @@ import { newDashboard } from "../../reporting/lib/designer.ts";
 import { approveTableRename, renameDependencies, reportUsesTable, sameDesignSelection } from "./renameDependencies.ts";
 
 const summary: AssetSummary = {
-  id: "1", title: "Outstanding", description: "", kind: AssetKind.Dataset, draft_revision: 1,
-  published_version: 2, archived: false, updated_at: "", can_edit: true,
+  id: "1", title: "Outstanding", description: "", kind: AssetKind.Dataset, draft_revision: "1",
+  published_version: "2", retired: false, updated_at: "", can_edit: true,
 };
 
 const query = (sql: string): DatasetDefinition => ({ title: "Sales", description: "", sql, columns: [], parameters: [], max_rows: 10 });
 const report = (sql: string): Asset => ({
-  summary, definition: { schema_version: 1, content: { Dataset: query(sql) } }, datasets: [], profile_name: "book", version: 1,
+  summary, definition: { schema_version: 1, content: { Dataset: query(sql) } }, datasets: [], profile_name: "book", version: "1",
 });
 
 const sources: Parameters<typeof renameDependencies>[2] = {
@@ -40,7 +40,7 @@ test("rename finds dashboard date tables, record actions and embedded dataset sn
   const dashboard = definition.content.Dashboard;
   dashboard.queries.push({ key: "sales", definition: { ...query("SELECT 1"), view_date: { table_name: "Orders", column_name: "Date" } } });
   dashboard.panels[0].actions.push({ label: "Open", target: { Record: { table_name: "Customers", id_field: "id" } } });
-  asset.datasets.push({ dataset_id: "1", version: 2, definition: query('SELECT * FROM "Sales"') });
+  asset.datasets.push({ dataset_id: "1", version: "2", definition: query('SELECT * FROM "Sales"') });
   for (const name of ["orders", "customers", "sales"]) assert.ok(reportUsesTable(asset, name));
   assert.equal(reportUsesTable(asset, "Other"), false);
 });

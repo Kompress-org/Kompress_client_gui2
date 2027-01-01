@@ -1,5 +1,6 @@
 import { DataType, ExecutionPurpose, PeriodBoundary, type DashboardDefinition, type DateRange, type PanelPreference, type ParameterBinding, type PersonalView, type ReportPeriod, type Scalar } from "./contracts.ts";
 import { defaultValues, inputScalar, scalarText } from "./runtime.ts";
+import type { Int64 } from "../../shared/utils/int64.ts";
 import { calendarDate, calendarDaysBetween, calendarYearStart, shiftCalendarDay, shiftCalendarMonth } from "../../shared/temporal/temporalCalendar.ts";
 
 export const CalendarUnit = { Month: 1, Quarter: 2, Year: 3, Custom: 4 } as const;
@@ -13,7 +14,7 @@ export type ViewerSelection = {
   viewTitle: string;
   purpose: ExecutionPurpose;
   action: { panel_id: string; action_index: number };
-  version: number;
+  version: Int64;
 };
 
 function date(value: string): string {
@@ -132,7 +133,7 @@ export function reportSelections(scope: string) {
       selections.delete(id); selections.set(id, selection);
       if (selections.size > 30) selections.delete(selections.keys().next().value!);
     },
-    open: (id: string, filters: ParameterBinding[], version: number) => {
+    open: (id: string, filters: ParameterBinding[], version: Int64) => {
       if (scope !== activeScope) return;
       const previous = selections.get(id);
       selections.set(id, { filters, draft: filters, panels: previous?.panels ?? [], selectedView: "", viewTitle: "", purpose: ExecutionPurpose.View, action: { panel_id: "", action_index: 0 }, version });

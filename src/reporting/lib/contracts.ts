@@ -1,3 +1,5 @@
+import type { Int64 } from "../../shared/utils/int64.ts";
+
 // Numeric discriminants and oneof keys follow common/proto/analytics.proto and its Rust serde bindings.
 export const AssetKind = { Dataset: 1, Dashboard: 2 } as const;
 export type AssetKind = typeof AssetKind[keyof typeof AssetKind];
@@ -96,7 +98,8 @@ export type Panel = {
   axis_max: number | null;
   actions: PanelAction[];
 };
-export type DatasetVersionRef = { dataset_id: string; version: number };
+/** Version "0" selects the latest published dataset. */
+export type DatasetVersionRef = { dataset_id: string; version: Int64 };
 export type ReportQuery = { key: string; definition: DatasetDefinition };
 export type DashboardDefinition = {
   queries: ReportQuery[];
@@ -109,24 +112,37 @@ export type DashboardDefinition = {
   period: ReportPeriod | null;
 };
 export type Definition = { schema_version: 1; content: { Dataset: DatasetDefinition } | { Dashboard: DashboardDefinition } };
-export type DatasetSnapshot = { dataset_id: string; version: number; definition: DatasetDefinition };
+export type DatasetSnapshot = { dataset_id: string; version: Int64; definition: DatasetDefinition };
 export type AssetRef = { profile_name: string; asset_id: string };
 export type AssetSummary = {
   id: string;
   title: string;
   description: string;
   kind: AssetKind;
-  draft_revision: number;
-  published_version: number;
-  archived: boolean;
+  draft_revision: Int64;
+  /** "0" until the report is published. */
+  published_version: Int64;
+  /** Out of active use. Its published versions stay. */
+  retired: boolean;
   updated_at: string;
   can_edit: boolean;
 };
-export type Asset = { summary: AssetSummary; definition: Definition; datasets: DatasetSnapshot[]; profile_name: string; version: number };
-export type VersionSummary = { version: number; title: string; created_at: string; created_by: string };
+export type Asset = { summary: AssetSummary; definition: Definition; datasets: DatasetSnapshot[]; profile_name: string; version: Int64 };
+export type VersionSummary = { version: Int64; title: string; created_at: string; created_by: string };
 export type PanelPreference = { panel_id: string; width: number; height: number; hidden: boolean };
-export type PersonalView = { id: string; title: string; report_version: number; filters: ParameterBinding[]; panels: PanelPreference[]; revision: number };
-export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number; definition?: Definition; view_period?: ViewPeriod | null };
+export type PersonalView = { id: string; title: string; report_version: Int64; filters: ParameterBinding[]; panels: PanelPreference[]; revision: Int64 };
+/** What is executed. The server refuses a draft or a published version that is another one by now. */
+export type ExecutionSource = { DraftRevision: Int64 } | { PublishedVersion: Int64 } | { InlineDefinition: Definition };
+export type ExecuteRequest = { asset: AssetRef; source: ExecutionSource; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number; view_period?: ViewPeriod | null };
+
+export function isPublished(asset: Pick<AssetSummary, "published_version">): boolean {
+  return asset.published_version !== "0";
+}
+
+/** A preview runs what is on screen, which nobody saved yet. Everything else runs the published version that is shown. */
+export function executionSource(asset: Pick<Asset, "definition" | "version">, preview: boolean): ExecutionSource {
+  return preview ? { InlineDefinition: asset.definition } : { PublishedVersion: asset.version };
+}
 
 export type Cell = { kind: "null" }
   | { kind: "text" | "integer" | "unsigned" | "bytes"; value: string }

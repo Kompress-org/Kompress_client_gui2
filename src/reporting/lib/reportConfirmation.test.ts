@@ -2,24 +2,24 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { registerInteractionDialogHandler } from "../../shared/utils/confirmService.ts";
 import { runGuardedAction } from "../../shared/utils/guardedAction.ts";
-import { archiveConfirmation, publishConfirmation, restoreConfirmation, selectionConfirmation } from "./reportConfirmation.ts";
+import { publishConfirmation, restoreConfirmation, retireConfirmation, selectionConfirmation } from "./reportConfirmation.ts";
 
 afterEach(() => registerInteractionDialogHandler(null));
 const t = (key: string, args?: object) => [key, ...Object.values(args ?? {})].join(" ");
-const report = { title: "Sales", id: "14", archived: false, published_version: 3 };
+const report = { title: "Sales", id: "14", retired: false, published_version: "3" };
 
-test("publishing and archiving identify the report and distinguish first publication, replacement and reopening", () => {
-  const first = publishConfirmation(t, { ...report, published_version: 0 });
+test("publishing and retiring identify the report and distinguish first publication, replacement and reopening", () => {
+  const first = publishConfirmation(t, { ...report, published_version: "0" });
   const update = publishConfirmation(t, report);
   assert.equal(first.description, "impact-report-publish");
   assert.equal(update.description, "impact-report-republish 3");
   assert.equal(update.title, "reports-publish · Sales");
-  assert.equal(archiveConfirmation(t, report).title, "reports-archive · Sales");
-  assert.equal(archiveConfirmation(t, { ...report, archived: true }).confirmLabel, "reports-unarchive");
+  assert.equal(retireConfirmation(t, report).title, "reports-archive · Sales");
+  assert.equal(retireConfirmation(t, { ...report, retired: true }).confirmLabel, "reports-unarchive");
 });
 
 test("restoring a report warns about the saved draft even when clean and includes unsaved edits in one decision", async () => {
-  assert.equal(restoreConfirmation(t, report, 2, false).description, "impact-report-replace-draft");
+  assert.equal(restoreConfirmation(t, report, "2", false).description, "impact-report-replace-draft");
   let decisions = 0;
   registerInteractionDialogHandler(async dialog => {
     decisions++;
@@ -28,7 +28,7 @@ test("restoring a report warns about the saved draft even when clean and include
     assert.equal(dialog.buttons[1].label, "impact-report-overwrite");
     return null;
   });
-  const request = restoreConfirmation(t, report, 2, true);
+  const request = restoreConfirmation(t, report, "2", true);
   assert.equal(await runGuardedAction(() => true, request, () => assert.fail()), false);
   assert.equal(decisions, 1);
 });

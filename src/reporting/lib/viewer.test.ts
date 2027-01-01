@@ -101,7 +101,7 @@ test("a report cannot run before its required period is complete", () => {
 
 test("return navigation retains drafts and applied filters separately and isolates user/profile/server contexts", () => {
   const first = reportSelections("server-a:user-a:profile-a");
-  const selection: ViewerSelection = { filters: rangeBindings(config(), august), draft: rangeBindings(config(), { start: "2026-09-01", end: "2026-09-30" }), panels: [], selectedView: "", viewTitle: "", purpose: ExecutionPurpose.View, action: { panel_id: "", action_index: 0 }, version: 1 };
+  const selection: ViewerSelection = { filters: rangeBindings(config(), august), draft: rangeBindings(config(), { start: "2026-09-01", end: "2026-09-30" }), panels: [], selectedView: "", viewTitle: "", purpose: ExecutionPurpose.View, action: { panel_id: "", action_index: 0 }, version: "1" };
   first.set("sales", selection);
   first.set("sales@original-visit", selection);
   first.open("sales", [], 1);
