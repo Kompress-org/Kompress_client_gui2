@@ -102,6 +102,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and declining leaves the page, the profile and unsaved work as they were.
   The app refuses to change records of any profile other than the selected one
   and the shared one, and working in Global reaches Global only.
+- **Links open in the web browser** — links to company registers, the list of
+  bank accounts at the tax office, the documentation of an e-invoicing provider
+  and your shop did nothing when clicked. Only secure web addresses and a shop on
+  the same computer can be opened this way.
 
 ### Known limitations
 

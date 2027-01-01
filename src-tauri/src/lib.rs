@@ -28,7 +28,7 @@ pub fn run() {
     #[cfg(desktop)]
     logging::init();
     if let Err(error) = tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .on_page_load(|webview, payload| {
