@@ -1,5 +1,5 @@
 import type { CopiedField } from "../../lib/copiedFields.ts";
-import type { LinkVersion, ResolvedLink } from "../../lib/linkVersions.ts";
+import type { ResolvedLink, ResolvedLinkValues } from "../../lib/linkVersions.ts";
 import { acceptedLinkValues } from "../../lib/linkedRowInfo.ts";
 import { normalizeRecordId } from "../../lib/openExactRecord.ts";
 import type { VersionMember } from "./versionGraph.ts";
@@ -16,9 +16,9 @@ function accepted(table: string, id: string, revision: string): VersionMember {
 // Never fill gaps from a current row or from another copy of the same record.
 export function acceptedSources(table: string, link: ResolvedLink, selectedId?: string): VersionMember[] {
   const members: VersionMember[] = [];
-  function append(name: string, rawId: unknown, source?: LinkVersion | null): number | undefined {
+  function append(name: string, rawId: unknown, source?: ResolvedLinkValues | null): number | undefined {
     const id = normalizeRecordId(rawId);
-    const revision = normalizeRecordId(source?.revision);
+    const revision = normalizeRecordId(source?.source_revision);
     if (!source || !id || !revision) return;
     const row = accepted(name, id, revision);
     const ownIndex = members.push(row) - 1;

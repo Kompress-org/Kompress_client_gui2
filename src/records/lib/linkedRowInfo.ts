@@ -48,9 +48,9 @@ export function normalizeLinkStatus(raw: string | number | undefined): LinkedRow
 }
 
 export function acceptedLinkValues(link: ResolvedLink | null | undefined, selectedId?: string) {
-  if (!link?.baseline || normalizeRecordId(selectedId) !== String(link.id)) return null;
+  if (!link?.accepted || normalizeRecordId(selectedId) !== String(link.id)) return null;
   const status = normalizeLinkStatus(link.status);
-  return status === "restricted" || status === "unavailable" ? null : link.baseline;
+  return status === "restricted" || status === "unavailable" ? null : link.accepted;
 }
 
 function orderedColumnNames(keys: Iterable<string>, preferredOrder?: readonly string[]): string[] {
@@ -98,15 +98,15 @@ export function linkedRowSnapshot(
     if (status === "restricted" || status === "deleted" || status === "unavailable") {
       return { linkColumn: field.dataKey, targetTable, recordId: rawId, status, columns: [] };
     }
-    const savedData = resolved.saved?.data ?? hydrated ?? {};
-    const newer = copied ? resolved.newer ?? null : null;
-    const changedFields = newer?.changed_fields ? new Set(newer.changed_fields) : null;
-    const keys = [...Object.keys(savedData), ...Object.keys(newer?.data ?? {})];
+    const savedData = resolved.effective?.data ?? hydrated ?? {};
+    const update = copied ? resolved.available_update ?? null : null;
+    const changedFields = update?.changed_fields ? new Set(update.changed_fields) : null;
+    const keys = [...Object.keys(savedData), ...Object.keys(update?.data ?? {})];
     const columns = allowed(keys).map((column): LinkedRowColumn => {
       const savedRaw = String(savedData[column] ?? "");
       const saved = fmt(column, savedRaw);
-      if (newer) {
-        const currentRaw = String(newer.data?.[column] ?? "");
+      if (update) {
+        const currentRaw = String(update.data[column] ?? "");
         const changed = changedFields ? changedFields.has(column) : savedRaw !== currentRaw;
         if (changed) {
           const current = fmt(column, currentRaw);

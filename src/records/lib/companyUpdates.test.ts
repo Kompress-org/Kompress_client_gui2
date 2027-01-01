@@ -4,16 +4,16 @@ import { canApprove, CheckOutcome, collectCompanyChanges, prepareCompanyApproval
 import { CompanySource } from "./companies.ts";
 import type { OwnerMovePreview } from "./ownerMoves.ts";
 
-const saved = {
-  revision: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
+const effective = {
+  source_revision: "9007199254740992", data: { name: "Original", tax_id: "" }, row_display_values: ["Original"],
 };
-const newer = {
-  revision: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
+const update = {
+  source_revision: "9007199254740993", data: { name: "Updated", tax_id: "123" }, row_display_values: ["Updated"],
   changed_fields: ["name", "tax_id"],
 };
 const change: CompanyChange = {
   rowId: "9007199254740995", requiresImpactReview: false, proposal: "opaque", source: CompanySource.SlovakRpo,
-  link: { id: "42", status: 1, saved, newer }, outcome: CheckOutcome.Changed,
+  link: { id: "42", status: 1, effective, available_update: update }, outcome: CheckOutcome.Changed,
 };
 
 test("a registry review crosses empty pages without rounding the cursor", async () => {
@@ -41,21 +41,21 @@ test("whole company review requires both visible link revisions and an exact dec
   const withLink = (fields: Partial<CompanyChange["link"]>) => canApprove({ ...change, link: { ...change.link, ...fields } });
   assert.equal(canApprove(change), true);
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.Terminated }), true);
-  assert.equal(withLink({ newer: { ...newer, revision: saved.revision } }), false);
-  assert.equal(withLink({ newer: { ...newer, revision: "1" } }), false);
-  assert.equal(withLink({ newer: { ...newer, revision: Number(newer.revision) as unknown as string } }), false);
-  assert.equal(withLink({ saved: null }), false);
-  assert.equal(withLink({ newer: null }), false);
+  assert.equal(withLink({ available_update: { ...update, source_revision: effective.source_revision } }), false);
+  assert.equal(withLink({ available_update: { ...update, source_revision: "1" } }), false);
+  assert.equal(withLink({ available_update: { ...update, source_revision: Number(update.source_revision) as unknown as string } }), false);
+  assert.equal(withLink({ effective: null }), false);
+  assert.equal(withLink({ available_update: null }), false);
   assert.equal(withLink({ status: 3 }), false);
-  assert.equal(withLink({ newer: { ...newer, changed_fields: ["name", "hidden"] } }), false);
+  assert.equal(withLink({ available_update: { ...update, changed_fields: ["name", "hidden"] } }), false);
   assert.equal(canApprove({ ...change, proposal: null }), false);
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.Unavailable }), false);
   assert.equal(canApprove({ ...change, outcome: CheckOutcome.NotFound }), false);
 });
 
 test("whole company review permits a later revision that returned to the saved values", () => {
-  const returned = { ...saved, revision: "9007199254740994", changed_fields: [] };
-  assert.equal(canApprove({ ...change, link: { ...change.link, newer: returned } }), true);
+  const returned = { ...effective, source_revision: "9007199254740994", changed_fields: [] };
+  assert.equal(canApprove({ ...change, link: { ...change.link, available_update: returned } }), true);
 });
 
 const affected = { ...change, requiresImpactReview: true };

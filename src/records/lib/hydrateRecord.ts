@@ -87,7 +87,7 @@ export function hydrateLoadedRecord(
   next.id = normalizedId ?? "";
   next.lookupsSuspended = recordLookupsSuspended(loaded);
   next.versionReviewToken = recordReviewToken(loaded);
-  next.rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision);
+  next.rowRevision = readRowRevision(data.row_revision);
   const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
   const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
   const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;

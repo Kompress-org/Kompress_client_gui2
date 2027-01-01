@@ -57,13 +57,13 @@ function label(group: CompanyGroup, field: string) {
 function comparison(group: CompanyGroup, row: CompanyChange) {
   if (row.outcome === CheckOutcome.NotFound) return tr("registry-missing");
   if (row.outcome === CheckOutcome.Unavailable) return tr("ui-unavailable");
-  const { saved, newer } = row.link;
-  if (!saved || !newer || !canApprove(row)) return tr("registry-unsupported");
+  const { effective, available_update: update } = row.link;
+  if (!effective || !update || !canApprove(row)) return tr("registry-unsupported");
   return <>
-    <div className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {saved.revision} → {newer.revision}</div>
+    <div className="text-xs text-muted-foreground">{tr("record-inspector-revision")} {effective.source_revision} → {update.source_revision}</div>
     {row.outcome === CheckOutcome.Terminated && <p className="text-warning-text">{tr("registry-terminated")}</p>}
-    {newer.changed_fields?.length ? <RecordValueComparison values={newer.changed_fields.map(field => ({
-      column: label(group, field), saved: display(saved.data, field), latest: display(newer.data, field),
+    {update.changed_fields?.length ? <RecordValueComparison values={update.changed_fields.map(field => ({
+      column: label(group, field), saved: display(effective.data, field), latest: display(update.data, field),
     }))} /> : tr("ui-unchanged")}
   </>;
 }
@@ -151,7 +151,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
             description: tr(keepCurrent ? "impact-report-registry-keep" : "impact-report-registry-accept", { count: approved.length }),
             tone: "warning",
             children: <div className="space-y-2 break-words text-sm">
-              <p className="max-h-32 overflow-y-auto">{approved.map(row => `${row.link.saved?.data.name ?? ""} #${row.rowId}`).join(", ")}</p>
+              <p className="max-h-32 overflow-y-auto">{approved.map(row => `${row.link.effective?.data.name ?? ""} #${row.rowId}`).join(", ")}</p>
               {!!previews.length && <>
                 <p>{tr(overlap ? "owner-move-overlap" : blocked ? "impact-report-registry-blocked"
                   : previews.some(move => move.owner) ? "owner-move-help" : "link-change-help")}</p>
@@ -222,7 +222,7 @@ function CompanyPage({ group, index, updates, busy, setBusy }: {
           <TableHead>{link}</TableHead><TableHead>{tr("registry-changes")}</TableHead>
         </TableRow></TableHeader>
         <TableBody>{rows.map(row => {
-          const company = row.link.saved?.data;
+          const company = row.link.effective?.data;
           const checked = chosen.includes(row);
           const draft = hasRecordDraft(buffers, profile, table, row.rowId);
           return <Fragment key={row.rowId}><TableRow data-state={checked ? "selected" : undefined}>

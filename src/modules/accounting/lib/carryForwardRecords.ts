@@ -37,8 +37,8 @@ export async function loadCarryLines(profile: string): Promise<CarryLine[]> {
       id: data.id, revision: requireRowRevision(data.row_revision), transferId: data.transfer_id, label: data.label,
       kind: data.kind.trim(), groupBy: data.group_by.trim(), take: data.take.trim(), takeAmount: data.take_amount, takeQuantity: data.take_quantity,
       whenSign: data.when_sign.trim(), targetMode: data.target_mode.trim(), targetAccountId: data.target_account,
-      counterAccountId: data.counter_account, counterNumber: data.counter_account ? text(counter?.saved?.row_display_values?.[0]).trim() : "",
-      targetNumber: data.target_account ? text(target?.saved?.row_display_values?.[0]).trim() : "", rewriteFrom: data.rewrite_from,
+      counterAccountId: data.counter_account, counterNumber: data.counter_account ? text(counter?.effective?.row_display_values?.[0]).trim() : "",
+      targetNumber: data.target_account ? text(target?.effective?.row_display_values?.[0]).trim() : "", rewriteFrom: data.rewrite_from,
     };
     const own = conditions.filter((condition) => condition.lineId === row.id);
     return { row, conditions: own, shape: lineShape(row, own) };

@@ -22,10 +22,10 @@ function issue(): FormStateShape {
   form.values = ["1111", "12.00", "8.00", "B1"];
   form.baselineValues = [...form.values];
   form.valueOverrides = Object.fromEntries(["Cena", "Sarza"].map((column) => [column, { intent: "omitted", baseline: "automatic" }]));
-  const accepted = { revision: "1", data: { PC: "12.00", NC: "8.00", Sarza: "B1" }, row_display_values: ["A"] };
+  const accepted = { source_revision: "1", data: { PC: "12.00", NC: "8.00", Sarza: "B1" }, row_display_values: ["A"] };
   form.resolvedLinks = { Karta: {
-    id: "1111", status: 1, saved: accepted, baseline: accepted,
-    newer: { revision: "2", data: { PC: "15.00", NC: "9.00", Sarza: "B1", Cena: "99" }, row_display_values: ["A"], changed_fields: ["Cena", "NC", "PC"] },
+    id: "1111", status: 1, effective: accepted, accepted,
+    available_update: { source_revision: "2", data: { PC: "15.00", NC: "9.00", Sarza: "B1", Cena: "99" }, row_display_values: ["A"], changed_fields: ["Cena", "NC", "PC"] },
   } };
   return form;
 }
@@ -39,7 +39,7 @@ test("only an overridable copy that differs from its source is stale", () => {
 
 test("an amount equal to its source in other digits is not stale", () => {
   const form = issue();
-  form.resolvedLinks!.Karta.newer!.data.PC = "12";
+  form.resolvedLinks!.Karta.available_update!.data.PC = "12";
   assert.equal(staleCopies(form).size, 0);
   assert.deepEqual([...currentCopies(form)], ["Cena", "Sarza"]);
 });
@@ -50,7 +50,7 @@ test("a value kept as manual is no longer stale while the other fields of its so
   assert.equal(staleCopies(form).size, 0);
   assert.deepEqual([...currentCopies(form)], ["Cena", "Sarza"]);
   // A newer price later finds a manual value, which the review of copied values and the reset handle.
-  form.resolvedLinks!.Karta.newer!.data.PC = "18.00";
+  form.resolvedLinks!.Karta.available_update!.data.PC = "18.00";
   assert.equal(staleCopies(form).size, 0);
   assert.deepEqual([...currentCopies(form)], ["Sarza"]);
 });
@@ -65,7 +65,7 @@ test("a new record, another product, a missing source and a company offer nothin
   const cases: Array<(form: FormStateShape) => void> = [
     (form) => { form.id = ""; },
     (form) => { form.values[0] = "1112"; },
-    (form) => { form.resolvedLinks!.Karta.newer = null; },
+    (form) => { form.resolvedLinks!.Karta.available_update = null; },
     (form) => { form.resolvedLinks!.Karta.status = "RESTRICTED"; },
     (form) => { form.resolvedLinks = {}; },
     (form) => { form.fields[0].linkTargetTable = "company_directory"; },

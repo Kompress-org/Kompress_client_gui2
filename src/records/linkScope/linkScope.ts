@@ -20,7 +20,7 @@ function chosenRow(state: FormStateShape, index: number): Record<string, string>
   const hydrated = state.hydratedLinkData?.[dataKey];
   if (hydrated && hydrated.id === id) return hydrated.data;
   const resolved = state.resolvedLinks?.[dataKey];
-  return resolved && String(resolved.id) === id ? resolved.saved?.data : undefined;
+  return resolved && String(resolved.id) === id ? resolved.effective?.data : undefined;
 }
 
 // Only clear known mismatches on edit. The server checks unloaded choices on save.

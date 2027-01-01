@@ -79,7 +79,7 @@ export async function savePricingRules({ api, profile, target, before, rules, co
       // The write is committed. A closed editor must not strand its binding on the old revision.
       if (!connected()) throw { i18n_key: "row-status-stale" };
       selected = await load(api, profile, POLICIES, policyId);
-      if (!connected() || selected.revision !== result.row_revision || !policyMatches(selected.data, next)) {
+      if (!connected() || selected.revision !== result.record_revision || !policyMatches(selected.data, next)) {
         throw { i18n_key: "row-status-stale" };
       }
       await checkBinding();

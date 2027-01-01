@@ -122,7 +122,7 @@ function savedOrder(): FormStateShape {
   form.id = "5";
   form.values = ["7", "Nitra"];
   form.baselineValues = [...form.values];
-  form.resolvedLinks = { Buyer: { id: "7", status: 0, saved: { revision: "2", data: { name: "Saved Ltd", city: "Nitra" }, row_display_values: ["Saved Ltd"] } } };
+  form.resolvedLinks = { Buyer: { id: "7", status: 0, effective: { source_revision: "2", data: { name: "Saved Ltd", city: "Nitra" }, row_display_values: ["Saved Ltd"] } } };
   return form;
 }
 

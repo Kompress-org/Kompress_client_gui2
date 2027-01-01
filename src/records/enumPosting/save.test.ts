@@ -27,7 +27,7 @@ function fixture(hits: typeof hit[], before = shown) {
   };
   const update: Parameters<typeof saveEnumPosting>[1] = async (...args) => {
     calls.push(["update", ...args]);
-    return { success: true, updated_id: hit.id, row_revision: "9007199254740996", message: "", value_overrides: [] };
+    return { success: true, updated_id: hit.id, record_revision: "9007199254740996", message: "", value_overrides: [] };
   };
   return { calls, api, update };
 }

@@ -218,7 +218,7 @@ export function fieldSummaryInfo(field: FieldDefinition, opts: FieldSummaryOptio
     case "link-lookup":
       return summary(tr("field-summary-lookup", { table: info?.link_target ?? "" }), newer ?? muted(tr("field-summary-lookup-note")));
     case "link-copied": {
-      const revision = opts.resolvedLink?.baseline?.revision;
+      const revision = opts.resolvedLink?.accepted?.source_revision;
       const table = info?.link_target ?? "";
       const kindText = revision
         ? tr("field-summary-copied-revision", { table, revision })

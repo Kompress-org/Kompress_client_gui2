@@ -262,7 +262,7 @@ function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
   const row: GridRow = {
     __key: id || `new-${Date.now()}`,
     __id: id,
-    __rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
+    __rowRevision: readRowRevision(data.row_revision),
     __new: "false",
   };
   for (const field of fields) {
@@ -1197,11 +1197,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           const links = recordResolvedLinks(refreshed);
           for (const field of fields.filter((candidate) => candidate.isLink)) {
             const link = links[field.dataKey];
-            committed[linkLabelKey(field.dataKey)] = link && String(link.id) === committed[field.dataKey] ? linkDisplayValue(link.saved?.row_display_values ?? []) : "";
+            committed[linkLabelKey(field.dataKey)] = link && String(link.id) === committed[field.dataKey] ? linkDisplayValue(link.effective?.row_display_values ?? []) : "";
           }
-          committed.__rowRevision = readRowRevision(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+          committed.__rowRevision = readRowRevision(data.row_revision ?? response?.record_revision ?? committed.__rowRevision);
         } catch {
-          committed.__rowRevision = readRowRevision(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+          committed.__rowRevision = readRowRevision(response?.record_revision ?? committed.__rowRevision);
         }
         createOperations.current.delete(row.__key);
         saved.set(row.__key, committed);

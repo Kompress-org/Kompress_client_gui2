@@ -11,7 +11,7 @@ const {
 } = loadSource("records/lib/linkVersions") as typeof import("./linkVersions.ts");
 
 function form(): FormStateShape {
-  const accepted = { revision: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] };
+  const accepted = { source_revision: "1", data: { name: "Old name", "address.v2": "Old address" }, row_display_values: ["Old name"] };
   return {
     fields: [
       { dataKey: "primary.link", isLink: true, linkMode: 1, linkDisplayColumns: ["name"] },
@@ -24,8 +24,8 @@ function form(): FormStateShape {
     resolvedLinks: {
       "primary.link": {
         id: "42", status: "SUPERSEDED",
-        saved: accepted, baseline: accepted,
-        newer: { revision: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
+        effective: accepted, accepted,
+        available_update: { source_revision: "3", data: { name: "New name2", "address.v2": "New address2" }, row_display_values: ["New name2"] },
       },
     },
   } as unknown as FormStateShape;
@@ -91,7 +91,7 @@ test("restricted and unavailable links never fall back to latest-row hydration",
   assert.deepEqual(newerLinkedValues(state), []);
   state.resolvedLinks!["primary.link"] = {
     id: "42", status: "RESTRICTED",
-    saved: { revision: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
+    effective: { source_revision: "1", data: { name: "Visible name" }, row_display_values: ["Visible name"] },
   };
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Visible name");
@@ -175,16 +175,16 @@ test("LOOKUP links without an accepted baseline never offer refresh", () => {
   const state = form();
   state.fields[0].linkMode = 0;
   const link = state.resolvedLinks!["primary.link"];
-  link.baseline = null;
-  link.saved = { revision: "8", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
+  link.accepted = null;
+  link.effective = { source_revision: "8", data: { name: "Current name", "address.v2": "Current address" }, row_display_values: ["Current name"] };
   link.status = 0;
-  link.newer = null;
+  link.available_update = null;
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "Current name");
   assert.equal(state.values[2], "Current address");
   assert.deepEqual(newerLinkedValues(state), []);
   link.status = 1;
-  link.newer = link.saved;
+  link.available_update = link.effective;
   assert.deepEqual(newerLinkedValues(state), []);
 });
 
@@ -192,8 +192,8 @@ test("LOOKUP displays live values and compares the accepted baseline until refre
   const state = form();
   state.fields[0].linkMode = 0;
   const link = state.resolvedLinks!["primary.link"];
-  link.baseline = link.saved;
-  link.saved = link.newer;
+  link.accepted = link.effective;
+  link.effective = link.available_update;
   hydrateSavedLinks(state);
   assert.equal(state.linkDisplayMap[0], "New name2");
   assert.equal(state.values[2], "New address2");
@@ -204,8 +204,8 @@ test("LOOKUP displays live values and compares the accepted baseline until refre
   state.lookupsSuspended = true;
   assert.deepEqual(newerLinkedValues(state), []);
   state.lookupsSuspended = false;
-  link.baseline = link.saved;
-  link.newer = null;
+  link.accepted = link.effective;
+  link.available_update = null;
   link.status = 0;
   assert.deepEqual(newerLinkedValues(state), []);
 });
@@ -221,47 +221,47 @@ test("invoice versions advance only LOOKUP and leave COPIED available for a manu
   state.values = ["42", "42", "10.00", "10.00", "edited"];
   state.baselineValues = ["42", "42", "10.00", "10.00", ""];
   const price = (amount: string, revision: string) => ({
-    data: { price: amount }, revision, row_display_values: [amount],
+    data: { price: amount }, source_revision: revision, row_display_values: [amount],
   });
   const first = price("10.00", "1"), latest = price("15.00", "2");
-  const copied = state.resolvedLinks!["primary.link"] = { id: "42", saved: first, baseline: first, newer: latest, status: 1 };
-  const lookup = state.resolvedLinks!["secondary.link"] = { ...copied, saved: latest };
+  const copied = state.resolvedLinks!["primary.link"] = { id: "42", effective: first, accepted: first, available_update: latest, status: 1 };
+  const lookup = state.resolvedLinks!["secondary.link"] = { ...copied, effective: latest };
   hydrateSavedLinks(state);
   assert.deepEqual(state.values.slice(2, 4), ["10.00", "15.00"]);
   assert.deepEqual(recordSaveInputs(state, state.baselineValues, (i) => i === 2 || i === 3), { note: "edited" });
   assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["10.00", "10.00"]);
-  lookup.baseline = latest;
+  lookup.accepted = latest;
   lookup.status = 0;
   assert.deepEqual(newerLinkedValues(state).map(link => link.linkColumn), ["primary.link"]);
   const [link] = newerLinkedValues(state);
   assert.deepEqual(acceptLinkRevisionData(link.linkColumn, link.id, link.revision),
     { "primary.link": { id: "42", revision: "2" } });
-  copied.baseline = copied.saved = latest;
+  copied.accepted = copied.effective = latest;
   lookup.status = 1;
-  copied.newer = lookup.newer = lookup.saved = price("20.00", "3");
+  copied.available_update = lookup.available_update = lookup.effective = price("20.00", "3");
   hydrateSavedLinks(state);
   assert.deepEqual(state.values.slice(2, 4), ["15.00", "20.00"]);
   assert.deepEqual(newerLinkedValues(state).map((link) => link.values[0].saved), ["15.00", "15.00"]);
-  lookup.baseline = lookup.saved;
+  lookup.accepted = lookup.effective;
   lookup.status = 0;
   assert.deepEqual(newerLinkedValues(state).map(link => link.linkColumn), ["primary.link"]);
-  assert.equal(lookup.baseline.data.price, "20.00");
-  assert.equal(copied.baseline.data.price, "15.00");
+  assert.equal(lookup.accepted.data.price, "20.00");
+  assert.equal(copied.accepted.data.price, "15.00");
 });
 
 test("ledger movements and derived totals can be reviewed without a stale link notice", () => {
   const state = form();
   const link = state.resolvedLinks!["primary.link"];
   link.status = "CURRENT";
-  link.baseline!.data = { name: "Card", stock: "10", total: "20.00", row_revision: "1" };
-  link.newer = {
-    revision: "9007199254740995", data: { name: "Card", stock: "9", total: "18.00", row_revision: "9007199254740995" },
+  link.accepted!.data = { name: "Card", stock: "10", total: "20.00", row_revision: "1" };
+  link.available_update = {
+    source_revision: "9007199254740995", data: { name: "Card", stock: "9", total: "18.00", row_revision: "9007199254740995" },
     row_display_values: ["Card"], changed_fields: [],
   };
   assert.deepEqual(newerLinkedValues(state), []);
   const [review] = newerLinkedValues(state, "review");
   assert.equal(review.notify, false);
-  assert.equal(review.revision, link.newer.revision);
+  assert.equal(review.revision, link.available_update.source_revision);
   assert.deepEqual(review.values.slice(1), [
     { column: "stock", saved: "10", latest: "9" },
     { column: "total", saved: "20.00", latest: "18.00" },
@@ -281,8 +281,8 @@ test("COPIED refresh follows the server status", () => {
 test("a source is no longer announced once every copied field accepted it on its own", () => {
   const state = form();
   const link = state.resolvedLinks!["primary.link"];
-  link.baseline!.data = { name: "Card", price: "12.00", batch: "B1" };
-  link.newer = { revision: "3", data: { name: "Card", price: "15.00", batch: "B2" }, row_display_values: ["Card"], changed_fields: ["batch", "price"] };
+  link.accepted!.data = { name: "Card", price: "12.00", batch: "B1" };
+  link.available_update = { source_revision: "3", data: { name: "Card", price: "15.00", batch: "B2" }, row_display_values: ["Card"], changed_fields: ["batch", "price"] };
   state.fields = [state.fields[0], ...["Cena", "Sarza"].map((dataKey) => ({
     dataKey, linkedValue: { linkColumn: "primary.link", sourceColumn: dataKey === "Cena" ? "price" : "batch", mode: 1, overridable: true },
   } as unknown as FieldDefinition))];
@@ -295,7 +295,7 @@ test("a source is no longer announced once every copied field accepted it on its
   state.values[2] = state.baselineValues[2] = "B2";
   assert.deepEqual(newerLinkedValues(state), []);
   assert.equal(newerLinkedValues(state, "review")[0].notify, false);
-  link.newer.changed_fields!.push("weight");
+  link.available_update.changed_fields!.push("weight");
   assert.equal(newerLinkedValues(state).length, 1);
 });
 
@@ -310,7 +310,7 @@ test("a linked value that is itself a link shows the row display value its sourc
     resolvedLinks: {},
   } as unknown as FormStateShape;
   const order = { data: { number: "Z-1", customer: "1" }, resolved_links: {
-    customer: { id: "1", status: 0, saved: { revision: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
+    customer: { id: "1", status: 0, effective: { source_revision: "0", data: { name: "ccoop" }, row_display_values: ["ccoop"] } },
   } };
   applyLinkedSourceValues(state, "order", order.data);
   applyLinkedSourceLinks(state, "order", recordResolvedLinks(order));
@@ -333,7 +333,7 @@ test("chained linked values populate downstream fields and clear transitively on
       "C.Tovaru": {
         id: "5",
         status: 0,
-        saved: { revision: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
+        effective: { source_revision: "1", data: { "C.Tovaru": "101", Tovar: "Skrutka M8" }, row_display_values: ["101"] },
       },
     },
   };
@@ -397,7 +397,7 @@ test("hydrated link rows are kept for the Data Menu, chained links included, and
     data: { "C.Karty": "K-12", "C.Tovaru": "5", Pocet_MJ: 4, Poznamka: null },
     row_display_values: ["K-12"],
     resolved_links: {
-      "C.Tovaru": { id: "5", status: 0, saved: { revision: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
+      "C.Tovaru": { id: "5", status: 0, effective: { source_revision: "1", data: { Tovar: "Skrutka M8" }, row_display_values: ["101"] } },
     },
   }), true);
   assert.equal(applyHydratedLinkResponse(state, 2, "3", { data: { Nazov: "Hlavny" } }), true);

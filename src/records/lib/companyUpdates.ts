@@ -1,4 +1,5 @@
 import type { CompanySource } from "./companies.ts";
+import { isLaterRevision } from "../../shared/utils/int64.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
 import { moveReviewStatus, type OwnerMovePreview } from "./ownerMoves.ts";
 
@@ -19,13 +20,13 @@ export type CompanyResult = { rowId: string; outcome: typeof ApplyOutcome[keyof 
 export type CompanyGroup = { target: CompanyTarget; labels: Record<string, string>; rows: CompanyChange[] };
 
 export function canApprove(row: CompanyChange) {
-  const { status, saved, newer } = row.link;
-  return Boolean(row.proposal && (status === 1 || status === "SUPERSEDED") && saved && newer
-    && typeof saved.revision === "string" && typeof newer.revision === "string"
-    && /^[1-9]\d*$/.test(saved.revision) && /^[1-9]\d*$/.test(newer.revision)
-    && BigInt(newer.revision) > BigInt(saved.revision)
-    && Array.isArray(newer.changed_fields) && newer.changed_fields.every(column =>
-      Object.hasOwn(saved.data, column) && Object.hasOwn(newer.data, column))
+  const { status, effective, available_update: update } = row.link;
+  return Boolean(row.proposal && (status === 1 || status === "SUPERSEDED") && effective && update
+    && typeof effective.source_revision === "string" && typeof update.source_revision === "string"
+    && /^[1-9]\d*$/.test(effective.source_revision) && /^[1-9]\d*$/.test(update.source_revision)
+    && isLaterRevision(update.source_revision, effective.source_revision)
+    && Array.isArray(update.changed_fields) && update.changed_fields.every(column =>
+      Object.hasOwn(effective.data, column) && Object.hasOwn(update.data, column))
     && (row.outcome === CheckOutcome.Changed || row.outcome === CheckOutcome.Terminated));
 }
 

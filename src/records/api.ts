@@ -9,7 +9,7 @@ import type { SaveOperation } from "@/records/lib/saveOperation";
 import type { AcceptedLinks } from "@/records/lib/computedScripts";
 
 type RecordUpdate = {
-  success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
+  success: boolean; message: string; updated_id: string; record_revision: RowRevision; value_overrides: ValueOverride[];
 };
 
 export type ValueOverride = {

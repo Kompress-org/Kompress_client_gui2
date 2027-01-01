@@ -1121,7 +1121,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const row = latest?.row ?? latest;
       const latestData: Record<string, unknown> = row?.data ?? latest?.data ?? row ?? {};
       const latestRevision = requireRowRevision(
-        latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
+        latestData.row_revision,
       );
       const serverValues = valuesFromRow(current.fields, latestData);
       const server = { fields: current.fields, values: serverValues, valueOverrides: {} };
@@ -1979,7 +1979,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
       const data = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value)]));
       const parts = (next.fields[fieldIndex].linkDisplayColumns ?? ["name"]).map(column => data[column] ?? "");
       next.resolvedLinks = { ...next.resolvedLinks, [linkColumn]: {
-        id, status: 0, saved: { revision, data, row_display_values: parts },
+        id, status: 0, effective: { source_revision: revision, data, row_display_values: parts },
       } };
       next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id, data } };
       applyLinkHydration(next, fieldIndex, parts);
@@ -2185,10 +2185,11 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
       const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
       const link = next.resolvedLinks[linkColumn];
-      if (link?.newer && link.newer.revision === revision) {
-        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, baseline: link.newer, newer: null, status: 0 };
-        next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...link.newer.data } } };
-        applyLinkedSourceValues(next, linkColumn, link.newer.data, true);
+      const update = link?.available_update;
+      if (update && update.source_revision === revision) {
+        next.resolvedLinks[linkColumn] = { ...link, effective: update, accepted: update, available_update: null, status: 0 };
+        next.hydratedLinkData = { ...next.hydratedLinkData, [linkColumn]: { id: String(link.id), data: { ...update.data } } };
+        applyLinkedSourceValues(next, linkColumn, update.data, true);
         hydrateSavedLinks(next);
       }
       if (field && manualLink) markManualValue(next, form.fields.indexOf(field));
@@ -2394,7 +2395,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
-          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.row_revision ?? res.rowRevision), createOperation: undefined, duplicateSource: undefined };
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: readRowRevision(res.record_revision), createOperation: undefined, duplicateSource: undefined };
           initializeValueOverrides(next, tableScriptsRef.current, res);
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
@@ -2469,7 +2470,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
         linkDisplayMap: {}, quantityLedgerFields: new Set(form.quantityLedgerFields),
         serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
-        id: target, rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
+        id: target, rowRevision: readRowRevision(data.row_revision),
         currentPosition: bounds.current, totalCount: bounds.total,
         activeFilter: { freeQuery: filter.query, lockedValues: { ...(filter.lockedValues ?? {}) } },
         createOperation: undefined,
@@ -2623,7 +2624,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
             referenceDisplayFields: new Set(form.referenceDisplayFields),
             childReferenceFields: new Set(form.childReferenceFields),
             id,
-            rowRevision: readRowRevision(data.row_revision ?? data.rowRevision ?? row?.row_revision),
+            rowRevision: readRowRevision(data.row_revision),
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
             createOperation: undefined,
@@ -2718,7 +2719,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
         referenceDisplayFields: new Set(form.referenceDisplayFields),
         childReferenceFields: new Set(form.childReferenceFields),
         id: nextId,
-        rowRevision: readRowRevision(data.row_revision ?? data.rowRevision),
+        rowRevision: readRowRevision(data.row_revision),
         totalCount: bounds.total,
         currentPosition: bounds.current,
         createOperation: undefined,

@@ -20,9 +20,9 @@ function ownCopy(form: FormStateShape, index: number): StaleCopy | null {
   const link = form.resolvedLinks?.[source.linkColumn];
   // A company is accepted as one revision, never field by field.
   if (linkIndex < 0 || isCompanyTable(form.fields[linkIndex].linkTargetTable) || isSuspendedLookupLink(form, linkIndex)) return null;
-  if (!link?.newer || !Object.hasOwn(link.newer.data, source.sourceColumn) || !acceptedLinkValues(link, form.values[linkIndex])) return null;
+  if (!link?.available_update || !Object.hasOwn(link.available_update.data, source.sourceColumn) || !acceptedLinkValues(link, form.values[linkIndex])) return null;
   const saved = form.valueOverrides?.[field.dataKey]?.savedExpected ?? form.baselineValues?.[index];
-  return saved === undefined ? null : { saved, latest: link.newer.data[source.sourceColumn] ?? "" };
+  return saved === undefined ? null : { saved, latest: link.available_update.data[source.sourceColumn] ?? "" };
 }
 
 /** The automatic fields whose copy differs from its source. Only these can be refreshed or kept as manual. */

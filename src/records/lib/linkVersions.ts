@@ -1,3 +1,4 @@
+import type { Int64 } from "../../shared/utils/int64.ts";
 import { LinkMode } from "../../tables/lib/linkMode.ts";
 import { isCompanyTable } from "./companies.ts";
 import { acceptsScriptOverride, applyCopiedValue, hasManualValue } from "./computedScripts.ts";
@@ -6,22 +7,30 @@ import { normalizeRecordId } from "./openExactRecord.ts";
 import { applyLinkHydration, canHydrateLiveLink, isSuspendedLookupLink, recomputeUnsavedChanges, type FormStateShape, type PendingLinkHydration } from "./state.ts";
 import { linkProjectionUpdates, linkSelectedValue } from "./linkSuggestions.ts";
 
-export type LinkVersion = {
-  revision: string;
+/** The values of a linked record as one observation of it. */
+export type ResolvedLinkValues = {
+  /** Revision of the linked record these values were read at. Equal revisions do not prove equal values. */
+  source_revision: Int64;
   live?: boolean;
-  links?: Record<string, LinkVersion>;
+  links?: Record<string, ResolvedLinkValues>;
   data: Record<string, string>;
   row_display_values: string[];
-  /** Columns the server reports as changed against the accepted values (set on `newer`). */
+};
+
+/** Other values to take over. Accepting them names their `source_revision`. */
+export type ResolvedLinkUpdate = Omit<ResolvedLinkValues, "live" | "links"> & {
+  /** Columns the server reports as changed against the accepted values. */
   changed_fields?: string[];
 };
 
 export type ResolvedLink = {
   id: string | number;
   status: string | number;
-  saved?: LinkVersion | null;
-  baseline?: LinkVersion | null;
-  newer?: LinkVersion | null;
+  /** Values that count now. */
+  effective?: ResolvedLinkValues | null;
+  /** Values the person took over. */
+  accepted?: ResolvedLinkValues | null;
+  available_update?: ResolvedLinkUpdate | null;
 };
 
 export function recordResolvedLinks(response: any): Record<string, ResolvedLink> {
@@ -66,17 +75,17 @@ export function applyLinkedSourceLinks(state: FormStateShape, linkColumn: string
     const source = field.linkedValue;
     if (!field.isLink || source?.linkColumn !== linkColumn || frozenProjection(state, index)) return;
     const link = sourceLinks[source.sourceColumn];
-    if (!link?.saved || String(link.id) !== state.values[index]) return;
-    const parts = link.saved.row_display_values ?? [];
+    if (!link?.effective || String(link.id) !== state.values[index]) return;
+    const parts = link.effective.row_display_values ?? [];
     state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
     state.hydratedLinkData = {
       ...state.hydratedLinkData,
-      [field.dataKey]: { id: String(link.id), data: { ...link.saved.data } },
+      [field.dataKey]: { id: String(link.id), data: { ...link.effective.data } },
     };
     for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
       state.values[displayIndex] = value;
     }
-    applyLinkedSourceValues(state, field.dataKey, link.saved.data);
+    applyLinkedSourceValues(state, field.dataKey, link.effective.data);
   });
 }
 
@@ -87,7 +96,7 @@ export function applyHydratedLinkResponse(state: FormStateShape, fieldIndex: num
     const data: Record<string, string> = response.row?.data ?? response.data ?? {};
     const normalizedData: Record<string, string> = {};
     for (const [key, value] of Object.entries(data)) normalizedData[key] = value == null ? "" : String(value);
-    const parts: string[] = response.row_display_values ?? response.rowDisplayValues
+    const parts: string[] = response.row_display_values
       ?? (field.linkDisplayColumns ?? []).map((column) => normalizedData[column] ?? "");
     applyLinkHydration(state, fieldIndex, parts.length ? parts : [id]);
     state.hydratedLinkData = { ...state.hydratedLinkData, [field.dataKey]: { id, data: normalizedData } };
@@ -108,12 +117,12 @@ export function hydrateSavedLinks(state: FormStateShape): void {
       if (!field.isLink || hydrated.has(index)) return;
       const link = state.resolvedLinks?.[field.dataKey];
       if (!link || String(link.id) !== state.values[index]) return;
-      const parts = link.saved?.row_display_values ?? [];
+      const parts = link.effective?.row_display_values ?? [];
       state.linkDisplayMap[index] = linkSelectedValue(parts) || state.values[index];
       for (const [displayIndex, value] of linkProjectionUpdates(dataKeys, field.dataKey, parts)) {
         state.values[displayIndex] = value;
       }
-      if (link.saved) applyLinkedSourceValues(state, field.dataKey, link.saved.data);
+      if (link.effective) applyLinkedSourceValues(state, field.dataKey, link.effective.data);
       hydrated.add(index);
       changed = true;
     });
@@ -177,21 +186,22 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
     && !isCompanyTable(field.linkTargetTable)).flatMap((field) => {
     const link = state.resolvedLinks?.[field.dataKey];
     const index = state.fields.indexOf(field);
-    if (!link?.saved || !link.newer || isSuspendedLookupLink(state, index)) return [];
+    const update = link?.available_update;
+    if (!link?.effective || !update || isSuspendedLookupLink(state, index)) return [];
     const status = normalizeLinkStatus(link.status);
     const superseded = status === "superseded";
     if (!superseded && (purpose !== "review" || status !== "current")) return [];
     // The form hydrates from the visible row. Review always starts at the accepted value.
-    const baseline = acceptedLinkValues(link, state.values[index]);
-    const revision = normalizeRecordId(link.newer.revision);
-    if (!baseline || !revision) return [];
+    const accepted = acceptedLinkValues(link, state.values[index]);
+    const revision = normalizeRecordId(update.source_revision);
+    if (!accepted || !revision) return [];
     const values = new Map<string, { column: string; saved: string; latest: string }>();
     const compare = (source: string, label = source, copy?: string) => {
-      if (!Object.hasOwn(link.newer!.data, source)) return;
+      if (!Object.hasOwn(update.data, source)) return;
       values.set(label, {
         column: label,
-        saved: copy ?? (Object.hasOwn(baseline.data, source) ? baseline.data[source] : ""),
-        latest: link.newer!.data[source] ?? "",
+        saved: copy ?? (Object.hasOwn(accepted.data, source) ? accepted.data[source] : ""),
+        latest: update.data[source] ?? "",
       });
     };
     for (const column of field.linkDisplayColumns ?? []) compare(column);
@@ -208,15 +218,15 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
         compare(projection.sourceColumn);
       }
     });
-    const changed = link.newer.changed_fields ?? [];
+    const changed = update.changed_fields ?? [];
     for (const column of changed) {
       if (!projected.has(column)) compare(column);
     }
     // Balance changes are intentionally omitted from notifications. Show them
     // when the user explicitly reviews everything the refresh would accept.
     if (purpose === "review") {
-      for (const [column, latest] of Object.entries(link.newer.data)) {
-        if (!projected.has(column) && canPinLinkedColumn("", column, {}) && baseline.data[column] !== latest) compare(column);
+      for (const [column, latest] of Object.entries(update.data)) {
+        if (!projected.has(column) && canPinLinkedColumn("", column, {}) && accepted.data[column] !== latest) compare(column);
       }
     }
     // Each copied field can accept its source on its own. Once all of them did, nothing is left to announce.
@@ -236,6 +246,7 @@ export function newerLinkedValues(state: FormStateShape, purpose: "notice" | "re
 
 export type NewerLinkedValues = ReturnType<typeof newerLinkedValues>[number];
 
-export function acceptLinkRevisionData(linkColumn: string, id: string, revision: string) {
+/** The instruction to take over the reviewed values of a linked record. */
+export function acceptLinkRevisionData(linkColumn: string, id: string, revision: Int64) {
   return { [linkColumn]: { id, revision } };
 }
