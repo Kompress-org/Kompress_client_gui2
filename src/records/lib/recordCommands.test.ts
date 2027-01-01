@@ -53,7 +53,7 @@ test("a manual value can be reset from the commands, naming its field", () => {
   const find = (overrides: Partial<BuildRecordCommandsArgs>) => commands({ activeField, recordAccess, ...overrides }).find(item => item.id === "resetOverride");
   for (const [activeOverride, label] of [["copied", "record-copied-reset"], ["calculated", "record-script-reset"]] as const) {
     const reset: unknown[] = [];
-    const actions = { onResetOverride: (view) => reset.push(view) } as BuildRecordCommandsArgs["actions"];
+    const actions = { onResetOverride: (view) => { reset.push(view); } } as BuildRecordCommandsArgs["actions"];
     const command = find({ activeOverride, actions });
     assert.equal(command?.label, `${translate(label)} · Price`);
     assert.ok(!command?.blocked && !command?.inBar);

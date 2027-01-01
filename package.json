@@ -45,7 +45,6 @@
     "@tauri-apps/api": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.2.0",
     "@tauri-apps/plugin-fs": "^2.2.0",
-    "@tauri-apps/plugin-shell": "^2.2.0",
     "ag-grid-community": "^36.1.0",
     "ag-grid-react": "^36.1.0",
     "class-variance-authority": "^0.7.1",

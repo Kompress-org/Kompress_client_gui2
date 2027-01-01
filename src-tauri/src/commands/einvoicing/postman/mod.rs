@@ -113,14 +113,13 @@ impl InvoiceFile {
 
 /// Opens a file from a received invoice in the person's own program.
 #[tauri::command]
-#[allow(deprecated)]
 pub async fn einvoicing_open_file(
     app: tauri::AppHandle,
     kind: InvoiceFile,
     content: String,
 ) -> Result<(), String> {
     use std::io::Write;
-    use tauri_plugin_shell::ShellExt;
+    use tauri_plugin_opener::OpenerExt;
     let bytes = data_encoding::BASE64.decode(content.as_bytes())
         .map_err(|_| serde_json::json!({ "i18n_key": "postman-file-unreadable" }).to_string())?;
     let path = std::env::temp_dir().join(format!("kompress-{}.{}", uuid::Uuid::new_v4(), kind.extension()));
@@ -129,5 +128,5 @@ pub async fn einvoicing_open_file(
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(&path).and_then(|mut file| file.write_all(&bytes)).map_err(command_error)?;
-    app.shell().open(path.to_string_lossy(), None).map_err(command_error)
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(command_error)
 }
