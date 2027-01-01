@@ -914,7 +914,7 @@ td-done = Done
 td-sql-ran = SQL the backend ran
 td-delete-title = Delete table
 td-delete-table = Delete table
-td-delete-hint = Drops the table and its definition, and the profile too when this was its last table. The backend refuses to delete a table that still has rows.
+td-delete-hint = Removes the table and its definition. A table that still has rows cannot be deleted.
 td-links-to = It links to { $tables }.
 td-type-to-confirm = Type <code>{ $table }</code> to confirm
 td-no-table-chosen = No table chosen
@@ -5453,6 +5453,12 @@ td-delete-removes = Deleting { $table } also removes:
 td-delete-blocked = Cannot delete { $table }:
 td-delete-removals-script = scripts: { $columns }
 td-delete-removals-validationRule = validation rules: { $columns }
+td-delete-removals-versionPolicy = { $count ->
+    [one] { $count } rule for named versions
+   *[other] { $count } rules for named versions
+}
+td-delete-also-profile = { $table } is the last table of the profile { $profile }. The whole profile will be deleted with it.
+td-delete-table-and-profile = Delete table and profile
 td-delete-qualified-table = { $profile }: { $table }
 td-delete-blocker-hasRows = the table has rows
 td-delete-blocker-rowHistory = the table has saved row history

@@ -917,7 +917,7 @@ td-done = Hotovo
 td-sql-ran = SQL, ktorý backend vykonal
 td-delete-title = Vymazať tabuľku
 td-delete-table = Vymazať tabuľku
-td-delete-hint = Odstráni tabuľku aj jej definíciu, a ak to bola posledná tabuľka profilu, aj profil. Backend odmietne vymazať tabuľku, ktorá má stále riadky.
+td-delete-hint = Odstráni tabuľku aj jej definíciu. Tabuľku, ktorá má ešte riadky, nemožno vymazať.
 td-links-to = Odkazuje na { $tables }.
 td-type-to-confirm = Na potvrdenie napíšte <code>{ $table }</code>
 td-no-table-chosen = Nebola vybratá žiadna tabuľka
@@ -5470,6 +5470,13 @@ td-delete-removes = Vymazaním tabuľky { $table } sa odstránia aj:
 td-delete-blocked = Tabuľku { $table } nemožno vymazať:
 td-delete-removals-script = skripty: { $columns }
 td-delete-removals-validationRule = validačné pravidlá: { $columns }
+td-delete-removals-versionPolicy = { $count ->
+    [one] { $count } pravidlo pre pomenované verzie
+    [few] { $count } pravidlá pre pomenované verzie
+   *[other] { $count } pravidiel pre pomenované verzie
+}
+td-delete-also-profile = { $table } je posledná tabuľka profilu { $profile }. Spolu s ňou sa vymaže celý profil.
+td-delete-table-and-profile = Odstrániť tabuľku aj profil
 td-delete-qualified-table = { $profile }: { $table }
 td-delete-blocker-hasRows = tabuľka obsahuje riadky
 td-delete-blocker-rowHistory = tabuľka má uloženú históriu riadkov

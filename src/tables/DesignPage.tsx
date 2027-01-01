@@ -67,6 +67,7 @@ import type { Int64 } from "@/shared/utils/int64";
 import type { ConfirmRequest } from "@/shared/utils/confirmService";
 import { columnRemovalPlan } from "@/tables/lib/columnRemoval";
 import { deleteReviewedTable } from "@/tables/lib/tableDeletion";
+import { TableDeletionEffects } from "@/tables/components/TableDeletionEffects";
 import { editableOptionNames } from "@/tables/lib/optionNames";
 import type { BlueprintCreatedTable, BlueprintSource } from "@/tables/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -1774,6 +1775,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const outcome = await deleteReviewedTable(profile, table, currentDeletionPlan, tablesApi);
+      if (outcome.kind === "deleted" && currentDeletionPlan.deletesProfile) {
+        await leaveDeletedProfile(profile);
+        return;
+      }
       if (outcome.kind === "deleted") {
         schemaChanged();
         setOk(tr("dynamic-table-table-deleted", { table: table }));
@@ -1791,6 +1796,23 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
+  async function leaveDeletedProfile(deletedProfile: string) {
+    // The person chooses where to go on. Another profile is never picked for them.
+    // Cleared before the profiles are read again, so the deleted one is not reported as missing.
+    if (useWorkspace.getState().selectedProfile === deletedProfile) {
+      await ws.setSelectedProfile("");
+    }
+    schemaChanged();
+    loadRequest.current += 1;
+    const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
+    ws.setProfiles(remainingProfiles);
+    setDeleteProfileConfirmation("");
+    setError("");
+    setOk("");
+    setDeletedProfileSuccess(deletedProfile);
+    void refreshProfiles().catch(() => undefined);
+  }
+
   async function doDeleteProfile() {
     if (profile === "global") return;
     if (!normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget) {
@@ -1803,21 +1825,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     try {
       const res: any = await workspaceApi.deleteProfile(profile);
       if (res.success) {
-        const deletedProfile = profile;
-        // The person chooses where to go on. Another profile is never picked for them.
-        // Cleared before the profiles are read again, so the deleted one is not reported as missing.
-        if (useWorkspace.getState().selectedProfile === deletedProfile) {
-          await ws.setSelectedProfile("");
-        }
-        schemaChanged();
-        loadRequest.current += 1;
-        const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
-        ws.setProfiles(remainingProfiles);
-        setDeleteProfileConfirmation("");
-        setError("");
-        setOk("");
-        setDeletedProfileSuccess(deletedProfile);
-        void refreshProfiles().catch(() => undefined);
+        await leaveDeletedProfile(profile);
       } else {
         setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
       }
@@ -3437,20 +3445,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </ul>
                   </div>
                 )}
-                {currentDeletionPlan && !currentDeletionPlan.blockers.length && currentDeletionPlan.removals.length > 0 && (
-                  <div className="space-y-2">
-                    <p>{tr("td-delete-removes", { table })}</p>
-                    <ul className="max-h-64 overflow-y-auto list-disc pl-5 text-sm space-y-1 break-words">
-                      {(["script", "validationRule"] as const).map((kind) => {
-                        const removals = currentDeletionPlan.removals.filter((removal) => removal.kind === kind);
-                        return removals.length > 0 && <li key={kind}>{tr(`td-delete-removals-${kind}`, {
-                          columns: removals.map((removal) => kind === "script" && removal.description
-                            ? `${removal.column} (${removal.description})` : removal.column).join(", "),
-                        })}</li>;
-                      })}
-                    </ul>
-                  </div>
-                )}
+                {currentDeletionPlan && !currentDeletionPlan.blockers.length
+                  && <TableDeletionEffects profile={profile} table={table} plan={currentDeletionPlan} />}
                 {currentDeletionPlan && !currentDeletionPlan.blockers.length && <div className="space-y-1.5">
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
@@ -3478,7 +3474,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     disabled={busy || !currentDeletionPlan || !!currentDeletionPlan.blockers.length || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !canDeleteTable}
                     onClick={doDelete}
                   >
-                    {busy ? tr("msg-deleting") : tr("msg-delete-this-table")}
+                    {busy ? tr("msg-deleting") : tr(currentDeletionPlan?.deletesProfile ? "td-delete-table-and-profile" : "msg-delete-this-table")}
                   </Button>
                 </div>
               </CardContent>

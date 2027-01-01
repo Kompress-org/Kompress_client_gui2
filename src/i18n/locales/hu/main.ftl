@@ -837,7 +837,7 @@ td-done = Kész
 td-sql-ran = A kiszolgáló által futtatott SQL
 td-delete-title = Tábla törlése
 td-delete-table = Tábla törlése
-td-delete-hint = Törli a táblát és a definícióját, valamint a profilt is, ha ez volt az utolsó táblája. A kiszolgáló elutasítja az olyan tábla törlését, amely még sorokat tartalmaz.
+td-delete-hint = Törli a táblát és a definícióját. Olyan tábla, amelyben még vannak sorok, nem törölhető.
 td-links-to = Kapcsolatai: { $tables }.
 td-type-to-confirm = A megerősítéshez írja be: <code>{ $table }</code>
 td-no-table-chosen = Nincs kiválasztott tábla
@@ -5154,6 +5154,11 @@ td-delete-removes = A(z) { $table } törlésével a következők is törlődnek:
 td-delete-blocked = A(z) { $table } nem törölhető:
 td-delete-removals-script = szkriptek: { $columns }
 td-delete-removals-validationRule = érvényesítési szabályok: { $columns }
+td-delete-removals-versionPolicy = { $count ->
+   *[other] { $count } szabály az elnevezett verziókhoz
+}
+td-delete-also-profile = A(z) { $table } a(z) { $profile } profil utolsó táblája. Vele együtt a teljes profil is törlődik.
+td-delete-table-and-profile = Tábla és profil törlése
 td-delete-qualified-table = { $profile }: { $table }
 td-delete-blocker-hasRows = a tábla sorokat tartalmaz
 td-delete-blocker-rowHistory = a táblához mentett sorelőzmények tartoznak

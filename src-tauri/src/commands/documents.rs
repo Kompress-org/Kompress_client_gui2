@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use common::domain::{self, DocumentId, DocumentRevision};
+use common::domain::{self, DocumentId, DocumentRevision, ReviewToken};
 use common::proto::kompress::document_data::{
     DocumentDataChangeKind, DocumentFormat, DocumentPdf, DocumentRevisionRef, DocumentTemplateDeletionTable,
     DocumentTemplateRetainedTable, GetDocumentResponse, GetDocumentTemplateRevisionRequest,
@@ -178,6 +178,7 @@ pub struct ReviewedTemplateTable {
     table_name: String,
     table_revision: String,
     applied_template_revision_id: String,
+    review_token: ReviewToken,
 }
 
 impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
@@ -191,6 +192,7 @@ impl TryFrom<ReviewedTemplateTable> for DocumentTemplateDeletionTable {
             table_name: table.table_name,
             table_revision: positive_id(&table.table_revision)?,
             applied_template_revision_id: positive_id(&table.applied_template_revision_id)?,
+            review_token: table.review_token.into(),
         })
     }
 }
@@ -600,10 +602,17 @@ mod tests {
             table_name: "Lines".into(),
             table_revision: 9_007_199_254_740_995,
             applied_template_revision_id: 9_007_199_254_740_997,
+            review_token: "reviewed Lines".into(),
         };
         let mut wire = document_json(&table).unwrap();
         let reviewed: ReviewedTemplateTable = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(DocumentTemplateDeletionTable::try_from(reviewed).unwrap(), table);
+        // A script or a rule changes without the table revision, so the review has to come along.
+        for token in ["".into(), serde_json::Value::Null] {
+            let mut unreviewed = wire.clone();
+            unreviewed["review_token"] = token;
+            assert!(serde_json::from_value::<ReviewedTemplateTable>(unreviewed).is_err());
+        }
         wire["table_revision"] = serde_json::json!(0);
         assert!(serde_json::from_value::<ReviewedTemplateTable>(wire).is_err());
     }
@@ -637,6 +646,7 @@ mod tests {
                 parent_link_column_id,
             };
             let mut wire = document_json(&table).unwrap();
+            assert!(wire.get("review_token").is_none(), "a table that stays has nothing to review");
             let reviewed: ReviewedRetainedTable = serde_json::from_value(wire.clone()).unwrap();
             assert_eq!(DocumentTemplateRetainedTable::try_from(reviewed).unwrap(), table);
             wire["has_rows"] = serde_json::Value::Null;

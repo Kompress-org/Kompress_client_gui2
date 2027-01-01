@@ -14,7 +14,7 @@ const lines = { ...root, table_definition_id: "72", table_name: "Lines", collect
   parent_link_column_id: "9007199254741003", has_rows: true };
 const generated = {
   table_definition_id: "7", schema_id: "8", profile_name: "New", table_name: "Orders",
-  table_revision: "9", applied_template_revision_id: "40",
+  table_revision: "9", applied_template_revision_id: "40", review_token: "reviewed Orders",
 };
 const preview = { preview_snapshot_ids: [], deletion_tables: [generated], retained_tables: [root, lines] };
 
@@ -56,7 +56,9 @@ test("incomplete or conflicting previews cannot authorize deletion", () => {
     { ...preview, retained_tables: [{ ...root, table_definition_id: "7" }] },
     { ...preview, retained_tables: [{ ...lines, parent_link_column_id: null }] },
     { ...preview, retained_tables: [{ ...root, has_rows: "true" }] },
-    { ...preview, deletion_tables: [{ ...generated, table_revision: 10 }] }]) {
+    { ...preview, deletion_tables: [{ ...generated, table_revision: 10 }] },
+    { ...preview, deletion_tables: [{ ...generated, review_token: "" }] },
+    { ...preview, deletion_tables: [{ ...generated, review_token: undefined }] }]) {
     assert.throws(() => templateDeletionReview(response as TemplateDeletionResponse), { i18n_key: "template-workspace-delete-stale" });
   }
 });
@@ -87,6 +89,23 @@ test("a stale commit requires explicit approval of the fresh preview", async () 
     assert.deepEqual(submitted, approveAgain ? [first, second] : [first]);
     assert.equal(result, approveAgain ? second : undefined);
   }
+});
+
+test("a script added to a generated table needs a new review although its table revision stayed", async () => {
+  const reviews = [preview, { ...preview, deletion_tables: [{ ...generated, review_token: "with the new script" }] }];
+  const submitted: string[] = [];
+  const confirmed: boolean[] = [];
+  await deleteAfterReview(() => true, async () => templateDeletionReview(reviews.shift()!), async (_plan, changed) => {
+    confirmed.push(changed);
+    return true;
+  }, async plan => {
+    submitted.push(plan.deleting[0].review_token);
+    if (submitted.length === 1) throw { kind: "grpc", code: 10 };
+  });
+  // The reviewed token goes back as it came. Only the next approval carries the next one.
+  assert.deepEqual(submitted, ["reviewed Orders", "with the new script"]);
+  assert.deepEqual(confirmed, [false, true]);
+  assert.ok(!("review_token" in templateDeletionReview(preview).retained[0]));
 });
 
 test("a server blocker before or after approval is returned directly without retry", async () => {

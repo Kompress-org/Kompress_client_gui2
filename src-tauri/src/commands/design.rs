@@ -336,6 +336,9 @@ pub struct TableDeletionPlan {
     table_id: TableId,
     /// Everything the review covered. The server refuses the deletion once any of it changed.
     review_token: ReviewToken,
+    /// The profile goes too when this person confirms.
+    deletes_profile: bool,
+    version_policy_count: u32,
     removals: Vec<TableDeletionRemoval>,
     blockers: Vec<TableDeletionBlocker>,
 }
@@ -398,7 +401,11 @@ fn table_deletion_plan(
         };
         Ok(TableDeletionBlocker { kind, profile_name: blocker.profile_name, table: blocker.table, column: blocker.column, message: blocker.message })
     }).collect::<Result<Vec<_>, String>>()?;
-    Ok(TableDeletionPlan { table_id, review_token, removals, blockers })
+    Ok(TableDeletionPlan {
+        table_id, review_token,
+        deletes_profile: plan.deletes_profile, version_policy_count: plan.version_policy_count,
+        removals, blockers,
+    })
 }
 
 /// Deletes the table of the plan the person confirmed. Nothing is read again here, so a table
@@ -1007,6 +1014,16 @@ mod table_deletion_tests {
         assert_eq!(request.table_id, WIDE);
         assert_eq!(request.review_token, "reviewed");
         assert_eq!((request.profile_name.as_str(), request.table_name.as_str()), ("y2026", "Orders"));
+    }
+
+    #[test]
+    fn the_plan_tells_about_the_profile_and_the_version_rules() {
+        let shown = |plan| {
+            let plan = serde_json::to_value(table_deletion_plan(plan).unwrap()).unwrap();
+            (plan["deletesProfile"].clone(), plan["versionPolicyCount"].clone())
+        };
+        assert_eq!(shown(plan()), (false.into(), 0.into()));
+        assert_eq!(shown(proto::TableDeletionPlan { deletes_profile: true, version_policy_count: 2, ..plan() }), (true.into(), 2.into()));
     }
 
     #[test]

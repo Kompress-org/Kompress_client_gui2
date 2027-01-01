@@ -13,7 +13,7 @@ function exactId(value: unknown): value is string {
   return typeof value === "string" && normalizeRecordId(value) === value;
 }
 
-function completeTable(table: TemplateDeletionTable) {
+function completeTable(table: TemplateDeletionTable | TemplateRetainedTable) {
   return table && [table.table_definition_id, table.schema_id, table.table_revision, table.applied_template_revision_id].every(exactId)
     && typeof table.profile_name === "string" && !!table.profile_name.trim()
     && typeof table.table_name === "string" && !!table.table_name.trim();
@@ -26,7 +26,8 @@ export function templateDeletionReview(response: TemplateDeletionResponse, profi
   const previewSnapshotIds = response?.preview_snapshot_ids;
   if (!Array.isArray(previewSnapshotIds) || !previewSnapshotIds.every(exactId)
     || new Set(previewSnapshotIds).size !== previewSnapshotIds.length || (profile === undefined && previewSnapshotIds.length)
-    || !Array.isArray(deleting) || !deleting.every(completeTable) || !Array.isArray(retained)
+    || !Array.isArray(deleting) || !deleting.every(table => completeTable(table) && typeof table.review_token === "string" && !!table.review_token)
+    || !Array.isArray(retained)
     || !retained.every(table => completeTable(table) && exactId(table.attachment_id) && exactId(table.attachment_schema_id)
       && typeof table.attachment_profile_name === "string" && !!table.attachment_profile_name.trim()
       && typeof table.has_rows === "boolean" && typeof table.collection_path === "string"

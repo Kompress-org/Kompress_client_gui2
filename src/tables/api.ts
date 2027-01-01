@@ -141,6 +141,10 @@ export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink"
 /** What a deletion is confirmed with: the reviewed table itself and everything its plan covered. */
 export type TableDeletionReview = { tableId: Int64; reviewToken: string };
 export interface TableDeletionPlan extends TableDeletionReview {
+  /** Whether the profile goes too when this person confirms. */
+  deletesProfile: boolean;
+  /** Rules for named versions that go with the table. The server tells only how many. */
+  versionPolicyCount: number;
   removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
   blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
 }

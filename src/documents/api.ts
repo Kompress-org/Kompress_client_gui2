@@ -8,7 +8,7 @@ export type TextTemplateAttachment = {
   lists: { collection_path: string; table_name: string; parent_link: string }[];
 };
 
-export type TemplateDeletionTable = {
+type TemplateTable = {
   table_definition_id: string;
   schema_id: string;
   profile_name: string;
@@ -17,7 +17,11 @@ export type TemplateDeletionTable = {
   applied_template_revision_id: string;
 };
 
-export type TemplateRetainedTable = TemplateDeletionTable & {
+/** A generated table that goes with the template. `review_token` covers its scripts and rules too. */
+export type TemplateDeletionTable = TemplateTable & { review_token: string };
+
+/** A source that stays. Nothing of it is deleted, so there is nothing to review. */
+export type TemplateRetainedTable = TemplateTable & {
   attachment_id: string;
   attachment_profile_name: string;
   has_rows: boolean;
