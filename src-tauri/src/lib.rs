@@ -27,9 +27,6 @@ pub fn run() {
     // Desktop paths need no running app, so a failed start is recorded too.
     #[cfg(desktop)]
     logging::init();
-    // On a phone `tauri dev` loads the page through an HTTP client of its own.
-    #[cfg(mobile)]
-    common::http_client::install_provider();
     if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
