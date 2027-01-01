@@ -23,6 +23,8 @@
     "test:pdf": "node --test --experimental-strip-types src/shared/pdf/*.test.ts",
     "test:sidebar": "node --test --experimental-strip-types src/shared/ui/sidebar_resize/*.test.ts",
     "test:options": "node --test --experimental-strip-types src/shared/ui/option_reveal/*.test.ts",
+    "contracts": "node --experimental-strip-types --no-warnings tools/contracts/generate.ts",
+    "test:contracts": "node --test --experimental-strip-types tools/contracts/*.test.ts src/shared/api/*.test.ts",
     "test:qr": "node --test --experimental-strip-types src/qr_scan/lib/*.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\""
