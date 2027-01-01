@@ -78,6 +78,7 @@ const ENTERED_VALUES: &[&str] = &[
     "linkedrows",
     "values",
     "originalvalues",
+    "acceptedlinks",
     // Unsaved edits of an open record.
     "baselinevalues",
     "stickyvalues",
@@ -313,6 +314,7 @@ mod tests {
             json!({ "profileName": "y2026", "data": { "profile": "manager" } }),
             json!({ "profileName": "y2026", "rows": [{ "data": { "profile": "manager" } }] }),
             json!({ "row_data": { "customer_profile": "manager" } }),
+            json!({ "profileName": "y2026", "acceptedLinks": { "profile": { "id": "9007199254740993", "revision": "7" } } }),
             json!({ "edits": { "draft": {
                 "values": { "profile": "manager" }, "baselineValues": { "profile": "clerk" },
                 "stickyValues": { "profile": "clerk" }, "lastRowValues": { "profile": "clerk" },

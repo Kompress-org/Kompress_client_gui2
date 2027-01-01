@@ -93,6 +93,45 @@ test("local edits reuse hydration but link edits refresh it", async () => {
   assert.equal(loads, 2);
 });
 
+test("accepting newer values of the same linked record loads the preview again", async () => {
+  const linked = [{ ...scripts[0], dependencies: [{ targetTable: "customers", linkColumn: "customer", nameInScript: "customer", kind: { kind: "columnAccess" as const, column: "bonus" } }] }];
+  const id = "9223372036854775807";
+  const prepared: unknown[] = [];
+  const timer = clock();
+  const runner = new ComputedScriptRunner({
+    prepare: async (input) => { prepared.push(input.acceptedLinks); return "snapshot"; },
+    calculate: async () => ({ total: "2" }),
+  }, timer.schedule);
+  const show = async (accepted: Parameters<typeof scriptPreviewInput>[3], amount = "1") => {
+    runner.schedule(scriptPreviewInput(form(amount), linked, "editor", accepted)!, () => {}, fail);
+    timer.tick(); await settle();
+  };
+  await show({});
+  // Neighbouring revisions are one number in JavaScript.
+  await show({ customer: { id, revision: "9007199254740992" } });
+  await show({ customer: { id, revision: "9007199254740993" } });
+  assert.deepEqual(prepared, [{}, { customer: { id, revision: "9007199254740992" } }, { customer: { id, revision: "9007199254740993" } }]);
+  // The same acceptance is loaded once, whatever else is typed.
+  await show({ customer: { id, revision: "9007199254740993" } }, "2");
+  assert.equal(prepared.length, 3);
+  await show({}, "2");
+  assert.equal(prepared.length, 4);
+});
+
+test("an accepted link counts only while the field points at its record", () => {
+  const accepted = { customer: { id: "9223372036854775807", revision: "7" } };
+  const chosen = scriptPreviewInput(form(), scripts, "editor")!;
+  const reviewed = scriptPreviewInput(form(), scripts, "editor", accepted)!;
+  assert.deepEqual(chosen.acceptedLinks, {});
+  assert.deepEqual(reviewed.acceptedLinks, accepted);
+  assert.notEqual(reviewed.key, chosen.key);
+  const moved = form(); moved.values[2] = "9";
+  assert.deepEqual(scriptPreviewInput(moved, scripts, "editor", accepted)!.acceptedLinks, {});
+  // The result belongs to the values it was calculated with.
+  assert.notEqual(applyScriptPreview(form(), scripts, "editor", reviewed, { total: "5" }).values[1], "");
+  assert.deepEqual(applyScriptPreview(moved, scripts, "editor", reviewed, { total: "5" }), moved);
+});
+
 test("aggregate snapshots refresh when row inputs change", () => {
   const aggregate = [{ ...scripts[0], dependencies: [{ targetTable: "items", linkColumn: "", nameInScript: "items", kind: { kind: "relatedAggregate" as const, operation: 1 as const, column: "price", viaTable: "invoice" } }] }];
   assert.notEqual(scriptPreviewInput(form("1"), aggregate, "editor")!.hydrationKey, scriptPreviewInput(form("2"), aggregate, "editor")!.hydrationKey);

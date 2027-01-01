@@ -556,6 +556,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }
   const canvasRowId = form ? JSON.stringify([form.profileName, form.tableName, form.id, form.rowRevision, form.id ? 0 : newCanvasRow.current]) : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
+  // Links the save will accept with their reviewed values. Prices and scripts calculate with them already.
   const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
@@ -591,7 +592,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
     form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current, recordDataRevision]),
     !!form && (!form.id || form.hasUnsavedChanges) && isActive && viewMode !== "grid" && !busy && !editedElsewhere,
-    fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
+    fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm, pendingPricingLinks,
   );
 
   const handleSaveStateChange = useCallback((saving: boolean, saveError: string) => {

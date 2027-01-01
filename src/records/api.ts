@@ -6,6 +6,7 @@ import type { CompanyApproval, CompanyResult, CompanyTarget, CompanyUpdatePage }
 import type { DuplicateOptions, DuplicatePreview, DuplicateRequestSource } from "@/records/lib/recordDuplicate";
 import type { OwnerMovePreview } from "./lib/ownerMoves";
 import type { SaveOperation } from "@/records/lib/saveOperation";
+import type { AcceptedLinks } from "@/records/lib/computedScripts";
 
 type RecordUpdate = {
   success: boolean; message: string; updated_id: string; row_revision: RowRevision; value_overrides: ValueOverride[];
@@ -70,8 +71,8 @@ export const recordsApi = {
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) =>
     invoke<any>("get_record_at_position", { profileName, tableName, position }),
-  prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>
-    invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
+  prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>, acceptedLinks: AcceptedLinks) =>
+    invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData, acceptedLinks }),
   calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>, overridden: readonly string[]) =>
     invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData, overridden }),
   previewDuplicate: (profileName: string, tableName: string, source: DuplicateRequestSource, data: Record<string, unknown>, options: DuplicateOptions) =>

@@ -1,6 +1,8 @@
 import type { FieldDefinition, FormStateShape } from "./state.ts";
 import type { FormTableScript } from "./scripts.ts";
 import type { RecordValueMode } from "./recordCell.ts";
+import { normalizeRecordId } from "./openExactRecord.ts";
+import type { Int64 } from "../../shared/utils/int64.ts";
 
 import { CompanionRole } from "../../modules/exchange_rates/currencyConversion.ts";
 import type { ValueOverride } from "../api";
@@ -229,6 +231,9 @@ export const SCRIPT_RECOMPUTE_DELAY = 150;
 
 type ScriptForm = Pick<FormStateShape, "profileName" | "tableName" | "id" | "rowRevision" | "fields" | "values" | "valueOverrides">;
 
+/** Links whose reviewed values the save will take over, by column. A link that is only chosen is not among them. */
+export type AcceptedLinks = Readonly<Record<string, { id: string; revision: Int64 }>>;
+
 export type ScriptPreviewInput = {
   key: string;
   hydrationKey: string;
@@ -236,11 +241,12 @@ export type ScriptPreviewInput = {
   tableName: string;
   rowId: string | null;
   rowData: Record<string, string>;
+  acceptedLinks: AcceptedLinks;
   targets: readonly string[];
   overridden: readonly string[];
 };
 
-export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string): ScriptPreviewInput | null {
+export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTableScript[], scope: string, accepted: AcceptedLinks = {}): ScriptPreviewInput | null {
   const active = scripts.filter((script) => script.clientEvaluable);
   if (active.length === 0) return null;
   const targets = active.map((script) => script.targetColumn);
@@ -253,7 +259,11 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
     return entry?.intent === "omitted" || hasManualValue(entry);
   });
   const sources = Object.entries(rowData).filter(([key]) => !targetSet.has(key) || overridden.includes(key));
-  const identity = [scope, form.profileName, form.tableName, form.id, form.rowRevision, active];
+  // An accepted link counts only while the field still points at its record.
+  const acceptedLinks = Object.entries(accepted).filter(([column, link]) => normalizeRecordId(rowData[column]) === link.id)
+    .sort(([a], [b]) => a < b ? -1 : 1);
+  // The ID stays the same when newer values of that record are accepted, so the revision is part of what was loaded.
+  const identity = [scope, form.profileName, form.tableName, form.id, form.rowRevision, active, acceptedLinks];
   const key = JSON.stringify([identity, sources, overridden]);
   const dependencies = active.flatMap((script) => script.dependencies);
   const hydrationInputs = dependencies.some((dependency) => dependency.kind.kind === "relatedAggregate")
@@ -267,6 +277,7 @@ export function scriptPreviewInput(form: ScriptForm, scripts: readonly FormTable
     tableName: form.tableName,
     rowId: form.id || null,
     rowData,
+    acceptedLinks: Object.fromEntries(acceptedLinks),
     targets,
     overridden,
   };
@@ -288,7 +299,7 @@ export function applyScriptPreview(
   input: ScriptPreviewInput,
   updates: Record<string, string>,
 ): FormStateShape {
-  if (scriptPreviewInput(form, scripts, scope)?.key !== input.key) return form;
+  if (scriptPreviewInput(form, scripts, scope, input.acceptedLinks)?.key !== input.key) return form;
   scriptPreviewValues(input, updates);
   const next = { ...form, values: [...form.values] };
   applyScriptUpdates(next, updates);

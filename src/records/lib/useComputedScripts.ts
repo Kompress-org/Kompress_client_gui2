@@ -3,10 +3,10 @@ import { recordsApi } from "../api";
 import { translateError } from "../../i18n";
 import { recomputeUnsavedChanges, type FormStateShape } from "./state";
 import type { FormTableScript } from "./scripts";
-import { applyScriptPreview, ComputedScriptRunner, keepCleanAfterPreview, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
+import { applyScriptPreview, ComputedScriptRunner, keepCleanAfterPreview, scriptPreviewInput, type AcceptedLinks, type ScriptPreviewBridge } from "./computedScripts";
 
 export const recordScriptPreviewBridge: ScriptPreviewBridge = {
-  prepare: (input) => recordsApi.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
+  prepare: (input) => recordsApi.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData, input.acceptedLinks),
   calculate: (snapshot, rowData, overridden) => recordsApi.calculateRecordScriptPreview(snapshot, rowData, overridden),
 };
 
@@ -17,11 +17,12 @@ export function useComputedScripts(
   enabled: boolean,
   delay: number,
   setForm: Dispatch<SetStateAction<FormStateShape | null>>,
+  acceptedLinks: AcceptedLinks,
 ): { error: string; flush: () => void } {
   const runner = useRef<ComputedScriptRunner | null>(null);
   if (!runner.current) runner.current = new ComputedScriptRunner(recordScriptPreviewBridge);
   const [error, setError] = useState("");
-  const input = form ? scriptPreviewInput(form, scripts, scope) : null;
+  const input = form ? scriptPreviewInput(form, scripts, scope, acceptedLinks) : null;
   const key = input?.key;
   const hydrationKey = input?.hydrationKey;
   const latestKey = useRef<string | undefined>(undefined);
