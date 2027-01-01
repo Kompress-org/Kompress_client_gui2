@@ -8,10 +8,7 @@ use crate::state::AppState;
 use common::proto::kompress::common::{CellValue, CellWrite};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
-use common::grpc_error::{
-    ERROR_REASON_METADATA_KEY,
-    REVIEW_REQUIRED_REASON, ROW_STALE_REASON,
-};
+use common::grpc_error::{REVIEW_REQUIRED_REASON, ROW_STALE_REASON};
 use tauri::State;
 
 #[tauri::command]
@@ -50,25 +47,15 @@ pub(super) fn parse_record_id(value: &str) -> Result<i64, String> {
         .map_err(|_| format!("Invalid record ID: {value}"))
 }
 
+/// A refusal the record form answers itself, by comparing with the saved record or
+/// by showing a review. Only its kind differs, the status stays the one the server sent.
 pub(super) fn record_command_error(error: anyhow::Error) -> String {
-    if let Some(status) = error
-        .chain()
-        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
-    {
-        let reason = status
-            .metadata()
-            .get(ERROR_REASON_METADATA_KEY)
-            .and_then(|value| value.to_str().ok());
-        for kind in [ROW_STALE_REASON, REVIEW_REQUIRED_REASON] {
-            if reason == Some(kind) {
-                return serde_json::json!({
-                  "kind": kind,
-                  "code": "FailedPrecondition",
-                  "message": status.message(),
-                })
-                .to_string();
-            }
-        }
+    let status = crate::commands::status_in(&error);
+    let reason = status.and_then(crate::commands::error_reason);
+    if let (Some(status), Some(kind @ (ROW_STALE_REASON | REVIEW_REQUIRED_REASON))) = (status, reason) {
+        let mut value = crate::commands::grpc_error(status);
+        value["kind"] = kind.into();
+        return value.to_string();
     }
     crate::commands::command_error(error)
 }
@@ -857,7 +844,8 @@ fn json_to_string_map(
 
 #[cfg(test)]
 mod tests {
-    use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
+    use super::{REVIEW_REQUIRED_REASON, ROW_STALE_REASON, record_command_error};
+    use common::grpc_error::ERROR_REASON_METADATA_KEY;
 
     #[test]
     fn value_writes_preserve_typed_values_and_link_selections() {
@@ -949,17 +937,38 @@ mod tests {
     }
 
     #[test]
-    fn stale_status_is_serialized_for_the_record_ui() {
-        let mut status = tonic::Status::failed_precondition("row changed");
+    fn stale_errors_keep_the_status_code_the_server_sent() {
+        for (kind, code) in [
+            (ROW_STALE_REASON, tonic::Code::FailedPrecondition),
+            (ROW_STALE_REASON, tonic::Code::Aborted),
+            (REVIEW_REQUIRED_REASON, tonic::Code::FailedPrecondition),
+            (REVIEW_REQUIRED_REASON, tonic::Code::Aborted),
+        ] {
+            let mut status = tonic::Status::new(code, "row changed");
+            let metadata = status.metadata_mut();
+            metadata.insert(ERROR_REASON_METADATA_KEY, tonic::metadata::MetadataValue::from_static(kind));
+            metadata.insert("kompress-message-key", "record-changed-after-load".parse().unwrap());
+            let encoded =
+                record_command_error(anyhow::Error::new(status).context("PutTableData failed"));
+            let value: serde_json::Value = serde_json::from_str(&encoded).expect("structured error");
+            assert_eq!(value["kind"], kind);
+            assert_eq!(value["reason"], kind);
+            assert_eq!(value["code"], code as i32);
+            assert_eq!(value["message"], "row changed");
+            assert_eq!(value["i18n_key"], "record-changed-after-load");
+        }
+    }
+
+    #[test]
+    fn another_reason_stays_an_ordinary_error_that_names_it() {
+        let mut status = tonic::Status::already_exists("taken");
         status.metadata_mut().insert(
             ERROR_REASON_METADATA_KEY,
-            tonic::metadata::MetadataValue::from_static(ROW_STALE_REASON),
+            common::grpc_error::ROW_ID_CONFLICT_REASON.parse().unwrap(),
         );
-        let encoded =
-            record_command_error(anyhow::Error::new(status).context("PutTableData failed"));
-        let value: serde_json::Value = serde_json::from_str(&encoded).expect("structured error");
-        assert_eq!(value["kind"], ROW_STALE_REASON);
-        assert_eq!(value["code"], "FailedPrecondition");
-        assert_eq!(value["message"], "row changed");
+        let value: serde_json::Value = serde_json::from_str(&record_command_error(status.into())).unwrap();
+        assert_eq!(value["kind"], "grpc");
+        assert_eq!(value["code"], tonic::Code::AlreadyExists as i32);
+        assert_eq!(value["reason"], common::grpc_error::ROW_ID_CONFLICT_REASON);
     }
 }

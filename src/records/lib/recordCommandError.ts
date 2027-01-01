@@ -1,6 +1,9 @@
 export type RecordCommandError = {
   kind?: string;
-  code?: string;
+  /** The gRPC status code the server sent. */
+  code?: number;
+  /** Why the server refused, as it named the reason itself. */
+  reason?: string | null;
   message?: string;
 };
 

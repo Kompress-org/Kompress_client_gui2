@@ -59,9 +59,8 @@ where
     let value = &error as &dyn std::any::Any;
     let status = value.downcast_ref::<tonic::Status>().or_else(|| {
         value
-            .downcast_ref::<anyhow::Error>()?
-            .chain()
-            .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+            .downcast_ref::<anyhow::Error>()
+            .and_then(status_in)
     });
     if let Some(status) = status {
         return grpc_error(status).to_string();
@@ -69,20 +68,28 @@ where
     format!("{error:#}")
 }
 
+fn status_in(error: &anyhow::Error) -> Option<&tonic::Status> {
+    error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>())
+}
+
 const CALCULATED_CHECK: &str = "calculated-check";
 
+/// Why the server refused, as it named the reason itself. Never read from the message.
+fn error_reason(status: &tonic::Status) -> Option<&str> {
+    status.metadata().get(common::grpc_error::ERROR_REASON_METADATA_KEY)?.to_str().ok()
+}
+
 fn is_calculated_check(status: &tonic::Status) -> bool {
-    status.metadata().get(common::grpc_error::ERROR_REASON_METADATA_KEY)
-        .is_some_and(|reason| reason == CALCULATED_CHECK)
+    error_reason(status) == Some(CALCULATED_CHECK)
 }
 
 fn grpc_error(status: &tonic::Status) -> serde_json::Value {
-    use common::grpc_error::{DOCUMENT_RENDERER_BUSY_REASON, ERROR_REASON_METADATA_KEY};
+    use common::grpc_error::DOCUMENT_RENDERER_BUSY_REASON;
     // The formula already explains the refusal. Only generic gRPC errors need a summary.
     let kind = if is_calculated_check(status) {
         CALCULATED_CHECK
     } else if status.code() == tonic::Code::ResourceExhausted
-        && status.metadata().get(ERROR_REASON_METADATA_KEY).is_some_and(|reason| reason == DOCUMENT_RENDERER_BUSY_REASON)
+        && error_reason(status) == Some(DOCUMENT_RENDERER_BUSY_REASON)
     {
         DOCUMENT_RENDERER_BUSY_REASON
     } else {
@@ -91,6 +98,7 @@ fn grpc_error(status: &tonic::Status) -> serde_json::Value {
     serde_json::json!({
       "kind": kind,
       "code": status.code() as i32,
+      "reason": error_reason(status),
       "message": status.message(),
       "i18n_key": status.metadata().get("kompress-message-key").and_then(|value| value.to_str().ok()),
       "args": status.metadata().get_bin("kompress-message-args-bin")
