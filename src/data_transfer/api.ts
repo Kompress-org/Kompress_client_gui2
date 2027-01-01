@@ -1,4 +1,5 @@
 import { invoke } from "@/shared/api/transport";
+import type { Int64 } from "@/shared/utils/int64";
 
 export type ImportDateFormat = "yyyy-mm-dd" | "dd-mm-yyyy" | "yy-mm-dd" | "dd-mm-yy";
 export type ImportRowOrder = { kind: "file" } | { kind: "reversed" } | { kind: "sorted"; destinationKey: string };
@@ -21,7 +22,12 @@ export type ImportDestinationColumn = {
   verification: boolean;
   verificationSource: string;
 };
+/** The table whose columns were read, with the revision of its import rules. Both stay with the import to its end. */
+export type ImportContract = { tableId: Int64; importRevision: Int64 };
+/** The same table with other fields or rules, or another table under its name. */
+export type ImportContractChange = "changed" | "replaced";
 export type ImportInspection = {
+  contract: ImportContract;
   sources: ImportSourceColumn[];
   destinations: ImportDestinationColumn[];
   sourceRows: number;
@@ -65,10 +71,10 @@ export const dataTransferApi = {
   readImportCsv: (path: string) => invoke<string>("read_import_csv", { path }),
   inspectImportCsv: (profileName: string, tableName: string, csvData: string) =>
     invoke<ImportInspection>("inspect_import_csv", { profileName, tableName, csvData }),
-  previewImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
-    invoke<ImportPreview>("preview_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
-  startImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
-    invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings, rowOrder }),
+  previewImportCsv: (profileName: string, tableName: string, contract: ImportContract, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
+    invoke<ImportPreview>("preview_import_csv", { profileName, tableName, contract, csvData, dateFormat, mappings, rowOrder }),
+  startImportCsv: (profileName: string, tableName: string, contract: ImportContract, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[], rowOrder: ImportRowOrder) =>
+    invoke<ImportProgress>("start_import_csv", { profileName, tableName, contract, csvData, dateFormat, mappings, rowOrder }),
   getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }),
   getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress"),
   dismissImport: (id: string) => invoke<void>("dismiss_import", { id }),

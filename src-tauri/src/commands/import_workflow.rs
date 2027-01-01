@@ -1,5 +1,7 @@
+use common::domain::ImportContractRef;
 use common::field_type::{AccountingField, FieldType};
 use crate::state::AppState;
+use super::import_contract::ImportContract;
 use common::proto::kompress::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
@@ -370,6 +372,7 @@ struct ImportDestinationColumn {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportInspection {
+    contract: ImportContract,
     sources: Vec<ImportSourceColumn>,
     destinations: Vec<ImportDestinationColumn>,
     source_rows: usize,
@@ -406,7 +409,7 @@ struct ImportSource {
 
 struct PreparedImport {
     table_name: String,
-    import_revision: i64,
+    contract: ImportContractRef,
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
     csv_rows: Vec<usize>,
@@ -514,6 +517,7 @@ pub async fn inspect_import_csv(
         })
         .collect();
     serde_json::to_value(ImportInspection {
+        contract: ImportContract::of(&descriptor)?,
         sources,
         destinations,
         source_rows: source.rows.len(),
@@ -526,6 +530,7 @@ pub async fn preview_import_csv(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
+    contract: ImportContract,
     csv_data: String,
     date_format: ImportDateFormat,
     mappings: Vec<ImportMapping>,
@@ -536,6 +541,7 @@ pub async fn preview_import_csv(
         &mut client,
         &profile_name,
         &table_name,
+        contract,
         &csv_data,
         date_format,
         &mappings,
@@ -570,6 +576,7 @@ pub async fn start_import_csv(
     state: State<'_, AppState>,
     profile_name: String,
     table_name: String,
+    contract: ImportContract,
     csv_data: String,
     date_format: ImportDateFormat,
     mappings: Vec<ImportMapping>,
@@ -580,6 +587,7 @@ pub async fn start_import_csv(
         &mut client,
         &profile_name,
         &table_name,
+        contract,
         &csv_data,
         date_format,
         &mappings,
@@ -606,7 +614,7 @@ pub async fn start_import_csv(
     };
     let PreparedImport {
         table_name,
-        import_revision,
+        contract,
         columns,
         rows,
         csv_rows,
@@ -625,7 +633,7 @@ pub async fn start_import_csv(
             client,
             profile_name,
             table_name,
-            import_revision,
+            contract,
             columns,
             rows,
             csv_rows,
@@ -853,6 +861,7 @@ async fn prepare_import(
     client: &mut crate::grpc::GrpcClient,
     profile_name: &str,
     table_name: &str,
+    contract: ImportContract,
     csv_data: &str,
     date_format: ImportDateFormat,
     mappings: &[ImportMapping],
@@ -864,13 +873,16 @@ async fn prepare_import(
         .get_table_import_descriptor(profile_name.to_string(), table_name.to_string())
         .await
         .map_err(crate::commands::command_error)?;
+    let current = ImportContractRef::try_from(&descriptor).map_err(crate::commands::command_error)?;
+    let contract = contract.still_current(&descriptor.table_name, current)?;
     let schema = client.get_table_structure(profile_name.to_string(), table_name.to_string())
         .await.map_err(crate::commands::command_error)?;
-    prepare_import_rows(source, descriptor, schema, date_format, mappings, row_order)
+    prepare_import_rows(source, contract, descriptor, schema, date_format, mappings, row_order)
 }
 
 fn prepare_import_rows(
     source: ImportSource,
+    contract: ImportContractRef,
     descriptor: GetTableImportDescriptorResponse,
     schema: common::proto::kompress::table_structure::TableStructureResponse,
     date_format: ImportDateFormat,
@@ -1064,7 +1076,7 @@ fn prepare_import_rows(
         .collect();
     Ok(PreparedImport {
         table_name: descriptor.table_name,
-        import_revision: descriptor.import_revision,
+        contract,
         columns,
         rows,
         csv_rows,
@@ -1275,7 +1287,7 @@ async fn run_import_job(
     mut client: crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    import_revision: i64,
+    contract: ImportContractRef,
     columns: Vec<String>,
     source_rows: Vec<Vec<String>>,
     csv_rows: Vec<usize>,
@@ -1287,12 +1299,7 @@ async fn run_import_job(
     };
     let mut staged = 0usize;
     for chunk in rows.chunks(IMPORT_CHUNK_SIZE) {
-        let request = common::proto::kompress::tables_data::StageTableDataImportRequest {
-            import_id: import_id.clone(),
-            table_name: table_name.clone(),
-            rows: chunk.to_vec(),
-            expected_import_revision: import_revision,
-        };
+        let request = contract.stage_request(import_id.clone(), table_name.clone(), chunk.to_vec());
         match client.stage_table_data_import(request).await {
             Ok(response) => {
                 staged =
@@ -1459,7 +1466,7 @@ mod tests {
             link_match: None,
         }];
         let prepared = prepare_import_rows(
-            ImportSource { header: vec!["Note".into()], rows: vec![vec!["value".into()]] },
+            ImportSource { header: vec!["Note".into()], rows: vec![vec!["value".into()]] }, contract(),
             GetTableImportDescriptorResponse { table_name: "items".into(), fields: vec![required_field, optional_field], ..Default::default() },
             Default::default(), ImportDateFormat::YyyyMmDd, &mappings, ImportRowOrder::File,
         ).unwrap();
@@ -1489,6 +1496,7 @@ mod tests {
                     row(["03-01-2027", "", "", "05-01-2027", ""]),
                 ],
             },
+            contract(),
             GetTableImportDescriptorResponse { table_name: "items".into(), fields, ..Default::default() },
             Default::default(), ImportDateFormat::DdMmYyyy, &mappings, ImportRowOrder::File,
         ).unwrap();
@@ -1518,7 +1526,7 @@ mod tests {
                 });
             }
             let prepared = prepare_import_rows(
-                ImportSource { header: vec!["input".into(), "total".into()], rows: vec![vec!["value".into(), "".into()]] },
+                ImportSource { header: vec!["input".into(), "total".into()], rows: vec![vec!["value".into(), "".into()]] }, contract(),
                 GetTableImportDescriptorResponse { table_name: "items".into(), fields: fields.clone(), ..Default::default() },
                 Default::default(), ImportDateFormat::YyyyMmDd, &mappings, ImportRowOrder::File,
             ).unwrap();
@@ -1576,11 +1584,15 @@ mod tests {
         assert!(jobs.current().is_none());
     }
 
+    fn contract() -> ImportContractRef {
+        ImportContractRef { table_id: "7".parse().unwrap(), revision: "1".parse().unwrap() }
+    }
+
     fn link_import(value: &str, display: bool) -> PreparedImport {
         let name = "category".to_string();
         PreparedImport {
             table_name: "products".to_string(),
-            import_revision: 1,
+            contract: contract(),
             cell_kinds: HashMap::from([(name.clone(), common::proto::kompress::common::CellKind::Link)]),
             currencies: HashMap::new(),
             money_columns: HashMap::new(),

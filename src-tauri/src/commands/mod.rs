@@ -17,6 +17,7 @@ pub mod diagnostics;
 pub mod documents;
 pub mod field_checks;
 pub mod health;
+pub mod import_contract;
 pub mod import_export;
 pub mod import_workflow;
 pub mod interactions;

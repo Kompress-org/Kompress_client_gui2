@@ -28,7 +28,7 @@ import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { requestConfirm, type ConfirmRequest } from "@/shared/utils/confirmService";
 import { confirmDates } from "@/records/outsidePeriod/confirmDates";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
-import { importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety";
+import { importContractChange, importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety";
 import { useImportDraftField, useImportDrafts } from "@/data_transfer/importDrafts";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -116,6 +116,7 @@ export default function ImportPage() {
   const [dateFormat, setDateFormat] = useImportDraftField(draftScope, "dateFormat");
   const [rowOrder, setRowOrder] = useImportDraftField(draftScope, "rowOrder");
   const [inspection, setInspection] = useImportDraftField(draftScope, "inspection");
+  const [contractChange, setContractChange] = useImportDraftField(draftScope, "contractChange");
   const [mapping, setMapping] = useImportDraftField(draftScope, "mapping");
   const [expandedDestinations, setExpandedDestinations] = useImportDraftField(draftScope, "expandedDestinations");
   const [defaults, setDefaults] = useImportDraftField(draftScope, "defaults");
@@ -161,6 +162,13 @@ export default function ImportPage() {
   const selectedSourceOrder = useMemo(() => new Map(orderedSelectedSources.map((position, index) => [position, index + 1])), [orderedSelectedSources]);
 
   const showError = (cause: unknown) => { setError(translateError(cause)); setErrorDialog("page"); };
+  /** The mapping stays on screen, but it belongs to a table that is no longer there in that form. */
+  const showImportError = (cause: unknown) => {
+    const change = importContractChange(cause);
+    if (!change) { showError(cause); return; }
+    setContractChange(change);
+    setPreview(null);
+  };
 
   useEffect(() => () => {
     inspectionRequest.current += 1;
@@ -267,7 +275,7 @@ export default function ImportPage() {
     previewRequest.current += 1;
     setRowOrder({ kind: "file" });
     setDefaultChoices({});
-    setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
+    setInspection(null); setContractChange(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
     const { drafts, clearFile } = useImportDrafts.getState();
@@ -308,6 +316,7 @@ export default function ImportPage() {
         if (values.length > 0) choices[destination.key] = values;
       }
       setInspection(inspected);
+      setContractChange(null);
       setDefaults({});
       setDefaultChoices(choices);
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
@@ -389,12 +398,12 @@ export default function ImportPage() {
   function selectAllSources() { setSelectedSources(new Set(sources.map((source) => source.position))); setSelectionAnchor(sources[0]?.position ?? null); }
   function clearSourceSelection() { setSelectedSources(new Set()); setSelectionAnchor(null); }
   async function preparePreview(order: ImportRowOrder = rowOrder) {
-    if (!inspection) return;
+    if (!inspection || contractChange) return;
     const request = ++previewRequest.current;
     setBusy(true); setError("");
     try {
       const [prepared, lastRecord] = await Promise.all([
-        dataTransferApi.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
+        dataTransferApi.previewImportCsv(profile, table, inspection.contract, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), order),
         recordsApi.getLastRecord(profile, table, "position"),
       ]);
       if (request !== previewRequest.current) return;
@@ -405,7 +414,7 @@ export default function ImportPage() {
       if (!navigation) throw new Error("Table row positions are unavailable");
       setPreview({ ...prepared, existingRows: navigation.total });
     }
-    catch (cause) { if (request === previewRequest.current) { setPreview(null); showError(cause); } } finally { if (request === previewRequest.current) setBusy(false); }
+    catch (cause) { if (request === previewRequest.current) { setPreview(null); showImportError(cause); } } finally { if (request === previewRequest.current) setBusy(false); }
   }
   async function downloadPrepared() {
     if (!preview) return;
@@ -432,12 +441,12 @@ export default function ImportPage() {
     if (!session?.isCurrent() || !inspection || !preview || useImportDrafts.getState().drafts[draftScope]?.preview !== preview) return;
     setBusy(true); setError("");
     try {
-      const started = await dataTransferApi.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
+      const started = await dataTransferApi.startImportCsv(profile, table, inspection.contract, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults), rowOrder);
       if (!session.isCurrent()) return;
       useImportDrafts.getState().setField(jobScope, "startedFrom", draftScope);
       setProgress(started); setProgressOpen(true);
       if (started.status === "failed") { setErrorDialog("import"); void dataTransferApi.dismissImport(started.id).catch(() => {}); }
-    } catch (cause) { if (session.isCurrent()) showError(cause); } finally { if (session.isCurrent()) setBusy(false); }
+    } catch (cause) { if (session.isCurrent()) showImportError(cause); } finally { if (session.isCurrent()) setBusy(false); }
   }
   function changeTable(value: string) {
     if (value !== table) void replacePreparation(editedPreparation, () => {
@@ -705,6 +714,13 @@ export default function ImportPage() {
               <div>
                 <h2 className="flex items-center gap-1.5 text-lg font-semibold">{tr("import-mapping-heading", { table })}<Hint id={["import-mapping-hint", "import-default-value-hint"]} /></h2>
               </div>
+              {contractChange && <FeedbackAlert tone="warning">
+                <p>{tr(`import-contract-${contractChange}`, { table })}</p>
+                <Button type="button" variant="outline" size="sm" className="mt-2"
+                  onClick={() => void replacePreparation(editedMapping, () => inspectCsv(), "import-read-columns")}>
+                  {tr("import-read-columns")}
+                </Button>
+              </FeedbackAlert>}
               <div className="flex flex-wrap gap-2">
                 <Badge variant="secondary">{configuredColumns} {tr("import-summary-mapped-short")}</Badge>
                 <Badge variant="outline">
@@ -969,7 +985,7 @@ export default function ImportPage() {
                     </Select>
                   </div>
                 </div>
-                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0}>
+                <Button onClick={() => void preparePreview()} disabled={busy || !!contractChange || configuredColumns === 0}>
                   {tr("import-to-preview")}
                 </Button>
               </div>

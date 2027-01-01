@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety.ts";
+import { importContractChange, importNeedsWarning, replacesCustomMapping, resetsImportOptions } from "./importSafety.ts";
 
 test("CSV import warns for ignored positions, missing required columns or both", () => {
   for (const ignoredPositions of [[], [0]]) {
@@ -20,4 +20,16 @@ test("CSV remapping protects changed assignments, explicit omissions, defaults a
   assert.equal(resetsImportOptions(fields, { partner: "" }, { partner: { kind: "id" }, country: { kind: "key" } }), false);
   assert.equal(resetsImportOptions(fields, { partner: "0" }, {}), true);
   assert.equal(resetsImportOptions(fields, {}, { country: { kind: "column", column: "name" } }), true);
+});
+
+test("a changed or replaced table is told apart from every other import error", () => {
+  const refused = (change: unknown) => ({ kind: "import_contract", change, i18n_key: "import-contract-changed", args: { table: "Orders" } });
+  for (const change of ["changed", "replaced"] as const) {
+    assert.equal(importContractChange(refused(change)), change);
+    assert.equal(importContractChange(JSON.stringify(refused(change))), change);
+  }
+  for (const other of [
+    refused("renamed"), { kind: "grpc", code: 9, change: "changed" }, { change: "changed" },
+    "Table 'Orders' changed after the mapping was prepared", new Error("changed"), null, undefined,
+  ]) assert.equal(importContractChange(other), null);
 });

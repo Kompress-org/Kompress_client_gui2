@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use super::import_contract::ImportContract;
 use anyhow::{Context, Result};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use kompress_app::csv::{CsvRecordReader, csv_writer};
@@ -110,6 +111,7 @@ pub async fn preview_csv(
         "rows": rows,
         "total_preview_rows": rows.len(),
         "tables": resolved.tables.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
+        "contracts": resolved.tables.iter().map(|t| ImportContract::from(t.contract)).collect::<Vec<_>>(),
         "profile": resolved.profile_name,
     }))
 }
@@ -118,6 +120,7 @@ pub async fn preview_csv(
 pub async fn import_csv(
     state: State<'_, AppState>,
     path: String,
+    contracts: Vec<ImportContract>,
 ) -> Result<serde_json::Value, String> {
     if path.trim().is_empty() {
         return Err("CSV path is required".into());
@@ -138,7 +141,8 @@ pub async fn import_csv(
             .await
             .map_err(crate::commands::command_error)?;
     let profile_name = resolved.profile_name;
-    let tables = resolved.tables;
+    let mut tables = resolved.tables;
+    hold_reviewed_contracts(&mut tables, &contracts)?;
     let header = resolved.header;
     let import_id = client
         .begin_table_data_import(profile_name.clone())
@@ -209,6 +213,18 @@ pub async fn import_csv(
     }))
 }
 
+/// The file finds its tables by their names again. They have to be the ones of the preview,
+/// in the order of its header.
+fn hold_reviewed_contracts(tables: &mut [ImportTable], reviewed: &[ImportContract]) -> Result<(), String> {
+    if tables.len() != reviewed.len() {
+        return Err("The tables of the file changed after the preview. Preview the file again.".into());
+    }
+    for (table, contract) in tables.iter_mut().zip(reviewed) {
+        table.contract = contract.still_current(&table.name, table.contract)?;
+    }
+    Ok(())
+}
+
 async fn stage_chunk(
     client: &mut crate::grpc::GrpcClient,
     import_id: &str,
@@ -223,12 +239,7 @@ async fn stage_chunk(
             let currencies = resolve_import_row_currencies(client, profile_name, table, header, row).await?;
             table_rows.push(row_to_table_data(table, header, row, &currencies)?);
         }
-        let req = common::proto::kompress::tables_data::StageTableDataImportRequest {
-            import_id: import_id.to_string(),
-            table_name: table.name.clone(),
-            rows: table_rows,
-            expected_import_revision: table.revision,
-        };
+        let req = table.contract.stage_request(import_id.to_string(), table.name.clone(), table_rows);
         client
             .stage_table_data_import(req)
             .await

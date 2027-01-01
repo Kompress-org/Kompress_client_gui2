@@ -15,6 +15,7 @@ test("returning to an import retains the file, target, mapping, options and prev
   store.setField(scope, "linkMatches", { "id:5": { kind: "key" } });
   store.setField(scope, "rowOrder", { kind: "reversed" });
   store.setField(scope, "inspection", {
+    contract: { tableId: "9007199254740993", importRevision: "4" },
     sources: [{ position: 1, name: "Datum", example: "31-12-17" }], destinations: [], sourceRows: 1,
   });
   store.setField(scope, "preview", {
@@ -37,6 +38,7 @@ test("returning to an import retains the file, target, mapping, options and prev
   assert.deepEqual(returned.linkMatches, { "id:5": { kind: "key" } });
   assert.deepEqual(returned.rowOrder, { kind: "reversed" });
   assert.equal(returned.inspection?.sourceRows, 1);
+  assert.deepEqual(returned.inspection?.contract, { tableId: "9007199254740993", importRevision: "4" });
   assert.deepEqual(returned.preview?.rows, [["2017-12-31"]]);
   assert.deepEqual(returned.selectedSources, new Set([1]));
   assert.deepEqual(returned.expandedDestinations, { "id:5": true });
@@ -112,4 +114,17 @@ test("a finished import clears only the draft it was started from and keeps its 
   const { drafts } = useImportDrafts.getState();
   assert.deepEqual([drafts[started].table, drafts[started].csvData, drafts[started].mapping], ["Bills", "", {}]);
   assert.deepEqual([drafts[shown].csvData, drafts[shown].mapping], ["Date,Amount", { amount: 2 }]);
+});
+
+test("a table that changed stays marked on its draft until the file or its columns are read again", () => {
+  const { setField, clearFile } = useImportDrafts.getState();
+  const [changed, other] = ["2025", "2026"].map(profile => JSON.stringify(["server", "stale-user", profile]));
+  setField(changed, "contractChange", "replaced");
+  setField(changed, "mapping", { amount: 2 });
+  const shown = useImportDrafts.getState().drafts;
+  // The mapping stays readable, and another profile is not affected.
+  assert.deepEqual([shown[changed].contractChange, shown[changed].mapping], ["replaced", { amount: 2 }]);
+  assert.equal(shown[other]?.contractChange ?? null, null);
+  clearFile(changed);
+  assert.equal(useImportDrafts.getState().drafts[changed].contractChange, null);
 });

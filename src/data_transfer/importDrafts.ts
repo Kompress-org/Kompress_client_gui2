@@ -1,6 +1,6 @@
 import { useCallback, type SetStateAction } from "react";
 import { create } from "zustand";
-import type { ImportDateFormat, ImportInspection, ImportLinkMatch, ImportPreview, ImportProgress, ImportRowOrder } from "./api";
+import type { ImportContractChange, ImportDateFormat, ImportInspection, ImportLinkMatch, ImportPreview, ImportProgress, ImportRowOrder } from "./api";
 
 type ImportDraft = {
   profile: string;
@@ -10,6 +10,8 @@ type ImportDraft = {
   dateFormat: ImportDateFormat;
   rowOrder: ImportRowOrder;
   inspection: ImportInspection | null;
+  /** Set once the table is no longer the one the columns were read from. Only reading them again clears it. */
+  contractChange: ImportContractChange | null;
   mapping: Record<string, number | null>;
   expandedDestinations: Record<string, boolean>;
   defaults: Record<string, string>;
@@ -30,6 +32,7 @@ const noFile = {
   fileName: "",
   rowOrder: { kind: "file" },
   inspection: null,
+  contractChange: null,
   mapping: {},
   expandedDestinations: {},
   defaults: {},
