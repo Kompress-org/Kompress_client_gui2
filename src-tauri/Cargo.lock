@@ -7817,6 +7817,7 @@ dependencies = [
 name = "tui-pages"
 version = "0.8.71"
 dependencies = [
+ "thiserror 2.0.20",
  "toml 1.1.4+spec-1.1.0",
  "tui-canvas",
  "ux-config",
@@ -8018,6 +8019,7 @@ dependencies = [
 name = "ux-config"
 version = "0.8.71"
 dependencies = [
+ "thiserror 2.0.20",
  "toml 1.1.4+spec-1.1.0",
 ]
 
