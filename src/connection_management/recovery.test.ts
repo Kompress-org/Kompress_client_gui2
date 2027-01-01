@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isConnectionRecovering, isReadCommand, OUTAGE_LOCK_AFTER_MS, retryReadCommand, subscribeConnectionRecovery } from "./recovery.ts";
 
@@ -60,10 +61,21 @@ test("inbox reads can resume after an outage without repeating a receive", () =>
 
 test("reviewed operations are never repeated by the connection, their previews can be", async () => {
   // A deletion, an import and a posting belong to one decision. Only the person repeats it.
-  for (const command of ["delete_table", "preview_import_csv", "start_import_csv", "apply_posting_template"]) {
+  for (const command of ["delete_table", "delete_document_template", "preview_import_csv", "start_import_csv", "apply_posting_template",
+    "change_record_status", "set_record_version_policy"]) {
     assert.equal(isReadCommand(command), false, command);
   }
   assert.equal(isReadCommand("get_import_progress"), true);
+});
+
+test("every command that is read again still exists under its name", () => {
+  // The names are text on both sides. A renamed command would just stop being repeated, without an error anywhere.
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const registered = new Set([...source("../../src-tauri/src/lib.rs").split("generate_handler!")[1].matchAll(/(?:\w+::)+(\w+)\s*,/g)].map(match => match[1]));
+  const list = source("./recovery.ts").split("new Set([")[1].split("]);")[0];
+  const reads = [...list.matchAll(/"(\w+)"/g)].map(match => match[1]);
+  assert.ok(reads.length > 100 && reads.every(isReadCommand));
+  assert.deepEqual(reads.filter(command => !registered.has(command)), []);
 });
 
 test("writes and unknown commands are never replayed after an interrupted response", async () => {
