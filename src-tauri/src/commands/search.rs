@@ -105,7 +105,7 @@ pub async fn search_table(
         super::accounting::normalize_account_number(text_query)?
     } else { text_query };
     let response = client
-        .search_table(common::proto::kompress::search2::Search2Request {
+        .search_table(common::proto::kompress::structured_search::SearchTableRequest {
             profile_name,
             table_name,
             column_filters: vec![],
@@ -157,12 +157,12 @@ pub async fn search_table_by_column(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let response = client
-        .search_table(common::proto::kompress::search2::Search2Request {
+        .search_table(common::proto::kompress::structured_search::SearchTableRequest {
             profile_name,
             table_name,
-            column_filters: vec![common::proto::kompress::search2::ColumnFilter {
+            column_filters: vec![common::proto::kompress::structured_search::ColumnFilter {
                 column_name,
-                filter_type: common::proto::kompress::search2::FilterType::Equals as i32,
+                filter_type: common::proto::kompress::structured_search::FilterType::Equals as i32,
                 value,
                 value2: None,
             }],
