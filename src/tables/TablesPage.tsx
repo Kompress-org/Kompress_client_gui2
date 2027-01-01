@@ -88,6 +88,8 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
   [allEntries, hiddenKinds, ws.selectedTable, ws.selectedProfileForTable, pinned]);
   const visible = useMemo(() => [...new Set([...entries, ...pinnedEntries])].map((entry) => entry.table), [entries, pinnedEntries]);
   const [countRefresh, setCountRefresh] = useState(0);
+  // Each count is asked for once a visit and again on Refresh, not every time a filter or a pin changes the list.
+  const askedCounts = useMemo(() => new Set<string>(), [catalog, countRefresh]);
 
   useEffect(() => {
     if (!tables || !profile) return;
@@ -113,10 +115,7 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
     const isCurrent = () => request === catalogRequest.current && session.isCurrent() && useWorkspace.getState().selectedProfile === profile;
     setError("");
     setCatalogFailure(undefined);
-    if (manual) {
-      session.invalidateCounts();
-      setCountRefresh((revision) => revision + 1);
-    }
+    if (manual) setCountRefresh((revision) => revision + 1);
     try {
       await catalog.fetch({ force: manual });
     } catch (cause) {
@@ -142,13 +141,16 @@ export default function TablesPage({ actions }: { actions?: ReactNode }) {
         const name = workspaceTableName(table);
         const resolution = tableProfile(table, profile);
         if (!name || resolution.conflict || resolution.malformed) continue;
+        const key = JSON.stringify([resolution.profile, name]);
+        if (askedCounts.has(key)) continue;
+        askedCounts.add(key);
         // Its row shows a failure, which stays with the cached count.
-        await session.recordCount(resolution.profile, name).fetch().catch(() => {});
+        await session.recordCount(resolution.profile, name).fetch({ force: true }).catch(() => {});
       }
     };
     for (let i = 0; i < Math.min(4, visible.length); i++) void worker();
     return () => { active = false; };
-  }, [session, profile, visible, countRefresh]);
+  }, [session, profile, visible, askedCounts]);
 
   function renderRowCount(resolution: ReturnType<typeof tableProfile>, name: string) {
     if (resolution.conflict || resolution.malformed) {

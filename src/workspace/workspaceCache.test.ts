@@ -22,6 +22,7 @@ function cacheOf(api: Partial<Api>) {
     getTableCatalog: async () => [],
     getProfileDetails: async () => ({}),
     getTableStructure: async () => ({ columns: [] }),
+    getTableSample: async () => [],
     listColumnTypes: async () => ({}),
     getRecordCount: async () => 0,
     ...api,
@@ -208,6 +209,21 @@ test("invalidating a profile asks again for its tables only, and invalidating al
   session.invalidateAll();
   assert.equal(session.recordCount("sales", "orders").get(), 1);
   assert.deepEqual(await read(), all);
+});
+
+test("the structure of a table stays the same until it is invalidated, also when it was asked for long ago", async ({ mock }) => {
+  mock.timers.enable({ apis: ["Date"], now: 0 });
+  const calls: string[] = [];
+  const session = signedIn({ getTableStructure: async (profile, table) => { calls.push(`${profile}/${table}`); return { columns: [] }; } });
+  const structure = session.tableStructure("sales", "orders");
+  const first = await structure.fetch();
+  mock.timers.tick(3_600_000);
+  assert.equal(await structure.fetch(), first);
+  await session.tableStructure("office", "orders").fetch();
+  session.invalidateStructures("sales");
+  assert.notEqual(await structure.fetch(), first);
+  await session.tableStructure("office", "orders").fetch();
+  assert.deepEqual(calls, ["sales/orders", "office/orders", "sales/orders"]);
 });
 
 test("answers are kept as received, so callers can tell whether theirs is still the cached one", async () => {

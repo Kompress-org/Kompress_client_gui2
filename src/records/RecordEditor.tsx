@@ -120,7 +120,7 @@ import { RefreshIcon } from "@/shared/layout/RefreshButton";
 import { saveOperation } from "@/records/lib/saveOperation";
 import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { missingOnRefresh, pendingRecordRefresh, placeAmongMatches, recordRefreshDecision, revisionAfterWrite, type FilterMatches } from "@/records/lib/recordRefresh";
-import { ADJACENT_PREFETCH_DELAY, adjacentRecord, dropShownRecords, holdRecord, linkedRecord } from "@/records/lib/recordQueries";
+import { ADJACENT_PREFETCH_DELAY, adjacentRecord, dropShownRecords, holdRecord, linkedRecord, newEditor } from "@/records/lib/recordQueries";
 import { freshAnswer } from "@/shared/api/queryClient";
 import { useCurrencyCodes } from "@/modules/exchange_rates/useCurrencyCodes";
 import { enabledModulesInTree } from "@/modules/shared/modules";
@@ -508,6 +508,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   // The search index caught up with saved rows since the matches of the filter were last read.
   const searchIndexRevision = ws.searchIndexRevision;
   const lastSeenSearchRevisionRef = useRef(searchIndexRevision);
+  const [editor] = useState(newEditor);
   // Columns, scripts or validations changed in some page since this buffer last loaded its metadata.
   const schemaRevision = ws.schemaRevision;
   const lastSeenSchemaRevisionRef = useRef(schemaRevision);
@@ -599,7 +600,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
 
   /** A partial update can also require this buffer to reload once its edits are safe. */
   function announceRecordWrite({ reloadWhenIdle = false } = {}) {
-    if (session) dropShownRecords(session);
+    if (session) dropShownRecords(session, editor);
     session?.invalidateCounts();
     ws.bumpRecordDataRevision();
     if (!reloadWhenIdle) lastSeenDataRevisionRef.current = revisionAfterWrite(lastSeenDataRevisionRef.current, useWorkspace.getState().recordDataRevision);
@@ -819,7 +820,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     const { recordDataRevision: dataRevision, schemaRevision } = useWorkspace.getState();
     if (!session?.isCurrent()) return [];
     const responses = await Promise.all(pendings.map((p) =>
-      session.read(linkedRecord(session, { profile: metadataProfile, dataRevision, schemaRevision }, p.tableName, p.id)).catch(() => null)));
+      session.read(linkedRecord(session, { editor, profile: metadataProfile, dataRevision, schemaRevision }, p.tableName, p.id)).catch(() => null)));
     if (!session.isCurrent()) return [];
     return pendings.map((link, index) => ({ link, response: responses[index] }));
   }
@@ -1262,7 +1263,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
     if (!pending && !findMatch) return;
     if (pending === "schema") {
       metadataRef.current = null;
-      if (session) dropShownRecords(session);
+      if (session) dropShownRecords(session, editor);
     }
     const current = formRef.current;
     if (!current) return;
@@ -1292,7 +1293,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   }, [isVisible, buffer.request, recordDataRevision, searchIndexRevision, schemaRevision, refreshDecision, postingReviewOpen]);
 
   // Resting on a saved row fetches the rows before and after it, so Previous and Next show at once.
-  const adjacentScope = { profile: metadataProfile, table, navigationMode, dataRevision: recordDataRevision };
+  const adjacentScope = { editor, profile: metadataProfile, table, navigationMode, dataRevision: recordDataRevision };
   const prefetchAdjacent = isActive && viewMode !== "grid" && !!form?.id && !editing && !busy && !recordFilter
     && !(navigationMode === "position" && !exactPositionKnown);
   useEffect(() => {
@@ -1608,7 +1609,7 @@ const EditableRecord = memo(function EditableRecord({ buffer, isActive, isVisibl
   function refreshRecord() {
     const current = formRef.current;
     if (!current) return;
-    if (session) dropShownRecords(session);
+    if (session) dropShownRecords(session, editor);
     setAccountingRefresh((value) => value + 1);
     if (recordFilter && current.id && current.currentPosition > 0) void loadFilteredRecord(recordFilter, current.currentPosition - 1);
     else if (current.id) void loadRecord(current.id, true, { reloadMetadata: true });

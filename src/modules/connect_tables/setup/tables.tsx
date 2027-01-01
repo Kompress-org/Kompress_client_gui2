@@ -67,6 +67,7 @@ export function EditorTables({ profile, children }: { profile: string; children:
     if (!session) return;
     let active = true;
     setError("");
+    session.invalidateStructures(profile);
     void Promise.all([session.tableCatalog(profile).fetch(), session.profileDetails(profile).fetch()])
       .then(([catalog, details]) => {
         if (!active) return;

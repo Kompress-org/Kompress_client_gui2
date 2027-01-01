@@ -14,10 +14,14 @@ import { useAuth } from "@/auth/store";
 import { useConnection } from "@/connection_management/store";
 import { useWorkspace } from "@/workspace/store";
 
+// Newest rows the table search shows, so a table is recognised by what it holds.
+const TABLE_SAMPLE_ROWS = 8;
+
 const workspaceCache = createWorkspaceCache({
   ...workspaceApi,
   ...tablesApi,
   ...recordsApi,
+  getTableSample: (profile, table) => recordsApi.search(profile, table, "", [], TABLE_SAMPLE_ROWS, 0).then(({ hits }) => hits ?? []),
 });
 let workspaceScope: string | null = null;
 let unsubscribeProfileTree: (() => void) | undefined;
@@ -62,8 +66,8 @@ export function useWorkspaceSession() {
 const NO_RESOURCE = { queryKey: ["no-resource"], queryFn: skipToken } as const;
 
 /**
- * What is cached for a resource, and the error of its last request. With `load` it is also asked for, when it is missing
- * or out of date and again after every invalidation.
+ * What is cached for a resource, and the error of its last request. With `load` it is also asked for while it is missing
+ * or out of date, and again after every invalidation.
  */
 export function useWorkspaceQuery<T>(resource: WorkspaceResource<T> | undefined, load = false) {
   return useQuery<T>({ ...(resource?.query ?? NO_RESOURCE), enabled: load && !!resource });
@@ -89,7 +93,13 @@ const NO_MODULES: string[] = [];
 // Readable by every role, unlike useModuleConfiguration. Empty until the server
 // has answered, so a module never shows up before it is known to be enabled.
 export function useModuleTree(profile: string) {
-  return useWorkspaceResource(useWorkspaceSession()?.profileTree, !!profile);
+  const session = useWorkspaceSession();
+  const tree = useWorkspaceResource(session?.profileTree);
+  const revision = useModuleRevision((state) => state.revision);
+  useEffect(() => {
+    if (profile) void session?.profileTree.fetch().catch(() => {});
+  }, [session, profile, revision]);
+  return tree;
 }
 
 export function useEnabledModules(profile: string): string[] {

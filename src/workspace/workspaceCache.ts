@@ -1,4 +1,5 @@
 import { CancelledError, type QueryKey } from "@tanstack/react-query";
+import type { SearchHit } from "@/records/api";
 import { invalidateReads, queryClient, type ServerRead } from "../shared/api/queryClient.ts";
 
 type Listener = () => void;
@@ -85,6 +86,8 @@ type WorkspaceMetadataApi = {
   getTableCatalog: (profile?: string) => Promise<{ tables: CatalogTables } | CatalogTables>;
   getProfileDetails: (profile: string) => Promise<ProfileDetails>;
   getTableStructure: (profile: string, table: string) => Promise<any>;
+  /** The newest few rows. */
+  getTableSample: (profile: string, table: string) => Promise<SearchHit[]>;
   listColumnTypes: () => Promise<ColumnTypes>;
   getRecordCount: (profile: string, table: string) => Promise<number>;
 };
@@ -146,6 +149,7 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     return tables.map((table): WorkspaceTable => typeof table === "string" ? { name: table } : table);
   });
   const profileDetails = (profile: string) => resource(["profileDetails", profile], () => api.getProfileDetails(profile));
+  const invalidateStructures = (profile: string) => invalidateReads({ queryKey: [...workspaceKey, "tableStructure", profile] });
 
   return {
     queryKey,
@@ -155,14 +159,17 @@ function createWorkspaceSession(api: WorkspaceMetadataApi, isCurrent: () => bool
     columnTypes: resource(["columnTypes"], api.listColumnTypes, Infinity),
     tableCatalog,
     profileDetails,
-    tableStructure: (profile: string, table: string) => resource(["tableStructure", profile, table], () => api.getTableStructure(profile, table)),
+    /** Kept until it is invalidated, so a form built on it does not change while it is filled in. */
+    tableStructure: (profile: string, table: string) => resource(["tableStructure", profile, table], () => api.getTableStructure(profile, table), Infinity),
+    tableSample: (profile: string, table: string) => resource(["tableSample", profile, table], () => api.getTableSample(profile, table)),
     recordCount: (profile: string, table: string) => resource(["recordCount", profile, table], () => api.getRecordCount(profile, table), 10_000),
     invalidateProfile(profile: string) {
       profileTree.invalidate();
       tableCatalog(profile).invalidate();
       profileDetails(profile).invalidate();
-      invalidateReads({ queryKey: [...workspaceKey, "tableStructure", profile] });
+      invalidateStructures(profile);
     },
+    invalidateStructures,
     // A count on its way still arrives. An import saves rows many times a second, and dropping it each time would never let one finish.
     invalidateCounts() {
       void queryClient.invalidateQueries({ queryKey: [...workspaceKey, "recordCount"] });

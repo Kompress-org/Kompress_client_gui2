@@ -3,14 +3,15 @@ import test, { afterEach, type TestContext } from "node:test";
 import { loadSource } from "../../shared/test/loadSource.ts";
 import type { AdjacentAnchor, AdjacentDirection, AdjacentScope } from "./recordQueries.ts";
 
-const { adjacentRecord, dropShownRecords, holdRecord, linkedRecord } = loadSource("records/lib/recordQueries") as typeof import("./recordQueries");
+const { adjacentRecord, dropShownRecords, holdRecord, linkedRecord, newEditor } = loadSource("records/lib/recordQueries") as typeof import("./recordQueries");
 const { freshAnswer, queryClient } = loadSource("shared/api/queryClient") as typeof import("../../shared/api/queryClient");
 const { createWorkspaceCache } = loadSource("workspace/workspaceCache") as typeof import("../../workspace/workspaceCache");
 const { recordsApi } = loadSource("records/api") as typeof import("../api");
 
-const scope: AdjacentScope = { profile: "default", table: "invoices", navigationMode: "id", dataRevision: 1 };
+const editor = newEditor();
+const scope: AdjacentScope = { editor, profile: "default", table: "invoices", navigationMode: "id", dataRevision: 1 };
 const anchor: AdjacentAnchor = { id: "5", position: 5 };
-const links = { profile: "default", dataRevision: 1, schemaRevision: 1 };
+const links = { editor, profile: "default", dataRevision: 1, schemaRevision: 1 };
 
 afterEach(() => queryClient.clear());
 
@@ -96,12 +97,31 @@ test("after a write no earlier row is shown, and a step waiting for one gets the
   const customer = linkedRecord(session, links, "customers", "1");
   await session.read(customer);
   const step = session.read(next);
-  dropShownRecords(session);
+  dropShownRecords(session, editor);
   assert.equal(freshAnswer(customer), undefined);
   assert.equal(await step, "new row 6");
   old.resolve("old row 6");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(freshAnswer(next), "new row 6");
+});
+
+test("a newly opened editor reads its rows itself, and a write in one leaves the other's alone", async (t) => {
+  const requests = neighbours(t, async (call) => `row ${call}`);
+  let customers = 0;
+  t.mock.method(recordsApi, "getRecord", async () => `customer ${++customers}`);
+  const { session } = signIn();
+  const opened = { editor: newEditor() };
+  const next = adjacentRecord(session, scope, anchor, 1);
+  await session.read(next);
+  await session.read(linkedRecord(session, links, "customers", "1"));
+  const own = adjacentRecord(session, { ...scope, ...opened }, anchor, 1);
+  assert.equal(freshAnswer(own), undefined);
+  assert.equal(await session.read(own), "row 2");
+  assert.equal(await session.read(linkedRecord(session, { ...links, ...opened }, "customers", "1")), "customer 2");
+  dropShownRecords(session, editor);
+  assert.equal(freshAnswer(next), undefined);
+  assert.equal(freshAnswer(own), "row 2");
+  assert.equal(requests.length, 2);
 });
 
 test("links to the same record share one request until something changes, and a failure is asked again", async (t) => {

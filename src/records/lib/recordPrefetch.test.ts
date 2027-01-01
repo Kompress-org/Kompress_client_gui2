@@ -16,8 +16,9 @@ afterEach(() => queryClient.clear());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((accept) => { resolve = accept; });
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+  return { promise, resolve, reject };
 }
 
 const row = (id: string) => ({ row: { id, data: { id } } });
@@ -156,6 +157,18 @@ test("a table that failed to open is asked for once, and again when it is opened
   await assert.rejects(open("orders"), /record unavailable/);
   assert.equal(calls.last.length, 2);
   assert.equal(peek("orders"), undefined);
+  assert.deepEqual((await open("orders")).loaded, row("7"));
+});
+
+test("opening a table joins a read ahead that then fails, and reports its error without asking twice", async (t) => {
+  const response = deferred<never>();
+  const { calls, point, open } = world(t, (call) => call === 1 ? response.promise : Promise.resolve(row("7")));
+  point("orders");
+  await settle();
+  const opened = open("orders");
+  response.reject(new Error("record unavailable"));
+  await assert.rejects(opened, /record unavailable/);
+  assert.equal(calls.last.length, 1);
   assert.deepEqual((await open("orders")).loaded, row("7"));
 });
 
