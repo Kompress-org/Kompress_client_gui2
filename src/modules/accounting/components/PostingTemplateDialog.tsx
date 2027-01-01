@@ -17,6 +17,7 @@ import {
   type PostingTemplateDescription, type PostingTemplateInput, type PostingTemplatePreview, type PostingTemplateSummary,
 } from "@/modules/accounting/lib/postingTemplates";
 import { useAuth } from "@/auth/store";
+import { needsNewPreview, postingOperation, type PostingOperation } from "@/modules/accounting/lib/postingReview";
 import { postingInputChanges } from "@/modules/accounting/lib/postingTemplateDraft";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
@@ -56,13 +57,14 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   const [initialDate, setInitialDate] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
   const [displays, setDisplays] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<PostingTemplatePreview | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ request: string; preview: PostingTemplatePreview } | null>(null);
+  const [previewRefresh, setPreviewRefresh] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
   const [previewError, setPreviewError] = useState("");
-  const operation = useRef<{ request: string; id: string; createdAt: string } | null>(null);
+  const operation = useRef<PostingOperation | null>(null);
   const previewSequence = useRef(0);
   const guard = useActionGuard(session, profile, table, open, templateId, documentNumber, date, values);
   const confirm = useConfirm();
@@ -78,7 +80,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     if (next) {
       const today = todayDateString(auth.timezone);
       setTemplateId(""); setRequestedTemplate(""); setForm(null); setDocumentNumber(""); setDate(today); setInitialDate(today);
-      setValues({}); setDisplays({}); setPreview(null); setError(""); setPreviewError(""); operation.current = null;
+      setValues({}); setDisplays({}); setLoadedPreview(null); setError(""); setPreviewError(""); operation.current = null;
       setOpen(true);
       return;
     }
@@ -135,7 +137,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
         return field?.isLink && field.linkTargetTable ? [[input.key, field]] : [];
       }));
       setTemplateId(requestedTemplate); setForm({ description, links });
-      setValues({}); setDisplays({}); setPreview(null); setPreviewError("");
+      setValues({}); setDisplays({}); setLoadedPreview(null); setPreviewError("");
     }).catch((cause) => { if (isCurrent()) setError(translateError(cause)); })
       .finally(() => { if (isCurrent()) { setLoading(false); setRequestedTemplate(""); } });
     return () => { cancelled = true; };
@@ -144,27 +146,31 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
   const request = postingTemplateRequest(documentNumber, date, values);
   const missing = !form || !request.document || !request.date
     || form.description.inputs.some((input) => input.required && !request.inputs[input.key]);
-  const requestKey = JSON.stringify({ templateId, request });
+  const requestKey = JSON.stringify({ profile, templateId, request });
+  // A preview of other values is never shown or posted, not even until the next one arrives.
+  const preview = loadedPreview?.request === requestKey ? loadedPreview.preview : null;
 
   useEffect(() => {
     const sequence = ++previewSequence.current;
-    setPreview(null); setPreviewError("");
+    setLoadedPreview(null); setPreviewError("");
     if (!open || !form || missing) { setPreviewing(false); return; }
     setPreviewing(true);
     const timer = window.setTimeout(() => {
       void accountingApi.previewPostingTemplate(profile, templateId, request)
-        .then((next) => { if (sequence === previewSequence.current) setPreview(next); })
+        .then((next) => { if (sequence === previewSequence.current) setLoadedPreview({ request: requestKey, preview: next }); })
         .catch((cause) => { if (sequence === previewSequence.current) setPreviewError(translateError(cause)); })
         .finally(() => { if (sequence === previewSequence.current) setPreviewing(false); });
     }, PREVIEW_DELAY_MS);
     return () => window.clearTimeout(timer);
     // The request is identified by its serialization.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, form, missing, profile, requestKey]);
+  }, [open, form, missing, profile, requestKey, previewRefresh]);
 
   async function apply() {
     if (!form || missing || !preview || applying || loading || requestedTemplate || disabled) return;
-    if (operation.current?.request !== requestKey) operation.current = { request: requestKey, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    const { reviewed } = preview;
+    const attempt = operation.current = postingOperation(operation.current, reviewed,
+      () => ({ id: crypto.randomUUID(), createdAt: new Date().toISOString() }));
     setApplying(true); setError("");
     try {
       // The posting date itself must be inside the period, or the preview already refused it.
@@ -173,11 +179,15 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
         return day ? [{ label: input.label, value: day }] : [];
       });
       if (!await confirmDates(profile, dates, () => session?.isCurrent() !== false)) return;
-      const applied = await accountingApi.applyPostingTemplate(profile, templateId, request, operation.current.id, operation.current.createdAt);
+      const applied = await accountingApi.applyPostingTemplate(profile, reviewed, attempt.id, attempt.createdAt);
       operation.current = null;
       setOpen(false);
       await onApplied(applied.insertedIds[0]);
-    } catch (cause) { setError(translateError(cause)); } finally { setApplying(false); }
+    } catch (cause) {
+      setError(translateError(cause));
+      // The new rows are only shown. Posting them is another decision.
+      if (needsNewPreview(cause)) { setLoadedPreview(null); setPreviewRefresh((count) => count + 1); }
+    } finally { setApplying(false); }
   }
 
   function setValue(key: string, value: string) {

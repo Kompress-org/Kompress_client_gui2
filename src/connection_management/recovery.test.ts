@@ -8,6 +8,7 @@ const options = { checkCurrent() {}, wait: async () => {}, reportWaiting() {} };
 test("connection errors use structured status codes rather than display messages", () => {
   assert.equal(grpcErrorCode(unavailable), ConnectionErrorCode.Unavailable);
   assert.equal(grpcErrorCode({ kind: "grpc", code: ConnectionErrorCode.DeadlineExceeded }), ConnectionErrorCode.DeadlineExceeded);
+  assert.equal(grpcErrorCode({ kind: "grpc", code: ConnectionErrorCode.FailedPrecondition }), ConnectionErrorCode.FailedPrecondition);
   for (const value of [null, "Server temporarily unavailable", { kind: "grpc", code: "14" }, { kind: "other", code: 14 }, { code: 14 }]) {
     assert.equal(grpcErrorCode(value), null);
   }
@@ -57,6 +58,14 @@ test("inbox reads can resume after an outage without repeating a receive", () =>
   assert.ok(!isReadCommand("einvoicing_receive"));
 });
 
+test("reviewed operations are never repeated by the connection, their previews can be", async () => {
+  // A deletion, an import and a posting belong to one decision. Only the person repeats it.
+  for (const command of ["delete_table", "preview_import_csv", "start_import_csv", "apply_posting_template"]) {
+    assert.equal(isReadCommand(command), false, command);
+  }
+  assert.equal(isReadCommand("get_import_progress"), true);
+});
+
 test("writes and unknown commands are never replayed after an interrupted response", async () => {
   for (const command of ["create_record", "update_record", "delete_record", "apply_posting_template", "restore_report_draft", "einvoicing_issue_outgoing", "einvoicing_mark_sent", "new_command"]) {
     let calls = 0;
@@ -67,7 +76,7 @@ test("writes and unknown commands are never replayed after an interrupted respon
 });
 
 test("authentication and business errors leave the retry loop immediately", async () => {
-  for (const error of [{ kind: "grpc", code: 16 }, { kind: "grpc", code: 7 }, { kind: "grpc", code: 3 }, "Invalid settings"]) {
+  for (const error of [{ kind: "grpc", code: 16 }, { kind: "grpc", code: 7 }, { kind: "grpc", code: 3 }, { kind: "grpc", code: 9 }, { kind: "grpc", code: 10 }, "Invalid settings"]) {
     let calls = 0;
     await assert.rejects(retryReadCommand("get_record", async () => { calls++; throw error; }, options), cause => cause === error);
     assert.equal(calls, 1);

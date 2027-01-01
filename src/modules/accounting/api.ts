@@ -6,7 +6,7 @@ import type {
 } from "@/modules/accounting/lib/accounting";
 import type { CarryAccounts } from "@/modules/accounting/lib/carryAccounts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/modules/accounting/lib/financialReports";
-import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/modules/accounting/lib/postingTemplates";
+import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest, type ReviewedPosting } from "@/modules/accounting/lib/postingTemplates";
 import * as singleEntry from "@/modules/accounting/lib/singleEntryAccounting";
 
 export type AccountingSectionId = "balances" | "reports" | "journal" | "opening" | "year_closing" | "periods";
@@ -54,8 +54,8 @@ export const accountingApi = {
     invoke<unknown>("describe_posting_template", { profileName, templateId }).then(parsePostingTemplateDescription),
   previewPostingTemplate: (profileName: string, templateId: string, request: PostingTemplateRequest) =>
     invoke<unknown>("preview_posting_template", { profileName, templateId, ...request }).then(parsePostingTemplatePreview),
-  applyPostingTemplate: (profileName: string, templateId: string, request: PostingTemplateRequest, operationId: string, operationCreatedAt: string) =>
-    invoke<unknown>("apply_posting_template", { profileName, templateId, ...request, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
+  applyPostingTemplate: (profileName: string, reviewed: ReviewedPosting, operationId: string, operationCreatedAt: string) =>
+    invoke<unknown>("apply_posting_template", { profileName, reviewed, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
 
   singleEntryGetWorkspace: (payload: singleEntry.WorkspaceRequest) => invoke<unknown>("single_entry_get_workspace", { payload }).then(singleEntry.parseWorkspace),
   singleEntryOpenPeriod: (payload: singleEntry.OpenPeriodRequest) => invoke<unknown>("single_entry_open_period", { payload }).then(singleEntry.parsePeriod),

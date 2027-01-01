@@ -1,4 +1,5 @@
 import type { Money } from "@/shared/utils/money";
+import type { Int64 } from "@/shared/utils/int64";
 
 export const POSTING_TEMPLATES_TABLE = "post_templates";
 
@@ -17,7 +18,7 @@ export type PostingTemplateInput = {
 
 export type PostingTemplateDescription = {
   id: string;
-  version: string;
+  revision: Int64;
   name: string;
   tableName: string;
   currency: string;
@@ -32,16 +33,21 @@ export type GeneratedPostingRow = {
   values: Record<string, string>;
 };
 
-export type PostingTemplatePreview = {
+export type PostingTemplateRows = {
   currency: string;
   rows: GeneratedPostingRow[];
   totalDebit: Money | null;
   totalCredit: Money | null;
 };
 
-export type PostingTemplateApplied = { posting: PostingTemplatePreview; insertedIds: string[] };
-
 export type PostingTemplateRequest = { document: string; date: string; inputs: Record<string, string> };
+
+/** The values a preview was made of, as the server read them, and the token of its rows. Posted back unchanged. */
+export type ReviewedPosting = PostingTemplateRequest & { templateId: Int64; reviewToken: string };
+
+export type PostingTemplatePreview = PostingTemplateRows & { reviewed: ReviewedPosting };
+
+export type PostingTemplateApplied = { posting: PostingTemplateRows; insertedIds: string[] };
 
 const INPUT_KINDS: Record<number, PostingTemplateInputKind> = { 1: "money", 2: "decimal", 3: "text", 4: "date", 5: "account", 6: "record" };
 const SIDES: Record<number, PostingSide> = { 1: "debit", 2: "credit" };
@@ -72,7 +78,7 @@ export function parsePostingTemplateDescription(response: unknown): PostingTempl
   const value = record(response);
   return {
     id: text(value.template_id),
-    version: text(value.template_version),
+    revision: text(value.template_revision),
     name: text(value.name),
     tableName: text(value.table_name),
     currency: text(value.currency),
@@ -89,7 +95,19 @@ export function parsePostingTemplateDescription(response: unknown): PostingTempl
   };
 }
 
+function parseReviewedPosting(input: unknown): ReviewedPosting {
+  const value = record(input);
+  const { templateId, document, date, reviewToken } = value;
+  if (typeof templateId !== "string" || typeof document !== "string" || typeof date !== "string"
+    || typeof reviewToken !== "string" || !reviewToken) throw new Error("Posting template preview has no review");
+  return { templateId, document, date, inputs: Object.fromEntries(Object.entries(record(value.inputs)).map(([key, cell]) => [key, text(cell)])), reviewToken };
+}
+
 export function parsePostingTemplatePreview(response: unknown): PostingTemplatePreview {
+  return { ...parsePostingTemplateRows(response), reviewed: parseReviewedPosting(record(response).reviewed) };
+}
+
+function parsePostingTemplateRows(response: unknown): PostingTemplateRows {
   const value = record(response);
   return {
     currency: text(value.currency),
@@ -111,7 +129,7 @@ export function parsePostingTemplatePreview(response: unknown): PostingTemplateP
 export function parsePostingTemplateApplied(response: unknown): PostingTemplateApplied {
   const value = record(response);
   return {
-    posting: parsePostingTemplatePreview(value.posting),
+    posting: parsePostingTemplateRows(value.posting),
     insertedIds: (Array.isArray(value.inserted_ids) ? value.inserted_ids : []).map(text),
   };
 }
@@ -125,7 +143,7 @@ export function postingTemplatesFromHits(hits: Array<{ id: string; content_json?
   });
 }
 
-// The request with empty values dropped, so its serialization identifies one apply operation.
+// The request with empty values dropped, so its serialization identifies one preview.
 export function postingTemplateRequest(document: string, date: string, values: Record<string, string>): PostingTemplateRequest {
   const inputs = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ""));
   return { document: document.trim(), date, inputs };

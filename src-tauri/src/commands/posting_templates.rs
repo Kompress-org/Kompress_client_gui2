@@ -1,11 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
+use common::domain::{PostingTemplateId, ReviewToken, Reviewed};
 use common::proto::kompress::posting_templates::{
     self as api, posting_templates_client::PostingTemplatesClient,
 };
 use tauri::State;
 
-use crate::{commands::accounting::json_with_string_ids, commands::command_error, state::AppState};
+use crate::{commands::command_error, state::AppState, wire::to_json};
 
 fn service(
     state: &State<'_, AppState>,
@@ -26,33 +27,47 @@ fn service(
     ))
 }
 
-fn template_id(value: &str) -> Result<i64, String> {
-    match value.parse::<i64>() {
-        Ok(id) if id > 0 => Ok(id),
-        _ => Err("invalid template id".to_string()),
-    }
-}
-
-fn apply_request(
-    profile_name: String,
-    template_id: &str,
+/// The values a preview was made of and the token of the rows it showed. The page hands all of
+/// it back to post them. The values are never read or normalized again in between, so a
+/// template that changed meanwhile is refused, and a repeated operation stays the same request.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewedPosting {
+    template_id: PostingTemplateId,
     document: String,
     date: String,
-    inputs: HashMap<String, String>,
-) -> Result<api::ApplyPostingTemplateRequest, String> {
-    Ok(api::ApplyPostingTemplateRequest {
-        profile_name,
-        template_id: self::template_id(template_id)?,
-        document,
-        date,
-        inputs,
-    })
+    inputs: BTreeMap<String, String>,
+    review_token: ReviewToken,
+}
+
+impl ReviewedPosting {
+    fn of(request: api::PreviewPostingTemplateRequest, preview: &api::PostingTemplatePreview) -> Result<Self, String> {
+        let Reviewed { subject, token } = request.reviewed(preview).map_err(command_error)?;
+        Ok(Self {
+            template_id: subject.template_id.try_into().map_err(command_error::<common::domain::InvalidValue>)?,
+            document: subject.document,
+            date: subject.date,
+            inputs: subject.inputs.into_iter().collect(),
+            review_token: token,
+        })
+    }
+
+    fn apply_request(self, profile_name: String) -> api::ApplyPostingTemplateRequest {
+        let values = api::PreviewPostingTemplateRequest {
+            profile_name,
+            template_id: self.template_id.get(),
+            document: self.document,
+            date: self.date,
+            inputs: self.inputs.into_iter().collect(),
+        };
+        Reviewed::new(values, self.review_token).into()
+    }
 }
 
 async fn normalize_inputs(
     service: &mut PostingTemplatesClient<tonic::transport::Channel>,
     token: Option<&str>,
-    payload: &mut api::ApplyPostingTemplateRequest,
+    payload: &mut api::PreviewPostingTemplateRequest,
 ) -> Result<(), String> {
     let request = kompress_app::transport::authenticated_request(token, api::DescribePostingTemplateRequest {
         profile_name: payload.profile_name.clone(), template_id: payload.template_id,
@@ -73,16 +88,16 @@ async fn normalize_inputs(
 pub async fn describe_posting_template(
     state: State<'_, AppState>,
     profile_name: String,
-    template_id: String,
+    template_id: PostingTemplateId,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
     let payload = api::DescribePostingTemplateRequest {
         profile_name,
-        template_id: self::template_id(&template_id)?,
+        template_id: template_id.get(),
     };
     let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
-    json_with_string_ids(
+    to_json(
         service
             .describe_posting_template(request)
             .await
@@ -95,39 +110,39 @@ pub async fn describe_posting_template(
 pub async fn preview_posting_template(
     state: State<'_, AppState>,
     profile_name: String,
-    template_id: String,
+    template_id: PostingTemplateId,
     document: String,
     date: String,
     inputs: HashMap<String, String>,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
-    let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
+    let mut payload = api::PreviewPostingTemplateRequest {
+        profile_name, template_id: template_id.get(), document, date, inputs,
+    };
     normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
-    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
+    let request = kompress_app::transport::authenticated_request(token.as_deref(), payload.clone())
         .map_err(command_error)?;
-    json_with_string_ids(
-        service
-            .preview_posting_template(request)
-            .await
-            .map_err(command_error)?
-            .into_inner(),
-    )
+    let preview = service
+        .preview_posting_template(request)
+        .await
+        .map_err(command_error)?
+        .into_inner();
+    let reviewed = ReviewedPosting::of(payload, &preview)?;
+    let mut value = to_json(preview)?;
+    value["reviewed"] = serde_json::to_value(reviewed).map_err(command_error)?;
+    Ok(value)
 }
 
 #[tauri::command]
 pub async fn apply_posting_template(
     state: State<'_, AppState>,
     profile_name: String,
-    template_id: String,
-    document: String,
-    date: String,
-    inputs: HashMap<String, String>,
+    reviewed: ReviewedPosting,
     operation_id: String,
     operation_created_at: String,
 ) -> Result<serde_json::Value, String> {
     let (mut service, token) = service(&state)?;
-    let mut payload = apply_request(profile_name, &template_id, document, date, inputs)?;
-    normalize_inputs(&mut service, token.as_deref(), &mut payload).await?;
+    let payload = reviewed.apply_request(profile_name);
     let mut request = kompress_app::transport::authenticated_request(token.as_deref(), payload)
         .map_err(command_error)?;
     let operation = kompress_app::transport::PostOperation {
@@ -142,8 +157,68 @@ pub async fn apply_posting_template(
         .await
         .map_err(command_error)?
         .into_inner();
-    let inserted: Vec<String> = response.inserted_ids.iter().map(i64::to_string).collect();
-    let mut value = json_with_string_ids(response)?;
-    value["inserted_ids"] = serde_json::json!(inserted);
-    Ok(value)
+    to_json(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const WIDE: i64 = 9_007_199_254_740_993;
+
+    fn request() -> api::PreviewPostingTemplateRequest {
+        api::PreviewPostingTemplateRequest {
+            profile_name: "y2026".into(),
+            template_id: WIDE,
+            document: "FA1".into(),
+            date: "2026-12-31".into(),
+            inputs: [("suma".to_owned(), "10.50".to_owned()), ("ucet".to_owned(), "311001".to_owned())].into(),
+        }
+    }
+
+    fn preview(template_id: i64, review_token: &str) -> api::PostingTemplatePreview {
+        api::PostingTemplatePreview { template_id, review_token: review_token.into(), ..Default::default() }
+    }
+
+    /// The reviewed posting as the page holds it until the person confirms.
+    fn on_the_page(reviewed: ReviewedPosting) -> serde_json::Value {
+        serde_json::to_value(reviewed).unwrap()
+    }
+
+    #[test]
+    fn the_posting_carries_exactly_what_its_preview_was_made_of() {
+        let json = on_the_page(ReviewedPosting::of(request(), &preview(WIDE, "reviewed")).unwrap());
+        assert_eq!(json, json!({
+            "templateId": WIDE.to_string(), "document": "FA1", "date": "2026-12-31",
+            "inputs": { "suma": "10.50", "ucet": "311001" }, "reviewToken": "reviewed",
+        }));
+        let reviewed: ReviewedPosting = serde_json::from_value(json).unwrap();
+        // A retry after a lost answer is the same request, which the server recognizes.
+        let first = reviewed.clone().apply_request("y2026".into());
+        assert_eq!(first, reviewed.apply_request("y2026".into()));
+        assert_eq!(first.review_token, "reviewed");
+        assert_eq!((first.template_id, first.document, first.date, first.inputs),
+            (WIDE, request().document, request().date, request().inputs));
+    }
+
+    #[test]
+    fn a_changed_posting_has_another_review() {
+        let of = |token: &str| on_the_page(ReviewedPosting::of(request(), &preview(WIDE, token)).unwrap());
+        let (before, after) = (of("before"), of("after"));
+        assert_ne!(before["reviewToken"], after["reviewToken"]);
+        assert_eq!(before["inputs"], after["inputs"]);
+    }
+
+    #[test]
+    fn nothing_is_posted_without_its_own_preview() {
+        assert!(ReviewedPosting::of(request(), &preview(WIDE + 1, "reviewed")).is_err());
+        assert!(ReviewedPosting::of(request(), &preview(WIDE, "")).is_err());
+        let complete = on_the_page(ReviewedPosting::of(request(), &preview(WIDE, "reviewed")).unwrap());
+        for (field, value) in [("reviewToken", json!("")), ("reviewToken", json!(null)), ("templateId", json!(WIDE)), ("other", json!("1"))] {
+            let mut changed = complete.clone();
+            changed[field] = value;
+            assert!(serde_json::from_value::<ReviewedPosting>(changed).is_err(), "{field}");
+        }
+    }
 }
