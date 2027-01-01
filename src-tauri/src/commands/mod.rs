@@ -35,6 +35,7 @@ pub mod qr_decode;
 pub mod text_template;
 pub mod profile;
 pub mod rates;
+pub mod registry;
 pub mod record;
 pub mod record_form;
 pub mod record_scripts;

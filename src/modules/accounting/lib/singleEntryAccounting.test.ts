@@ -182,14 +182,15 @@ test("single-entry client enum values match the protobuf contract", () => {
 test("every single-entry RPC has a typed Tauri command and a client API call", () => {
   const proto = readFileSync(new URL("../../../../../common/proto/single_entry_accounting.proto", import.meta.url), "utf8");
   const bridge = readFileSync(new URL("../../../../src-tauri/src/commands/single_entry_accounting.rs", import.meta.url), "utf8");
-  const commands = readFileSync(new URL("../../../../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const commands = readFileSync(new URL("../../../../src-tauri/src/commands/registry.rs", import.meta.url), "utf8");
   const api = readFileSync(new URL("../api.ts", import.meta.url), "utf8");
   for (const [, method, request, response] of proto.matchAll(/rpc (\w+)\((\w+)\) returns \((\w+)\);/g)) {
     const command = "single_entry_" + method.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
     assert.ok(bridge.includes(`pub async fn ${command}(`), command);
-    assert.ok(bridge.includes(`payload: api::${request}`), request);
-    assert.ok(bridge.includes(`Result<api::${response}, String>`), response);
-    assert.ok(commands.includes(`commands::single_entry_accounting::${command}`), command);
+    // `Wire` stands around the messages with 64-bit integers. The contracts refuse one without it.
+    assert.match(bridge, new RegExp(`payload: (api::${request}|Wire<api::${request}>),`), request);
+    assert.match(bridge, new RegExp(`Result<(api::${response}|Wire<api::${response}>), String>`), response);
+    assert.ok(new RegExp(`commands::single_entry_accounting::${command}\\b`).test(commands), command);
     assert.ok(api.includes(`singleEntry${method}: (payload: singleEntry.${request})`), method);
     assert.ok(api.includes(`.then(singleEntry.parse${response})`), response);
   }

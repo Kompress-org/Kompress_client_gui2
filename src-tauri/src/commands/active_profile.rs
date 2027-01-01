@@ -2,8 +2,12 @@
 //!
 //! It changes only when the person chooses a profile, which reaches Rust through
 //! [`select_active_profile`]. Every command may touch the active profile and the
-//! shared one, and nothing else unless [`MAY_LEAVE_SCOPE`] names it. The last
+//! shared one, and nothing else unless the [`registry`] declares it. The last
 //! choice of each person is remembered by the interface, not here.
+//!
+//! A command that names only a period is not seen here. Reading one stays open,
+//! because a year is compared with the year before. Changing one is refused by
+//! `accounting::check_period_profile`.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -14,58 +18,11 @@ use tauri::{
     ipc::{Invoke, InvokeBody},
 };
 
+use super::registry::{self, Scope};
 use crate::state::AppState;
 
 /// The profile whose tables belong to every other profile.
 const SHARED_PROFILE: &str = "global";
-
-/// The commands that may name another profile. Everything else stays in the
-/// active one, also a command added later that nobody listed here.
-///
-/// A command that names only a period is not seen here. Reading one stays open,
-/// because a year is compared with the year before. Changing one is refused by
-/// `accounting::check_period_profile`.
-const MAY_LEAVE_SCOPE: &[&str] = &[
-    // The person manages the profiles themselves, and names each one.
-    "create_profile",
-    "delete_profile",
-    "copy_profile",
-    "plan_profile_blueprint_import",
-    "import_profile_blueprint",
-    // Creates the first table of a new profile. The command itself refuses an existing one.
-    "create_table",
-    // Admin and the choosers show the structure of any profile without changing it.
-    "get_profile_details",
-    "get_table_catalog",
-    "get_table_structure",
-    "get_table_column_info",
-    "get_table_definition",
-    "get_record_count",
-    "get_module_configuration",
-    // Lists what uses a shared table in every profile before it is renamed or imported into.
-    "list_enabled_document_templates",
-    "connect_list",
-    // A report can be copied from another profile. Saving it is checked.
-    "list_report_assets",
-    "get_report_asset",
-    // Accounting compares with the previous year and carries its balances forward.
-    "list_accounting_periods",
-    "single_entry_get_workspace",
-    "single_entry_get_statements",
-    // A shared company lists the updates waiting in every year. Applying them is checked.
-    "list_company_updates",
-    "preview_company_update",
-    // The history of shared invoices opens files issued in every year. Issuing is checked.
-    "einvoicing_preview_outgoing",
-    "einvoicing_get_issued",
-    "einvoicing_render_document",
-    "get_document_revision",
-    "get_document_template",
-    "get_document_output",
-    "preview_document_pdf",
-    // The developer guide only publishes which screen is shown.
-    "ui_guide_publish",
-];
 
 /// Maps from a column or another name the person chose to a value. A column may
 /// well be called `profile`, so nothing inside them names a profile.
@@ -181,7 +138,7 @@ fn check(active: &str, profile: &str) -> Result<(), String> {
 }
 
 fn check_command(active: &str, command: &str, arguments: &Value) -> Result<(), String> {
-    if MAY_LEAVE_SCOPE.contains(&command) {
+    if registry::policy(command).scope == Scope::AnyProfile {
         return Ok(());
     }
     // Received invoices are shared. Their year is the profile they are booked in.
@@ -360,12 +317,12 @@ mod tests {
     }
 
     #[test]
-    fn every_listed_command_exists_and_goes_through_the_check() {
+    fn the_app_runs_only_commands_that_went_through_the_check() {
         let app = include_str!("../lib.rs");
-        assert!(app.contains("active_profile::guarded(tauri::generate_handler!["));
-        for command in MAY_LEAVE_SCOPE {
-            assert!(app.contains(&format!("::{command},")), "{command} is not a command");
-        }
+        assert_eq!(app.matches("invoke_handler(").count(), 1);
+        assert!(app.contains(".invoke_handler(commands::registry::handler())"));
+        assert!(!app.contains("generate_handler!"));
+        assert!(include_str!("registry.rs").contains("active_profile::guarded::<Wry>(tauri::generate_handler!["));
     }
 
     #[test]
