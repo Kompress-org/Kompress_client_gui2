@@ -12,12 +12,12 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { useWorkspace } from "@/workspace/store";
 
 type Props = { profile: string; table: string; columns: SteelEditorProps["columns"]; disabled: boolean };
-type VersionActions = { revision: string; manual: boolean; buttons: string[]; script: string };
+type RecordVersionPolicy = { revision: string; manual: boolean; buttons: string[]; script: string };
 
-export function VersionActionsEditor({ profile, table, columns, disabled }: Props) {
+export function VersionPolicyEditor({ profile, table, columns, disabled }: Props) {
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState<VersionActions>();
-  const [draft, setDraft] = useState<VersionActions>();
+  const [saved, setSaved] = useState<RecordVersionPolicy>();
+  const [draft, setDraft] = useState<RecordVersionPolicy>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const dirty = saved && draft && JSON.stringify(saved) !== JSON.stringify(draft);
@@ -27,7 +27,7 @@ export function VersionActionsEditor({ profile, table, columns, disabled }: Prop
     let cancelled = false;
     setError("");
     setSaved(undefined);
-    void invoke<VersionActions>("get_version_actions", { profile, table }).then(
+    void invoke<RecordVersionPolicy>("get_record_version_policy", { profile, table }).then(
       (value) => { if (!cancelled) { setSaved(value); setDraft(value); } },
       (reason) => { if (!cancelled) setError(translateError(reason)); },
     );
@@ -49,7 +49,9 @@ export function VersionActionsEditor({ profile, table, columns, disabled }: Prop
     setSaving(true);
     setError("");
     try {
-      await invoke<VersionActions>("set_version_actions", { profile, table, ...draft });
+      await invoke<RecordVersionPolicy>("set_record_version_policy", {
+        profile, table, expectedRevision: draft.revision, manual: draft.manual, buttons: draft.buttons, script: draft.script,
+      });
       useWorkspace.getState().bumpRecordDataRevision();
       setOpen(false);
     } catch (reason) {

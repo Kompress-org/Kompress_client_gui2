@@ -90,7 +90,7 @@ fn version_member(member: wire::VersionMember, count: usize) -> Result<Value, St
     Ok(json!({
         "tableId": member.table_id.to_string(), "table": member.table_name,
         "id": member.row_id.to_string(),
-        "revision": member.row_revision.to_string(), "label": member.label, "baseline": member.baseline,
+        "revision": member.record_revision.to_string(), "label": member.label, "baseline": member.baseline,
         "capturedAt": captured.map(|at| at.to_string()), "metadata": metadata,
         "fields": fields, "movements": movements, "postings": postings, "overrides": overrides,
         "relations": relations,
@@ -141,35 +141,42 @@ fn version_graph(graph: wire::RecordVersionGraph) -> Result<Vec<Value>, String> 
     graph.members.into_iter().map(|member| version_member(member, count)).collect()
 }
 
-fn version_actions_payload(actions: wire::VersionActions) -> Value {
-    json!({ "revision": actions.revision.to_string(), "script": actions.script, "buttons": actions.buttons, "manual": actions.manual })
+fn version_policy_json(policy: wire::RecordVersionPolicy) -> Value {
+    json!({ "revision": policy.revision.to_string(), "script": policy.script, "buttons": policy.buttons, "manual": policy.manual })
 }
 
 #[tauri::command]
-pub async fn get_version_actions(
+pub async fn get_record_version_policy(
     state: State<'_, AppState>, profile: String, table: String,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
-    let args = wire::GetTableDataRequest { profile_name: profile, table_name: table, id: 0 };
+    let args = wire::GetRecordVersionPolicyRequest { profile_name: profile, table_name: table };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let actions = TablesDataClient::new(client.channel.clone()).get_version_actions(request)
+    let policy = TablesDataClient::new(client.channel.clone()).get_record_version_policy(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(version_actions_payload(actions))
+    Ok(version_policy_json(policy))
 }
 
 #[tauri::command]
-pub async fn set_version_actions(
-    state: State<'_, AppState>, profile: String, table: String, revision: String,
+pub async fn set_record_version_policy(
+    state: State<'_, AppState>, profile: String, table: String, expected_revision: String,
     manual: bool, buttons: Vec<String>, script: String,
 ) -> Result<Value, String> {
     let client = connection(&state)?;
-    let args = wire::VersionActions {
-        profile_name: profile, table_name: table, revision: parse_record_id(&revision)?, manual, buttons, script,
+    let args = wire::SetRecordVersionPolicyRequest {
+        profile_name: profile, table_name: table, expected_revision: policy_revision(&expected_revision)?,
+        manual, buttons, script,
     };
     let request = authenticated_request(client.auth_token.as_deref(), args).map_err(command_error)?;
-    let actions = TablesDataClient::new(client.channel.clone()).set_version_actions(request)
+    let policy = TablesDataClient::new(client.channel.clone()).set_record_version_policy(request)
         .await.map_err(command_error)?.into_inner();
-    Ok(version_actions_payload(actions))
+    Ok(version_policy_json(policy))
+}
+
+/// Zero is the revision of a table that has no policy yet.
+fn policy_revision(value: &str) -> Result<i64, String> {
+    value.parse().ok().filter(|revision| *revision >= 0)
+        .ok_or_else(|| format!("Invalid version policy revision: {value}"))
 }
 
 #[cfg(test)]
@@ -177,19 +184,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_actions_separate_manual_buttons_from_steel_events() {
-        let wire = wire::VersionActions {
+    fn a_version_policy_separates_manual_buttons_from_steel_events() {
+        let wire = wire::RecordVersionPolicy {
             revision: i64::MAX,
             manual: true,
             buttons: vec!["Approved".to_owned()],
             script: r#"(when (changed-to? "Stav" "k") (create-version "Order confirmed"))"#.to_owned(),
             ..Default::default()
         };
-        let actions = version_actions_payload(wire.clone());
-        assert_eq!(actions["revision"], i64::MAX.to_string());
-        assert_eq!(actions["manual"], true);
-        assert_eq!(actions["buttons"], json!(["Approved"]));
-        assert_eq!(actions["script"], wire.script);
+        let policy = version_policy_json(wire.clone());
+        assert_eq!(policy["revision"], i64::MAX.to_string());
+        assert_eq!(policy["manual"], true);
+        assert_eq!(policy["buttons"], json!(["Approved"]));
+        assert_eq!(policy["script"], wire.script);
+        assert_eq!(policy_revision(policy["revision"].as_str().unwrap()).unwrap(), i64::MAX);
+    }
+
+    #[test]
+    fn a_table_without_a_version_policy_has_revision_zero() {
+        let none = version_policy_json(wire::RecordVersionPolicy::default());
+        assert_eq!(policy_revision(none["revision"].as_str().unwrap()).unwrap(), 0);
+        for invalid in ["", "-1", "9223372036854775808"] {
+            assert!(policy_revision(invalid).is_err());
+        }
     }
 
     #[test]
@@ -209,7 +226,7 @@ mod tests {
     #[test]
     fn named_version_preserves_baselines_and_validates_references() {
         let mut member = wire::VersionMember {
-            table_id: i64::MAX, row_id: i64::MAX - 1, row_revision: i64::MAX - 2,
+            table_id: i64::MAX, row_id: i64::MAX - 1, record_revision: i64::MAX - 2,
             baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),
             relations: vec![wire::VersionRelation {
                 key: Some(i64::MAX - 4), member_index: 1, baseline: true, captured_at: Some(wire::record_timestamp(jiff::Timestamp::UNIX_EPOCH)),

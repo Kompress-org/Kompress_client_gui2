@@ -7,7 +7,7 @@ import { PageHeader } from "@/shared/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { RefreshButton } from "@/shared/layout/RefreshButton";
 import { recordSearchProfile } from "@/records/lib/searchProfile";
-import { VersionActionsEditor } from "@/records/history/versions/VersionActionsEditor";
+import { VersionPolicyEditor } from "@/records/history/versions/VersionPolicyEditor";
 import { SteelEditor } from "@/scripts/components/SteelEditor";
 import { requestInteractionDialog } from "@/shared/utils/confirmService";
 import { Button } from "@/shared/ui/button";
@@ -338,7 +338,7 @@ export default function InteractionsPage() {
               ))}
             </SelectContent>
           </Select>
-          {target && <VersionActionsEditor key={JSON.stringify([versionProfile, selectedTable])} profile={versionProfile} table={target.table}
+          {target && <VersionPolicyEditor key={JSON.stringify([versionProfile, selectedTable])} profile={versionProfile} table={target.table}
             columns={steelColumns} disabled={saving || busy || baseline.table !== selectedTable} />}
           <RefreshButton loading={busy} disabled={saving}
             onRefresh={() => guard(discardFor(tr("interaction-reload")), () => loadTableData(true, selectedRule?.name))} />
