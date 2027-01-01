@@ -31,7 +31,11 @@ export function describe({ kind, only_when }: Value, earlier: Target[], full = f
   if (!kind) return tr("connect-setup-source-column");
   if ("Source" in kind) return name(kind.Source);
   if ("Child" in kind) return name(kind.Child.column) + rules(kind.Child.find);
-  if ("Fixed" in kind) return cellText(kind.Fixed) || tr("connect-setup-fixed");
+  if ("Fixed" in kind) {
+    const fixed = kind.Fixed.kind;
+    const label = cellText(kind.Fixed) || tr("connect-setup-fixed");
+    return full && fixed && "Link" in fixed ? `${label} #${fixed.Link.id}` : label;
+  }
   if ("Today" in kind) return tr("connect-setup-today");
   if ("ThisRecord" in kind) return tr("connect-setup-this-record");
   if ("SourceRecord" in kind) return tr("connect-setup-source-record");

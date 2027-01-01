@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { Badge } from "@/shared/ui/badge";
@@ -39,16 +40,21 @@ export function ChooseConnection({ file, name, dirty, onChoose, onClose }: {
       </DialogHeader>
       {dirty && <FeedbackAlert tone="warning">{tr("connect-import-replaces")}</FeedbackAlert>}
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {connections.map((connection, i) => <Button key={i} variant="outline" onClick={() => choose(connection)}
-        className="h-auto min-w-0 flex-col items-start gap-1 py-2 text-left whitespace-normal">
-        <span className="flex max-w-full flex-wrap items-center gap-2">
-          {connection.name}
-          {connection.name === name && <Badge variant="secondary">{tr("connect-import-same-name")}</Badge>}
-        </span>
-        <span className="max-w-full text-sm font-normal text-muted-foreground">
-          {connection.source?.name} → {connection.groups.map(group => group.label).join(", ")}
-        </span>
-      </Button>)}
+      <div className="max-h-[50dvh] min-w-0 divide-y overflow-y-auto rounded-md border">
+        {connections.map((connection, i) => <Button key={i} variant="ghost" onClick={() => choose(connection)}
+          className="h-auto w-full justify-between rounded-none px-3 py-3 text-left whitespace-normal focus-visible:ring-inset">
+          <span className="min-w-0 space-y-1">
+            <span className="flex flex-wrap items-center gap-2">
+              {connection.name}
+              {connection.name === name && <Badge variant="secondary">{tr("connect-import-same-name")}</Badge>}
+            </span>
+            <span className="block text-xs font-normal text-muted-foreground">
+              {connection.source?.name} → {connection.groups.map(group => group.label || group.targets.map(row => row.table?.name).join(", ")).join(", ")}
+            </span>
+          </span>
+          <ChevronRight className="text-muted-foreground" />
+        </Button>)}
+      </div>
     </DialogContent>
   </Dialog>;
 }

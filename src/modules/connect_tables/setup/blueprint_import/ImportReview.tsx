@@ -1,8 +1,7 @@
 import { useMemo } from "react";
-import { Undo2 } from "lucide-react";
+import { ArrowRightLeft, Minus, Plus, Undo2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
 import { FeedbackAlert } from "@/shared/layout/FeedbackAlert";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import type { Column, Connection, Group, Target } from "../../api";
 import { connectionForSave, mainRow } from "../editing";
@@ -67,41 +66,51 @@ export function ImportReview({ file, missing, saved, draft, busy, focused, onFoc
   const kindOf = ({ before, after }: Change) => !before ? "added" : !after ? "removed" : "changed";
   const count = { added: 0, removed: 0, changed: 0 };
   for (const change of sections.flatMap(section => section.changes)) count[kindOf(change)]++;
-  const badges = {
-    added: <Badge>{tr("connect-import-added")}</Badge>,
-    removed: <Badge variant="destructive">{tr("connect-import-removed")}</Badge>,
-    changed: <Badge variant="secondary">{tr("connect-import-changed")}</Badge>,
+  const empty = <span className="text-xs italic text-muted-foreground">{tr("connect-import-no-value")}</span>;
+  const statuses = {
+    added: <Plus className="size-4 text-success-text" aria-label={tr("connect-import-added")} />,
+    removed: <Minus className="size-4 text-destructive-text" aria-label={tr("connect-import-removed")} />,
+    changed: <ArrowRightLeft className="size-4 text-muted-foreground" aria-label={tr("connect-import-changed")} />,
   };
 
-  return <section className="min-w-0 space-y-2 rounded-lg border p-3">
-    <div className="flex flex-wrap items-center gap-2">
-      <h3 className="min-w-0 flex-[1_1_10rem] font-semibold">{tr("connect-import-review", { file })}</h3>
-      <Button size="sm" variant="outline" disabled={busy} onClick={onCancel}><Undo2 />{tr("connect-import-cancel")}</Button>
+  return <section className="min-w-0 rounded-lg border">
+    <div className="flex flex-wrap items-center gap-x-3 px-3 py-2">
+      <div className="min-w-0 flex-[1_1_12rem]">
+        <h3 className="font-semibold">{tr("connect-import-review", { file })}</h3>
+        <p className="text-xs text-muted-foreground">{tr(sections.length ? "connect-import-help" : "connect-import-same")}</p>
+      </div>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}><Undo2 />{tr("connect-import-cancel")}</Button>
     </div>
-    <p className="text-muted-foreground">{tr("connect-import-help")}</p>
     {missing.length > 0 && <FeedbackAlert tone="warning">{tr("connect-import-missing", { names: missing.join(", ") })}</FeedbackAlert>}
-    {!sections.length ? <p>{tr("connect-import-same")}</p> : <details open>
-      <summary className="cursor-pointer py-1 font-medium">{tr("connect-import-summary", count)}</summary>
-      <div className="max-h-[45vh] space-y-3 overflow-y-auto">
+    {sections.length > 0 && <details open className="border-t">
+      <summary className="cursor-pointer px-3 py-2 text-xs font-medium hover:bg-muted">{tr("connect-import-summary", count)}</summary>
+      <div className="max-h-[38dvh] overflow-y-auto">
         {/* The row whose mapping is open comes first. */}
         {[...sections].sort((a, b) => Number(isFocused(b)) - Number(isFocused(a))).map(section => (
-          <div key={`${section.group?.key} ${section.target?.key}`} className="min-w-0 rounded-md border">
-            <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-3 py-1">
-              <h4 className="mr-auto min-w-0 font-medium">{title(section)}</h4>
-              {section.target && !isFocused(section) && rows.includes(section.target) && <Button size="xs" variant="link"
-                onClick={() => onFocusTarget(section.target!.key)}>{tr("connect-setup-mapping")}</Button>}
+          <div key={`${section.group?.key} ${section.target?.key}`} className="min-w-0">
+            <div className="sticky top-0 grid items-center gap-x-3 border-y bg-muted px-3 py-1.5 text-xs @xl:grid-cols-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                <h4 className="font-semibold">{title(section)}</h4>
+                {section.target && !isFocused(section) && rows.includes(section.target) && <Button size="xs" variant="link"
+                  onClick={() => onFocusTarget(section.target!.key)}>{tr("connect-setup-mapping")}</Button>}
+              </div>
+              <span className="hidden text-muted-foreground @xl:block">{tr("connect-import-before")}</span>
+              <span className="hidden font-medium @xl:block">{tr("connect-import-after")}</span>
             </div>
             <ul className="divide-y">
               {section.changes.map((change, i) => {
                 const now = change.before && text(change.field, change.before, savedRows);
                 const then = change.after && text(change.field, change.after, rows);
-                return <li key={i} className="grid min-w-0 gap-x-3 gap-y-1 px-3 py-2 @2xl:grid-cols-3">
-                  <div className="flex min-w-0 flex-wrap content-start items-start gap-2">
-                    {badges[kindOf(change)]}<span className="min-w-0 font-medium">{label(section, change)}</span>
+                return <li key={i} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 px-3 py-2 @xl:grid-cols-3">
+                  <div className="col-span-2 flex min-w-0 items-start gap-2 font-medium @xl:col-span-1">
+                    <span className="mt-0.5 shrink-0">{statuses[kindOf(change)]}</span>{label(section, change)}
                   </div>
-                  {[[tr("connect-import-before"), now], [tr("connect-import-after"), then]].map(([side, shown]) => <div key={side} className="min-w-0">
-                    {shown && <><span className="block text-xs text-muted-foreground">{side}</span>{shown}</>}
-                  </div>)}
+                  <div className="min-w-0 text-muted-foreground">
+                    <span className="block text-xs @xl:sr-only">{tr("connect-import-before")}</span>{now || empty}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block text-xs text-muted-foreground @xl:sr-only">{tr("connect-import-after")}</span>{then || empty}
+                  </div>
                   {now === then && <p className="col-span-full text-xs text-muted-foreground">{tr("connect-import-internal")}</p>}
                 </li>;
               })}
