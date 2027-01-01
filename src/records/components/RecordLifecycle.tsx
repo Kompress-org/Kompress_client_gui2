@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, LockKeyhole, ArchiveRestore } from "lucide-react";
 import { toast } from "sonner";
 import { translate as tr, translateError } from "@/i18n";
-import { invoke } from "@/shared/api/transport";
+import type { RetiredRecord } from "@/shared/api/generated/types/desktop/record_actions";
+import { call } from "@/shared/api/transport";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Badge } from "@/shared/ui/badge";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
@@ -13,9 +14,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { LedgerCorrectionDialog } from "./LedgerCorrectionDialog";
 import { unlockWithReview } from "./OwnerMoveReview";
+import { completed, previewed } from "@/records/lib/ownerMoves";
 import { deliveryInfo, lockedColumns, protectedWithoutManualLock, RecordDelivery, restricted, type LockedColumns, type RecordAction, type RecordStatus } from "@/records/lib/lifecycle";
 
-type Retired = { id: string; revision: string; at: string; label: string[]; sealed: boolean; ownerRetired: boolean };
 type Choice = { id: string; revision: string; action: RecordAction };
 
 export function useRecordStatus(profile: string, table: string, id: string, revision: RowRevision, epoch: number) {
@@ -24,7 +25,7 @@ export function useRecordStatus(profile: string, table: string, id: string, revi
   useEffect(() => {
     if (!profile || !table || !id) return;
     let active = true;
-    void invoke<RecordStatus>("record_status", { profile, table, id }).then(row => {
+    void call("record_status", { profile, table, id }).then(row => {
       if (!active) return;
       const stale = row.supported && revision !== "0" && row.revision !== revision;
       // Settlement can advance the revision before the form reloads. Show the
@@ -98,7 +99,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
   const [reason, setReason] = useState("");
   const [correcting, setCorrecting] = useState(false);
   const [browsing, setBrowsing] = useState(false);
-  const [rows, setRows] = useState<Retired[]>([]);
+  const [rows, setRows] = useState<RetiredRecord[]>([]);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -108,7 +109,7 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
     setLoading(true);
     setError("");
     try {
-      const page = await invoke<{ rows: Retired[]; more: boolean }>("list_retired_records", { profile, table, after: after ?? null });
+      const page = await call("list_retired_records", { profile, table, after: after ?? null });
       setRows(old => after ? [...old, ...page.rows] : page.rows);
       setMore(page.more);
     } catch (cause) {
@@ -129,12 +130,12 @@ export function RecordLifecycle({ profile, table, id, status, statusError, disab
     setError("");
     try {
       const args = { profile, table, ...choice, reason };
-      const save = (reviewToken: string | null) => invoke<RecordStatus>("change_record_status", { ...args, reviewToken });
+      const save = async (reviewToken: string | null) => completed(await call("change_record_status", { ...args, reviewToken }));
       if (choice.action === "remove_manual_lock" || choice.action === "restore") {
         setChoice(undefined);
         setBrowsing(false);
         const after = await unlockWithReview(table, choice.id, save,
-          () => invoke("change_record_status", { ...args, reviewToken: "" }));
+          async () => previewed(await call("change_record_status", { ...args, reviewToken: "" })));
         if (!after) return;
         if (protectedWithoutManualLock(choice.action, after)) toast.info(tr("row-still-protected", { state: statusLabel(after) }));
       } else {

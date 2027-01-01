@@ -1,35 +1,11 @@
 import { isCompanyTable } from "./companies.ts";
 import { sameAmount } from "./computedScripts.ts";
-import type { RecordCell, RecordChange, RecordFieldKind, ValueChange } from "./recordCell.ts";
+import type { CopiedField, CopiedFields, Selection } from "../../shared/api/generated/types/desktop/record_copied_fields.ts";
+import type { RecordCell } from "./recordCell.ts";
 
-export type CopiedField = {
-  column: string;
-  field_type: RecordFieldKind;
-  source_table: string;
-  source_id: string;
-  source_revision: string;
-  latest_revision: string;
-  source_entry_id: string | null;
-  latest_entry_id: string | null;
-  copied: RecordCell | null;
-  manual: RecordCell | null;
-  latest: RecordCell | null;
-  after: RecordCell | null;
-  /** The field may hold a manual value over its copy. */
-  overridable: boolean;
-};
-
-export type CopiedSelection = {
-  column: string;
-  action: "refresh" | "reset_override" | "refresh_replace_override" | "keep_as_manual";
-};
-
-export type CopiedPreview = {
-  fields: CopiedField[];
-  preview_token: string;
-  changes: ValueChange[];
-  ledgers: RecordChange[];
-};
+export type { CopiedField };
+export type CopiedPreview = CopiedFields;
+export type CopiedSelection = Selection;
 
 export type CopiedChoice = "keep" | CopiedSelection["action"];
 

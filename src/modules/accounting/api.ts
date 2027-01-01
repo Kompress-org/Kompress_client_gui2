@@ -1,8 +1,9 @@
-import type { OwnerMovePreview } from "@/records/lib/ownerMoves";
-import { invoke, type Availability } from "@/shared/api/transport";
+import { completed, previewed } from "@/records/lib/ownerMoves";
+import type { AccountingFacts } from "@/shared/api/generated/types/kompress_app/availability";
+import { call, invoke } from "@/shared/api/transport";
 import type {
-  AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
-  PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
+  AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
+  PeriodBalance, PeriodDenominationBalance, TrialBalance, UnbalancedJournal,
 } from "@/modules/accounting/lib/accounting";
 import type { CarryAccounts } from "@/modules/accounting/lib/carryAccounts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/modules/accounting/lib/financialReports";
@@ -10,34 +11,33 @@ import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePost
 import type { Int64 } from "@/shared/utils/int64";
 import * as singleEntry from "@/modules/accounting/lib/singleEntryAccounting";
 
-export type AccountingSectionId = "balances" | "reports" | "journal" | "opening" | "year_closing" | "periods";
-export type AccountingFacts = { hasPeriod: boolean; yearClosingEnabled: boolean; canManageAccounting: boolean; canManageProfile: boolean };
+export type { AccountingFacts, AccountingSection as AccountingSectionId } from "@/shared/api/generated/types/kompress_app/availability";
 
 export const accountingApi = {
   accountingAvailability: (facts: AccountingFacts) =>
-    invoke<{ section: AccountingSectionId; availability: Availability }[]>("accounting_availability", { facts }),
+    call("accounting_availability", { facts }),
 
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
     invoke<{ journals: JournalSummary[]; total_count: Int64; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
   searchJournalsPage: (query: JournalPageQuery) =>
     invoke<{ journals: JournalSummary[]; total_count: Int64; next_page_token: string }>("search_journals_page", { profileName: query.profile, nameQuery: query.text, status: query.status, periodFrom: query.periodFrom, periodTo: query.periodTo, account: query.account, newestFirst: query.newestFirst, pageSize: query.pageSize, pageToken: query.pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
-  getAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("get_accounting_period", { periodId }),
-  closeJournal: (profileName: string, journalId: string) => invoke<unknown>("close_journal", { profileName, journalId }),
-  reopenJournal: (profileName: string, journalId: string) => invoke<unknown>("reopen_journal", { profileName, journalId }),
+  getAccountingPeriod: (periodId: string) => call("get_accounting_period", { periodId }),
+  closeJournal: (profileName: string, journalId: string) => call("close_journal", { profileName, journalId }),
+  reopenJournal: (profileName: string, journalId: string) => call("reopen_journal", { profileName, journalId }),
   getAccountingStatus: (profileName: string) => invoke<AccountingStatus>("get_accounting_status", { profileName }),
   listUnbalancedJournals: (profileName: string, pageSize = 50, pageToken = "", currency = "") =>
     invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: Int64; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),
   configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
-    invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
-  closeAccountingPeriod: (periodId: string, revaluationPreview: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId, revaluationPreview }),
-  reopenAccountingPeriod: (periodId: string, reviewToken: string | null) =>
-    invoke<AccountingPeriod>("reopen_accounting_period", { periodId, reviewToken }),
-  previewReopenAccountingPeriod: (periodId: string) =>
-    invoke<OwnerMovePreview>("reopen_accounting_period", { periodId, reviewToken: "" }),
-  approveProfile: (profileName: string) => invoke<ProfileApproval>("approve_profile", { profileName }),
-  getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
-  listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
+    call("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
+  closeAccountingPeriod: (periodId: string, revaluationPreview: string) => call("close_accounting_period", { periodId, revaluationPreview }),
+  reopenAccountingPeriod: async (periodId: string, reviewToken: string | null) =>
+    completed(await call("reopen_accounting_period", { periodId, reviewToken })),
+  previewReopenAccountingPeriod: async (periodId: string) =>
+    previewed(await call("reopen_accounting_period", { periodId, reviewToken: "" })),
+  approveProfile: (profileName: string) => call("approve_profile", { profileName }),
+  getProfileApproval: (profileName: string) => call("get_profile_approval", { profileName }),
+  listAccountingPeriods: (profileName: string) => call("list_accounting_periods", { profileName }),
   listPeriodBalances: (periodId: string, previewRevaluation = false) =>
     invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[]; revaluation_preview: string }>("list_period_balances", { periodId, previewRevaluation }),
   getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
@@ -48,15 +48,15 @@ export const accountingApi = {
   listFinancialReports: (profileName: string, beforeId = "0") => invoke<unknown>("list_financial_reports", { profileName, beforeId }).then(parseFinancialReportPage),
 
   listCarryAccounts: (targetPeriodId: string) => invoke<CarryAccounts>("list_carry_accounts", { targetPeriodId }),
-  copyCarryAccountsClosingRules: (targetPeriodId: string) => invoke<void>("copy_carry_accounts_closing_rules", { targetPeriodId }),
+  copyCarryAccountsClosingRules: (targetPeriodId: string) => call("copy_carry_accounts_closing_rules", { targetPeriodId }),
   listCarryForward: (targetPeriodId: string) => invoke<CarryForward>("list_carry_forward", { targetPeriodId }),
 
   describePostingTemplate: (profileName: string, templateId: string) =>
-    invoke<unknown>("describe_posting_template", { profileName, templateId }).then(parsePostingTemplateDescription),
+    call("describe_posting_template", { profileName, templateId }).then(parsePostingTemplateDescription),
   previewPostingTemplate: (profileName: string, templateId: string, request: PostingTemplateRequest) =>
-    invoke<unknown>("preview_posting_template", { profileName, templateId, ...request }).then(parsePostingTemplatePreview),
+    call("preview_posting_template", { profileName, templateId, ...request }).then(parsePostingTemplatePreview),
   applyPostingTemplate: (profileName: string, reviewed: ReviewedPosting, operationId: string, operationCreatedAt: string) =>
-    invoke<unknown>("apply_posting_template", { profileName, reviewed, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
+    call("apply_posting_template", { profileName, reviewed, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
 
   singleEntryGetWorkspace: (payload: singleEntry.WorkspaceRequest) => invoke<unknown>("single_entry_get_workspace", { payload }).then(singleEntry.parseWorkspace),
   singleEntryOpenPeriod: (payload: singleEntry.OpenPeriodRequest) => invoke<unknown>("single_entry_open_period", { payload }).then(singleEntry.parsePeriod),
@@ -73,9 +73,9 @@ export const accountingApi = {
   singleEntryGetStatements: (payload: singleEntry.StatementsRequest) => invoke<unknown>("single_entry_get_statements", { payload }).then(singleEntry.parseStatements),
   singleEntryClosePeriod: (payload: singleEntry.ClosePeriodRequest) => invoke<unknown>("single_entry_close_period", { payload }).then(singleEntry.parseStatements),
   singleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest, token: string | null) =>
-    invoke<unknown>("single_entry_reopen_period", { payload: { ...payload, preview_token: token ?? "" }, preview: false }).then(singleEntry.parsePeriod),
+    call("single_entry_reopen_period", { payload: { ...payload, preview_token: token ?? "" }, preview: false }).then(completed).then(singleEntry.parsePeriod),
   previewSingleEntryReopenPeriod: (payload: singleEntry.ReopenPeriodRequest) =>
-    invoke<OwnerMovePreview>("single_entry_reopen_period", { payload: { ...payload, preview_token: "" }, preview: true }),
+    call("single_entry_reopen_period", { payload: { ...payload, preview_token: "" }, preview: true }).then(previewed),
   singleEntrySaveSettings: (payload: singleEntry.SaveSettingsRequest) => invoke<unknown>("single_entry_save_settings", { payload }).then(singleEntry.parseSettings),
   singleEntrySaveComparatives: (payload: singleEntry.SaveComparativesRequest) => invoke<unknown>("single_entry_save_comparatives", { payload }).then(singleEntry.parseComparatives),
   singleEntryGetTableWorkflow: (payload: singleEntry.TableWorkflowRequest) => invoke<unknown>("single_entry_get_table_workflow", { payload }).then(singleEntry.parseTableWorkflow),
@@ -87,7 +87,7 @@ export const accountingApi = {
   singleEntryGetClosingChecklist: (payload: singleEntry.StatementsRequest) => invoke<unknown>("single_entry_get_closing_checklist", { payload }).then(singleEntry.parseClosingChecklist),
   singleEntrySaveInventoryCount: (payload: singleEntry.SaveInventoryCountRequest) => invoke<unknown>("single_entry_save_inventory_count", { payload }).then(singleEntry.parseInventoryCount),
 
-  decimalParse: (value: string) => invoke<{ value: string; is_zero: boolean }>("decimal_parse", { value }),
-  moneySum: (currency: string, amounts: string[]) => invoke<string>("money_sum", { currency, amounts }),
-  moneyMinimum: (currency: string, left: string, right: string) => invoke<string>("money_minimum", { currency, left, right }),
+  decimalParse: (value: string) => call("decimal_parse", { value }),
+  moneySum: (currency: string, amounts: string[]) => call("money_sum", { currency, amounts }),
+  moneyMinimum: (currency: string, left: string, right: string) => call("money_minimum", { currency, left, right }),
 };

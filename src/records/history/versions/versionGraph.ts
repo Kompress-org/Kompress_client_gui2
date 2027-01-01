@@ -1,3 +1,4 @@
+import type { VersionInfo, VersionList } from "../../../shared/api/generated/types/desktop/record_history.ts";
 import type { MoneyRounding } from "../../../shared/utils/protocolEnums.ts";
 import type { OverrideSource } from "../../lib/computedScripts.ts";
 import type { DuplicateMovement } from "../../lib/recordDuplicate.ts";
@@ -26,15 +27,11 @@ function compareFields(left: VersionField[], right: VersionField[]) {
   });
 }
 
-export type VersionInfo = {
-  versionId: string; rootTable: string; rootId: string; number: string;
-  name: string; actor: string; createdAt: string;
-};
+export type { VersionInfo, VersionList };
 
 export function versionTitle(info: VersionInfo) {
   return `${info.rootTable} #${info.rootId} · #${info.number} · ${info.name}`;
 }
-export type VersionList = { versions: VersionInfo[]; buttons: string[]; manual: boolean };
 export type VersionTarget = { profile: string; table: string; id: string };
 export type VersionRelation = { key: string | null; column: string; incoming: boolean; baseline: boolean; capturedAt: string | null; index: number };
 

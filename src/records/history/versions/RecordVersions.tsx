@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { ArrowLeft, Camera } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
-import { invoke } from "@/shared/api/transport";
+import { call, invoke } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -96,7 +96,7 @@ export function RecordVersions({ ref, profile, table, id, revision, versionRevie
     if ((!canCreate && !open) || saving) return;
     let cancelled = false;
     setLoadError("");
-    void invoke<VersionList>("list_record_versions", { profile, table, id }).then(
+    void call("list_record_versions", { profile, table, id }).then(
       (data) => { if (!cancelled) setList(data); },
       (reason) => { if (!cancelled) { setList(undefined); setLoadError(translateError(reason)); } },
     );

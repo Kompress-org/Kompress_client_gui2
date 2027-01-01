@@ -1,20 +1,18 @@
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { invoke } from "@/shared/api/transport";
+import type { BlockerGroup, DeletionBlockers } from "@/shared/api/generated/types/desktop/record_actions";
+import { call } from "@/shared/api/transport";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/shared/ui/button";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 
-type Group = { table: string; count: number; ids: string[]; more: boolean };
-type Blockers = { groups: Group[]; restricted: boolean };
-
 export function deletionBlockers(profile: string, table: string, id: string, child?: string, after?: string) {
-  return invoke<Blockers>("list_deletion_blockers", { profile, table, id, child: child ?? null, after: after ?? null });
+  return call("list_deletion_blockers", { profile, table, id, child: child ?? null, after: after ?? null });
 }
 
 export function DeletionReview({ profile, table, id, initial, onClose, onOpen }: {
-  profile: string; table: string; id: string; initial: Blockers;
+  profile: string; table: string; id: string; initial: DeletionBlockers;
   onClose: () => void; onOpen: (table: string, id: string) => void;
 }) {
   const [groups, setGroups] = useState(initial.groups);
@@ -22,7 +20,7 @@ export function DeletionReview({ profile, table, id, initial, onClose, onOpen }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function more(group: Group) {
+  async function more(group: BlockerGroup) {
     setLoading(true);
     setError("");
     try {

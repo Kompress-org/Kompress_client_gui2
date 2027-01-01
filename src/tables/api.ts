@@ -1,7 +1,10 @@
-import { invoke } from "@/shared/api/transport";
+import type { CarryRulesResponse } from "@/shared/api/generated/types/desktop/carry";
+import type { TableDeletionPlan } from "@/shared/api/generated/types/desktop/design";
+import { call, invoke } from "@/shared/api/transport";
+import type { TableQrInputConfig } from "@/qr_scan/lib/qrTableConfig";
 import type { Int64 } from "@/shared/utils/int64";
 import type { LinkMode } from "@/tables/lib/linkMode";
-import type { CarryDefaultChange, CarryRuleKind, CarryRules, CarryScope, CarryTransfer, EffectiveCarryRules } from "@/tables/lib/carryMappings";
+import type { CarryRules, CarryScope, CarryTransfer } from "@/tables/lib/carryMappings";
 
 /** Mirrors `kompress_app::field_info::FieldOriginKind`. */
 export type ColumnOriginKind =
@@ -136,18 +139,9 @@ export type ColumnInfo = {
   carry: ColumnCarryRule | null;
 };
 
-export type TableDeletionRemovalKind = "script" | "validationRule";
-export type TableDeletionBlockerKind = "hasRows" | "rowHistory" | "incomingLink" | "linkedValueSource" | "scriptReads" | "ledgerPosting" | "carriedTable" | "module";
+export type { TableDeletionPlan };
 /** What a deletion is confirmed with: the reviewed table itself and everything its plan covered. */
-export type TableDeletionReview = { tableId: Int64; reviewToken: string };
-export interface TableDeletionPlan extends TableDeletionReview {
-  /** Whether the profile goes too when this person confirms. */
-  deletesProfile: boolean;
-  /** Rules for named versions that go with the table. The server tells only how many. */
-  versionPolicyCount: number;
-  removals: { kind: TableDeletionRemovalKind; column: string; description: string }[];
-  blockers: { kind: TableDeletionBlockerKind; profileName: string; table: string; column: string; message: string }[];
-}
+export type TableDeletionReview = Pick<TableDeletionPlan, "tableId" | "reviewToken">;
 
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 export type LinkedValueDefinition = { link_column: string; source_column: string; mode: LinkMode; overridable?: boolean };
@@ -203,9 +197,7 @@ export type TablePolicyResult =
 
 export type CreateTableResponse = { success: boolean; sql: string };
 
-export type CarryRulesResponse = EffectiveCarryRules & { rules: CarryRules; table_revision: Int64; can_edit_defaults: boolean };
-type SavedCarryRules = { carry: CarryRulesResponse; written_table_revision: Int64 | null };
-type TableQrInputConfigResult = { config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> }; table_revision: Int64 };
+export type { CarryRulesResponse };
 
 export const tablesApi = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
@@ -216,9 +208,9 @@ export const tablesApi = {
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
-  getTableDeletionPlan: (profileName: string, tableName: string) => invoke<TableDeletionPlan>("get_table_deletion_plan", { profileName, tableName }),
+  getTableDeletionPlan: (profileName: string, tableName: string) => call("get_table_deletion_plan", { profileName, tableName }),
   deleteTable: (profileName: string, tableName: string, { tableId, reviewToken }: TableDeletionReview) =>
-    invoke<{ success: boolean; message: string }>("delete_table", { profileName, tableName, tableId, reviewToken }),
+    call("delete_table", { profileName, tableName, tableId, reviewToken }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
@@ -230,32 +222,25 @@ export const tablesApi = {
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   getTableQrInputConfig: (profileName: string, tableName: string) =>
-    invoke<TableQrInputConfigResult>(
-      "get_table_qr_input_config",
-      { profileName, tableName },
-    ),
+    call("get_table_qr_input_config", { profileName, tableName }),
   setTableQrInputConfig: (
     profileName: string,
     tableName: string,
-    config: { enabled: boolean; field_mappings: Array<{ qr_field: string; column_name: string }> },
+    config: TableQrInputConfig,
     expectedTableRevision: Int64,
-  ) =>
-    invoke<TableQrInputConfigResult>(
-      "set_table_qr_input_config",
-      { profileName, tableName, config, expectedTableRevision },
-    ),
+  ) => call("set_table_qr_input_config", { profileName, tableName, config, expectedTableRevision }),
   createTable: (payload: CreateTableRequest, ownerLinkColumn: string | null, nonnegativeLedgerColumns: string[]) =>
     invoke<CreateTableResponse>("create_table", { payload, ownerLinkColumn, nonnegativeLedgerColumns }),
   tablePolicy: (profileName: string, tableName: string, action: TablePolicyAction) =>
     invoke<TablePolicyResult>("table_policy", { profileName, tableName, action }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 
-  getCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("get_carry_rules", { profile, table }),
+  getCarryRules: (profile: string, table: string) => call("get_carry_rules", { profile, table }),
   saveCarryRules: (profile: string, table: string, scope: CarryScope, transfers: CarryTransfer[], expectedTableRevision: Int64) =>
-    invoke<SavedCarryRules>("save_carry_rules", { profile, table, scope, transfers, expectedTableRevision }),
-  resetMyCarryRules: (profile: string, table: string) => invoke<CarryRulesResponse>("reset_my_carry_rules", { profile, table }),
-  carryDefaultChanges: (rules: CarryRules) => invoke<CarryDefaultChange[]>("carry_default_changes", { rules }),
-  carryRuleOptions: (fieldTypes: Record<string, string>) => invoke<Record<string, CarryRuleKind[]>>("carry_rule_options", { fieldTypes }),
+    call("save_carry_rules", { profile, table, scope, transfers, expectedTableRevision }),
+  resetMyCarryRules: (profile: string, table: string) => call("reset_my_carry_rules", { profile, table }),
+  carryDefaultChanges: (rules: CarryRules) => call("carry_default_changes", { rules }),
+  carryRuleOptions: (fieldTypes: Record<string, string>) => call("carry_rule_options", { fieldTypes }),
   getRecordNavigation: (tablePath: string) =>
     invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") =>

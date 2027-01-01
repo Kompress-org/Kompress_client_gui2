@@ -1,33 +1,13 @@
-import type { Money } from "../../shared/utils/money.ts";
+import type { ValueMode } from "../../shared/api/generated/types/desktop/record_review.ts";
+import type { CellValueKind } from "../../shared/api/generated/types/proto/common.ts";
+import type { RecordFieldKindName } from "../../shared/api/generated/types/proto/tables_data.ts";
 
 // The native bridge sends 64-bit integers as decimal strings inside their
 // variant. A captured NULL is Empty. An absent cell has no historical value.
-export type RecordCell =
-  | { Empty: Record<string, never> }
-  | { Text: string }
-  | { Boolean: boolean }
-  | { Integer: string }
-  | { Decimal: string }
-  | { Money: Money }
-  | { Temporal: string }
-  | { Link: { id: string } };
-
-export type RecordFieldKind =
-  | "text" | "boolean" | "integer" | "big_integer" | "decimal" | "money" | "link"
-  | "date" | "instant" | "raw_datetime" | "time" | "duration" | "period" | "currency" | "enum_ledger";
-
-export type RecordValueMode = "manual" | "calculated" | "copied";
-
-export type ValueChange = {
-  column: string; field_type: RecordFieldKind; before: RecordCell | null; after: RecordCell | null;
-  retained_manual?: RecordCell | null;
-  mode_before?: RecordValueMode | null;
-  mode_after?: RecordValueMode | null;
-};
-
-export type RecordChange = {
-  table_name: string; id: string; changes: ValueChange[]; blocked_columns: string[];
-};
+export type RecordCell = CellValueKind;
+export type RecordFieldKind = RecordFieldKindName;
+export type RecordValueMode = ValueMode;
+export type { RecordChange, ValueChange } from "../../shared/api/generated/types/desktop/record_review.ts";
 
 export function sameCell(a: RecordCell | null, b: RecordCell | null) {
   if (a === b) return true;

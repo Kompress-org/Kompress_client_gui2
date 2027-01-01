@@ -1,40 +1,23 @@
 import { readDocumentFile } from "./lib/documentOutput";
 import type { DocumentSnapshot } from "./lib/documentSnapshot";
 import type { FieldBinding } from "./lib/invoiceHydration";
-import { invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
+import type {
+  DocumentTemplateDeletionTable, DocumentTemplateRetainedTable, ReviewDocumentTemplateDeletionResponse,
+} from "@/shared/api/generated/types/proto/document_data";
+import { call, invoke, wireRecordId, type RecordId } from "@/shared/api/transport";
 
 export type TextTemplateAttachment = {
   root_table: string;
   lists: { collection_path: string; table_name: string; parent_link: string }[];
 };
 
-type TemplateTable = {
-  table_definition_id: string;
-  schema_id: string;
-  profile_name: string;
-  table_name: string;
-  table_revision: string;
-  applied_template_revision_id: string;
-};
-
 /** A generated table that goes with the template. `review_token` covers its scripts and rules too. */
-export type TemplateDeletionTable = TemplateTable & { review_token: string };
+export type TemplateDeletionTable = DocumentTemplateDeletionTable;
 
 /** A source that stays. Nothing of it is deleted, so there is nothing to review. */
-export type TemplateRetainedTable = TemplateTable & {
-  attachment_id: string;
-  attachment_profile_name: string;
-  has_rows: boolean;
-  attachment_schema_id: string;
-  collection_path: string;
-  parent_link_column_id: string | null;
-};
+export type TemplateRetainedTable = DocumentTemplateRetainedTable;
 
-export type TemplateDeletionResponse = {
-  deletion_tables: TemplateDeletionTable[];
-  retained_tables: TemplateRetainedTable[];
-  preview_snapshot_ids: string[];
-};
+export type TemplateDeletionResponse = ReviewDocumentTemplateDeletionResponse;
 
 export type TextTemplateTag = {
   from: number;
@@ -99,21 +82,23 @@ export const documentsApi = {
   registerInvoiceTemplate: (templateName: string, inputTableName: string, templateSource: string, rendererVersion: string, format: InvoiceTemplateFormat, pdfLayout?: TextPdfLayout) =>
     invoke<any>("register_invoice_template", { templateName, inputTableName, templateSource, rendererVersion, format, pdfLayout }),
   reviewDocumentTemplateDeletion: (expectedTemplateRevisionId: string, profileName?: string) =>
-    invoke<TemplateDeletionResponse>("review_document_template_deletion", {
+    call("review_document_template_deletion", {
       expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), profileName,
     }),
-  deleteDocumentTemplate: (expectedTemplateRevisionId: string, expectedDeletionTables: TemplateDeletionTable[], expectedRetainedTables: TemplateRetainedTable[]) =>
-    invoke<void>("delete_document_template", {
+  deleteDocumentTemplate: async (expectedTemplateRevisionId: string, expectedDeletionTables: TemplateDeletionTable[], expectedRetainedTables: TemplateRetainedTable[]) => {
+    await call("delete_document_template", {
       expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), expectedDeletionTables, expectedRetainedTables,
-    }),
+    });
+  },
   saveProfileDocumentTemplate: (request: ProfileTemplateSave) => invoke<void>("save_profile_document_template", {
     ...request, rendererVersion: request.format === "text" ? "" : request.rendererVersion,
   }),
-  deleteProfileDocumentTemplate: (profileName: string, expectedTemplateRevisionId: string,
-    expectedRetainedTables: TemplateRetainedTable[], expectedPreviewSnapshotIds: string[]) =>
-    invoke<void>("delete_profile_document_template", {
+  deleteProfileDocumentTemplate: async (profileName: string, expectedTemplateRevisionId: string,
+    expectedRetainedTables: TemplateRetainedTable[], expectedPreviewSnapshotIds: string[]) => {
+    await call("delete_profile_document_template", {
       profileName, expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), expectedRetainedTables, expectedPreviewSnapshotIds,
-    }),
+    });
+  },
   getRecordDocument: (profileName: string, templateName: string, expectedTemplateRevisionId: RecordId, recordId: RecordId) =>
     invoke<{ document: { document_id: string; document_revision: number } | null }>("get_record_document", {
       profileName, templateName, expectedTemplateRevisionId: wireRecordId(expectedTemplateRevisionId), recordId: wireRecordId(recordId),

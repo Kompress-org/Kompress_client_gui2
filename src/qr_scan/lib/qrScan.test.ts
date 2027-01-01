@@ -6,6 +6,7 @@ import { parseQrPayload } from "./qrPayloadParser.ts";
 import {
   isTableQrEnabled,
   parseTableQrInputConfig,
+  savedQrInputConfig,
   resolveQrScanProfile,
   selectQrTargetTable,
   serverQrMappingRecord,
@@ -164,6 +165,13 @@ test("table column mapper auto-matches multilingual columns by type and name, re
   const prioritized = suggestQrColumnMappings(parsed, columns, { amount: "suma" }, serverRecord);
   assert.equal(prioritized.amount, "poznamka");
   assert.equal(prioritized.note, "dodavatel");
+});
+
+test("the settings of a table without any QR mapping can be opened", () => {
+  // Rust writes `{ "enabled": false }` then, without the list.
+  assert.deepEqual(savedQrInputConfig(JSON.parse('{"enabled":false}')), { enabled: false, field_mappings: [] });
+  const mapped = { enabled: true, field_mappings: [{ qr_field: "amount" as const, column_name: "suma" }] };
+  assert.deepEqual(savedQrInputConfig(mapped), mapped);
 });
 
 test("QR scan page profile and target table resolution honor query params without snapping back", () => {

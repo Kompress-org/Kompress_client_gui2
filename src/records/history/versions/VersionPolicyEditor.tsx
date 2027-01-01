@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Camera, Save } from "lucide-react";
 import { translate as tr, translateError } from "@/i18n";
 import { SteelEditor, type SteelEditorProps } from "@/scripts/components/SteelEditor";
-import { invoke } from "@/shared/api/transport";
+import type { VersionPolicy } from "@/shared/api/generated/types/desktop/record_history";
+import { call } from "@/shared/api/transport";
 import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Input } from "@/shared/ui/input";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -12,12 +13,11 @@ import { requestConfirm } from "@/shared/utils/confirmService";
 import { useWorkspace } from "@/workspace/store";
 
 type Props = { profile: string; table: string; columns: SteelEditorProps["columns"]; disabled: boolean };
-type RecordVersionPolicy = { revision: string; manual: boolean; buttons: string[]; script: string };
 
 export function VersionPolicyEditor({ profile, table, columns, disabled }: Props) {
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState<RecordVersionPolicy>();
-  const [draft, setDraft] = useState<RecordVersionPolicy>();
+  const [saved, setSaved] = useState<VersionPolicy>();
+  const [draft, setDraft] = useState<VersionPolicy>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const dirty = saved && draft && JSON.stringify(saved) !== JSON.stringify(draft);
@@ -27,7 +27,7 @@ export function VersionPolicyEditor({ profile, table, columns, disabled }: Props
     let cancelled = false;
     setError("");
     setSaved(undefined);
-    void invoke<RecordVersionPolicy>("get_record_version_policy", { profile, table }).then(
+    void call("get_record_version_policy", { profile, table }).then(
       (value) => { if (!cancelled) { setSaved(value); setDraft(value); } },
       (reason) => { if (!cancelled) setError(translateError(reason)); },
     );
@@ -49,7 +49,7 @@ export function VersionPolicyEditor({ profile, table, columns, disabled }: Props
     setSaving(true);
     setError("");
     try {
-      await invoke<RecordVersionPolicy>("set_record_version_policy", {
+      await call("set_record_version_policy", {
         profile, table, expectedRevision: draft.revision, manual: draft.manual, buttons: draft.buttons, script: draft.script,
       });
       useWorkspace.getState().bumpRecordDataRevision();

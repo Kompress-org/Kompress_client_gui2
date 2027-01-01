@@ -1,3 +1,4 @@
+import type { TableQrInputConfig as SavedConfig } from "../../shared/api/generated/types/common/qr_input_config.ts";
 // Typed client helpers for server-advertised per-table QR input configuration.
 // The server only stores whether a table allows QR scanning plus optional
 // field->column mappings; all scanning and QR decoding stays client-side.
@@ -64,6 +65,11 @@ export type TableQrInputConfig = {
   enabled: boolean;
   field_mappings: TableQrFieldMapping[];
 };
+
+/** The settings as the table command answers them. Rust leaves the list out while nothing is mapped. */
+export function savedQrInputConfig({ enabled, field_mappings = [] }: SavedConfig): TableQrInputConfig {
+  return { enabled, field_mappings: field_mappings.map(({ qr_field, column_name }) => ({ qr_field, column_name })) };
+}
 
 export function normalizeQrFieldKey(raw: unknown): QrFieldKey | null {
   if (typeof raw === "number") {

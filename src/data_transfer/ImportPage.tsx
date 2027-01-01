@@ -262,7 +262,7 @@ export default function ImportPage() {
       const message = translateError(cause);
       setProgress((current) => current ? {
         ...current, status: "failed",
-        problem: { title: message, column: null, received: null, database: null, help: null, databaseRow: null, databaseSource: null, script: "", scriptInputs: [] },
+        problem: { title: message, emptyInputs: [], column: null, received: null, database: null, help: null, databaseRow: null, databaseSource: null, script: "", scriptInputs: [] },
         csvRow: null, failedData: [],
       } : null);
       setErrorDialog("import");

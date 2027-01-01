@@ -11,7 +11,7 @@ import { canApplyCopiedFields, chooseCopiedField, isStaleCopy, type CopiedChoice
 import { hasRecordDraft } from "@/records/lib/rowKey";
 import { copiedResets } from "@/records/lib/overrideResets";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
-import { invoke } from "@/shared/api/transport";
+import { call } from "@/shared/api/transport";
 import { ErrorAlert, FeedbackAlert } from "@/shared/layout/FeedbackAlert";
 import { getDateOrder, subscribeDateOrder } from "@/shared/temporal/temporal";
 import { Button } from "@/shared/ui/button";
@@ -114,7 +114,7 @@ export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision,
   useEffect(() => {
     let active = true;
     const load = async (selections: CopiedSelection[]) => {
-      const result = await invoke<CopiedPreview>("copied_fields", { profile, table, id, revision, selections, confirmation: null });
+      const result = await call("copied_fields", { profile, table, id, revision, selections, confirmation: null });
       if (!active) return;
       setFields(result.fields);
       if (selections.length) setReview(result);
@@ -138,7 +138,7 @@ export function CopiedFieldsDialog({ profile, ownerProfile, table, id, revision,
     setError("");
     if (review) onBusy(true);
     try {
-      const result = await invoke<CopiedPreview>("copied_fields", {
+      const result = await call("copied_fields", {
         profile, table, id, revision, selections, confirmation: review?.preview_token ?? null,
       });
       if (!review) {

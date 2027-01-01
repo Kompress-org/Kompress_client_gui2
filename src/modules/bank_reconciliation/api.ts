@@ -1,5 +1,5 @@
-import type { OwnerMovePreview } from "@/records/lib/ownerMoves";
-import { invoke } from "@/shared/api/transport";
+import { completed, previewed } from "@/records/lib/ownerMoves";
+import { call, invoke } from "@/shared/api/transport";
 import {
   parseAccountReview, parseBankDetail, parseBankMatch, parseBankPreview, parseBankReconciliation,
   parseBankSavedBinding, parseBankSuggestions, parseBankWorkspace, parseTransactionResolution,
@@ -30,9 +30,9 @@ export const bankReconciliationApi = {
   bankConfirmMatch: (profileName: string, entryId: string, kind: SourceKind, allocations: BankAllocation[], reason: string, operationId: string) =>
     invoke<unknown>("bank_confirm_match", { payload: { profile_name: profileName, entry_id: entryId, kind, allocations, reason, purpose: 1, operation_id: operationId } }).then(parseBankMatch),
   bankUndoMatch: (profileName: string, matchId: string, reason: string, token: string | null) =>
-    invoke<unknown>("bank_undo_match", { payload: { profile_name: profileName, match_id: matchId, reason, preview_token: token ?? "" }, preview: false }).then(parseBankMatch),
+    call("bank_undo_match", { payload: { profile_name: profileName, match_id: matchId, reason, preview_token: token ?? "" }, preview: false }).then(completed).then(parseBankMatch),
   previewBankUndoMatch: (profileName: string, matchId: string, reason: string) =>
-    invoke<OwnerMovePreview>("bank_undo_match", { payload: { profile_name: profileName, match_id: matchId, reason, preview_token: "" }, preview: true }),
+    call("bank_undo_match", { payload: { profile_name: profileName, match_id: matchId, reason, preview_token: "" }, preview: true }).then(previewed),
   bankReconcile: (profileName: string, bindingId: string, throughDate: string) =>
     invoke<unknown>("bank_reconcile", { payload: { profile_name: profileName, binding_id: bindingId, through_date: throughDate } }).then(parseBankReconciliation),
 };

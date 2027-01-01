@@ -191,7 +191,7 @@ test("every single-entry RPC has a typed Tauri command and a client API call", (
     assert.match(bridge, new RegExp(`payload: (api::${request}|Wire<api::${request}>),`), request);
     assert.match(bridge, new RegExp(`Result<(api::${response}|Wire<api::${response}>), String>`), response);
     assert.ok(new RegExp(`commands::single_entry_accounting::${command}\\b`).test(commands), command);
-    assert.ok(api.includes(`singleEntry${method}: (payload: singleEntry.${request})`), method);
+    assert.ok(new RegExp(`singleEntry${method}: \\(payload: singleEntry\\.${request}[,)]`).test(api), method);
     assert.ok(api.includes(`.then(singleEntry.parse${response})`), response);
   }
 });

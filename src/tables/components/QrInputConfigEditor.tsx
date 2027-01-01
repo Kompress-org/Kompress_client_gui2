@@ -7,6 +7,7 @@ import { writableQrColumns } from "@/qr_scan/lib/qrTableMapping";
 import {
   QR_FIELD_KEYS,
   QR_FIELD_LABEL_KEYS,
+  savedQrInputConfig,
   type QrFieldKey,
   type TableQrInputConfig,
 } from "@/qr_scan/lib/qrTableConfig";
@@ -42,16 +43,12 @@ const RULES: SettingsRules<SavedQr, TableQrInputConfig> = {
   same: (left, right) => serializeConfig(left) === serializeConfig(right),
 };
 
-function qrConfig(config: { enabled: boolean; field_mappings: { qr_field: string; column_name: string }[] }): TableQrInputConfig {
-  return { enabled: config.enabled, field_mappings: config.field_mappings.map((m) => ({ qr_field: m.qr_field as QrFieldKey, column_name: m.column_name })) };
-}
-
 async function readQr(profile: string, table: string): Promise<SavedQr> {
   const [saved, columns] = await Promise.all([
     tablesApi.getTableQrInputConfig(profile, table),
     tablesApi.getTableColumnInfo(profile, table),
   ]);
-  return { config: qrConfig(saved.config), revision: saved.table_revision, columns: writableQrColumns(columns) };
+  return { config: savedQrInputConfig(saved.config), revision: saved.table_revision, columns: writableQrColumns(columns) };
 }
 
 function qrDifferences(saved: TableQrInputConfig, edited: TableQrInputConfig): SettingDifference[] {
@@ -163,7 +160,7 @@ export function QrInputConfigEditor({
       const resp = await tablesApi.setTableQrInputConfig(profile, table, view.draft, expectedRevision);
       request.current += 1;
       setReading(false);
-      setView((current) => current && openSettings(RULES, { ...current.saved, config: qrConfig(resp.config), revision: resp.table_revision }));
+      setView((current) => current && openSettings(RULES, { ...current.saved, config: savedQrInputConfig(resp.config), revision: resp.table_revision }));
       onSaved(resp.table_revision, expectedRevision);
     } catch (cause) {
       setError(translateError(cause));
