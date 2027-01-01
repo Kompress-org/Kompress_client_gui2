@@ -46,7 +46,10 @@ It never guesses. It stops and names the command when
 
 ## A new command
 
-1. Write the function with its real types. A message is `Wire<api::…>` in both ways.
+1. Write the function with its real types. A message is `Wire<api::…>` in both ways, and the number of
+   an enum in a type of ours is `Number<api::…>`. A change that is previewed first answers with
+   `Reviewable`. An error of the server goes through `command_error`, a refusal of this app is a
+   `CommandError::refusal` with its own `ErrorReason`, and the page asks `readCommandError` for it.
 2. Add it to `registry.rs`. Without a policy it is never repeated, stays in the active and the shared
    profile, and a lost session is renewed first. `read` is only for a command that changes nothing.
    `any_profile` needs a comment why that is no way around the boundary.

@@ -61,7 +61,7 @@ impl TryFrom<proto::ModuleConfiguration> for ModuleConfiguration {
 #[cfg(test)]
 mod module_tests {
     use super::*;
-    use common::proto::kompress::table_definition::{ModuleConfiguration, module_scope::Target};
+    use common::proto::kompress::table_definition::module_scope::Target;
 
     #[test]
     fn module_scopes_preserve_defaults_and_profile_oneof_targets() {
@@ -75,7 +75,7 @@ mod module_tests {
             serde_json::json!({ "kind": "profile", "profile_name": "books" }),
         )
         .unwrap();
-        let value = module_configuration_json(ModuleConfiguration {
+        let configuration = ModuleConfiguration::try_from(proto::ModuleConfiguration {
             modules: vec![],
             data_access_requests: vec![],
             accounting_currency: String::new(),
@@ -85,6 +85,7 @@ mod module_tests {
             effective_modules: vec!["accounting".into()],
         })
         .unwrap();
+        let value = serde_json::to_value(configuration).unwrap();
         assert_eq!(
             value["scope"],
             serde_json::json!({ "kind": "profile", "profile_name": "books" })
