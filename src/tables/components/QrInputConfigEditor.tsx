@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QrCode, RotateCcw, Save } from "lucide-react";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { translate as tr, translateError } from "@/i18n";
 import { tablesApi, type ColumnInfo } from "@/tables/api";
 import { writableQrColumns } from "@/qr_scan/lib/qrTableMapping";
@@ -15,9 +16,14 @@ import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { isLaterRevision, type Int64 } from "@/shared/utils/int64";
+import type { Int64 } from "@/shared/utils/int64";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { uiText } from "@/shared/utils/uiText";
+import { SettingsConflict, SettingsOutdated, type SettingDifference } from "@/tables/components/SettingsConflict";
+import {
+  keepEditedSettings, openSettings, outdateSettings, refreshSettings, settingsBehind, settingsCurrent, settingsDirty, takeSavedSettings,
+  type EditedSettings, type SettingsRules,
+} from "@/tables/lib/editedSettings";
 
 const AUTO_VALUE = "__auto__";
 
@@ -26,6 +32,35 @@ function serializeConfig(config: TableQrInputConfig): string {
     .sort((a, b) => a.qr_field.localeCompare(b.qr_field))
     .map((m) => `${m.qr_field}=${m.column_name}`);
   return `${config.enabled ? "1" : "0"}|${sorted.join(",")}`;
+}
+
+type SavedQr = { config: TableQrInputConfig; revision: Int64; columns: ColumnInfo[] };
+
+const RULES: SettingsRules<SavedQr, TableQrInputConfig> = {
+  revision: (saved) => saved.revision,
+  draft: (saved) => saved.config,
+  same: (left, right) => serializeConfig(left) === serializeConfig(right),
+};
+
+function qrConfig(config: { enabled: boolean; field_mappings: { qr_field: string; column_name: string }[] }): TableQrInputConfig {
+  return { enabled: config.enabled, field_mappings: config.field_mappings.map((m) => ({ qr_field: m.qr_field as QrFieldKey, column_name: m.column_name })) };
+}
+
+async function readQr(profile: string, table: string): Promise<SavedQr> {
+  const [saved, columns] = await Promise.all([
+    tablesApi.getTableQrInputConfig(profile, table),
+    tablesApi.getTableColumnInfo(profile, table),
+  ]);
+  return { config: qrConfig(saved.config), revision: saved.table_revision, columns: writableQrColumns(columns) };
+}
+
+function qrDifferences(saved: TableQrInputConfig, edited: TableQrInputConfig): SettingDifference[] {
+  const column = (config: TableQrInputConfig, field: QrFieldKey) => config.field_mappings.find((m) => m.qr_field === field)?.column_name ?? "";
+  const yes = (enabled: boolean) => tr(enabled ? "common-yes" : "common-no");
+  return [
+    { name: tr("qr-config-enable-label"), saved: yes(saved.enabled), edited: yes(edited.enabled) },
+    ...QR_FIELD_KEYS.map((field) => ({ name: tr(QR_FIELD_LABEL_KEYS[field]), saved: column(saved, field), edited: column(edited, field) })),
+  ].filter((difference) => difference.saved !== difference.edited);
 }
 
 export function QrInputConfigEditor({
@@ -42,76 +77,56 @@ export function QrInputConfigEditor({
   onSaved: (writtenTableRevision: Int64, expectedTableRevision: Int64) => void;
 }) {
   const [loading, setLoading] = useState(true);
+  const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [columns, setColumns] = useState<ColumnInfo[]>([]);
-  const [revision, setRevision] = useState<Int64 | null>(null);
-  const [savedConfig, setSavedConfig] = useState<TableQrInputConfig>({ enabled: false, field_mappings: [] });
-  const [enabled, setEnabled] = useState(false);
-  const [mappingByField, setMappingByField] = useState<Partial<Record<QrFieldKey, string>>>({});
+  const [view, setView] = useState<EditedSettings<SavedQr, TableQrInputConfig> | null>(null);
+  const request = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    Promise.all([
-      tablesApi.getTableQrInputConfig(profile, table),
-      tablesApi.getTableColumnInfo(profile, table),
-    ])
-      .then(([qrResp, colInfo]) => {
-        if (!active) return;
-        const cfg: TableQrInputConfig = {
-          enabled: Boolean(qrResp.config?.enabled),
-          field_mappings: (qrResp.config?.field_mappings ?? []).map((m) => ({
-            qr_field: m.qr_field as QrFieldKey,
-            column_name: m.column_name,
-          })),
-        };
-        setRevision(qrResp.table_revision);
-        setSavedConfig(cfg);
-        setEnabled(cfg.enabled);
-        const byField: Partial<Record<QrFieldKey, string>> = {};
-        for (const m of cfg.field_mappings) {
-          byField[m.qr_field] = m.column_name;
-        }
-        setMappingByField(byField);
-        setColumns(writableQrColumns(colInfo));
-      })
-      .catch((cause) => {
-        if (active) setError(translateError(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const read = useCallback(async () => {
+    const ticket = ++request.current;
+    setReading(true);
+    try {
+      const now = await readQr(profile, table);
+      if (request.current === ticket) setView((current) => current ? refreshSettings(RULES, current, now) : openSettings(RULES, now));
+    } catch (cause) {
+      if (request.current === ticket) setError(translateError(cause));
+    } finally {
+      if (request.current === ticket) {
+        setReading(false);
+        setLoading(false);
+      }
+    }
   }, [profile, table]);
 
-  const currentConfig: TableQrInputConfig = useMemo(() => {
-    const field_mappings = QR_FIELD_KEYS
-      .filter((key) => Boolean(mappingByField[key]))
-      .map((key) => ({ qr_field: key, column_name: mappingByField[key]! }));
-    return { enabled, field_mappings };
-  }, [enabled, mappingByField]);
+  useEffect(() => {
+    setLoading(true);
+    setError("");
+    setView(null);
+    void read();
+    return () => { request.current += 1; };
+  }, [read]);
 
-  const dirty = serializeConfig(currentConfig) !== serializeConfig(savedConfig);
+  const dirty = !!view && settingsDirty(RULES, view);
+  const canSave = canEdit && !saving && !reading && dirty && !!view && settingsCurrent(view);
+  const enabled = view?.draft.enabled ?? false;
+  const columns = (view?.conflict ?? view?.saved)?.columns ?? [];
+  const mappingByField: Partial<Record<QrFieldKey, string>> = useMemo(
+    () => Object.fromEntries((view?.draft.field_mappings ?? []).map((m) => [m.qr_field, m.column_name])), [view?.draft]);
   const usedColumns = useMemo(() => new Set(Object.values(mappingByField).filter(Boolean) as string[]), [mappingByField]);
 
+  // A later revision only says that the table changed. What is saved now has to be read.
+  const behind = !!view && !!tableRevision && settingsBehind(RULES, view, tableRevision);
   useEffect(() => {
-    if (!tableRevision) return;
-    setRevision((current) => (current !== null && isLaterRevision(tableRevision, current) ? tableRevision : current));
-  }, [tableRevision]);
+    if (!behind) return;
+    setView((current) => current && outdateSettings(current));
+    void read();
+  }, [behind, tableRevision, read]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
-    setEnabled(savedConfig.enabled);
-    const byField: Partial<Record<QrFieldKey, string>> = {};
-    for (const m of savedConfig.field_mappings) {
-      byField[m.qr_field] = m.column_name;
-    }
-    setMappingByField(byField);
+    setView((current) => current && takeSavedSettings(RULES, current));
     setError("");
-  }), [savedConfig]);
+  }), []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -123,53 +138,41 @@ export function QrInputConfigEditor({
     return () => window.removeEventListener("beforeunload", prevent);
   }, [dirty]);
 
+  function change(draft: (current: TableQrInputConfig) => TableQrInputConfig) {
+    setView((current) => current && { ...current, draft: draft(current.draft) });
+  }
+
   function setFieldColumn(field: QrFieldKey, column: string) {
-    setMappingByField((prev) => {
-      const next = { ...prev };
-      if (!column || column === AUTO_VALUE) {
-        delete next[field];
-      } else {
-        next[field] = column;
-      }
-      return next;
+    change((current) => {
+      const others = current.field_mappings.filter((mapping) => mapping.qr_field !== field);
+      return { ...current, field_mappings: !column || column === AUTO_VALUE ? others : [...others, { qr_field: field, column_name: column }] };
     });
   }
 
   function handleReset() {
-    setEnabled(savedConfig.enabled);
-    const byField: Partial<Record<QrFieldKey, string>> = {};
-    for (const m of savedConfig.field_mappings) {
-      byField[m.qr_field] = m.column_name;
-    }
-    setMappingByField(byField);
+    setView((current) => current && takeSavedSettings(RULES, current));
     setError("");
   }
 
   async function handleSave() {
-    if (!canEdit || saving || !dirty || revision === null) return;
+    if (!canSave || !view) return;
     setSaving(true);
     setError("");
-    const expectedRevision = revision;
+    const expectedRevision = view.saved.revision;
     try {
-      const resp = await tablesApi.setTableQrInputConfig(profile, table, currentConfig, expectedRevision);
-      const nextSaved: TableQrInputConfig = {
-        enabled: Boolean(resp.config?.enabled),
-        field_mappings: (resp.config?.field_mappings ?? []).map((m) => ({
-          qr_field: m.qr_field as QrFieldKey,
-          column_name: m.column_name,
-        })),
-      };
-      setRevision(resp.table_revision);
-      setSavedConfig(nextSaved);
-      setEnabled(nextSaved.enabled);
-      const byField: Partial<Record<QrFieldKey, string>> = {};
-      for (const m of nextSaved.field_mappings) {
-        byField[m.qr_field] = m.column_name;
-      }
-      setMappingByField(byField);
+      const resp = await tablesApi.setTableQrInputConfig(profile, table, view.draft, expectedRevision);
+      request.current += 1;
+      setReading(false);
+      setView((current) => current && openSettings(RULES, { ...current.saved, config: qrConfig(resp.config), revision: resp.table_revision }));
       onSaved(resp.table_revision, expectedRevision);
     } catch (cause) {
       setError(translateError(cause));
+      // The edits stay. Whoever saves them next has seen what is saved now.
+      const code = grpcErrorCode(cause);
+      if (code === ConnectionErrorCode.FailedPrecondition || code === ConnectionErrorCode.Aborted) {
+        setView((current) => current && outdateSettings(current));
+        void read();
+      }
     } finally {
       setSaving(false);
     }
@@ -187,6 +190,9 @@ export function QrInputConfigEditor({
   return (
     <div className="space-y-4" data-dirty={dirty || undefined}>
       {error && <ErrorAlert>{error}</ErrorAlert>}
+      {view?.outdated && (dirty || !reading) && <SettingsOutdated reading={reading} onRefresh={() => { setError(""); return read(); }} />}
+      {view?.conflict && <SettingsConflict differences={qrDifferences(view.conflict.config, view.draft)} disabled={saving}
+        onTakeSaved={handleReset} onKeepEdited={() => { setView((current) => current && keepEditedSettings(current)); setError(""); }} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
         <div className="space-y-0.5">
@@ -200,7 +206,7 @@ export function QrInputConfigEditor({
           id="qr-input-enabled"
           checked={enabled}
           disabled={!canEdit || saving}
-          onCheckedChange={setEnabled}
+          onCheckedChange={(enabled) => change((current) => ({ ...current, enabled }))}
         />
       </div>
 
@@ -258,7 +264,7 @@ export function QrInputConfigEditor({
             <RotateCcw className="h-3.5 w-3.5" />
             {tr("common-discard")}
           </Button>
-          <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave()}>
+          <Button type="button" size="sm" disabled={!canSave} onClick={() => void handleSave()}>
             <Save className="h-3.5 w-3.5" />
             {saving ? tr("common-saving") : tr("common-save")}
           </Button>

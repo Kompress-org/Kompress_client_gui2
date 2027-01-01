@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceValues, type CarryTransfer } from "./carryMappings.ts";
+import { carryDestinations, carryFieldsFor, carryRuleDifferences, carryRulesFingerprint, carrySourceValues, type CarryTransfer } from "./carryMappings.ts";
 import { applyCarryMappings, beginNewRow, createEmptyFormState, syncBaseline, type FieldDefinition } from "../../records/lib/state.ts";
 
 function form() {
@@ -115,4 +115,15 @@ test("typed destinations match links by their full display names", () => {
   assert.deepEqual(carryFieldsFor(transfers, { kind: "child", table: "Warehouse", link_column: "A/Order" }), { Type: { rule: "sticky" } });
   assert.deepEqual(carryFieldsFor(transfers, { kind: "parent", link_column: "A/Order" }), { Type: { rule: "copy", source: "Type" } });
   assert.equal(carryRulesFingerprint(transfers), carryRulesFingerprint([...transfers].reverse()));
+});
+
+test("rules of two people are compared field by field, also in destinations only one of them has", () => {
+  const same: CarryTransfer = { destination: { kind: "this" }, fields: { number: { rule: "increment", source: "number" }, amount: { rule: "copy", source: "amount" } } };
+  const child: CarryTransfer = { destination: { kind: "child", table: "lines", link_column: "order" }, fields: { note: { rule: "sticky" } } };
+  const edited: CarryTransfer = { destination: { kind: "this" }, fields: { number: { rule: "increment", source: "number" }, amount: { rule: "copy", source: "total" } } };
+  assert.deepEqual(carryRuleDifferences([same, child], [edited]), [
+    { destination: same.destination, field: "amount", saved: { rule: "copy", source: "amount" }, edited: { rule: "copy", source: "total" } },
+    { destination: child.destination, field: "note", saved: { rule: "sticky" }, edited: undefined },
+  ]);
+  assert.deepEqual(carryRuleDifferences([same], [structuredClone(same)]), []);
 });

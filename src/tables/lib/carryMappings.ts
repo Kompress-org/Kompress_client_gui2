@@ -98,6 +98,22 @@ export function carryMappingValue(mapping: CarryRule, field: FieldDefinition, so
   }
 }
 
+/** Every field whose rule differs between what is saved and what was edited, in the order of the saved ones. */
+export function carryRuleDifferences(saved: CarryTransfer[], edited: CarryTransfer[]) {
+  const destinations = new Map([...saved, ...edited].map(({ destination }) => [carryDestinationKey(destination), destination]));
+  const same = (left?: CarryRule, right?: CarryRule) => left?.rule === right?.rule && ruleSource(left) === ruleSource(right);
+  return [...destinations.values()].flatMap((destination) => {
+    const [before, after] = [carryFieldsFor(saved, destination), carryFieldsFor(edited, destination)];
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .filter((field) => !same(before[field], after[field]))
+      .map((field) => ({ destination, field, saved: before[field] as CarryRule | undefined, edited: after[field] as CarryRule | undefined }));
+  });
+}
+
+function ruleSource(rule?: CarryRule) {
+  return rule && "source" in rule ? rule.source : null;
+}
+
 export function carryRulesFingerprint(transfers: CarryTransfer[]): string {
   const destinations = transfers.map(({ destination, fields }) => [
     carryDestinationKey(destination),

@@ -5168,6 +5168,13 @@ td-delete-blocker-carriedTable = a(z) { $table } tábla ebből lett átvive
 td-delete-blocker-module = egy engedélyezett modul használja a táblát: { $message }
 td-delete-plan-invalid = A kiszolgáló érvénytelen törlési tervet adott vissza. Töltse újra az oldalt, és próbálja újra.
 
+settings-conflict = Közben valaki más módosította ezeket a beállításokat. Az Ön módosításai itt maradtak, de nincsenek mentve.
+settings-conflict-line = { $name }: jelenleg mentve { $saved }, az Öné { $edited }
+settings-conflict-unset = nincs beállítva
+settings-conflict-take-saved = A mentett beállítások használata
+settings-conflict-keep-edited = Saját módosítások megtartása
+settings-outdated = A tábla közben megváltozott. Mentés előtt frissítse. Az Ön módosításai itt maradnak.
+
 column-required-by = szükséges ehhez: { $columns }
 
 availability-hidden = Rejtett: { $count }

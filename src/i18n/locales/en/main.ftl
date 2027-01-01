@@ -5468,6 +5468,13 @@ td-delete-blocker-carriedTable = table { $table } is carried from it
 td-delete-blocker-module = an enabled module uses the table: { $message }
 td-delete-plan-invalid = The server returned an invalid deletion plan. Reload and try again.
 
+settings-conflict = Someone else changed these settings in the meantime. Your changes are still here and have not been saved.
+settings-conflict-line = { $name }: saved now { $saved }, yours { $edited }
+settings-conflict-unset = not set
+settings-conflict-take-saved = Use the saved settings
+settings-conflict-keep-edited = Keep my changes
+settings-outdated = The table changed in the meantime. Refresh before you save. Your changes stay here.
+
 column-required-by = needed by { $columns }
 
 availability-hidden = Hidden: { $count }

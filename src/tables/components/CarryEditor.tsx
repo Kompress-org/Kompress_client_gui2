@@ -1,6 +1,7 @@
 import { actionIn } from "@/shared/keybindings/keybindings";
 import { formatFieldValue } from "@/shared/temporal/temporal";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ConnectionErrorCode, grpcErrorCode } from "@/connection_management/recovery";
 import { translate as tr, translateError } from "@/i18n";
 import { tablesApi, type CarryRulesResponse } from "@/tables/api";
 import { useAuth } from "@/auth/store";
@@ -16,10 +17,15 @@ import { ErrorAlert } from "@/shared/layout/FeedbackAlert";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/records/lib/state";
-import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/tables/lib/carryMappings";
+import { carryDestinationKey, carryDestinations, carryFieldsFor, carryRuleDifferences, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryDefaultChange, type CarryDestination, type CarryFields, type CarryRule, type CarryRuleKind, type CarryScope, type CarryTransfer } from "@/tables/lib/carryMappings";
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/tables/lib/carryForm";
 import { personalCarryReset } from "@/tables/lib/personalCarryReset";
-import { isLaterRevision, type Int64 } from "@/shared/utils/int64";
+import type { Int64 } from "@/shared/utils/int64";
+import { SettingsConflict, SettingsOutdated } from "@/tables/components/SettingsConflict";
+import {
+  keepEditedSettings, openSettings, outdateSettings, refreshSettings, settingsBehind, settingsCurrent, settingsDirty, takeSavedSettings,
+  type EditedSettings, type SettingsRules,
+} from "@/tables/lib/editedSettings";
 import { useDraftAction } from "@/shared/utils/useDraftAction";
 import { registerUnsavedDiscardHandler } from "@/shared/utils/unsaved";
 import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
@@ -27,6 +33,7 @@ import { useConfirm } from "@/shared/layout/ConfirmDialogProvider";
 const RULES: CarryRuleKind[] = ["copy", "increment", "sticky", "today"];
 const RULE_KEYS: Record<CarryRuleKind, string> = { copy: "carry-rule-copy", increment: "carry-rule-increment", sticky: "carry-rule-sticky", today: "carry-rule-today", clear: "carry-rule-clear" };
 const THIS_DESTINATION = carryDestinationKey({ kind: "this" });
+const NO_TRANSFERS: CarryTransfer[] = [];
 
 function sourceOf(mapping: CarryRule | undefined): string | undefined {
   return mapping && "source" in mapping ? mapping.source : undefined;
@@ -51,6 +58,14 @@ function transfersFor(carry: CarryRulesResponse, scope: CarryScope): CarryTransf
   return scope === "everyone" ? carry.rules.defaults : carry.effective;
 }
 
+function rulesFor(scope: CarryScope): SettingsRules<CarryRulesResponse, CarryTransfer[]> {
+  return {
+    revision: (carry) => carry.table_revision,
+    draft: (carry) => transfersFor(carry, scope),
+    same: (left, right) => carryRulesFingerprint(left) === carryRulesFingerprint(right),
+  };
+}
+
 export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }: { profile: string; table: string; tableRevision?: Int64; onSaved: (writtenTableRevision: Int64 | null, expectedTableRevision: Int64) => void; onCancel: () => void }) {
   const auth = useAuth();
   const confirm = useConfirm();
@@ -59,9 +74,11 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   const [destinationKey, setDestinationKey] = useState(THIS_DESTINATION);
   const [viewTable, setViewTable] = useState(table);
   const switchTo = useRef<{ destinationKey: string; scope: CarryScope } | null>(null);
-  const [working, setWorking] = useState<CarryTransfer[]>([]);
-  const [carry, setCarry] = useState<CarryRulesResponse | null>(null);
+  const [view, setView] = useState<EditedSettings<CarryRulesResponse, CarryTransfer[]> | null>(null);
   const [scope, setScope] = useState<CarryScope>("me");
+  const rules = useMemo(() => rulesFor(scope), [scope]);
+  const carry = view?.saved ?? null;
+  const working = view?.draft ?? NO_TRANSFERS;
   const [changes, setChanges] = useState<CarryDefaultChange[]>([]);
   const [sourceField, setSourceField] = useState("");
   const [targetField, setTargetField] = useState("");
@@ -72,6 +89,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   const [recordId, setRecordId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [ruleOptions, setRuleOptions] = useState<Record<string, CarryRuleKind[]>>({});
@@ -82,7 +100,9 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   const [dropField, setDropField] = useState("");
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
-  const dirty = carry !== null && carryRulesFingerprint(working) !== carryRulesFingerprint(transfersFor(carry, scope));
+  const rulesRequest = useRef(0);
+  const dirty = !!view && settingsDirty(rules, view);
+  const current = !!view && settingsCurrent(view) && !reading;
   const guard = useDraftAction([profile, viewTable, source, carry, scope, working, loading, saving]);
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
@@ -101,8 +121,9 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     let cancelled = false;
     setLoading(true);
     setSaving(false);
+    setReading(false);
     setSource(null);
-    setCarry(null);
+    setView(null);
     setError("");
     void (async () => {
       const remembered = rememberedCarryForm(auth.serverId, auth.userId, profile, viewTable);
@@ -117,15 +138,14 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
         ? switched.scope : carry.can_edit_defaults ? "everyone" : "me";
       const initialDestination = switched && carryDestinations(current).some((item) => item.key === switched.destinationKey)
         ? switched.destinationKey : THIS_DESTINATION;
-      setCarry(carry);
       setScope(initialScope);
-      setWorking(transfersFor(carry, initialScope));
+      setView(openSettings(rulesFor(initialScope), carry));
       setSource(current);
       setDestinationKey(initialDestination);
       setRecordId(current.id);
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; sourceRequest.current += 1; };
+    return () => { cancelled = true; sourceRequest.current += 1; rulesRequest.current += 1; };
   }, [profile, viewTable, auth.serverId, auth.userId, auth.role, auth.timezone, reload]);
 
   useEffect(() => {
@@ -171,14 +191,33 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     return () => { cancelled = true; };
   }, [target]);
 
+  const readRules = useCallback(async () => {
+    const request = ++rulesRequest.current;
+    setReading(true);
+    try {
+      const now = await tablesApi.getCarryRules(profile, viewTable);
+      if (rulesRequest.current === request) setView((view) => view && refreshSettings(rules, view, now));
+    } catch (cause) { if (rulesRequest.current === request) setError(translateError(cause)); }
+    finally { if (rulesRequest.current === request) setReading(false); }
+  }, [profile, viewTable, rules]);
+
+  // A later revision only says that the table changed. Without edits everything is read again, fields included.
+  // With edits only the rules are, and the person decides when somebody else changed the same ones.
+  const behind = !!view && !!tableRevision && viewTable === table && settingsBehind(rules, view, tableRevision);
   useEffect(() => {
-    if (!tableRevision || viewTable !== table) return;
-    setCarry((current) => (current && isLaterRevision(tableRevision, current.table_revision) ? { ...current, table_revision: tableRevision } : current));
-  }, [table, tableRevision, viewTable]);
+    if (!behind || saving) return;
+    if (dirty) {
+      setView((view) => view && outdateSettings(view));
+      void readRules();
+      return;
+    }
+    switchTo.current = { destinationKey, scope };
+    setReload((value) => value + 1);
+  }, [behind, tableRevision, saving]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
-    if (carry) setWorking(transfersFor(carry, scope));
-  }), [carry, scope]);
+    setView((view) => view && takeSavedSettings(rules, view));
+  }), [rules]);
   useEffect(() => {
     if (!dirty) return;
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -282,7 +321,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
       previewForm(source, target, destination.destination, next);
       const transfers = working.filter((transfer) => carryDestinationKey(transfer.destination) !== destination.key);
       if (Object.keys(next).length > 0) transfers.push({ destination: destination.destination, fields: next });
-      setWorking(transfers);
+      setView((view) => view && { ...view, draft: transfers });
       if (nextRule === null) {
         if (targetField === key) {
           setTargetField("");
@@ -309,13 +348,14 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
   async function changeScope(next: CarryScope) {
     if (!carry || next === scope || !await discardDraft(next === "everyone" ? tr("carry-scope-everyone") : tr("carry-scope-me"))) return;
     setScope(next);
-    setWorking(transfersFor(carry, next));
+    setView((view) => view && takeSavedSettings(rulesFor(next), view));
     clearSelection();
     setError("");
   }
 
   async function updateRules(update: { scope: CarryScope; transfers: CarryTransfer[] } | null) {
-    if (!source || !carry || saving || loading) return;
+    // Only a save is based on a revision. Giving up the personal rules changes nothing of anybody else.
+    if (!source || !carry || update && !current || saving || loading) return;
     const request = sourceRequest.current;
     setSaving(true);
     setError("");
@@ -328,11 +368,19 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
       useCarryRulesUpdate.setState({ latest: { serverId: auth.serverId, userId: auth.userId, profile: ownerProfile, table: viewTable, carry: { effective, defaults_changed } } });
       useWorkspace.getState().bumpSchemaRevision();
       if (sourceRequest.current !== request) return;
-      setCarry(result.carry);
-      setWorking(transfersFor(result.carry, scope));
+      setView(openSettings(rules, result.carry));
       clearSelection();
       onSaved(viewTable === table ? result.written_table_revision : null, carry.table_revision);
-    } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
+    } catch (cause) {
+      if (sourceRequest.current !== request) return;
+      setError(translateError(cause));
+      // The edits stay. Whoever saves them next has seen what is saved now.
+      const code = grpcErrorCode(cause);
+      if (code === ConnectionErrorCode.FailedPrecondition || code === ConnectionErrorCode.Aborted) {
+        setView((view) => view && outdateSettings(view));
+        void readRules();
+      }
+    }
     finally { if (sourceRequest.current === request) setSaving(false); }
   }
 
@@ -407,8 +455,8 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
       {carry && <div className="flex flex-wrap items-center gap-2">
         {carry.can_edit_defaults && <div role="group" aria-label={tr("settings-carry-rules")} className="flex gap-1">
-          <Button size="sm" reserveBorder variant={scope === "everyone" ? "default" : "outline"} aria-pressed={scope === "everyone"} disabled={saving || loading} onClick={() => void changeScope("everyone")}>{tr("carry-scope-everyone")}</Button>
-          <Button size="sm" reserveBorder variant={scope === "me" ? "default" : "outline"} aria-pressed={scope === "me"} disabled={saving || loading} onClick={() => void changeScope("me")}>{tr("carry-scope-me")}</Button>
+          <Button size="sm" reserveBorder variant={scope === "everyone" ? "default" : "outline"} aria-pressed={scope === "everyone"} disabled={saving || loading || reading} onClick={() => void changeScope("everyone")}>{tr("carry-scope-everyone")}</Button>
+          <Button size="sm" reserveBorder variant={scope === "me" ? "default" : "outline"} aria-pressed={scope === "me"} disabled={saving || loading || reading} onClick={() => void changeScope("me")}>{tr("carry-scope-me")}</Button>
         </div>}
         {carry.rules.mine && <>
           <span className="text-sm font-medium">{tr("carry-personal-active")}</span>
@@ -428,7 +476,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
         </ul>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={saving || loading} onClick={() => void restoreDefaults(tr("carry-use-defaults"))}>{tr("carry-use-defaults")}</Button>
-          <Button size="sm" variant="outline" disabled={saving || loading} onClick={() => void keepMine()}>{tr("carry-keep-mine")}</Button>
+          <Button size="sm" variant="outline" disabled={saving || loading || !current} onClick={() => void keepMine()}>{tr("carry-keep-mine")}</Button>
         </div>
       </section>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -451,6 +499,13 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
         </div>
       </div>
       {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
+      {view?.outdated && <SettingsOutdated reading={reading} onRefresh={() => { setError(""); return readRules(); }} />}
+      {view?.conflict && <SettingsConflict disabled={saving}
+        differences={carryRuleDifferences(transfersFor(view.conflict, scope), working).map(({ destination, field, saved, edited }) => ({
+          name: `${changeDestinationLabel(destination)} · ${field}`, saved: saved ? changeRuleLabel(saved) : "", edited: edited ? changeRuleLabel(edited) : "",
+        }))}
+        onTakeSaved={() => { setView((view) => view && takeSavedSettings(rules, view)); clearSelection(); setError(""); }}
+        onKeepEdited={() => { setView((view) => view && keepEditedSettings(view)); setError(""); }} />}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <RefreshButton disabled={saving} onRefresh={async () => {
           if (!dirty || await confirm({
@@ -536,7 +591,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="ml-auto" size="sm" onClick={() => void updateRules({ scope, transfers: working })} disabled={loading || saving || !carry || !target || (!dirty && (scope === "everyone" || !!carry.rules.mine)) || !!preview.error}>{tr("carry-save-rules")}</Button>
+        <Button className="ml-auto" size="sm" onClick={() => void updateRules({ scope, transfers: working })} disabled={loading || saving || !carry || !current || !target || (!dirty && (scope === "everyone" || !!carry.rules.mine)) || !!preview.error}>{tr("carry-save-rules")}</Button>
         <Button variant="outline" size="sm" disabled={saving} onClick={() => {
           void (async () => {
             if (dirty && !await confirm({
@@ -544,7 +599,7 @@ export function CarryEditor({ profile, table, tableRevision, onSaved, onCancel }
               description: tr("carry-discard"),
               destructive: true,
             })) return;
-          if (carry) setWorking(transfersFor(carry, scope));
+          setView((view) => view && takeSavedSettings(rules, view));
           clearSelection();
           setError("");
           onCancel();

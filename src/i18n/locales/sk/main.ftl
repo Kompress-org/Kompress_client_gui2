@@ -5486,6 +5486,13 @@ td-delete-blocker-carriedTable = tabuľka { $table } je z nej prenesená
 td-delete-blocker-module = zapnutý modul používa tabuľku: { $message }
 td-delete-plan-invalid = Server vrátil neplatný plán vymazania. Načítajte stránku znova a skúste to opäť.
 
+settings-conflict = Niekto medzitým zmenil tieto nastavenia. Vaše zmeny tu zostali a nie sú uložené.
+settings-conflict-line = { $name }: teraz uložené { $saved }, vaše { $edited }
+settings-conflict-unset = nenastavené
+settings-conflict-take-saved = Použiť uložené nastavenia
+settings-conflict-keep-edited = Ponechať moje zmeny
+settings-outdated = Tabuľka sa medzitým zmenila. Pred uložením ju obnovte. Vaše zmeny tu zostanú.
+
 column-required-by = potrebné pre { $columns }
 
 availability-hidden = Skryté: { $count }
