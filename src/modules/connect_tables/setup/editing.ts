@@ -1,4 +1,4 @@
-import type { Ask, Column, Connection, Group, Match, Pair, Remaining, Table, Target, Value } from "../api";
+import type { Ask, Column, Condition, Connection, Group, Match, Pair, Remaining, Table, Target, Value } from "../api";
 
 export const blankTable = (): Table => ({ id: 0, name: "", global: false });
 export const named = (table: Table, name = ""): Column => ({ table, name, id: 0 });
@@ -199,30 +199,80 @@ export function matchByName(pairs: Pair[], destinations: Column[]): Pair[] {
   return result;
 }
 
-// One review question can occur in more than one calculation, including a lookup.
-export function mapQuestions(group: Group, update: (ask: Ask) => Ask): Group {
-  function pair(p: Pair): Pair {
-    return { ...p, value: value(p.value) };
+type Visit = {
+  ask?: (ask: Ask) => Ask; table?: (table: Table) => Table; column?: (column: Column) => Column; row?: (key: string) => string;
+};
+
+// Copies a part, passing every question, table, column and row key in it through `visit`.
+// A blueprint leaves out the table of a column where its place implies it. The defaults
+// are those of the server.
+export function mapPart(part: Group, source: Table, visit: Visit): Group {
+  const { ask = item => item, table = item => item, row = key => key } = visit;
+  function column(item: Column, owner?: Table): Column {
+    const owned = item.table || !owner ? item : { ...item, table: owner };
+    return visit.column ? visit.column(owned) : owned;
+  }
+  function conditions(items: Condition[]) {
+    return items.map(item => ({ ...item, column: column(item.column, source) }));
+  }
+  function pairs(items: Pair[], owner: Table): Pair[] {
+    return items.map(item => ({ ...item, column: column(item.column, owner), value: value(item.value) }));
+  }
+  function matches(items: Match[], owner: Table): Match[] {
+    return items.map(item => ({ ...item, pairs: pairs(item.pairs, owner), only_when: conditions(item.only_when) }));
+  }
+  function childRows({ via, column: from, find }: { via: Column; column: Column; find: Match[] }) {
+    return { via: column(via), column: column(from, via.table), find: matches(find, via.table) };
   }
   function value(v: Value): Value {
-    const k = v.kind;
-    if (!k) return v;
-    if ("Ask" in k) return { ...v, kind: { Ask: update(k.Ask) } };
-    if ("First" in k) return { ...v, kind: { First: { values: k.First.values.map(value) } } };
-    if ("Child" in k) return { ...v, kind: { Child: { ...k.Child, find: k.Child.find.map(match) } } };
-    if ("Reduced" in k) return { ...v, kind: { Reduced: { ...k.Reduced, find: k.Reduced.find.map(match) } } };
-    if ("Lookup" in k) return { ...v, kind: { Lookup: { ...k.Lookup, find: k.Lookup.find.map(match) } } };
-    if ("Multiply" in k) return { ...v, kind: { Multiply: { left: value(k.Multiply.left), right: value(k.Multiply.right) } } };
-    if ("Divide" in k) return { ...v, kind: { Divide: { left: value(k.Divide.left), right: value(k.Divide.right) } } };
-    return v;
+    return { ...v, kind: kind(v.kind), ...(v.only_when && { only_when: conditions(v.only_when) }) };
   }
-  function match(m: Match) {
-    return { ...m, pairs: m.pairs.map(pair) };
+  function question(q: Ask): Ask {
+    return { ...q, ...(q.initial && { initial: value(q.initial) }), ...(q.suggest_from && { suggest_from: row(q.suggest_from) }),
+      ...(q.suggest_column && { suggest_column: column(q.suggest_column) }) };
   }
-  return { ...group, targets: group.targets.map(target => ({
-    ...target, find: target.find.map(match), pairs: target.pairs.map(pair),
-    remember: target.remember && { ...target.remember, keys: target.remember.keys.map(pair) },
-  })) };
+  function kind(k: Value["kind"]): Value["kind"] {
+    if (!k) return k;
+    if ("Source" in k) return { Source: column(k.Source) };
+    if ("Row" in k) return { Row: row(k.Row) };
+    // One review question can occur in more than one calculation, including a lookup.
+    if ("Ask" in k) return { Ask: question(ask(k.Ask)) };
+    if ("First" in k) return { First: { values: k.First.values.map(value) } };
+    if ("Multiply" in k) return { Multiply: { left: value(k.Multiply.left), right: value(k.Multiply.right) } };
+    if ("Divide" in k) return { Divide: { left: value(k.Divide.left), right: value(k.Divide.right) } };
+    if ("Lookup" in k) return { Lookup: { table: table(k.Lookup.table), find: matches(k.Lookup.find, k.Lookup.table) } };
+    if ("Child" in k) return { Child: childRows(k.Child) };
+    if ("Reduced" in k) return { Reduced: { ...k.Reduced, ...childRows(k.Reduced), amount: column(k.Reduced.amount) } };
+    if ("Share" in k) return { Share: { amount: column(k.Share.amount, source), by: column(k.Share.by) } };
+    if ("Remaining" in k) {
+      const { amount, owner, item, via, used_item, used_amount } = k.Remaining;
+      return { Remaining: { amount: column(amount, source), owner: column(owner, source), item: column(item, source),
+        via: column(via), used_item: column(used_item, via.table), used_amount: column(used_amount, via.table) } };
+    }
+    return k;
+  }
+  function target(item: Target): Target {
+    const { table: own, on_seal, on_issue, seal_date, reached_by, remember } = item;
+    return { ...item, key: row(item.key), table: table(own), find: matches(item.find, own), pairs: pairs(item.pairs, own),
+      ...(on_seal && { on_seal: pairs(on_seal, own) }), ...(on_issue && { on_issue: pairs(on_issue, own) }),
+      ...(seal_date && { seal_date: column(seal_date, own) }), ...(reached_by && { reached_by: column(reached_by) }),
+      ...(remember && { remember: { table: table(remember.table), keys: pairs(remember.keys, remember.table),
+        row: column(remember.row, remember.table),
+        inputs: remember.inputs.map(input => ({ ...input, column: column(input.column, remember.table) })) } }) };
+  }
+  const { each, each_of, through, link_back } = part;
+  return { ...part, main: row(part.main), targets: part.targets.map(target),
+    ...(each && { each: column(each) }), ...(each_of && { each_of: column(each_of, source) }),
+    ...(through && { through: through.map(link => column(link)) }),
+    ...(link_back && { link_back: column(link_back, mainRow(part)?.table) }) };
+}
+
+export function mainRow(part: Group) {
+  return part.targets.find(target => target.key === part.main);
+}
+
+export function mapQuestions(group: Group, update: (ask: Ask) => Ask): Group {
+  return mapPart(group, blankTable(), { ask: update });
 }
 
 export function questions(group: Group) {
